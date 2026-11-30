@@ -1,0 +1,1011 @@
+{
+  "Genshin/composed-song-v5.json.serialized": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/composed-song-v5.json.roundtrip": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/composed-song-v5.json.fromV4": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/composed-song-v5.json.fromLegacyV1": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 273,
+    "noteCount": 2,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/composed-song-v5.json.fromLegacyV2": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 300,
+    "noteCount": 3,
+    "bpm": 200,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/composed-song-v5.json.fromLegacyV3": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/composed-song-v5.json.toRecorded": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 1038,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/conversion-v5.json.skyComposedToGenshin": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 250,
+    "noteCount": 3,
+    "bpm": 240,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.625
+    }
+  },
+  "Genshin/example-import-v5.json.composed[0]": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 75918,
+    "noteCount": 481,
+    "bpm": 294,
+    "complexity": {
+      "level": 5,
+      "pressRate": 6.125
+    }
+  },
+  "Genshin/example-import-v5.json.recorded[0]": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 32402,
+    "noteCount": 68,
+    "bpm": 240,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.25
+    }
+  },
+  "Genshin/new-format-conversion.json": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre",
+      "HarmonicKey"
+    ],
+    "lengthMs": 1364,
+    "noteCount": 3,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.75
+    }
+  },
+  "Genshin/old-format-import-v5.json.recorded": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 400,
+    "noteCount": 6,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.25
+    }
+  },
+  "Genshin/old-format-import-v5.json.composed": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 273,
+    "noteCount": 6,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.25
+    }
+  },
+  "Genshin/primitives-v5.json.fromLegacyColumn": {
+    "game": "genshin",
+    "kind": "composed",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 0,
+    "noteCount": 3,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.375
+    }
+  },
+  "Genshin/recorded-song-v4.json.serialized": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/recorded-song-v4.json.roundtrip": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/recorded-song-v4.json.fromV3": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/recorded-song-v4.json.fromLegacyV1": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 400,
+    "noteCount": 2,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/recorded-song-v4.json.fromLegacyV2": {
+    "game": "genshin",
+    "kind": "recorded",
+    "instruments": [
+      "Lyre",
+      "Vintage-Lyre"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Genshin/vsrg-conversion-v3.json": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "DunDun"
+    ],
+    "lengthMs": 1500,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.composed-easy-4keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 4295,
+    "noteCount": 12,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.composed-normal-4keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 4295,
+    "noteCount": 17,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 3.75
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.composed-hard-4keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 4295,
+    "noteCount": 20,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 4.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.composed-easy-6keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 4295,
+    "noteCount": 8,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.composed-normal-6keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 4295,
+    "noteCount": 17,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 3.75
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.composed-hard-6keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 4295,
+    "noteCount": 20,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 4.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.recorded-easy-4keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 5,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.25
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.recorded-normal-4keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.recorded-hard-4keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.recorded-easy-6keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 8,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.recorded-normal-6keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Genshin/vsrg-generated-charts.json.recorded-hard-6keys.song": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Genshin/vsrg-song-v3.json.serialized": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/vsrg-song-v3.json.roundtrip": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/vsrg-song-v3.json.fromV2": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/vsrg-song-v3.json.fromLegacyV1": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [
+      "Lyre"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Genshin/vsrg-song-v3.json.defaults": {
+    "game": "genshin",
+    "kind": "vsrg",
+    "instruments": [],
+    "lengthMs": 0,
+    "noteCount": 0,
+    "bpm": 100,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0
+    }
+  },
+  "Sky/composed-song-v5.json.serialized": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/composed-song-v5.json.roundtrip": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/composed-song-v5.json.fromV4": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/composed-song-v5.json.fromLegacyV1": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 273,
+    "noteCount": 2,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/composed-song-v5.json.fromLegacyV2": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 300,
+    "noteCount": 3,
+    "bpm": 200,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/composed-song-v5.json.fromLegacyV3": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 938,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/composed-song-v5.json.toRecorded": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 1038,
+    "noteCount": 5,
+    "bpm": 160,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/example-import-v5.json.composed[0]": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 75918,
+    "noteCount": 481,
+    "bpm": 294,
+    "complexity": {
+      "level": 5,
+      "pressRate": 6.125
+    }
+  },
+  "Sky/example-import-v5.json.recorded[0]": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 32402,
+    "noteCount": 68,
+    "bpm": 240,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.25
+    }
+  },
+  "Sky/old-format-import-v5.json.recorded": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 400,
+    "noteCount": 6,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.25
+    }
+  },
+  "Sky/old-format-import-v5.json.composed": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 273,
+    "noteCount": 6,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.25
+    }
+  },
+  "Sky/primitives-v5.json.fromLegacyColumn": {
+    "game": "sky",
+    "kind": "composed",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 0,
+    "noteCount": 3,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.375
+    }
+  },
+  "Sky/recorded-song-v4.json.serialized": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/recorded-song-v4.json.roundtrip": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/recorded-song-v4.json.fromV3": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/recorded-song-v4.json.fromLegacyV1": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 400,
+    "noteCount": 2,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/recorded-song-v4.json.fromLegacyV2": {
+    "game": "sky",
+    "kind": "recorded",
+    "instruments": [
+      "Piano",
+      "GrandPiano"
+    ],
+    "lengthMs": 900,
+    "noteCount": 5,
+    "bpm": 180,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.875
+    }
+  },
+  "Sky/vsrg-generated-charts.json.composed-easy-4keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2659,
+    "noteCount": 6,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.5
+    }
+  },
+  "Sky/vsrg-generated-charts.json.composed-normal-4keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2659,
+    "noteCount": 14,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 3.125
+    }
+  },
+  "Sky/vsrg-generated-charts.json.composed-hard-4keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2659,
+    "noteCount": 18,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 4
+    }
+  },
+  "Sky/vsrg-generated-charts.json.composed-easy-6keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2659,
+    "noteCount": 6,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.5
+    }
+  },
+  "Sky/vsrg-generated-charts.json.composed-normal-6keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2659,
+    "noteCount": 14,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 3.125
+    }
+  },
+  "Sky/vsrg-generated-charts.json.composed-hard-6keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2659,
+    "noteCount": 15,
+    "bpm": 220,
+    "complexity": {
+      "level": 3,
+      "pressRate": 3.375
+    }
+  },
+  "Sky/vsrg-generated-charts.json.recorded-easy-4keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 5,
+    "bpm": 220,
+    "complexity": {
+      "level": 1,
+      "pressRate": 1.25
+    }
+  },
+  "Sky/vsrg-generated-charts.json.recorded-normal-4keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Sky/vsrg-generated-charts.json.recorded-hard-4keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Sky/vsrg-generated-charts.json.recorded-easy-6keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 8,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2
+    }
+  },
+  "Sky/vsrg-generated-charts.json.recorded-normal-6keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Sky/vsrg-generated-charts.json.recorded-hard-6keys.song": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 2668,
+    "noteCount": 10,
+    "bpm": 220,
+    "complexity": {
+      "level": 2,
+      "pressRate": 2.5
+    }
+  },
+  "Sky/vsrg-song-v3.json.serialized": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/vsrg-song-v3.json.roundtrip": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/vsrg-song-v3.json.fromV2": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/vsrg-song-v3.json.fromLegacyV1": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [
+      "Piano"
+    ],
+    "lengthMs": 1250,
+    "noteCount": 2,
+    "bpm": 140,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0.5
+    }
+  },
+  "Sky/vsrg-song-v3.json.defaults": {
+    "game": "sky",
+    "kind": "vsrg",
+    "instruments": [],
+    "lengthMs": 0,
+    "noteCount": 0,
+    "bpm": 100,
+    "complexity": {
+      "level": 1,
+      "pressRate": 0
+    }
+  }
+}

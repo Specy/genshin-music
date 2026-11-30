@@ -1,0 +1,56 @@
+// The bounds a song file must stay inside. Files come from strangers, so every number, string and
+// list has an edge, and each edge below says where its number comes from. The app's own tests pin
+// the ones that restate an app constant (test/songFormatDrift.test.ts).
+
+/** The twelve Basepoints, in the order the app indexes them (its sharedConfig PITCHES). */
+export const PITCHES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+
+/** The most a Basepoint change moves a Note Number, in semitones: from C to B. */
+const MAX_BASEPOINT_OFFSET = PITCHES.length - 1;
+
+export const LIMITS = {
+  /**
+   * Tracks in one song: the composer's own cap (BASE_LAYER_LIMIT, 64), which it refuses to load a
+   * song past. Recorded songs and charts take the same cap, since a recorded song is what a
+   * composed one converts to.
+   */
+  tracks: 64,
+  /**
+   * Notes in one song, every track together, and Hit Objects in one chart. A note takes about ten
+   * bytes in a file, and the largest songs people have are about 300 KB, so about 30,000 notes:
+   * this allows three times that.
+   */
+  notes: 100_000,
+  /**
+   * Columns in one composed song. A column with no note still costs two bytes in `columnTempos`;
+   * the same ceiling as notes keeps a file of empty columns inside the same budget.
+   */
+  columns: 100_000,
+  /**
+   * A time in a recorded song or a chart, in ms: four hours. Nothing is played that long; the edge
+   * only keeps a time from being absurd.
+   */
+  timeMs: 4 * 60 * 60 * 1000,
+  /** The tempo: the composer's own bpm setting stops at 10,000. */
+  maxBpm: 10_000,
+  /**
+   * The lowest and highest Note Number: the MIDI axis, 0 to 127, widened by the largest Basepoint
+   * change, because the app refuses to move a note off the axis but a Basepoint change afterwards
+   * moves every note of a track without a clamp.
+   */
+  minNoteNumber: 0 - MAX_BASEPOINT_OFFSET,
+  maxNoteNumber: 127 + MAX_BASEPOINT_OFFSET,
+  /** Track volume, in percent: the app's volume slider runs from 0 to 125. */
+  maxVolume: 125,
+  /** A song's name. It usually comes from a file name, and file systems cap those at 255. */
+  nameLength: 255,
+  /** A track's alias: the app's alias inputs take 50 characters. */
+  aliasLength: 50,
+  /** The app's ids are 23 characters (Database.generateId); this leaves room for any older one. */
+  idLength: 64,
+  /**
+   * An instrument name, a setting id or an option id. Far above what the app's configuration
+   * names; the drift test checks that every name there fits.
+   */
+  keyLength: 64,
+} as const;

@@ -6,6 +6,9 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/song-format"
+  ],
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
@@ -30,9 +33,10 @@
     "build:all-no-root": "node ./scripts/buildApp.js All false",
     "dev:sky": "node ./scripts/startApp.js Sky",
     "dev:genshin": "node ./scripts/startApp.js Genshin",
-    "test": "npm run test:genshin && npm run test:sky",
+    "test": "npm run test:genshin && npm run test:sky && npm run test:song-format",
     "test:genshin": "cross-env PUBLIC_GAME=genshin vitest run",
     "test:sky": "cross-env PUBLIC_GAME=sky vitest run",
+    "test:song-format": "npm run check --workspace=packages/song-format && npm run test --workspace=packages/song-format",
     "test:update-fixtures": "cross-env UPDATE_FIXTURES=true npm run test"
   },
   "dependencies": {
