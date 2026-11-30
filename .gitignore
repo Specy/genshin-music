@@ -1,5 +1,7 @@
 # dependencies
 /node_modules
+# a workspace package's own, which holds its test runner's cache
+/packages/*/node_modules
 
 # sveltekit
 /.svelte-kit
