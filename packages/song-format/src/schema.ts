@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import type { GameRules } from './gameRules.ts';
 import { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
-import { LIMITS, PITCHES } from './limits.ts';
+import { KEY_PATTERN, LIMITS, PITCHES } from './limits.ts';
 
 export const SONG_KINDS = ['composed', 'recorded', 'vsrg'] as const;
 export type SongKind = (typeof SONG_KINDS)[number];
@@ -30,7 +30,7 @@ export const SNAP_POINTS = [1, 2, 4, 8, 16] as const;
 export const JUDGMENT_DIFFICULTY = { min: 1, max: 10 } as const;
 
 /** The issue a check adds carries its refusal code here, for read.ts to report. */
-function refusal(code: 'unknown-instrument' | 'invalid-setting' | 'inconsistent' | 'too-many') {
+function refusal(code: 'invalid-value' | 'too-long' | 'too-many' | 'inconsistent') {
   return { params: { refusal: code } };
 }
 
@@ -46,72 +46,66 @@ const columnSchema = z
   .min(0)
   .max(LIMITS.columns - 1);
 
-// A record drops a `__proto__` key without a word, so the raw input is asked first: the map holds
-// ids of settings, and any key that is not one is refused like every other unknown field.
+/** An instrument name, a setting id or an option id: checked by its shape, never by a list. */
+const keySchema = z
+  .string()
+  .max(LIMITS.keyLength)
+  .regex(KEY_PATTERN, 'A name is an ASCII letter, then ASCII letters, digits, - and _');
+
+// A record drops a `__proto__` key without a word, so the ids are checked on the raw input, before
+// the record is built: each must have the shape of a name, which `__proto__` has not.
 const settingsSchema = z
   .unknown()
-  .refine(
-    (value) => typeof value !== 'object' || value === null || !Object.hasOwn(value, '__proto__'),
-    {
-      message: 'A setting id cannot be __proto__',
-      ...refusal('invalid-setting'),
+  .superRefine((value, context) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return;
+    const ids = Object.keys(value);
+    if (ids.length > LIMITS.settings) {
+      context.addIssue({
+        code: 'custom',
+        message: `${ids.length} settings is more than ${LIMITS.settings}`,
+        ...refusal('too-many'),
+      });
+      return;
     }
-  )
-  .pipe(z.record(z.string().max(LIMITS.keyLength), z.string().max(LIMITS.keyLength)));
-
-/**
- * One track's instrument and the track's own properties (the app's SerializedInstrumentData), as
- * every kind of song stores them. The instrument must be one the song's game has, and its settings
- * must be ones the instrument declares, holding one of the declared values.
- */
-function trackInstrumentSchema(game: GameRules) {
-  const instruments = new Map(Object.entries(game.instruments));
-  return z
-    .strictObject({
-      name: z.string().max(LIMITS.keyLength),
-      volume: z.number().min(0).max(LIMITS.maxVolume),
-      /** Stereo position; the app leaves it out for a centred track. */
-      pan: z.number().min(-1).max(1).optional(),
-      /** The track's own Basepoint; empty when it follows the song's. */
-      pitch: z.enum(['', ...PITCHES]),
-      visible: z.boolean(),
-      icon: z.enum(NOTE_ICONS),
-      // Optional because the app writes a chart track it has just added without one: VsrgTrack's
-      // constructor hands InstrumentData an `alias` of undefined, which JSON then leaves out.
-      alias: z.string().max(LIMITS.aliasLength).optional(),
-      muted: z.boolean(),
-      solo: z.boolean(),
-      reverbOverride: z.boolean().nullable(),
-      /** Instrument Settings by setting id; the app writes it only for an instrument that has any. */
-      settings: settingsSchema.optional(),
-    })
-    .superRefine((track, context) => {
-      const rules = instruments.get(track.name);
-      if (rules === undefined) {
+    for (const id of ids) {
+      const tooLong = id.length > LIMITS.keyLength;
+      if (tooLong || !KEY_PATTERN.test(id)) {
         context.addIssue({
           code: 'custom',
-          path: ['name'],
-          message: `The game has no instrument "${track.name}"`,
-          ...refusal('unknown-instrument'),
+          path: [id],
+          message: tooLong ? 'A setting id is too long' : `"${id}" is not a setting id`,
+          ...refusal(tooLong ? 'too-long' : 'invalid-value'),
         });
         return;
       }
-      for (const [id, value] of Object.entries(track.settings ?? {})) {
-        const declared = rules.settings;
-        const setting =
-          declared !== undefined && Object.hasOwn(declared, id) ? declared[id] : undefined;
-        if (setting === undefined || !setting.options.includes(value)) {
-          context.addIssue({
-            code: 'custom',
-            path: ['settings', id],
-            message: `${track.name} has no setting "${id}" with the value "${value}"`,
-            ...refusal('invalid-setting'),
-          });
-          return;
-        }
-      }
-    });
-}
+    }
+  })
+  .pipe(z.record(z.string(), keySchema));
+
+/**
+ * One track's instrument and the track's own properties (the app's SerializedInstrumentData), as
+ * every kind of song stores them. The instrument's name and its settings are checked by their
+ * shape alone, not against the instruments of the song's game: the app decides what it can play
+ * (decided on 1 December 2026), so an instrument added to a game needs no release of this package.
+ */
+const trackInstrumentSchema = z.strictObject({
+  name: keySchema,
+  volume: z.number().min(0).max(LIMITS.maxVolume),
+  /** Stereo position; the app leaves it out for a centred track. */
+  pan: z.number().min(-1).max(1).optional(),
+  /** The track's own Basepoint; empty when it follows the song's. */
+  pitch: z.enum(['', ...PITCHES]),
+  visible: z.boolean(),
+  icon: z.enum(NOTE_ICONS),
+  // Optional because the app writes a chart track it has just added without one: VsrgTrack's
+  // constructor hands InstrumentData an `alias` of undefined, which JSON then leaves out.
+  alias: z.string().max(LIMITS.aliasLength).optional(),
+  muted: z.boolean(),
+  solo: z.boolean(),
+  reverbOverride: z.boolean().nullable(),
+  /** Instrument Settings by setting id; the app writes it only for an instrument that has any. */
+  settings: settingsSchema.optional(),
+});
 
 /** The header every song carries. The game is the one whose schema is reading the file. */
 function songDataSchema(game: GameRules, composed: boolean) {
@@ -209,7 +203,7 @@ function composedSongSchema(game: GameRules) {
       tracks: z
         .array(
           z.strictObject({
-            instrument: trackInstrumentSchema(game),
+            instrument: trackInstrumentSchema,
             notes: z.array(note).max(LIMITS.notes),
           })
         )
@@ -267,7 +261,7 @@ function recordedSongSchema(game: GameRules) {
       tracks: z
         .array(
           z.strictObject({
-            instrument: trackInstrumentSchema(game),
+            instrument: trackInstrumentSchema,
             notes: z.array(note).max(LIMITS.notes),
           })
         )
@@ -319,13 +313,13 @@ function vsrgSongSchema(game: GameRules) {
       tracks: z
         .array(
           z.strictObject({
-            instrument: trackInstrumentSchema(game),
+            instrument: trackInstrumentSchema,
             hitObjects: z.array(hitObject).max(LIMITS.notes),
             color: z.string().max(32).regex(TRACK_COLOR),
           })
         )
         .max(LIMITS.tracks),
-      instruments: z.array(trackInstrumentSchema(game)).max(LIMITS.tracks),
+      instruments: z.array(trackInstrumentSchema).max(LIMITS.tracks),
       trackModifiers: z
         .array(
           z.strictObject({

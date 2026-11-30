@@ -49,8 +49,23 @@ export const LIMITS = {
   /** The app's ids are 23 characters (Database.generateId); this leaves room for any older one. */
   idLength: 64,
   /**
-   * An instrument name, a setting id or an option id. Far above what the app's configuration
-   * names; the drift test checks that every name there fits.
+   * An instrument name, a setting id or an option id. The longest the app names today is 19
+   * characters (SFX_SpiritMantaCall): this is more than three times that, and still short enough to
+   * store in any index and show on one line.
    */
   keyLength: 64,
+  /** Instrument Settings one track stores: an instrument declares one at most today. */
+  settings: 16,
 } as const;
+
+/**
+ * The shape of an instrument name, a setting id and an option id. The package does not know which
+ * instruments a game has, or what each declares: the games gain instruments often, and the app
+ * decides what it can play, so a new instrument ships without a new release of this package. What
+ * it does hold a name to is a shape every name the app has today fits (Lyre, Old-Zither,
+ * SFX_TR-909, variant, ah): an ASCII letter, then ASCII letters, digits, `-` and `_`. No space,
+ * dot, slash, quote or angle bracket, so a name is safe as a path or URL segment, in HTML and in a
+ * log line, and none looks like another; the first letter keeps out names such as `__proto__` and
+ * `-x`. The length is LIMITS.keyLength.
+ */
+export const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;

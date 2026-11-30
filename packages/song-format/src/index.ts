@@ -41,6 +41,6 @@ export {
   type Complexity,
   type ComplexityLevel,
 } from './complexity.ts';
-export { LIMITS, PITCHES } from './limits.ts';
+export { KEY_PATTERN, LIMITS, PITCHES } from './limits.ts';
 export { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
-export type { GameRules, InstrumentRules, SettingRules } from './gameRules.ts';
+export type { GameRules } from './gameRules.ts';

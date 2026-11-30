@@ -3,7 +3,7 @@
 // package works out are the ones the app's own model gives. It runs once per game, like every test.
 import {readFileSync} from 'node:fs'
 import {describe, expect, it} from 'vitest'
-import {complexity, GAMES, readSong, songFacts, type SongFile} from '@specy/song-format'
+import {complexity, GAMES, KEY_PATTERN, LIMITS, readSong, songFacts, type SongFile} from '@specy/song-format'
 import {
     APP_NAME,
     ComposedSong,
@@ -103,6 +103,17 @@ function appFacts(song: ComposedSong | RecordedSong) {
 }
 
 describe('the song format package reads what the app writes', () => {
+    it("names of the game's instruments, settings and options of the shape it accepts", () => {
+        const names = Object.entries(INSTRUMENTS_DATA).flatMap(([name, instrument]) => [
+            name,
+            ...Object.entries(instrument.settings ?? {}).flatMap(([id, setting]) => [id, ...setting.options.map(option => option.id)]),
+        ])
+        for (const name of names) {
+            expect(name).toMatch(KEY_PATTERN)
+            expect(name.length).toBeLessThanOrEqual(LIMITS.keyLength)
+        }
+    })
+
     it('a composed song with every instrument of the game', () => {
         const song = buildEveryInstrumentSong()
         const facts = songFacts(read(song.serialize()))

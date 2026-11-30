@@ -15,7 +15,10 @@ export type TimedNote = {
 export type SongFacts = {
   game: GameId;
   kind: SongKind;
-  /** The instruments of the tracks that hold notes, each once, in track order. */
+  /**
+   * The instruments of the tracks that hold notes, by the names the file gives, each once, in track
+   * order. A name is well formed but may be one no game has yet: the app decides what it can play.
+   */
   instruments: string[];
   lengthMs: number;
   noteCount: number;
@@ -34,6 +37,7 @@ export function songKind(song: SongFile): SongKind {
   return song.type;
 }
 
+/** The names the file gives the instruments of its tracks that hold notes, each once, in order. */
 export function songInstruments(song: SongFile): string[] {
   const names =
     song.type === 'vsrg'

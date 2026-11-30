@@ -99,23 +99,20 @@ describe('readSong refuses', () => {
     ['an infinite bpm', recorded, (s) => (s['bpm'] = INFINITY), 'not-finite'],
     ['an infinite time', recorded, (s) => (notesOf(s)[0] = [60, INFINITY]), 'not-finite'],
     ['a volume that is not a number', composed, (s) => (at(track(s), 'instrument')['volume'] = NaN), 'not-finite'],
-    // the game's instruments and settings
-    ['a Genshin instrument in a Sky song', composed, (s) => (at(track(s), 'instrument')['name'] = 'Lyre'), 'unknown-instrument'],
-    ['an instrument named after an object member', composed, (s) => (at(track(s), 'instrument')['name'] = 'constructor'), 'unknown-instrument'],
-    ['a Sky instrument in a Genshin chart', vsrg, (s) => (at(track(s), 'instrument')['name'] = 'Piano'), 'unknown-instrument'],
-    ['a setting the instrument lacks', composed, (s) => (at(track(s), 'instrument')['settings'] = { variant: 'ah' }), 'invalid-setting'],
-    [
-      'a Variant the instrument lacks',
-      composed,
-      (s) => Object.assign(at(track(s), 'instrument'), { name: 'Aurora', settings: { variant: 'ee' } }),
-      'invalid-setting',
-    ],
-    [
-      'a setting named __proto__',
-      composed,
-      (s) => Object.assign(at(track(s), 'instrument'), { name: 'Aurora', settings: JSON.parse('{"__proto__": "ah"}') }),
-      'invalid-setting',
-    ],
+    // instrument names and settings that are not well formed
+    ['an instrument name with a space', composed, (s) => (at(track(s), 'instrument')['name'] = 'Old Zither'), 'invalid-value'],
+    ['an instrument name with markup', vsrg, (s) => (at(track(s), 'instrument')['name'] = '<b>Lyre</b>'), 'invalid-value'],
+    ['an instrument name that is a path', recorded, (s) => (at(track(s), 'instrument')['name'] = '../Lyre'), 'invalid-value'],
+    ['an instrument name outside ASCII', composed, (s) => (at(track(s), 'instrument')['name'] = 'Lyrе'), 'invalid-value'],
+    ['an instrument named __proto__', composed, (s) => (at(track(s), 'instrument')['name'] = '__proto__'), 'invalid-value'],
+    ['an empty instrument name', composed, (s) => (at(track(s), 'instrument')['name'] = ''), 'invalid-value'],
+    ['an instrument name that is a number', composed, (s) => (at(track(s), 'instrument')['name'] = 5), 'wrong-type'],
+    ['a chart instrument with a space', vsrg, (s) => list(s, 'instruments').push({ ...at(track(s), 'instrument'), name: 'a b' }), 'invalid-value'],
+    ['a setting id with a space', composed, (s) => (at(track(s), 'instrument')['settings'] = { 'my setting': 'ah' }), 'invalid-value'],
+    ['a setting named __proto__', composed, (s) => (at(track(s), 'instrument')['settings'] = JSON.parse('{"__proto__": "ah"}')), 'invalid-value'],
+    ['a Variant with a space', composed, (s) => (at(track(s), 'instrument')['settings'] = { variant: 'a h' }), 'invalid-value'],
+    ['a Variant that is a number', composed, (s) => (at(track(s), 'instrument')['settings'] = { variant: 1 }), 'wrong-type'],
+    ['settings in a list', composed, (s) => (at(track(s), 'instrument')['settings'] = ['ah']), 'wrong-type'],
     // unknown fields
     ['an unknown field', composed, (s) => (s['comment'] = 'hello'), 'unknown-field'],
     ['an unknown field in a track', recorded, (s) => (track(s)['extra'] = 1), 'unknown-field'],
@@ -169,6 +166,16 @@ describe('readSong refuses sizes past each bound', () => {
     ['a huge name', composed, (s) => (s['name'] = HUGE_TEXT), 'too-long'],
     ['an alias', composed, (s) => (at(track(s), 'instrument')['alias'] = 'x'.repeat(LIMITS.aliasLength + 1)), 'too-long'],
     ['an id', recorded, (s) => (s['id'] = 'x'.repeat(LIMITS.idLength + 1)), 'too-long'],
+    ['an instrument name', composed, (s) => (at(track(s), 'instrument')['name'] = 'x'.repeat(LIMITS.keyLength + 1)), 'too-long'],
+    ['a huge instrument name', vsrg, (s) => (at(track(s), 'instrument')['name'] = HUGE_TEXT), 'too-long'],
+    ['a setting id', composed, (s) => (at(track(s), 'instrument')['settings'] = { ['x'.repeat(LIMITS.keyLength + 1)]: 'ah' }), 'too-long'],
+    ['a setting value', composed, (s) => (at(track(s), 'instrument')['settings'] = { variant: 'x'.repeat(LIMITS.keyLength + 1) }), 'too-long'],
+    [
+      'settings on one track',
+      composed,
+      (s) => (at(track(s), 'instrument')['settings'] = Object.fromEntries(Array.from({ length: LIMITS.settings + 1 }, (_, i) => [`s${i}`, 'a']))),
+      'too-many',
+    ],
     [
       'tracks',
       composed,
@@ -214,6 +221,19 @@ describe('readSong accepts', () => {
     expect(Object.keys(result.song)).not.toContain('songNotes');
     expect(Object.keys(result.song)).not.toContain('pitchLevel');
     expect(refusedWith({ ...song, isEncrypted: true })).toBe('invalid-value');
+  });
+
+  it('a well-formed instrument name, whether or not a game has it', () => {
+    const named = (make: () => Song, name: string, settings?: Record<string, string>) =>
+      changed(make, (s) => Object.assign(at(track(s), 'instrument'), { name }, settings && { settings }));
+    expect(refusedWith(named(composed, 'Theremin'))).toBe('accepted');
+    expect(refusedWith(named(composed, 'Lyre'))).toBe('accepted');
+    expect(refusedWith(named(vsrg, 'Piano'))).toBe('accepted');
+    expect(refusedWith(named(recorded, 'SFX_TR-909'))).toBe('accepted');
+    expect(refusedWith(named(recorded, 'x'.repeat(LIMITS.keyLength)))).toBe('accepted');
+    expect(refusedWith(named(composed, 'constructor'))).toBe('accepted');
+    expect(refusedWith(named(composed, 'Aurora', { variant: 'ee', reverbTail: 'long' }))).toBe('accepted');
+    expect(refusedWith(named(composed, 'Lyre', { variant: 'ah' }))).toBe('accepted');
   });
 
   it('a Note Number a Basepoint change took past the MIDI axis', () => {

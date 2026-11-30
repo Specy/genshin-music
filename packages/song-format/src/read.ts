@@ -24,17 +24,16 @@ export const REFUSAL_CODES = [
   'newer-version',
   /** `data.appName` names no game. */
   'unknown-game',
-  /** A track names an instrument its game does not have. */
-  'unknown-instrument',
-  /** A track stores a setting its instrument does not declare, or a value the setting lacks. */
-  'invalid-setting',
   /** A field the format does not have. */
   'unknown-field',
   /** A field is missing or has the wrong type. */
   'wrong-type',
   /** A number is infinite or not a number. */
   'not-finite',
-  /** A value is not one the field allows (a Basepoint, an icon, a number of keys...). */
+  /**
+   * A value is not one the field allows (a Basepoint, an icon, a number of keys...), or a name that
+   * is not well formed (an instrument name, a setting id or an option id).
+   */
   'invalid-value',
   /** A number is outside its bounds. */
   'out-of-range',

@@ -96,6 +96,15 @@ describe('songFacts', () => {
     });
   });
 
+  it('lists instruments by the names the file gives, known to a game or not', () => {
+    const song = recorded([
+      ['Theremin', [[60, 0]]],
+      ['Piano', [[62, 10]]],
+      ['Lyre', [[64, 20]]],
+    ]);
+    expect(songFacts(song).instruments).toEqual(['Theremin', 'Piano', 'Lyre']);
+  });
+
   it('says 0 for a song with no notes', () => {
     expect(songFacts(recorded([['Lyre', []]]))).toMatchObject({ lengthMs: 0, noteCount: 0, instruments: [] });
   });

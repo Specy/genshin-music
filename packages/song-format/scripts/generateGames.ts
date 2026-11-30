@@ -1,7 +1,8 @@
-// Writes src/games.generated.ts from the app's game configuration (src/lib/games/<id>/game.json and
-// instruments/<Name>/meta.json), so the package never holds a hand-written copy of what a game
-// allows. Run it with `npm run generate --workspace=packages/song-format` after a game or an
-// instrument changes; the drift test in the app's test/songFormatDrift.test.ts fails until then.
+// Writes src/games.generated.ts from the app's game configuration (src/lib/games/<id>/game.json), so
+// the package never holds a hand-written copy of what a game allows. Run it with
+// `npm run generate --workspace=packages/song-format` after a game is added or its storage id or
+// tempo changers change; the drift test in the app's test/songFormatDrift.test.ts fails until then.
+// A game's instruments are left out on purpose: the package checks an instrument's name by shape.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,23 +26,6 @@ function field(value: unknown, key: string, context: string): unknown {
   return value[key];
 }
 
-function settingsOf(meta: unknown, context: string): Record<string, unknown> | undefined {
-  if (!isRecord(meta) || meta['settings'] === undefined) return undefined;
-  const settings = meta['settings'];
-  if (!isRecord(settings)) fail(`${context}: settings must be an object`);
-  const rules: Record<string, unknown> = {};
-  for (const [id, declaration] of Object.entries(settings)) {
-    const kind = field(declaration, 'kind', `${context} setting ${id}`);
-    // A kind this package does not know would let any value through, so it stops the generation
-    // until the package learns it.
-    if (kind !== 'variant') fail(`${context}: setting "${id}" has kind "${String(kind)}"`);
-    const options = field(declaration, 'options', `${context} setting ${id}`);
-    if (!isRecord(options)) fail(`${context}: setting "${id}" options must be an object`);
-    rules[id] = { kind, options: Object.keys(options) };
-  }
-  return rules;
-}
-
 function gameRules(id: string): Record<string, unknown> {
   const gameJson = readJson(join(GAMES_DIR, id, 'game.json'));
   const storageId = field(gameJson, 'storageId', `${id}/game.json`);
@@ -60,14 +44,7 @@ function gameRules(id: string): Record<string, unknown> {
     }
     return multiplier;
   });
-  const instrumentsDir = join(GAMES_DIR, id, 'instruments');
-  const instruments: Record<string, unknown> = {};
-  for (const name of readdirSync(instrumentsDir).sort()) {
-    const meta = readJson(join(instrumentsDir, name, 'meta.json'));
-    const settings = settingsOf(meta, `${id}/${name}`);
-    instruments[name] = settings === undefined ? {} : { settings };
-  }
-  return { storageId, instruments, tempoChangers };
+  return { storageId, tempoChangers };
 }
 
 const ids = readdirSync(GAMES_DIR, { withFileTypes: true })

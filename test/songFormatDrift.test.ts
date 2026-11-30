@@ -1,6 +1,6 @@
-// The song format package (packages/song-format) holds no hand-written copy of what a game allows:
-// scripts/generateGames.ts there writes it from src/lib/games. This fails when the two drift apart -
-// a game or an instrument changed and the generation was not run again - and pins the few format
+// The song format package (packages/song-format) holds no hand-written copy of the games it knows:
+// scripts/generateGames.ts there writes them from src/lib/games. This fails when the two drift apart -
+// a game was added or changed and the generation was not run again - and pins the few format
 // constants the package restates from the app. To bring the package in line:
 //   npm run generate --workspace=packages/song-format
 import {describe, expect, it} from 'vitest'
@@ -27,15 +27,6 @@ import {ComposerSettings, VsrgComposerSettings} from '$core/BaseSettings'
 function rulesFromRegistry() {
     return Object.fromEntries(Object.entries(gamesMeta).map(([id, meta]) => [id, {
         storageId: meta.gameJson.storageId,
-        instruments: Object.fromEntries(Object.entries(meta.instruments).map(([name, instrument]) => [
-            name,
-            instrument.settings === undefined ? {} : {
-                settings: Object.fromEntries(Object.entries(instrument.settings).map(([settingId, setting]) => [
-                    settingId,
-                    {kind: setting.kind, options: setting.options.map(option => option.id)},
-                ])),
-            },
-        ])),
         tempoChangers: meta.gameJson.composer.tempoChangers.map(changer => changer.changer),
     }]))
 }
@@ -45,25 +36,13 @@ describe('the song format package and the app configuration', () => {
         expect([...GAME_IDS]).toEqual(Object.keys(gamesMeta).sort())
     })
 
-    it('agree on every game, instrument, Instrument Setting and tempo changer', () => {
+    it('agree on every game and tempo changer', () => {
         expect(GAMES).toEqual(rulesFromRegistry())
     })
 
     it('agree that a composed column stores a tempo changer by its position', () => {
         for (const meta of Object.values(gamesMeta)) {
             meta.gameJson.composer.tempoChangers.forEach((changer, index) => expect(changer.id).toBe(index))
-        }
-    })
-
-    it('give every name the package checks room inside its bound', () => {
-        for (const meta of Object.values(gamesMeta)) {
-            for (const [name, instrument] of Object.entries(meta.instruments)) {
-                expect(name.length).toBeLessThanOrEqual(LIMITS.keyLength)
-                for (const [settingId, setting] of Object.entries(instrument.settings ?? {})) {
-                    expect(settingId.length).toBeLessThanOrEqual(LIMITS.keyLength)
-                    for (const option of setting.options) expect(option.id.length).toBeLessThanOrEqual(LIMITS.keyLength)
-                }
-            }
         }
     })
 })
