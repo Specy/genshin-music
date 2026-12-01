@@ -3,11 +3,13 @@
  * services/music/src/features): versions that rise by one on every change, a change refused when
  * it did not start from the server's version, one order of changes read a page at a time, the
  * Allowance, a deleted song kept for 30 days and brought back, a song moved back to its device,
- * folders, and calls refused for a while or never answered. It is for the tests, which run the
+ * folders, the notice of a deletion removed for good after CHANGES_KEPT_DAYS so that a device whose
+ * place is older is answered PLACE_FORGOTTEN, and calls refused for a while or never answered. It is for the tests, which run the
  * engine against it, and is no part of what the app loads.
  */
 import { decodeSongFile } from './songFile';
 import {
+  CHANGES_KEPT_DAYS,
   CHANGES_PAGE_DEFAULT,
   SONG_FILE_MAX_BYTES,
   type Allowance,
@@ -20,7 +22,9 @@ import {
 } from './service';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 
-const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEPT_MS = 30 * DAY_MS;
+const CHANGES_KEPT_MS = CHANGES_KEPT_DAYS * DAY_MS;
 export const STAND_IN_FOLDER_MAX = 200;
 
 interface HeldSong {
@@ -37,6 +41,7 @@ interface HeldFolder {
   readonly sortOrder: FolderSortOrder;
   readonly removed: boolean;
   readonly position: number;
+  readonly changedAt: number;
 }
 
 type Stop = Extract<ServiceError, { readonly code: 'RATE_LIMITED' | 'NO_ANSWER' }>;
@@ -69,6 +74,8 @@ interface Collection {
   readonly songs: Map<string, HeldSong>;
   readonly folders: Map<string, HeldFolder>;
   top: number;
+  /** The place of the last change removed for good: a device whose place is before it missed it. */
+  forgotten: number;
 }
 
 export function musicServiceStandIn(clock: { now(): number }): MusicServiceStandIn {
@@ -88,7 +95,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
   function mine(key = profile?.id ?? ''): Collection {
     const found = collections.get(key);
     if (found !== undefined) return found;
-    const made: Collection = { songs: new Map(), folders: new Map(), top: 0 };
+    const made: Collection = { songs: new Map(), folders: new Map(), top: 0, forgotten: 0 };
     collections.set(key, made);
     return made;
   }
@@ -110,7 +117,22 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
     if (stop !== null) return stop;
     if (profile === null) return { code: 'SIGNED_OUT' };
     if (refused !== null) return { code: 'ACCOUNT_REFUSED', reason: refused };
+    forgetOld(mine());
     return null;
+  }
+
+  /** Removes for good what was deleted CHANGES_KEPT_DAYS ago or more, as the server does. */
+  function forgetOld(collection: Collection): void {
+    const before = clock.now() - CHANGES_KEPT_MS;
+    const forget = (held: { readonly position: number; readonly changedAt: number }) => {
+      if (held.changedAt > before) return false;
+      collection.forgotten = Math.max(collection.forgotten, held.position);
+      return true;
+    };
+    for (const [id, held] of collection.songs)
+      if (held.state === 'deleted' && forget(held)) collection.songs.delete(id);
+    for (const [id, held] of collection.folders)
+      if (held.removed && forget(held)) collection.folders.delete(id);
   }
 
   /** Whether the answer of a change just made is lost on its way back. */
@@ -279,7 +301,13 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
         const held = mine().folders.get(id);
         if ((held === undefined || held.removed) && present >= STAND_IN_FOLDER_MAX)
           return { ok: false, error: { code: 'FOLDER_LIMIT_REACHED', max: STAND_IN_FOLDER_MAX } };
-        mine().folders.set(id, { name, sortOrder, removed: false, position: nextPosition() });
+        mine().folders.set(id, {
+          name,
+          sortOrder,
+          removed: false,
+          position: nextPosition(),
+          changedAt: clock.now(),
+        });
         return { ok: true, value: { id } };
       },
       async remove({ id }) {
@@ -287,7 +315,12 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
         if (stop !== null) return { ok: false, error: stop };
         const held = mine().folders.get(id);
         if (held === undefined || held.removed) return { ok: true, value: { removed: false } };
-        mine().folders.set(id, { ...held, removed: true, position: nextPosition() });
+        mine().folders.set(id, {
+          ...held,
+          removed: true,
+          position: nextPosition(),
+          changedAt: clock.now(),
+        });
         return { ok: true, value: { removed: true } };
       },
     },
@@ -295,6 +328,8 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async read({ after, limit = CHANGES_PAGE_DEFAULT }) {
         const stop = signedGate('changes.read');
         if (stop !== null) return { ok: false, error: stop };
+        if (after > 0 && after < mine().forgotten)
+          return { ok: false, error: { code: 'PLACE_FORGOTTEN' } };
         const all: Change[] = [];
         for (const [id, held] of mine().songs) {
           if (held.position <= after) continue;

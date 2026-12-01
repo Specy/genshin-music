@@ -4,11 +4,19 @@
  * specy-services is where they come from; each choice the plan left open is marked "(chosen)".
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
-import type { HeldVersion, SongPlace, SongRecord, SongRefusal, FolderRecord } from './memory';
+import type {
+  CatchUp,
+  HeldVersion,
+  SongPlace,
+  SongRecord,
+  SongRefusal,
+  FolderRecord,
+} from './memory';
 import {
   FOLDER_NAME_MAX,
   FOLDER_SORT_ORDERS,
   type Allowance,
+  type Change,
   type FolderChange,
   type FolderSortOrder,
   type ProfileId,
@@ -396,6 +404,46 @@ export function folderChangeEffect(
 ): 'write' | 'remove' | 'nothing' {
   if (record?.pending === 'put' || record?.pending === 'remove') return 'nothing';
   return change.kind === 'folder-put' ? 'write' : 'remove';
+}
+
+/**
+ * A catch-up's list once the read from the start has named `change`: its song or folder is in
+ * the Account still, whatever the change says of it.
+ */
+export function catchUpAfter(catchUp: CatchUp, change: Change): CatchUp {
+  const { id } = change;
+  return change.kind === 'folder-put' || change.kind === 'folder-removed'
+    ? { ...catchUp, folders: catchUp.folders.filter((folder) => folder !== id) }
+    : { ...catchUp, songs: catchUp.songs.filter((song) => song !== id) };
+}
+
+export type UnnamedSongEffect = Extract<
+  SongEffect,
+  { readonly kind: 'nothing' | 'remove' | 'forget' | 'keep-as-local' }
+>;
+
+/**
+ * What becomes of a song the device has a record of when a read of the whole collection, from the
+ * start, does not name it. The service removes a deletion's notice for good CHANGES_KEPT_DAYS
+ * after it, so the song was deleted on another device while this one was away: it goes as a
+ * deletion read in time would, and one with an edit here not sent stays as a Local Song rather
+ * than being lost (chosen, as for a deletion read in time). A song that never reached the service
+ * is on its way, not gone.
+ */
+export function unnamedSongEffect(record: SongRecord): UnnamedSongEffect {
+  if (record.version === 0) return { kind: 'nothing' };
+  if (record.intent !== 'synced') return { kind: 'forget' };
+  if (contentWaiting(record)) return { kind: 'keep-as-local' };
+  return { kind: 'remove' };
+}
+
+/**
+ * The same for a folder: removed on another device while this one was away, so it leaves this
+ * device too, unless a change of this device's own waits to be sent, which wins as the last write
+ * to reach the service (chosen, as for a removal read in time).
+ */
+export function unnamedFolderEffect(record: FolderRecord): 'remove' | 'nothing' {
+  return record.pending === null ? 'remove' : 'nothing';
 }
 
 export type SongStatus = 'up-to-date' | 'waiting' | 'changed-elsewhere' | 'refused';

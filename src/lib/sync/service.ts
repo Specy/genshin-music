@@ -19,6 +19,13 @@ export const FOLDER_NAME_MAX = 100;
 export const CHANGES_PAGE_MAX = 500;
 export const CHANGES_PAGE_DEFAULT = 200;
 
+/**
+ * How long after a song or a folder is deleted the notice of its deletion stays in the order of
+ * changes, in days: a device that has not read the changes in that time is answered
+ * PLACE_FORGOTTEN, and reads the whole collection again from the start.
+ */
+export const CHANGES_KEPT_DAYS = 90;
+
 /** The most kept songs `deletedSongs.list` gives. */
 export const DELETED_SONGS_LIST_MAX = 500;
 
@@ -101,6 +108,12 @@ export type ServiceError =
   | ({ readonly code: 'ALLOWANCE_FULL' } & Allowance)
   | { readonly code: 'FOLDER_LIMIT_REACHED'; readonly max: number }
   | { readonly code: 'RATE_LIMITED'; readonly retryAfterSeconds: number }
+  /**
+   * The place a device read changes from is older than the oldest change the service still keeps:
+   * a deletion after it may have been removed for good. Nothing is answered; the device reads
+   * again from 0, the start, and settles what it holds against the whole collection.
+   */
+  | { readonly code: 'PLACE_FORGOTTEN' }
   | { readonly code: 'NO_ANSWER' };
 
 export type ServiceErrorCode = ServiceError['code'];
@@ -192,7 +205,7 @@ export interface MusicService {
           readonly more: boolean;
           readonly allowance: Allowance;
         },
-        Signed
+        Signed | 'PLACE_FORGOTTEN'
       >
     >;
   };

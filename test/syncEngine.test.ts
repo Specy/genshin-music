@@ -6,7 +6,7 @@ import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {SEND_HOLD_MS} from '../src/lib/sync/rules'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
-import type {MusicService} from '../src/lib/sync/service'
+import {CHANGES_KEPT_DAYS, type MusicService} from '../src/lib/sync/service'
 import {buildComposedSong} from './builders'
 
 // The sync engine against the stand-in of the music App Service: devices that each have their own
@@ -384,6 +384,162 @@ describe('refusals, silence and failures half way', () => {
         await a.engine.refreshSignIn()
         await a.engine.syncNow()
         expect(standIn.song('s1')?.song?.name).toBe('Still here, edited')
+    })
+})
+
+describe('a device away longer than the service keeps deletions', () => {
+    const AWAY = (CHANGES_KEPT_DAYS + 1) * 24 * 60 * 60 * 1000
+
+    /**
+     * Two devices signed in. B reads changes through a service that notes each answer, and that
+     * can cut a catch-up off with no answer after its first page from the start.
+     */
+    async function twoDevices() {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const answers: string[] = []
+        let cut = false
+        const read: MusicService['changes']['read'] = async input => {
+            const catchingUp = answers.at(-2) === 'PLACE_FORGOTTEN' && answers.at(-1) === 'page from the start'
+            if (cut && input.after > 0 && catchingUp) {
+                cut = false
+                answers.push('NO_ANSWER')
+                return {ok: false, error: {code: 'NO_ANSWER'}}
+            }
+            const answer = await w.standIn.service.changes.read(input)
+            answers.push(answer.ok ? (input.after === 0 ? 'page from the start' : 'page') : answer.error.code)
+            return answer
+        }
+        const a = w.device()
+        const b = w.device({service: {...w.standIn.service, changes: {read}}})
+        await a.engine.start()
+        await b.engine.start()
+        return {...w, a, b, answers, cutCatchUp: () => { cut = true }}
+    }
+
+    type Device = Awaited<ReturnType<typeof twoDevices>>['a']
+
+    async function addFolder(device: Device, name: string) {
+        await device.library.writeFolder({id: 'folder-1', name, sortOrder: 'alphabetical'})
+        await device.engine.folderSaved('folder-1')
+    }
+
+    async function remove(device: Device, songId: string, folder: boolean) {
+        await device.library.removeSong(songId)
+        await device.engine.songRemoved(songId)
+        if (!folder) return
+        await device.library.removeFolder('folder-1')
+        await device.engine.folderRemoved('folder-1')
+    }
+
+    it('catches up from the start, and holds what the Account holds, as before', async () => {
+        const {a, b, answers, later} = await twoDevices()
+        await a.add('kept', 'Kept', 'account')
+        await a.add('changed', 'Changed', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        // While B is away, A edits, adds, and deletes a song B never had.
+        await a.edit('changed', 'Changed on A')
+        await a.add('new', 'New', 'account')
+        await a.add('brief', 'Brief', 'account')
+        await a.engine.syncNow()
+        await remove(a, 'brief', false)
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(answers.slice(-2)).toEqual(['PLACE_FORGOTTEN', 'page from the start'])
+        expect(await b.name('kept')).toBe('Kept')
+        expect(await b.name('changed')).toBe('Changed on A')
+        expect(await b.name('new')).toBe('New')
+        expect(await b.library.song('brief')).toBeNull()
+        expect([...b.engine.state.songs.values()].map(mark => mark.status)).toEqual(['up-to-date', 'up-to-date', 'up-to-date'])
+        expect(b.engine.state.keptAsLocal).toEqual([])
+        const {position} = await a.memory.account(PROFILE.id)
+        expect(await b.memory.account(PROFILE.id)).toMatchObject({position, catchUp: null})
+        // And it reads on from its place again.
+        await a.edit('kept', 'Kept, then edited')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(answers.at(-1)).toBe('page')
+        expect(await b.name('kept')).toBe('Kept, then edited')
+    })
+
+    it('a song and a folder deleted elsewhere meanwhile leave this device, as a deletion read late', async () => {
+        const {a, b, standIn, later} = await twoDevices()
+        await addFolder(a, 'Favourites')
+        await a.add('gone', 'Gone', 'account')
+        await a.add('stays', 'Stays', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.name('gone')).toBe('Gone')
+        expect(b.library.foldersById.has('folder-1')).toBe(true)
+        await remove(a, 'gone', true)
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(standIn.song('gone')).toBeNull()
+        expect(await b.library.song('gone')).toBeNull()
+        expect(await b.memory.song('gone')).toBeUndefined()
+        expect(b.engine.state.keptAsLocal).toEqual([])
+        expect(b.library.foldersById.has('folder-1')).toBe(false)
+        expect(await b.memory.folder('folder-1')).toBeUndefined()
+        expect(await b.name('stays')).toBe('Stays')
+        await b.engine.syncNow()
+        expect(standIn.song('gone')).toBeNull()
+        expect(standIn.folder('folder-1')).toBeNull()
+    })
+
+    it('a song edited here meanwhile and deleted elsewhere stays here, as a Local Song', async () => {
+        const {a, b, standIn, later} = await twoDevices()
+        await addFolder(a, 'Favourites')
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await b.edit('s1', 'Edited on B')
+        await addFolder(b, 'Renamed on B')
+        await remove(a, 's1', true)
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('Edited on B')
+        expect(b.engine.state.songs.has('s1')).toBe(false)
+        expect(b.engine.state.keptAsLocal).toEqual(['s1'])
+        expect(standIn.song('s1')).toBeNull()
+        expect(standIn.allowance().used).toBe(0)
+        // A folder renamed here goes back to the Account: the last write to reach it wins.
+        expect(b.library.foldersById.get('folder-1')?.name).toBe('Renamed on B')
+        expect(standIn.folder('folder-1')).toMatchObject({name: 'Renamed on B', removed: false})
+    })
+
+    it('loses nothing when the catch-up is cut off half way, and goes on from where it stopped', async () => {
+        const {a, b, standIn, answers, later, cutCatchUp} = await twoDevices()
+        standIn.setAllowed(300)
+        await a.add('early', 'Early', 'account')
+        await a.add('gone', 'Gone', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await remove(a, 'gone', false)
+        await a.engine.syncNow()
+        for (let i = 0; i < 205; i++) await a.add(`s${i}`, `Song ${i}`, 'account')
+        await a.engine.syncNow()
+        later(AWAY)
+        cutCatchUp()
+        await b.engine.syncNow()
+        expect(answers.slice(-3)).toEqual(['PLACE_FORGOTTEN', 'page from the start', 'NO_ANSWER'])
+        expect(b.engine.state.activity.offline).toBe(true)
+        // Nothing is settled before the read reaches the end, and the first page named 'early'.
+        expect(await b.name('gone')).toBe('Gone')
+        expect(await b.name('early')).toBe('Early')
+        expect((await b.memory.account(PROFILE.id)).catchUp).toEqual({songs: ['gone'], folders: []})
+        later(60_000)
+        await b.engine.syncNow()
+        expect(answers.filter(answer => answer === 'PLACE_FORGOTTEN')).toHaveLength(1)
+        expect(await b.library.song('gone')).toBeNull()
+        expect(await b.name('early')).toBe('Early')
+        expect(b.engine.state.songs.get('early')?.status).toBe('up-to-date')
+        expect(b.library.songsById.size).toBe(206)
+        expect(b.engine.state.keptAsLocal).toEqual([])
+        expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
     })
 })
 

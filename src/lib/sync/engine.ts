@@ -17,6 +17,7 @@ import {
   READ_EVERY_MS,
   agreed,
   anythingWaiting,
+  catchUpAfter,
   contentWaiting,
   fetchedEffect,
   firstSignInOffer,
@@ -33,12 +34,15 @@ import {
   signOutPlan,
   songChangeEffect,
   songMark,
+  unnamedFolderEffect,
+  unnamedSongEffect,
   waitAfterNoAnswer,
   whatToSend,
   afterPut,
   type ConflictChoice,
   type FirstSignInOffer,
   type NewSongPlace,
+  type SongEffect,
   type SongMark,
 } from './rules';
 import {
@@ -551,28 +555,81 @@ export class SyncEngine {
   private async readChanges(profile: ProfileId): Promise<void> {
     for (;;) {
       const { position } = await this.memory.account(profile);
-      const page = need(
-        await this.service.changes.read({ after: position, limit: CHANGES_PAGE_DEFAULT })
-      );
+      const answer = await this.service.changes.read({
+        after: position,
+        limit: CHANGES_PAGE_DEFAULT,
+      });
+      // The service forgot the place: a deletion after it may be gone for good, so the device
+      // reads the whole collection again from the start, noting first what it holds, and settles
+      // at the end what the read did not name. A catch-up cut off before starts again too, with
+      // what it holds now.
+      if (!answer.ok && answer.error.code === 'PLACE_FORGOTTEN' && position > 0) {
+        const songs = (await this.memory.songs()).filter((record) => record.account === profile);
+        const folders = (await this.memory.folders()).filter(
+          (record) => record.account === profile
+        );
+        await this.memory.changeAccount(profile, (stored) => ({
+          ...stored,
+          position: 0,
+          catchUp: {
+            songs: songs.map((record) => record.id),
+            folders: folders.map((record) => record.id),
+          },
+        }));
+        continue;
+      }
+      const page = need(answer);
       await this.memory.changeAccount(profile, (stored) => ({
         ...stored,
         allowance: page.allowance,
       }));
       for (const change of page.changes) {
         await this.applyChange(profile, change);
-        await this.advance(profile, change.position);
+        await this.advance(profile, change.position, change);
       }
       await this.advance(profile, page.next);
-      if (!page.more) return;
+      if (!page.more) return this.finishCatchUp(profile);
     }
   }
 
-  /** Moves the place forward, never back: another tab may have gone further. */
-  private async advance(profile: ProfileId, position: number): Promise<void> {
+  /**
+   * Moves the place forward, never back (another tab may have gone further), past `change` when
+   * one was taken: a catch-up under way strikes its song or folder off its list in the same step.
+   */
+  private async advance(profile: ProfileId, position: number, change?: Change): Promise<void> {
     await this.memory.changeAccount(profile, (stored) => ({
       ...stored,
       position: Math.max(stored.position, position),
+      catchUp:
+        change === undefined || stored.catchUp === null
+          ? stored.catchUp
+          : catchUpAfter(stored.catchUp, change),
     }));
+  }
+
+  /**
+   * Ends a catch-up once the read from the start has reached the end: what it did not name was
+   * removed from the Account for good while this device was away. Each step only removes or
+   * forgets, so one stopped half way is done again whole the next time.
+   */
+  private async finishCatchUp(profile: ProfileId): Promise<void> {
+    const { catchUp } = await this.memory.account(profile);
+    if (catchUp === null) return;
+    for (const id of catchUp.songs) {
+      const record = await this.memory.song(id);
+      if (record !== undefined && record.account === profile)
+        await this.takeSongEffect(id, unnamedSongEffect(record));
+    }
+    for (const id of catchUp.folders) {
+      const record = await this.memory.folder(id);
+      if (
+        record !== undefined &&
+        record.account === profile &&
+        unnamedFolderEffect(record) === 'remove'
+      )
+        await this.removeFolder(id);
+    }
+    await this.memory.changeAccount(profile, (stored) => ({ ...stored, catchUp: null }));
   }
 
   private async applyChange(profile: ProfileId, change: Change): Promise<void> {
@@ -582,6 +639,14 @@ export class SyncEngine {
     const record = await this.memory.song(id);
     if (record !== undefined && record.account !== profile) return;
     const effect = songChangeEffect(record, change);
+    if (effect.kind === 'fetch') return this.fetchAccountVersion(profile, id);
+    await this.takeSongEffect(id, effect);
+  }
+
+  private async takeSongEffect(
+    id: string,
+    effect: Exclude<SongEffect, { readonly kind: 'fetch' }>
+  ): Promise<void> {
     switch (effect.kind) {
       case 'nothing':
         return;
@@ -603,9 +668,6 @@ export class SyncEngine {
         this.touched = true;
         await this.memory.changeSong(id, () => undefined);
         return;
-      case 'fetch':
-        await this.fetchAccountVersion(profile, id);
-        return;
     }
   }
 
@@ -614,23 +676,25 @@ export class SyncEngine {
     if (record !== undefined && record.account !== profile) return;
     const effect = folderChangeEffect(record, change);
     if (effect === 'nothing') return;
+    if (change.kind === 'folder-removed') return this.removeFolder(change.id);
     this.touched = true;
-    if (change.kind === 'folder-put') {
-      await this.device.writeFolder({
-        id: change.id,
-        name: change.name,
-        sortOrder: change.sortOrder,
-      });
-      await this.memory.changeFolder(change.id, () => ({
-        id: change.id,
-        account: profile,
-        pending: null,
-        refused: false,
-      }));
-      return;
-    }
-    await this.device.removeFolder(change.id);
-    await this.memory.changeFolder(change.id, () => undefined);
+    await this.device.writeFolder({
+      id: change.id,
+      name: change.name,
+      sortOrder: change.sortOrder,
+    });
+    await this.memory.changeFolder(change.id, () => ({
+      id: change.id,
+      account: profile,
+      pending: null,
+      refused: false,
+    }));
+  }
+
+  private async removeFolder(id: string): Promise<void> {
+    this.touched = true;
+    await this.device.removeFolder(id);
+    await this.memory.changeFolder(id, () => undefined);
   }
 
   /** Fetches the Account's version of a song and does with it what fetchedEffect says. */
@@ -937,6 +1001,7 @@ export class SyncEngine {
     await this.memory.changeAccount(profile, (stored) => ({
       ...stored,
       position: 0,
+      catchUp: null,
       allowance: null,
       retryAt: 0,
       failures: 0,

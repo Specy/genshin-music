@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest'
 import {
     SEND_HOLD_MS,
     afterPut,
+    catchUpAfter,
     fetchedEffect,
     firstSignInOffer,
     folderChangeEffect,
@@ -14,6 +15,8 @@ import {
     signOutPlan,
     songChangeEffect,
     songMark,
+    unnamedFolderEffect,
+    unnamedSongEffect,
     waitAfterNoAnswer,
     whatToSend,
 } from '../src/lib/sync/rules'
@@ -246,5 +249,42 @@ describe('marks and waits', () => {
         const waits = [1, 2, 3, 4, 9].map(waitAfterNoAnswer)
         expect(waits).toEqual([...waits].sort((a, b) => a - b))
         expect(waits[3]).toBe(waits[4])
+    })
+})
+
+describe('a read of the whole collection after the service forgot the place', () => {
+    it('strikes off the song or folder each change names, whatever the change says', () => {
+        const catchUp = {songs: ['s1', 's2'], folders: ['f1']}
+        expect(catchUpAfter(catchUp, {kind: 'song-deleted', position: 4, id: 's1', version: 2}))
+            .toEqual({songs: ['s2'], folders: ['f1']})
+        expect(catchUpAfter(catchUp, {kind: 'folder-removed', position: 5, id: 'f1'}))
+            .toEqual({songs: ['s1', 's2'], folders: []})
+        expect(catchUpAfter(catchUp, {kind: 'folder-put', position: 6, id: 's1', name: 'F', sortOrder: 'alphabetical'}))
+            .toEqual(catchUp)
+    })
+
+    it('removes a song it does not name that the device has not changed since it last agreed', () => {
+        expect(unnamedSongEffect(record()).kind).toBe('remove')
+    })
+
+    it('keeps one changed here since, or held beside the Account\'s, as a Local Song', () => {
+        expect(unnamedSongEffect(record({changed: true})).kind).toBe('keep-as-local')
+        expect(unnamedSongEffect(record({other: {version: 4, song: song('Theirs')}})).kind).toBe('keep-as-local')
+    })
+
+    it('forgets a deletion or a move back to the device that waits: the Account has nothing left to tell', () => {
+        expect(unnamedSongEffect(record({intent: 'deleted'})).kind).toBe('forget')
+        expect(unnamedSongEffect(record({intent: 'local'})).kind).toBe('forget')
+    })
+
+    it('leaves a song that never reached the service, which is on its way', () => {
+        expect(unnamedSongEffect(newSongRecord('s1', 'p1', 0)).kind).toBe('nothing')
+    })
+
+    it('removes a folder it does not name, unless a change of the device\'s own waits to be sent', () => {
+        const folder = {id: 'f1', account: 'p1', refused: false}
+        expect(unnamedFolderEffect({...folder, pending: null})).toBe('remove')
+        expect(unnamedFolderEffect({...folder, pending: 'put'})).toBe('nothing')
+        expect(unnamedFolderEffect({...folder, pending: 'remove'})).toBe('nothing')
     })
 })

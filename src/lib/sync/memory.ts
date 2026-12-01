@@ -75,11 +75,24 @@ export interface FolderRecord {
   readonly refused: boolean;
 }
 
+/**
+ * A read of the whole collection from the start, after the service forgot the device's place
+ * (PLACE_FORGOTTEN): the songs and folders the device had a record of when it began that the read
+ * has not named yet. It is kept with the place, so that a read cut off half way goes on from there
+ * and still knows what the pages before named.
+ */
+export interface CatchUp {
+  readonly songs: readonly SongId[];
+  readonly folders: readonly FolderId[];
+}
+
 /** What the device remembers for one Account, in this game. */
 export interface AccountRecord {
   readonly profile: ProfileId;
   /** The place in the order of changes up to which the device has taken every change. */
   readonly position: ChangePosition;
+  /** The read from the start under way, or null when none is. */
+  readonly catchUp: CatchUp | null;
   /** What the service last said of the Allowance, or null before it said anything. */
   readonly allowance: Allowance | null;
   /** The place the person last chose for a new song. */
@@ -110,6 +123,7 @@ export function newAccountRecord(profile: ProfileId): AccountRecord {
   return {
     profile,
     position: 0,
+    catchUp: null,
     allowance: null,
     lastPlace: 'account',
     offerAnswered: false,
@@ -188,6 +202,16 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function parseCatchUp(value: unknown): CatchUp | null | undefined {
+  if (value === null) return null;
+  if (!isObject(value) || !isIdList(value.songs) || !isIdList(value.folders)) return undefined;
+  return { songs: value.songs, folders: value.folders };
+}
+
 function parseAllowance(value: unknown): Allowance | null | undefined {
   if (value === null) return null;
   if (!isObject(value) || !isCount(value.allowed) || !isCount(value.used)) return undefined;
@@ -250,11 +274,13 @@ export function parseFolderRecord(value: unknown): FolderRecord | undefined {
 export function parseAccountRecord(value: unknown): AccountRecord | undefined {
   if (!isObject(value)) return undefined;
   const { profile, position, offerAnswered, retryAt, failures } = value;
+  const catchUp = parseCatchUp(value.catchUp);
   const allowance = parseAllowance(value.allowance);
   const lastPlace = SONG_PLACES.find((place) => place === value.lastPlace);
   if (
     typeof profile !== 'string' ||
     !isCount(position) ||
+    catchUp === undefined ||
     allowance === undefined ||
     lastPlace === undefined ||
     typeof offerAnswered !== 'boolean' ||
@@ -262,7 +288,7 @@ export function parseAccountRecord(value: unknown): AccountRecord | undefined {
     !isCount(failures)
   )
     return undefined;
-  return { profile, position, allowance, lastPlace, offerAnswered, retryAt, failures };
+  return { profile, position, catchUp, allowance, lastPlace, offerAnswered, retryAt, failures };
 }
 
 function parseSession(value: unknown): Session | undefined {
