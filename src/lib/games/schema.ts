@@ -208,11 +208,12 @@ export type GameJson = {
     analytics: { tagId: string; configId: string };
     updateChannelKey: StorageId;
     /**
-     * The package id of this game's Android app on Google Play, for a game that has one. The
-     * privacy policy names the Play app with it: Google Play rejects a policy that doesn't
-     * identify the app of its store listing.
+     * This game's Android app on Google Play (a TWA), for a game that has one: its package id,
+     * and the origin the app loads, which is where the browser keeps the app's data. The privacy
+     * policy names the Play app by its package, because Google Play rejects a policy that doesn't
+     * identify the app of its store listing, and tells Play users which site data to clear.
      */
-    playStoreId?: string;
+    playStore?: { packageId: string; origin: string };
   };
 
   /**

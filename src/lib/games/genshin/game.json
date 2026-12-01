@@ -24,7 +24,10 @@
       "configId": "G-BSC3PC58G4"
     },
     "updateChannelKey": "Genshin",
-    "playStoreId": "genshinmusic.specy.twa"
+    "playStore": {
+      "packageId": "genshinmusic.specy.twa",
+      "origin": "https://specy.github.io"
+    }
   },
   "notes": {
     "perColumn": 21,

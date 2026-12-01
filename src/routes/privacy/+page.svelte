@@ -5,6 +5,7 @@
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import Header from '$cmp/header/Header.svelte';
+  import AppLink from '$cmp/AppLink.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
 
   // QUIRK: this whole page is hardcoded English, no t() calls anywhere - preserved as-is, not
@@ -20,7 +21,11 @@
   const addresses = new Intl.ListFormat('en', { type: 'conjunction' }).format(
     game.display.transferOrigins.map((origin) => origin.replace(/^https?:\/\//, ''))
   );
-  const playStoreId = game.meta.playStoreId;
+  const playStore = game.meta.playStore;
+  const playStoreHost = playStore && new URL(playStore.origin).host;
+  // The "Delete your data" section's anchor is the Delete data URL of the Google Play listing
+  // (/privacy#delete-data) - keep the id stable.
+  const DELETE_DATA_ID = 'delete-data';
 
   onMount(() => {
     setPageVisited('privacy');
@@ -44,9 +49,9 @@
 
     <p>
       This privacy policy covers <strong>{appName}</strong>, the app at {addresses}.
-      {#if playStoreId}
+      {#if playStore}
         It also covers its Android app on Google Play, "{appName}" (package
-        <code>{playStoreId}</code>).
+        <code>{playStore.packageId}</code>).
       {/if}
       The app is made by <strong>{DEVELOPER}</strong>, an independent developer, who is responsible
       for the data described here.
@@ -69,6 +74,10 @@
         Library to our server. Nothing else about you leaves your device.
       </li>
       <li>We don't sell data and we don't show ads.</li>
+      <li>
+        You can delete your data yourself at any time: see
+        <a href="#{DELETE_DATA_ID}" class="privacy-link">Delete your data</a>.
+      </li>
     </ul>
 
     <h2>What stays on your device</h2>
@@ -79,8 +88,8 @@
       device. If you connect a MIDI keyboard, the app reads its notes on your device only.
     </p>
     <p>
-      You can delete this data in the app, or all of it at once by clearing the site's data in your
-      browser or uninstalling the app.
+      To delete it, follow the steps in
+      <a href="#{DELETE_DATA_ID}" class="privacy-link">Delete your data</a>.
     </p>
 
     <h2>Analytics</h2>
@@ -169,16 +178,64 @@
       can see the analytics reports.
     </p>
 
-    <h2>How long data is kept and how to delete it</h2>
-    <ul>
-      <li>Data on your device stays there until you delete it.</li>
+    <h2 id={DELETE_DATA_ID}>Delete your data</h2>
+    <p>
+      {appName} by {DEVELOPER} has no accounts. The data it keeps is on your device, plus the analytics
+      described above, and you can delete the data on your device yourself at any time.
+    </p>
+
+    <h3>Delete your songs, folders and themes</h3>
+    <ol>
       <li>
-        Google Analytics deletes the data tied to the random identifier after at most 14 months.
-        Clearing the site's data or uninstalling the app removes the identifier, so later visits
-        can't be connected to earlier ones.
+        Open the <AppLink href="/backup" class="privacy-link">Backup</AppLink> page of the app (it is
+        in the Home menu).
       </li>
-      <li>You can ask us to delete any data about you by emailing {@render contactLink()}.</li>
+      <li>
+        Under <strong>Delete data</strong>, press <strong>Delete songs and folders</strong>, type
+        <code>delete</code> and confirm.
+      </li>
+      <li>Press <strong>Delete themes</strong>, type <code>delete</code> and confirm.</li>
+    </ol>
+    <p>
+      They are deleted from your device right away and can't be recovered. To keep a copy, download
+      a backup from the same page first.
+    </p>
+
+    <h3>Delete everything, including settings and keybinds</h3>
+    <p>
+      Clear the app's site data in your browser. In Chrome on Android, open
+      <strong>Settings → Site settings → All sites</strong>, choose the app's address and delete its
+      data.
+      {#if playStoreHost}
+        The Android app from Google Play keeps its data in the browser that runs it (usually
+        Chrome), under <strong>{playStoreHost}</strong>.
+      {/if}
+      This also deletes the Google Analytics identifier, so later visits can't be connected to earlier
+      ones.
+    </p>
+
+    <h3>What is deleted and what is kept</h3>
+    <ul>
+      <li>
+        <strong>Songs, folders and themes:</strong> deleted from your device as soon as you delete them.
+        Nothing is kept.
+      </li>
+      <li>
+        <strong>Settings and keybinds:</strong> deleted when you clear the site data. Nothing is kept.
+      </li>
+      <li>
+        <strong>Google Analytics data:</strong> it isn't linked to your name or email, so we can't find
+        yours to delete it on request. Google Analytics deletes it automatically after at most 14 months.
+      </li>
+      <li>
+        <strong>Library searches:</strong> sent with no identifier, so we hold nothing linked to you to
+        delete.
+      </li>
     </ul>
+    <p>
+      For any other deletion request, email {@render contactLink()} with the subject "Delete my data"
+      and the name of the app.
+    </p>
 
     <h2>Your rights</h2>
     <p>
@@ -206,13 +263,21 @@
   .privacy-policy h2 {
     font-size: 1.3rem;
     margin: 1.6rem 0 0.5rem 0;
+    /* the Delete data URL lands on an h2: leave air above it instead of pinning it to the edge */
+    scroll-margin-top: 1rem;
+  }
+
+  .privacy-policy h3 {
+    font-size: 1.1rem;
+    margin: 1.1rem 0 0.4rem 0;
   }
 
   .privacy-policy p {
     margin: 0 0 0.8rem 0;
   }
 
-  .privacy-policy ul {
+  .privacy-policy ul,
+  .privacy-policy ol {
     margin: 0 0 0.8rem 0;
     padding-left: 1.4rem;
   }
@@ -225,7 +290,8 @@
     opacity: 0.8;
   }
 
-  .privacy-link {
+  /* :global() because the Backup link is AppLink's own <a>, outside this file's scope */
+  .privacy-policy :global(.privacy-link) {
     color: var(--primary-text);
     text-decoration: underline;
   }
