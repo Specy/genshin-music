@@ -1303,5 +1303,17 @@
       "changed": "Dopo le modifiche ora rispetta le regole.",
       "mistake": "Era stato nascosto per errore."
     }
+  },
+  "listen": {
+    "listen": "Ascolta",
+    "listen_to": "Ascolta \"{{song_name}}\"",
+    "pause_song": "Metti in pausa \"{{song_name}}\"",
+    "loading_song": "Caricamento di \"{{song_name}}\"…",
+    "now_playing": "In riproduzione",
+    "position": "Posizione nel brano",
+    "position_of_duration": "{{position}} di {{duration}}",
+    "close_player": "Ferma e chiudi",
+    "cannot_play": "Impossibile riprodurre questo brano.",
+    "nothing_to_play": "Questo brano non ha note da riprodurre."
   }
 }

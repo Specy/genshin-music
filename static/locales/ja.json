@@ -1303,5 +1303,17 @@
             "changed": "修正され、ルールに沿うようになりました。",
             "mistake": "誤って非表示にされていました。"
         }
+    },
+    "listen": {
+        "listen": "聴く",
+        "listen_to": "「{{song_name}}」を聴く",
+        "pause_song": "「{{song_name}}」を一時停止",
+        "loading_song": "「{{song_name}}」を読み込み中…",
+        "now_playing": "再生中",
+        "position": "曲の再生位置",
+        "position_of_duration": "{{position}} / {{duration}}",
+        "close_player": "停止して閉じる",
+        "cannot_play": "この曲を再生できませんでした。",
+        "nothing_to_play": "この曲には再生する音符がありません。"
     }
 }

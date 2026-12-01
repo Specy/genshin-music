@@ -728,6 +728,16 @@ describe('Instrument committed scheduling', () => {
         expect(created.sources[0].calls).toContainEqual({method: 'start', args: [10.4]})
     })
 
+    it('play answers the source it started, going through a node of the caller\'s when given one', () => {
+        const {instrument, created, number, context} = oneShotInstrument()
+        const through = (context as any).createGain()
+        expect(instrument.play(number(0), 'C', 10.4, through)).toBe(created.sources[0])
+        expect(created.sources[0].connectedTo).toEqual([through])
+        expect(instrument.play(number(1), 'C')).toBe(created.sources[1])
+        expect(created.sources[1].connectedTo).toEqual([instrument.volumeNode])
+        expect(instrument.play(-1000, 'C')).toBeNull()
+    })
+
     it('play with no `at` (or one already past) starts now and is fire-and-forget — sounding audio always rings out', () => {
         const {instrument, created, number} = oneShotInstrument()
         instrument.play(number(0), 'C')

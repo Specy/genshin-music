@@ -1303,5 +1303,17 @@
             "changed": "已修改，现在符合规则。",
             "mistake": "之前被误隐藏。"
         }
+    },
+    "listen": {
+        "listen": "试听",
+        "listen_to": "试听“{{song_name}}”",
+        "pause_song": "暂停“{{song_name}}”",
+        "loading_song": "正在加载“{{song_name}}”…",
+        "now_playing": "正在播放",
+        "position": "歌曲播放位置",
+        "position_of_duration": "{{position}} / {{duration}}",
+        "close_player": "停止并关闭",
+        "cannot_play": "无法播放这首歌曲。",
+        "nothing_to_play": "这首歌曲没有可播放的音符。"
     }
 }

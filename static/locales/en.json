@@ -1303,5 +1303,17 @@
       "changed": "It was changed, and now it follows the rules.",
       "mistake": "It was hidden by mistake."
     }
+  },
+  "listen": {
+    "listen": "Listen",
+    "listen_to": "Listen to \"{{song_name}}\"",
+    "pause_song": "Pause \"{{song_name}}\"",
+    "loading_song": "Loading \"{{song_name}}\"…",
+    "now_playing": "Now playing",
+    "position": "Position in the song",
+    "position_of_duration": "{{position}} of {{duration}}",
+    "close_player": "Stop and close",
+    "cannot_play": "This song could not be played.",
+    "nothing_to_play": "This song has no notes to play."
   }
 }

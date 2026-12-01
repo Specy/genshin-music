@@ -1303,5 +1303,17 @@
       "changed": "수정되어 이제 규칙에 맞습니다.",
       "mistake": "실수로 숨겨졌습니다."
     }
+  },
+  "listen": {
+    "listen": "듣기",
+    "listen_to": "\"{{song_name}}\" 듣기",
+    "pause_song": "\"{{song_name}}\" 일시정지",
+    "loading_song": "\"{{song_name}}\" 불러오는 중…",
+    "now_playing": "재생 중",
+    "position": "노래의 재생 위치",
+    "position_of_duration": "{{duration}} 중 {{position}}",
+    "close_player": "정지하고 닫기",
+    "cannot_play": "이 노래를 재생할 수 없습니다.",
+    "nothing_to_play": "이 노래에는 재생할 음표가 없습니다."
   }
 }

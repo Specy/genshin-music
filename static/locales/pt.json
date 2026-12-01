@@ -1303,5 +1303,17 @@
       "changed": "Depois das alterações, agora segue as regras.",
       "mistake": "A ocultação foi um engano."
     }
+  },
+  "listen": {
+    "listen": "Ouvir",
+    "listen_to": "Ouvir \"{{song_name}}\"",
+    "pause_song": "Pausar \"{{song_name}}\"",
+    "loading_song": "Carregando \"{{song_name}}\"…",
+    "now_playing": "Tocando agora",
+    "position": "Posição na música",
+    "position_of_duration": "{{position}} de {{duration}}",
+    "close_player": "Parar e fechar",
+    "cannot_play": "Não foi possível tocar esta música.",
+    "nothing_to_play": "Esta música não tem notas para tocar."
   }
 }

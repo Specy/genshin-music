@@ -1303,5 +1303,17 @@
             "changed": "Değiştirildi ve artık kurallara uyuyor.",
             "mistake": "Yanlışlıkla gizlenmişti."
         }
+    },
+    "listen": {
+        "listen": "Dinle",
+        "listen_to": "\"{{song_name}}\" şarkısını dinle",
+        "pause_song": "\"{{song_name}}\" şarkısını duraklat",
+        "loading_song": "\"{{song_name}}\" yükleniyor…",
+        "now_playing": "Şimdi çalıyor",
+        "position": "Şarkıdaki konum",
+        "position_of_duration": "{{position}} / {{duration}}",
+        "close_player": "Durdur ve kapat",
+        "cannot_play": "Bu şarkı çalınamadı.",
+        "nothing_to_play": "Bu şarkıda çalınacak nota yok."
     }
 }

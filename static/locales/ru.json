@@ -1303,5 +1303,17 @@
             "changed": "После изменений правила соблюдены.",
             "mistake": "Скрытие было ошибкой."
         }
+    },
+    "listen": {
+        "listen": "Слушать",
+        "listen_to": "Слушать «{{song_name}}»",
+        "pause_song": "Приостановить «{{song_name}}»",
+        "loading_song": "Загружаем «{{song_name}}»…",
+        "now_playing": "Сейчас звучит",
+        "position": "Позиция в мелодии",
+        "position_of_duration": "{{position}} из {{duration}}",
+        "close_player": "Остановить и закрыть",
+        "cannot_play": "Не удалось воспроизвести эту мелодию.",
+        "nothing_to_play": "В этой мелодии нет нот, которые можно воспроизвести."
     }
 }

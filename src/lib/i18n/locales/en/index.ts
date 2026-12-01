@@ -1614,6 +1614,28 @@ export const i18n_en = {
       mistake: 'It was hidden by mistake.',
     },
   },
+  // Listening to a song of the Song Library without opening it in the Player: it plays through the
+  // app's own instruments, with a small player at the bottom of the page.
+  listen: {
+    // A button that plays the song.
+    listen: 'Listen',
+    // The names of the button for screen readers; song_name is the name of a song.
+    listen_to: 'Listen to "{{song_name}}"',
+    pause_song: 'Pause "{{song_name}}"',
+    // While the song and its instruments load.
+    loading_song: 'Loading "{{song_name}}"…',
+    // The small player at the bottom of the page, for screen readers.
+    now_playing: 'Now playing',
+    // The bar that shows, and changes, where the song is, for screen readers.
+    position: 'Position in the song',
+    // position and duration are times such as "1:05" and "3:20", for screen readers.
+    position_of_duration: '{{position}} of {{duration}}',
+    // Closes the small player, which stops the song.
+    close_player: 'Stop and close',
+    cannot_play: 'This song could not be played.',
+    // Every part of the song is muted, or it has no notes.
+    nothing_to_play: 'This song has no notes to play.',
+  },
 } as const;
 
 //console.log(JSON.stringify(i18n_en, null, 4))

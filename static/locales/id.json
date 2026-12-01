@@ -1303,5 +1303,17 @@
             "changed": "Sudah diubah dan kini sesuai aturan.",
             "mistake": "Disembunyikan karena kesalahan."
         }
+    },
+    "listen": {
+        "listen": "Dengarkan",
+        "listen_to": "Dengarkan \"{{song_name}}\"",
+        "pause_song": "Jeda \"{{song_name}}\"",
+        "loading_song": "Memuat \"{{song_name}}\"…",
+        "now_playing": "Sedang diputar",
+        "position": "Posisi dalam lagu",
+        "position_of_duration": "{{position}} dari {{duration}}",
+        "close_player": "Hentikan dan tutup",
+        "cannot_play": "Lagu ini tidak dapat diputar.",
+        "nothing_to_play": "Lagu ini tidak memiliki not untuk diputar."
     }
 }

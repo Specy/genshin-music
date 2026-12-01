@@ -432,19 +432,29 @@ export class Instrument {
    * at the absolute AudioContext time `at`. A number this instrument cannot voice at this
    * Basepoint is silent. `pitch` decides BOTH the button and the playback rate, which is what
    * makes the same stored number sound its own pitch at every Basepoint.
+   *
+   * `through` is a node of the caller's, already connected on to this engine, that the one-shot
+   * goes through instead of straight in: a listen fades its hits there (appListenAudio).
+   * The started source is answered so that such a caller can stop it; null when nothing started,
+   * and for a sustaining instrument, whose taps are voices it fades itself.
    */
-  play = (number: number, pitch: Pitch, at?: number) => {
+  play = (
+    number: number,
+    pitch: Pitch,
+    at?: number,
+    through?: AudioNode
+  ): AudioBufferSourceNode | null => {
     // A sustaining instrument has no meaningful whole-file one-shot: plain triggers
     // (composer previews and span-1 columns, recorded taps, VSRG hits, MIDI-setup
     // auditions) become a tap — press + immediate release, so the authored
     // minLength/release define the sound instead of the raw multi-second sample.
     if (this.supportsSustain) {
       this.pressNote(number, pitch, { at, durationMs: 0 });
-      return;
+      return null;
     }
-    if (this.isDeleted || !this.volumeNode || !this.audioContext) return;
+    if (this.isDeleted || !this.volumeNode || !this.audioContext) return null;
     const button = this.getButtonOfNumber(number, pitch);
-    if (button === -1) return;
+    if (button === -1) return null;
     const now = this.audioContext.currentTime;
     // Lazy retention prune (Metronome's BEAT_RETENTION_S rationale): an entry this far
     // past its start time can no longer be cancelled, so dropping it costs nothing —
@@ -455,7 +465,7 @@ export class Instrument {
     const pitchChanger = getPitchChanger(pitch);
     const player = this.audioContext.createBufferSource();
     player.buffer = this.buffers[button];
-    player.connect(this.volumeNode);
+    player.connect(through ?? this.volumeNode);
     //player.detune.value = pitch * 100, pitch should be 0 indexed from C
     player.playbackRate.value = pitchChanger;
     // Only a FUTURE start is committed on the absolute audio clock and registered as
@@ -479,6 +489,7 @@ export class Instrument {
     };
 
     player.addEventListener('ended', handleEnd, { once: true });
+    return player;
   };
 
   /**
