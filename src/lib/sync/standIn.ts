@@ -6,13 +6,17 @@
  * folders, the notice of a deletion or of a song moved back removed for good after CHANGES_KEPT_DAYS
  * so that a read that started from an older place is answered PLACE_FORGOTTEN, and calls refused
  * for a while or never answered. It is for the tests, which run the
- * engine against it, and is no part of what the app loads.
+ * engine against it, and for the demo in development (src/lib/music/demoService.ts); no build for
+ * people loads it.
  */
+import { gunzipSync } from 'fflate';
+import { readSong, type GameId, type RefusalCode, type SongFile } from '@specy/song-format';
 import { decodeSongFile } from './songFile';
 import {
   CHANGES_KEPT_DAYS,
   CHANGES_PAGE_DEFAULT,
   SONG_FILE_MAX_BYTES,
+  SONG_FILE_MAX_UNPACKED_BYTES,
   type Allowance,
   type Change,
   type FolderSortOrder,
@@ -20,8 +24,56 @@ import {
   type MusicService,
   type RefusalReason,
   type ServiceError,
+  type SongFileRefusal,
 } from './service';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
+
+/** Why readSong refused a file, as the server says it (song-file/rules.ts, songFileRefusalOf). */
+function songFileRefusalOf(code: RefusalCode): SongFileRefusal {
+  switch (code) {
+    case 'not-a-song':
+    case 'not-one-song':
+    case 'unknown-kind':
+    case 'unknown-game':
+      return 'not-a-song';
+    case 'old-version':
+      return 'old-version';
+    case 'newer-version':
+      return 'newer-version';
+    default:
+      return 'invalid';
+  }
+}
+
+/**
+ * A song's file read as the server reads it (song-file/read.ts), of a Synced Song or a Published
+ * Song: gzip, at most SONG_FILE_MAX_UNPACKED_BYTES unpacked, JSON in UTF-8, and the song format
+ * package's readSong. Its size before unpacking is the caller's to check first.
+ */
+export function readSongBytes(
+  bytes: Uint8Array
+):
+  | { readonly ok: false; readonly reason: SongFileRefusal }
+  | { readonly ok: true; readonly game: GameId; readonly song: SongFile } {
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return { ok: false, reason: 'not-compressed' };
+  let unpacked: Uint8Array;
+  try {
+    unpacked = gunzipSync(bytes);
+  } catch {
+    return { ok: false, reason: 'not-compressed' };
+  }
+  if (unpacked.byteLength > SONG_FILE_MAX_UNPACKED_BYTES)
+    return { ok: false, reason: 'too-large-unpacked' };
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(unpacked));
+  } catch {
+    return { ok: false, reason: 'not-json' };
+  }
+  const read = readSong(value);
+  if (!read.ok) return { ok: false, reason: songFileRefusalOf(read.code) };
+  return { ok: true, game: read.game, song: read.song };
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -194,13 +246,17 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
         if (stop !== null) return { ok: false, error: stop };
         if (file.size > SONG_FILE_MAX_BYTES)
           return { ok: false, error: { code: 'FILE_TOO_LARGE', maxBytes: SONG_FILE_MAX_BYTES } };
+        // Read before the checks, so that they and the write see the collection as it is then.
+        const bytes = new Uint8Array(await file.arrayBuffer());
         const held = mine().songs.get(id);
         const version = held?.version ?? 0;
         if (startedFrom !== version)
           return { ok: false, error: { code: 'VERSION_MOVED_ON', version } };
         if (held?.state !== 'synced' && used() >= allowed)
           return { ok: false, error: { code: 'ALLOWANCE_FULL', allowed, used: used() } };
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        // As the server, which reads the file once the put may be written.
+        const read = readSongBytes(bytes);
+        if (!read.ok) return { ok: false, error: { code: 'NOT_A_SONG', reason: read.reason } };
         mine().songs.set(id, {
           version: version + 1,
           state: 'synced',
@@ -217,7 +273,15 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
         if (stop !== null) return { ok: false, error: stop };
         const held = mine().songs.get(id);
         if (held?.state !== 'synced') return { ok: false, error: { code: 'SONG_NOT_FOUND' } };
-        return { ok: true, value: { id, version: held.version, file: fileOf(id, held.bytes) } };
+        return {
+          ok: true,
+          value: {
+            id,
+            version: held.version,
+            file: fileOf(id, held.bytes),
+            changedAt: new Date(held.changedAt),
+          },
+        };
       },
       async delete({ id, startedFrom }) {
         const stop = signedGate('songs.delete');
@@ -272,6 +336,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
           .sort((a, b) => b.held.changedAt - a.held.changedAt)
           .map(({ id, held, keptUntil }) => ({
             id,
+            name: decodeSongFile(held.bytes, id)?.name ?? '',
             version: held.version,
             deletedAt: new Date(held.changedAt),
             keptUntil: new Date(keptUntil),

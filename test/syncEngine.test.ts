@@ -7,7 +7,9 @@ import {SEND_HOLD_MS} from '../src/lib/sync/rules'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
 import {CHANGES_KEPT_DAYS, type MusicService} from '../src/lib/sync/service'
+import {gzipSync, strToU8} from 'fflate'
 import {buildComposedSong} from './builders'
+import {VsrgSong} from './imports'
 
 // The sync engine against the stand-in of the music App Service: devices that each have their own
 // songs and memory, and tabs of one device that share them. Timers never fire on their own here:
@@ -58,6 +60,18 @@ async function signedIn() {
     await b.engine.start()
     return {...w, a, b}
 }
+
+describe('the stand-in', () => {
+    it('refuses what the service refuses as no song, as the service does', async () => {
+        const {standIn} = world()
+        standIn.signInAs(PROFILE)
+        const put = (file: File) => standIn.service.songs.put({id: 's1', startedFrom: 0, file})
+        expect(await put(new File([gzipSync(strToU8('{}'))], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-a-song'}})
+        expect(await put(new File(['{}'], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-compressed'}})
+        expect(await put(new File([gzipSync(strToU8('{no'))], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-json'}})
+        expect(standIn.song('s1')).toBeNull()
+    })
+})
 
 describe('with no Account', () => {
     it('does nothing, and every song stays a Local Song', async () => {
@@ -119,6 +133,36 @@ describe('a song kept in the Account', () => {
         await a.edit('big', 'small again')
         await a.engine.syncNow()
         expect(standIn.song('big')?.song?.name).toBe('small again')
+    })
+
+    it('is refused when the service does not read it as a song, without holding up the others, until an edit it reads', async () => {
+        const {a, standIn} = await signedIn()
+        // A song saved by a newer version of the app, which the service does not read yet.
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'From the future', folderId: null, version: 999})
+        await a.engine.songAdded('newer', 'account')
+        await a.add('fine', 'Fine', 'account')
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.get('newer')).toEqual({status: 'refused', refusal: {code: 'NOT_A_SONG', reason: 'newer-version', edit: 1}})
+        expect(standIn.song('newer')).toBeNull()
+        expect(standIn.song('fine')).toMatchObject({state: 'synced', song: {name: 'Fine'}})
+        // Not sent again while it is the same song.
+        const puts = standIn.calls.filter(call => call === 'songs.put').length
+        await a.engine.syncNow()
+        expect(standIn.calls.filter(call => call === 'songs.put')).toHaveLength(puts)
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'Saved again', folderId: null})
+        await a.engine.songSaved('newer')
+        await a.engine.syncNow()
+        expect(standIn.song('newer')).toMatchObject({state: 'synced', song: {name: 'Saved again'}})
+        expect(a.engine.state.songs.get('newer')?.status).toBe('up-to-date')
+    })
+
+    it('keeps a refusal of a file that is not a song in the memory of the device', async () => {
+        const memory = indexedDbSyncMemory(`not-a-song-${Math.random()}`)
+        await memory.changeSong('s1', () => ({
+            id: 's1', account: PROFILE.id, intent: 'synced', version: 0, changed: true, edit: 3, editedAt: 0, other: null,
+            refusal: {code: 'NOT_A_SONG', reason: 'invalid', edit: 3},
+        }))
+        expect((await memory.song('s1'))?.refusal).toEqual({code: 'NOT_A_SONG', reason: 'invalid', edit: 3})
     })
 })
 
@@ -243,7 +287,9 @@ describe('deleting and moving between the two kinds', () => {
     it('a chart moves to the Account with the song it is played over', async () => {
         const {a, standIn} = await signedIn()
         await a.add('tune', 'Tune', 'device')
-        await a.library.writeSong({...buildComposedSong().serialize(), id: 'chart', name: 'Chart', folderId: null, type: 'vsrg', audioSongId: 'tune'})
+        const chart = new VsrgSong('Chart')
+        chart.audioSongId = 'tune'
+        await a.library.writeSong({...chart.serialize(), id: 'chart', folderId: null})
         await a.engine.moveToAccount(['chart'])
         await a.engine.syncNow()
         expect(standIn.song('chart')?.state).toBe('synced')

@@ -1442,6 +1442,78 @@ export const i18n_en = {
       'change-7': 'Feature rich customisability to make learning and composition easier',
     },
   },
+  // Accounts, sync and the Song Library: what the app says for each answer of the music service
+  // (src/lib/music/messages.ts). "Song Library" is the name of the public library of songs.
+  music: {
+    // Shown when the sign-in ended on its own (it expired), with a "Sign in" button beside it.
+    signed_out: 'You are signed out.',
+    // A button label. The app says "sign in", never "log in".
+    sign_in: 'Sign in',
+    signed_in: 'Signed in.',
+    signed_in_as: 'Signed in as {{name}}',
+    sign_in_failed: 'Signing in did not work. Try again.',
+    sign_in_cancelled: 'Signing in was cancelled.',
+    sign_in_expired: 'Signing in took too long. Try again.',
+    sign_in_unavailable: 'The accounts site did not answer. Try again in a few minutes.',
+    account_suspended: 'Your account is suspended. Your songs on this device stay here.',
+    account_closed: 'Your account is closing. Your songs on this device stay here.',
+    account_removed: 'Your account was removed. Your songs on this device stay here.',
+    // wait is how long the service asks the app to wait, already written in the language of the
+    // page as a time from now, such as "in 30 seconds" or "in 2 hours".
+    rate_limited: 'Too many requests in a short time. Try again {{wait}}.',
+    // The same, when the accounts site did not say how long to wait.
+    rate_limited_later: 'Too many requests in a short time. Wait a little and try again.',
+    no_answer: 'There was no answer. Check your connection and try again.',
+    // A song the person chose to keep in their account is too large to be kept there.
+    file_too_large:
+      '"{{song_name}}" is too large to keep in your account. It stays on this device.',
+    file_too_large_to_publish: 'This song is too large to publish.',
+    // used and allowed are numbers of songs kept in the account.
+    allowance_full:
+      'Your account is full ({{used}} of {{allowed}}). Move or delete a song to make room.',
+    folder_limit_reached: 'Your account has as many folders as it can hold ({{max}}).',
+    not_a_song: 'This song could not be read, so it cannot be published.',
+    old_version:
+      'This song was saved by an older version of the app. Open it, save it and try again.',
+    newer_version:
+      'This song was made with a newer version of the app. Update the app and try again.',
+    // app is the name of the other app, "Sky Music" or "Genshin Music", which is not translated.
+    wrong_game: 'This song is for {{app}}. Publish it from {{app}}.',
+    // A chart is a song of the VSRG (rhythm game) modes.
+    chart_not_accepted: 'Rhythm game charts cannot be published yet.',
+    empty_song:
+      'This song is too short to publish. It needs at least {{notes}} notes over {{seconds}} seconds.',
+    already_in_library: 'This song is already in the Song Library.',
+    notes_hidden_by_owner:
+      'This song cannot be published, because a song with the same notes was hidden from the Song Library.',
+    // A question: the page offers to publish without naming the original song.
+    remix_not_found:
+      'The song this was edited from is not in the Song Library any more. Publish without it?',
+    remix_of_itself: 'A song cannot be edited from itself.',
+    game_changed:
+      'This song is in the Song Library for {{app}}. Publish it again from {{app}}, or change only its text.',
+    // The automatic check refused the words of a title, artist or description.
+    text_refused: "This can't be published as written. Change the wording and try again.",
+    // The automatic check refused the words of a profile name or description.
+    profile_text_refused: "This can't be shown as written. Change the wording and try again.",
+    text_check_unavailable: 'Publishing is not available right now. Try again in a few minutes.',
+    profile_check_unavailable:
+      'Your profile cannot be changed right now. Try again in a few minutes.',
+    // wait is as in rate_limited: the limit counts the songs published in one day from the first.
+    publishing_limit_reached:
+      'You have published as many songs as you can in one day. You can publish again {{wait}}.',
+    published_song_not_found: 'This song is not in the Song Library any more.',
+    review_of_own_song: 'You cannot review your own song.',
+    author_not_found: 'This profile does not exist, or is not public.',
+    not_a_remix: 'This song was not edited from another song.',
+    // A handle is the unique @name of a profile in the Song Library.
+    handle_taken: 'This handle is taken.',
+    handle_reserved: 'This handle is not available.',
+    handle_rules:
+      'Use {{min}} to {{max}} lowercase letters (a–z), numbers or _, starting with a letter.',
+    // date is a date, already written in the language of the page.
+    handle_changed_recently: 'You can change your handle again on {{date}}.',
+  },
 } as const;
 
 //console.log(JSON.stringify(i18n_en, null, 4))

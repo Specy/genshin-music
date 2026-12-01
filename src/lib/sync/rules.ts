@@ -214,6 +214,7 @@ export function refusalHolds(
     case 'ALLOWANCE_FULL':
       return !hasRoom(allowance);
     case 'FILE_TOO_LARGE':
+    case 'NOT_A_SONG':
       return refusal.edit === edit;
     case 'ID_NOT_TAKEN':
       return true;

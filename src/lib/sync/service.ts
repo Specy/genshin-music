@@ -12,6 +12,21 @@
 /** The largest file of a Synced Song, as the app sends it, compressed. */
 export const SONG_FILE_MAX_BYTES = 1024 * 1024;
 
+/** The largest a song's file may be once decompressed. */
+export const SONG_FILE_MAX_UNPACKED_BYTES = 2 * 1024 * 1024;
+
+/** Why a file is not taken as a song (NOT_A_SONG). */
+export const SONG_FILE_REFUSALS = [
+  'not-compressed',
+  'too-large-unpacked',
+  'not-json',
+  'not-a-song',
+  'old-version',
+  'newer-version',
+  'invalid',
+] as const;
+export type SongFileRefusal = (typeof SONG_FILE_REFUSALS)[number];
+
 /** The longest folder name the service takes, in UTF-16 code units. */
 export const FOLDER_NAME_MAX = 100;
 
@@ -83,6 +98,8 @@ export type FolderChange = Exclude<Change, SongChange>;
 /** A Synced Song deleted and kept, which can be brought back until `keptUntil`. */
 export interface DeletedSong {
   readonly id: SongId;
+  /** The song's name, as its file held it when it was deleted. */
+  readonly name: string;
   readonly version: SongVersion;
   readonly deletedAt: Date;
   readonly keptUntil: Date;
@@ -106,6 +123,8 @@ export type ServiceError =
   | { readonly code: 'SONG_NOT_FOUND' }
   | { readonly code: 'VERSION_MOVED_ON'; readonly version: SongVersion }
   | { readonly code: 'FILE_TOO_LARGE'; readonly maxBytes: number }
+  /** The file is not a song the service takes, for the reason it carries. */
+  | { readonly code: 'NOT_A_SONG'; readonly reason: SongFileRefusal }
   | ({ readonly code: 'ALLOWANCE_FULL' } & Allowance)
   | { readonly code: 'FOLDER_LIMIT_REACHED'; readonly max: number }
   | { readonly code: 'RATE_LIMITED'; readonly retryAfterSeconds: number }
@@ -150,10 +169,13 @@ export interface MusicService {
     }): Promise<
       Answer<
         { readonly id: SongId; readonly version: SongVersion },
-        Signed | 'VERSION_MOVED_ON' | 'FILE_TOO_LARGE' | 'ALLOWANCE_FULL'
+        Signed | 'VERSION_MOVED_ON' | 'FILE_TOO_LARGE' | 'NOT_A_SONG' | 'ALLOWANCE_FULL'
       >
     >;
-    get(input: { readonly id: SongId }): Promise<Answer<SongFileAnswer, Signed | 'SONG_NOT_FOUND'>>;
+    /** `changedAt` is when the service wrote this version. */
+    get(input: {
+      readonly id: SongId;
+    }): Promise<Answer<SongFileAnswer & { readonly changedAt: Date }, Signed | 'SONG_NOT_FOUND'>>;
     delete(input: {
       readonly id: SongId;
       readonly startedFrom: SongVersion;

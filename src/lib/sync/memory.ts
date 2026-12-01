@@ -6,12 +6,14 @@ import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { isSerializedSong } from './songFile';
 import {
   REFUSAL_REASONS,
+  SONG_FILE_REFUSALS,
   type Allowance,
   type ChangePosition,
   type FolderId,
   type MusicProfile,
   type ProfileId,
   type RefusalReason,
+  type SongFileRefusal,
   type SongId,
   type SongVersion,
 } from './service';
@@ -39,6 +41,8 @@ export type SongRefusal =
   | { readonly code: 'ALLOWANCE_FULL' }
   /** `edit` is the edit that was refused: the next edit may be small enough. */
   | { readonly code: 'FILE_TOO_LARGE'; readonly edit: number }
+  /** The service did not read the file as a song, for `reason`: the next edit may be one it reads. */
+  | { readonly code: 'NOT_A_SONG'; readonly reason: SongFileRefusal; readonly edit: number }
   /** The song's ID has a shape the service does not take, which only very old songs can have. */
   | { readonly code: 'ID_NOT_TAKEN' };
 
@@ -231,6 +235,10 @@ function parseRefusal(value: unknown): SongRefusal | null | undefined {
   if (value.code === 'ALLOWANCE_FULL' || value.code === 'ID_NOT_TAKEN') return { code: value.code };
   if (value.code === 'FILE_TOO_LARGE' && isCount(value.edit))
     return { code: value.code, edit: value.edit };
+  if (value.code === 'NOT_A_SONG' && isCount(value.edit)) {
+    const reason = SONG_FILE_REFUSALS.find((known) => known === value.reason);
+    if (reason !== undefined) return { code: value.code, reason, edit: value.edit };
+  }
   return undefined;
 }
 

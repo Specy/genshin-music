@@ -1,0 +1,1421 @@
+/**
+ * The whole music App Service in memory, for the tests and for building pages before the real
+ * client is wired in (./demoService.ts): the sync stand-in (src/lib/sync/standIn.ts) as it is, with
+ * the rest of the Contract beside it. It keeps the rules of the server that pages depend on
+ * (specy-services, services/music/src/features): who may publish what, the Song Library's order,
+ * search, filters and pages, Reviews and their averages, Downloads, reports, notices and profiles.
+ * Input the Contract's schemas refuse is answered NO_ANSWER, as the real client answers a refusal it
+ * does not know. The demo imports it behind import.meta.env.DEV, which a production build drops.
+ */
+import { complexity, songFacts, timedNotes, type SongFile } from '@specy/song-format';
+import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
+import { SONG_FILE_MAX_BYTES, type MusicProfile, type RefusalReason } from '../sync/service';
+import {
+  GAMES,
+  HANDLE_CHANGE_DAYS,
+  HANDLE_HOLD_DAYS,
+  HANDLE_PATTERN,
+  INSTRUMENT_NAME_MAX,
+  LIBRARY_INSTRUMENTS_MAX,
+  LIBRARY_PAGE_DEFAULT,
+  LIBRARY_PAGE_MAX,
+  LIBRARY_SEARCH_MAX,
+  LIBRARY_SEARCH_WORDS_MAX,
+  LINK_NAME_PATTERNS,
+  NOTICES_LIST_MAX,
+  OWN_PUBLISHED_LIST_MAX,
+  PROFILE_DESCRIPTION_MAX,
+  PROFILE_LINKS_MAX,
+  PROFILE_NAME_MAX,
+  PUBLISHED_ARTIST_MAX,
+  PUBLISHED_DESCRIPTION_MAX,
+  PUBLISHED_KINDS,
+  PUBLISHED_TITLE_MAX,
+  REMIXES_SHOWN,
+  REPORT_NOTE_MAX,
+  RESERVED_HANDLES,
+  RESERVED_HANDLE_STARTS,
+  REVIEW_AVERAGE_MIN,
+  REVIEW_SCORES,
+  FIGURES_DAYS,
+  SONG_CATEGORIES,
+  SONG_CATEGORIES_MAX,
+  SONG_VERSIONS_MAX,
+  type CheckedTextField,
+  type Game,
+  type LengthRange,
+  type LibraryOrder,
+  type LibrarySong,
+  type MusicError,
+  type Notice,
+  type OwnProfile,
+  type OwnPublishedSong,
+  type OwnReview,
+  type ProfileChange,
+  type ProfileHidingReason,
+  type ProfileLink,
+  type ProfilePicture,
+  type ProfileTextField,
+  type PublicAuthor,
+  type PublishedFacts,
+  type PublishedSongState,
+  type PublishedText,
+  type ReportInput,
+  type RestoringReason,
+  type ReviewScore,
+  type ReviewSpread,
+  type ReviewSummary,
+  type SongCategory,
+  type SongHidingReason,
+} from './contract';
+import type { MusicAppService } from './service';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The server's own numbers, which its answers carry: a song needs this many notes over this long
+ * (library/rules.ts, MIN_NOTES and MIN_LENGTH_MS), and an Account publishes this many times in a day
+ * from its first publishing (limits/rules.ts, publishings).
+ */
+export const STAND_IN_MIN_NOTES = 10;
+export const STAND_IN_MIN_LENGTH_MS = 2000;
+export const STAND_IN_PUBLISHING_LIMIT = 10;
+
+/** The ranges of length, from (inclusive) and to (exclusive), as the server reads them (reading/rules.ts). */
+const LENGTH_RANGE_MS = {
+  'under-1-min': { from: 0, to: 60_000 },
+  '1-to-3-min': { from: 60_000, to: 180_000 },
+  '3-to-5-min': { from: 180_000, to: 300_000 },
+  'over-5-min': { from: 300_000, to: Number.POSITIVE_INFINITY },
+} as const satisfies Readonly<Record<LengthRange, { readonly from: number; readonly to: number }>>;
+
+type Stop = Extract<MusicError, { readonly code: 'RATE_LIMITED' | 'NO_ANSWER' }>;
+type SignedStop = Stop | Extract<MusicError, { readonly code: 'SIGNED_OUT' | 'ACCOUNT_REFUSED' }>;
+type FileRefusal = Extract<
+  MusicError,
+  {
+    readonly code:
+      'FILE_TOO_LARGE' | 'NOT_A_SONG' | 'WRONG_GAME' | 'CHART_NOT_ACCEPTED' | 'EMPTY_SONG';
+  }
+>;
+type TextVerdict = Extract<
+  MusicError,
+  { readonly code: 'TEXT_REFUSED' | 'TEXT_CHECK_UNAVAILABLE' }
+> | null;
+
+const NO_ANSWER = { ok: false, error: { code: 'NO_ANSWER' } } as const;
+
+interface HeldProfile {
+  readonly id: string;
+  accountName: string | null;
+  handle: string | null;
+  /** When the person last chose their handle; null while it is generated, or there is none. */
+  handleChosenAt: number | null;
+  name: string | null;
+  picture: ProfilePicture | null;
+  description: string | null;
+  links: readonly ProfileLink[];
+  public: boolean;
+  hiddenFor: ProfileHidingReason | null;
+}
+
+interface HeldReview {
+  readonly overall: ReviewScore;
+  readonly accuracy: ReviewScore | null;
+  readonly playability: ReviewScore | null;
+  readonly updatedAt: number;
+}
+
+interface HeldText {
+  readonly title: string;
+  readonly artist: string | null;
+  readonly description: string | null;
+  readonly categories: readonly SongCategory[];
+  readonly remixOf: string | null;
+}
+
+/** A song's file read as the server reads it, before the rules of publishing. */
+interface ReadFile {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly game: Game;
+  /** Null for a rhythm-game chart. */
+  readonly facts: PublishedFacts | null;
+  readonly fingerprint: string;
+}
+
+interface HeldSong extends HeldText {
+  readonly id: string;
+  readonly owner: string;
+  readonly version: number;
+  readonly state: PublishedSongState;
+  readonly hiddenFor: SongHidingReason | null;
+  readonly facts: PublishedFacts;
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly fingerprint: string;
+  readonly publishedAt: number;
+  readonly updatedAt: number;
+  readonly signedInDownloads: Set<string>;
+  signedOutDownloads: number;
+  readonly byDay: Map<string, { signedIn: number; signedOut: number }>;
+  readonly reviews: Map<string, HeldReview>;
+}
+
+export interface MusicStandInOptions {
+  readonly clock: { now(): number };
+  /** The game of the App the calls come from, as the server knows it by the calls' address. */
+  readonly game: Game;
+  /** The accounts site's address that `signIn.start` answers for a return to `returnTo`. */
+  readonly authorizeUrl?: (returnTo: string) => string;
+  /** The origins a sign-in may come back to; any http or https address when left out. */
+  readonly returnOrigins?: readonly string[];
+}
+
+/** A song put in the library as if its author had published it, past the checks of publishing. */
+export interface SeededSong extends Partial<PublishedText> {
+  readonly author: string;
+  readonly title: string;
+  readonly file: File;
+  readonly publishedAt?: number;
+}
+
+export interface MusicAppStandIn extends MusicServiceStandIn {
+  readonly service: MusicAppService;
+  /** Every report received, in order, notes included. */
+  readonly reports: readonly ReportInput[];
+  /** The automatic check refuses every text that holds this, whatever its case; null for none. */
+  refuseText(text: string | null): void;
+  /** While the automatic check does not answer, texts are refused for the moment. */
+  setTextCheck(answers: boolean): void;
+  /**
+   * Refuses an Account (the one signed in, or last signed in, when none is named): its calls, and
+   * its songs and profile in every public answer. Null lifts the refusal.
+   */
+  refuseAccount(reason: RefusalReason | null, profileId?: string): void;
+  /** The owner's actions, each leaving the author a notice. */
+  hideSong(id: string, reason: SongHidingReason): void;
+  restoreSong(id: string, reason: RestoringReason): void;
+  hideProfile(id: string, reason: ProfileHidingReason): void;
+  restoreProfile(id: string, reason: RestoringReason): void;
+  /** A public profile with this handle, as a first publishing makes one. */
+  addAuthor(
+    profile: MusicProfile,
+    handle: string,
+    more?: {
+      readonly name?: string;
+      readonly picture?: ProfilePicture;
+      readonly description?: string;
+      readonly links?: readonly ProfileLink[];
+    }
+  ): void;
+  /** Puts a song in the library with its facts worked out from its file; answers its ID. */
+  addSong(song: SeededSong): Promise<string>;
+  addReview(
+    songId: string,
+    profileId: string,
+    scores: {
+      readonly overall: ReviewScore;
+      readonly accuracy?: ReviewScore;
+      readonly playability?: ReviewScore;
+    }
+  ): void;
+  addDownloads(songId: string, signedIn: readonly string[], signedOut: number): void;
+}
+
+/**
+ * The notes of a song as an exact copy is measured (library/rules.ts, notesFingerprint): each note's
+ * start from the first note, how long it is held and its Note Number from the octave of the lowest,
+ * in order and each once. Not hashed: nothing here needs it short.
+ */
+function notesFingerprint(song: SongFile): string {
+  const notes = timedNotes(song).map((note) => ({
+    timeMs: Math.round(note.timeMs),
+    durationMs: Math.round(note.durationMs),
+    key: note.key,
+  }));
+  const start = notes.reduce((first, note) => Math.min(first, note.timeMs), Infinity);
+  const lowest = notes.reduce((low, note) => Math.min(low, note.key), Infinity);
+  const octave = Number.isFinite(lowest) ? 12 * Math.floor(lowest / 12) : 0;
+  const lines = new Set(
+    notes.map((note) => `${note.timeMs - start}:${note.durationMs}:${note.key - octave}`)
+  );
+  return [...lines].sort().join(';');
+}
+
+/** A text as the library's search matches it (reading/rules.ts, searchable). */
+function searchable(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u{300}-\u{36f}]/gu, '')
+    .normalize('NFC')
+    .replace(/[\u{30a1}-\u{30f6}]/gu, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+function searchWords(search: string): readonly string[] {
+  const words = searchable(search)
+    .split(' ')
+    .map((word) => word.replace(/^@+/, ''))
+    .filter((word) => word !== '');
+  return [...new Set(words)].slice(0, LIBRARY_SEARCH_WORDS_MAX);
+}
+
+/** A typed text of one line, trimmed, from one character to `max`; null when it is not one. */
+function oneLine(text: string, max: number): string | null {
+  const trimmed = text.trim();
+  return trimmed.length >= 1 && trimmed.length <= max && !/[\r\n]/.test(trimmed) ? trimmed : null;
+}
+
+/** Plain text, which may hold line breaks, trimmed, from one character to `max`. */
+function plainText(text: string, max: number): string | null {
+  const trimmed = text.trim();
+  return trimmed.length >= 1 && trimmed.length <= max ? trimmed : null;
+}
+
+/** What a publishing's typed text is once the Contract's schema read it; null when it refuses it. */
+function heldTextOf(input: PublishedText): HeldText | null {
+  const title = oneLine(input.title, PUBLISHED_TITLE_MAX);
+  const artist = input.artist === undefined ? null : oneLine(input.artist, PUBLISHED_ARTIST_MAX);
+  const description =
+    input.description === undefined
+      ? null
+      : plainText(input.description, PUBLISHED_DESCRIPTION_MAX);
+  const { categories } = input;
+  if (title === null) return null;
+  if (input.artist !== undefined && artist === null) return null;
+  if (input.description !== undefined && description === null) return null;
+  if (categories.length > SONG_CATEGORIES_MAX || new Set(categories).size !== categories.length)
+    return null;
+  if (!categories.every((category) => SONG_CATEGORIES.includes(category))) return null;
+  return { title, artist, description, categories, remixOf: input.remixOf ?? null };
+}
+
+const SEAL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** The stand-in's own seal of a cursor, in the place of the server's HMAC: 22 characters. */
+function sealOf(body: string): string {
+  let hash = 0x811c9dc5;
+  let seal = '';
+  for (let at = 0; at < 22; at++) {
+    for (const character of `${at}:${body}`) {
+      hash ^= character.charCodeAt(0);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    seal += SEAL_ALPHABET.charAt(hash % SEAL_ALPHABET.length);
+  }
+  return seal;
+}
+
+const ORDER_LETTER = { best: 'b', newest: 'n' } as const satisfies Readonly<
+  Record<LibraryOrder, string>
+>;
+
+/** Where a page ended, from a cursor this stand-in made for the same order; null for any other. */
+function afterOf(
+  order: LibraryOrder,
+  cursor: string
+): { readonly key: number; readonly id: string } | null {
+  const match = /^([bn])\.([0-9.eE+-]{1,32})\.([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{22})$/.exec(
+    cursor
+  );
+  if (match === null || match[1] !== ORDER_LETTER[order]) return null;
+  if (sealOf(`${match[1]}.${match[2]}.${match[3]}`) !== match[4]) return null;
+  const key = Number(match[2]);
+  return Number.isFinite(key) ? { key, id: match[3] } : null;
+}
+
+function cursorOf(order: LibraryOrder, key: number, id: string): string {
+  const body = `${ORDER_LETTER[order]}.${key}.${id}`;
+  return `${body}.${sealOf(body)}`;
+}
+
+/** A day in UTC, as YYYY-MM-DD. */
+function dayOf(time: number): string {
+  return new Date(time).toISOString().slice(0, 10);
+}
+
+const HANDLE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
+  const { clock, game } = options;
+  const sync = musicServiceStandIn(clock);
+  const { calls } = sync;
+
+  // What the sync stand-in keeps of who is signed in and of its switches, followed here through
+  // the switches below, so that the calls of the rest of the Contract are gated alike.
+  let profile: MusicProfile | null = null;
+  let lastProfile = '';
+  let offline = false;
+  let limitedUntil = 0;
+  const refusals = new Map<string, RefusalReason>();
+
+  let refusedText: string | null = null;
+  let textCheckAnswers = true;
+  const profiles = new Map<string, HeldProfile>();
+  /** Handles let go, kept for their last owner until `until`. */
+  const heldHandles = new Map<string, { readonly by: string; readonly until: number }>();
+  const songs = new Map<string, HeldSong>();
+  /** The notes of each Account's songs taken down while hidden, refused from it for good. */
+  const notesTakenDownHidden = new Map<string, Set<string>>();
+  const notices = new Map<string, Notice[]>();
+  const publishings = new Map<string, { readonly from: number; readonly count: number }>();
+  const reports: ReportInput[] = [];
+  let counter = 0;
+
+  /** A new ID of 16 characters, as the server's random ones are at the least. */
+  const nextId = (prefix: string) =>
+    `${prefix}${String((counter += 1)).padStart(16 - prefix.length, '0')}`;
+
+  function gate(name: string): Stop | null {
+    calls.push(name);
+    if (offline) return { code: 'NO_ANSWER' };
+    const now = clock.now();
+    if (now < limitedUntil)
+      return { code: 'RATE_LIMITED', retryAfterSeconds: Math.ceil((limitedUntil - now) / 1000) };
+    return null;
+  }
+
+  /** The signed-in person's profile, or why the call stops. */
+  function signed(
+    name: string
+  ):
+    | { readonly ok: false; readonly error: SignedStop }
+    | { readonly ok: true; readonly me: HeldProfile } {
+    const stop = gate(name);
+    if (stop !== null) return { ok: false, error: stop };
+    return caller();
+  }
+
+  /** The signed-in person's profile, or why they may not call, once the call passed its gate. */
+  function caller():
+    | {
+        readonly ok: false;
+        readonly error: Extract<MusicError, { readonly code: 'SIGNED_OUT' | 'ACCOUNT_REFUSED' }>;
+      }
+    | { readonly ok: true; readonly me: HeldProfile } {
+    if (profile === null) return { ok: false, error: { code: 'SIGNED_OUT' } };
+    const reason = refusals.get(profile.id);
+    if (reason !== undefined) return { ok: false, error: { code: 'ACCOUNT_REFUSED', reason } };
+    return { ok: true, me: profileOf(profile.id) };
+  }
+
+  /** For a call that may go without a sign-in: the refusal of the Account signed in, if any. */
+  function refusalOfCaller(): Extract<MusicError, { readonly code: 'ACCOUNT_REFUSED' }> | null {
+    const reason = profile === null ? undefined : refusals.get(profile.id);
+    return reason === undefined ? null : { code: 'ACCOUNT_REFUSED', reason };
+  }
+
+  function profileOf(id: string): HeldProfile {
+    const found = profiles.get(id);
+    if (found !== undefined) return found;
+    const made: HeldProfile = {
+      id,
+      accountName: null,
+      handle: null,
+      handleChosenAt: null,
+      name: null,
+      picture: null,
+      description: null,
+      links: [],
+      public: false,
+      hiddenFor: null,
+    };
+    profiles.set(id, made);
+    return made;
+  }
+
+  const authorShown = (id: string) =>
+    !refusals.has(id) && profileOf(id).public && profileOf(id).handle !== null;
+  const shown = (song: HeldSong) => song.state === 'public' && authorShown(song.owner);
+  const shownSong = (id: string) => {
+    const song = songs.get(id);
+    return song !== undefined && shown(song) ? song : null;
+  };
+  /** One of `owner`'s Published Songs, as the library holds it now. */
+  const ownSong = (owner: string, id: string) => {
+    const song = songs.get(id);
+    return song !== undefined && song.owner === owner ? song : null;
+  };
+
+  function handleReserved(handle: string): boolean {
+    const bare = handle.replaceAll('_', '');
+    return (
+      RESERVED_HANDLES.some((word) => word === bare) ||
+      RESERVED_HANDLE_STARTS.some((start) => bare.startsWith(start))
+    );
+  }
+
+  function handleTaken(handle: string, by: string): boolean {
+    const held = heldHandles.get(handle);
+    if (held !== undefined && held.by !== by && held.until > clock.now()) return true;
+    return [...profiles.values()].some((other) => other.id !== by && other.handle === handle);
+  }
+
+  /** A handle as the server makes one at a first publishing: ten letters and digits, a letter first. */
+  function generatedHandle(): string {
+    for (;;) {
+      let seed = (counter += 1) * 7919 + 104_729;
+      let handle = 'k';
+      while (handle.length < 10) {
+        handle += HANDLE_ALPHABET.charAt(seed % HANDLE_ALPHABET.length);
+        seed = Math.floor(seed / HANDLE_ALPHABET.length) + 17 * handle.length;
+      }
+      if (!handleTaken(handle, '') && !heldHandles.has(handle)) return handle;
+    }
+  }
+
+  /** When the handle may next be changed, while a change is not allowed yet. */
+  function handleChangeAfter(held: HeldProfile): number | null {
+    if (held.handleChosenAt === null) return null;
+    const after = held.handleChosenAt + HANDLE_CHANGE_DAYS * DAY_MS;
+    return clock.now() < after ? after : null;
+  }
+
+  function ownProfileOf(held: HeldProfile): OwnProfile {
+    const after = handleChangeAfter(held);
+    return {
+      id: held.id,
+      handle: held.handle,
+      name: held.name,
+      accountName: held.accountName,
+      picture: held.picture,
+      description: held.description,
+      links: held.links,
+      public: held.public,
+      hiddenFor: held.hiddenFor,
+      handleChangeAfter: after === null ? null : new Date(after),
+    };
+  }
+
+  /** A first publishing, or setting the profile up, makes it public, with a handle. */
+  function makePublic(held: HeldProfile): void {
+    held.public = true;
+    if (held.handle === null) held.handle = generatedHandle();
+  }
+
+  function textVerdict(
+    texts: readonly {
+      readonly field: CheckedTextField | ProfileTextField;
+      readonly text: string | null;
+    }[]
+  ): TextVerdict {
+    const checked = texts.flatMap(({ field, text }) => (text === null ? [] : [{ field, text }]));
+    const refusing = refusedText?.toLowerCase() ?? null;
+    const fields =
+      refusing === null
+        ? []
+        : checked
+            .filter(({ text }) => text.toLowerCase().includes(refusing))
+            .map(({ field }) => field);
+    if (fields.length > 0) return { code: 'TEXT_REFUSED', fields };
+    if (!textCheckAnswers && checked.length > 0) return { code: 'TEXT_CHECK_UNAVAILABLE' };
+    return null;
+  }
+
+  /** Counts a publishing against the Account's limit for the day, or says when it may publish again. */
+  function countPublishing(
+    owner: string
+  ): Extract<MusicError, { readonly code: 'PUBLISHING_LIMIT_REACHED' }> | null {
+    const now = clock.now();
+    const window = publishings.get(owner);
+    if (window === undefined || now >= window.from + DAY_MS) {
+      publishings.set(owner, { from: now, count: 1 });
+      return null;
+    }
+    if (window.count >= STAND_IN_PUBLISHING_LIMIT)
+      return {
+        code: 'PUBLISHING_LIMIT_REACHED',
+        limit: STAND_IN_PUBLISHING_LIMIT,
+        retryAfterSeconds: Math.max(1, Math.ceil((window.from + DAY_MS - now) / 1000)),
+      };
+    publishings.set(owner, { from: window.from, count: window.count + 1 });
+    return null;
+  }
+
+  /** Reads a song's file as the server does (song-file/read.ts): its size, gzip, JSON, the format. */
+  async function readFile(file: File): Promise<
+    | {
+        readonly ok: false;
+        readonly error: Extract<FileRefusal, { readonly code: 'FILE_TOO_LARGE' | 'NOT_A_SONG' }>;
+      }
+    | { readonly ok: true; readonly read: ReadFile }
+  > {
+    if (file.size > SONG_FILE_MAX_BYTES)
+      return { ok: false, error: { code: 'FILE_TOO_LARGE', maxBytes: SONG_FILE_MAX_BYTES } };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const read = readSongBytes(bytes);
+    if (!read.ok) return { ok: false, error: { code: 'NOT_A_SONG', reason: read.reason } };
+    const facts = songFacts(read.song);
+    const kind = PUBLISHED_KINDS.find((published) => published === facts.kind);
+    return {
+      ok: true,
+      read: {
+        bytes,
+        game: read.game,
+        facts:
+          kind === undefined
+            ? null
+            : {
+                game: read.game,
+                kind,
+                instruments: facts.instruments,
+                lengthMs: Math.round(facts.lengthMs),
+                noteCount: facts.noteCount,
+                bpm: facts.bpm,
+                complexity: complexity(read.song).level,
+              },
+        fingerprint: notesFingerprint(read.song),
+      },
+    };
+  }
+
+  /** A file as a publishing takes it (library/rules.ts, publishableFacts). */
+  async function publishable(
+    file: File
+  ): Promise<
+    | { readonly ok: false; readonly error: FileRefusal }
+    | { readonly ok: true; readonly read: ReadFile; readonly facts: PublishedFacts }
+  > {
+    const got = await readFile(file);
+    if (!got.ok) return got;
+    const { read } = got;
+    if (read.game !== game) return { ok: false, error: { code: 'WRONG_GAME', game: read.game } };
+    if (read.facts === null) return { ok: false, error: { code: 'CHART_NOT_ACCEPTED' } };
+    if (read.facts.noteCount < STAND_IN_MIN_NOTES || read.facts.lengthMs < STAND_IN_MIN_LENGTH_MS)
+      return {
+        ok: false,
+        error: {
+          code: 'EMPTY_SONG',
+          minNotes: STAND_IN_MIN_NOTES,
+          minLengthMs: STAND_IN_MIN_LENGTH_MS,
+        },
+      };
+    return { ok: true, read, facts: read.facts };
+  }
+
+  /** Why the notes or the credit of a publishing are refused (library/rules.ts, publishingRefusal). */
+  function publishingRefusal(
+    owner: string,
+    fingerprint: string,
+    remixOf: string | null,
+    self: string | null
+  ): Extract<
+    MusicError,
+    { readonly code: 'REMIX_NOT_FOUND' | 'NOTES_HIDDEN_BY_OWNER' | 'ALREADY_IN_LIBRARY' }
+  > | null {
+    if (remixOf !== null && shownSong(remixOf) === null) return { code: 'REMIX_NOT_FOUND' };
+    const hiddenNotes = [...songs.values()].some(
+      (song) => song.owner === owner && song.state === 'hidden' && song.fingerprint === fingerprint
+    );
+    if (hiddenNotes || (notesTakenDownHidden.get(owner)?.has(fingerprint) ?? false))
+      return { code: 'NOTES_HIDDEN_BY_OWNER' };
+    const copy = [...songs.values()].some(
+      (song) => song.id !== self && shown(song) && song.fingerprint === fingerprint
+    );
+    return copy ? { code: 'ALREADY_IN_LIBRARY' } : null;
+  }
+
+  function summaryOf(song: HeldSong, min: number): ReviewSummary {
+    const reviews = [...song.reviews.values()];
+    const average = (scores: readonly number[]) =>
+      scores.length >= Math.max(1, min)
+        ? Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 100) / 100
+        : null;
+    return {
+      count: reviews.length,
+      overall: average(reviews.map((review) => review.overall)),
+      accuracy: average(
+        reviews.flatMap((review) => (review.accuracy === null ? [] : [review.accuracy]))
+      ),
+      playability: average(
+        reviews.flatMap((review) => (review.playability === null ? [] : [review.playability]))
+      ),
+    };
+  }
+
+  function spreadOf(song: HeldSong): ReviewSpread {
+    const spread: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    for (const review of song.reviews.values()) spread[review.overall - 1] += 1;
+    return spread;
+  }
+
+  /**
+   * A song's place in the order "best" (reading/rules.ts, pointsOf and bestScore): signed-in
+   * Downloads and Reviews, weighed by an average that leans to 3 while there are few, and a week of
+   * newness for every tenfold of them.
+   */
+  function bestOf(song: HeldSong): number {
+    const reviews = [...song.reviews.values()];
+    const overallSum = reviews.reduce((sum, review) => sum + review.overall, 0);
+    const leaning = (overallSum + 5 * 3) / (reviews.length + 5);
+    const weight = Math.max(0, leaning - 2);
+    const downloads = song.signedInDownloads.size;
+    const points = Math.max((downloads + 2 * reviews.length) * weight, downloads / 3);
+    const x = 1 + Math.max(0, Math.floor(points));
+    const digits = String(x).length;
+    const base = 10 ** (digits - 1);
+    return digits - 1 + (x - base) / (9 * base) + song.publishedAt / (7 * DAY_MS);
+  }
+
+  function publicAuthorOf(id: string): PublicAuthor {
+    const held = profileOf(id);
+    const hidden = held.hiddenFor !== null;
+    return {
+      id,
+      handle: held.handle ?? '',
+      displayName: hidden ? null : (held.name ?? held.accountName),
+      picture: hidden ? null : held.picture,
+    };
+  }
+
+  function librarySongOf(song: HeldSong): LibrarySong {
+    return {
+      id: song.id,
+      version: song.version,
+      title: song.title,
+      artist: song.artist,
+      author: publicAuthorOf(song.owner),
+      facts: song.facts,
+      downloads: song.signedInDownloads.size + song.signedOutDownloads,
+      reviews: summaryOf(song, REVIEW_AVERAGE_MIN),
+      publishedAt: new Date(song.publishedAt),
+      updatedAt: new Date(song.updatedAt),
+    };
+  }
+
+  function ownSongOf(song: HeldSong): OwnPublishedSong {
+    return {
+      id: song.id,
+      version: song.version,
+      state: song.state,
+      title: song.title,
+      artist: song.artist,
+      description: song.description,
+      categories: [...song.categories].sort(),
+      remixOf: song.remixOf !== null && songs.has(song.remixOf) ? song.remixOf : null,
+      facts: song.facts,
+      publishedAt: new Date(song.publishedAt),
+      updatedAt: new Date(song.updatedAt),
+    };
+  }
+
+  const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
+    a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+
+  const ownSongs = (owner: string) =>
+    [...songs.values()]
+      .filter((song) => song.owner === owner)
+      .sort((a, b) => b.publishedAt - a.publishedAt || byId(a, b))
+      .slice(0, OWN_PUBLISHED_LIST_MAX);
+
+  /** The songs in an order, the first first: higher keys, and among equal keys higher IDs. */
+  function inOrder(list: readonly HeldSong[], order: LibraryOrder) {
+    return list
+      .map((song) => ({ song, key: order === 'best' ? bestOf(song) : song.publishedAt }))
+      .sort((a, b) => b.key - a.key || byId(a.song, b.song));
+  }
+
+  /** A page of `list`, or why the paging is refused: NO_ANSWER for a limit the schema refuses. */
+  function pageOf(
+    list: readonly HeldSong[],
+    paging: { readonly order?: LibraryOrder; readonly cursor?: string; readonly limit?: number }
+  ):
+    | { readonly ok: false; readonly error: { readonly code: 'CURSOR_NOT_VALID' | 'NO_ANSWER' } }
+    | { readonly ok: true; readonly songs: LibrarySong[]; readonly next: string | null } {
+    const order = paging.order ?? 'best';
+    const limit = paging.limit ?? LIBRARY_PAGE_DEFAULT;
+    if (!Number.isInteger(limit) || limit < 1 || limit > LIBRARY_PAGE_MAX)
+      return { ok: false, error: { code: 'NO_ANSWER' } };
+    const after = paging.cursor === undefined ? null : afterOf(order, paging.cursor);
+    if (paging.cursor !== undefined && after === null)
+      return { ok: false, error: { code: 'CURSOR_NOT_VALID' } };
+    const rest = inOrder(list, order).filter(
+      ({ song, key }) =>
+        after === null || key < after.key || (key === after.key && song.id < after.id)
+    );
+    const page = rest.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      ok: true,
+      songs: page.map(({ song }) => librarySongOf(song)),
+      next:
+        rest.length > limit && last !== undefined ? cursorOf(order, last.key, last.song.id) : null,
+    };
+  }
+
+  function noticesOf(owner: string): Notice[] {
+    const found = notices.get(owner);
+    if (found !== undefined) return found;
+    const made: Notice[] = [];
+    notices.set(owner, made);
+    return made;
+  }
+
+  function changeSong(id: string, change: (song: HeldSong) => HeldSong): HeldSong | null {
+    const song = songs.get(id);
+    if (song === undefined) return null;
+    const changed = change(song);
+    songs.set(id, changed);
+    return changed;
+  }
+
+  function countDay(song: HeldSong, signedIn: boolean): void {
+    const day = dayOf(clock.now());
+    const counts = song.byDay.get(day) ?? { signedIn: 0, signedOut: 0 };
+    song.byDay.set(day, {
+      signedIn: counts.signedIn + (signedIn ? 1 : 0),
+      signedOut: counts.signedOut + (signedIn ? 0 : 1),
+    });
+  }
+
+  /** A profile change as the Contract's schema reads it; null when it refuses it. */
+  function changeOf(change: ProfileChange): ProfileChange | null {
+    const name =
+      change.name === undefined || change.name === null
+        ? change.name
+        : oneLine(change.name, PROFILE_NAME_MAX);
+    if (typeof change.name === 'string' && name === null) return null;
+    const description =
+      change.description === undefined || change.description === null
+        ? change.description
+        : plainText(change.description, PROFILE_DESCRIPTION_MAX);
+    if (typeof change.description === 'string' && description === null) return null;
+    const links = change.links?.map((link) => ({ service: link.service, name: link.name.trim() }));
+    if (
+      links !== undefined &&
+      (links.length > PROFILE_LINKS_MAX ||
+        new Set(links.map((link) => link.service)).size !== links.length ||
+        !links.every((link) => LINK_NAME_PATTERNS[link.service].test(link.name)))
+    )
+      return null;
+    const handle = change.handle?.trim().toLowerCase();
+    if (handle !== undefined && !HANDLE_PATTERN.test(handle)) return null;
+    return { name, picture: change.picture, description, links, handle };
+  }
+
+  const authorizeUrl =
+    options.authorizeUrl ??
+    ((returnTo: string) =>
+      `https://accounts.invalid/authorize?return_to=${encodeURIComponent(returnTo)}`);
+
+  function returnAllowed(returnTo: string): boolean {
+    let url: URL;
+    try {
+      url = new URL(returnTo);
+    } catch {
+      return false;
+    }
+    if (options.returnOrigins !== undefined) return options.returnOrigins.includes(url.origin);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  }
+
+  const service: MusicAppService = {
+    ...sync.service,
+    signIn: {
+      ...sync.service.signIn,
+      async start(input) {
+        const answer = await sync.service.signIn.start(input);
+        if (!answer.ok) return answer;
+        if (!returnAllowed(input.returnTo))
+          return { ok: false, error: { code: 'RETURN_NOT_ALLOWED' } };
+        return { ok: true, value: { authorizeUrl: authorizeUrl(input.returnTo) } };
+      },
+      async end() {
+        const answer = await sync.service.signIn.end();
+        if (answer.ok) profile = null;
+        return answer;
+      },
+    },
+    library: {
+      async publish(input) {
+        const stop = gate('library.publish');
+        if (stop !== null) return { ok: false, error: stop };
+        const text = heldTextOf(input);
+        if (text === null || input.file.size === 0) return NO_ANSWER;
+        // In the server's order (library/flow.ts, publishWithFile): the file's size, the sign-in,
+        // the limit of the day, the original named, the file read as a song, its notes as the
+        // library holds them once the file is read, and the text last.
+        if (input.file.size > SONG_FILE_MAX_BYTES)
+          return { ok: false, error: { code: 'FILE_TOO_LARGE', maxBytes: SONG_FILE_MAX_BYTES } };
+        const at = caller();
+        if (!at.ok) return at;
+        const { me } = at;
+        const limited = countPublishing(me.id);
+        if (limited !== null) return { ok: false, error: limited };
+        if (text.remixOf !== null && shownSong(text.remixOf) === null)
+          return { ok: false, error: { code: 'REMIX_NOT_FOUND' } };
+        const file = await publishable(input.file);
+        if (!file.ok) return file;
+        const refusal = publishingRefusal(me.id, file.read.fingerprint, text.remixOf, null);
+        if (refusal !== null) return { ok: false, error: refusal };
+        const verdict = textVerdict([
+          { field: 'title', text: text.title },
+          { field: 'artist', text: text.artist },
+          { field: 'description', text: text.description },
+        ]);
+        if (verdict !== null) return { ok: false, error: verdict };
+        const now = clock.now();
+        const song: HeldSong = {
+          ...text,
+          id: nextId('song'),
+          owner: me.id,
+          version: 1,
+          state: 'public',
+          hiddenFor: null,
+          facts: file.facts,
+          bytes: file.read.bytes,
+          fingerprint: file.read.fingerprint,
+          publishedAt: now,
+          updatedAt: now,
+          signedInDownloads: new Set(),
+          signedOutDownloads: 0,
+          byDay: new Map(),
+          reviews: new Map(),
+        };
+        songs.set(song.id, song);
+        makePublic(me);
+        return {
+          ok: true,
+          value: { song: ownSongOf(song), author: { id: me.id, handle: me.handle ?? '' } },
+        };
+      },
+      async publishAgain(input) {
+        const stop = gate('library.publishAgain');
+        if (stop !== null) return { ok: false, error: stop };
+        const text = heldTextOf(input);
+        if (text === null || input.file?.size === 0) return NO_ANSWER;
+        // In the server's order (library/flow.ts, publishAgain): a song named as its own original
+        // first, then as a first publishing. A file for another App's game is WRONG_GAME; one for
+        // this App's game that the song is not of is GAME_CHANGED. The text alone reads neither the
+        // notes nor the game, and keeps the file and the version.
+        if (text.remixOf === input.id) return { ok: false, error: { code: 'REMIX_OF_ITSELF' } };
+        if (input.file !== undefined && input.file.size > SONG_FILE_MAX_BYTES)
+          return { ok: false, error: { code: 'FILE_TOO_LARGE', maxBytes: SONG_FILE_MAX_BYTES } };
+        const at = caller();
+        if (!at.ok) return at;
+        const { me } = at;
+        const limited = countPublishing(me.id);
+        if (limited !== null) return { ok: false, error: limited };
+        if (ownSong(me.id, input.id) === null)
+          return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+        if (text.remixOf !== null && shownSong(text.remixOf) === null)
+          return { ok: false, error: { code: 'REMIX_NOT_FOUND' } };
+        let read: { readonly read: ReadFile; readonly facts: PublishedFacts } | null = null;
+        if (input.file !== undefined) {
+          const file = await publishable(input.file);
+          if (!file.ok) return file;
+          // The song as it is once the file is read: it may have been taken down meanwhile.
+          const now = ownSong(me.id, input.id);
+          if (now === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+          if (now.facts.game !== file.facts.game)
+            return { ok: false, error: { code: 'GAME_CHANGED', game: now.facts.game } };
+          const refusal = publishingRefusal(me.id, file.read.fingerprint, text.remixOf, input.id);
+          if (refusal !== null) return { ok: false, error: refusal };
+          read = file;
+        }
+        const verdict = textVerdict([
+          { field: 'title', text: text.title },
+          { field: 'artist', text: text.artist },
+          { field: 'description', text: text.description },
+        ]);
+        if (verdict !== null) return { ok: false, error: verdict };
+        // Written as the server's last batch writes it: over the song as it is now, from its
+        // version now, so that a take-down meanwhile holds and two at once give two versions.
+        const held = ownSong(me.id, input.id);
+        if (held === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+        if (text.remixOf !== null && shownSong(text.remixOf) === null)
+          return { ok: false, error: { code: 'REMIX_NOT_FOUND' } };
+        const song: HeldSong = {
+          ...held,
+          ...text,
+          version: read === null ? held.version : held.version + 1,
+          facts: read?.facts ?? held.facts,
+          bytes: read?.read.bytes ?? held.bytes,
+          fingerprint: read?.read.fingerprint ?? held.fingerprint,
+          updatedAt: clock.now(),
+        };
+        songs.set(song.id, song);
+        return {
+          ok: true,
+          value: { song: ownSongOf(song), author: { id: me.id, handle: me.handle ?? '' } },
+        };
+      },
+      async takeDown({ id }) {
+        const at = signed('library.takeDown');
+        if (!at.ok) return at;
+        const song = songs.get(id);
+        if (song === undefined || song.owner !== at.me.id)
+          return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+        if (song.state === 'hidden') {
+          const refused = notesTakenDownHidden.get(song.owner) ?? new Set<string>();
+          refused.add(song.fingerprint);
+          notesTakenDownHidden.set(song.owner, refused);
+        }
+        songs.delete(id);
+        return { ok: true, value: { id } };
+      },
+      async listOwn() {
+        const at = signed('library.listOwn');
+        if (!at.ok) return at;
+        return {
+          ok: true,
+          value: {
+            author: { id: at.me.id, handle: at.me.handle },
+            songs: ownSongs(at.me.id).map(ownSongOf),
+          },
+        };
+      },
+      async getOwn({ id }) {
+        const at = signed('library.getOwn');
+        if (!at.ok) return at;
+        const song = songs.get(id);
+        if (song === undefined || song.owner !== at.me.id)
+          return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+        return { ok: true, value: ownSongOf(song) };
+      },
+      async figures() {
+        const at = signed('library.figures');
+        if (!at.ok) return at;
+        const now = clock.now();
+        const days = Array.from({ length: FIGURES_DAYS }, (_, index) =>
+          dayOf(now - (FIGURES_DAYS - 1 - index) * DAY_MS)
+        );
+        return {
+          ok: true,
+          value: {
+            songs: ownSongs(at.me.id).map((song) => ({
+              id: song.id,
+              title: song.title,
+              state: song.state,
+              hiddenFor: song.hiddenFor,
+              downloads: {
+                signedIn: song.signedInDownloads.size,
+                signedOut: song.signedOutDownloads,
+              },
+              reviews: summaryOf(song, 1),
+              reviewSpread: spreadOf(song),
+              remixes: [...songs.values()].filter(
+                (remix) => remix.remixOf === song.id && shown(remix)
+              ).length,
+              downloadsByDay: days.map((day) => ({
+                day,
+                ...(song.byDay.get(day) ?? { signedIn: 0, signedOut: 0 }),
+              })),
+            })),
+          },
+        };
+      },
+      async countDownload({ id }) {
+        const stop = gate('library.countDownload');
+        if (stop !== null) return { ok: false, error: stop };
+        const refused = refusalOfCaller();
+        if (refused !== null) return { ok: false, error: refused };
+        const song = shownSong(id);
+        if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+        if (profile === null) {
+          song.signedOutDownloads += 1;
+          countDay(song, false);
+          return { ok: true, value: { counted: true } };
+        }
+        if (profile.id === song.owner || song.signedInDownloads.has(profile.id))
+          return { ok: true, value: { counted: false } };
+        song.signedInDownloads.add(profile.id);
+        countDay(song, true);
+        return { ok: true, value: { counted: true } };
+      },
+    },
+    reviews: {
+      async put(input) {
+        const at = signed('reviews.put');
+        if (!at.ok) return at;
+        const scores = [input.overall, input.accuracy, input.playability];
+        if (!scores.every((score) => score === undefined || REVIEW_SCORES.includes(score)))
+          return NO_ANSWER;
+        const song = shownSong(input.songId);
+        if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+        if (song.owner === at.me.id) return { ok: false, error: { code: 'REVIEW_OF_OWN_SONG' } };
+        const review: HeldReview = {
+          overall: input.overall,
+          accuracy: input.accuracy ?? null,
+          playability: input.playability ?? null,
+          updatedAt: clock.now(),
+        };
+        song.reviews.set(at.me.id, review);
+        return {
+          ok: true,
+          value: { songId: song.id, ...review, updatedAt: new Date(review.updatedAt) },
+        };
+      },
+      async remove({ songId }) {
+        const at = signed('reviews.remove');
+        if (!at.ok) return at;
+        return {
+          ok: true,
+          value: { removed: songs.get(songId)?.reviews.delete(at.me.id) ?? false },
+        };
+      },
+      async getOwn({ songId }) {
+        const at = signed('reviews.getOwn');
+        if (!at.ok) return at;
+        const held = songs.get(songId)?.reviews.get(at.me.id);
+        const review: OwnReview | null =
+          held === undefined ? null : { songId, ...held, updatedAt: new Date(held.updatedAt) };
+        return { ok: true, value: { review } };
+      },
+    },
+    reports: {
+      async send(input) {
+        const stop = gate('reports.send');
+        if (stop !== null) return { ok: false, error: stop };
+        const refused = refusalOfCaller();
+        if (refused !== null) return { ok: false, error: refused };
+        if (input.note !== undefined && plainText(input.note, REPORT_NOTE_MAX) === null)
+          return NO_ANSWER;
+        if (input.about === 'song') {
+          const song = shownSong(input.id);
+          if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+          if (input.reason === 'not-made-from-original' && song.remixOf === null)
+            return { ok: false, error: { code: 'NOT_A_REMIX' } };
+        } else if (!authorShown(input.id)) {
+          return { ok: false, error: { code: 'AUTHOR_NOT_FOUND' } };
+        }
+        reports.push(input);
+        return { ok: true, value: { received: true } };
+      },
+    },
+    notices: {
+      async list() {
+        const at = signed('notices.list');
+        if (!at.ok) return at;
+        const list = [...noticesOf(at.me.id)]
+          .sort((a, b) => b.at.getTime() - a.at.getTime() || byId(a, b))
+          .slice(0, NOTICES_LIST_MAX);
+        return { ok: true, value: { notices: list } };
+      },
+      async markRead({ id }) {
+        const at = signed('notices.markRead');
+        if (!at.ok) return at;
+        const list = noticesOf(at.me.id);
+        const index = list.findIndex((notice) => notice.id === id);
+        const notice = list[index];
+        if (notice === undefined) return { ok: false, error: { code: 'NOTICE_NOT_FOUND' } };
+        list[index] = { ...notice, read: true };
+        return { ok: true, value: { id } };
+      },
+    },
+    profile: {
+      async get() {
+        const at = signed('profile.get');
+        if (!at.ok) return at;
+        return { ok: true, value: ownProfileOf(at.me) };
+      },
+      async update(input) {
+        const at = signed('profile.update');
+        if (!at.ok) return at;
+        const change = changeOf(input);
+        if (change === null) return NO_ANSWER;
+        const { me } = at;
+        const { handle } = change;
+        const newHandle = handle !== undefined && handle !== me.handle ? handle : null;
+        if (newHandle !== null) {
+          if (handleReserved(newHandle)) return { ok: false, error: { code: 'HANDLE_RESERVED' } };
+          if (handleTaken(newHandle, me.id)) return { ok: false, error: { code: 'HANDLE_TAKEN' } };
+          const after = handleChangeAfter(me);
+          if (after !== null)
+            return {
+              ok: false,
+              error: { code: 'HANDLE_CHANGED_RECENTLY', changeAfter: new Date(after) },
+            };
+        }
+        const verdict = textVerdict([
+          { field: 'name', text: change.name ?? null },
+          { field: 'description', text: change.description ?? null },
+        ]);
+        if (verdict !== null) return { ok: false, error: verdict };
+        const now = clock.now();
+        if (change.name !== undefined) me.name = change.name;
+        if (change.picture !== undefined) me.picture = change.picture;
+        if (change.description !== undefined) me.description = change.description;
+        if (change.links !== undefined) me.links = change.links;
+        if (newHandle !== null) {
+          if (me.handle !== null)
+            heldHandles.set(me.handle, { by: me.id, until: now + HANDLE_HOLD_DAYS * DAY_MS });
+          heldHandles.delete(newHandle);
+          me.handle = newHandle;
+          me.handleChosenAt = now;
+        }
+        makePublic(me);
+        return { ok: true, value: ownProfileOf(me) };
+      },
+    },
+    public: {
+      songs: {
+        async list(query) {
+          const stop = gate('public.songs.list');
+          if (stop !== null) return { ok: false, error: stop };
+          const search =
+            query.search === undefined ? null : oneLine(query.search, LIBRARY_SEARCH_MAX);
+          const instruments = query.instruments ?? [];
+          if (
+            !GAMES.includes(query.game) ||
+            (query.search !== undefined && search === null) ||
+            instruments.length > LIBRARY_INSTRUMENTS_MAX ||
+            instruments.some((name) => name.length < 1 || name.length > INSTRUMENT_NAME_MAX)
+          )
+            return NO_ANSWER;
+          const words = search === null ? [] : searchWords(search);
+          const any = <T>(wanted: readonly T[] | undefined, has: (value: T) => boolean) =>
+            wanted === undefined || wanted.length === 0 || wanted.some(has);
+          const matching = [...songs.values()].filter((song) => {
+            if (!shown(song)) return false;
+            if (query.otherGames !== true && song.facts.game !== query.game) return false;
+            const author = publicAuthorOf(song.owner);
+            const text = [song.title, song.artist ?? '', author.displayName ?? '', author.handle]
+              .map(searchable)
+              .join('\n');
+            return (
+              words.every((word) => text.includes(word)) &&
+              any(query.kinds, (kind) => song.facts.kind === kind) &&
+              any(query.complexity, (level) => song.facts.complexity === level) &&
+              any(
+                query.lengths,
+                (range) =>
+                  song.facts.lengthMs >= LENGTH_RANGE_MS[range].from &&
+                  song.facts.lengthMs < LENGTH_RANGE_MS[range].to
+              ) &&
+              any(query.instruments, (name) => song.facts.instruments.includes(name)) &&
+              any(query.categories, (category) => song.categories.includes(category)) &&
+              (query.madeFrom === undefined || song.remixOf === query.madeFrom)
+            );
+          });
+          const page = pageOf(matching, query);
+          if (!page.ok) return page;
+          return { ok: true, value: { songs: page.songs, next: page.next } };
+        },
+        async get({ id }) {
+          const stop = gate('public.songs.get');
+          if (stop !== null) return { ok: false, error: stop };
+          const song = shownSong(id);
+          if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+          const original = song.remixOf === null ? null : shownSong(song.remixOf);
+          const remixes = inOrder(
+            [...songs.values()].filter((remix) => remix.remixOf === song.id && shown(remix)),
+            'best'
+          );
+          return {
+            ok: true,
+            value: {
+              song: {
+                ...librarySongOf(song),
+                description: song.description,
+                categories: [...song.categories].sort(),
+              },
+              reviewSpread: song.reviews.size >= REVIEW_AVERAGE_MIN ? spreadOf(song) : null,
+              editedFrom: original === null ? null : librarySongOf(original),
+              remixes: {
+                songs: remixes.slice(0, REMIXES_SHOWN).map((remix) => librarySongOf(remix.song)),
+                count: remixes.length,
+              },
+            },
+          };
+        },
+        async file({ id, version }) {
+          const stop = gate('public.songs.file');
+          if (stop !== null) return { ok: false, error: stop };
+          const song = shownSong(id);
+          if (song === null || song.version !== version)
+            return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+          const file = new File([song.bytes], `${id}.json.gz`, { type: 'application/gzip' });
+          return { ok: true, value: { id, version, file } };
+        },
+        async versions({ ids }) {
+          const stop = gate('public.songs.versions');
+          if (stop !== null) return { ok: false, error: stop };
+          if (ids.length < 1 || ids.length > SONG_VERSIONS_MAX) return NO_ANSWER;
+          const found = [...new Set(ids)].flatMap((id) => {
+            const song = shownSong(id);
+            return song === null ? [] : [{ id, version: song.version }];
+          });
+          return { ok: true, value: { songs: found } };
+        },
+      },
+      authors: {
+        async get(input) {
+          const stop = gate('public.authors.get');
+          if (stop !== null) return { ok: false, error: stop };
+          if (!authorShown(input.id)) return { ok: false, error: { code: 'AUTHOR_NOT_FOUND' } };
+          const theirs = [...songs.values()].filter(
+            (song) => song.owner === input.id && shown(song)
+          );
+          const page = pageOf(theirs, input);
+          if (!page.ok) return page;
+          const held = profileOf(input.id);
+          const hidden = held.hiddenFor !== null;
+          return {
+            ok: true,
+            value: {
+              author: {
+                ...publicAuthorOf(input.id),
+                songs: theirs.length,
+                downloads: theirs.reduce(
+                  (sum, song) => sum + song.signedInDownloads.size + song.signedOutDownloads,
+                  0
+                ),
+                description: hidden ? null : held.description,
+                links: hidden ? [] : held.links,
+              },
+              songs: page.songs,
+              next: page.next,
+            },
+          };
+        },
+      },
+    },
+  };
+
+  /** The owner's action on a song: its new state, and a notice for its author. */
+  function ownerActs(
+    id: string,
+    state: PublishedSongState,
+    hiddenFor: SongHidingReason | null,
+    notice: (
+      song: HeldSong,
+      base: { readonly id: string; readonly at: Date; readonly read: false }
+    ) => Notice
+  ): void {
+    const song = changeSong(id, (held) => ({ ...held, state, hiddenFor }));
+    if (song === null) return;
+    noticesOf(song.owner).push(
+      notice(song, { id: nextId('notice'), at: new Date(clock.now()), read: false })
+    );
+  }
+
+  return {
+    ...sync,
+    service,
+    reports,
+    signInAs(next) {
+      sync.signInAs(next);
+      profile = next;
+      lastProfile = next.id;
+      profileOf(next.id).accountName = next.displayName;
+      sync.refuseAccount(refusals.get(next.id) ?? null);
+    },
+    endSignIn() {
+      sync.endSignIn();
+      profile = null;
+    },
+    setOffline(next) {
+      sync.setOffline(next);
+      offline = next;
+    },
+    limitFor(seconds) {
+      sync.limitFor(seconds);
+      limitedUntil = clock.now() + seconds * 1000;
+    },
+    refuseAccount(reason, profileId = profile?.id ?? lastProfile) {
+      if (reason === null) refusals.delete(profileId);
+      else refusals.set(profileId, reason);
+      if (profileId === (profile?.id ?? lastProfile)) sync.refuseAccount(reason);
+    },
+    refuseText(text) {
+      refusedText = text;
+    },
+    setTextCheck(answers) {
+      textCheckAnswers = answers;
+    },
+    hideSong(id, reason) {
+      ownerActs(id, 'hidden', reason, (song, base) => ({
+        ...base,
+        kind: 'song-hidden',
+        song: { id: song.id, title: song.title },
+        reason,
+      }));
+    },
+    restoreSong(id, reason) {
+      ownerActs(id, 'public', null, (song, base) => ({
+        ...base,
+        kind: 'song-restored',
+        song: { id: song.id, title: song.title },
+        reason,
+      }));
+    },
+    hideProfile(id, reason) {
+      profileOf(id).hiddenFor = reason;
+      noticesOf(id).push({
+        kind: 'profile-hidden',
+        id: nextId('notice'),
+        at: new Date(clock.now()),
+        read: false,
+        reason,
+      });
+    },
+    restoreProfile(id, reason) {
+      profileOf(id).hiddenFor = null;
+      noticesOf(id).push({
+        kind: 'profile-restored',
+        id: nextId('notice'),
+        at: new Date(clock.now()),
+        read: false,
+        reason,
+      });
+    },
+    addAuthor(next, handle, more = {}) {
+      const held = profileOf(next.id);
+      held.accountName = next.displayName;
+      held.handle = handle;
+      held.public = true;
+      held.name = more.name ?? null;
+      held.picture = more.picture ?? null;
+      held.description = more.description ?? null;
+      held.links = more.links ?? [];
+    },
+    async addSong(seed) {
+      const got = await readFile(seed.file);
+      if (!got.ok) throw new Error(`not a song to add: ${got.error.code}`);
+      const { facts } = got.read;
+      if (facts === null) throw new Error('a chart is not a song to add');
+      const at = seed.publishedAt ?? clock.now();
+      const song: HeldSong = {
+        id: nextId('song'),
+        owner: seed.author,
+        version: 1,
+        state: 'public',
+        hiddenFor: null,
+        title: seed.title,
+        artist: seed.artist ?? null,
+        description: seed.description ?? null,
+        categories: seed.categories ?? [],
+        remixOf: seed.remixOf ?? null,
+        facts,
+        bytes: got.read.bytes,
+        fingerprint: got.read.fingerprint,
+        publishedAt: at,
+        updatedAt: at,
+        signedInDownloads: new Set(),
+        signedOutDownloads: 0,
+        byDay: new Map(),
+        reviews: new Map(),
+      };
+      songs.set(song.id, song);
+      makePublic(profileOf(seed.author));
+      return song.id;
+    },
+    addReview(songId, profileId, scores) {
+      songs.get(songId)?.reviews.set(profileId, {
+        overall: scores.overall,
+        accuracy: scores.accuracy ?? null,
+        playability: scores.playability ?? null,
+        updatedAt: clock.now(),
+      });
+    },
+    addDownloads(songId, signedIn, signedOut) {
+      const song = songs.get(songId);
+      if (song === undefined) return;
+      for (const id of signedIn) song.signedInDownloads.add(id);
+      song.signedOutDownloads += signedOut;
+    },
+  };
+}

@@ -1,5 +1,4 @@
 import { on } from 'svelte/events';
-import { APP_NAME } from '$core/legacyConfig';
 import { browserDevice } from '$lib/sync/browserDevice';
 import { SIGNED_OUT_STATE, SyncEngine, type SyncState } from '$lib/sync/engine';
 import { listenToLibrary } from '$lib/sync/hooks';
@@ -9,23 +8,26 @@ import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
 
 /**
  * Sync as the interface reads it: the engine's state, and the engine whose calls the interface
- * makes. Nothing starts it yet: the music App Service's client is wired in later, and until then
- * `state` stays signed out and `engine` null.
+ * makes. The switch (src/lib/music/switch.svelte.ts) starts it when it is on; until then `state`
+ * stays signed out and `engine` null.
  */
 class SyncStore {
   state: SyncState = $state.raw(SIGNED_OUT_STATE);
   engine: SyncEngine | null = null;
   private stopAll: (() => void) | null = null;
 
-  /** Starts sync against `service` for this game, in this tab. */
-  start = async (service: MusicService) => {
+  /**
+   * Starts sync against `service` in this tab, for the App's database named `storageId`: the
+   * game's, or the demo's apart from it (src/lib/music/demoChoice.ts).
+   */
+  start = async (service: MusicService, storageId: string) => {
     this.stop();
     const engine = new SyncEngine({
       service,
-      memory: indexedDbSyncMemory(syncDatabaseName(APP_NAME)),
+      memory: indexedDbSyncMemory(syncDatabaseName(storageId)),
       device: browserDevice(),
-      lock: sharedLock(`${APP_NAME}-sync`),
-      tabs: broadcastTabs(`${APP_NAME}-sync`),
+      lock: sharedLock(`${storageId}-sync`),
+      tabs: broadcastTabs(`${storageId}-sync`),
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;

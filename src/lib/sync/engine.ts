@@ -916,6 +916,16 @@ export class SyncEngine {
       case 'FILE_TOO_LARGE':
         await this.refuseTooLarge(id, sentEdit);
         return;
+      // Refused for this song as it is now, as a file too large is: the others go on.
+      case 'NOT_A_SONG': {
+        const { reason } = error;
+        await this.memory.changeSong(
+          id,
+          (stored) =>
+            stored && { ...stored, refusal: { code: 'NOT_A_SONG', reason, edit: sentEdit } }
+        );
+        return;
+      }
       default:
         throw new PassStopped(error);
     }

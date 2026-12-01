@@ -1,0 +1,269 @@
+/**
+ * The demo of accounts, sync and the Song Library, for development with no server: the stand-in
+ * (./standIn.ts) seeded with authors and a few dozen songs made from this repository's test songs,
+ * and a sign-in that fakes the trip to the accounts site and back to `returnTo`. ./start.ts imports
+ * it behind import.meta.env.DEV once its flag (`?music-demo`) chose it, and a production build drops
+ * that import (checked by searching a build for the demo's strings).
+ *
+ * It runs on a library of its own: while the demo is chosen, the App's database and sync's records
+ * are kept under the demo's name (./demoChoice.ts), apart from the person's, so that nothing done in
+ * the demo reaches their songs. What the stand-in holds lasts as long as the page: a reload seeds it
+ * again, still signed in if it was, and forgets the songs kept in the demo's Account; signing out
+ * then takes those off the demo's library, as a real sign-out takes an Account's songs off a device.
+ */
+import { songService } from '$core/Services/SongService';
+import { RecordedSong } from '$core/Songs/RecordedSong';
+import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
+import type { SerializedSong } from '$core/Songs/Song.svelte';
+import { APP_NAME } from '$core/legacyConfig';
+import { game as currentGame } from '$game';
+import { encodeSongFile } from '../sync/songFile';
+import type { MusicProfile } from '../sync/service';
+import {
+  GAMES,
+  SONG_CATEGORIES,
+  type Game,
+  type ProfileLink,
+  type ProfilePicture,
+  type ReviewScore,
+} from './contract';
+import type { MusicAppService } from './service';
+import { musicAppStandIn } from './standIn';
+
+/** Remembers, across the page loads of the faked trip, that the demo is signed in. */
+const DEMO_SIGNED_IN = 'music-demo-signed-in';
+
+/** The person using the demo. */
+export const DEMO_PROFILE: MusicProfile = { id: 'demo-you-0000000001', displayName: 'Demo Player' };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface DemoAuthor {
+  readonly profile: MusicProfile;
+  readonly handle: string;
+  readonly name?: string;
+  readonly picture?: ProfilePicture;
+  readonly description?: string;
+  readonly links?: readonly ProfileLink[];
+}
+
+const AUTHORS: readonly DemoAuthor[] = [
+  {
+    profile: { id: 'demo-author-0000001', displayName: 'Mira Lune' },
+    handle: 'miralune',
+    picture: 'lyre',
+    description:
+      'I arrange game music for the lyre.\n\n**Favourites**: anything slow and sad.\n\n- Requests welcome\n- One song a week',
+    links: [
+      { service: 'youtube', name: 'miralune' },
+      { service: 'discord', name: 'miralune-music' },
+    ],
+  },
+  {
+    profile: { id: 'demo-author-0000002', displayName: '小林 春' },
+    handle: 'haru_k',
+    picture: 'flute',
+    description: 'ゲーム音楽を中心に。',
+    links: [{ service: 'pixiv', name: '1234567' }],
+  },
+  {
+    profile: { id: 'demo-author-0000003', displayName: '王小明' },
+    handle: 'xiaoming',
+    picture: 'drum',
+    links: [{ service: 'bilibili', name: '987654' }],
+  },
+  {
+    profile: { id: 'demo-author-0000004', displayName: null },
+    handle: 'kq7wn2xr9a',
+  },
+  {
+    profile: { id: 'demo-author-0000005', displayName: 'Alexandra Konstantinopolskaya' },
+    handle: 'alexandra_k',
+    name: 'Sasha K.',
+    picture: 'moon',
+    description: '> Music is the silence between the notes.',
+  },
+  {
+    profile: { id: 'demo-author-0000006', displayName: 'Rafa' },
+    handle: 'rafa_toca',
+    picture: 'star',
+  },
+];
+
+const TITLES = [
+  'Starfall Overture',
+  'Moonlit Path',
+  'Windward Waltz',
+  'Lantern Rite',
+  'Morning in the Valley',
+  'The Long Road Home',
+  'Petals on the River',
+  'Song of the Tides',
+  'Clockwork Garden',
+  'Embers',
+  'Above the Clouds',
+  'A Quiet Harbour',
+  'Firefly Night',
+  'Snowbound',
+  'Desert Caravan',
+  'Old Lighthouse',
+  'Rainy Afternoon',
+  'Spring Festival',
+  'The Last Lantern',
+  'Glass Mountains',
+  'Little Fox',
+  'Northern Lights',
+  'Harvest Moon',
+  'Paper Boats',
+  'Over the Hills',
+  'Crimson Leaves',
+  'Silver Wind',
+  'Dreamers',
+  'Sea of Stars',
+  'Evening Bells',
+  '風の歌',
+  '月光小夜曲',
+  'Canção do Mar',
+  'Pequeña Luz',
+];
+
+const ARTISTS = ['Some Artist', 'The Night Orchestra', 'Folk tune', null, 'Unknown', null];
+
+/** The App's game, as the Contract names it. */
+function appGame(): Game {
+  const found = GAMES.find((known) => known === currentGame.id);
+  if (found === undefined) throw new Error(`no music game for ${currentGame.id}`);
+  return found;
+}
+
+/** The test songs of this repository, read as this App reads an import, without the charts. */
+function baseSongs(): RecordedSong[] {
+  const files = import.meta.glob('../../../test-songs/*.json', { eager: true, import: 'default' });
+  return Object.values(files).flatMap((file) => {
+    try {
+      const song = songService.parseSong(file);
+      if (song instanceof RecordedSong) return [song];
+      return song instanceof ComposedSong ? [song.toRecordedSong()] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** `base` played `times` over, as a composed song on every third, to vary length and kind. */
+function variant(
+  base: RecordedSong,
+  times: number,
+  composed: boolean,
+  title: string
+): SerializedSong {
+  const song = base.clone();
+  const end = Math.max(0, ...base.notes.map((note) => note.time + note.duration)) + 400;
+  song.notes = Array.from({ length: times }, (_, round) =>
+    base.notes.map((note) => {
+      const copy = note.clone();
+      copy.time += round * end;
+      return copy;
+    })
+  ).flat();
+  song.name = title;
+  return composed ? song.toComposedSong().serialize() : song.serialize();
+}
+
+const fileOf = (song: SerializedSong) =>
+  new File([encodeSongFile(song)], 'song.json.gz', { type: 'application/gzip' });
+
+const pick = <T>(list: readonly T[], index: number): T => list[index % list.length];
+
+export async function openDemoService(): Promise<MusicAppService> {
+  const game = appGame();
+  const now = Date.now();
+  const standIn = musicAppStandIn({
+    clock: { now: () => Date.now() },
+    game,
+    authorizeUrl(returnTo) {
+      const back = new URL(returnTo);
+      back.searchParams.set('signin', 'signed-in');
+      return back.href;
+    },
+  });
+  for (const author of AUTHORS) standIn.addAuthor(author.profile, author.handle, author);
+  standIn.addAuthor(DEMO_PROFILE, 'demo_player', { picture: 'piano' });
+
+  const bases = baseSongs();
+  const otherApp = APP_NAME === 'Sky' ? 'Genshin' : 'Sky';
+  const listeners = Array.from(
+    { length: 12 },
+    (_, index) => `demo-listener-${String(index).padStart(6, '0')}`
+  );
+  const ids: string[] = [];
+  for (const [index, title] of TITLES.entries()) {
+    const serialized = variant(pick(bases, index), 1 + ((index * 7) % 40), index % 3 === 0, title);
+    // Every seventh song is the other game's, as the library shows with "All games".
+    const song =
+      index % 7 === 6
+        ? { ...serialized, data: { ...serialized.data, appName: otherApp } }
+        : serialized;
+    const id = await standIn.addSong({
+      author: pick(AUTHORS, index).profile.id,
+      file: fileOf(song),
+      title,
+      artist: pick(ARTISTS, index) ?? undefined,
+      description:
+        index % 4 === 0 ? `An arrangement of ${title}.\n\nThe second half is harder.` : undefined,
+      categories: [pick(SONG_CATEGORIES, index), pick(SONG_CATEGORIES, index * 5 + 2)].filter(
+        (category, at, all) => all.indexOf(category) === at
+      ),
+      remixOf: index % 5 === 4 ? pick(ids, index) : undefined,
+      publishedAt: now - ((index * 37) % 60) * DAY_MS - index * 60_000,
+    });
+    ids.push(id);
+    const reviews = (index * 3) % 9;
+    for (const [at, listener] of listeners.slice(0, reviews).entries()) {
+      const overall = pick<ReviewScore>([5, 4, 5, 3, 4, 2, 5, 1], index + at);
+      standIn.addReview(id, listener, {
+        overall,
+        accuracy: at % 2 === 0 ? pick<ReviewScore>([4, 5, 3], at) : undefined,
+        playability: at % 3 === 0 ? pick<ReviewScore>([3, 4, 5], at) : undefined,
+      });
+    }
+    standIn.addDownloads(id, listeners.slice(0, (index * 5) % 12), (index * 41) % 1500);
+  }
+
+  // The demo person's own: one in the library, one the owner hid, which leaves them a notice.
+  const own = await standIn.addSong({
+    author: DEMO_PROFILE.id,
+    title: 'My First Arrangement',
+    categories: ['original'],
+    file: fileOf(variant(pick(bases, 1), 12, true, 'My First Arrangement')),
+    publishedAt: now - 3 * DAY_MS,
+  });
+  standIn.addReview(own, pick(listeners, 0), { overall: 4 });
+  standIn.addDownloads(own, listeners.slice(0, 3), 17);
+  const hidden = await standIn.addSong({
+    author: DEMO_PROFILE.id,
+    title: 'Old Tune',
+    categories: ['folk'],
+    file: fileOf(variant(pick(bases, 2), 6, false, 'Old Tune')),
+    publishedAt: now - 10 * DAY_MS,
+  });
+  standIn.hideSong(hidden, 'misleading');
+
+  if (window.localStorage.getItem(DEMO_SIGNED_IN) === 'yes') standIn.signInAs(DEMO_PROFILE);
+  return {
+    ...standIn.service,
+    signIn: {
+      ...standIn.service.signIn,
+      async start(input) {
+        const answer = await standIn.service.signIn.start(input);
+        // The trip comes back at once: the next page load finds the demo signed in.
+        if (answer.ok) window.localStorage.setItem(DEMO_SIGNED_IN, 'yes');
+        return answer;
+      },
+      async end() {
+        window.localStorage.removeItem(DEMO_SIGNED_IN);
+        return standIn.service.signIn.end();
+      },
+    },
+  };
+}

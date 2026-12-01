@@ -1,0 +1,193 @@
+/**
+ * Who is signed in to this App, for the pages to read, and the actions they call. The session
+ * itself is the sync engine's (its memory is shared by every tab), so the state is read from
+ * SyncStore; this store adds the person's music profile, their notices, and what the last return
+ * from the accounts site said. The switch (src/lib/music/switch.svelte.ts) starts it.
+ */
+import type { SignOutOutcome, SyncEngine, SyncState } from '$lib/sync/engine';
+import type { MusicProfile, ProfileId, RefusalReason } from '$lib/sync/service';
+import type { MusicError, Notice, OwnProfile, SignInReturn } from '$lib/music/contract';
+import type { MusicAppService } from '$lib/music/service';
+import { returnAddress } from '$lib/music/signInReturn';
+import { syncStore } from './SyncStore.svelte';
+
+export type AccountState =
+  /** `ended`: the sign-in ended on the service's side, and the person did not sign out. */
+  | { readonly kind: 'signed-out'; readonly ended: boolean }
+  | { readonly kind: 'signed-in'; readonly profile: MusicProfile }
+  | { readonly kind: 'refused'; readonly profile: MusicProfile; readonly reason: RefusalReason };
+
+/** What the store reads of sync: SyncStore, or an engine of the tests' own. */
+export interface SyncHandle {
+  readonly state: SyncState;
+  readonly engine: SyncEngine | null;
+}
+
+export type SignInRefusal = Extract<
+  MusicError,
+  { readonly code: 'RETURN_NOT_ALLOWED' | 'RATE_LIMITED' | 'NO_ANSWER' }
+>;
+
+/** What was read for one Account from one service, while the store runs: it is theirs alone. */
+interface Loaded {
+  readonly service: MusicAppService;
+  readonly account: ProfileId;
+  readonly run: number;
+  readonly ownProfile: OwnProfile | null;
+  readonly notices: readonly Notice[];
+}
+
+export class AccountStore {
+  /** What the return from the accounts site said when the App opened, for a page to say once. */
+  signInReturn: SignInReturn | null = $state.raw(null);
+  private service: MusicAppService | null = $state.raw(null);
+  /** Counts the starts and stops, so that an answer that comes back after one is dropped. */
+  private run = $state.raw(0);
+  private loaded: Loaded | null = $state.raw(null);
+  private readonly sync: SyncHandle;
+  private readonly navigate: (url: string) => void;
+
+  constructor(
+    sync: SyncHandle,
+    navigate: (url: string) => void = (url) => window.location.assign(url)
+  ) {
+    this.sync = sync;
+    this.navigate = navigate;
+  }
+
+  get state(): AccountState {
+    const { session } = this.sync.state;
+    switch (session.kind) {
+      case 'signed-out':
+        return { kind: 'signed-out', ended: false };
+      case 'ended':
+        return { kind: 'signed-out', ended: true };
+      case 'signed-in':
+        return { kind: 'signed-in', profile: session.profile };
+      case 'refused':
+        return { kind: 'refused', profile: session.profile, reason: session.reason };
+    }
+  }
+
+  /** The person's own music profile, as last read; null while signed out or not read yet. */
+  get ownProfile(): OwnProfile | null {
+    return this.current()?.ownProfile ?? null;
+  }
+
+  /** The person's notices, read or not, the newest first, as last read. */
+  get notices(): readonly Notice[] {
+    return this.current()?.notices ?? [];
+  }
+
+  get unreadNotices(): number {
+    return this.notices.filter((notice) => !notice.read).length;
+  }
+
+  /** Takes the service to call, and what the address the App opened at says of a return. */
+  start = (service: MusicAppService, signInReturn: SignInReturn | null) => {
+    this.run += 1;
+    this.service = service;
+    this.signInReturn = signInReturn;
+    this.loaded = null;
+  };
+
+  stop = () => {
+    this.run += 1;
+    this.service = null;
+    this.signInReturn = null;
+    this.loaded = null;
+  };
+
+  /** Leaves for the accounts site, to come back to `returnTo`; or says why it cannot. */
+  signIn = async (returnTo: string = window.location.href): Promise<SignInRefusal | null> => {
+    if (this.service === null) return { code: 'NO_ANSWER' };
+    const answer = await this.service.signIn.start({ returnTo: returnAddress(returnTo) });
+    if (!answer.ok) return answer.error;
+    this.navigate(answer.value.authorizeUrl);
+    return null;
+  };
+
+  /**
+   * Signs out through the sync engine, which sends what waits first. When some songs could not be
+   * sent it stops and names them: finishSignOut or cancelSignOut follows the person's answer.
+   */
+  signOut = async (): Promise<SignOutOutcome> => {
+    const engine = this.sync.engine;
+    if (engine === null) return { kind: 'not-signed-in' };
+    const outcome = await engine.signOut();
+    if (outcome.kind === 'signed-out') this.loaded = null;
+    return outcome;
+  };
+
+  /** Ends a stopped sign-out, keeping the songs that could not be sent on this device, or not. */
+  finishSignOut = async (keepWaiting: boolean) => {
+    await this.sync.engine?.finishSignOut(keepWaiting);
+    this.loaded = null;
+  };
+
+  cancelSignOut = async () => {
+    await this.sync.engine?.cancelSignOut();
+  };
+
+  /** Asks the service who is signed in, then reads the profile and the notices again. */
+  refresh = async () => {
+    await this.sync.engine?.refreshSignIn();
+    await this.load();
+  };
+
+  /**
+   * Reads the profile and the notices of the person signed in; keeps what it had for them when
+   * unanswered. An answer that comes back once the store stopped, or for an Account or a service
+   * that is no longer the one, is dropped.
+   */
+  load = async () => {
+    const { service, run } = this;
+    const account = this.signedInAccount();
+    if (service === null || account === null) {
+      this.loaded = null;
+      return;
+    }
+    const [profile, notices] = await Promise.all([service.profile.get(), service.notices.list()]);
+    if (run !== this.run || service !== this.service || account !== this.signedInAccount()) return;
+    const kept = this.current();
+    this.loaded = {
+      service,
+      account,
+      run,
+      ownProfile: profile.ok ? profile.value : (kept?.ownProfile ?? null),
+      notices: notices.ok ? notices.value.notices : (kept?.notices ?? []),
+    };
+  };
+
+  markNoticeRead = async (id: string) => {
+    const asked = this.current();
+    if (asked === null) return;
+    const answer = await asked.service.notices.markRead({ id });
+    if (!answer.ok || this.current() !== asked) return;
+    this.loaded = {
+      ...asked,
+      notices: asked.notices.map((notice) =>
+        notice.id === id ? { ...notice, read: true } : notice
+      ),
+    };
+  };
+
+  /** The Account signed in now, whose profile and notices may be shown. */
+  private signedInAccount(): ProfileId | null {
+    const { session } = this.sync.state;
+    return session.kind === 'signed-in' ? session.profile.id : null;
+  }
+
+  /** What was loaded, while it is still for this run, this service and the Account signed in. */
+  private current(): Loaded | null {
+    const { loaded } = this;
+    if (loaded === null) return null;
+    const same =
+      loaded.run === this.run &&
+      loaded.service === this.service &&
+      loaded.account === this.signedInAccount();
+    return same ? loaded : null;
+  }
+}
+
+export const accountStore = new AccountStore(syncStore);

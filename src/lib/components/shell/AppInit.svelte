@@ -39,6 +39,7 @@
   import { t } from '$i18n/binding.svelte';
   import rotateImg from '$lib/assets/images/rotate.svg';
   import { applyAppScale, readStoredAppScale } from './appScale';
+  import { startMusic, stopMusic } from '$lib/music/switch.svelte';
 
   // Effects-only orchestrator: no visual output except the rotate-screen
   // overlay markup below. Each block is commented with what it does.
@@ -341,6 +342,13 @@
 
   onMount(() => {
     Analytics.UIEvent('version', { version: APP_VERSION });
+  });
+
+  // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
+  // otherwise, and then nothing of them starts or is fetched.
+  onMount(() => {
+    startMusic().catch(console.error);
+    return stopMusic;
   });
 
   // pageView fires unconditionally on every navigation (including the

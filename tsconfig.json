@@ -30,6 +30,7 @@
   ],
   "compilerOptions": {
     "strict": true,
+    "allowImportingTsExtensions": true,
     "moduleResolution": "bundler",
     "skipLibCheck": true
   }
