@@ -402,7 +402,8 @@ export interface GameDefinition {
       name: string; // 'HoYoverse' | 'thatgamecompany'  (no_affiliation)
       shortName: string; // 'HoYoverse' | 'TGC'              (rights)
     };
-    transferOrigins: string[]; // /transfer WindowProtocol self-origins (id-derived)
+    transferOrigins: string[]; // old addresses people transfer songs FROM (see schema.ts)
+    appOrigins: string[]; // this game's production and Beta Apps, which transfer TO
   };
 
   // ── head / manifest / SEO / analytics ─────────────────────────────────────
