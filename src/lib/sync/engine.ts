@@ -553,10 +553,17 @@ export class SyncEngine {
   }
 
   private async readChanges(profile: ProfileId): Promise<void> {
+    // Where this read started, which each of its pages says: the service compares that place with
+    // the one it forgot, and not each page's, so that a read from the start that takes several
+    // pages is not told to start again on a later one. A read taken up after it was cut off is a
+    // new read, from the place it had reached.
+    let startedFrom: number | null = null;
     for (;;) {
       const { position } = await this.memory.account(profile);
+      if (startedFrom === null) startedFrom = position;
       const answer = await this.service.changes.read({
         after: position,
+        startedFrom: Math.min(startedFrom, position),
         limit: CHANGES_PAGE_DEFAULT,
       });
       // The service forgot the place: a deletion after it may be gone for good, so the device
@@ -576,6 +583,7 @@ export class SyncEngine {
             folders: folders.map((record) => record.id),
           },
         }));
+        startedFrom = null;
         continue;
       }
       const page = need(answer);

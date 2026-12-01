@@ -20,9 +20,10 @@ export const CHANGES_PAGE_MAX = 500;
 export const CHANGES_PAGE_DEFAULT = 200;
 
 /**
- * How long after a song or a folder is deleted the notice of its deletion stays in the order of
- * changes, in days: a device that has not read the changes in that time is answered
- * PLACE_FORGOTTEN, and reads the whole collection again from the start.
+ * How long after a song or a folder is deleted, or a song moved back to its device, the notice of
+ * it stays in the order of changes, in days: a device that has not read the changes in that time is
+ * answered PLACE_FORGOTTEN, and reads the whole collection again from the start. The service also
+ * keeps a bounded number of such notices, the oldest going first, with the same answer.
  */
 export const CHANGES_KEPT_DAYS = 90;
 
@@ -197,7 +198,16 @@ export interface MusicService {
     }): Promise<Answer<{ readonly removed: boolean }, Signed>>;
   };
   readonly changes: {
-    read(input: { readonly after: ChangePosition; readonly limit?: number }): Promise<
+    /**
+     * `startedFrom` is the `after` of the first page of this read, said again on each later page:
+     * the service compares that place, and not each page's, with the place it forgot, since a read
+     * from the start misses nothing however many pages it takes.
+     */
+    read(input: {
+      readonly after: ChangePosition;
+      readonly startedFrom?: ChangePosition;
+      readonly limit?: number;
+    }): Promise<
       Answer<
         {
           readonly changes: readonly Change[];

@@ -3,8 +3,9 @@
  * services/music/src/features): versions that rise by one on every change, a change refused when
  * it did not start from the server's version, one order of changes read a page at a time, the
  * Allowance, a deleted song kept for 30 days and brought back, a song moved back to its device,
- * folders, the notice of a deletion removed for good after CHANGES_KEPT_DAYS so that a device whose
- * place is older is answered PLACE_FORGOTTEN, and calls refused for a while or never answered. It is for the tests, which run the
+ * folders, the notice of a deletion or of a song moved back removed for good after CHANGES_KEPT_DAYS
+ * so that a read that started from an older place is answered PLACE_FORGOTTEN, and calls refused
+ * for a while or never answered. It is for the tests, which run the
  * engine against it, and is no part of what the app loads.
  */
 import { decodeSongFile } from './songFile';
@@ -121,7 +122,10 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
     return null;
   }
 
-  /** Removes for good what was deleted CHANGES_KEPT_DAYS ago or more, as the server does. */
+  /**
+   * Removes for good what was deleted, or moved back to its device, CHANGES_KEPT_DAYS ago or more,
+   * as the server does.
+   */
   function forgetOld(collection: Collection): void {
     const before = clock.now() - CHANGES_KEPT_MS;
     const forget = (held: { readonly position: number; readonly changedAt: number }) => {
@@ -130,7 +134,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       return true;
     };
     for (const [id, held] of collection.songs)
-      if (held.state === 'deleted' && forget(held)) collection.songs.delete(id);
+      if (held.state !== 'synced' && forget(held)) collection.songs.delete(id);
     for (const [id, held] of collection.folders)
       if (held.removed && forget(held)) collection.folders.delete(id);
   }
@@ -325,10 +329,13 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       },
     },
     changes: {
-      async read({ after, limit = CHANGES_PAGE_DEFAULT }) {
+      async read({ after, startedFrom, limit = CHANGES_PAGE_DEFAULT }) {
         const stop = signedGate('changes.read');
         if (stop !== null) return { ok: false, error: stop };
-        if (after > 0 && after < mine().forgotten)
+        // The place the read started from is the one compared, as the server compares it: a read
+        // from the start is never told to start again, on any of its pages.
+        const start = startedFrom === undefined ? after : Math.min(startedFrom, after);
+        if (start > 0 && start < mine().forgotten)
           return { ok: false, error: { code: 'PLACE_FORGOTTEN' } };
         const all: Change[] = [];
         for (const [id, held] of mine().songs) {

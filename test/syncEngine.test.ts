@@ -541,6 +541,64 @@ describe('a device away longer than the service keeps deletions', () => {
         expect(b.engine.state.keptAsLocal).toEqual([])
         expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
     })
+
+    it('a new device that reads from the start over several pages is not told to start again on a later page', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device()
+        await a.engine.start()
+        for (const id of ['old-1', 'old-2', 'old-3', 'brief']) await a.add(id, `Song ${id}`, 'account')
+        await a.engine.syncNow()
+        await remove(a, 'brief', false)
+        await a.engine.syncNow()
+        // The service forgets the deletion, whose place is after the end of a first page of two.
+        w.later(AWAY)
+        const reads: {after: number, startedFrom: number | undefined, answer: string}[] = []
+        const read: MusicService['changes']['read'] = async input => {
+            if (reads.length >= 30) throw new Error('the read from the start does not end')
+            // Pages of two here, as a long collection has pages of 200.
+            const answer = await w.standIn.service.changes.read({...input, limit: 2})
+            reads.push({after: input.after, startedFrom: input.startedFrom, answer: answer.ok ? 'page' : answer.error.code})
+            return answer
+        }
+        const c = w.device({service: {...w.standIn.service, changes: {read}}})
+        await c.engine.start()
+        await c.engine.syncNow()
+        expect(reads.map(r => r.answer)).not.toContain('PLACE_FORGOTTEN')
+        // Every page of the read from the start says that it started there.
+        expect(reads.filter(r => r.startedFrom === 0).map(r => r.after)).toEqual([0, 2])
+        for (const id of ['old-1', 'old-2', 'old-3']) expect(await c.name(id)).toBe(`Song ${id}`)
+        expect(await c.library.song('brief')).toBeNull()
+        expect((await c.memory.account(PROFILE.id)).catchUp).toBeNull()
+
+        // A read from a later place says that place on each of its pages too.
+        for (const id of ['new-1', 'new-2', 'new-3']) await a.add(id, `Song ${id}`, 'account')
+        await a.engine.syncNow()
+        const before = reads.length
+        await c.engine.syncNow()
+        const later = reads.slice(before)
+        const from = later[0]?.after ?? 0
+        expect(from).toBeGreaterThan(0)
+        expect(later.length).toBeGreaterThan(1)
+        expect(later.every(r => r.startedFrom === from)).toBe(true)
+        expect(await c.name('new-3')).toBe('Song new-3')
+    })
+
+    it('a song moved back to its device elsewhere is forgotten as a deletion is, and this device keeps its copy', async () => {
+        const {a, b, standIn, answers, later} = await twoDevices()
+        await a.add('s1', 'Private', 'account')
+        await a.add('stays', 'Stays', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.engine.moveToDevice(['s1'])
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(answers.slice(-2)).toEqual(['PLACE_FORGOTTEN', 'page from the start'])
+        expect(standIn.song('s1')).toBeNull()
+        expect(await b.name('stays')).toBe('Stays')
+        expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
+    })
 })
 
 describe('when the service refuses the Account, or another signs in', () => {
