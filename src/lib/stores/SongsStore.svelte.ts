@@ -6,6 +6,8 @@ import {
   Song,
   type SongStorable,
 } from '$core/Songs/Song.svelte';
+import { syncHooks } from '$lib/sync/hooks';
+import type { SongPlace } from '$lib/sync/memory';
 
 class SongsStore {
   songs: SongStorable[] = $state([]);
@@ -24,15 +26,19 @@ class SongsStore {
   };
   removeSong = async (id: string) => {
     await songService.removeSong(id);
+    syncHooks.songRemoved(id);
     this.sync();
   };
-  addSong = async (song: Song) => {
+  /** `place` is where a prompt asked the song to go; with none, sync's rule for no prompt applies. */
+  addSong = async (song: Song, place?: SongPlace) => {
     const result = await songService.addSong(song.serialize());
+    syncHooks.songAdded(result, place);
     this.sync();
     return result;
   };
   renameSong = async (id: string, name: string) => {
     await songService.renameSong(id, name);
+    syncHooks.songSaved(id);
     this.sync();
   };
   updateSong = async (song: Song) => {
@@ -42,6 +48,7 @@ class SongsStore {
         */
     const serialized = song.serialize();
     await songService.updateSong(song.id!, serialized);
+    if (song.id !== null) syncHooks.songSaved(song.id);
     const index = this.songs.findIndex((s) => s.id === song.id);
     if (index !== -1) {
       this.songs[index] = extractStorable(serialized);
@@ -56,6 +63,7 @@ class SongsStore {
   addSongToFolder = async (song: SerializedSong, folderId: string | null) => {
     song.folderId = folderId;
     await songService.updateSong(song.id!, song);
+    if (song.id !== null) syncHooks.songSaved(song.id);
     this.sync();
   };
   clearSongsInFolder = async (folderId: string) => {
@@ -65,6 +73,7 @@ class SongsStore {
       if (song != null) {
         song.folderId = null;
         await songService.updateSong(song.id!, song);
+        if (song.id !== null) syncHooks.songSaved(song.id);
       }
     }
     this.sync();

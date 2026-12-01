@@ -31,6 +31,7 @@ import { GAME_IDENTITY } from '$game/identity';
 import { PUBLIC_SW_VERSION } from '$env/static/public';
 import { CacheFirst, NetworkFirst, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
+import { isMusicServiceAddress } from '$lib/sync/config';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -41,8 +42,11 @@ const PRECACHE_CACHE = `${MAJOR_VERSION}-precache-${CACHE}`;
 const RUNTIME_CACHE = `${MAJOR_VERSION}-runtime-${CACHE}`;
 console.log(`CACHE NAME: "${CACHE}"`);
 
+// The music App Service's answers are a person's own songs and sign-in: kept by no cache, so that
+// none outlives a sign-out. Its address comes from $lib/sync/config, which imports nothing.
 function forbiddenCachedItems(url: URL): boolean {
   return (
+    isMusicServiceAddress(url) ||
     url.pathname.includes('service-worker') ||
     url.pathname.includes('manifestData') ||
     url.pathname.endsWith('.json')
