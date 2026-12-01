@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The song file format of Sky Music and Genshin Music: its schema, and facts about a song.",
+  "license": "MIT",
   "exports": {
     ".": "./src/index.ts"
   },
