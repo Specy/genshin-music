@@ -56,7 +56,24 @@ export const LIMITS = {
   keyLength: 64,
   /** Instrument Settings one track stores: an instrument declares one at most today. */
   settings: 16,
+  /**
+   * A Published Song's ID, which the music App Service makes: the length its Contract allows
+   * (PublishedSongId), checked before the shape so an overlong text is refused as one.
+   */
+  publishedSongIdLength: 64,
+  /**
+   * A Published Song's version: 1 at its first publishing and one more at each new file, up to
+   * what its Contract allows (PublishedSongVersion).
+   */
+  publishedSongVersion: Number.MAX_SAFE_INTEGER,
 } as const;
+
+/**
+ * The shape of a Published Song's ID, as the music App Service's Contract has it (PublishedSongId):
+ * random, 16 to 64 ASCII letters, digits, `-` and `_`. The package does not import the Contract,
+ * so that it stays a package of zod alone; the two are kept the same by hand.
+ */
+export const PUBLISHED_SONG_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 /**
  * The shape of an instrument name, a setting id and an option id. The package does not know which
