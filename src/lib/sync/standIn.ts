@@ -24,6 +24,22 @@ import {
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What a read carries from page to page, as the stand-in writes it: where the read started, the place
+ * forgotten then, and whose collection it is, in the place of the server's seal. One written for
+ * another Account, or that started after the page asks from, is none.
+ */
+function readingOf(
+  text: string | undefined,
+  account: string,
+  after: number
+): { readonly startedFrom: number; readonly forgotten: number } | null {
+  const match = text === undefined ? null : /^(\d+)\.(\d+)\.(.*)$/.exec(text);
+  if (match === null || match[3] !== account) return null;
+  const startedFrom = Number(match[1]);
+  return startedFrom > after ? null : { startedFrom, forgotten: Number(match[2]) };
+}
 const KEPT_MS = 30 * DAY_MS;
 const CHANGES_KEPT_MS = CHANGES_KEPT_DAYS * DAY_MS;
 export const STAND_IN_FOLDER_MAX = 200;
@@ -329,14 +345,19 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       },
     },
     changes: {
-      async read({ after, startedFrom, limit = CHANGES_PAGE_DEFAULT }) {
+      async read({ after, reading, limit = CHANGES_PAGE_DEFAULT }) {
         const stop = signedGate('changes.read');
         if (stop !== null) return { ok: false, error: stop };
-        // The place the read started from is the one compared, as the server compares it: a read
-        // from the start is never told to start again, on any of its pages.
-        const start = startedFrom === undefined ? after : Math.min(startedFrom, after);
-        if (start > 0 && start < mine().forgotten)
-          return { ok: false, error: { code: 'PLACE_FORGOTTEN' } };
+        // As the server answers (its changes/rules.ts, pageForgotten). A later page of a read from
+        // the start, which carries what its first page noted: nothing may have been removed for
+        // good since. Any other page: its own place must not be behind the place forgotten.
+        const carried = readingOf(reading, profile?.id ?? '', after);
+        const forgotten = mine().forgotten;
+        const missed =
+          carried !== null && carried.startedFrom === 0 && after > 0
+            ? forgotten > carried.forgotten
+            : after > 0 && after < forgotten;
+        if (missed) return { ok: false, error: { code: 'PLACE_FORGOTTEN' } };
         const all: Change[] = [];
         for (const [id, held] of mine().songs) {
           if (held.position <= after) continue;
@@ -367,7 +388,17 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
         const more = all.length > limit;
         const last = changes.at(-1);
         const next = more && last !== undefined ? last.position : Math.max(after, mine().top);
-        return { ok: true, value: { changes, next, more, allowance: { allowed, used: used() } } };
+        const noted = carried ?? { startedFrom: after, forgotten };
+        return {
+          ok: true,
+          value: {
+            changes,
+            next,
+            more,
+            allowance: { allowed, used: used() },
+            reading: `${noted.startedFrom}.${noted.forgotten}.${profile?.id ?? ''}`,
+          },
+        };
       },
     },
   };

@@ -553,25 +553,27 @@ describe('a device away longer than the service keeps deletions', () => {
         await a.engine.syncNow()
         // The service forgets the deletion, whose place is after the end of a first page of two.
         w.later(AWAY)
-        const reads: {after: number, startedFrom: number | undefined, answer: string}[] = []
+        const reads: {after: number, reading: string | undefined, answer: string}[] = []
         const read: MusicService['changes']['read'] = async input => {
             if (reads.length >= 30) throw new Error('the read from the start does not end')
             // Pages of two here, as a long collection has pages of 200.
             const answer = await w.standIn.service.changes.read({...input, limit: 2})
-            reads.push({after: input.after, startedFrom: input.startedFrom, answer: answer.ok ? 'page' : answer.error.code})
+            reads.push({after: input.after, reading: input.reading, answer: answer.ok ? 'page' : answer.error.code})
             return answer
         }
         const c = w.device({service: {...w.standIn.service, changes: {read}}})
         await c.engine.start()
         await c.engine.syncNow()
         expect(reads.map(r => r.answer)).not.toContain('PLACE_FORGOTTEN')
-        // Every page of the read from the start says that it started there.
-        expect(reads.filter(r => r.startedFrom === 0).map(r => r.after)).toEqual([0, 2])
+        // The first page of a read sends nothing, and each later page what the page before answered.
+        expect(reads.slice(0, 2).map(r => r.after)).toEqual([0, 2])
+        expect(reads[0]?.reading).toBeUndefined()
+        expect(reads[1]?.reading).toMatch(/^0\./)
         for (const id of ['old-1', 'old-2', 'old-3']) expect(await c.name(id)).toBe(`Song ${id}`)
         expect(await c.library.song('brief')).toBeNull()
         expect((await c.memory.account(PROFILE.id)).catchUp).toBeNull()
 
-        // A read from a later place says that place on each of its pages too.
+        // A read from a later place does the same, and a new run of it starts a new read.
         for (const id of ['new-1', 'new-2', 'new-3']) await a.add(id, `Song ${id}`, 'account')
         await a.engine.syncNow()
         const before = reads.length
@@ -580,8 +582,42 @@ describe('a device away longer than the service keeps deletions', () => {
         const from = later[0]?.after ?? 0
         expect(from).toBeGreaterThan(0)
         expect(later.length).toBeGreaterThan(1)
-        expect(later.every(r => r.startedFrom === from)).toBe(true)
+        expect(later[0]?.reading).toBeUndefined()
+        expect(later.slice(1).every(r => r.reading?.startsWith(`${from}.`) === true)).toBe(true)
         expect(await c.name('new-3')).toBe('Song new-3')
+    })
+
+    it('a read from the start during which a deletion is forgotten starts again, and misses nothing', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device()
+        await a.engine.start()
+        for (const id of ['one', 'two', 'three']) await a.add(id, `Song ${id}`, 'account')
+        await a.engine.syncNow()
+        const answers: string[] = []
+        let between = true
+        const read: MusicService['changes']['read'] = async input => {
+            if (answers.length >= 30) throw new Error('the read does not end')
+            // After the first page from the start, the song it gave is deleted elsewhere and the
+            // notice of it removed for good, before the next page is asked for.
+            if (between && input.after > 0) {
+                between = false
+                await remove(a, 'one', false)
+                await a.engine.syncNow()
+                w.later(AWAY)
+            }
+            const answer = await w.standIn.service.changes.read({...input, limit: 1})
+            answers.push(answer.ok ? 'page' : answer.error.code)
+            return answer
+        }
+        const c = w.device({service: {...w.standIn.service, changes: {read}}})
+        await c.engine.start()
+        await c.engine.syncNow()
+        expect(answers.filter(answer => answer === 'PLACE_FORGOTTEN')).toHaveLength(1)
+        expect(await c.library.song('one')).toBeNull()
+        expect(await c.name('two')).toBe('Song two')
+        expect(await c.name('three')).toBe('Song three')
+        expect((await c.memory.account(PROFILE.id)).catchUp).toBeNull()
     })
 
     it('a song moved back to its device elsewhere is forgotten as a deletion is, and this device keeps its copy', async () => {

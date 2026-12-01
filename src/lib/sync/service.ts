@@ -199,13 +199,14 @@ export interface MusicService {
   };
   readonly changes: {
     /**
-     * `startedFrom` is the `after` of the first page of this read, said again on each later page:
-     * the service compares that place, and not each page's, with the place it forgot, since a read
-     * from the start misses nothing however many pages it takes.
+     * `reading` is what the page before of this read answered, sent again with the next page: what
+     * the service noted when the read began, which it seals. A read from the start needs it, to be
+     * answered to its end however many pages it takes; a read's first page sends none, and so does
+     * a read taken up again after it was cut off, which is a new read from the place it reached.
      */
     read(input: {
       readonly after: ChangePosition;
-      readonly startedFrom?: ChangePosition;
+      readonly reading?: string;
       readonly limit?: number;
     }): Promise<
       Answer<
@@ -214,6 +215,8 @@ export interface MusicService {
           readonly next: ChangePosition;
           readonly more: boolean;
           readonly allowance: Allowance;
+          /** To send with the next page of this read. */
+          readonly reading: string;
         },
         Signed | 'PLACE_FORGOTTEN'
       >
