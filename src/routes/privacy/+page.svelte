@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
-  import PageHeading from '$cmp/shell/PageHeading.svelte';
+  import Header from '$cmp/header/Header.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
 
   // QUIRK: this whole page is hardcoded English, no t() calls anywhere - preserved as-is, not
@@ -19,7 +19,9 @@
     text={documentTitle(`Privacy policy for ${game.display.name} Music`)}
     description="Privacy policy for the app"
   />
-  <PageHeading text="Privacy" />
+  <!-- A visible heading, not the off-screen PageHeading the canvas pages use: app stores check
+       that this page labels itself "Privacy Policy" at the top. -->
+  <Header style="margin-bottom: 1rem;">Privacy Policy</Header>
   <span class="privacy-text">
     This website uses cookies to collect data about usage of the app through IP anonymized Google
     Analytics. We use this information to improve user experience and find how our users use the
