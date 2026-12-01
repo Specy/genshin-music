@@ -716,7 +716,7 @@ describe('signing out [0037]', () => {
         const {a, standIn} = await signedIn()
         await a.add('synced', 'In the account', 'account')
         await a.add('local', 'On the device', 'device')
-        expect(await a.engine.signOut()).toEqual({kind: 'signed-out'})
+        expect(await a.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
         expect(standIn.song('synced')?.song?.name).toBe('In the account')
         expect(await a.library.song('synced')).toBeNull()
         expect(await a.name('local')).toBe('On the device')
@@ -745,8 +745,67 @@ describe('signing out [0037]', () => {
         await a.add('s1', 'Unsent', 'account')
         standIn.setOffline(true)
         await a.engine.signOut()
-        await a.engine.finishSignOut(false)
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'signed-out', kept: []})
         expect(await a.library.song('s1')).toBeNull()
+    })
+
+    it('removes only the songs the person was asked about as they were: what changed since stays, as a Local Song', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('asked', 'Asked about', 'account')
+        await a.add('edited', 'Edited later', 'account')
+        standIn.setOffline(true)
+        expect(await a.engine.signOut()).toEqual({kind: 'waiting', songs: ['asked', 'edited']})
+        // While the question is open, another tab edits one of them and adds a song of its own.
+        const other = a.tab()
+        await a.edit('edited', 'Edited after the question', other)
+        await a.add('added', 'Added after the question', 'account', other)
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'signed-out', kept: ['edited', 'added']})
+        expect(await a.library.song('asked')).toBeNull()
+        expect(await a.name('edited')).toBe('Edited after the question')
+        expect(await a.name('added')).toBe('Added after the question')
+        // Kept as Local Songs: the signed-out device has no record of them.
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        expect((await a.memory.songs()).map(record => record.id)).toEqual([])
+    })
+
+    it('does nothing when another Account was signed in while the person was asked', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Unsent', 'account')
+        standIn.setOffline(true)
+        await a.engine.signOut()
+        // Another tab signs in to another Account meanwhile.
+        standIn.setOffline(false)
+        const other = a.tab()
+        const TWO = {id: 'profile-two-abcdef', displayName: 'Two'}
+        standIn.signInAs(TWO)
+        await other.refreshSignIn()
+        await a.add('theirs', 'The other Account\'s', 'account', other)
+        const calls = standIn.calls.length
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'account-changed'})
+        expect(standIn.calls.slice(calls)).not.toContain('signIn.end')
+        expect(a.engine.state.session).toMatchObject({kind: 'signed-in', profile: TWO})
+        expect(a.engine.state.signOut).toBeNull()
+        expect(await a.name('theirs')).toBe('The other Account\'s')
+        // A sign-out asked for the first Account is refused the same way.
+        expect(await a.engine.signOut(PROFILE.id)).toEqual({kind: 'account-changed'})
+        expect(a.engine.state.session.kind).toBe('signed-in')
+    })
+
+    it('owes the service the end of a sign-out made offline, and pays it before a new sign-in', async () => {
+        const {a, standIn} = await signedIn()
+        standIn.setOffline(true)
+        expect(await a.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect((await a.memory.device()).endOwed).toBe(true)
+        expect(await a.engine.settleSignOut()).toBe(false)
+        standIn.setOffline(false)
+        expect(await a.engine.settleSignOut()).toBe(true)
+        expect((await a.memory.device()).endOwed).toBe(false)
+        // The sign-in that follows is not ended when the App opens on its return.
+        standIn.signInAs(PROFILE)
+        const calls = standIn.calls.length
+        await a.engine.start()
+        expect(standIn.calls.slice(calls)).not.toContain('signIn.end')
+        expect(a.engine.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
     })
 })
 

@@ -126,10 +126,22 @@ export const SIGNED_OUT_STATE: SyncState = {
 };
 
 export type SignOutOutcome =
-  | { readonly kind: 'signed-out' }
+  /** `kept`: songs changed after the person was asked, kept on this device as Local Songs. */
+  | { readonly kind: 'signed-out'; readonly kept: readonly string[] }
   /** These songs could not be sent: finishSignOut says whether to keep them, as Local Songs. */
   | { readonly kind: 'waiting'; readonly songs: readonly string[] }
+  /** Another Account is on the device now than the one the person asked to leave: nothing done. */
+  | { readonly kind: 'account-changed' }
   | { readonly kind: 'not-signed-in' };
+
+/**
+ * A sign-out stopped on songs that could not be sent, as the person is asked about them: the
+ * Account, and each song with the edit it had then. The answer is about these alone.
+ */
+interface StoppedSignOut {
+  readonly account: ProfileId;
+  readonly edits: ReadonlyMap<string, number>;
+}
 
 export type MoveOutcome =
   | { readonly kind: 'moved'; readonly songs: readonly string[] }
@@ -166,7 +178,7 @@ export class SyncEngine {
   private sent = false;
   private lastPassAt = 0;
   private keptAsLocal: string[] = [];
-  private signOutWaiting: readonly string[] | null = null;
+  private signOutWaiting: StoppedSignOut | null = null;
   private stopped = false;
 
   constructor(parts: SyncEngineParts) {
@@ -262,7 +274,7 @@ export class SyncEngine {
       // Another Account's songs, left by a sign-in that ended without a sign-out, leave the
       // device as at a sign-out, and those not sent stay as Local Songs (chosen).
       if (session.kind !== 'signed-out' && session.profile.id !== profile.id)
-        await this.leaveAccount(session.profile.id, true);
+        await this.leaveAccount(session.profile.id, new Map());
       await this.setSession({ kind: 'signed-in', profile });
     });
     await this.publish();
@@ -400,50 +412,56 @@ export class SyncEngine {
   }
 
   /**
-   * Signs out [0037]: sends what waits, then removes the Account's Synced Songs from the device;
-   * Local Songs stay. When some could not be sent, nothing is removed yet: the answer names them,
-   * and finishSignOut or cancelSignOut follows the person's answer.
+   * Signs out [0037] of `account` (the one signed in when left out): sends what waits, then
+   * removes the Account's Synced Songs from the device; Local Songs stay. When some could not be
+   * sent, nothing is removed yet: the answer names them, and finishSignOut or cancelSignOut
+   * follows the person's answer.
    */
-  async signOut(): Promise<SignOutOutcome> {
+  async signOut(account?: ProfileId): Promise<SignOutOutcome> {
     const { session } = await this.memory.device();
     if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
+    const leaving = session.profile.id;
+    if (account !== undefined && account !== leaving) return { kind: 'account-changed' };
     await this.pass(true);
-    const waiting = (await this.memory.songs())
-      .filter((record) => record.account === session.profile.id && contentWaiting(record))
-      .map((record) => record.id);
+    const waiting = (await this.memory.songs()).filter(
+      (record) => record.account === leaving && contentWaiting(record)
+    );
     if (waiting.length > 0) {
-      this.signOutWaiting = waiting;
+      this.signOutWaiting = {
+        account: leaving,
+        edits: new Map(waiting.map((record) => [record.id, record.edit])),
+      };
       await this.publish();
-      return { kind: 'waiting', songs: waiting };
+      return { kind: 'waiting', songs: waiting.map((record) => record.id) };
     }
-    await this.finishSignOut(false);
-    return { kind: 'signed-out' };
+    return this.endSignOut(leaving, new Map(), false);
   }
 
-  /** Ends a sign-out, keeping the songs that could not be sent as Local Songs, or not. */
-  async finishSignOut(keepWaiting: boolean): Promise<void> {
-    await this.lock.run(async () => {
-      const { session } = await this.memory.device();
-      if (session.kind === 'signed-out') return;
-      let ended = false;
-      try {
-        ended = (await this.service.signIn.end()).ok;
-      } catch {
-        ended = false;
-      }
-      await this.leaveAccount(session.profile.id, keepWaiting);
-      // A sign-in the service could not be told of ending is ended first next time.
-      await this.memory.changeDevice(() => ({ session: { kind: 'signed-out' }, endOwed: !ended }));
-    });
-    this.signOutWaiting = null;
-    this.keptAsLocal = [];
-    this.device.refreshed();
-    await this.publish();
+  /**
+   * Ends the sign-out stopped on songs that could not be sent, keeping them as Local Songs, or
+   * not. The answer is the person's about the songs they were shown: a song changed since, or
+   * one that waits and was not shown, stays on this device as a Local Song; and when another
+   * Account is on the device now, nothing is done.
+   */
+  async finishSignOut(keepWaiting: boolean): Promise<SignOutOutcome> {
+    const stopped = this.signOutWaiting;
+    if (stopped === null) return { kind: 'not-signed-in' };
+    return this.endSignOut(stopped.account, stopped.edits, !keepWaiting);
   }
 
   async cancelSignOut(): Promise<void> {
     this.signOutWaiting = null;
     await this.publish();
+  }
+
+  /**
+   * Whether nothing is owed to the service of an earlier sign-out: what is owed is paid now. A
+   * sign-in waits for it, or the sign-in it starts would be the one ended.
+   */
+  async settleSignOut(): Promise<boolean> {
+    return this.lock.run(
+      async () => !(await this.memory.device()).endOwed || (await this.payEndOwed())
+    );
   }
 
   /** Reads what changed and sends what waits now, without holding edits back. */
@@ -1001,10 +1019,52 @@ export class SyncEngine {
     return moved;
   }
 
-  /** Removes an Account from the device, as signing out does. */
-  private async leaveAccount(profile: ProfileId, keepWaiting: boolean): Promise<void> {
+  /**
+   * Signs `account` out: of the songs whose content waits, those the person was `asked` about
+   * go when `remove` and they have the edit they had then, and every other stays as a Local
+   * Song. Stops when another Account is on the device.
+   */
+  private async endSignOut(
+    account: ProfileId,
+    asked: ReadonlyMap<string, number>,
+    remove: boolean
+  ): Promise<SignOutOutcome> {
+    const outcome = await this.lock.run(async (): Promise<SignOutOutcome> => {
+      const { session } = await this.memory.device();
+      if (session.kind === 'signed-out') return { kind: 'signed-out', kept: [] };
+      if (session.profile.id !== account) return { kind: 'account-changed' };
+      let ended = false;
+      try {
+        ended = (await this.service.signIn.end()).ok;
+      } catch {
+        ended = false;
+      }
+      const kept = await this.leaveAccount(account, remove ? asked : new Map(), asked);
+      // A sign-in the service could not be told of ending is ended first next time.
+      await this.memory.changeDevice(() => ({ session: { kind: 'signed-out' }, endOwed: !ended }));
+      return { kind: 'signed-out', kept };
+    });
+    this.signOutWaiting = null;
+    if (outcome.kind === 'signed-out') {
+      this.keptAsLocal = [];
+      this.device.refreshed();
+    }
+    await this.publish();
+    return outcome;
+  }
+
+  /**
+   * Removes an Account from the device, as signing out does; of the songs whose content waits,
+   * only those in `removable` with the edit they have now go. Answers the songs whose content
+   * waits that stay on the device, and that the person was not `asked` about as they are now.
+   */
+  private async leaveAccount(
+    profile: ProfileId,
+    removable: ReadonlyMap<string, number>,
+    asked: ReadonlyMap<string, number> = removable
+  ): Promise<string[]> {
     const records = (await this.memory.songs()).filter((record) => record.account === profile);
-    const plan = signOutPlan(records, keepWaiting);
+    const plan = signOutPlan(records, removable);
     for (const id of plan.remove) await this.device.removeSong(id);
     for (const record of records) await this.memory.changeSong(record.id, () => undefined);
     // The Account's folders leave with its songs when none of the device's songs is left in them
@@ -1025,6 +1085,13 @@ export class SyncEngine {
       failures: 0,
     }));
     this.touched = true;
+    return records.flatMap((record) =>
+      plan.keep.includes(record.id) &&
+      contentWaiting(record) &&
+      asked.get(record.id) !== record.edit
+        ? [record.id]
+        : []
+    );
   }
 
   private async payEndOwed(): Promise<boolean> {
@@ -1087,7 +1154,8 @@ export class SyncEngine {
         retryAt: account !== null && account.retryAt > now ? account.retryAt : null,
       },
       firstSignInOffer: offer,
-      signOut: this.signOutWaiting === null ? null : { waiting: this.signOutWaiting },
+      signOut:
+        this.signOutWaiting === null ? null : { waiting: [...this.signOutWaiting.edits.keys()] },
       keptAsLocal: this.keptAsLocal,
     };
     for (const listener of this.listeners) listener(this.current);

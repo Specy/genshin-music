@@ -44,6 +44,12 @@ export class AccountStore {
   /** Counts the starts and stops, so that an answer that comes back after one is dropped. */
   private run = $state.raw(0);
   private loaded: Loaded | null = $state.raw(null);
+  /**
+   * The notices marked read while the store runs: a read of the notices that set out before the
+   * mark came back keeps them read.
+   */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read only when `loaded` is set, which is the state shown
+  private readonly markedRead = new Set<string>();
   private readonly sync: SyncHandle;
   private readonly navigate: (url: string) => void;
 
@@ -89,6 +95,14 @@ export class AccountStore {
     this.service = service;
     this.signInReturn = signInReturn;
     this.loaded = null;
+    this.markedRead.clear();
+  };
+
+  /** What the return from the accounts site said, handed once to whoever says it. */
+  takeSignInReturn = (): SignInReturn | null => {
+    const taken = this.signInReturn;
+    this.signInReturn = null;
+    return taken;
   };
 
   stop = () => {
@@ -96,33 +110,52 @@ export class AccountStore {
     this.service = null;
     this.signInReturn = null;
     this.loaded = null;
-  };
-
-  /** Leaves for the accounts site, to come back to `returnTo`; or says why it cannot. */
-  signIn = async (returnTo: string = window.location.href): Promise<SignInRefusal | null> => {
-    if (this.service === null) return { code: 'NO_ANSWER' };
-    const answer = await this.service.signIn.start({ returnTo: returnAddress(returnTo) });
-    if (!answer.ok) return answer.error;
-    this.navigate(answer.value.authorizeUrl);
-    return null;
+    this.markedRead.clear();
   };
 
   /**
-   * Signs out through the sync engine, which sends what waits first. When some songs could not be
-   * sent it stops and names them: finishSignOut or cancelSignOut follows the person's answer.
+   * Leaves for the accounts site, to come back to `returnTo`; or says why it cannot. The end of a
+   * sign-out the service was not told of yet is told first: told after, it would end this sign-in.
    */
-  signOut = async (): Promise<SignOutOutcome> => {
+  signIn = async (returnTo: string = window.location.href): Promise<SignInRefusal | null> => {
+    const { service } = this;
+    if (service === null) return { code: 'NO_ANSWER' };
+    try {
+      if (this.sync.engine !== null && !(await this.sync.engine.settleSignOut()))
+        return { code: 'NO_ANSWER' };
+      const answer = await service.signIn.start({ returnTo: returnAddress(returnTo) });
+      if (!answer.ok) return answer.error;
+      this.navigate(answer.value.authorizeUrl);
+      return null;
+    } catch (error) {
+      console.error('music: the sign-in did not start', error);
+      return { code: 'NO_ANSWER' };
+    }
+  };
+
+  /**
+   * Signs `account` out through the sync engine, which sends what waits first; another Account
+   * signed in since stops it. When some songs could not be sent it stops and names them:
+   * finishSignOut or cancelSignOut follows the person's answer.
+   */
+  signOut = async (account?: ProfileId): Promise<SignOutOutcome> => {
     const engine = this.sync.engine;
     if (engine === null) return { kind: 'not-signed-in' };
-    const outcome = await engine.signOut();
+    const outcome = await engine.signOut(account);
     if (outcome.kind === 'signed-out') this.loaded = null;
     return outcome;
   };
 
-  /** Ends a stopped sign-out, keeping the songs that could not be sent on this device, or not. */
-  finishSignOut = async (keepWaiting: boolean) => {
-    await this.sync.engine?.finishSignOut(keepWaiting);
-    this.loaded = null;
+  /**
+   * Ends a stopped sign-out, keeping the songs that could not be sent on this device, or not, as
+   * the sync engine decides from what changed since the person was asked.
+   */
+  finishSignOut = async (keepWaiting: boolean): Promise<SignOutOutcome> => {
+    const engine = this.sync.engine;
+    if (engine === null) return { kind: 'not-signed-in' };
+    const outcome = await engine.finishSignOut(keepWaiting);
+    if (outcome.kind === 'signed-out') this.loaded = null;
+    return outcome;
   };
 
   cancelSignOut = async () => {
@@ -155,7 +188,7 @@ export class AccountStore {
       account,
       run,
       ownProfile: profile.ok ? profile.value : (kept?.ownProfile ?? null),
-      notices: notices.ok ? notices.value.notices : (kept?.notices ?? []),
+      notices: this.withMarks(notices.ok ? notices.value.notices : (kept?.notices ?? [])),
     };
   };
 
@@ -163,14 +196,17 @@ export class AccountStore {
     const asked = this.current();
     if (asked === null) return;
     const answer = await asked.service.notices.markRead({ id });
-    if (!answer.ok || this.current() !== asked) return;
-    this.loaded = {
-      ...asked,
-      notices: asked.notices.map((notice) =>
-        notice.id === id ? { ...notice, read: true } : notice
-      ),
-    };
+    if (!answer.ok || asked.run !== this.run) return;
+    this.markedRead.add(id);
+    const now = this.current();
+    if (now !== null) this.loaded = { ...now, notices: this.withMarks(now.notices) };
   };
+
+  private withMarks(notices: readonly Notice[]): readonly Notice[] {
+    return notices.map((notice) =>
+      !notice.read && this.markedRead.has(notice.id) ? { ...notice, read: true } : notice
+    );
+  }
 
   /** The Account signed in now, whose profile and notices may be shown. */
   private signedInAccount(): ProfileId | null {

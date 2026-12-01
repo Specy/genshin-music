@@ -318,15 +318,20 @@ export interface SignOutPlan {
 
 /**
  * What signing out does to an Account's songs on the device [0037]: its Synced Songs leave the
- * device, and Local Songs stay. A song whose content could not be sent stays as a Local Song when
- * the person asked to keep those, and leaves otherwise.
+ * device, and Local Songs stay. A song whose content could not be sent leaves only when the person
+ * chose to remove it as it was when they were asked: `removable` holds those, each with the edit
+ * it had then. Any other, an edit made since included, stays as a Local Song.
  */
-export function signOutPlan(records: readonly SongRecord[], keepWaiting: boolean): SignOutPlan {
+export function signOutPlan(
+  records: readonly SongRecord[],
+  removable: ReadonlyMap<string, number>
+): SignOutPlan {
   const remove: string[] = [];
   const keep: string[] = [];
   for (const record of records) {
     if (record.intent === 'deleted') continue;
-    if (record.intent === 'local' || (keepWaiting && contentWaiting(record))) keep.push(record.id);
+    const waitingKept = contentWaiting(record) && removable.get(record.id) !== record.edit;
+    if (record.intent === 'local' || waitingKept) keep.push(record.id);
     else remove.push(record.id);
   }
   return { remove, keep };

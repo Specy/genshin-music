@@ -1514,6 +1514,106 @@ export const i18n_en = {
     // date is a date, already written in the language of the page.
     handle_changed_recently: 'You can change your handle again on {{date}}.',
   },
+  // The account in the app: the account page, the account button on the rail, the account row at
+  // the top of Settings, signing in and out, and the notices the music service sends. "Song
+  // Library" is the name of the public library of songs. The app says "sign in", never "log in".
+  account: {
+    // A button and the page's name: the person's account.
+    account: 'Account',
+    page_title: 'Your account',
+    page_description: 'Your account in {{app}}: who is signed in, and the songs kept in it.',
+    // app is the name of this app, "Sky Music" or "Genshin Music", which is not translated.
+    signed_in_to: 'Signed in to {{app}}.',
+    // app and other_app are "Sky Music" and "Genshin Music": each app has its own sign-in.
+    signed_in_separately: '{{app}} and {{other_app}} are signed in separately.',
+    // Opens the accounts site, where the email, password and name are changed.
+    account_settings: 'Account settings',
+    sign_out: 'Sign out',
+    signed_out_text:
+      'With an account, your songs are kept on every device you sign in on, and you can publish songs and review songs in the Song Library.',
+    works_without_account: 'Everything else in {{app}} works without an account.',
+    // The sign-in ended on its own (it expired); the songs of the account are still on the device.
+    sign_in_ended:
+      'Your sign-in ended. Nothing was removed from this device. Sign in again to keep your songs in step, or sign out to remove the songs of your account from this device.',
+    not_signed_in: 'Not signed in',
+    keep_songs_everywhere: 'Keep your songs on every device.',
+    songs_title: 'Songs in your account',
+    // used and allowed are numbers: how many songs the account holds, and how many it may hold.
+    allowance: '{{used}} of {{allowed}}',
+    // Worded with the count after the words, so that no language needs a plural for it.
+    allowance_songs: 'Songs in your account: {{used}} of {{allowed}}',
+    // Shown in place of the numbers before the service has said them.
+    allowance_unknown: 'Not counted yet',
+    no_songs_yet: 'No songs in your account yet.',
+    // number is a number of songs.
+    only_on_device: 'Songs only on this device: {{number}}',
+    recently_deleted: 'Recently deleted',
+    // number is a number of songs.
+    recently_deleted_count: 'Recently deleted ({{number}})',
+    recently_deleted_text:
+      'Songs deleted from your account in the last 30 days. Restore one to bring it back on every device.',
+    nothing_deleted: 'No songs were deleted from your account in the last 30 days.',
+    show: 'Show',
+    hide: 'Hide',
+    // when is a time from now, already written in the language of the page, such as "in 12 days".
+    removed_for_good: 'Deleted for good {{when}}',
+    restore: 'Restore',
+    // The name of the Restore button for screen readers; song_name is the name of a song.
+    restore_song: 'Restore "{{song_name}}"',
+    restored: '"{{song_name}}" is back in your account.',
+    // The song's 30 days ran out, or another device restored it, before Restore was pressed.
+    restore_gone: '"{{song_name}}" is no longer in Recently deleted.',
+    not_loaded: 'This could not be loaded.',
+    try_again: 'Try again',
+    offline: 'You are offline. This is what this device knew when it was last online.',
+    notices_title: 'Notices',
+    // Shown while the app leaves for the accounts site to sign in.
+    signing_in: 'Signing in…',
+    // app is "Sky Music" or "Genshin Music". A question with the answers No and Yes.
+    sign_out_question:
+      'Sign out of {{app}} on this device?\n\nSongs in your account will be removed from this device. They stay in your account.\nSongs only on this device stay here.',
+    saving_changes: 'Saving your changes to your account…',
+    // songs is a list of song names, one per line.
+    not_saved_question:
+      'These songs could not be saved to your account:\n\n{{songs}}\n\nKeep them on this device?',
+    keep_on_device: 'Keep them on this device',
+    keep_on_device_text: 'They become songs only on this device.',
+    remove_them: 'Remove them',
+    remove_them_text: 'What was not saved to your account is lost.',
+    signed_out: 'Signed out.',
+    // Another account was signed in on this device while the person was deciding to sign out.
+    sign_out_stopped:
+      'The account on this device changed while you were deciding, so you were not signed out.',
+    // songs is a list of song names, such as "Lantern Rite and Paper Boats".
+    changed_songs_kept:
+      'These songs changed after you were asked, so they stay on this device: {{songs}}',
+    unnamed_song: 'Unnamed song',
+    // A notice from the Song Library's moderators. title is the name of the person's song, and
+    // reason one of the sentences below.
+    notice_song_hidden: 'Your song "{{title}}" was hidden from the Song Library. {{reason}}',
+    notice_song_restored: 'Your song "{{title}}" is in the Song Library again. {{reason}}',
+    notice_profile_hidden: 'Your profile was hidden from the Song Library. {{reason}}',
+    notice_profile_restored: 'Your profile is shown in the Song Library again. {{reason}}',
+    song_hidden_reason: {
+      broken: 'It does not play as it should.',
+      misleading: 'Its title or description does not match the song.',
+      offensive: 'It has offensive content.',
+      copied: "It copies another person's song.",
+      other: 'It breaks the rules of the Song Library.',
+    },
+    profile_hidden_reason: {
+      'offensive-name': 'Its name is offensive.',
+      'offensive-description': 'Its description is offensive.',
+      impersonation: 'It pretends to be someone else.',
+      'spam-links': 'Its links are spam.',
+      other: 'It breaks the rules of the Song Library.',
+    },
+    restored_reason: {
+      reviewed: 'It was looked at again, and it follows the rules.',
+      changed: 'It was changed, and now it follows the rules.',
+      mistake: 'It was hidden by mistake.',
+    },
+  },
 } as const;
 
 //console.log(JSON.stringify(i18n_en, null, 4))

@@ -89,7 +89,7 @@ describe('AccountStore', () => {
         await engine.songAdded('s1', 'account')
         await engine.syncNow()
         expect(standIn.song('s1')).toMatchObject({state: 'synced'})
-        expect(await store.signOut()).toEqual({kind: 'signed-out'})
+        expect(await store.signOut()).toEqual({kind: 'signed-out', kept: []})
         expect(store.state).toEqual({kind: 'signed-out', ended: false})
         expect(store.ownProfile).toBeNull()
         expect(standIn.calls).toContain('signIn.end')
@@ -148,6 +148,60 @@ describe('AccountStore', () => {
         await loading
         expect(store.state).toEqual({kind: 'signed-in', profile: BEN})
         expect(store.ownProfile).toBeNull()
+    })
+
+    it('tells the service of a sign-out made offline before it leaves to sign in, so that the new sign-in is not the one ended', async () => {
+        const {standIn, store, engine, visited} = await setup()
+        standIn.setOffline(true)
+        expect(await store.signOut()).toEqual({kind: 'signed-out', kept: []})
+        // Still offline: the end is still owed, and the App does not leave.
+        expect(await store.signIn('https://app.example/player')).toEqual({code: 'NO_ANSWER'})
+        expect(visited).toEqual([])
+        standIn.setOffline(false)
+        expect(await store.signIn('https://app.example/player')).toBeNull()
+        expect(visited).toHaveLength(1)
+        const started = standIn.calls.lastIndexOf('signIn.start')
+        expect(standIn.calls.slice(0, started)).toContain('signIn.end')
+        // The accounts site signs the person in, and the App opens again on the return.
+        standIn.signInAs(ANA)
+        engine.stop()
+        await engine.start()
+        await store.load()
+        expect(standIn.calls.slice(started)).not.toContain('signIn.end')
+        expect(store.state).toEqual({kind: 'signed-in', profile: ANA})
+        expect(store.ownProfile).toMatchObject({id: ANA.id})
+    })
+
+    it('says no answer, and leaves nothing, when the sign-in cannot start at all', async () => {
+        const {standIn, store, visited} = await setup({signedIn: false})
+        const {service} = standIn
+        store.start({...service, signIn: {...service.signIn, start: async () => { throw new Error('network') }}}, null)
+        expect(await store.signIn('https://app.example/')).toEqual({code: 'NO_ANSWER'})
+        expect(visited).toEqual([])
+    })
+
+    it('keeps a notice marked read when a read of the notices that set out before comes back after', async () => {
+        const {standIn, store} = await setup()
+        standIn.hideProfile(ANA.id, 'spam-links')
+        const {service} = standIn
+        let hold = false
+        let answer = () => {}
+        const answered = new Promise<void>(resolve => { answer = resolve })
+        store.start({...service, notices: {...service.notices, async list() {
+            const read = await service.notices.list()
+            if (hold) await answered
+            return read
+        }}}, null)
+        await store.load()
+        const [notice] = store.notices
+        hold = true
+        const loading = store.load()
+        await store.markNoticeRead(notice.id)
+        expect(store.notices[0].read).toBe(true)
+        answer()
+        await loading
+        expect(store.notices[0].read).toBe(true)
+        expect(store.unreadNotices).toBe(0)
     })
 
     it('keeps what the return from the accounts site said, for a page to say', async () => {

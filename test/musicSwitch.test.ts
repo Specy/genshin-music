@@ -121,6 +121,25 @@ describe('the switch', () => {
     })
 })
 
+describe('a start that fails', () => {
+    it('stops what it started, says so, and starts when tried again', async () => {
+        window.localStorage.clear()
+        const {syncStore} = await import('../src/lib/stores/SyncStore.svelte')
+        const {accountStore} = await import('../src/lib/stores/AccountStore.svelte')
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.spyOn(syncStore, 'start').mockRejectedValueOnce(new Error('no database'))
+        const {given} = demoAt('http://localhost/player')
+        expect(await startMusic(given)).toBe(false)
+        expect(music).toMatchObject({on: true, ready: false, settled: true, failed: true})
+        expect(syncStore.engine).toBeNull()
+        expect(accountStore.state.kind).toBe('signed-out')
+        expect(await startMusic(given)).toBe(true)
+        expect(music).toMatchObject({on: true, ready: true, settled: true, failed: false})
+        expect(syncStore.engine).not.toBeNull()
+        window.localStorage.clear()
+    })
+})
+
 describe('the demo', () => {
     it('starts accounts and sync against a seeded library, and reads a return from the address', async () => {
         window.localStorage.clear()

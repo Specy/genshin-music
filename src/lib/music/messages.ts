@@ -56,7 +56,7 @@ export interface MessageContext {
 }
 
 /** The Apps' own names, the same in every language. */
-const APP_NAMES = {
+export const APP_NAMES = {
   sky: 'Sky Music',
   genshin: 'Genshin Music',
 } as const satisfies Readonly<Record<Game, string>>;

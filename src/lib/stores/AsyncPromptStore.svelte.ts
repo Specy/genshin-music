@@ -10,7 +10,19 @@ export type AsyncPromptState = {
 export type AsyncConfirmState = {
   question: string;
   cancellable: boolean;
+  /**
+   * For a question whose Yes removes something: No has focus when it opens, Enter presses the
+   * button that has focus rather than answering Yes, and focus goes back where it was at the end.
+   */
+  safe: boolean;
   deferred: ((value: boolean | null) => void) | null;
+};
+export type AsyncConfirmOptions = {
+  safe?: boolean;
+};
+export type AsyncSelectOptions<T> = {
+  /** The option whose button has focus when the question opens; focus goes back at the end. */
+  focus?: T;
 };
 export type AsyncSelectOption<T> = {
   value: T;
@@ -30,6 +42,8 @@ export type AsyncSelectState = {
    * that went in, by position, with no assertion anywhere.
    */
   options: AsyncSelectOption<unknown>[];
+  /** The position of the option focused when the question opens, or null for none. */
+  focus: number | null;
   deferred: ((value: unknown) => void) | null;
 };
 
@@ -42,12 +56,14 @@ class AsyncPromptStore {
   confirmState: AsyncConfirmState = $state({
     question: '',
     cancellable: true,
+    safe: false,
     deferred: null,
   });
   selectState: AsyncSelectState = $state({
     question: '',
     cancellable: true,
     options: [],
+    focus: null,
     deferred: null,
   });
 
@@ -71,12 +87,13 @@ class AsyncPromptStore {
     this.promptState.deferred = null;
   };
 
-  confirm = (question: string, cancellable = true) => {
+  confirm = (question: string, cancellable = true, options: AsyncConfirmOptions = {}) => {
     if (this.confirmState.deferred) this.confirmState.deferred(null);
     return new Promise<boolean | null>((res) => {
       Object.assign(this.confirmState, {
         question,
         cancellable,
+        safe: options.safe ?? false,
         deferred: res,
       });
     });
@@ -91,13 +108,20 @@ class AsyncPromptStore {
     this.confirmState.deferred = null;
   };
 
-  select = <T>(question: string, options: AsyncSelectOption<T>[], cancellable = true) => {
+  select = <T>(
+    question: string,
+    options: AsyncSelectOption<T>[],
+    cancellable = true,
+    choices: AsyncSelectOptions<T> = {}
+  ) => {
     if (this.selectState.deferred) this.selectState.deferred(null);
+    const focus = options.findIndex((option) => option.value === choices.focus);
     return new Promise<T | null>((res) => {
       Object.assign(this.selectState, {
         question,
         cancellable,
         options,
+        focus: 'focus' in choices && focus !== -1 ? focus : null,
         // The narrowing the state's boundary note describes. The lookup runs over the STATE's
         // options rather than the array captured here, so it compares what the dialog actually
         // read against what the dialog answered with — `$state` deep-proxies whatever it stores,
@@ -135,14 +159,19 @@ export async function asyncPrompt(question: string): Promise<string | null> {
   return asyncPromptStore.prompt(question);
 }
 
-export async function asyncConfirm(question: string, cancellable = true): Promise<boolean | null> {
-  return asyncPromptStore.confirm(question, cancellable);
+export async function asyncConfirm(
+  question: string,
+  cancellable = true,
+  options: AsyncConfirmOptions = {}
+): Promise<boolean | null> {
+  return asyncPromptStore.confirm(question, cancellable, options);
 }
 
 export async function asyncSelect<T>(
   question: string,
   options: AsyncSelectOption<T>[],
-  cancellable = true
+  cancellable = true,
+  choices: AsyncSelectOptions<T> = {}
 ): Promise<T | null> {
-  return asyncPromptStore.select(question, options, cancellable);
+  return asyncPromptStore.select(question, options, cancellable, choices);
 }

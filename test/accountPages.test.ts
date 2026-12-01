@@ -1,0 +1,476 @@
+import {flushSync, mount, unmount, type Component} from 'svelte'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+
+// Signing in and the account (the interface study, 3.2 and 3.12): the flows, the account button on
+// the rail, the account row in Settings, the account page and what accounts say on every page,
+// each against the stand-in of the music App Service (test/musicHarness.svelte.ts): signed out,
+// signed in, refused, with no answer, and at a limit.
+
+const navigation = vi.hoisted(() => ({goto: vi.fn(async () => {})}))
+vi.mock('$app/navigation', () => ({goto: navigation.goto, afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/paths', () => ({
+    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    base: '',
+}))
+vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/player'), state: {}}}))
+vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
+vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
+    const real = await importOriginal<typeof import('../src/lib/stores/AccountStore.svelte')>()
+    const {testSync, visited} = await import('./musicHarness.svelte')
+    return {...real, accountStore: new real.AccountStore(testSync, url => { visited.push(url) })}
+})
+// The dialogs the App shows on its own, at once and recorded: their timing is noticeDialogs.test.ts'.
+const dialogs = vi.hoisted(() => ({shown: [] as string[]}))
+vi.mock('../src/lib/music/noticeDialogs.svelte', async importOriginal => {
+    const real = await importOriginal<typeof import('../src/lib/music/noticeDialogs.svelte')>()
+    class AtOnce extends real.NoticeDialogs {
+        constructor() {
+            super({
+                sinceOpen: () => real.SETTLE_MS,
+                sleep: async () => {},
+                welcomed: () => true,
+                questionOpen: () => false,
+                show: async text => {
+                    dialogs.shown.push(text)
+                    return 'closed' as const
+                },
+            })
+        }
+    }
+    return {...real, NoticeDialogs: AtOnce}
+})
+
+import {ANA, startHarness, testSync, visited, type Harness} from './musicHarness.svelte'
+import {accountStore as testAccountStore} from '../src/lib/stores/AccountStore.svelte'
+import {signIn, signOut, restoreSong, openAccountSettings, ACCOUNT_SETTINGS_ADDRESS} from '../src/lib/music/account'
+import {APP_NAMES} from '../src/lib/music/messages'
+import {logger} from '../src/lib/stores/LoggerStore.svelte'
+import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
+import {registerLeaveHandler} from '../src/lib/stores/navigationGuard.svelte'
+import {songsStore} from '../src/lib/stores/SongsStore.svelte'
+import {encodeSongFile} from '../src/lib/sync/songFile'
+import AccountButton from '../src/lib/components/music/AccountButton.svelte'
+import AccountRow from '../src/lib/components/music/AccountRow.svelte'
+import AccountPage from '../src/lib/components/music/AccountPage.svelte'
+import MusicShell from '../src/lib/components/music/MusicShell.svelte'
+import {buildComposedSong} from './builders'
+import {game as currentGame} from '$game'
+
+const APP = currentGame.id === 'sky' ? APP_NAMES.sky : APP_NAMES.genshin
+
+let harness: Harness | null = null
+let mounted: ReturnType<typeof mount> | null = null
+let target: HTMLDivElement
+
+function show(component: Component) {
+    mounted = mount(component, {target})
+    flushSync()
+}
+
+const text = () => target.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+const toasts = () => logger.toasts.map(toast => toast.text)
+const buttons = () => [...target.querySelectorAll('button')]
+const button = (name: string) => {
+    const found = buttons().find(candidate => candidate.textContent?.trim() === name)
+    if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
+    return found
+}
+
+/** A song file the service takes, named `name`. */
+function songFile(name: string) {
+    const song = buildComposedSong().serialize()
+    return new File([encodeSongFile({...song, name})], 'song.json.gz', {type: 'application/gzip'})
+}
+
+/** A Synced Song of the person's, deleted: it is kept 30 days. */
+async function deletedSong(h: Harness, id: string, name: string) {
+    const put = await h.standIn.service.songs.put({id, startedFrom: 0, file: songFile(name)})
+    if (!put.ok) throw new Error(put.error.code)
+    const removed = await h.standIn.service.songs.delete({id, startedFrom: put.value.version})
+    if (!removed.ok) throw new Error(removed.error.code)
+}
+
+beforeEach(() => {
+    target = document.createElement('div')
+    document.body.append(target)
+    logger.clearToasts()
+    logger.hidePill()
+    dialogs.shown.length = 0
+    navigation.goto.mockClear()
+    songsStore.songs.splice(0, songsStore.songs.length)
+})
+
+afterEach(() => {
+    if (mounted !== null) unmount(mounted)
+    mounted = null
+    target.remove()
+    harness?.stop()
+    harness = null
+    asyncPromptStore.clearAll()
+    localStorage.clear()
+    vi.restoreAllMocks()
+})
+
+describe('signing in', () => {
+    it('leaves for the accounts site to come back where it was, with the pill up', async () => {
+        harness = await startHarness({signedIn: false})
+        await signIn()
+        expect(visited).toHaveLength(1)
+        expect(new URL(visited[0]).searchParams.get('return_to')).toBe(window.location.href)
+        expect(logger.pillState).toMatchObject({visible: true, text: 'Signing in…', spinner: true})
+    })
+
+    it('asks the open page first, as any leaving does, and stays when it says no', async () => {
+        harness = await startHarness({signedIn: false})
+        const unregister = registerLeaveHandler(async () => false)
+        await signIn()
+        unregister()
+        expect(visited).toEqual([])
+        expect(logger.pillState.visible).toBe(false)
+    })
+
+    it('takes the pill down and says so when the sign-in cannot start at all', async () => {
+        harness = await startHarness({signedIn: false})
+        vi.spyOn(harness.standIn.service.signIn, 'start').mockRejectedValue(new Error('network'))
+        await signIn()
+        expect(logger.pillState.visible).toBe(false)
+        expect(toasts()).toEqual(['There was no answer. Check your connection and try again.'])
+        expect(visited).toEqual([])
+    })
+
+    it('says why it cannot leave: a limit, or no answer', async () => {
+        harness = await startHarness({signedIn: false})
+        harness.standIn.limitFor(30)
+        await signIn()
+        expect(toasts()).toEqual(['Too many requests in a short time. Try again in 30 seconds.'])
+        expect(logger.pillState.visible).toBe(false)
+        harness.standIn.limitFor(0)
+        harness.standIn.setOffline(true)
+        await signIn()
+        expect(toasts()[1]).toBe('There was no answer. Check your connection and try again.')
+        expect(visited).toEqual([])
+    })
+})
+
+describe('signing out', () => {
+    it('asks first, says what leaves this device, and stays signed in at No', async () => {
+        harness = await startHarness()
+        const out = signOut()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        expect(asyncPromptStore.confirmState.question).toBe(
+            `Sign out of ${APP} on this device?\n\nSongs in your account will be removed from this device. They stay in your account.\nSongs only on this device stay here.`
+        )
+        asyncPromptStore.answerConfirm(false)
+        await out
+        expect(testAccountStore.state.kind).toBe('signed-in')
+        expect(toasts()).toEqual([])
+    })
+
+    it('signs out at Yes, and says so', async () => {
+        harness = await startHarness()
+        const out = signOut()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        asyncPromptStore.answerConfirm(true)
+        await out
+        expect(testAccountStore.state).toEqual({kind: 'signed-out', ended: false})
+        expect(toasts()).toEqual(['Signed out.'])
+    })
+
+    it('asks about the songs that could not be sent: Cancel stops the sign-out, Keep keeps them here', async () => {
+        harness = await startHarness()
+        songsStore.songs.push({id: 'mine', name: 'Starfall Overture', folderId: null, type: 'composed', _thisIsNotASerializedSong: null})
+        const {engine, device} = harness
+        // A song added while offline waits to be sent.
+        await device.writeSong({...buildComposedSong().serialize(), id: 'mine', name: 'Starfall Overture', folderId: null})
+        harness.standIn.setOffline(true)
+        await engine.songAdded('mine', 'account')
+        expect(testSync.state.waiting).toBe(1)
+
+        const pill = vi.spyOn(logger, 'showPill')
+        const ask = async (answer: 'keep' | 'remove' | 'cancel') => {
+            const out = signOut()
+            await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+            asyncPromptStore.answerConfirm(true)
+            await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+            asyncPromptStore.answerSelect(answer)
+            await out
+        }
+        await ask('cancel')
+        expect(pill).toHaveBeenCalledWith('Saving your changes to your account…', {spinner: true})
+        // Questions that remove something: the safe answer has focus when they open.
+        expect(asyncPromptStore.confirmState.safe).toBe(true)
+        expect(asyncPromptStore.selectState.focus).toBe(2)
+        expect(asyncPromptStore.selectState.question).toBe(
+            'These songs could not be saved to your account:\n\n• Starfall Overture\n\nKeep them on this device?'
+        )
+        expect(asyncPromptStore.selectState.options.map(option => option.text)).toEqual(['Keep them on this device', 'Remove them', 'Cancel'])
+        expect(testAccountStore.state.kind).toBe('signed-in')
+        expect(testSync.state.signOut).toBeNull()
+        expect(logger.pillState.visible).toBe(false)
+
+        await ask('keep')
+        expect(testAccountStore.state.kind).toBe('signed-out')
+        expect(toasts()).toEqual(['Signed out.'])
+        // Kept: it is a Local Song now.
+        expect(await device.song('mine')).not.toBeNull()
+    })
+})
+
+describe('the account settings and restoring', () => {
+    it('opens the account settings in a new tab after the usual question', async () => {
+        harness = await startHarness()
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+        const asked = openAccountSettings()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        expect(asyncPromptStore.confirmState.question).toContain('accounts.specy.app')
+        asyncPromptStore.answerConfirm(true)
+        await asked
+        expect(open).toHaveBeenCalledWith(ACCOUNT_SETTINGS_ADDRESS, '_blank', 'noopener,noreferrer')
+    })
+
+    it('restores a deleted song, and says why not when the account is full or there is no answer', async () => {
+        harness = await startHarness()
+        await deletedSong(harness, 'gone', 'Paper Boats')
+        const [song] = (await harness.engine.recentlyDeleted()) ?? []
+        harness.standIn.setAllowed(0)
+        expect(await restoreSong(song)).toBe('failed')
+        expect(toasts()).toEqual(['Your account is full (0 of 0). Move or delete a song to make room.'])
+        harness.standIn.setAllowed(100)
+        harness.standIn.setOffline(true)
+        expect(await restoreSong(song)).toBe('failed')
+        expect(toasts()[1]).toBe('There was no answer. Check your connection and try again.')
+        harness.standIn.setOffline(false)
+        expect(await restoreSong(song)).toBe('restored')
+        expect(toasts()[2]).toBe('"Paper Boats" is back in your account.')
+        // Restored once already, here or on another device: it is no longer there to restore.
+        expect(await restoreSong(song)).toBe('gone')
+        expect(toasts()[3]).toBe('"Paper Boats" is no longer in Recently deleted.')
+    })
+})
+
+describe('the account button on the rail', () => {
+    it('is a user icon when signed out, the picture when signed in, and opens the account page', async () => {
+        harness = await startHarness({signedIn: false})
+        show(AccountButton)
+        const rail = () => target.querySelector<HTMLButtonElement>('button[aria-label="Account"]')
+        expect(rail()?.querySelector('.profile-picture')).toBeNull()
+        expect(rail()?.querySelector('svg')).not.toBeNull()
+        rail()?.click()
+        expect(navigation.goto).toHaveBeenCalledWith('/account')
+        harness = await startHarness()
+        flushSync()
+        expect(rail()?.querySelector('.profile-picture')).not.toBeNull()
+    })
+})
+
+describe('the account row in Settings', () => {
+    it('shows nothing to press until it knows who is signed in', async () => {
+        harness = await startHarness()
+        const {music} = await import('../src/lib/music/switch.svelte')
+        music.ready = false
+        show(AccountRow)
+        expect(buttons()).toEqual([])
+        expect(text()).toBe('')
+    })
+
+    it('offers to sign in when signed out, and says so when the sign-in ended', async () => {
+        harness = await startHarness({signedIn: false})
+        show(AccountRow)
+        expect(text()).toContain('Not signed in')
+        expect(text()).toContain('Keep your songs on every device.')
+        button('Sign in').click()
+        await vi.waitFor(() => expect(visited).toHaveLength(1))
+        if (mounted !== null) unmount(mounted)
+        mounted = null
+        harness = await startHarness()
+        harness.standIn.endSignIn()
+        await testAccountStore.refresh()
+        show(AccountRow)
+        expect(text()).toContain('You are signed out.')
+    })
+
+    it('shows the name, the handle and how full the account is, and opens the account page', async () => {
+        harness = await startHarness()
+        show(AccountRow)
+        expect(text()).toContain('Ana')
+        expect(text()).toContain('@ana_plays')
+        expect(text()).toContain('Songs in your account: 0 of 100')
+        button('Account').click()
+        expect(navigation.goto).toHaveBeenCalledWith('/account')
+    })
+
+    it('says that the account is refused', async () => {
+        harness = await startHarness()
+        harness.standIn.refuseAccount('suspended')
+        await testAccountStore.refresh()
+        show(AccountRow)
+        expect(text()).toContain('Your account is suspended. Your songs on this device stay here.')
+    })
+})
+
+describe('the account page', () => {
+    it('signed out: one card that says what an account adds, with Sign in', async () => {
+        harness = await startHarness({signedIn: false})
+        show(AccountPage)
+        expect(target.querySelectorAll('h2')).toHaveLength(1)
+        expect(text()).toContain('With an account, your songs are kept on every device you sign in on')
+        expect(text()).toContain(`Everything else in ${APP} works without an account.`)
+        expect(buttons().map(found => found.textContent?.trim())).toEqual(['Sign in'])
+    })
+
+    it('signed out by the service: says nothing was removed, and offers Sign out too', async () => {
+        harness = await startHarness()
+        harness.standIn.endSignIn()
+        await testAccountStore.refresh()
+        show(AccountPage)
+        expect(text()).toContain('Your sign-in ended. Nothing was removed from this device.')
+        expect(buttons().map(found => found.textContent?.trim())).toEqual(['Sign out', 'Sign in'])
+    })
+
+    it('signed in: the account, the songs, recently deleted with Restore, and the notices', async () => {
+        harness = await startHarness()
+        await deletedSong(harness, 'gone', 'Paper Boats')
+        harness.standIn.hideProfile(ANA.id, 'spam-links')
+        await testAccountStore.load()
+        songsStore.songs.push({id: 'here', name: 'Only here', folderId: null, type: 'recorded', _thisIsNotASerializedSong: null})
+        show(AccountPage)
+        expect(text()).toContain('Ana')
+        expect(text()).toContain('@ana_plays')
+        expect(text()).toContain(`Signed in to ${APP}.`)
+        expect(text()).toContain('Genshin Music')
+        expect(text()).toContain('Sky Music')
+        expect(text()).toContain('are signed in separately.')
+        expect(text()).toContain('Songs only on this device: 1')
+        expect(target.querySelector('[role="meter"]')?.getAttribute('aria-valuemax')).toBe('100')
+        await vi.waitFor(() => expect(text()).toContain('Recently deleted (1)'))
+        button('Show').click()
+        flushSync()
+        await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
+        expect(text()).toContain('Deleted for good in 30 days')
+        expect(text()).toContain('Your profile was hidden from the Song Library. Its links are spam.')
+        expect(target.querySelector('button[aria-label="Restore \\"Paper Boats\\""]')).not.toBeNull()
+        button('Restore').click()
+        await vi.waitFor(() => expect(toasts()).toEqual(['"Paper Boats" is back in your account.']))
+        await vi.waitFor(() => expect(text()).toContain('Recently deleted (0)'))
+    })
+
+    it('says that a song is no longer there to restore, and reads the list again', async () => {
+        harness = await startHarness()
+        await deletedSong(harness, 'gone', 'Paper Boats')
+        show(AccountPage)
+        button('Show').click()
+        flushSync()
+        await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
+        // Another device restores it first.
+        const restored = await harness.standIn.service.deletedSongs.restore({id: 'gone'})
+        expect(restored.ok).toBe(true)
+        button('Restore').click()
+        await vi.waitFor(() => expect(toasts()).toEqual(['"Paper Boats" is no longer in Recently deleted.']))
+        await vi.waitFor(() => expect(text()).toContain('No songs were deleted from your account in the last 30 days.'))
+        expect(text()).toContain('Recently deleted (0)')
+    })
+
+    it('reads the account again when another one is signed in while the page is open', async () => {
+        const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
+        harness = await startHarness({before: standIn => standIn.addAuthor(BEN, 'ben_plays', {})})
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('@ana_plays'))
+        harness.standIn.signInAs(BEN)
+        await harness.engine.refreshSignIn()
+        flushSync()
+        await vi.waitFor(() => expect(text()).toContain('@ben_plays'))
+        expect(text()).not.toContain('@ana_plays')
+    })
+
+    it('says that the account could not be loaded when the start failed, with Try again', async () => {
+        harness = await startHarness()
+        const {music} = await import('../src/lib/music/switch.svelte')
+        music.ready = false
+        music.failed = true
+        try {
+            show(AccountPage)
+            expect(text()).toContain('This could not be loaded.')
+            expect(buttons().map(found => found.textContent?.trim())).toEqual(['Try again'])
+            if (mounted !== null) unmount(mounted)
+            show(AccountRow)
+            expect(text()).toContain('This could not be loaded.')
+            expect(buttons().map(found => found.textContent?.trim())).toEqual(['Try again'])
+        } finally {
+            music.failed = false
+        }
+    })
+
+    it('with no answer: says it is offline, keeps what it knew, and turns off what needs the service', async () => {
+        harness = await startHarness()
+        harness.standIn.setOffline(true)
+        await harness.engine.syncNow()
+        show(AccountPage)
+        expect(text()).toContain('You are offline.')
+        expect(button('Account settings').disabled).toBe(true)
+        expect(button('Sign out').disabled).toBe(false)
+        button('Show').click()
+        flushSync()
+        await vi.waitFor(() => expect(text()).toContain('This could not be loaded.'))
+        harness.standIn.setOffline(false)
+        button('Try again').click()
+        flushSync()
+        await vi.waitFor(() => expect(text()).toContain('No songs were deleted from your account in the last 30 days.'))
+    })
+
+    it('refused: says why, and what it means for the songs here', async () => {
+        harness = await startHarness()
+        harness.standIn.refuseAccount('closed')
+        await testAccountStore.refresh()
+        show(AccountPage)
+        expect(text()).toContain('Your account is closing. Your songs on this device stay here.')
+        expect(button('Sign out').disabled).toBe(false)
+    })
+})
+
+describe('what accounts say on every page', () => {
+    it('says who signed in on the return from the accounts site, once', async () => {
+        harness = await startHarness({signInReturn: {result: 'signed-in'}})
+        show(MusicShell)
+        expect(toasts()).toEqual(['Signed in as Ana'])
+        expect(testAccountStore.signInReturn).toBeNull()
+    })
+
+    it('says why the return did not sign in, in the person\'s language', async () => {
+        harness = await startHarness({signedIn: false, signInReturn: {result: 'failed', reason: 'expired', retryAfterSeconds: null}})
+        show(MusicShell)
+        expect(toasts()).toEqual(['Signing in took too long. Try again.'])
+    })
+
+    it('shows "You are signed out" with Sign in when the sign-in ended, until it is closed, and removes nothing', async () => {
+        harness = await startHarness()
+        show(MusicShell)
+        expect(logger.pillState.visible).toBe(false)
+        harness.standIn.endSignIn()
+        await testAccountStore.refresh()
+        flushSync()
+        expect(logger.pillState).toMatchObject({visible: true, text: 'You are signed out.'})
+        expect(logger.pillState.actions.map(action => action.text)).toEqual(['Sign in', 'Close'])
+        logger.pillState.actions[1].onClick()
+        expect(logger.pillState.visible).toBe(false)
+        expect(harness.standIn.calls).not.toContain('signIn.end')
+    })
+
+    it('tells a refusal once, and each unread notice once, then marks it read', async () => {
+        harness = await startHarness({before: standIn => standIn.hideProfile(ANA.id, 'impersonation')})
+        show(MusicShell)
+        await vi.waitFor(() => expect(testAccountStore.unreadNotices).toBe(0))
+        expect(dialogs.shown).toEqual(['Your profile was hidden from the Song Library. It pretends to be someone else.'])
+        harness.standIn.refuseAccount('removed')
+        await testAccountStore.refresh()
+        flushSync()
+        await vi.waitFor(() => expect(dialogs.shown).toHaveLength(2))
+        expect(dialogs.shown[1]).toBe('Your account was removed. Your songs on this device stay here.')
+        // Once: the next opening does not tell it again.
+        if (mounted !== null) unmount(mounted)
+        mounted = null
+        show(MusicShell)
+        flushSync()
+        await Promise.resolve()
+        expect(dialogs.shown).toHaveLength(2)
+    })
+})

@@ -31,6 +31,16 @@
   const confirmState = asyncPromptStore.confirmState;
   const selectState = asyncPromptStore.selectState;
 
+  // A question that asks for focus (a confirm marked `safe`, a select given `focus`) gives it
+  // back when it ends to what had it before, unless the person or another dialog moved it since.
+  function giveFocusBack(to: Element | null, dialog: HTMLElement | undefined) {
+    const now = document.activeElement;
+    const stillHere = now === null || now === document.body || dialog?.contains(now) === true;
+    if (!stillHere) return;
+    if (to instanceof HTMLElement && to !== document.body && to.isConnected) to.focus();
+    else if (now instanceof HTMLElement) now.blur();
+  }
+
   // ---- Confirm dialog ----
   let confirmIsMounted = $state(false);
   $effect(() => {
@@ -44,10 +54,20 @@
     }, 300);
     return () => clearTimeout(timeout);
   });
+  let confirmOverlay: HTMLDivElement | undefined = $state();
+  let confirmNo: HTMLButtonElement | undefined = $state();
   $effect(() => {
     if (!confirmState.deferred) return;
+    if (confirmState.safe) {
+      const before = document.activeElement;
+      return () => giveFocusBack(before, confirmOverlay);
+    }
     const activeEl = document.activeElement as HTMLElement | null;
     activeEl?.blur();
+  });
+  $effect(() => {
+    // Runs once the overlay is shown: a button in a `display:none` subtree takes no focus.
+    if (confirmIsMounted && confirmState.deferred && confirmState.safe) confirmNo?.focus();
   });
 
   function handleConfirmOverlayClick(e: MouseEvent) {
@@ -58,7 +78,8 @@
   function handleConfirmKeydown(e: KeyboardEvent) {
     if (!confirmState.deferred) return;
     if (e.key === 'Escape' && confirmState.cancellable) asyncPromptStore.answerConfirm(null);
-    if (e.key === 'Enter') asyncPromptStore.answerConfirm(true);
+    // A safe question leaves Enter to the browser, which presses the button that has focus.
+    if (e.key === 'Enter' && !confirmState.safe) asyncPromptStore.answerConfirm(true);
   }
 
   // ---- Select dialog ----
@@ -74,10 +95,20 @@
     }, 300);
     return () => clearTimeout(timeout);
   });
+  let selectOverlay: HTMLDivElement | undefined = $state();
+  const selectButtons: HTMLButtonElement[] = $state([]);
   $effect(() => {
     if (!selectState.deferred) return;
+    if (selectState.focus !== null) {
+      const before = document.activeElement;
+      return () => giveFocusBack(before, selectOverlay);
+    }
     const activeEl = document.activeElement as HTMLElement | null;
     activeEl?.blur();
+  });
+  $effect(() => {
+    if (!selectIsMounted || !selectState.deferred || selectState.focus === null) return;
+    selectButtons[selectState.focus]?.focus();
   });
 
   function handleSelectOverlayClick(e: MouseEvent) {
@@ -172,6 +203,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+  bind:this={confirmOverlay}
   style={!confirmIsMounted ? 'display:none' : ''}
   onclick={handleConfirmOverlayClick}
   class={[
@@ -192,6 +224,7 @@
     <div style="white-space:pre-wrap">{confirmState.question}</div>
     <div class="prompt-row">
       <button
+        bind:this={confirmNo}
         class="prompt-button"
         style="background-color:rgb(169, 82, 90);color:white"
         onclick={() => asyncPromptStore.answerConfirm(false)}
@@ -261,6 +294,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+  bind:this={selectOverlay}
   style={!selectIsMounted ? 'display:none' : ''}
   onclick={handleSelectOverlayClick}
   class={[
@@ -280,8 +314,9 @@
   >
     <div style="white-space:pre-wrap">{selectState.question}</div>
     <div class="prompt-select-options">
-      {#each selectState.options as option (option.value)}
+      {#each selectState.options as option, index (option.value)}
         <button
+          bind:this={selectButtons[index]}
           class="prompt-button prompt-select-option"
           disabled={option.disabled}
           style="background-color:{color};color:white"

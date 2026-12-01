@@ -29,6 +29,14 @@ const BROWSER: SwitchInputs = {
   demo: demoChosen,
 };
 
+/**
+ * Whether this page load may turn the switch on, asked before the start ends: a page shows that it
+ * is loading until then, and what it shows with the switch off once it is clear that it stays off.
+ */
+export function musicExpected(inputs: SwitchInputs = BROWSER): boolean {
+  return typeof window !== 'undefined' && musicSourceOf(inputs) !== null;
+}
+
 /** Where accounts, sync and the Song Library talk to, or null when they are off. */
 export function musicSourceOf(inputs: SwitchInputs): MusicSource {
   if (inputs.origin !== '') return 'service';
@@ -39,6 +47,15 @@ export function musicSourceOf(inputs: SwitchInputs): MusicSource {
 class MusicSwitch {
   /** The service the App talks to; null while all of it is off. */
   service: MusicAppService | null = $state.raw(null);
+  /** Whether the start is done: who is signed in, and their profile, are read. */
+  ready = $state(false);
+  /** Whether a start has ended since the App opened, having turned the switch on or not. */
+  settled = $state(false);
+  /**
+   * Whether the last start turned the switch on and failed before it was ready: what it started
+   * is stopped, and the pages say so with a way to try again (startMusic).
+   */
+  failed = $state(false);
 
   get on(): boolean {
     return this.service !== null;
@@ -60,17 +77,35 @@ export async function startMusic(inputs: SwitchInputs = BROWSER): Promise<boolea
   const source = musicSourceOf(inputs);
   if (source === null) return false;
   stopMusic();
+  music.settled = false;
   const run = runs;
   const stopped = () => run !== runs;
-  const { startRunning } = await import('./start');
-  if (stopped()) return false;
-  return startRunning(source, inputs, {
-    stopped,
-    started(service, stop) {
-      music.service = service;
-      stopRunning = stop;
-    },
-  });
+  try {
+    const { startRunning } = await import('./start');
+    if (stopped()) return false;
+    const started = await startRunning(source, inputs, {
+      stopped,
+      started(service, stop) {
+        music.service = service;
+        stopRunning = stop;
+      },
+    });
+    if (stopped()) return false;
+    music.ready = started;
+    return started;
+  } catch (error) {
+    console.error('music: the start failed', error);
+    return false;
+  } finally {
+    if (!stopped()) {
+      music.settled = true;
+      if (music.on && !music.ready) {
+        stopRunning?.();
+        stopRunning = null;
+        music.failed = true;
+      }
+    }
+  }
 }
 
 export function stopMusic(): void {
@@ -78,4 +113,6 @@ export function stopMusic(): void {
   stopRunning?.();
   stopRunning = null;
   music.service = null;
+  music.ready = false;
+  music.failed = false;
 }

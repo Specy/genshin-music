@@ -3,6 +3,7 @@
   import type { ClassValue } from 'svelte/elements';
   import MenuSidebar from '../menu/MenuSidebar.svelte';
   import MenuButton from '../menu/MenuButton.svelte';
+  import MusicOnly from '../music/MusicOnly.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
@@ -106,6 +107,7 @@
     </MenuButton>
   {/if}
   {@render children?.()}
+  <MusicOnly load={() => import('../music/AccountButton.svelte')} />
   <a
     href="https://discord.gg/Arsf65YYHq"
     target="_blank"

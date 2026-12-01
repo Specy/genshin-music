@@ -10,6 +10,7 @@
   import BodyDropper from '$lib/components/utility/BodyDropper.svelte';
   import AppInit from '$lib/components/shell/AppInit.svelte';
   import Home from '$lib/components/shell/Home.svelte';
+  import MusicOnly from '$lib/components/music/MusicOnly.svelte';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
   import { composerImporter } from '$stores/ComposerImportRoute';
@@ -111,6 +112,7 @@
   <Logger />
   <AsyncPrompt />
   <AppInit />
+  <MusicOnly load={() => import('$lib/components/music/MusicShell.svelte')} />
   <Home />
   <svelte:boundary onerror={handleShellError}>
     {@render children()}

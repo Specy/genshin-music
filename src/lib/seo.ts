@@ -99,6 +99,8 @@ export const NOINDEX_PATHS: ReadonlySet<string> = new Set([
   '/transfer',
   '/theme',
   '/keybinds',
+  // a person's own account, and with the music switch off not a page at all
+  '/account',
 ]);
 
 /**

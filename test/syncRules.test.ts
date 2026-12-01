@@ -189,12 +189,16 @@ describe('signing out [0037]', () => {
         record({id: 'gone', intent: 'deleted'}),
     ]
 
-    it('removes Synced Songs and keeps Local Songs', () => {
-        expect(signOutPlan(records, false)).toEqual({remove: ['agreed', 'edited'], keep: ['moved']})
+    it('removes Synced Songs and keeps Local Songs, and a song not sent when the person chose to remove it', () => {
+        expect(signOutPlan(records, new Map([['edited', 4]]))).toEqual({remove: ['agreed', 'edited'], keep: ['moved']})
     })
 
     it('keeps the songs that could not be sent as Local Songs when the person asks', () => {
-        expect(signOutPlan(records, true)).toEqual({remove: ['agreed'], keep: ['edited', 'moved']})
+        expect(signOutPlan(records, new Map())).toEqual({remove: ['agreed'], keep: ['edited', 'moved']})
+    })
+
+    it('keeps a song not sent that was edited after the person chose to remove it', () => {
+        expect(signOutPlan(records, new Map([['edited', 3]]))).toEqual({remove: ['agreed'], keep: ['edited', 'moved']})
     })
 })
 

@@ -54,7 +54,7 @@ describe('the demo', () => {
         // the demo's library, as a real sign-out takes an Account's songs off a device.
         const reloaded = await pageLoad('/')
         expect(await reloaded.startMusic()).toBe(true)
-        expect(await reloaded.accountStore.signOut()).toEqual({kind: 'signed-out'})
+        expect(await reloaded.accountStore.signOut()).toEqual({kind: 'signed-out', kept: []})
         expect(await reloaded.songService.getSongById(demoId)).toBeNull()
         reloaded.stopMusic()
 

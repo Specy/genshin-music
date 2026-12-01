@@ -1,0 +1,121 @@
+<script lang="ts">
+  /**
+   * What accounts say on every page, mounted once in the root layout while the switch is on
+   * (the interface study, 3.2 and 3.12): the toast that says how the return from the accounts site
+   * went; the pill "You are signed out" with "Sign in", when the sign-in ended on the service's
+   * side, until pressed or closed; the notice, once, that the Account is refused; and each unread
+   * notice of the service, once, as a dialog, after the App's own welcome and update prompts.
+   */
+  import { untrack } from 'svelte';
+  import { APP_NAME } from '$core/legacyConfig';
+  import { accountStore } from '$stores/AccountStore.svelte';
+  import { logger } from '$stores/LoggerStore.svelte';
+  import { music } from '$lib/music/switch.svelte';
+  import { shownName, noticeText } from '$lib/music/accountView';
+  import { messageOf, musicText, signInReturnMessage } from '$lib/music/messages';
+  import { NoticeDialogs } from '$lib/music/noticeDialogs.svelte';
+  import { signIn } from '$lib/music/account';
+  import { t } from '$i18n/binding.svelte';
+  import type { RefusalReason } from '$lib/sync/service';
+
+  /** Remembers the refusal last told, so that it is told once, not at every opening. */
+  const REFUSAL_TOLD = `${APP_NAME}_music_refusal_told`;
+
+  const dialogs = new NoticeDialogs();
+  let pillShown = false;
+
+  const account = $derived(accountStore.state);
+  const ended = $derived(account.kind === 'signed-out' && account.ended);
+  const refused = $derived(
+    account.kind === 'refused' ? { id: account.profile.id, reason: account.reason } : null
+  );
+  const unread = $derived(accountStore.notices.filter((notice) => !notice.read));
+
+  function sayReturn() {
+    const ret = accountStore.takeSignInReturn();
+    if (ret === null) return;
+    const message = signInReturnMessage(
+      ret,
+      shownName(accountStore.state, accountStore.ownProfile)
+    );
+    if (ret.result === 'signed-in') logger.success(musicText(message));
+    else logger.error(musicText(message), 8000);
+  }
+
+  function showSignedOutPill() {
+    pillShown = true;
+    logger.showPill(musicText({ key: 'signed_out' }), {
+      actions: [
+        {
+          text: t('music:sign_in'),
+          onClick: () => {
+            pillShown = false;
+            logger.hidePill();
+            void signIn();
+          },
+        },
+        {
+          text: t('common:close'),
+          onClick: () => {
+            pillShown = false;
+            logger.hidePill();
+          },
+        },
+      ],
+    });
+  }
+
+  function tellRefusal(id: string, reason: RefusalReason) {
+    const told = `${id}:${reason}`;
+    if (localStorage.getItem(REFUSAL_TOLD) === told) return;
+    void dialogs.add(
+      `refusal:${told}`,
+      () => {
+        const message = messageOf({ code: 'ACCOUNT_REFUSED', reason });
+        return message === null ? '' : musicText(message);
+      },
+      () => localStorage.setItem(REFUSAL_TOLD, told),
+      () => {
+        const now = accountStore.state;
+        return music.on && now.kind === 'refused' && now.profile.id === id && now.reason === reason;
+      }
+    );
+  }
+  $effect(() => {
+    if (music.ready) untrack(sayReturn);
+  });
+
+  $effect(() => {
+    if (!music.ready) return;
+    if (ended) untrack(showSignedOutPill);
+    else if (pillShown) {
+      pillShown = false;
+      untrack(logger.hidePill);
+    }
+  });
+
+  $effect(() => {
+    if (!music.ready || refused === null) return;
+    const { id, reason } = refused;
+    untrack(() => tellRefusal(id, reason));
+  });
+
+  $effect(() => {
+    if (!music.ready || account.kind !== 'signed-in') return;
+    const owner = account.profile.id;
+    for (const notice of unread)
+      untrack(
+        () =>
+          void dialogs.add(
+            `notice:${notice.id}`,
+            () => noticeText(notice),
+            () => accountStore.markNoticeRead(notice.id),
+            // Shown only while its Account is the one signed in, and the switch is on.
+            () => {
+              const now = accountStore.state;
+              return music.on && now.kind === 'signed-in' && now.profile.id === owner;
+            }
+          )
+      );
+  });
+</script>
