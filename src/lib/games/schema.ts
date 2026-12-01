@@ -207,6 +207,12 @@ export type GameJson = {
     themeColor: string;
     analytics: { tagId: string; configId: string };
     updateChannelKey: StorageId;
+    /**
+     * The package id of this game's Android app on Google Play, for a game that has one. The
+     * privacy policy names the Play app with it: Google Play rejects a policy that doesn't
+     * identify the app of its store listing.
+     */
+    playStoreId?: string;
   };
 
   /**

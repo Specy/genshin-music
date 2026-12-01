@@ -23,7 +23,8 @@
       "tagId": "G-T3TJDT2NFS",
       "configId": "G-BSC3PC58G4"
     },
-    "updateChannelKey": "Genshin"
+    "updateChannelKey": "Genshin",
+    "playStoreId": "genshinmusic.specy.twa"
   },
   "notes": {
     "perColumn": 21,

@@ -414,6 +414,7 @@ export interface GameDefinition {
     themeColor: string; // viewport theme-color (#63aea7 today, both games)
     analytics: { tagId: string; configId: string }; // per-game Google Analytics ids
     updateChannelKey: StorageId; // key into updates.json (= storageId)
+    playStoreId?: string; // Google Play package of the game's Android app, if it has one
   };
 
   // ── note rendering data + the game-canonical Song Grid ────────────────────
