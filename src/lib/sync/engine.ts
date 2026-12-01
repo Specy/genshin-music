@@ -61,6 +61,7 @@ import {
   type SongVersion,
 } from './service';
 import { decodeSongFile, encodeSongFile } from './songFile';
+import { serializedCopy } from '$core/Songs/songLibrary';
 import type { SyncLock, TabChannel } from './tabs';
 
 export interface SyncClock {
@@ -384,13 +385,16 @@ export class SyncEngine {
       if (record?.other == null) return;
       const deviceSong = await this.device.song(id);
       // The copy is made before the device's song is written over, so a stop between the two
-      // leaves two songs and never none.
+      // leaves two songs and never none. It is a copy (songLibrary.ts): what the song was
+      // published as stays with the song that keeps its ID.
       if (choice === 'both' && deviceSong !== null)
-        await this.device.copySong({
-          ...deviceSong,
-          id: null,
-          name: keptBothName(deviceSong.name, thisDevice),
-        });
+        await this.device.copySong(
+          serializedCopy({
+            ...deviceSong,
+            id: null,
+            name: keptBothName(deviceSong.name, thisDevice),
+          })
+        );
       if (choice !== 'device') await this.device.writeSong({ ...record.other.song, id });
       await this.memory.changeSong(id, (stored) =>
         stored?.other == null ? stored : resolved(stored, stored.other, choice)

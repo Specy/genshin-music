@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Folder } from '$core/Folder';
   import type { SerializedSong, SongStorable } from '$core/Songs/Song.svelte';
+  import { libraryOfCopy } from '$core/Songs/songLibrary';
   import { songService } from '$core/Services/SongService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -116,6 +117,8 @@
     const parsed = await songService.fromStorableSong(data);
     const clone = parsed.clone();
     clone.name = `${parsed.name} - (clone)`;
+    // A copy is not the Published Song's source: it forgets what the original was published as.
+    clone.library = libraryOfCopy(parsed.library);
     await songsStore.addSong(clone);
     logger.log(t('logs:cloned_song', { song_name: data.name }));
   }

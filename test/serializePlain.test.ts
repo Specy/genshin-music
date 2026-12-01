@@ -50,9 +50,22 @@ import {reactiveArray} from './signals.svelte'
  * One describe block below per direction, then the reflection that keeps the OUT table complete.
  */
 
+/** What a song remembers of the Song Library: both parts, so every copy of the field is exercised. */
+function songLibrary() {
+    return {downloadedFrom: {id: 'Downloaded_from-0123', version: 4}, publishedAs: {id: 'Published_as-012345'}}
+}
+
+/** A recorded song that remembers the Song Library, which nothing but a load sets on one. */
+function liveRecordedSong(): RecordedSong {
+    const song = buildRecordedSong()
+    song.library = songLibrary()
+    return song
+}
+
 /** A composed song in the state a live editing session leaves it in, not construction defaults. */
 function liveComposedSong(): ComposedSong {
     const song = buildComposedSong()
+    song.library = songLibrary()
     //through the mutators on purpose: they are what assign the `$state.raw` arrays
     song.addInstrument(INSTRUMENTS[0])
     song.toggleBreakpoint(2)
@@ -63,6 +76,7 @@ function liveComposedSong(): ComposedSong {
 /** A vsrg song in the state a live editing session leaves it in, not construction defaults. */
 function liveVsrgSong(): VsrgSong {
     const song = new VsrgSong('plain vsrg')
+    song.library = songLibrary()
     song.addTrack(INSTRUMENTS[0])
     song.createHitObjectInTrack(0, 500, 0)
     //so that VsrgTrackModifier.serialize() is on the exercised path rather than skipped by an
@@ -127,7 +141,7 @@ const PATHS: PersistencePath[] = [
         label: 'RecordedSong.serialize()',
         covers: [],
         run: () => {
-            const song = buildRecordedSong()
+            const song = liveRecordedSong()
             return {model: song, payload: song.serialize()}
         },
     },
@@ -137,7 +151,7 @@ const PATHS: PersistencePath[] = [
         label: 'serializeForDownload(RecordedSong) with the legacy sheet fields',
         covers: [],
         run: () => {
-            const song = buildRecordedSong()
+            const song = liveRecordedSong()
             return {model: song, payload: serializeForDownload(song, true).file}
         },
     },
@@ -145,7 +159,7 @@ const PATHS: PersistencePath[] = [
         label: 'RecordedSong.clone().serialize()',
         covers: [],
         run: () => {
-            const clone = buildRecordedSong().clone()
+            const clone = liveRecordedSong().clone()
             return {model: clone, payload: clone.serialize()}
         },
     },
@@ -153,7 +167,7 @@ const PATHS: PersistencePath[] = [
         label: 'RecordedSong.toComposedSong().serialize()',
         covers: [],
         run: () => {
-            const composed = buildRecordedSong().toComposedSong()
+            const composed = liveRecordedSong().toComposedSong()
             return {model: composed, payload: composed.serialize()}
         },
     },
@@ -358,7 +372,7 @@ describe('clone() shares nothing with the song it copied', () => {
     })
 
     it('RecordedSong.clone()', () => {
-        const song = buildRecordedSong()
+        const song = liveRecordedSong()
         assertNoSharedState('RecordedSong.clone()', song, song.clone())
     })
 
@@ -411,7 +425,7 @@ type ModelClass =
 
 function modelClasses(): ModelClass[] {
     const composed = liveComposedSong()
-    const recorded = buildRecordedSong()
+    const recorded = liveRecordedSong()
     const vsrg = liveVsrgSong()
     return [
         {label: 'Song', klass: Song, noInstance: 'abstract; reflected through the three concrete songs below'},

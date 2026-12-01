@@ -216,6 +216,29 @@ describe('changed on another device [0037]', () => {
         expect(b.engine.state.songs.has(copy?.id ?? '')).toBe(false)
     })
 
+    it('keep both: the copy keeps where a Download came from and forgets what was published', async () => {
+        const library = {downloadedFrom: {id: 'Downloaded_from-0123', version: 2}, publishedAs: {id: 'Published_as-012345'}}
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Base', 'account')
+        const base = await a.library.song('s1')
+        if (base === null) throw new Error('no song s1')
+        await a.library.writeSong({...base, library})
+        await a.engine.songSaved('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.edit('s1', 'From A')
+        await a.engine.syncNow()
+        await b.edit('s1', 'From B')
+        await b.engine.syncNow()
+        await b.engine.resolveConflict('s1', 'both', 'this device')
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song?.library).toEqual(library)
+        expect((await b.library.song('s1'))?.library).toEqual(library)
+        const copy = [...b.library.songsById.values()].find(song => song.id !== 's1')
+        expect(copy?.name).toBe('From B (this device)')
+        expect(copy?.library).toEqual({downloadedFrom: library.downloadedFrom})
+    })
+
     it('refuses to move the song before the pick', async () => {
         const {b} = await conflict()
         expect(await b.engine.moveToDevice(['s1'])).toEqual({kind: 'choose-first', songs: ['s1']})

@@ -192,7 +192,8 @@
   async function downloadAllSongs() {
     try {
       const songs = await songService.getSongs();
-      // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4.
+      // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4,
+      // but keep what each song was published as: they are the person's own songs, to restore.
       const downloads = songs.map((song) => serializeForDownload(songService.parseSong(song)));
       const toDownload = downloads.map((download) => download.file);
       const droppedNotes = downloads.reduce((total, download) => total + download.droppedNotes, 0);

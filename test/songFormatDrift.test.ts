@@ -12,6 +12,7 @@ import {
     LIMITS,
     NOTE_ICONS,
     PITCHES,
+    PUBLISHED_SONG_ID_PATTERN,
     VSRG_KEYS,
 } from '@specy/song-format'
 import {gamesMeta} from '$lib/games/registry'
@@ -22,6 +23,7 @@ import {MAX_VSRG_DIFFICULTY, MIN_VSRG_DIFFICULTY} from '$core/Songs/VsrgSong.sve
 import {defaultInstrumentMap} from '$core/Songs/ComposedSong.svelte'
 import {addressableSpan} from '$core/Songs/noteIds'
 import {ComposerSettings, VsrgComposerSettings} from '$core/BaseSettings'
+import {PUBLISHED_SONG_ID_PATTERN as APP_PUBLISHED_SONG_ID_PATTERN, PUBLISHED_SONG_VERSION_MAX} from '$core/Songs/songLibrary'
 
 /** What the package needs of each game, read from the app's registry rather than its JSON. */
 function rulesFromRegistry() {
@@ -75,6 +77,12 @@ describe('the format constants the package restates', () => {
 
     it("the window a Chunk's notes sound together in", () => {
         expect(CHUNK_WINDOW_MS).toBe(SIMULTANEOUS_NOTE_THRESHOLD_MS)
+    })
+
+    it("a Published Song's ID and version, which the app restates to keep the schemas out of its bundle", () => {
+        expect(APP_PUBLISHED_SONG_ID_PATTERN.source).toBe(PUBLISHED_SONG_ID_PATTERN.source)
+        expect(APP_PUBLISHED_SONG_ID_PATTERN.flags).toBe(PUBLISHED_SONG_ID_PATTERN.flags)
+        expect(PUBLISHED_SONG_VERSION_MAX).toBe(LIMITS.publishedSongVersion)
     })
 
     it('the Note Number bounds, around everything the game can voice', () => {
