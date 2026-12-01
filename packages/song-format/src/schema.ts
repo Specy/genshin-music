@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import type { GameRules } from './gameRules.ts';
 import { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
-import { KEY_PATTERN, LIMITS, PITCHES } from './limits.ts';
+import { KEY_PATTERN, LIMITS, PITCHES, PUBLISHED_SONG_ID_PATTERN } from './limits.ts';
 
 export const SONG_KINDS = ['composed', 'recorded', 'vsrg'] as const;
 export type SongKind = (typeof SONG_KINDS)[number];
@@ -30,7 +30,9 @@ export const SNAP_POINTS = [1, 2, 4, 8, 16] as const;
 export const JUDGMENT_DIFFICULTY = { min: 1, max: 10 } as const;
 
 /** The issue a check adds carries its refusal code here, for read.ts to report. */
-function refusal(code: 'invalid-value' | 'too-long' | 'too-many' | 'inconsistent') {
+function refusal(
+  code: 'invalid-value' | 'too-long' | 'too-many' | 'inconsistent' | 'unknown-field'
+) {
   return { params: { refusal: code } };
 }
 
@@ -106,6 +108,43 @@ const trackInstrumentSchema = z.strictObject({
   /** Instrument Settings by setting id; the app writes it only for an instrument that has any. */
   settings: settingsSchema.optional(),
 });
+
+/** A Published Song of the Song Library, by the ID the music App Service gave it. */
+const publishedSongIdSchema = z
+  .string()
+  .max(LIMITS.publishedSongIdLength)
+  .regex(
+    PUBLISHED_SONG_ID_PATTERN,
+    "A Published Song's ID is 16 to 64 ASCII letters, digits, - and _"
+  );
+
+/**
+ * What a song remembers of the Song Library (the owner's decision of 2 December 2026), which any
+ * kind of song may carry:
+ * - `downloadedFrom`: the Published Song a Download was taken from, and the version of its file;
+ * - `publishedAs`: the Published Song this song was published as, to publish it again from.
+ * Both parts are optional, but the field is not left empty: an empty object says nothing and is
+ * refused like a field the format does not have.
+ */
+const songLibrarySchema = z
+  .strictObject({
+    downloadedFrom: z
+      .strictObject({
+        id: publishedSongIdSchema,
+        version: z.number().int().min(1).max(LIMITS.publishedSongVersion),
+      })
+      .optional(),
+    publishedAs: z.strictObject({ id: publishedSongIdSchema }).optional(),
+  })
+  .superRefine((library, context) => {
+    if (library.downloadedFrom === undefined && library.publishedAs === undefined) {
+      context.addIssue({
+        code: 'custom',
+        message: 'The library field holds neither downloadedFrom nor publishedAs',
+        ...refusal('unknown-field'),
+      });
+    }
+  });
 
 /** The header every song carries. The game is the one whose schema is reading the file. */
 function songDataSchema(game: GameRules, composed: boolean) {
@@ -188,6 +227,7 @@ function composedSongSchema(game: GameRules) {
       bpm: z.number().int().positive().max(LIMITS.maxBpm),
       pitch: pitchSchema,
       data: songDataSchema(game, true),
+      library: songLibrarySchema.optional(),
       reverb: z.boolean(),
       breakpoints: z.array(columnSchema).max(LIMITS.columns),
       /** One tempo changer id per column; their count is the song's column count. */
@@ -257,6 +297,7 @@ function recordedSongSchema(game: GameRules) {
       bpm: bpmSchema,
       pitch: pitchSchema,
       data: songDataSchema(game, false),
+      library: songLibrarySchema.optional(),
       reverb: z.boolean(),
       tracks: z
         .array(
@@ -306,6 +347,7 @@ function vsrgSongSchema(game: GameRules) {
       bpm: bpmSchema,
       pitch: pitchSchema,
       data: songDataSchema(game, false),
+      library: songLibrarySchema.optional(),
       keys: z.literal(VSRG_KEYS),
       /** The chart's length in ms. */
       duration: timeSchema,
@@ -371,6 +413,8 @@ export type RecordedSongFile = z.output<SongSchemas['recorded']>;
 export type VsrgSongFile = z.output<SongSchemas['vsrg']>;
 export type SongFile = ComposedSongFile | RecordedSongFile | VsrgSongFile;
 export type TrackInstrument = ComposedSongFile['tracks'][number]['instrument'];
+/** What a song remembers of the Song Library; see songLibrarySchema. */
+export type SongLibrary = z.output<typeof songLibrarySchema>;
 
 const SCHEMAS = new Map<GameId, SongSchemas>(GAME_IDS.map((id) => [id, schemasFor(GAMES[id])]));
 

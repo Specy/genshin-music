@@ -13,6 +13,7 @@ export {
   type RecordedSongFile,
   type SongFile,
   type SongKind,
+  type SongLibrary,
   type TrackInstrument,
   type VsrgSongFile,
 } from './schema.ts';
@@ -41,6 +42,6 @@ export {
   type Complexity,
   type ComplexityLevel,
 } from './complexity.ts';
-export { KEY_PATTERN, LIMITS, PITCHES } from './limits.ts';
+export { KEY_PATTERN, LIMITS, PITCHES, PUBLISHED_SONG_ID_PATTERN } from './limits.ts';
 export { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
 export type { GameRules } from './gameRules.ts';
