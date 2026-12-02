@@ -74,7 +74,7 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         // Any import the page started has come back before what it loaded is looked for.
         await vi.dynamicImportSettled()
         expect(target.textContent).toContain('404')
-        expect(target.querySelector('.own-figures, .own-figures-placeholder, .account-placeholder')).toBeNull()
+        expect(target.querySelector('.own-figures, .own-figures-placeholder, .own-figures-more, .downloads-chart, .account-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)
         expect(loaded).toEqual(new Set())
     })

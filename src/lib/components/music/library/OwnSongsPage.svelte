@@ -4,17 +4,19 @@
   /**
    * The page of one's own Published Songs with their figures, /account/songs (the owner's choice
    * 12; the interface study, 3.2, 3.9 and 3.14): the totals of all of them at the top, then a card
-   * for each, the newest first, with its Downloads in all and with and without a sign-in, its
-   * Downloads by day as a small chart, its Reviews with their averages and spread, and the Remixes
-   * made from it as a link to the library showing them. A hidden song says why and what the person
+   * for each, the newest first, twenty at a time with "Show more", with its Downloads in all and
+   * with and without a sign-in, its Downloads by day as a small chart, its Reviews with their
+   * averages and spread, and the Remixes made from it as a link to the library showing them. A hidden song says why and what the person
    * can do. Signed out, the address goes to the account page. Nothing of it is kept on the device:
    * with no answer the page says it is offline, or that the service did not answer, with "Try
    * again". Loaded only while the music switch is on (MusicOnly, in
    * src/routes/[account=account]/songs).
    */
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import IconStar from '~icons/fa6-solid/star';
+  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import IconWifi from '~icons/fa6-solid/wifi';
   import Card from '../../layout/Card.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
@@ -37,6 +39,9 @@
   } from '$lib/music/library/figures.svelte';
   import { language, t } from '$i18n/binding.svelte';
 
+  /** The cards drawn at first, and added by each "Show more". */
+  const PAGE_SIZE = 20;
+
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
   const figures = new OwnFigures(() => online);
   const account = $derived(signedInAccount());
@@ -52,6 +57,11 @@
     whole: new Intl.NumberFormat(language()),
   });
   const totals = $derived(shown.kind === 'ready' ? totalsOf(shown.songs) : null);
+  /** How many cards are drawn: a page at a time, as each draws a chart; a page again in another session. */
+  let pages = $state({ session: music.session, limit: PAGE_SIZE });
+  const limit = $derived(pages.session === music.session ? pages.limit : PAGE_SIZE);
+  const listed = $derived(shown.kind === 'ready' ? shown.songs.slice(0, limit) : []);
+  let list = $state<HTMLUListElement | null>(null);
   const away = $derived(online ? null : t('publish:offline'));
   const libraryPath = resolve('/[library=library]', { library: 'library' });
 
@@ -117,6 +127,18 @@
           },
         ]
   );
+
+  /**
+   * Draws the next page of cards, and takes the focus to the title of the first of them: a screen
+   * reader then reads its title, not the whole card with its table of days.
+   */
+  async function showMore() {
+    const from = limit;
+    pages = { session: music.session, limit: limit + PAGE_SIZE };
+    await tick();
+    const added = list?.children.item(from)?.querySelector('.own-figures-title');
+    if (added instanceof HTMLElement) added.focus();
+  }
 
   /** The library's page showing only the Remixes made directly from the song `id`, of every game. */
   function remixesOf(id: string): string {
@@ -215,14 +237,15 @@
         </div>
       {/if}
     {/if}
-    <ul class="own-figures-songs" aria-label={t('own_songs:page_title')}>
-      {#each shown.songs as song (song.id)}
+    <ul class="own-figures-songs" aria-label={t('own_songs:page_title')} bind:this={list}>
+      {#each listed as song (song.id)}
         {@const downloads = downloadsOf(song)}
         {@const reviews = song.reviews}
+        {@const hidden = song.state === 'hidden'}
         <li class="own-figures-song" data-own-song={song.id}>
           <div class="own-figures-head">
             <div class="own-figures-title-block">
-              <h2 class="own-figures-title">
+              <h2 class="own-figures-title" tabindex="-1">
                 {#if song.state === 'public'}
                   <AppLink class="own-figures-title-link" href={songPageOf(song.id)}>
                     {song.title}
@@ -231,17 +254,16 @@
                   {song.title}
                 {/if}
               </h2>
-              <span
-                class={['own-figures-pill', { 'own-figures-pill-hidden': song.state === 'hidden' }]}
-              >
-                {song.state === 'public'
-                  ? t('own_songs:state_public')
-                  : t('own_songs:state_hidden')}
+              <span class={['own-figures-pill', { 'own-figures-pill-hidden': hidden }]}>
+                {#if hidden}
+                  <IconTriangleExclamation aria-hidden="true" />
+                {/if}
+                {hidden ? t('own_songs:state_hidden') : t('own_songs:state_public')}
               </span>
             </div>
             <OwnSongMenu {song} unavailable={away} onGone={() => figures.remove(song.id)} />
           </div>
-          {#if song.state === 'hidden'}
+          {#if hidden}
             <div class="own-figures-hidden">
               {#if song.hiddenFor !== null}
                 <div>{t(`account:song_hidden_reason.${song.hiddenFor}`)}</div>
@@ -252,22 +274,44 @@
           <div class="own-figures-body">
             <section class="own-figures-part own-figures-downloads">
               <h3 class="own-figures-part-title">{t('own_songs:downloads')}</h3>
-              <div class="own-figures-big">{numbers.whole.format(downloads)}</div>
-              <div class="own-figures-split">
-                <span>
-                  {t('own_songs:with_sign_in_count', {
-                    count: song.downloads.signedIn,
-                    number: numbers.whole.format(song.downloads.signedIn),
-                  })}
-                </span>
-                <span>
-                  {t('own_songs:without_sign_in_count', {
-                    count: song.downloads.signedOut,
-                    number: numbers.whole.format(song.downloads.signedOut),
-                  })}
-                </span>
-              </div>
-              <DownloadsChart days={song.downloadsByDay} title={song.title} />
+              <DownloadsChart days={song.downloadsByDay} title={song.title}>
+                {#snippet head()}
+                  {@const number = numbers.whole.format(downloads)}
+                  {@const said = t('library:downloads', { count: downloads, number })}
+                  {@const at = said.indexOf(number)}
+                  <div class="own-figures-total">
+                    <!-- One counted sentence, its number drawn big wherever the language puts it. -->
+                    <span class="own-figures-total-said">
+                      {#if at < 0}
+                        {said}
+                      {:else}
+                        {said.slice(0, at)}<span class="own-figures-big">{number}</span>{said.slice(
+                          at + number.length
+                        )}
+                      {/if}
+                    </span>
+                    {#if downloads > 0}
+                      <!-- Each part wraps as a whole; one that starts a line drops its dot. -->
+                      <span class="own-figures-split">
+                        <span class="own-figures-split-line">
+                          <span class="own-figures-split-part">
+                            {t('own_songs:signed_in_count', {
+                              count: song.downloads.signedIn,
+                              number: numbers.whole.format(song.downloads.signedIn),
+                            })}
+                          </span>
+                          <span class="own-figures-split-part">
+                            {t('own_songs:not_signed_in_count', {
+                              count: song.downloads.signedOut,
+                              number: numbers.whole.format(song.downloads.signedOut),
+                            })}
+                          </span>
+                        </span>
+                      </span>
+                    {/if}
+                  </div>
+                {/snippet}
+              </DownloadsChart>
             </section>
             <div class="own-figures-side">
               <section class="own-figures-part own-figures-reviews">
@@ -284,9 +328,10 @@
                           average: numbers.average.format(reviews.overall),
                         })}
                       >
-                        ★ {numbers.average.format(reviews.overall)}
+                        <IconStar />
+                        {numbers.average.format(reviews.overall)}
                       </span>
-                      <span class="own-figures-muted">
+                      <span class="own-figures-muted own-figures-count">
                         {t('library_song:reviews_count', {
                           count: reviews.count,
                           number: numbers.whole.format(reviews.count),
@@ -363,6 +408,21 @@
         </li>
       {/each}
     </ul>
+    <!-- Stays once all are shown, so that it can say so. -->
+    {#if shown.songs.length > PAGE_SIZE}
+      <div class="own-figures-line own-figures-more">
+        <span class="own-figures-muted" role="status">
+          {t('own_songs:shown_of', {
+            count: shown.songs.length,
+            shown: numbers.whole.format(listed.length),
+            number: numbers.whole.format(shown.songs.length),
+          })}
+        </span>
+        {#if listed.length < shown.songs.length}
+          <AppButton onclick={() => void showMore()}>{t('own_songs:show_more')}</AppButton>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -370,7 +430,7 @@
   .own-figures {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.75rem;
     padding-bottom: 1rem;
   }
 
@@ -425,7 +485,7 @@
     flex-direction: column;
     gap: 0.1rem;
     min-width: 0;
-    padding: 0.6rem 0.8rem;
+    padding: 0.45rem 0.8rem;
     border-radius: 0.5rem;
     background-color: var(--primary);
     color: var(--primary-text);
@@ -458,8 +518,8 @@
   .own-figures-song {
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
-    padding: 0.8rem 1rem 1rem;
+    gap: 0.5rem;
+    padding: 0.6rem 0.9rem 0.7rem;
     border: solid 0.1rem var(--secondary);
     border-radius: 0.6rem;
   }
@@ -482,8 +542,14 @@
   .own-figures-title {
     min-width: 0;
     margin: 0;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     overflow-wrap: anywhere;
+  }
+
+  .own-figures-title:focus-visible {
+    outline: solid 2px var(--accent);
+    outline-offset: 2px;
+    border-radius: 0.2rem;
   }
 
   .own-figures-title :global(.own-figures-title-link) {
@@ -491,17 +557,21 @@
   }
 
   .own-figures-pill {
+    display: inline-flex;
     flex-shrink: 0;
-    padding: 0.15rem 0.5rem;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.55rem;
     border-radius: 1rem;
     font-size: 0.8rem;
     background-color: var(--primary);
     color: var(--primary-text);
   }
 
+  /* The theme's own pair of colours, so it reads on every theme; the ring and the sign set it apart. */
   .own-figures-pill-hidden {
-    background-color: var(--orange);
-    color: var(--background);
+    box-shadow: inset 0 0 0 0.1rem var(--orange);
+    font-weight: bold;
   }
 
   .own-figures-hidden {
@@ -518,44 +588,89 @@
   .own-figures-body {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 1rem 1.5rem;
+    gap: 0.8rem 1.5rem;
   }
 
   .own-figures-side {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.5rem;
     min-width: 0;
   }
 
   .own-figures-part {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.35rem;
     min-width: 0;
   }
 
+  /* Said by what each part shows; the names stay for screen readers, which move by them. */
   .own-figures-part-title {
-    margin: 0;
-    font-size: 0.9rem;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .own-figures-total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.1rem 0.8rem;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .own-figures-total-said {
+    font-size: 0.85rem;
     font-weight: bold;
-    opacity: 0.85;
   }
 
   .own-figures-big {
-    font-size: 1.6rem;
-    font-weight: bold;
+    font-size: 1.4rem;
     line-height: 1.1;
-    font-variant-numeric: tabular-nums;
   }
 
+  /* Each part after a dot, and the line pulled left by a dot's width, which the box cuts: the part
+     that starts a line, the first or one that wrapped, shows no dot. */
   .own-figures-split {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.8rem;
+    opacity: 0.85;
+  }
+
+  .own-figures-split-line {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.2rem 1rem;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.85;
+    margin-inline-start: -1em;
+  }
+
+  .own-figures-split-part::before {
+    content: '·' / '';
+    display: inline-block;
+    width: 1em;
+    text-align: center;
+  }
+
+  .own-figures-remixes {
+    padding-top: 0.3rem;
+    border-top: 0.05rem solid var(--primary-layer-20);
+    font-size: 0.9rem;
+  }
+
+  .own-figures-more {
+    padding: 0 0.2rem;
+  }
+
+  .own-figures-more :global(.app-button) {
+    margin-left: auto;
   }
 
   .own-figures-review-head {
@@ -571,10 +686,17 @@
   }
 
   .own-figures-average-number {
-    font-size: 1.6rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 1.4rem;
     font-weight: bold;
     line-height: 1.1;
     white-space: nowrap;
+  }
+
+  .own-figures-count {
+    font-size: 0.85rem;
   }
 
   .own-figures-spread {
@@ -651,6 +773,7 @@
   }
 
   .own-figures-line :global(.own-figures-link) {
+    margin-left: auto;
     color: var(--accent);
     text-decoration: underline;
   }

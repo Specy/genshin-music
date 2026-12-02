@@ -1534,8 +1534,9 @@ export const i18n_en = {
     account: 'Account',
     page_title: 'Your account',
     page_description: 'Your account in {{app}}: who is signed in, and the songs kept in it.',
-    // app is the name of this app, "Sky Music" or "Genshin Music", which is not translated.
-    signed_in_to: 'Signed in to {{app}}.',
+    // Under the person's name, beside whether their profile is public: app is the name of this app,
+    // "Sky Music" or "Genshin Music", which is not translated. No full stop: it is a short line.
+    signed_in_to: 'Signed in to {{app}}',
     // app and other_app are "Sky Music" and "Genshin Music": each app has its own sign-in.
     signed_in_separately: '{{app}} and {{other_app}} are signed in separately.',
     // Opens the accounts site, where the email, password and name are changed.
@@ -1566,8 +1567,6 @@ export const i18n_en = {
     recently_deleted_text:
       'Songs deleted from your account in the last 30 days. Restore one to bring it back on every device.',
     nothing_deleted: 'No songs were deleted from your account in the last 30 days.',
-    show: 'Show',
-    hide: 'Hide',
     // when is a time from now, already written in the language of the page, such as "in 12 days".
     removed_for_good: 'Deleted for good {{when}}',
     restore: 'Restore',
@@ -1587,6 +1586,8 @@ export const i18n_en = {
     try_again: 'Try again',
     offline: 'You are offline. This is what this device knew when it was last online.',
     notices_title: 'Notices',
+    // A quiet line under the newest notices that shows the earlier ones in place; number is how many.
+    earlier_notices: 'Earlier notices ({{number}})',
     // Shown while the app leaves for the accounts site to sign in.
     signing_in: 'Signing in…',
     // app is "Sky Music" or "Genshin Music". A question with the answers No and Yes.
@@ -1711,6 +1712,10 @@ export const i18n_en = {
     state_hidden: 'Hidden from the Song Library',
     // Opens one's own profile as others see it.
     view: 'View',
+    // On the account page, beside "View": opens the page that edits one's own profile.
+    edit_profile: 'Edit profile',
+    // On the account page, beside "Edit profile": opens one's own profile as others see it.
+    view_profile: 'View profile',
     // Beside Save, at the foot of the editing page, while the form holds changes not saved yet.
     unsaved_changes: 'Unsaved changes',
     // The editing page's parts. The name is what the profile shows; the handle is the unique @name.
@@ -2488,7 +2493,6 @@ export const i18n_en = {
   own_songs: {
     // The person's own songs published in the Song Library, with their figures. The card on the
     // account page, and the page that shows each song's figures.
-    card_title: 'Your songs in the Song Library',
     page_title: 'Your published songs',
     // The page's description for search engines; app is the app's name, such as "Sky Music".
     page_description:
@@ -2511,8 +2515,9 @@ export const i18n_en = {
     // number how many reviews were given.
     'review_label+one': 'Average: {{average}} out of 5 stars, from {{number}} review',
     'review_label+other': 'Average: {{average}} out of 5 stars, from {{number}} reviews',
-    // A button that opens the page of the figures.
-    see_figures: 'See your songs and their figures',
+    // A button beside the heading of the account page's card of published songs: opens the page of
+    // their figures.
+    see_figures: 'See figures',
     // When the person has published no song. action is the name of the menu item, "Publish to the
     // Song Library", already translated.
     none: 'You have not published a song yet. To publish one, open the "⋯" menu of one of your songs in the Player or the Composer and choose "{{action}}".',
@@ -2523,6 +2528,12 @@ export const i18n_en = {
     not_on_device: 'Not among your songs on this device',
     // The totals of all the person's published songs, each a number with its name under it: the
     // name alone, in the form that number asks for (the number is written above it).
+    // Under the first cards of the page, beside "Show more": how many of the person's published songs
+    // are shown. shown and number are numbers; the form is chosen by number.
+    'shown_of+one': 'Showing {{shown}} of {{number}} song',
+    'shown_of+other': 'Showing {{shown}} of {{number}} songs',
+    // Shows the next cards.
+    show_more: 'Show more',
     totals_title: 'All your published songs',
     'total_songs+one': 'Song',
     'total_songs+other': 'Songs',
@@ -2538,17 +2549,24 @@ export const i18n_en = {
     'totals_newest+other': 'These totals are of your newest {{number}} songs.',
     // A song's figures.
     downloads: 'Downloads',
-    // number is a number of downloads: those by people signed in to an account, and those by people
-    // who were not.
-    'with_sign_in_count+one': '{{number}} download with a sign-in',
-    'with_sign_in_count+other': '{{number}} downloads with a sign-in',
-    'without_sign_in_count+one': '{{number}} download without a sign-in',
-    'without_sign_in_count+other': '{{number}} downloads without a sign-in',
+    // One short line beside a song's number of downloads, "3 signed in · 1,205 not signed in": number
+    // is how many of those downloads were by people signed in to an account, and by people who were
+    // not. Keep each part short: the line has little room.
+    'signed_in_count+one': '{{number}} signed in',
+    'signed_in_count+other': '{{number}} signed in',
+    'not_signed_in_count+one': '{{number}} not signed in',
+    'not_signed_in_count+other': '{{number}} not signed in',
     // The chart of downloads by day. day is a short date, such as "Nov 20", which can end with a full
     // stop of its own in some languages: no sentence ends with it. number is a number of downloads.
     'day_downloads+one': '{{day}}: {{number}} download',
     'day_downloads+other': '{{day}}: {{number}} downloads',
     no_downloads_these_days: 'No downloads in these days.',
+    // In place of the chart of a song with no downloads in its days: from and to are the first and
+    // the last of those days, short dates such as "Nov 20".
+    no_downloads_from_to: 'No downloads from {{from}} to {{to}}.',
+    // A short mark above the chart, with no full stop: the downloads of all its days.
+    'days_downloads+one': '{{number}} download in these days',
+    'days_downloads+other': '{{number}} downloads in these days',
     // Two sentences under the chart: the downloads of all its days, then the most in one day, and
     // which day that was.
     'chart_total+one': '{{number}} download in these days.',

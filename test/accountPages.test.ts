@@ -49,6 +49,7 @@ import {ANA, startHarness, testSync, visited, type Harness} from './musicHarness
 import {accountStore as testAccountStore} from '../src/lib/stores/AccountStore.svelte'
 import {signIn, signOut, restoreSong, openAccountSettings, ACCOUNT_SETTINGS_ADDRESS} from '../src/lib/music/account'
 import {APP_NAMES} from '../src/lib/music/messages'
+import {noticeText} from '../src/lib/music/accountView'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {registerLeaveHandler} from '../src/lib/stores/navigationGuard.svelte'
@@ -79,6 +80,23 @@ const button = (name: string) => {
     const found = buttons().find(candidate => candidate.textContent?.trim() === name)
     if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
     return found
+}
+/** The quiet line that opens Recently deleted in place. */
+const deletedLine = () => {
+    const found = target.querySelector('.recently-deleted-toggle')
+    if (!(found instanceof HTMLButtonElement)) throw new Error(`no Recently deleted in: ${text()}`)
+    return found
+}
+
+/**
+ * Whether the page's styles give `element` a ring of its own while the keyboard is on it: the App
+ * takes every outline away (App.css), and jsdom does not match :focus-visible itself.
+ */
+function focusRing(element: Element): boolean {
+    return [...document.styleSheets].some(sheet => [...sheet.cssRules].some(rule =>
+        rule instanceof CSSStyleRule && rule.selectorText.includes(':focus-visible') &&
+        rule.style.getPropertyValue('outline') !== '' && element.matches(rule.selectorText.replaceAll(':focus-visible', ''))
+    ))
 }
 
 /** A song file the service takes, named `name`. */
@@ -341,7 +359,7 @@ describe('the account page', () => {
         show(AccountPage)
         expect(text()).toContain('Ana')
         expect(text()).toContain('@ana_plays')
-        expect(text()).toContain(`Signed in to ${APP}.`)
+        expect(text()).toContain(`Signed in to ${APP}`)
         expect(text()).toContain('Genshin Music')
         expect(text()).toContain('Sky Music')
         expect(text()).toContain('are signed in separately.')
@@ -354,8 +372,14 @@ describe('the account page', () => {
         flushSync()
         expect(text()).not.toContain('Songs only on this device')
         await vi.waitFor(() => expect(text()).toContain('Recently deleted (1)'))
-        button('Show').click()
+        // A quiet line that opens in place, and says so.
+        expect(deletedLine().getAttribute('aria-expanded')).toBe('false')
+        deletedLine().click()
         flushSync()
+        expect(deletedLine().getAttribute('aria-expanded')).toBe('true')
+        // Open, it is still the quiet line, not a button lit as pressed.
+        expect(deletedLine().classList.contains('active')).toBe(false)
+        expect(target.querySelector(`#${deletedLine().getAttribute('aria-controls')}`)?.hasAttribute('hidden')).toBe(false)
         await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
         expect(text()).toContain('Deleted for good in 30 days')
         expect(text()).toContain('Your profile was hidden from the Song Library. Its links are spam.')
@@ -365,11 +389,129 @@ describe('the account page', () => {
         await vi.waitFor(() => expect(text()).toContain('Recently deleted (0)'))
     })
 
+    it('signed in: one card says who the person is, with their profile, and the account\'s buttons in its foot, Sign out the quiet one', async () => {
+        harness = await startHarness()
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('Public in the Song Library'))
+        const card = target.querySelector('.account-identity')
+        if (card === null) throw new Error('no card of who is signed in')
+        const inCard = (selector: string) => [...card.querySelectorAll(selector)].map(found => found.textContent?.replace(/\s+/g, ' ').trim())
+        // The picture, the name and the handle are said once on the page.
+        expect(target.querySelectorAll('.profile-picture')).toHaveLength(1)
+        expect(text().match(/@ana_plays/g)).toHaveLength(1)
+        expect(card.querySelector('.profile-picture')).not.toBeNull()
+        expect(inCard('.account-name-line')).toEqual(['Ana @ana_plays'])
+        expect(inCard('.account-facts')).toEqual([`Signed in to ${APP} Public in the Song Library`])
+        expect(inCard('.account-identity-top button')).toEqual(['View profile', 'Edit profile'])
+        expect(inCard('.account-identity-foot button')).toEqual(['Account settings', 'Sign out'])
+        expect(inCard('.account-separately')[0]).toContain('are signed in separately.')
+        expect(button('Sign out').classList.contains('account-sign-out')).toBe(true)
+        // Sign out asks first, as before.
+        button('Sign out').click()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        expect(asyncPromptStore.confirmState.question).toContain(`Sign out of ${APP} on this device?`)
+        asyncPromptStore.answerConfirm(false)
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).toBeNull())
+        expect(testAccountStore.state.kind).toBe('signed-in')
+    })
+
+    it('shows the notices at the top, under the card of who is signed in, the newest two and the earlier ones in place', async () => {
+        harness = await startHarness({before: standIn => {
+            standIn.hideProfile(ANA.id, 'spam-links')
+            standIn.restoreProfile(ANA.id, 'changed')
+            standIn.hideProfile(ANA.id, 'impersonation')
+        }})
+        await testAccountStore.load()
+        show(AccountPage)
+        await vi.waitFor(() => expect(target.querySelectorAll('.account-notice')).toHaveLength(2))
+        const notices = target.querySelector('.account-notices')
+        const songs = [...target.querySelectorAll('h2')].find(heading => heading.textContent?.trim() === 'Songs in your account')
+        if (notices === null || songs === undefined) throw new Error('no notices or no songs')
+        // Above the songs, below who is signed in.
+        expect(notices.compareDocumentPosition(songs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(target.querySelector('.account-identity')?.compareDocumentPosition(notices)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+        const shownNotices = () => [...target.querySelectorAll('.account-notice')].map(notice => notice.textContent?.replace(/\s+/g, ' ').trim())
+        // Each with its date, the newest first, as the store has them.
+        const said = testAccountStore.notices.map(notice => `· ${noticeText(notice)}`)
+        expect(said).toHaveLength(3)
+        expect(shownNotices().map((shown, at) => shown?.endsWith(said[at]))).toEqual([true, true])
+        // A notice that something came back is not a warning.
+        expect(target.querySelectorAll('.account-notice-restored')).toHaveLength(
+            testAccountStore.notices.slice(0, 2).filter(notice => notice.kind === 'profile-restored').length
+        )
+        const earlier = button('Earlier notices (1)')
+        expect(earlier.getAttribute('aria-expanded')).toBe('false')
+        earlier.click()
+        flushSync()
+        expect(earlier.getAttribute('aria-expanded')).toBe('true')
+        expect(shownNotices().map((shown, at) => shown?.endsWith(said[at]))).toEqual([true, true, true])
+    })
+
+    it('an Account whose name is not checked yet is shown by its handle, as its name, in the picture too', async () => {
+        const QUIET = {id: 'profile-quiet-000001', displayName: null}
+        harness = await startHarness({before: standIn => standIn.addAuthor(QUIET, 'quiet_one', {})})
+        harness.standIn.signInAs(QUIET)
+        await harness.engine.refreshSignIn()
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('@quiet_one'))
+        const card = target.querySelector('.account-identity')
+        if (card === null) throw new Error('no card of who is signed in')
+        // The handle alone, drawn as the name, with nothing empty beside it.
+        expect([...card.querySelectorAll('.account-name-line > *')].map(one => [one.className.split(' ')[0], one.textContent?.trim()])).toEqual([['account-name', '@quiet_one']])
+        expect(card.querySelector('.account-handle')).toBeNull()
+        // The picture shows the handle's first letter, as it would the name's.
+        expect(card.querySelector('.profile-picture')?.textContent?.trim()).toBe('Q')
+    })
+
+    it('the lines that open in place show the keyboard where it is, and their chevrons are not read', async () => {
+        harness = await startHarness({before: standIn => {
+            standIn.hideProfile(ANA.id, 'spam-links')
+            standIn.restoreProfile(ANA.id, 'changed')
+            standIn.hideProfile(ANA.id, 'impersonation')
+        }})
+        await testAccountStore.load()
+        show(AccountPage)
+        await vi.waitFor(() => expect(target.querySelectorAll('.account-disclosure')).toHaveLength(2))
+        for (const line of target.querySelectorAll('.account-disclosure')) {
+            expect(focusRing(line)).toBe(true)
+            expect(line.querySelector('.account-chevron')?.getAttribute('aria-hidden')).toBe('true')
+        }
+    })
+
+    it('closes the lines opened in place when the session changes', async () => {
+        const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
+        harness = await startHarness({before: standIn => {
+            standIn.addAuthor(BEN, 'ben_plays', {})
+            standIn.hideProfile(ANA.id, 'spam-links')
+            standIn.restoreProfile(ANA.id, 'changed')
+            standIn.hideProfile(ANA.id, 'impersonation')
+        }})
+        await testAccountStore.load()
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('Earlier notices (1)'))
+        button('Earlier notices (1)').click()
+        deletedLine().click()
+        flushSync()
+        expect(button('Earlier notices (1)').getAttribute('aria-expanded')).toBe('true')
+        expect(deletedLine().getAttribute('aria-expanded')).toBe('true')
+        // Ben signs in on this device, then Ana again: what Ana had opened is closed.
+        harness.standIn.signInAs(BEN)
+        await harness.engine.refreshSignIn()
+        await vi.waitFor(() => expect(text()).toContain('@ben_plays'))
+        expect(deletedLine().getAttribute('aria-expanded')).toBe('false')
+        harness.standIn.signInAs(ANA)
+        await harness.engine.refreshSignIn()
+        await testAccountStore.load()
+        await vi.waitFor(() => expect(text()).toContain('Earlier notices (1)'))
+        expect(button('Earlier notices (1)').getAttribute('aria-expanded')).toBe('false')
+        expect(deletedLine().getAttribute('aria-expanded')).toBe('false')
+    })
+
     it('says that a song is no longer there to restore, and reads the list again', async () => {
         harness = await startHarness()
         await deletedSong(harness, 'gone', 'Paper Boats')
         show(AccountPage)
-        button('Show').click()
+        deletedLine().click()
         flushSync()
         await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
         // Another device restores it first.
@@ -419,7 +561,7 @@ describe('the account page', () => {
         expect(text()).toContain('You are offline.')
         expect(button('Account settings').disabled).toBe(true)
         expect(button('Sign out').disabled).toBe(false)
-        button('Show').click()
+        deletedLine().click()
         flushSync()
         await vi.waitFor(() => expect(text()).toContain('This could not be loaded.'))
         harness.standIn.setOffline(false)

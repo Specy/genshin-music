@@ -71,6 +71,17 @@ const day = (ago: number) => new Date(NOW - ago * DAY_MS).toISOString().slice(0,
 /** A day as the page writes it in English, its spaces as text() reads them. */
 const shownDay = (of: string) => dayWords(of, 'en').replace(/\s+/g, ' ')
 
+/**
+ * Whether the page's styles give `element` a ring of its own while the keyboard is on it: the App
+ * takes every outline away (App.css), and jsdom does not match :focus-visible itself.
+ */
+function focusRing(element: Element): boolean {
+    return [...document.styleSheets].some(sheet => [...sheet.cssRules].some(rule =>
+        rule instanceof CSSStyleRule && rule.selectorText.includes(':focus-visible') &&
+        rule.style.getPropertyValue('outline') !== '' && element.matches(rule.selectorText.replaceAll(':focus-visible', ''))
+    ))
+}
+
 /** Opens a row's "⋯" within `within` and answers its row named `name`. */
 function menuRow(within: Element, name: string): HTMLButtonElement {
     within.querySelector<HTMLButtonElement>('.own-song-more .song-button')?.click()
@@ -176,15 +187,20 @@ describe('the account page\'s card', () => {
         const figures = harness.standIn.service.library.figures
         vi.spyOn(harness.standIn.service.library, 'figures').mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(figures()) }))
         show(OwnSongsCard)
-        expect(text(field('h2'))).toBe('Your songs in the Song Library')
+        expect(text(field('h2'))).toBe('Your published songs')
         expect(field('.own-songs-placeholder')?.getAttribute('aria-busy')).toBe('true')
         release()
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
+        // No average before a Review: only the Downloads, quiet at none.
         expect(all('.own-songs-row').map(row => `${text(row.querySelector('.own-songs-main'))} ${text(row.querySelector('.own-songs-figures'))}`)).toEqual([
-            'Paper Boats Public ★ – 0',
-            'Old Tune Hidden. Its title or description does not match the song. ★ – 0',
-            'Starfall Overture Public ★ 4.0 1.2K',
+            'Paper Boats Public 0',
+            'Old Tune Hidden. Its title or description does not match the song. 0',
+            'Starfall Overture Public 4.0 1.2K',
         ])
+        expect(all('.own-songs-row')[0].querySelectorAll('[role="img"]')).toHaveLength(1)
+        // A hidden song's row is marked, with a sign before its state.
+        expect(all('.own-songs-row').map(row => row.classList.contains('own-songs-row-hidden'))).toEqual([false, true, false])
+        expect(all('.own-songs-row')[1].querySelector('.own-songs-state svg')).not.toBeNull()
         const starfall = all('.own-songs-row')[2]
         expect(all('[role="img"]', starfall).map(figure => figure.getAttribute('aria-label'))).toEqual([
             'Average: 4.0 out of 5 stars, from 4 reviews',
@@ -193,7 +209,9 @@ describe('the account page\'s card', () => {
         // A hidden song has no page to open.
         expect(starfall.querySelector('a')?.getAttribute('href')).toMatch(/^\/library\/song\?id=/)
         expect(all('.own-songs-row')[1].querySelector('a')).toBeNull()
-        button('See your songs and their figures').click()
+        // The way to the figures is beside the heading.
+        expect(field('.own-songs-head')?.contains(button('See figures'))).toBe(true)
+        button('See figures').click()
         expect(goto).toHaveBeenCalledWith('/account/songs')
     })
 
@@ -269,14 +287,16 @@ describe('the account page\'s card', () => {
         await vi.waitFor(() => expect(all('.own-songs-row').map(row => text(row.querySelector('.own-songs-title')))).toEqual(['Paper Boats', 'Old Tune']))
     })
 
-    it('is on the account page while someone is signed in, between the songs in the account and the notices', async () => {
+    it('is on the account page while someone is signed in, after the songs in the account', async () => {
         harness = await startHarness()
         await seedAna(harness)
         openAt('/account')
         show(AccountPage)
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
         const titles = all('h2').map(title => text(title))
-        expect(titles.indexOf('Your songs in the Song Library')).toBe(titles.indexOf('Songs in your account') + 1)
+        expect(titles.indexOf('Your published songs')).toBe(titles.indexOf('Songs in your account') + 1)
+        // Side by side where there is room for two: the two cards share one grid.
+        expect(field('.own-songs-card')?.parentElement?.classList.contains('account-columns')).toBe(true)
     })
 
     it('is not on the account page while nobody is signed in, and reads nothing', async () => {
@@ -301,10 +321,18 @@ describe('the page of one\'s figures', () => {
         expect(all('.own-figures-tile').map(tile => text(tile))).toEqual(['3 Songs', '1,208 Downloads', '4 Reviews', '1 Remix'])
         expect(all('.own-figures-title').map(title => text(title))).toEqual(['Paper Boats', 'Old Tune', 'Starfall Overture'])
         const card = all('.own-figures-song')[2]
+        // The total as one counted sentence, its number drawn big.
+        expect(text(card.querySelector('.own-figures-total-said'))).toBe('1,208 downloads')
         expect(text(card.querySelector('.own-figures-big'))).toBe('1,208')
-        expect(text(card.querySelector('.own-figures-split'))).toBe('3 downloads with a sign-in 1,205 downloads without a sign-in')
+        // The split in one short line, each part counted in the form its number asks for, and free to
+        // wrap as a whole: no part kept from wrapping, and no dot of its own left to start a line.
+        const parts = all('.own-figures-split-part', card)
+        expect(parts.map(part => text(part))).toEqual(['3 signed in', '1,205 not signed in'])
+        expect(parts.map(part => getComputedStyle(part).whiteSpace)).not.toContain('nowrap')
+        expect(all('.own-figures-split *', card).filter(one => text(one) === '·')).toEqual([])
+        expect(text(card.querySelector('.own-figures-total'))).toBe('1,208 downloads 3 signed in 1,205 not signed in')
         // The Reviews: the average with the count, the scores with enough of their own, the spread.
-        expect(text(card.querySelector('.own-figures-average'))).toBe('★ 4.0 4 reviews')
+        expect(text(card.querySelector('.own-figures-average'))).toBe('4.0 4 reviews')
         expect(all('.own-figures-score', card).map(score => text(score))).toEqual(['Accuracy 4.0', 'Playability 5.0'])
         expect(all('.own-figures-spread-row', card).map(row => row.getAttribute('aria-label'))).toEqual([
             'Reviews giving 5 out of 5: 1',
@@ -333,7 +361,7 @@ describe('the page of one\'s figures', () => {
         const chart = card.querySelector('.downloads-chart')
         if (chart === null) throw new Error('no chart')
         expect(chart.querySelector('.downloads-chart-plot')?.getAttribute('aria-hidden')).toBe('true')
-        expect(chart.querySelector('.downloads-chart-line')?.getAttribute('aria-hidden')).toBe('true')
+        expect(chart.querySelector('.downloads-chart-line')?.closest('[aria-hidden="true"]')).not.toBeNull()
         const first = shownDay(day(FIGURES_DAYS - 1))
         const today = shownDay(day(0))
         const summary = `1,208 downloads in these days. On ${today}, the most in one day: 1,201 downloads.`
@@ -344,9 +372,14 @@ describe('the page of one\'s figures', () => {
         expect(rows[0]).toBe(`${first} 0 0 0`)
         expect(rows[FIGURES_DAYS - 4]).toBe(`${shownDay(day(3))} 2 5 7`)
         expect(rows[FIGURES_DAYS - 1]).toBe(`${today} 1 1,200 1,201`)
-        expect(text(chart.querySelector('.downloads-chart-line'))).toBe(summary)
-        // A song with none in these days.
-        expect(text(all('.own-figures-song')[0].querySelector('caption'))).toContain('No downloads in these days.')
+        // Above the chart, until a day is chosen: the downloads of these days, as a short mark.
+        expect(text(chart.querySelector('.downloads-chart-mark-shown'))).toBe('1,208 downloads in these days')
+        // A song with none in these days: one quiet line in place of an empty chart and its table.
+        const none = all('.own-figures-song')[0].querySelector('.downloads-chart')
+        // It names the days, as the song may have Downloads from before them.
+        expect(text(none?.querySelector('.downloads-chart-none') ?? null)).toBe(`No downloads from ${first} to ${today}.`)
+        expect(none?.querySelector('svg, table, .downloads-chart-toggle, .downloads-chart-line')).toBeNull()
+        expect(text(all('.own-figures-song')[0].querySelector('.own-figures-total'))).toBe('0 downloads')
     })
 
     it('says of a hidden song why, and what the person can do', async () => {
@@ -516,13 +549,64 @@ describe('the page of one\'s figures', () => {
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-tile').map(tile => text(tile))).toEqual(['1,000 Songs', '1,000 Downloads', '0 Reviews', '0 Remixes']))
         expect(text(field('.own-figures-newest'))).toBe('These totals are of your newest 1,000 songs.')
+        // The totals are of all of them; the cards are drawn a page at a time.
+        expect(all('.own-figures-song')).toHaveLength(20)
+        expect(text(field('.own-figures-more'))).toBe('Showing 20 of 1,000 songs Show more')
         unmount(mounted ?? {})
         mounted = null
         figures.mockResolvedValueOnce({ok: true, value: {songs: songs.slice(0, OWN_PUBLISHED_LIST_MAX - 1)}})
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-tile').map(tile => text(tile))[0]).toBe('999 Songs'))
         expect(field('.own-figures-newest')).toBeNull()
-    }, 30000)
+    })
+
+    it('draws twenty cards, then twenty more at each "Show more", taking the focus to the title of the first card added', async () => {
+        harness = await startHarness()
+        const songs = Array.from({length: 45}, (_, at): SongFigures => ({
+            id: `song-${String(at).padStart(16, '0')}`, title: `Song ${at}`, state: 'public', hiddenFor: null,
+            downloads: {signedIn: 0, signedOut: 1}, reviews: {count: 0, overall: null, accuracy: null, playability: null},
+            reviewSpread: [0, 0, 0, 0, 0], remixes: 0, downloadsByDay: [],
+        }))
+        vi.spyOn(harness.standIn.service.library, 'figures').mockResolvedValueOnce({ok: true, value: {songs}})
+        show(OwnSongsPage)
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(20))
+        expect(all('.own-figures-tile').map(tile => text(tile))[0]).toBe('45 Songs')
+        expect(field('.own-figures-newest')).toBeNull()
+        button('Show more').click()
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(40))
+        // The title, which a screen reader reads alone; not the card, with its table of the days.
+        await vi.waitFor(() => expect(document.activeElement).toBe(all('.own-figures-title')[20]))
+        expect(text(all('.own-figures-title')[20])).toBe('Song 20')
+        expect(focusRing(all('.own-figures-title')[20])).toBe(true)
+        expect(text(field('.own-figures-more'))).toBe('Showing 40 of 45 songs Show more')
+        button('Show more').click()
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(45))
+        await vi.waitFor(() => expect(document.activeElement).toBe(all('.own-figures-title')[40]))
+        // All are drawn: nothing more to show, and the line that said how many says that all are.
+        expect(text(field('.own-figures-more'))).toBe('Showing 45 of 45 songs')
+        expect(field('.own-figures-more [role="status"]')).not.toBeNull()
+        expect(all('button').filter(one => text(one) === 'Show more')).toEqual([])
+    })
+
+    it('draws a page of cards again when the session changes', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(MIRA, 'miralune')
+        const songs = Array.from({length: 45}, (_, at): SongFigures => ({
+            id: `song-${String(at).padStart(16, '0')}`, title: `Song ${at}`, state: 'public', hiddenFor: null,
+            downloads: {signedIn: 0, signedOut: 1}, reviews: {count: 0, overall: null, accuracy: null, playability: null},
+            reviewSpread: [0, 0, 0, 0, 0], remixes: 0, downloadsByDay: [],
+        }))
+        vi.spyOn(harness.standIn.service.library, 'figures').mockResolvedValue({ok: true, value: {songs}})
+        show(OwnSongsPage)
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(20))
+        button('Show more').click()
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(40))
+        // Mira signs in on this device: her songs start again at the first page.
+        harness.standIn.signInAs(MIRA)
+        await harness.engine.refreshSignIn()
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(20))
+        expect(text(field('.own-figures-more'))).toBe('Showing 20 of 45 songs Show more')
+    })
 
     it('with no connection, Publish again and Take down are disabled with the reason', async () => {
         harness = await startHarness()
@@ -652,6 +736,10 @@ describe('the chart', () => {
     async function chartOfStarfall() {
         harness = await startHarness()
         await seedAna(harness)
+        // jsdom lays nothing out: the chart is given a width, so that it draws its bars.
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.classList.contains('downloads-chart-plot') ? 300 : 0
+        })
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
         const chart = all('.own-figures-song')[2].querySelector('.downloads-chart')
@@ -664,20 +752,47 @@ describe('the chart', () => {
         const {chart, svg} = await chartOfStarfall()
         const WIDTH = 300
         vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({x: 0, y: 0, left: 0, top: 0, right: WIDTH, bottom: 64, width: WIDTH, height: 64, toJSON: () => ({})})
-        /** The pointer of `kind` does `type` over the day `ago` days before today. */
-        const pointer = (type: string, kind: string, ago: number) => {
-            const event = new MouseEvent(type, {bubbles: type !== 'pointerleave', clientX: ((FIGURES_DAYS - 1 - ago + 0.5) / FIGURES_DAYS) * WIDTH})
+        /** The pointer of `kind` does `type` over the day `ago` days before today, `down` pixels lower. */
+        const pointer = (type: string, kind: string, ago: number, more: {down?: number, button?: number} = {}) => {
+            const event = new MouseEvent(type, {bubbles: type !== 'pointerleave', button: more.button ?? 0, clientX: ((FIGURES_DAYS - 1 - ago + 0.5) / FIGURES_DAYS) * WIDTH, clientY: 20 + (more.down ?? 0)})
             Object.defineProperty(event, 'pointerType', {value: kind})
+            Object.defineProperty(event, 'pointerId', {value: 1})
             svg.dispatchEvent(event)
             flushSync()
         }
-        const line = () => text(chart.querySelector('.downloads-chart-line'))
+        const line = () => text(chart.querySelector('.downloads-chart-mark-shown'))
         const summary = line()
         const today = shownDay(day(0))
+        // A finger going down chooses nothing yet: it may be scrolling the page.
+        pointer('pointerdown', 'touch', 0)
+        expect(line()).toBe(summary)
+        // Scrolling: the browser cancels the press, or the finger moves; nothing is chosen.
+        pointer('pointercancel', 'touch', 0)
+        pointer('pointerup', 'touch', 0)
+        expect(line()).toBe(summary)
+        pointer('pointerdown', 'touch', 0)
+        pointer('pointerup', 'touch', 0, {down: 40})
+        expect(line()).toBe(summary)
+        // The right mouse button chooses nothing.
+        pointer('pointerdown', 'mouse', 0, {button: 2})
+        pointer('pointerup', 'mouse', 0, {button: 2})
+        pointer('pointerleave', 'mouse', 0)
+        expect(line()).toBe(summary)
+        // A tap: down and up, still.
         pointer('pointerdown', 'touch', 0)
         pointer('pointerup', 'touch', 0)
         pointer('pointerleave', 'touch', 0)
         expect(line()).toBe(`${today}: 1,201 downloads`)
+        // The day chosen stands out, brighter than the others, which step back.
+        const bars = all('.downloads-chart-bar', chart)
+        const chosen = chart.querySelector('.downloads-chart-bar-active')
+        if (chosen === null) throw new Error('no bar chosen')
+        expect(bars.at(-1)).toBe(chosen)
+        expect(svg.classList.contains('downloads-chart-svg-chosen')).toBe(true)
+        const other = bars[0]
+        expect(Number(getComputedStyle(chosen).opacity)).toBe(1)
+        expect(Number(getComputedStyle(other).opacity)).toBeLessThan(1)
+        expect(getComputedStyle(chosen).getPropertyValue('filter')).toMatch(/brightness\(1\.\d+\)/)
         pointer('pointerdown', 'touch', 3)
         pointer('pointerup', 'touch', 3)
         pointer('pointerleave', 'touch', 3)
@@ -689,20 +804,60 @@ describe('the chart', () => {
         expect(line()).toBe(`${shownDay(day(3))}: 7 downloads`)
         // A tap on the day chosen lets it go.
         pointer('pointerdown', 'touch', 3)
+        pointer('pointerup', 'touch', 3)
         expect(line()).toBe(summary)
+        expect(chart.querySelector('.downloads-chart-bar-active')).toBeNull()
+        expect(svg.classList.contains('downloads-chart-svg-chosen')).toBe(false)
+    })
+
+    it('keeps the day chosen by its date when the figures are read again with other days', async () => {
+        const {chart, svg} = await chartOfStarfall()
+        const WIDTH = 300
+        vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({x: 0, y: 0, left: 0, top: 0, right: WIDTH, bottom: 64, width: WIDTH, height: 64, toJSON: () => ({})})
+        for (const type of ['pointerdown', 'pointerup']) {
+            const event = new MouseEvent(type, {bubbles: true, clientX: ((FIGURES_DAYS - 1 - 3 + 0.5) / FIGURES_DAYS) * WIDTH})
+            Object.defineProperty(event, 'pointerType', {value: 'touch'})
+            Object.defineProperty(event, 'pointerId', {value: 1})
+            svg.dispatchEvent(event)
+        }
+        flushSync()
+        const line = () => text(chart.querySelector('.downloads-chart-mark-shown'))
+        expect(line()).toBe(`${shownDay(day(3))}: 7 downloads`)
+        // Read again past midnight: the days move on by one, and the oldest is gone.
+        const service = harness?.standIn.service
+        if (service === undefined) throw new Error('no service')
+        const real = service.library.figures
+        vi.spyOn(service.library, 'figures').mockImplementationOnce(async () => {
+            const answer = await real()
+            if (!answer.ok) return answer
+            return {ok: true, value: {songs: answer.value.songs.map(song => ({
+                ...song,
+                downloadsByDay: [...song.downloadsByDay.slice(1), {day: day(-1), signedIn: 0, signedOut: 0}],
+            }))}}
+        })
+        publishedSongsChanged(ANA.id)
+        await vi.waitFor(() => expect(text(chart.querySelector('.downloads-chart-day:last-of-type'))).toBe(shownDay(day(-1))))
+        // The same date is lit, at its new place.
+        expect(line()).toBe(`${shownDay(day(3))}: 7 downloads`)
+        // Of the two days with Downloads, the earlier.
+        expect(chart.querySelector('.downloads-chart-bar-active')).toBe(all('.downloads-chart-bar', chart)[0])
     })
 
     it('"Show as a table" shows every day\'s numbers to anyone, and the keyboard reaches it', async () => {
         const {chart} = await chartOfStarfall()
         const toggle = chart.querySelector('.downloads-chart-toggle')
         const table = chart.querySelector('table')
-        if (!(toggle instanceof HTMLButtonElement) || table === null) throw new Error('no toggle or table')
+        const box = table?.parentElement ?? null
+        if (!(toggle instanceof HTMLButtonElement) || table === null || box === null) throw new Error('no toggle or table')
         expect(text(toggle)).toBe('Show as a table')
         expect(toggle.getAttribute('aria-expanded')).toBe('false')
-        expect(toggle.getAttribute('aria-controls')).toBe(table.id)
-        expect(table.classList.contains('downloads-chart-reader')).toBe(true)
+        expect(toggle.getAttribute('aria-controls')).toBe(box.id)
+        // Hidden but for screen readers by a box that clips it, which a table itself does not.
+        expect(box.classList.contains('downloads-chart-reader')).toBe(true)
         // A button of its own: in the order of the keyboard, and pressed by Enter or Space.
         expect(toggle.tabIndex).toBe(0)
+        // And shows where it is: the App takes every outline away.
+        expect(focusRing(toggle)).toBe(true)
         toggle.focus()
         expect(document.activeElement).toBe(toggle)
         // What the browser does with Enter on a focused button, which jsdom does not.
@@ -710,10 +865,10 @@ describe('the chart', () => {
         flushSync()
         expect(toggle.getAttribute('aria-expanded')).toBe('true')
         expect(text(toggle)).toBe('Hide the table')
-        expect(table.classList.contains('downloads-chart-reader')).toBe(false)
+        expect(box.classList.contains('downloads-chart-reader')).toBe(false)
         expect(all('tbody tr', table)).toHaveLength(FIGURES_DAYS)
         toggle.click()
         flushSync()
-        expect(table.classList.contains('downloads-chart-reader')).toBe(true)
+        expect(box.classList.contains('downloads-chart-reader')).toBe(true)
     })
 })

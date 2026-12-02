@@ -807,16 +807,18 @@ describe('editing one\'s profile', () => {
 })
 
 describe('the account page\'s card', () => {
-    it('shows the picture, name, handle, whether it is public, and "View" and "Edit"', async () => {
+    it('shows the picture, name, handle, whether it is public, and "View profile" and "Edit profile", in the one card of who is signed in', async () => {
         harness = await startHarness()
         show(AccountPage)
-        await vi.waitFor(() => expect(text()).toContain('Your profile'))
-        const card = [...target.querySelectorAll('h2')].find(heading => text(heading) === 'Your profile')?.parentElement ?? null
-        expect(text(card)).toBe('Your profile Ana @ana_plays Public in the Song Library View Edit')
+        await vi.waitFor(() => expect(text()).toContain('Public in the Song Library'))
+        const card = field('.account-identity')
+        expect(text(card?.querySelector('.account-who') ?? null)).toMatch(/^Ana @ana_plays Signed in to .+ Public in the Song Library$/)
         expect(card?.querySelector('.profile-picture svg')).not.toBeNull()
-        button('View').click()
+        // No second card that says it again.
+        expect(text()).not.toContain('Your profile')
+        button('View profile').click()
         expect(goto).toHaveBeenLastCalledWith(`/library/author?id=${ANA.id}`)
-        button('Edit').click()
+        button('Edit profile').click()
         expect(goto).toHaveBeenLastCalledWith('/account/profile')
     })
 

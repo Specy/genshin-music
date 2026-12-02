@@ -102,7 +102,7 @@ describe('with the switch off', () => {
         show(AccountRoute, {})
         await settle()
         expect(target.textContent).toContain('404')
-        expect(target.querySelector('.account-page')).toBeNull()
+        expect(target.querySelector('.account-page, .account-identity, .account-notices, .account-columns')).toBeNull()
         expect(localStorage.length).toBe(0)
         expect(loaded).toEqual(new Set())
     })
