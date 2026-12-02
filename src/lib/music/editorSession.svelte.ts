@@ -32,6 +32,22 @@ export interface SavedHistory<P> {
   markSavepoint(at: P): void;
 }
 
+/**
+ * A save as an editor made it before sync, with the switch off or when EditorSession.save answers
+ * false: `write` takes what it writes as it is called, and once it has ended `history` is marked
+ * where it stood then, so that an edit made while the write was under way stays unsaved, as a save
+ * through sync leaves it.
+ */
+export async function writtenAsBegun<P, T>(
+  history: SavedHistory<P> | null,
+  write: () => Promise<T>
+): Promise<T> {
+  const saving = history === null ? null : { position: history.position };
+  const written = await write();
+  if (history !== null && saving !== null) history.markSavepoint(saving.position);
+  return written;
+}
+
 export interface EditorParts {
   /** The ID of the stored song the editor holds, or null for one never saved. */
   readonly songId: () => string | null;

@@ -85,6 +85,12 @@ export const PROFILE_PICTURES = [
   'moon',
   'sun',
   'cloud',
+  'lantern',
+  'bird',
+  'candle',
+  'compass',
+  'lute',
+  'boat',
 ] as const;
 export type ProfilePicture = (typeof PROFILE_PICTURES)[number];
 

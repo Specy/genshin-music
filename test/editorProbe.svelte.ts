@@ -10,7 +10,7 @@
 // its place when it holds no unsaved change.
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
-import {EditorSession} from '../src/lib/music/editorSession.svelte'
+import {EditorSession, writtenAsBegun} from '../src/lib/music/editorSession.svelte'
 
 /** `fallback` is the save the App made before sync, which the probe makes when sync does not. */
 export function editorProbe(fallback: (song: SerializedSong) => Promise<void>) {
@@ -77,10 +77,7 @@ export function editorProbe(fallback: (song: SerializedSong) => Promise<void>) {
         async save(): Promise<'sync' | 'before'> {
             const now = held()
             const through = own().tracks(now.id) && (await own().save(now, now.history))
-            if (!through) {
-                await fallback(now.serialize())
-                now.history?.markSavepoint()
-            }
+            if (!through) await writtenAsBegun(now.history, () => fallback(now.serialize()))
             return through ? 'sync' : 'before'
         },
         stop,

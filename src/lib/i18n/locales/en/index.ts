@@ -1734,9 +1734,28 @@ export const i18n_en = {
     picture: 'Picture',
     // The choice of no picture: the profile shows the first letter of its name in a circle.
     picture_none: 'No picture',
-    // The name of a picture a profile chooses from, for screen readers and its tooltip: number is
-    // its place in the set, total how many pictures the set has.
-    picture_number: 'Picture {{number}} of {{total}}',
+    // The name of each picture a profile chooses from, for screen readers and its tooltip: what its
+    // drawing shows, short. Each is a small round drawing of one thing in one colour.
+    picture_name: {
+      lyre: 'Classical lyre',
+      harp: 'Folk harp',
+      flute: 'Wooden flute',
+      horn: 'Coiled horn',
+      drum: 'Drum and sticks',
+      bell: 'Ringing bell',
+      piano: 'Piano keys',
+      violin: 'Violin and bow',
+      star: 'Shining star',
+      moon: 'Crescent moon',
+      sun: 'Radiant sun',
+      cloud: 'Drifting cloud',
+      lantern: 'Paper lantern',
+      bird: 'Soaring songbird',
+      candle: 'Glowing candle',
+      compass: 'Pocket compass',
+      lute: "Bard's lute",
+      boat: 'Paper boat',
+    },
     description: 'Description',
     description_placeholder: 'Say who you are and what you play.',
     // The buttons that put marks in the description, for screen readers and tooltips.

@@ -97,7 +97,7 @@ const AUTHORS: readonly DemoAuthor[] = [
   {
     profile: { id: 'demo-author-0000006', displayName: 'Rafa' },
     handle: 'rafa_toca',
-    picture: 'star',
+    picture: 'lantern',
   },
 ];
 

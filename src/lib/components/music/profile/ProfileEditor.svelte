@@ -450,7 +450,8 @@
                 onchange={() => change({ picture }, null)}
               />
               <ProfilePicture {picture} name={shownName} size="2.3rem" />
-              <Tooltip style="left:50%;transform:translateX(-50%);white-space:nowrap">
+              <!-- Centred under its picture by its margins: the tooltip's animation sets its transform. -->
+              <Tooltip style="left:-6rem;right:-6rem;margin-inline:auto;white-space:nowrap">
                 {label}
               </Tooltip>
             </label>

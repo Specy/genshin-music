@@ -1,5 +1,7 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {readdirSync, readFileSync} from 'node:fs'
+import {join, relative} from 'node:path'
 
 // With the switch off (every build with no music service, src/lib/music/switch.svelte.ts), each
 // place this phase touched looks and behaves as it did before: the addresses /library/author and
@@ -21,6 +23,25 @@ vi.mock('../src/lib/components/music/profile/ProfileDescription.svelte', track('
 vi.mock('../src/lib/components/music/profile/LinkServiceIcon.svelte', track('LinkServiceIcon'))
 vi.mock('../src/lib/components/music/profile/AuthorPlaceholder.svelte', track('AuthorPlaceholder'))
 vi.mock('../src/lib/components/music/AccountPlaceholder.svelte', track('AccountPlaceholder'))
+vi.mock('../src/lib/components/music/ProfilePicture.svelte', track('ProfilePicture'))
+vi.mock('../src/lib/components/music/pictures/Lyre.svelte', track('Lyre'))
+vi.mock('../src/lib/components/music/pictures/Harp.svelte', track('Harp'))
+vi.mock('../src/lib/components/music/pictures/Flute.svelte', track('Flute'))
+vi.mock('../src/lib/components/music/pictures/Horn.svelte', track('Horn'))
+vi.mock('../src/lib/components/music/pictures/Drum.svelte', track('Drum'))
+vi.mock('../src/lib/components/music/pictures/Bell.svelte', track('Bell'))
+vi.mock('../src/lib/components/music/pictures/Piano.svelte', track('Piano'))
+vi.mock('../src/lib/components/music/pictures/Violin.svelte', track('Violin'))
+vi.mock('../src/lib/components/music/pictures/Star.svelte', track('Star'))
+vi.mock('../src/lib/components/music/pictures/Moon.svelte', track('Moon'))
+vi.mock('../src/lib/components/music/pictures/Sun.svelte', track('Sun'))
+vi.mock('../src/lib/components/music/pictures/Cloud.svelte', track('Cloud'))
+vi.mock('../src/lib/components/music/pictures/Lantern.svelte', track('Lantern'))
+vi.mock('../src/lib/components/music/pictures/Bird.svelte', track('Bird'))
+vi.mock('../src/lib/components/music/pictures/Candle.svelte', track('Candle'))
+vi.mock('../src/lib/components/music/pictures/Compass.svelte', track('Compass'))
+vi.mock('../src/lib/components/music/pictures/Lute.svelte', track('Lute'))
+vi.mock('../src/lib/components/music/pictures/Boat.svelte', track('Boat'))
 vi.mock('../src/lib/music/profile', track('profile'))
 vi.mock('../src/lib/components/music/library/LibrarySongRow.svelte', track('LibrarySongRow'))
 vi.mock('../src/lib/stores/AccountStore.svelte', track('AccountStore'))
@@ -82,6 +103,20 @@ describe('profiles, with the switch off', () => {
         expect(authorRouteOptions.entries()).toEqual([{library: 'library'}])
         expect(editRouteOptions.prerender).toBe(true)
         expect(editRouteOptions.entries()).toEqual([{account: 'account'}])
+    })
+
+    it('the pictures of profiles are drawn only by ProfilePicture.svelte, which only the parts behind the switch import', () => {
+        const root = join(__dirname, '..', 'src')
+        const sources = (dir: string): string[] => readdirSync(dir, {withFileTypes: true}).flatMap(entry => {
+            const path = join(dir, entry.name)
+            if (entry.isDirectory()) return sources(path)
+            return /\.(ts|svelte)$/.test(entry.name) ? [relative(root, path).replaceAll('\\', '/')] : []
+        })
+        const importing = (pattern: RegExp) => sources(root).filter(path => pattern.test(readFileSync(join(root, path), 'utf8')))
+        expect(importing(/from\s+['"][^'"]*\/pictures\/\w+\.svelte['"]/)).toEqual(['lib/components/music/ProfilePicture.svelte'])
+        const users = importing(/from\s+['"][^'"]*ProfilePicture\.svelte['"]/)
+        expect(users.length).toBeGreaterThan(0)
+        expect(users.every(path => path.startsWith('lib/components/music/'))).toBe(true)
     })
 
     it('the two pages mark nothing "New!" on Home', () => {

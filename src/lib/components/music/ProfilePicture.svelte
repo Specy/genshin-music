@@ -1,44 +1,42 @@
 <svelte:options css="injected" />
 
 <script module lang="ts">
-  import { PROFILE_PICTURES, type ProfilePicture } from '$lib/music/contract';
-  import { language, t } from '$i18n/binding.svelte';
+  import type { ProfilePicture } from '$lib/music/contract';
+  import { t } from '$i18n/binding.svelte';
 
-  /**
-   * A picture's name, for a screen reader and its tooltip, from this file, which draws the set:
-   * while each picture is a stand-in glyph, its place in the set, which says nothing the glyph does
-   * not show. Once the set is drawn, a name for what each drawing shows goes here.
-   */
+  /** A picture's name, for a screen reader and its tooltip: what its drawing shows. */
   export function pictureName(picture: ProfilePicture): string {
-    const numbers = new Intl.NumberFormat(language());
-    return t('profile:picture_number', {
-      number: numbers.format(PROFILE_PICTURES.indexOf(picture) + 1),
-      total: numbers.format(PROFILE_PICTURES.length),
-    });
+    return t(`profile:picture_name.${picture}`);
   }
 </script>
 
 <script lang="ts">
   /**
    * A music profile's picture, chosen from the Contract's set; with none chosen, the first letter
-   * of the name. The set is not drawn yet (the Contract calls it a placeholder for the owner to
-   * decide), so each picture is a Font Awesome glyph standing in for its drawing, and is named by
-   * its place in the set (pictureName).
+   * of the name. This file decides everything about a picture: its drawing (./pictures/, each in
+   * currentColor in a 96 by 96 frame, kept inside a circle of radius 40, so it fills the circle and
+   * leaves a rim), its colours, and its name (pictureName).
    */
   import type { Component } from 'svelte';
-  import IconGuitar from '~icons/fa6-solid/guitar';
-  import IconMusic from '~icons/fa6-solid/music';
-  import IconWind from '~icons/fa6-solid/wind';
-  import IconBullhorn from '~icons/fa6-solid/bullhorn';
-  import IconDrum from '~icons/fa6-solid/drum';
-  import IconBell from '~icons/fa6-solid/bell';
-  import IconRecordVinyl from '~icons/fa6-solid/record-vinyl';
-  import IconHeadphones from '~icons/fa6-solid/headphones';
-  import IconStar from '~icons/fa6-solid/star';
-  import IconMoon from '~icons/fa6-solid/moon';
-  import IconSun from '~icons/fa6-solid/sun';
-  import IconCloud from '~icons/fa6-solid/cloud';
   import IconUser from '~icons/fa6-solid/user';
+  import Lyre from './pictures/Lyre.svelte';
+  import Harp from './pictures/Harp.svelte';
+  import Flute from './pictures/Flute.svelte';
+  import Horn from './pictures/Horn.svelte';
+  import Drum from './pictures/Drum.svelte';
+  import Bell from './pictures/Bell.svelte';
+  import Piano from './pictures/Piano.svelte';
+  import Violin from './pictures/Violin.svelte';
+  import Star from './pictures/Star.svelte';
+  import Moon from './pictures/Moon.svelte';
+  import Sun from './pictures/Sun.svelte';
+  import Cloud from './pictures/Cloud.svelte';
+  import Lantern from './pictures/Lantern.svelte';
+  import Bird from './pictures/Bird.svelte';
+  import Candle from './pictures/Candle.svelte';
+  import Compass from './pictures/Compass.svelte';
+  import Lute from './pictures/Lute.svelte';
+  import Boat from './pictures/Boat.svelte';
 
   let {
     picture,
@@ -46,29 +44,35 @@
     size = '2.4rem',
   }: { picture: ProfilePicture | null; name: string | null; size?: string } = $props();
 
-  const GLYPHS = {
-    lyre: IconGuitar,
-    harp: IconMusic,
-    flute: IconWind,
-    horn: IconBullhorn,
-    drum: IconDrum,
-    bell: IconBell,
-    piano: IconRecordVinyl,
-    violin: IconHeadphones,
-    star: IconStar,
-    moon: IconMoon,
-    sun: IconSun,
-    cloud: IconCloud,
+  const DRAWINGS = {
+    lyre: Lyre,
+    harp: Harp,
+    flute: Flute,
+    horn: Horn,
+    drum: Drum,
+    bell: Bell,
+    piano: Piano,
+    violin: Violin,
+    star: Star,
+    moon: Moon,
+    sun: Sun,
+    cloud: Cloud,
+    lantern: Lantern,
+    bird: Bird,
+    candle: Candle,
+    compass: Compass,
+    lute: Lute,
+    boat: Boat,
   } as const satisfies Record<ProfilePicture, Component>;
 
-  const Glyph = $derived(picture === null ? null : GLYPHS[picture]);
+  const Drawing = $derived(picture === null ? null : DRAWINGS[picture]);
   // The first character as a person reads it, not the first UTF-16 unit of it.
   const initial = $derived(Array.from(name?.trim() ?? '')[0]?.toLocaleUpperCase() ?? '');
 </script>
 
 <span class="profile-picture" style="--picture-size:{size}" aria-hidden="true">
-  {#if Glyph !== null}
-    <Glyph />
+  {#if Drawing !== null}
+    <Drawing />
   {:else if initial !== ''}
     {initial}
   {:else}
@@ -91,5 +95,12 @@
     font-weight: bold;
     line-height: 1;
     overflow: hidden;
+  }
+
+  /* A drawing fills the circle: its frame keeps its own rim. */
+  .profile-picture :global(.profile-drawing) {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 </style>

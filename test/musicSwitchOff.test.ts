@@ -18,6 +18,7 @@ vi.mock('../src/lib/components/music/AccountButton.svelte', track('AccountButton
 vi.mock('../src/lib/components/music/AccountRow.svelte', track('AccountRow'))
 vi.mock('../src/lib/components/music/AccountPage.svelte', track('AccountPage'))
 vi.mock('../src/lib/components/music/MusicShell.svelte', track('MusicShell'))
+vi.mock('../src/lib/components/music/ProfilePicture.svelte', track('ProfilePicture'))
 vi.mock('../src/lib/stores/AccountStore.svelte', track('AccountStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('../src/lib/sync/engine', track('engine'))

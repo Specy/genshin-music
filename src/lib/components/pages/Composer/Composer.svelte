@@ -70,7 +70,7 @@
   import { fileService } from '$core/Services/FileService';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { askSongName } from '$lib/music/songPlaces.svelte';
-  import { EditorSession, addressNaming } from '$lib/music/editorSession.svelte';
+  import { EditorSession, addressNaming, writtenAsBegun } from '$lib/music/editorSession.svelte';
   import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
   import type { ChosenPlace } from '$lib/sync/engine';
@@ -1990,6 +1990,10 @@
    * Savepoint): the song is clean exactly while its history sits where markSavepoint left it, so
    * undoing back to a save un-dirties the song and nothing prompts about work that was undone.
    *
+   * Each marks where the history stood as the write took the song, not where it stands once the
+   * write has ended (writtenAsBegun; a new song is marked just before its write takes it): an edit
+   * made while the write is under way stays unsaved, and is asked about on leaving.
+   *
    * Marked on the SAVED song's own history rather than this component's field: `songToSave` is the
    * open song at every call site today, and a save of some other song must not clean this one.
    * `changes` is reset with it as the autosave cadence, which is all it still is.
@@ -2020,10 +2024,9 @@
     const existingSong = await songService.getSongById(songToSave.id!);
     if (existingSong) {
       songToSave.folderId = existingSong.folderId;
-      await songsStore.updateSong(songToSave);
+      await writtenAsBegun(songToSave.history, () => songsStore.updateSong(songToSave));
       console.log('song saved:', songToSave.name);
       changes = 0;
-      songToSave.history?.markSavepoint();
       midiPreviewLoaded = false;
     } else {
       //if it doesn't exist, add it
@@ -2031,10 +2034,9 @@
         const answer = await askSongName(t('composer:ask_song_name_for_composed_song_version'));
         if (answer === null) return false;
         songToSave.name = answer.name;
-        await addSong(songToSave, answer.place);
+        await writtenAsBegun(songToSave.history, () => addSong(songToSave, answer.place));
         editing.added(songToSave);
         changes = 0;
-        songToSave.history?.markSavepoint();
         midiPreviewLoaded = false;
         return true;
       }
@@ -2356,9 +2358,9 @@
     // installed preview clean - `songIsDirty` carries the preview flag for exactly that reason, and
     // route navigation can unmount the composer without ever taking the importer's close path.
     if (!songIsDirty) return true;
-    // Looked at again after each save: with the switch on a save marks only what it wrote, so an
-    // edit made while it was under way is still unsaved when it ends, and is saved too; the
-    // question comes back only should edits keep coming.
+    // Looked at again after each save: a save marks only what it wrote, so an edit made while it
+    // was under way is still unsaved when it ends, and is saved too; the question comes back only
+    // should edits keep coming.
     for (let saves = 0; songIsDirty; saves++) {
       if ((saves === 0 && !settings.autosave.value) || saves >= 3) {
         const shouldSave = await asyncConfirm(

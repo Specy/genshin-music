@@ -57,7 +57,9 @@ import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {songService} from '../src/lib/core/Services/SongService'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
-import {LIBRARY_PAGE_DEFAULT} from '../src/lib/music/contract'
+import {LIBRARY_PAGE_DEFAULT, PROFILE_PICTURES} from '../src/lib/music/contract'
+import {i18n_en} from '../src/lib/i18n/locales/en'
+import Boat from '../src/lib/components/music/pictures/Boat.svelte'
 import {goto} from '$app/navigation'
 import {buildComposedSong} from './builders'
 
@@ -166,6 +168,24 @@ describe('another author\'s profile', () => {
         // Another's profile: no Edit, and no line about one's own.
         expect(text()).not.toContain('Edit')
         expect(text()).not.toContain('not public')
+    })
+
+    it('shows a picture of those added to the set, drawn as the set draws it', async () => {
+        harness = await startHarness({signedIn: false})
+        harness.standIn.addAuthor({id: 'profile-boat-0000001', displayName: 'Ferry'}, 'ferry_plays', {picture: 'boat'})
+        harness.standIn.checkAccountName('profile-boat-0000001', true)
+        await harness.standIn.addSong({author: 'profile-boat-0000001', title: 'Embers', file: fileOf('Embers')})
+        openAt('/library/author?id=profile-boat-0000001')
+        show(AuthorPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
+        const drawn = field('.author-picture .profile-picture svg')
+        const alone = document.createElement('div')
+        const boat = mount(Boat, {target: alone})
+        try {
+            expect(drawn?.outerHTML).toBe(alone.querySelector('svg')?.outerHTML)
+        } finally {
+            unmount(boat)
+        }
     })
 
     it('a profile whose name is not shown yet shows its handle alone, and nothing odd', async () => {
@@ -488,9 +508,9 @@ describe('editing one\'s profile', () => {
         expect(save().disabled).toBe(true)
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(nameInput(), 'Ana K.')
-        picture('Picture 9 of 12').click()
+        picture('Shining star').click()
         flushSync()
-        expect(picture('Picture 9 of 12').checked).toBe(true)
+        expect(picture('Shining star').checked).toBe(true)
         save().click()
         await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
         expect(update).toHaveBeenCalledWith({name: 'Ana K.', picture: 'star'})
@@ -509,13 +529,20 @@ describe('editing one\'s profile', () => {
         const group = field('[role="radiogroup"]')
         expect(text(document.getElementById(group?.getAttribute('aria-labelledby') ?? ''))).toBe('Picture')
         const radios = [...(group?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])]
-        expect(radios).toHaveLength(13)
+        // No picture, then the whole set in the Contract's order, each named by what it shows, for a
+        // screen reader and its tooltip alike, and each drawn.
+        expect(radios).toHaveLength(PROFILE_PICTURES.length + 1)
+        expect(radios.map(radio => radio.value)).toEqual(['none', ...PROFILE_PICTURES])
         expect(new Set(radios.map(radio => radio.name)).size).toBe(1)
-        // The set is not drawn yet: each picture is named by its place in it, not by an instrument
-        // its stand-in glyph does not show, for a screen reader and its tooltip alike.
-        expect(radios.map(radio => radio.getAttribute('aria-label'))).toEqual(['No picture', ...Array.from({length: 12}, (_, at) => `Picture ${at + 1} of 12`)])
-        expect(text(radios[1].closest('label')?.querySelector('.tooltip') ?? null)).toBe('Picture 1 of 12')
-        expect(radios.filter(radio => radio.checked).map(radio => radio.getAttribute('aria-label'))).toEqual(['Picture 1 of 12'])
+        expect(radios.map(radio => radio.getAttribute('aria-label'))).toEqual(['No picture', ...PROFILE_PICTURES.map(code => i18n_en.profile.picture_name[code])])
+        expect(radios.slice(1).every(radio => radio.closest('label')?.querySelector('.profile-picture svg.profile-drawing') !== null)).toBe(true)
+        expect(text(radios[1].closest('label')?.querySelector('.tooltip') ?? null)).toBe('Classical lyre')
+        expect(text(radios[18].closest('label')?.querySelector('.tooltip') ?? null)).toBe('Paper boat')
+        expect(radios.filter(radio => radio.checked).map(radio => radio.getAttribute('aria-label'))).toEqual(['Classical lyre'])
+        // One of the pictures added to the set is chosen and saved as any other.
+        picture('Pocket compass').click()
+        flushSync()
+        expect(radios.filter(radio => radio.checked).map(radio => radio.value)).toEqual(['compass'])
         picture('No picture').click()
         flushSync()
         expect(radios.filter(radio => radio.checked).map(radio => radio.getAttribute('aria-label'))).toEqual(['No picture'])
@@ -793,7 +820,7 @@ describe('editing one\'s profile', () => {
         await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
         expect(update).toHaveBeenCalledWith({name: 'Ana K.'})
         expect(accountStore.ownProfile).toMatchObject({name: 'Ana K.', picture: 'moon'})
-        expect(picture('Picture 10 of 12').checked).toBe(true)
+        expect(picture('Crescent moon').checked).toBe(true)
     })
 
     it('signed out, the address goes to the account page', async () => {

@@ -66,6 +66,34 @@ describe('an editor with the switch on and nobody signed in', () => {
         }
     })
 
+    it('marks only what it wrote: an edit made while the save is under way stays unsaved', async () => {
+        harness = await startHarness({signedIn: false})
+        const stored = await songService.addSong({...buildComposedSong().serialize(), id: null, name: 'Starfall Overture', folderId: null})
+        const read = await songService.getSongById(stored)
+        if (read === null) throw new Error('no song')
+        const saved: number[] = []
+        const writes: (() => void)[] = []
+        const editor = editorProbe(song => {
+            saved.push(song.bpm)
+            return new Promise<void>(resolve => { writes.push(resolve) })
+        })
+        try {
+            editor.showRead(read)
+            editor.edit(111)
+            const saving = editor.save()
+            await vi.waitFor(() => expect(writes).toHaveLength(1))
+            editor.edit(122)
+            writes[0]()
+            expect(await saving).toBe('before')
+            expect(saved).toEqual([111])
+            expect(editor.probe.song?.history?.isDirty).toBe(true)
+            expect(loaded).toEqual(new Set())
+        } finally {
+            editor.stop()
+            await songService.removeSong(stored)
+        }
+    })
+
     it('once a newer build took the memory of sync over, saves as it always did: no song is kept apart, nothing said, nothing loaded', async () => {
         const name = `sync-memory-${Math.random()}`
         harness = await startHarness({signedIn: false, memory: indexedDbSyncMemory(name)})

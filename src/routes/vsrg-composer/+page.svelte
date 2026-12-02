@@ -35,7 +35,7 @@
   import type { KeyboardEventData } from '$lib/providers/KeyboardProvider';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { askSongName } from '$lib/music/songPlaces.svelte';
-  import { EditorSession } from '$lib/music/editorSession.svelte';
+  import { EditorSession, writtenAsBegun } from '$lib/music/editorSession.svelte';
   import { backgroundCounts, chartHistory } from '$cmp/pages/VsrgComposer/chartChanges';
   import { music } from '$lib/music/switch.svelte';
   import { createShortcutListener, type ShortcutListener } from '$stores/KeybindsStore.svelte';
@@ -914,10 +914,11 @@
     if (answer === null) return null;
     vsrg.set({ name: answer.name });
     if (vsrg.id === null) {
-      const id = await songsStore.addSong(vsrg, answer.place);
+      //takes off the count only the edits it wrote (edits, above), as every save here does: one
+      //made while the new chart is being written stays unsaved
+      const id = await writtenAsBegun(edits, () => songsStore.addSong(vsrg, answer.place));
       vsrg.set({ id });
       editing.added(vsrg);
-      changes = 0;
     } else if (!editing.tracks(vsrg.id) || !(await editing.save(vsrg, edits))) {
       songsStore.updateSong(vsrg);
       changes = 0;

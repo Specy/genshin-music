@@ -10,17 +10,17 @@ export type SerializedLocale = {
 
 export const I18N_VERSIONS = {
   en: 12,
-  es: 30,
-  zh: 30,
-  id: 30,
-  it: 30,
-  pt: 30,
-  ru: 30,
-  tr: 30,
-  'zh-HK': 30,
-  'zh-TW': 30,
-  ja: 30,
-  ko: 30,
+  es: 31,
+  zh: 31,
+  id: 31,
+  it: 31,
+  pt: 31,
+  ru: 31,
+  tr: 31,
+  'zh-HK': 31,
+  'zh-TW': 31,
+  ja: 31,
+  ko: 31,
 } satisfies Record<AppLanguage, number>;
 
 class I18nCache {

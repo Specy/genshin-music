@@ -28,7 +28,7 @@ export function backgroundCounts(
 }
 
 /**
- * The count of a chart's unsaved changes as a save through sync marks what it wrote
+ * The count of a chart's unsaved changes as a save marks what it wrote, through sync or as before it
  * (src/lib/music/editorSession.svelte.ts's SavedHistory): its position is the count when the save
  * began writing, and marking it takes that many off, so that an edit made while the save was under
  * way stays unsaved. Saves run one at a time, each taking its count as it begins: the counts never
