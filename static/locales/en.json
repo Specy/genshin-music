@@ -1410,6 +1410,20 @@
     "leave_unsaved": "Your profile has changes that are not saved. Leave this page without saving them?",
     "saving": "Saving your profile. The fields can be changed again once it is saved."
   },
+  "library_reading": {
+    "tab_text": "Find songs other people made. Press a title to play it here; Download keeps it in your songs.",
+    "open_library": "Open the Song Library",
+    "play_song": "Play \"{{song_name}}\" here, without keeping it",
+    "recording": "Stop the recording before you play a song.",
+    "seen": "Seen {{when}}",
+    "seen_on": "Seen on {{date}}",
+    "not_kept": "This list was not kept on this device. Shown instead: {{list}}.",
+    "lists_label": "Lists seen earlier",
+    "all_songs": "All songs",
+    "searched": "“{{search}}”",
+    "filters+one": "{{number}} filter",
+    "filters+other": "{{number}} filters"
+  },
   "library": {
     "title": "Song Library",
     "page_description": "Songs made by people who play {{app}}: search them, listen to them and download them.",

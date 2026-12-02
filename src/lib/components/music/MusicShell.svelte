@@ -92,6 +92,23 @@
     if (music.ready) untrack(sayReturn);
   });
 
+  // What the Song Library kept of what a signed-in person saw is theirs: it goes once their session
+  // ends, however it ends (signed out here, in another tab or by the service, or the Account refused),
+  // and at each start what any Account but the one signed in saw (A9).
+  const keptFor = $derived(
+    !music.sessionRead ? undefined : account.kind === 'signed-in' ? account.profile.id : null
+  );
+  $effect(() => {
+    const owner = keptFor;
+    if (owner === undefined) return;
+    untrack(() => {
+      import('$lib/music/library/kept').then(
+        ({ libraryKeeper }) => libraryKeeper.forgetAllBut(owner),
+        (error: unknown) => console.error('music: what the library kept did not load', error)
+      );
+    });
+  });
+
   $effect(() => {
     if (!music.ready) return;
     if (ended) untrack(showSignedOutPill);

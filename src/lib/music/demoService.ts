@@ -11,6 +11,7 @@
  * again, still signed in if it was, and forgets the songs kept in the demo's Account; signing out
  * then takes those off the demo's library, as a real sign-out takes an Account's songs off a device.
  */
+import { on } from 'svelte/events';
 import { songService } from '$core/Services/SongService';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
@@ -250,6 +251,11 @@ export async function openDemoService(): Promise<MusicAppService> {
   standIn.hideSong(hidden, 'misleading');
 
   if (window.localStorage.getItem(DEMO_SIGNED_IN) === 'yes') standIn.signInAs(DEMO_PROFILE);
+  // With no connection the demo answers nothing, as the service would: the pages say they are offline.
+  const followConnection = () => standIn.setOffline(!window.navigator.onLine);
+  on(window, 'online', followConnection);
+  on(window, 'offline', followConnection);
+  followConnection();
   return {
     ...standIn.service,
     signIn: {

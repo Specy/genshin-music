@@ -168,15 +168,18 @@ type EditChoice = 'open' | 'new' | 'cancel';
  * "Edit a copy" (A7), opened in the composer, where saving changes the song opened: with no copy,
  * a Download of one; with one, which may hold the person's own changes, the person chooses to open
  * it or to make a new copy, opening the one they have first and focused, as it changes nothing.
+ * With `offerNew` false, when the service gives no answer, the copy they have opens as it is.
  */
 export async function editCopy(
   service: MusicAppService,
   song: LibrarySong,
   have: string | null,
-  still: () => boolean
+  still: () => boolean,
+  offerNew = true
 ): Promise<void> {
   let id: string | null;
   if (have === null) id = await downloadAndSay(service, song);
+  else if (!offerNew) id = have;
   else {
     const choice = await asyncSelect<EditChoice>(
       t('library_song:edit_copy_question', { song_name: song.title }),

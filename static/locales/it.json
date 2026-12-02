@@ -1413,6 +1413,21 @@
     "leave_unsaved": "Il tuo profilo ha modifiche non salvate. Vuoi lasciare questa pagina senza salvarle?",
     "saving": "Salvataggio del profilo in corso. Potrai modificare di nuovo i campi una volta salvato."
   },
+  "library_reading": {
+    "tab_text": "Trova brani creati da altre persone. Premi un titolo per suonarlo qui; Scarica lo aggiunge ai tuoi brani.",
+    "open_library": "Apri la Libreria dei brani",
+    "play_song": "Suona \"{{song_name}}\" qui, senza salvarlo",
+    "recording": "Interrompi la registrazione prima di suonare un brano.",
+    "seen": "Visto {{when}}",
+    "seen_on": "Visto il {{date}}",
+    "not_kept": "Questo elenco non è stato salvato su questo dispositivo. Al suo posto: {{list}}.",
+    "lists_label": "Elenchi visti in precedenza",
+    "all_songs": "Tutti i brani",
+    "searched": "«{{search}}»",
+    "filters+one": "{{number}} filtro",
+    "filters+many": "{{number}} di filtri",
+    "filters+other": "{{number}} filtri"
+  },
   "library": {
     "title": "Libreria dei brani",
     "page_description": "Brani creati da chi suona con {{app}}: cercali, ascoltali e scaricali.",

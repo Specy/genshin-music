@@ -1407,6 +1407,19 @@
         "leave_unsaved": "Profil Anda memiliki perubahan yang belum disimpan. Tinggalkan halaman ini tanpa menyimpannya?",
         "saving": "Menyimpan profil Anda. Kolom-kolomnya dapat diubah lagi setelah tersimpan."
     },
+    "library_reading": {
+        "tab_text": "Temukan lagu buatan orang lain. Tekan judul untuk memainkannya di sini; Unduh menyimpannya di lagu Anda.",
+        "open_library": "Buka Perpustakaan Lagu",
+        "play_song": "Mainkan \"{{song_name}}\" di sini, tanpa menyimpannya",
+        "recording": "Hentikan rekaman sebelum memainkan lagu.",
+        "seen": "Dilihat {{when}}",
+        "seen_on": "Dilihat pada {{date}}",
+        "not_kept": "Daftar ini tidak disimpan di perangkat ini. Yang ditampilkan sebagai gantinya: {{list}}.",
+        "lists_label": "Daftar yang dilihat sebelumnya",
+        "all_songs": "Semua lagu",
+        "searched": "\"{{search}}\"",
+        "filters+other": "{{number}} filter"
+    },
     "library": {
         "title": "Perpustakaan Lagu",
         "page_description": "Lagu buatan orang-orang yang bermain {{app}}: cari, dengarkan, dan unduh.",

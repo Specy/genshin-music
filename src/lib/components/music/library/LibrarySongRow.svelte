@@ -51,7 +51,7 @@
   import { REVIEW_AVERAGE_MIN, type Game } from '$lib/music/contract';
   import { APP_NAMES } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
-  import { publishedSongFile } from '$lib/music/library/download';
+  import { readSongFile } from '$lib/music/library/kept';
   import { songTime } from '$lib/music/listen/time';
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
@@ -70,6 +70,8 @@
     downloading,
     onDownload,
     onOpen,
+    onTitle,
+    unavailable = null,
   }: {
     song: LibrarySong;
     /** The App's own game. */
@@ -81,6 +83,10 @@
     onDownload: (song: LibrarySong) => void;
     /** Opens the person's song Downloaded from `song` in the Player. */
     onOpen: (song: LibrarySong) => void;
+    /** What pressing the title does instead of opening the song's page: the Player's own tab plays it. */
+    onTitle?: (song: LibrarySong) => void;
+    /** Why Download cannot be pressed now, such as no connection; null when it can. */
+    unavailable?: string | null;
   } = $props();
 
   const otherGame = $derived(song.facts.game !== game);
@@ -113,13 +119,14 @@
     song: async () => {
       const service = music.service;
       if (service === null) throw new Error('the Song Library is off');
-      const file = await publishedSongFile(service, song);
+      const file = await readSongFile(service, song);
       if (!file.ok) throw new Error(`the file did not come: ${file.error?.code ?? 'no song'}`);
       return file.song;
     },
   });
 
   function press() {
+    if (downloaded === null && unavailable !== null) return;
     if (downloaded !== null) onOpen(song);
     else if (!downloading) onDownload(song);
   }
@@ -129,7 +136,15 @@
   <ListenButton song={request} class="library-row-listen" />
   <div class="library-row-main">
     <div class="library-row-first">
-      <AppLink class="library-row-title" href={songPageOf(song.id)}>{song.title}</AppLink>
+      {#if onTitle !== undefined}
+        <button
+          class={['library-row-title', 'library-row-title-play']}
+          aria-label={t('library_reading:play_song', { song_name: song.title })}
+          onclick={() => onTitle(song)}>{song.title}</button
+        >
+      {:else}
+        <AppLink class="library-row-title" href={songPageOf(song.id)}>{song.title}</AppLink>
+      {/if}
       {#if song.artist !== null}
         <span class="library-row-artist">{song.artist}</span>
       {/if}
@@ -216,8 +231,11 @@
       ? t('library:open_in_player', { song_name: song.title })
       : downloading
         ? t('library:downloading', { song_name: song.title })
-        : t('library:download_song', { song_name: song.title })}
+        : unavailable !== null
+          ? `${t('library:download_song', { song_name: song.title })}. ${unavailable}`
+          : t('library:download_song', { song_name: song.title })}
     aria-busy={downloading}
+    aria-disabled={downloaded === null && unavailable !== null ? 'true' : undefined}
     onclick={press}
   >
     {#if downloaded !== null}
@@ -228,13 +246,15 @@
       <IconDownload />
     {/if}
     <Tooltip style="right:0;white-space:nowrap">
-      {downloaded !== null ? t('library:in_your_songs') : t('common:download')}
+      {downloaded !== null ? t('library:in_your_songs') : (unavailable ?? t('common:download'))}
     </Tooltip>
   </button>
 </div>
 
 <style>
   .library-row {
+    container-type: inline-size;
+    container-name: library-row;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
@@ -385,9 +405,25 @@
     color: var(--accent-text);
   }
 
-  /* A phone held upright: the length and the instruments give their place to the title and the
-     Downloads, which need it more; the song's page has them. */
-  @media screen and (max-width: 480px) {
+  .library-row-download[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* The title as a button, for the Player's tab: it reads as the title a link would be. */
+  .library-row-title-play {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* A narrow row (a phone held upright, the Player's Library tab): the length and the instruments
+     give their place to the title and the Downloads, which need it more; the song's page has them. */
+  @container library-row (max-width: 30rem) {
     .library-row-length,
     .library-row-instruments,
     .library-row-artist,

@@ -77,6 +77,13 @@
     publishedSongFile,
     type FileAnswer,
   } from '$lib/music/library/download';
+  import {
+    libraryKeeper,
+    readSongFile,
+    seenWords,
+    type FileRead,
+    type Owner,
+  } from '$lib/music/library/kept';
   import { ReviewDraft, signInToReview, takeKeptScore } from '$lib/music/library/review.svelte';
   import {
     downloadAndSay,
@@ -97,7 +104,15 @@
 
   type Shown =
     | { readonly kind: 'loading' }
-    | { readonly kind: 'ready'; readonly page: LibrarySongPage }
+    /**
+     * `seen`: the page as it was kept, shown while the service gives no answer, when it was seen
+     * and for whom (A9).
+     */
+    | {
+        readonly kind: 'ready';
+        readonly page: LibrarySongPage;
+        readonly seen?: { readonly at: number; readonly owner: Owner | undefined };
+      }
     | { readonly kind: 'not-found' | 'offline' | 'failed' }
     | { readonly kind: 'limited'; readonly error: MusicError };
 
@@ -115,10 +130,19 @@
     return ++requests;
   });
   let answer = $state.raw<{ readonly request: number; readonly shown: Shown } | null>(null);
+  /** Who is signed in: a page kept is shown only to whom it was read for. */
+  const owner = $derived(libraryKeeper.owner());
+  /** The page kept that is shown for someone no longer signed in: it is read again. */
+  const keptForAnother = $derived(
+    answer !== null &&
+      answer.shown.kind === 'ready' &&
+      answer.shown.seen !== undefined &&
+      answer.shown.seen.owner !== owner
+  );
   const shown: Shown = $derived(
     id === null
       ? { kind: 'not-found' }
-      : answer !== null && answer.request === request
+      : answer !== null && answer.request === request && !keptForAnother
         ? answer.shown
         : { kind: 'loading' }
   );
@@ -129,6 +153,17 @@
 
   /** Whether there is a connection, as the browser last said. */
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  /**
+   * Why what needs the service cannot be done now, as words: no connection, or no answer from the
+   * service while the page kept is shown; null when it can.
+   */
+  const away = $derived(
+    !online
+      ? t('library_song:offline')
+      : shown.kind === 'ready' && shown.seen !== undefined
+        ? t('library:no_answer')
+        : null
+  );
   let alive = true;
 
   /** The rows' Download and Open, and the person's songs Downloaded from each Published Song. */
@@ -172,18 +207,18 @@
   } | null>(null);
 
   /** The page's song read from its file once, for its sheet, Play and Listen. */
-  let file: { readonly key: string; readonly read: Promise<FileAnswer> } | null = null;
-  function readFile(of: LibrarySong): Promise<FileAnswer> {
+  let file: { readonly key: string; readonly read: Promise<FileRead> } | null = null;
+  function readFile(of: LibrarySong): Promise<FileRead> {
     const service = music.service;
     if (service === null) return Promise.resolve({ ok: false, error: { code: 'NO_ANSWER' } });
     const key = listenKeyOf(of);
     if (file?.key !== key) {
-      const read = publishedSongFile(service, of);
+      const read = readSongFile(service, of);
       file = { key, read };
-      // A read that failed is tried again at the next press.
+      // A read that failed, or that gave the file kept, is tried again at the next press.
       read.then(
         (got) => {
-          if (!got.ok && file?.read === read) file = null;
+          if ((!got.ok || got.seen !== null) && file?.read === read) file = null;
         },
         () => {
           if (file?.read === read) file = null;
@@ -193,14 +228,32 @@
     return file.read;
   }
 
+  /**
+   * The sheet of the song's file: `seen` when it is the file kept, with when and for whom, and
+   * `failed` when the service gave no file this time; either is read again, at "Try again", back
+   * online, and when who is signed in changes.
+   */
   let sheet = $state.raw<{
     readonly key: string;
     readonly song: ReturnType<typeof songOfFile>;
+    readonly seen: { readonly at: number; readonly owner: Owner | undefined } | null;
+    readonly failed: boolean;
   } | null>(null);
+  let sheetReads = $state(0);
+  const sheetShown = $derived(
+    song !== null &&
+      sheet !== null &&
+      sheet.key === listenKeyOf(song) &&
+      (sheet.seen === null || sheet.seen.owner === owner)
+      ? sheet
+      : null
+  );
   let moreBy = $state.raw<{
     readonly request: number;
     readonly songs: readonly LibrarySong[];
   } | null>(null);
+  /** Whether the page's song was read from its file, now or kept: it can be listened to offline. */
+  const fileHere = $derived(sheetShown !== null && sheetShown.song !== null);
   let publishedCopy = $state.raw<{ readonly song: string; readonly copy: string } | null>(null);
 
   onMount(() => {
@@ -210,10 +263,20 @@
     };
   });
 
-  // The song, read again with each new request.
+  // The song, read again with each new request, for who is signed in as it is asked.
   $effect(() => {
-    const asked = { request, id, service: untrack(() => music.service) };
+    const asked = {
+      request,
+      id,
+      service: untrack(() => music.service),
+      owner: untrack(() => libraryKeeper.owner()),
+    };
     untrack(() => void readSong(asked));
+  });
+
+  // A page kept for someone no longer signed in is read again, for who is now (A9).
+  $effect(() => {
+    if (keptForAnother) untrack(() => (reads += 1));
   });
 
   // Which songs the person has from the library, read again whenever their songs change.
@@ -255,9 +318,11 @@
     });
   });
 
-  // The song's sheet, its file read once for the page.
+  // The song's sheet, its file read once for the page; again while it is the one kept or failed.
   $effect(() => {
     const of = song;
+    void sheetReads;
+    void owner;
     if (of === null) return;
     untrack(() => void readSheet(of));
   });
@@ -283,6 +348,7 @@
     request: number;
     id: string | null;
     service: typeof music.service;
+    owner: Owner | undefined;
   }) {
     if (asked.service === null || asked.id === null) return;
     let next: Shown;
@@ -291,14 +357,29 @@
       if (got.ok) next = { kind: 'ready', page: got.value };
       else if (got.error.code === 'PUBLISHED_SONG_NOT_FOUND') next = { kind: 'not-found' };
       else if (got.error.code === 'RATE_LIMITED') next = { kind: 'limited', error: got.error };
-      else if (got.error.code === 'NO_ANSWER' && !online) next = { kind: 'offline' };
+      else if (got.error.code === 'NO_ANSWER') next = await keptOr(asked.id, asked.owner);
       else next = { kind: 'failed' };
     } catch (error) {
       console.error('library: the song was not read', error);
-      next = { kind: online ? 'failed' : 'offline' };
+      next = await keptOr(asked.id, asked.owner);
     }
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, shown: next };
+    // Only an answer the page took is kept, for whom it was asked for; a song gone goes from all.
+    if (next.kind === 'ready' && next.seen === undefined)
+      void libraryKeeper.keepSong(asked.owner, next.page);
+    else if (next.kind === 'not-found') void libraryKeeper.forgetSong(asked.id);
+  }
+
+  /**
+   * With no answer from the service, whether or not the browser says it is offline: the page as it
+   * was last seen, when it was kept, or the line that says so.
+   */
+  async function keptOr(of: string, by: Owner | undefined): Promise<Shown> {
+    const kept = await libraryKeeper.song(by, of);
+    return kept === null
+      ? { kind: online ? 'failed' : 'offline' }
+      : { kind: 'ready', page: kept.page, seen: { at: kept.at, owner: by } };
   }
 
   /**
@@ -319,15 +400,23 @@
 
   async function readSheet(of: LibrarySong) {
     const key = listenKeyOf(of);
-    if (sheet?.key === key) return;
-    let got: FileAnswer;
+    if (sheet?.key === key && sheet.seen === null && !sheet.failed) return;
+    const by = libraryKeeper.owner();
+    let got: FileRead;
     try {
       got = await readFile(of);
     } catch {
-      return;
+      got = { ok: false, error: { code: 'NO_ANSWER' } };
     }
     if (!alive || song === null || listenKeyOf(song) !== key) return;
-    sheet = { key, song: got.ok ? songOfFile(of, got.song) : null };
+    sheet = got.ok
+      ? {
+          key,
+          song: songOfFile(of, got.song),
+          seen: got.seen === null ? null : { at: got.seen, owner: by },
+          failed: false,
+        }
+      : { key, song: null, seen: null, failed: got.error !== null };
   }
 
   async function readMoreBy(author: string, of: string, asked: number) {
@@ -461,7 +550,10 @@
 <svelte:window
   ononline={() => {
     online = true;
-    if (shown.kind === 'offline' || shown.kind === 'failed') reads += 1;
+    // What did not come, or came from what was kept, is asked again: the song as it is now.
+    if (shown.kind === 'loading' || shown.kind === 'offline' || shown.kind === 'failed') reads += 1;
+    else if (shown.kind === 'ready' && shown.seen !== undefined) reads += 1;
+    if (sheet !== null && (sheet.seen !== null || sheet.failed)) sheetReads += 1;
   }}
   onoffline={() => (online = false)}
 />
@@ -500,6 +592,7 @@
           game={appGame}
           downloaded={downloadRows.downloads.get(one.id) ?? null}
           downloading={downloadsUnderWay.has(one.id)}
+          unavailable={away}
           onDownload={(chosen) => void downloadRows.download(chosen)}
           onOpen={(chosen) => void downloadRows.open(chosen)}
         />
@@ -513,10 +606,19 @@
     {@const view = shown.page}
     {@const named = authorName(song.author)}
     {@const otherGame = song.facts.game !== appGame}
-    {#if !online}
-      <div class="song-offline-line" role="status">
-        <IconWifi />
-        {t('library_song:offline')}
+    {#if away !== null}
+      <div class="song-offline-line">
+        <span class="song-offline-words" role="status">
+          <IconWifi />
+          {away}
+          {#if shown.seen !== undefined}
+            <span class="song-seen">{seenWords(shown.seen.at)}</span>
+          {/if}
+        </span>
+        <!-- The page kept while the service is not answering: asked again, as it is now. -->
+        {#if online && shown.seen !== undefined}
+          <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+        {/if}
       </div>
     {/if}
     {#if page.state.justPublished?.id === song.id}
@@ -549,10 +651,10 @@
               <!-- Nobody reports their own song. -->
               {#if !own}
                 <SongMenuRow
-                  disabled={!online}
-                  text={online
+                  disabled={away !== null}
+                  text={away === null
                     ? t('library_song:report')
-                    : `${t('library_song:report')} · ${t('library_song:offline')}`}
+                    : `${t('library_song:report')} · ${away}`}
                   onclick={() =>
                     void report(
                       {
@@ -586,10 +688,10 @@
               {#if own}
                 {@const taken = { id: song.id, title: song.title }}
                 <SongMenuRow
-                  disabled={!online}
-                  text={online
+                  disabled={away !== null}
+                  text={away === null
                     ? t('publish:take_down')
-                    : `${t('publish:take_down')} · ${t('library_song:offline')}`}
+                    : `${t('publish:take_down')} · ${away}`}
                   onclick={() => void act('take-down', () => takeDownSong(taken))}
                 >
                   {#snippet icon()}<IconTrash class="song-take-down-icon" />{/snippet}
@@ -683,13 +785,15 @@
             <ListenButton
               song={requestOf(song)}
               labelled
-              disabled={!online}
-              tooltip={online ? undefined : t('library_song:offline')}
+              disabled={away !== null && !fileHere}
+              tooltip={fileHere ? undefined : (away ?? undefined)}
             />
             <AppButton
-              disabled={!online || pressing !== null}
-              ariaLabel={t('library_song:play_song', { song_name: song.title })}
-              tooltip={online ? undefined : t('library_song:offline')}
+              disabled={(away !== null && !fileHere) || pressing !== null}
+              ariaLabel={away !== null && !fileHere
+                ? `${t('library_song:play_song', { song_name: song.title })}. ${away}`
+                : t('library_song:play_song', { song_name: song.title })}
+              tooltip={fileHere ? undefined : (away ?? undefined)}
               onclick={() =>
                 void act('play', (still) => playPublished(song, () => readFile(song), still))}
             >
@@ -703,15 +807,13 @@
               {@const takes = have === null}
               <AppButton
                 class="song-practice"
-                disabled={(takes && !online) || pressing !== null || downloadsUnderWay.has(song.id)}
+                disabled={(takes && away !== null) ||
+                  pressing !== null ||
+                  downloadsUnderWay.has(song.id)}
                 ariaLabel={takes
-                  ? `${practice.label}. ${t('library_song:adds_to_your_songs')}`
+                  ? `${practice.label}. ${away ?? t('library_song:adds_to_your_songs')}`
                   : practice.label}
-                tooltip={takes
-                  ? online
-                    ? t('library_song:adds_to_your_songs')
-                    : t('library_song:offline')
-                  : undefined}
+                tooltip={takes ? (away ?? t('library_song:adds_to_your_songs')) : undefined}
                 onclick={() =>
                   void act(practice.mode, async (still) => {
                     const service = music.service;
@@ -740,16 +842,19 @@
           </div>
           <div class="song-actions-end">
             <AppButton
-              disabled={(have === null && !online) ||
+              disabled={(have === null && away !== null) ||
                 pressing !== null ||
                 downloadsUnderWay.has(song.id)}
-              ariaLabel={t('library_song:edit_copy_song', { song_name: song.title })}
-              tooltip={have === null && !online ? t('library_song:offline') : undefined}
+              ariaLabel={have === null && away !== null
+                ? `${t('library_song:edit_copy_song', { song_name: song.title })}. ${away}`
+                : t('library_song:edit_copy_song', { song_name: song.title })}
+              tooltip={have === null ? (away ?? undefined) : undefined}
               onclick={() =>
                 void act('edit', async (still) => {
                   const service = music.service;
                   if (service === null) return;
-                  await editCopy(service, song, have, still);
+                  // With no answer from the service, the copy the person has, with no new one offered.
+                  await editCopy(service, song, have, still, away === null);
                   await downloadRows.read();
                 })}
             >
@@ -762,11 +867,13 @@
             </AppButton>
             <AppButton
               cssVar="accent"
-              disabled={!online || downloadsUnderWay.has(song.id)}
-              ariaLabel={have === null
-                ? t('library:download_song', { song_name: song.title })
-                : t('library_song:download_again_song', { song_name: song.title })}
-              tooltip={online ? undefined : t('library_song:offline')}
+              disabled={away !== null || downloadsUnderWay.has(song.id)}
+              ariaLabel={`${
+                have === null
+                  ? t('library:download_song', { song_name: song.title })
+                  : t('library_song:download_again_song', { song_name: song.title })
+              }${away === null ? '' : `. ${away}`}`}
+              tooltip={away ?? undefined}
               onclick={() => void download(song, have !== null)}
             >
               {#snippet icon()}
@@ -857,12 +964,21 @@
           {@render rows(view.remixes.songs, t('library_song:made_from_this'))}
         </section>
       {/if}
-      {#if sheet !== null && sheet.key === listenKeyOf(song)}
+      {#if sheetShown !== null}
         <div class="song-sheet-place">
-          {#if sheet.song === null}
-            <div class="song-sheet-none">{t('library_song:sheet_not_shown')}</div>
+          {#if sheetShown.song === null}
+            <div class="song-sheet-none">
+              <span>{t('library_song:sheet_not_shown')}</span>
+              {#if sheetShown.failed}
+                <AppButton onclick={() => (sheetReads += 1)}>{t('library:try_again')}</AppButton>
+              {/if}
+            </div>
           {:else}
-            <SongSheet song={sheet.song.song} />
+            <!-- From the file kept under a page that came now; a page kept says so at its top. -->
+            {#if sheetShown.seen !== null && shown.seen === undefined}
+              <div class="song-sheet-seen">{seenWords(sheetShown.seen.at)}</div>
+            {/if}
+            <SongSheet song={sheetShown.song.song} />
           {/if}
         </div>
       {/if}
@@ -944,6 +1060,7 @@
 
   .song-offline-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     padding: 0.4rem 0.7rem;
@@ -952,6 +1069,20 @@
     background-color: var(--primary);
     color: var(--primary-text);
     font-size: 0.9rem;
+  }
+
+  .song-offline-words {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* When the page kept was seen, after the offline line, at its end. */
+  .song-seen {
+    margin-left: auto;
+    opacity: 0.8;
   }
 
   /* One column: the song, its Reviews, what was made from it, its sheet, more by its author. */
@@ -1177,7 +1308,19 @@
   }
 
   .song-sheet-none {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
     font-size: 0.9rem;
+  }
+
+  /* When the file kept, shown for the sheet, was read. */
+  .song-sheet-seen {
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+    opacity: 0.8;
   }
 
   /* Reviews and "Your review" side by side when there is room for both. */

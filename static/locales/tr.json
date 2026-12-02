@@ -1410,6 +1410,20 @@
         "leave_unsaved": "Profilinizde kaydedilmemiş değişiklikler var. Bu sayfadan kaydetmeden ayrılmak istiyor musunuz?",
         "saving": "Profiliniz kaydediliyor. Kaydedildikten sonra alanları yeniden değiştirebilirsiniz."
     },
+    "library_reading": {
+        "tab_text": "Başkalarının yaptığı şarkıları bulun. Bir başlığa basınca şarkı burada çalar; İndir onu şarkılarınıza ekler.",
+        "open_library": "Şarkı Kütüphanesini aç",
+        "play_song": "\"{{song_name}}\" şarkısını kaydetmeden burada çal",
+        "recording": "Bir şarkı çalmadan önce kaydı durdurun.",
+        "seen": "Görülme: {{when}}",
+        "seen_on": "Görülme: {{date}}",
+        "not_kept": "Bu liste bu cihazda saklanmadı. Bunun yerine gösterilen: {{list}}.",
+        "lists_label": "Daha önce görülen listeler",
+        "all_songs": "Tüm şarkılar",
+        "searched": "\"{{search}}\"",
+        "filters+one": "{{number}} filtre",
+        "filters+other": "{{number}} filtre"
+    },
     "library": {
         "title": "Şarkı Kütüphanesi",
         "page_description": "{{app}} çalanların yaptığı şarkılar: arayın, dinleyin ve indirin.",

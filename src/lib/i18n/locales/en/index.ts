@@ -1772,6 +1772,36 @@ export const i18n_en = {
     // Said to screen readers while a save is under way, when the fields cannot be changed.
     saving: 'Saving your profile. The fields can be changed again once it is saved.',
   },
+  // The Song Library read from elsewhere: the Player's Library tab, a quick search of the Song Library
+  // whose songs play on the keyboard without being kept; and, with no connection, the lists and the
+  // songs' pages the person saw earlier, kept on the device and marked as seen earlier.
+  library_reading: {
+    // The line at the top of the Player's Library tab. "Download" is the button's word.
+    tab_text:
+      'Find songs other people made. Press a title to play it here; Download keeps it in your songs.',
+    open_library: 'Open the Song Library',
+    // The title of a song in the Player's tab, for screen readers: pressing it plays the song on the
+    // keyboard. song_name is the song's title.
+    play_song: 'Play "{{song_name}}" here, without keeping it',
+    // Said when a title is pressed while the Player records notes: a song played would hide the
+    // recording's Stop.
+    recording: 'Stop the recording before you play a song.',
+    // When something shown with no connection was seen, over the songs or on a song's page: when is written by the browser in the reader's language, such as
+    // "5 minutes ago" or "yesterday"; date is a day, such as "2 Dec 2026".
+    seen: 'Seen {{when}}',
+    seen_on: 'Seen on {{date}}',
+    // With no connection, when the list asked for was not kept: list says what is shown instead, such
+    // as "All songs" or "“moon” · 2 filters".
+    not_kept: 'This list was not kept on this device. Shown instead: {{list}}.',
+    // For screen readers: the links to each list kept.
+    lists_label: 'Lists seen earlier',
+    // A list kept with no search, and one kept with a search: search is what was typed.
+    all_songs: 'All songs',
+    searched: '“{{search}}”',
+    // How many filters a list kept had; number is written, and the form is chosen by the count.
+    'filters+one': '{{number}} filter',
+    'filters+other': '{{number}} filters',
+  },
   // The Song Library's page: songs other people published, searched, filtered, listened to and
   // downloaded into the person's own songs. A "Download" is taking such a song into one's own songs.
   library: {

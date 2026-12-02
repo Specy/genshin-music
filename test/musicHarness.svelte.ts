@@ -14,6 +14,62 @@ import type {SignInReturn} from '../src/lib/music/contract'
 import {music} from '../src/lib/music/switch.svelte'
 import {changedElsewhereOf} from '../src/lib/music/songGuard'
 import {game as currentGame} from '$game'
+import {APP_NAME} from '../src/lib/core/legacyConfig'
+
+/**
+ * Forgets what the Song Library kept on the device for reading offline (src/lib/music/library/kept.ts):
+ * its database is deleted, and the keeper, letting it go, opens a new one when next asked.
+ */
+export function clearLibraryKept(): Promise<void> {
+    return new Promise(resolve => {
+        const asked = indexedDB.deleteDatabase(`${APP_NAME}_library`)
+        asked.onsuccess = () => resolve()
+        asked.onerror = () => resolve()
+    })
+}
+
+/**
+ * What the Song Library holds on the device, as it is stored, whoever may see it: for each record,
+ * its store, whose it is and its key (a list's view, a song's ID, a file's song and version).
+ */
+export function keptRecords(): Promise<{store: string, account: unknown, key: unknown}[]> {
+    return new Promise((resolve, reject) => {
+        const asked = indexedDB.open(`${APP_NAME}_library`)
+        asked.onerror = () => reject(asked.error)
+        asked.onsuccess = () => {
+            const db = asked.result
+            const stores = [...db.objectStoreNames]
+            if (stores.length === 0) {
+                db.close()
+                resolve([])
+                return
+            }
+            const reading = db.transaction(stores, 'readonly')
+            const found: {store: string, account: unknown, key: unknown}[] = []
+            for (const store of stores) {
+                const all = reading.objectStore(store).getAll()
+                all.onsuccess = () => {
+                    const values: unknown[] = all.result
+                    for (const value of values) {
+                        const record = typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value)) : {}
+                        found.push({store, account: record.account, key: record.key})
+                    }
+                }
+            }
+            reading.oncomplete = () => {
+                db.close()
+                resolve(found)
+            }
+            reading.onerror = () => reject(reading.error)
+        }
+    })
+}
+
+/** Props a test changes after mounting, as a parent's state would: the component sees each change. */
+export function reactiveProps<T extends Record<string, unknown>>(initial: T): T {
+    const props = $state(initial)
+    return props
+}
 
 export const ANA = {id: 'profile-ana-00000001', displayName: 'Ana'}
 

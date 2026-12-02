@@ -1413,6 +1413,21 @@
     "leave_unsaved": "Seu perfil tem alterações não salvas. Deseja sair desta página sem salvá-las?",
     "saving": "Salvando seu perfil. Você poderá alterar os campos de novo quando ele for salvo."
   },
+  "library_reading": {
+    "tab_text": "Encontre músicas feitas por outras pessoas. Toque em um título para tocá-la aqui; Baixar a adiciona às suas músicas.",
+    "open_library": "Abrir a Biblioteca de músicas",
+    "play_song": "Tocar \"{{song_name}}\" aqui, sem guardar",
+    "recording": "Pare a gravação antes de tocar uma música.",
+    "seen": "Visto {{when}}",
+    "seen_on": "Visto em {{date}}",
+    "not_kept": "Esta lista não foi guardada neste dispositivo. Mostrando no lugar: {{list}}.",
+    "lists_label": "Listas vistas antes",
+    "all_songs": "Todas as músicas",
+    "searched": "“{{search}}”",
+    "filters+one": "{{number}} filtro",
+    "filters+many": "{{number}} de filtros",
+    "filters+other": "{{number}} filtros"
+  },
   "library": {
     "title": "Biblioteca de músicas",
     "page_description": "Músicas feitas por quem toca no {{app}}: pesquise, ouça e baixe.",

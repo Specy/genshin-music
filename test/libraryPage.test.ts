@@ -44,7 +44,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
     return {...real, listenStore}
 })
 
-import {startHarness, type Harness} from './musicHarness.svelte'
+import {clearLibraryKept, startHarness, type Harness} from './musicHarness.svelte'
 import {openAt, testPage, visits} from './libraryAddress.svelte'
 import LibraryPage from '../src/lib/components/music/library/LibraryPage.svelte'
 import {songService} from '../src/lib/core/Services/SongService'
@@ -155,6 +155,7 @@ afterEach(async () => {
     harness?.stop()
     harness = null
     await songService._clearAll()
+    await clearLibraryKept()
     songsStore.songs.splice(0, songsStore.songs.length)
     vi.restoreAllMocks()
     vi.mocked(goto).mockClear()

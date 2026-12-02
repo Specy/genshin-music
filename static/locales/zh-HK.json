@@ -1407,6 +1407,19 @@
         "leave_unsaved": "您的個人資料有尚未儲存的變更。要不儲存就離開此頁面嗎？",
         "saving": "正在儲存您的個人資料。儲存完成後即可再次修改各欄位。"
     },
+    "library_reading": {
+        "tab_text": "尋找其他人製作的歌曲。點按標題即可在這裡演奏；「下載」會把它儲存到您的歌曲中。",
+        "open_library": "開啟曲庫",
+        "play_song": "在這裡演奏「{{song_name}}」，不儲存",
+        "recording": "演奏歌曲前，請先停止錄製。",
+        "seen": "查看於{{when}}",
+        "seen_on": "查看於{{date}}",
+        "not_kept": "此列表未儲存在這部裝置上。改為顯示：{{list}}。",
+        "lists_label": "之前看過的列表",
+        "all_songs": "所有歌曲",
+        "searched": "「{{search}}」",
+        "filters+other": "{{number}} 個篩選條件"
+    },
     "library": {
         "title": "曲庫",
         "page_description": "由 {{app}} 玩家製作的歌曲：搜尋、試聽和下載。",

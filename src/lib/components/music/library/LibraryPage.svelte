@@ -28,6 +28,7 @@
   import MiniPlayer from '../MiniPlayer.svelte';
   import LibraryFilters from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
+  import LibraryEarlier from './LibraryEarlier.svelte';
   import LibrarySongRow, { listenKeyOf, songPageOf } from './LibrarySongRow.svelte';
   import { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
@@ -40,6 +41,7 @@
   import { music } from '$lib/music/switch.svelte';
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
+  import { libraryKeeper, type Owner } from '$lib/music/library/kept';
   import {
     filtersChosen,
     libraryAddress,
@@ -63,7 +65,8 @@
         readonly next: string | null;
       }
     | { readonly kind: 'limited'; readonly error: MusicError }
-    | { readonly kind: 'offline' | 'failed' };
+    /** 'no-answer': the service gave none, whether or not the browser says it is offline (A9). */
+    | { readonly kind: 'no-answer' | 'failed' };
   type Shown = Listed | { readonly kind: 'loading' };
 
   const appGame = musicGameOf(game.id);
@@ -162,9 +165,15 @@
     });
   });
 
-  // The first page of the view, asked again with each new request.
+  // The first page of the view, asked again with each new request, for who is signed in as it is
+  // asked: what it shows is kept for them (A9).
   $effect(() => {
-    const asked = { request, view: untrack(() => view), service: untrack(() => music.service) };
+    const asked = {
+      request,
+      view: untrack(() => view),
+      service: untrack(() => music.service),
+      owner: untrack(() => libraryKeeper.owner()),
+    };
     untrack(() => void readFirst(asked));
   });
 
@@ -178,6 +187,7 @@
     request: number;
     view: LibraryView;
     service: typeof music.service;
+    owner: Owner | undefined;
   }) {
     if (asked.service === null || appGame === null) return;
     let listed: Listed;
@@ -189,18 +199,20 @@
       if (got.ok && alive) remember(got.value.songs);
     } catch (error) {
       console.error('library: the songs were not read', error);
-      listed = { kind: online ? 'failed' : 'offline' };
+      listed = { kind: 'no-answer' };
     }
     // Only the newest request's answer is shown, and none once the page is left.
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, listed };
+    if (listed.kind === 'ready')
+      void libraryKeeper.keepList(asked.owner, viewKey(asked.view), listed.songs);
   }
 
   async function showMore() {
     const service = music.service;
     if (service === null || appGame === null || shown.kind !== 'ready' || moreLoading) return;
     if (shown.next === null) return;
-    const asked = { request, listed: shown };
+    const asked = { request, listed: shown, view: key, owner: libraryKeeper.owner() };
     const query = queryOf(view, appGame, shown.next);
     more = { request: asked.request, failed: false };
     // It belongs to the first page it continues: dropped once another is asked or the page is left.
@@ -229,14 +241,9 @@
     remember(got.value.songs);
     const known = new Set(asked.listed.songs.map((song) => song.id));
     const added = got.value.songs.filter((song) => !known.has(song.id));
-    answer = {
-      request: asked.request,
-      listed: {
-        kind: 'ready',
-        songs: [...asked.listed.songs, ...added],
-        next: got.value.next,
-      },
-    };
+    const songs = [...asked.listed.songs, ...added];
+    answer = { request: asked.request, listed: { kind: 'ready', songs, next: got.value.next } };
+    void libraryKeeper.keepList(asked.owner, asked.view, songs);
     more = null;
     // The button that had the focus is gone: it goes to the first song added, or to the button.
     await tick();
@@ -257,7 +264,7 @@
 
   function failureOf(error: MusicError): Listed {
     if (error.code === 'RATE_LIMITED') return { kind: 'limited', error };
-    if (error.code === 'NO_ANSWER' && !online) return { kind: 'offline' };
+    if (error.code === 'NO_ANSWER') return { kind: 'no-answer' };
     return { kind: 'failed' };
   }
 
@@ -385,6 +392,18 @@
   }}
   onoffline={() => (online = false)}
 />
+
+{#snippet keptRow(song: LibrarySong)}
+  <LibrarySongRow
+    {song}
+    game={appGame ?? 'genshin'}
+    downloaded={rows.downloads.get(song.id) ?? null}
+    downloading={downloadsUnderWay.has(song.id)}
+    unavailable={online ? t('library:no_answer') : t('library_song:offline')}
+    onDownload={(chosenSong) => void rows.download(chosenSong)}
+    onOpen={(chosenSong) => void rows.open(chosenSong)}
+  />
+{/snippet}
 
 {#snippet miniActions(listenKey: string)}
   {@const song = seen.get(listenKey)}
@@ -581,15 +600,21 @@
           </div>
         {/if}
       {/if}
-    {:else if shown.kind === 'offline'}
+    {:else if shown.kind === 'no-answer'}
+      <!-- The service gave no answer: offline as the browser says, or the library not answering. -->
       <div class="library-state">
-        <div>{t('library:offline')}</div>
+        <div>{online ? t('library:no_answer') : t('library:offline')}</div>
         <div class="library-state-buttons">
-          <AppButton onclick={() => void goto(resolve('/player'))}
-            >{t('library:open_player')}</AppButton
-          >
+          {#if online}
+            <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+          {:else}
+            <AppButton onclick={() => void goto(resolve('/player'))}
+              >{t('library:open_player')}</AppButton
+            >
+          {/if}
         </div>
       </div>
+      <LibraryEarlier {view} row={keptRow} />
     {:else}
       <div class="library-state">
         <div>{shown.kind === 'limited' ? errorText(shown.error) : t('library:no_answer')}</div>

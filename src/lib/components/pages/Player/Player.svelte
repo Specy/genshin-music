@@ -829,6 +829,7 @@
   }}
   data={{ settings }}
   {inPreview}
+  recording={isRecording}
 />
 <div class="right-panel appear-on-mount">
   <div class="upper-right">

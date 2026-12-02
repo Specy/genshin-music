@@ -1407,6 +1407,19 @@
         "leave_unsaved": "你的个人资料有尚未保存的更改。要不保存就离开此页面吗？",
         "saving": "正在保存你的个人资料。保存完成后即可再次修改各栏。"
     },
+    "library_reading": {
+        "tab_text": "寻找其他人制作的歌曲。点按标题即可在这里演奏；“下载”会把它保存到您的歌曲中。",
+        "open_library": "打开曲库",
+        "play_song": "在这里演奏“{{song_name}}”，不保存",
+        "recording": "演奏歌曲前，请先停止录制。",
+        "seen": "查看于{{when}}",
+        "seen_on": "查看于{{date}}",
+        "not_kept": "此列表未保存在这台设备上。改为显示：{{list}}。",
+        "lists_label": "之前看过的列表",
+        "all_songs": "所有歌曲",
+        "searched": "“{{search}}”",
+        "filters+other": "{{number}} 个筛选条件"
+    },
     "library": {
         "title": "曲库",
         "page_description": "由 {{app}} 玩家制作的歌曲：搜索、试听和下载。",

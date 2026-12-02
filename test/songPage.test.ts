@@ -43,7 +43,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
     return {...real, listenStore}
 })
 
-import {ANA, startHarness, visited, type Harness} from './musicHarness.svelte'
+import {ANA, clearLibraryKept, startHarness, visited, type Harness} from './musicHarness.svelte'
 import {openAt, testPage} from './libraryAddress.svelte'
 import SongPage from '../src/lib/components/music/library/SongPage.svelte'
 import ReportNote from '../src/lib/components/music/ReportNote.svelte'
@@ -223,6 +223,7 @@ afterEach(async () => {
     harness?.stop()
     harness = null
     await songService._clearAll()
+    await clearLibraryKept()
     songsStore.songs.splice(0, songsStore.songs.length)
     vi.restoreAllMocks()
     vi.mocked(goto).mockClear()
@@ -479,16 +480,19 @@ describe('the actions', () => {
         }
     })
 
-    it('offline once shown, says so and disables what needs a connection', async () => {
+    it('offline once shown, says so and disables what needs a connection; the file read already still plays', async () => {
         harness = await startHarness({signedIn: true})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
         await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        await vi.waitFor(() => expect(target.querySelector('.song-sheet-place')).not.toBeNull())
         Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
         window.dispatchEvent(new Event('offline'))
         flushSync()
         expect(text(target.querySelector('.song-offline-line'))).toBe('You are offline.')
-        for (const name of ['Play', 'Download', 'Practice', 'Approach', 'Edit a copy', 'Listen']) expect(action(name).disabled, name).toBe(true)
+        for (const name of ['Download', 'Practice', 'Approach', 'Edit a copy']) expect(action(name).disabled, name).toBe(true)
+        // The song's file came with the page, for its sheet: listening and playing need nothing more.
+        for (const name of ['Play', 'Listen']) expect(action(name).disabled, name).toBe(false)
         expect(stars().every(star => star.disabled)).toBe(true)
         expect(text(target.querySelector('.your-review'))).toContain('You are offline.')
         expect(pressMenu('Report').disabled).toBe(true)
