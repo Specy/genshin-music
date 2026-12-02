@@ -167,7 +167,13 @@
               !isRecording &&
               !isRecordingAudio &&
               playerStore.eventType === 'stop',
-            play: (song) => playerStore.play(song, 0),
+            play: (song, mode) => {
+              // As the Songs panel's rows start each mode (PlayerSongRow).
+              const notes = song instanceof RecordedSong ? song.notes.length : 0;
+              if (mode === 'practice') playerStore.practice(song, 0, notes);
+              else if (mode === 'approaching') playerStore.approaching(song, 0, notes);
+              else playerStore.play(song, 0);
+            },
           })
         )
         .catch((error: unknown) =>

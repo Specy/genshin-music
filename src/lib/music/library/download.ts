@@ -54,17 +54,25 @@ const underWay = new Map<string, Promise<DownloadOutcome>>();
 export const downloadsUnderWay = new SvelteSet<string>();
 
 /**
+ * Which copy the person already has a Download makes do with, instead of making another: any copy
+ * of the Published Song (a first Download), one of this version or a later one (its new version),
+ * or none ("Download again", asked by a person who knows they have one).
+ */
+export type DownloadReuse = 'any' | 'this-version' | 'none';
+
+/**
  * Downloads `song`, or joins its Download already under way. In its turn it first looks in the
- * person's stored songs for one Downloaded from it, which is then the answer: no second copy is
- * made and nothing is counted again, whatever a page last read.
+ * person's stored songs for a copy that `reuse` makes do with, which is then the answer: no second
+ * copy is made and nothing is counted again, whatever a page last read.
  */
 export function downloadPublishedSong(
   service: MusicAppService,
-  song: LibrarySong
+  song: LibrarySong,
+  options: { readonly reuse?: DownloadReuse } = {}
 ): Promise<DownloadOutcome> {
   const running = underWay.get(song.id);
   if (running !== undefined) return running;
-  const turn = downloadOnce(service, song).finally(() => {
+  const turn = downloadOnce(service, song, options.reuse ?? 'any').finally(() => {
     underWay.delete(song.id);
     downloadsUnderWay.delete(song.id);
   });
@@ -78,9 +86,16 @@ export function downloadPublishedSong(
  * the person's songs. A failure before that adds nothing and counts nothing; a count that fails
  * after it is still a Download, since the person has the song.
  */
-async function downloadOnce(service: MusicAppService, song: LibrarySong): Promise<DownloadOutcome> {
-  const had = (await downloadedSongs()).get(song.id);
-  if (had !== undefined) return { ok: true, songId: had, lostNotes: false, already: true };
+async function downloadOnce(
+  service: MusicAppService,
+  song: LibrarySong,
+  reuse: DownloadReuse
+): Promise<DownloadOutcome> {
+  if (reuse !== 'none') {
+    const had = (await downloadedCopies()).get(song.id);
+    if (had !== undefined && (reuse === 'any' || had.version >= song.version))
+      return { ok: true, songId: had.songId, lostNotes: false, already: true };
+  }
   const file = await publishedSongFile(service, song);
   if (!file.ok) return file;
   // Asked before parsing: the conversion rewrites the game the song says it was made for.
@@ -107,17 +122,33 @@ async function downloadOnce(service: MusicAppService, song: LibrarySong): Promis
   return { ok: true, songId, lostNotes: foreign && convertedSongLostNotes(parsed), already: false };
 }
 
+/** One of the person's songs Downloaded from a Published Song, and the version it came from. */
+export interface DownloadedCopy {
+  readonly songId: string;
+  readonly version: number;
+}
+
 /**
- * The person's songs that were Downloaded, by the Published Song each came from: its newest
- * among them, as the songs are listed. Read from the songs themselves, so that a song Downloaded
- * on another device and synced here counts too.
+ * The person's songs that were Downloaded, by the Published Song each came from: of its copies,
+ * the one of the highest version, and of copies of one version the one listed last, as a song
+ * keeps no time it was added and the songs are listed as they were added. Read from the songs
+ * themselves, so that a song Downloaded on another device and synced here counts too.
  */
-export async function downloadedSongs(): Promise<ReadonlyMap<string, string>> {
+export async function downloadedCopies(): Promise<ReadonlyMap<string, DownloadedCopy>> {
   const songs = await songService.getSongs();
-  const found = new Map<string, string>();
+  const found = new Map<string, DownloadedCopy>();
   for (const song of songs) {
     const source = readSongLibrary(song.library)?.downloadedFrom;
-    if (source !== undefined && song.id !== null) found.set(source.id, song.id);
+    if (source === undefined || song.id === null) continue;
+    const best = found.get(source.id);
+    if (best === undefined || source.version >= best.version)
+      found.set(source.id, { songId: song.id, version: source.version });
   }
   return found;
+}
+
+/** The person's song Downloaded from each Published Song they have one of (downloadedCopies). */
+export async function downloadedSongs(): Promise<ReadonlyMap<string, string>> {
+  const copies = await downloadedCopies();
+  return new Map([...copies].map(([id, copy]) => [id, copy.songId]));
 }

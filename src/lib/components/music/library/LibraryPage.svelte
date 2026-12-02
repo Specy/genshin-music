@@ -389,6 +389,13 @@
   const chosenChips = $derived.by(() => {
     const list = new Intl.ListFormat(language(), { type: 'disjunction' });
     const chips: { readonly id: string; readonly text: string; readonly next: LibraryView }[] = [];
+    // Set by a song's "Show all" of the songs made from it (the study, 3.8), never by the filters.
+    if (view.madeFrom !== '')
+      chips.push({
+        id: 'made-from',
+        text: t('library_song:made_from_filter'),
+        next: { ...view, madeFrom: '' },
+      });
     if (view.allGames)
       chips.push({ id: 'games', text: t('library:all_games'), next: { ...view, allGames: false } });
     if (view.kinds.length > 0)
@@ -536,6 +543,20 @@
     <LibraryFilters id="library-filters" {view} game={appGame ?? 'genshin'} onChange={show} />
     {#if chosen > 0}
       <div class="library-chosen library-chosen-open">
+        {#if view.madeFrom !== ''}
+          <!-- Not one of the filters below, so it shows here too, as the one chip to take away. -->
+          <div class="library-chosen-chips">
+            <Chip
+              removable
+              ariaLabel={t('library:remove_filter', {
+                filter: t('library_song:made_from_filter'),
+              })}
+              onclick={() => void showFromGone({ ...view, madeFrom: '' })}
+            >
+              {t('library_song:made_from_filter')}
+            </Chip>
+          </div>
+        {/if}
         <AppButton onclick={() => void showFromGone(withoutFilters(view))}
           >{t('library:clear_filters')}</AppButton
         >

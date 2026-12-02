@@ -3,8 +3,10 @@
  * filters, kept in the page's address (A3) so that Back restores them and a filtered list can be
  * shared. The address is read with the Contract's own limits, and what does not fit them is dropped,
  * never sent: a search too long, an order or a filter the Contract does not know, an instrument's
- * name too long, more instruments than a query may name.
+ * name too long, more instruments than a query may name. A song's page opens it with `madeFrom`, to
+ * show only the Remixes made directly from that song (the study, 3.8).
  */
+import { PUBLISHED_SONG_ID_PATTERN } from '../../core/Songs/songLibrary';
 import {
   COMPLEXITY_LEVELS,
   INSTRUMENT_NAME_MAX,
@@ -35,6 +37,8 @@ export interface LibraryView {
   readonly lengths: readonly LengthRange[];
   readonly instruments: readonly string[];
   readonly categories: readonly SongCategory[];
+  /** Only the Remixes made directly from this Published Song; '' for none. */
+  readonly madeFrom: string;
 }
 
 export const EMPTY_VIEW: LibraryView = {
@@ -46,6 +50,7 @@ export const EMPTY_VIEW: LibraryView = {
   lengths: [],
   instruments: [],
   categories: [],
+  madeFrom: '',
 };
 
 /** The address's names, short so that a shared address stays readable. */
@@ -58,6 +63,7 @@ export const ADDRESS_NAMES = {
   lengths: 'length',
   instruments: 'instrument',
   categories: 'category',
+  madeFrom: 'madeFrom',
 } as const;
 
 /** The filters a person chooses values of, each a list in which none chosen means all. */
@@ -100,7 +106,13 @@ export function readLibraryAddress(params: URLSearchParams): LibraryView {
     lengths: knownOf(params.getAll(ADDRESS_NAMES.lengths), LENGTH_RANGES),
     instruments: instrumentsOf(params.getAll(ADDRESS_NAMES.instruments)),
     categories: knownOf(params.getAll(ADDRESS_NAMES.categories), SONG_CATEGORIES),
+    madeFrom: readMadeFrom(params.get(ADDRESS_NAMES.madeFrom)),
   };
+}
+
+/** A Published Song's ID as the Contract takes one; '' for none, or for one it would refuse. */
+function readMadeFrom(value: string | null): string {
+  return value !== null && PUBLISHED_SONG_ID_PATTERN.test(value) ? value : '';
 }
 
 /** The address's query for `view`: only what differs from showing everything, the best first. */
@@ -114,6 +126,7 @@ export function libraryAddress(view: LibraryView): URLSearchParams {
   for (const range of view.lengths) params.append(ADDRESS_NAMES.lengths, range);
   for (const name of view.instruments) params.append(ADDRESS_NAMES.instruments, name);
   for (const category of view.categories) params.append(ADDRESS_NAMES.categories, category);
+  if (view.madeFrom !== '') params.set(ADDRESS_NAMES.madeFrom, view.madeFrom);
   return params;
 }
 
@@ -131,6 +144,7 @@ export function queryOf(view: LibraryView, game: Game, cursor?: string): Library
     ...(view.lengths.length > 0 && { lengths: view.lengths }),
     ...(view.instruments.length > 0 && { instruments: view.instruments }),
     ...(view.categories.length > 0 && { categories: view.categories }),
+    ...(view.madeFrom !== '' && { madeFrom: view.madeFrom }),
   };
 }
 
@@ -144,10 +158,11 @@ export function narrowed(view: LibraryView): boolean {
   return view.search !== '' || filtersChosen(view) > 0;
 }
 
-/** How many filters are chosen, each value once, and "all games" as one. */
+/** How many filters are chosen, each value once, and "all games" and "made from" as one each. */
 export function filtersChosen(view: LibraryView): number {
   return (
     (view.allGames ? 1 : 0) +
+    (view.madeFrom !== '' ? 1 : 0) +
     view.kinds.length +
     view.complexity.length +
     view.lengths.length +

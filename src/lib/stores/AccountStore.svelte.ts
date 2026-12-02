@@ -40,6 +40,11 @@ interface Loaded {
 export class AccountStore {
   /** What the return from the accounts site said when the App opened, for a page to say once. */
   signInReturn: SignInReturn | null = $state.raw(null);
+  /**
+   * The same return, for the part of the App that started that sign-in with a mark of its own
+   * (signInReturn.ts): taken once, by that mark only.
+   */
+  private markedReturn: { readonly mark: string; readonly said: SignInReturn } | null = null;
   private service: MusicAppService | null = $state.raw(null);
   /** Counts the starts and stops, so that an answer that comes back after one is dropped. */
   private run = $state.raw(0);
@@ -89,11 +94,20 @@ export class AccountStore {
     return this.notices.filter((notice) => !notice.read).length;
   }
 
-  /** Takes the service to call, and what the address the App opened at says of a return. */
-  start = (service: MusicAppService, signInReturn: SignInReturn | null) => {
+  /**
+   * Takes the service to call, and what the address the App opened at says of a return, with the
+   * mark of the sign-in it returns from, if that sign-in was started with one.
+   */
+  start = (
+    service: MusicAppService,
+    signInReturn: SignInReturn | null,
+    mark: string | null = null
+  ) => {
     this.run += 1;
     this.service = service;
     this.signInReturn = signInReturn;
+    this.markedReturn =
+      signInReturn !== null && mark !== null ? { mark, said: signInReturn } : null;
     this.loaded = null;
     this.markedRead.clear();
   };
@@ -105,25 +119,41 @@ export class AccountStore {
     return taken;
   };
 
+  /**
+   * What the return said, for the part that started its sign-in with `mark`, once; null for any
+   * other mark, and when the App did not open at the return of a sign-in started with one.
+   */
+  takeMarkedReturn = (mark: string): SignInReturn | null => {
+    const marked = this.markedReturn;
+    if (marked === null || marked.mark !== mark) return null;
+    this.markedReturn = null;
+    return marked.said;
+  };
+
   stop = () => {
     this.run += 1;
     this.service = null;
     this.signInReturn = null;
+    this.markedReturn = null;
     this.loaded = null;
     this.markedRead.clear();
   };
 
   /**
-   * Leaves for the accounts site, to come back to `returnTo`; or says why it cannot. The end of a
-   * sign-out the service was not told of yet is told first: told after, it would end this sign-in.
+   * Leaves for the accounts site, to come back to `returnTo`, marked with `mark` when one is given;
+   * or says why it cannot. The end of a sign-out the service was not told of yet is told first:
+   * told after, it would end this sign-in.
    */
-  signIn = async (returnTo: string = window.location.href): Promise<SignInRefusal | null> => {
+  signIn = async (
+    returnTo: string = window.location.href,
+    mark?: string
+  ): Promise<SignInRefusal | null> => {
     const { service } = this;
     if (service === null) return { code: 'NO_ANSWER' };
     try {
       if (this.sync.engine !== null && !(await this.sync.engine.settleSignOut()))
         return { code: 'NO_ANSWER' };
-      const answer = await service.signIn.start({ returnTo: returnAddress(returnTo) });
+      const answer = await service.signIn.start({ returnTo: returnAddress(returnTo, mark) });
       if (!answer.ok) return answer.error;
       this.navigate(answer.value.authorizeUrl);
       return null;

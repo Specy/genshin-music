@@ -256,6 +256,10 @@
         {isRenaming ? t('menu:song_name') : t('menu:play_song')}
       </Tooltip>
     </div>
+    <MusicPart
+      load={() => import('$cmp/music/library/DownloadMark.svelte')}
+      props={{ id: data.id }}
+    />
     <div class="song-buttons-wrapper">
       <!-- ONE BUTTON PER MODE, play included: clicking the song's name starts it in play mode and
            always has, but that is a target nothing marks as a button next to two that are - so the
@@ -312,6 +316,10 @@
           signedIn
           load={() => import('$cmp/music/PlaceMenuRow.svelte')}
           props={{ id: data.id, name: data.name }}
+        />
+        <MusicPart
+          load={() => import('$cmp/music/library/DownloadMenuRows.svelte')}
+          props={{ id: data.id }}
         />
         <AppLink
           href={'/composer?songId=' + encodeURIComponent(data.id ?? '')}

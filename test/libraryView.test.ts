@@ -42,6 +42,7 @@ describe('the address of the Song Library', () => {
             lengths: ['over-5-min'],
             instruments: ['Lyre', 'Piano'],
             categories: ['anime'],
+            madeFrom: '',
         })
     })
 
@@ -124,5 +125,15 @@ describe('choosing filters', () => {
         expect(toggledInstrument(full, 'One more')).toEqual(full)
         expect(toggledInstrument(full, 'I3')).toHaveLength(LIBRARY_INSTRUMENTS_MAX - 1)
         expect(toggledInstrument(['Lyre'], 'Zither')).toEqual(['Lyre', 'Zither'])
+    })
+
+    it('keeps the songs made from one song (a song\'s "Show all") in the address, as a filter of its own', () => {
+        const view = read('games=all&madeFrom=song00000000000001')
+        expect(view.madeFrom).toBe('song00000000000001')
+        expect(filtersChosen(view)).toBe(2)
+        expect(libraryAddress(view).toString()).toBe('games=all&madeFrom=song00000000000001')
+        expect(queryOf(view, 'sky')).toMatchObject({otherGames: true, madeFrom: 'song00000000000001'})
+        expect(withoutFilters(view).madeFrom).toBe('')
+        expect(read('madeFrom=..%2Fsecret').madeFrom).toBe('')
     })
 })

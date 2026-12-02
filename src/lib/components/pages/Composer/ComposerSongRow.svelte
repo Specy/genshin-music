@@ -270,6 +270,10 @@
         {isRenaming ? t('menu:song_name') : t('menu:open_in_composer')}
       </Tooltip>
     </div>
+    <MusicPart
+      load={() => import('$cmp/music/library/DownloadMark.svelte')}
+      props={{ id: data.id }}
+    />
     <div class="song-buttons-wrapper">
       <FloatingDropdown
         Icon={FaEllipsisH}
@@ -302,6 +306,10 @@
           signedIn
           load={() => import('$cmp/music/PlaceMenuRow.svelte')}
           props={{ id: data.id, name: data.name }}
+        />
+        <MusicPart
+          load={() => import('$cmp/music/library/DownloadMenuRows.svelte')}
+          props={{ id: data.id }}
         />
         <FloatingDropdownRow style="width:100%" onclick={editSong}>
           {@render faEditIcon()}

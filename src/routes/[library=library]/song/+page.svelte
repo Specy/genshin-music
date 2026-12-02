@@ -1,0 +1,36 @@
+<script lang="ts">
+  import { browser } from '$app/environment';
+  import { game } from '$game';
+  import { documentTitle } from '$lib/seo';
+  import DefaultPage from '$cmp/shell/DefaultPage.svelte';
+  import PageMetadata from '$cmp/shell/PageMetadata.svelte';
+  import PageHeading from '$cmp/shell/PageHeading.svelte';
+  import NotFound from '$cmp/shell/NotFound.svelte';
+  import MusicOnly from '$cmp/music/MusicOnly.svelte';
+  import SongPlaceholder from '$cmp/music/library/SongPlaceholder.svelte';
+  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { t } from '$i18n/binding.svelte';
+
+  // A Published Song's page, /library/song?id=…, exists only where /library does
+  // (src/params/library.ts). Until the start ends it shows the shape of the song's title block,
+  // and with the switch off it is the App's "page not found". The page itself, which names the
+  // song in the document's title, is loaded behind the switch (MusicOnly).
+  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+</script>
+
+{#if music.on || starting}
+  <DefaultPage>
+    {#if music.on}
+      <MusicOnly load={() => import('$cmp/music/library/SongPage.svelte')} />
+    {:else}
+      <PageMetadata
+        text={documentTitle(t('library:title'))}
+        description={t('library_song:page_description', { app: game.display.name })}
+      />
+      <PageHeading text={t('library:title')} />
+      <SongPlaceholder />
+    {/if}
+  </DefaultPage>
+{:else}
+  <NotFound />
+{/if}

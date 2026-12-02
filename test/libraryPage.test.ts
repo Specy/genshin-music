@@ -368,7 +368,7 @@ describe('a Download', () => {
         // The check opens the person's song in the Player, handed to that one navigation.
         download?.click()
         await vi.waitFor(() => expect(visits).toContain('/player'))
-        expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: kept[0].id}})
+        expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: kept[0].id}}})
     })
 
     it('converts another game\'s song into this game\'s', async () => {
@@ -720,11 +720,13 @@ describe('a song handed to the Player', () => {
     it('plays once the Player is ready, and is taken off the history entry so that Back and Forward do not hand it again', async () => {
         harness = await startHarness({signedIn: false})
         const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Mine'})
-        testPage.state = {handedSong: id}
+        testPage.state = {handedSong: {id}}
+        const handed = testPage.state.handedSong
+        if (handed === undefined) throw new Error('no song handed over')
         let go: () => void = () => {}
         const ready = new Promise<void>(resolve => { go = resolve })
         const played: string[] = []
-        const playing = playHandedSong(id, {ready, untouched: () => true, play: song => played.push(song.name)})
+        const playing = playHandedSong(handed, {ready, untouched: () => true, play: song => played.push(song.name)})
         expect(replaceState).toHaveBeenCalledWith('', {})
         go()
         expect(await playing).toBe(true)
@@ -738,13 +740,13 @@ describe('a song handed to the Player', () => {
         let touched = false
         let go: () => void = () => {}
         const ready = new Promise<void>(resolve => { go = resolve })
-        const playing = playHandedSong(id, {ready, untouched: () => !touched, play: song => played.push(song)})
+        const playing = playHandedSong({id}, {ready, untouched: () => !touched, play: song => played.push(song)})
         // A slow start: the person pressed a key before the instrument was in.
         touched = true
         go()
         expect(await playing).toBe(false)
         await songService.removeSong(id)
-        expect(await playHandedSong(id, {ready: Promise.resolve(), untouched: () => true, play: song => played.push(song)})).toBe(false)
+        expect(await playHandedSong({id}, {ready: Promise.resolve(), untouched: () => true, play: song => played.push(song)})).toBe(false)
         expect(played).toEqual([])
     })
 })

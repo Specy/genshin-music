@@ -74,6 +74,21 @@ describe('AccountStore', () => {
         expect(returnTo).toBe('https://app.example/player?songId=a')
     })
 
+    it('marks the address a sign-in comes back to, and gives that return once, to the mark alone', async () => {
+        const {store, visited, standIn} = await setup({signedIn: false})
+        expect(await store.signIn('https://app.example/library/song?id=a&signin_for=old-mark-0001&signin=failed', 'new-mark-0001')).toBeNull()
+        const returnTo = new URL(visited[0]).searchParams.get('return_to')
+        expect(returnTo).toBe('https://app.example/library/song?id=a&signin_for=new-mark-0001')
+        store.start(standIn.service, {result: 'signed-in'}, 'new-mark-0001')
+        expect(store.takeMarkedReturn('other-mark-0001')).toBeNull()
+        expect(store.takeMarkedReturn('new-mark-0001')).toEqual({result: 'signed-in'})
+        expect(store.takeMarkedReturn('new-mark-0001')).toBeNull()
+        // The toast of the return is said as before, whatever started the sign-in.
+        expect(store.signInReturn).toEqual({result: 'signed-in'})
+        store.start(standIn.service, null, 'new-mark-0001')
+        expect(store.takeMarkedReturn('new-mark-0001')).toBeNull()
+    })
+
     it('says why a sign-in cannot start, and leaves nothing', async () => {
         const {standIn, store, visited} = await setup({signedIn: false})
         standIn.limitFor(20)

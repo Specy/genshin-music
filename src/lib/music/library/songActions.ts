@@ -1,0 +1,236 @@
+/**
+ * What a song's page of the Song Library does with the song (the interface study, 3.5 and 3.8, the
+ * owner's choice 7 and the additions A2 and A7): a Download, said as the library's page says it;
+ * Play, which opens the Published Song in the Player without keeping it; Practice and Approach,
+ * which need the song among the person's songs, so take it there first when it is not; "Edit a
+ * copy", which opens it in the composer; and Share. An action that waits for a file or a Download
+ * before it goes to the Player or the composer asks `still` just before it goes: a person who has
+ * opened another song or left the page meanwhile stays where they are, and a Download that ended
+ * stays in their songs, said by its toast. Loaded only while the music switch is on.
+ */
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
+import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
+import { RecordedSong } from '$core/Songs/RecordedSong';
+import { PUBLISHED_SONG_ID_PATTERN, readSongLibrary } from '$core/Songs/songLibrary';
+import type { SerializedSong } from '$core/Songs/Song.svelte';
+import { logger } from '$stores/LoggerStore.svelte';
+import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
+import { openInPlayer, playUnsavedInPlayer, type HandedMode } from '$stores/PlayerSongRoute';
+import { t } from '$i18n/binding.svelte';
+import type { LibrarySong, MusicError } from '../contract';
+import { messageOf, musicText } from '../messages';
+import type { MusicAppService } from '../service';
+import { sayWithPlace } from '../songPlaces.svelte';
+import { downloadPublishedSong, type DownloadReuse, type FileAnswer } from './download';
+
+/** The address's name for the Published Song a song's page shows. */
+export const SONG_ADDRESS_ID = 'id';
+
+/** The Published Song a song's page is for, from its address: null for none the Contract takes. */
+export function readSongId(params: URLSearchParams): string | null {
+  const id = params.get(SONG_ADDRESS_ID);
+  return id !== null && PUBLISHED_SONG_ID_PATTERN.test(id) ? id : null;
+}
+
+/** What to say of a call that ended with `error`. */
+export function errorText(error: MusicError): string {
+  const message = messageOf(error);
+  return message === null ? t('library:no_answer') : musicText(message);
+}
+
+/** Why a Download made nothing, said as a toast. */
+function sayNotDownloaded(song: LibrarySong, error: MusicError | null): void {
+  logger.error(
+    error === null ? t('library:not_a_song', { song_name: song.title }) : errorText(error)
+  );
+}
+
+export type DownloadWords = 'first' | 'again' | 'new-version';
+
+const REUSE: Record<DownloadWords, DownloadReuse> = {
+  first: 'any',
+  again: 'none',
+  'new-version': 'this-version',
+};
+
+/**
+ * Takes `song` into the person's songs and says so, with where it went; answers the ID of their
+ * song, or null when nothing came. `again` makes another copy of a song the person has, and says
+ * that it did; `new-version` makes one unless they have a copy of that version already, which is
+ * then the answer, said as there; for a first, a song the person has already is the answer.
+ */
+export async function downloadAndSay(
+  service: MusicAppService,
+  song: LibrarySong,
+  words: DownloadWords = 'first'
+): Promise<string | null> {
+  try {
+    const outcome = await downloadPublishedSong(service, song, { reuse: REUSE[words] });
+    if (!outcome.ok) {
+      sayNotDownloaded(song, outcome.error);
+      return null;
+    }
+    if (outcome.already && words === 'new-version')
+      sayWithPlace(
+        t('library_song:new_version_already', { song_name: song.title }),
+        (text) => logger.success(text, 4000),
+        [outcome.songId]
+      );
+    if (!outcome.already) {
+      const said =
+        words === 'again'
+          ? t('library_song:downloaded_again', { song_name: song.title })
+          : words === 'new-version'
+            ? t('library_song:new_version_downloaded', { song_name: song.title })
+            : t('library:downloaded', { song_name: song.title });
+      sayWithPlace(said, (text) => logger.success(text, 4000), [outcome.songId]);
+      if (outcome.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+    }
+    return outcome.songId;
+  } catch (error) {
+    console.error('library: the Download failed', error);
+    sayNotDownloaded(song, null);
+    return null;
+  }
+}
+
+/** The song a Published Song's file holds, read as this game's: converted when it is the other's. */
+export function songOfFile(
+  song: Pick<LibrarySong, 'title'>,
+  serialized: SerializedSong
+): { readonly song: RecordedSong | ComposedSong; readonly lostNotes: boolean } | null {
+  // Asked before parsing: the conversion rewrites the game the song says it was made for.
+  const foreign = isForeignSong(serialized);
+  let parsed: unknown;
+  try {
+    parsed = songService.parseSong({ ...serialized, id: null, folderId: null });
+  } catch (error) {
+    console.error('library: the file is no song', error);
+    return null;
+  }
+  if (!(parsed instanceof RecordedSong) && !(parsed instanceof ComposedSong)) return null;
+  parsed.name = song.title;
+  return { song: parsed, lostNotes: foreign && convertedSongLostNotes(parsed) };
+}
+
+/**
+ * Opens the Published Song in the Player without taking it into the person's songs (the owner's
+ * choice 7): converted when it is the other game's, with the App's own warning when notes were
+ * lost. `file` reads its file, once for the page.
+ */
+export async function playPublished(
+  song: LibrarySong,
+  file: () => Promise<FileAnswer>,
+  still: () => boolean
+): Promise<void> {
+  let read: FileAnswer;
+  try {
+    read = await file();
+  } catch (error) {
+    console.error('library: the file did not come', error);
+    read = { ok: false, error: { code: 'NO_ANSWER' } };
+  }
+  if (!read.ok) {
+    sayNotDownloaded(song, read.error);
+    return;
+  }
+  const opened = songOfFile(song, read.song);
+  if (opened === null) {
+    sayNotDownloaded(song, null);
+    return;
+  }
+  if (!still()) return;
+  if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+  await playUnsavedInPlayer(opened.song);
+}
+
+/**
+ * Practising needs the song among the person's songs (the owner's choice 7), and Practice and
+ * Approach are both practising: one press opens the person's copy (`have`) in that mode, or takes
+ * the song into their songs first, says so, and opens the new copy.
+ */
+export async function practise(
+  service: MusicAppService,
+  song: LibrarySong,
+  mode: Exclude<HandedMode, 'play'>,
+  have: string | null,
+  still: () => boolean
+): Promise<void> {
+  const id = have ?? (await downloadAndSay(service, song));
+  if (id !== null && still()) await openInPlayer(id, mode);
+}
+
+type EditChoice = 'open' | 'new' | 'cancel';
+
+/**
+ * "Edit a copy" (A7), opened in the composer, where saving changes the song opened: with no copy,
+ * a Download of one; with one, which may hold the person's own changes, the person chooses to open
+ * it or to make a new copy, opening the one they have first and focused, as it changes nothing.
+ */
+export async function editCopy(
+  service: MusicAppService,
+  song: LibrarySong,
+  have: string | null,
+  still: () => boolean
+): Promise<void> {
+  let id: string | null;
+  if (have === null) id = await downloadAndSay(service, song);
+  else {
+    const choice = await asyncSelect<EditChoice>(
+      t('library_song:edit_copy_question', { song_name: song.title }),
+      [
+        {
+          value: 'open',
+          text: t('library_song:edit_copy_open'),
+          description: t('library_song:edit_copy_open_text'),
+        },
+        {
+          value: 'new',
+          text: t('library_song:edit_copy_new'),
+          description: t('library_song:edit_copy_new_text'),
+        },
+        { value: 'cancel', text: t('common:cancel') },
+      ],
+      true,
+      { focus: 'open' }
+    );
+    if (choice === 'open') id = have;
+    else if (choice === 'new') id = await downloadAndSay(service, song, 'again');
+    else return;
+  }
+  if (id === null || !still()) return;
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
+  await goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+}
+
+/**
+ * Shares the page at `address`: the device's share sheet where there is one, the address copied
+ * where there is not. A share sheet the person closes says nothing.
+ */
+export async function shareSong(title: string, address: string): Promise<void> {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, url: address });
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      console.warn('library: the share sheet failed, copying instead', error);
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(address);
+    logger.success(t('library_song:link_copied'));
+  } catch (error) {
+    console.error('library: the link was not copied', error);
+    logger.error(t('library_song:link_not_copied'));
+  }
+}
+
+/** The person's own song that was published as the Published Song `id`, if it is on this device. */
+export async function publishedCopyOf(id: string): Promise<string | null> {
+  const songs = await songService.getSongs();
+  const found = songs.find((song) => readSongLibrary(song.library)?.publishedAs?.id === id);
+  return found?.id ?? null;
+}

@@ -1,0 +1,1033 @@
+import {flushSync, mount, unmount, type Component} from 'svelte'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+
+// A Published Song's page (src/lib/components/music/library/SongPage.svelte; the interface study,
+// 3.5, 3.7, 3.8, 3.10 and 3.14), against the stand-in of the music App Service
+// (test/musicHarness.svelte.ts): the page in each state, each action, the Reviews and the person's
+// own, reporting, and what was made from the song. The page's address is a reactive stand-in for
+// SvelteKit's (test/libraryAddress.svelte.ts), which a goto changes a moment later.
+
+vi.mock('$app/navigation', async () => {
+    const {goTo} = await import('./libraryAddress.svelte')
+    return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
+})
+vi.mock('$app/paths', () => ({
+    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    base: '',
+}))
+vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
+vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
+vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
+    const real = await importOriginal<typeof import('../src/lib/stores/AccountStore.svelte')>()
+    const {testSync, visited} = await import('./musicHarness.svelte')
+    return {...real, accountStore: new real.AccountStore(testSync, url => { visited.push(url) })}
+})
+// Listening with the audio stood in for: the instruments load at once and nothing sounds.
+vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
+    const real = await importOriginal<typeof import('../src/lib/stores/ListenStore.svelte')>()
+    const listenStore = new real.ListenStore({
+        audio: () => ({
+            now: () => 0,
+            start: async () => {},
+            load: async () => true,
+            lengthS: () => 0,
+            sound: () => {},
+            silence: () => {},
+            release: () => {},
+            onTeardown: () => () => {},
+        }),
+        timer: {setTimeout: () => 0, clearTimeout: () => {}},
+        every: () => () => {},
+        after: () => () => {},
+    })
+    return {...real, listenStore}
+})
+
+import {ANA, startHarness, visited, type Harness} from './musicHarness.svelte'
+import {openAt, testPage} from './libraryAddress.svelte'
+import SongPage from '../src/lib/components/music/library/SongPage.svelte'
+import ReportNote from '../src/lib/components/music/ReportNote.svelte'
+import {songService} from '../src/lib/core/Services/SongService'
+import {songsStore} from '../src/lib/stores/SongsStore.svelte'
+import {logger} from '../src/lib/stores/LoggerStore.svelte'
+import {listenStore} from '../src/lib/stores/ListenStore.svelte'
+import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
+import {goto} from '$app/navigation'
+import {playHandedSong, type HandedMode} from '../src/lib/stores/PlayerSongRoute'
+import {readSongId} from '../src/lib/music/library/songActions'
+import {readSignInMark} from '../src/lib/music/signInReturn'
+import {BROWSER_DIALOGS} from '../src/lib/music/noticeDialogs.svelte'
+import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
+import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
+import {encodeSongFile} from '../src/lib/sync/songFile'
+import {REMIXES_SHOWN, type ReviewScore} from '../src/lib/music/contract'
+import {APP_NAME} from '../src/lib/core/legacyConfig'
+import {buildComposedSong} from './builders'
+
+const OTHER_APP_NAME = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
+const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
+
+let harness: Harness | null = null
+let mounted: ReturnType<typeof mount>[] = []
+let target: HTMLDivElement
+
+function show(component: Component) {
+    mounted.push(mount(component, {target}))
+    flushSync()
+}
+
+function closePage() {
+    for (const one of mounted) unmount(one)
+    mounted = []
+    target.innerHTML = ''
+}
+
+const text = (element: Element | null = target) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+const button = (name: string) => {
+    const found = [...target.querySelectorAll('button')].find(candidate => text(candidate) === name)
+    if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
+    return found
+}
+/** A button by the words it starts with: a button's tooltip is part of its text. */
+const action = (name: string) => {
+    const found = [...target.querySelectorAll('button')].find(candidate => text(candidate) === name || text(candidate).startsWith(`${name} `))
+    if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
+    return found
+}
+const toasts = () => logger.toasts.map(toast => toast.text)
+/** Waits until no score is being sent. */
+const sent = () => vi.waitFor(() => expect(target.querySelector('.your-review-sending')).toBeNull())
+const title = () => target.querySelector('.song-title')
+const stars = () => [...target.querySelectorAll<HTMLButtonElement>('.score-input-star .score-button')]
+const dots = (name: string) => [...target.querySelectorAll<HTMLButtonElement>(`.score-input-dot[aria-label="${name}"] .score-button`)]
+const pressed = (buttons: HTMLButtonElement[]) => buttons.findIndex(one => one.getAttribute('aria-pressed') === 'true') + 1
+/** The status line of "Your review", for screen readers. */
+const said = () => text(target.querySelector('.your-review-said'))
+
+/** A song file of this game, or of the other one, as an author published it. */
+function fileOf(name: string, other = false) {
+    const song = buildComposedSong().serialize()
+    const data = other ? {...song.data, appName: OTHER_APP_NAME} : song.data
+    return new File([encodeSongFile({...song, name, data})], 'song.json.gz', {type: 'application/gzip'})
+}
+
+/**
+ * A song of sixty columns of notes, whose sheet is many rows long: each column at the usual tempo
+ * (one frame each, in a chunk of its own), or all at a slower one (one chunk of sixty frames).
+ */
+function longFileOf(name: string, tempoChanger: 0 | 1) {
+    const song = buildComposedSong()
+    for (let column = 0; column < 60; column++) {
+        song.columns[column] = song.columns[0].clone()
+        song.columns[column].tempoChanger = tempoChanger
+    }
+    return new File([encodeSongFile({...song.serialize(), name})], 'song.json.gz', {type: 'application/gzip'})
+}
+
+interface Seed {
+    readonly title: string
+    readonly artist?: string
+    readonly description?: string
+    readonly other?: boolean
+    readonly reviews?: readonly ReviewScore[]
+    readonly downloads?: number
+    readonly remixOf?: string
+    readonly author?: {readonly id: string; readonly displayName: string}
+    readonly file?: File
+}
+
+/** Publishes `songs` as Ben (or their author), one after another; answers their IDs by title. */
+async function seed(h: Harness, songs: readonly Seed[]): Promise<Record<string, string>> {
+    h.standIn.addAuthor(BEN, 'ben_plays', {picture: 'harp'})
+    const ids: Record<string, string> = {}
+    for (const [index, song] of songs.entries()) {
+        const id = await h.standIn.addSong({
+            author: song.author?.id ?? BEN.id,
+            title: song.title,
+            artist: song.artist,
+            description: song.description,
+            categories: ['anime'],
+            remixOf: song.remixOf,
+            file: song.file ?? fileOf(song.title, song.other),
+            publishedAt: Date.UTC(2026, 10, 3) - index * 60_000,
+        })
+        for (const [at, overall] of (song.reviews ?? []).entries())
+            h.standIn.addReview(id, `profile-listener-${String(at).padStart(4, '0')}`, {overall, accuracy: 4, playability: at % 2 === 0 ? 5 : undefined})
+        if (song.downloads !== undefined) h.standIn.addDownloads(id, [], song.downloads)
+        ids[song.title] = id
+    }
+    return ids
+}
+
+/** Opens the page of the song `id` and waits for its title. */
+async function openSong(id: string) {
+    openAt(`/library/song?id=${id}`)
+    show(SongPage)
+    await vi.waitFor(() => expect(title()).not.toBeNull())
+}
+
+/** The person's songs Downloaded from the Published Song `id`. */
+async function copiesOf(id: string) {
+    return (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === id)
+}
+
+/** Opens the page's "⋯" and presses the row named `name`. */
+function pressMenu(name: string) {
+    target.querySelector<HTMLButtonElement>('.song-more .song-button')?.click()
+    flushSync()
+    const row = [...target.querySelectorAll<HTMLButtonElement>('.song-more .floating-dropdown-children button')].find(one => text(one).startsWith(name))
+    if (row === undefined) throw new Error(`no menu row "${name}"`)
+    return row
+}
+
+/**
+ * Presses "Sign in" in "Your review" of the song `songId`, shown signed out with a score pressed;
+ * answers the mark the sign-in carries in the address it comes back to, and closes the page, as the
+ * browser leaves for the accounts site.
+ */
+async function signInFrom(songId: string): Promise<string> {
+    // The browser's own address, which a sign-in comes back to.
+    window.history.replaceState(null, '', `/library/song?id=${songId}`)
+    button('Sign in').click()
+    await vi.waitFor(() => expect(visited).toHaveLength(1))
+    const returnTo = new URL(visited[0]).searchParams.get('return_to')
+    if (returnTo === null) throw new Error('the sign-in comes back nowhere')
+    const back = new URL(returnTo)
+    expect(back.pathname).toBe('/library/song')
+    expect(back.searchParams.get('id')).toBe(songId)
+    const mark = readSignInMark(back)
+    if (mark === null) throw new Error('the sign-in carries no mark')
+    closePage()
+    return mark
+}
+
+beforeEach(() => {
+    window.matchMedia = (query: string) => {
+        const list = new EventTarget()
+        return Object.assign(list, {matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}})
+    }
+    target = document.createElement('div')
+    document.body.append(target)
+    logger.clearToasts()
+    logger.hidePill()
+    localStorage.clear()
+    sessionStorage.clear()
+    openAt('/library/song')
+})
+
+afterEach(async () => {
+    closePage()
+    asyncPromptStore.clearAll()
+    listenStore.stop()
+    target.remove()
+    harness?.stop()
+    harness = null
+    await songService._clearAll()
+    songsStore.songs.splice(0, songsStore.songs.length)
+    vi.restoreAllMocks()
+    vi.mocked(goto).mockClear()
+    Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
+    window.history.replaceState(null, '', '/')
+})
+
+describe('the page in each state', () => {
+    it('shows the title block, its facts and figures, the description, the categories and "More details"', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Starfall Overture', artist: 'Some Artist', description: 'A cover.\nThe second half is harder.', reviews: [5, 4, 5, 3], downloads: 1282}])
+        await openSong(ids['Starfall Overture'])
+        expect(text(title())).toBe('Starfall Overture')
+        expect(text(target.querySelector('.song-credit'))).toContain('Original: Some Artist')
+        const author = target.querySelector('.song-author')
+        expect(author?.getAttribute('href')).toBe(`/library/author?id=${BEN.id}`)
+        expect(author?.getAttribute('aria-label')).toBe('Published by Ben')
+        expect(text(author)).toBe('Ben @ben_plays')
+        const facts = [...target.querySelectorAll('.song-facts .fact-pill')].map(pill => text(pill))
+        expect(facts[0]).toBe('Composed')
+        expect(facts[1]).toMatch(/^(Very easy|Easy|Medium|Hard|Very hard)$/)
+        expect(facts[2]).toMatch(/^\d+:\d\d$/)
+        expect(facts).toHaveLength(4)
+        expect(text(target.querySelector('.song-figures'))).toBe('★ 4.3 4 reviews 1.3K downloads Published Nov 3, 2026')
+        expect(target.querySelector('.song-description')?.textContent).toBe('A cover.\nThe second half is harder.')
+        expect(target.querySelector('.song-category')?.getAttribute('href')).toBe('/library?category=anime')
+        expect(target.querySelector('.song-edited-from')).toBeNull()
+        action('More details').click()
+        flushSync()
+        expect(text(target.querySelector('.song-details-list'))).toMatch(/^Tempo \d+ BPM Notes \d+ Published Nov 3, 2026$/)
+        expect(document.title).toContain('Starfall Overture')
+    })
+
+    it('marks a song made for the other game, and lists no Remixes where there are none', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', other: true}])
+        await openSong(ids['Moonlit Path'])
+        expect(text(target.querySelector('.song-game-mark .fact-pill'))).toMatch(/^Made for (Sky|Genshin) Music$/)
+        expect(target.querySelector('.song-made-from')).toBeNull()
+    })
+
+    it('shows the shape of the title block while the song loads', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const real = harness.standIn.service.public.songs.get
+        let release: () => void = () => {}
+        vi.spyOn(harness.standIn.service.public.songs, 'get').mockImplementation(async input => {
+            await new Promise<void>(resolve => { release = resolve })
+            return real(input)
+        })
+        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        show(SongPage)
+        await vi.waitFor(() => expect(target.querySelector('.song-placeholder')).not.toBeNull())
+        expect(target.querySelector('[aria-busy="true"]')).not.toBeNull()
+        expect(title()).toBeNull()
+        release()
+        await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
+        expect(target.querySelector('.song-placeholder')).toBeNull()
+    })
+
+    it('says a song is not in the library any more, and offers the person\'s copy when they have one', async () => {
+        harness = await startHarness({signedIn: false})
+        const gone = 'song00000000000099'
+        openAt(`/library/song?id=${gone}`)
+        show(SongPage)
+        await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
+        expect(text()).not.toContain('Your copy is still in your songs.')
+        expect(() => button('Open')).toThrow()
+        closePage()
+
+        const copy = await songService.addSong({...buildComposedSong().serialize(), name: 'Mine', library: {downloadedFrom: {id: gone, version: 2}}})
+        show(SongPage)
+        await vi.waitFor(() => expect(text()).toContain('Your copy is still in your songs.'))
+        button('Open').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy}}}))
+        button('Back to the Song Library').click()
+        expect(goto).toHaveBeenLastCalledWith('/library')
+    })
+
+    it('takes an address with no song in it as not found, and asks the service nothing', async () => {
+        harness = await startHarness({signedIn: false})
+        const get = vi.spyOn(harness.standIn.service.public.songs, 'get')
+        openAt('/library/song?id=../../x')
+        show(SongPage)
+        await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
+        expect(get).not.toHaveBeenCalled()
+        expect(readSongId(new URLSearchParams('id=song00000000000001'))).toBe('song00000000000001')
+        expect(readSongId(new URLSearchParams('id=short'))).toBeNull()
+        expect(readSongId(new URLSearchParams())).toBeNull()
+    })
+
+    it('says it is offline, with the way back to the library', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        harness.standIn.setOffline(true)
+        Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
+        await (async () => {
+            openAt(`/library/song?id=${ids['Moonlit Path']}`)
+            show(SongPage)
+        })()
+        await vi.waitFor(() => expect(text()).toContain('You are offline. The Song Library needs a connection.'))
+        expect(() => button('Try again')).toThrow()
+        // Back online, the song is asked again.
+        harness.standIn.setOffline(false)
+        Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
+        window.dispatchEvent(new Event('online'))
+        await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
+    })
+
+    it('says when it was asked too often, or got no answer, and "Try again" asks again', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        harness.standIn.limitFor(60)
+        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        show(SongPage)
+        await vi.waitFor(() => expect(text()).toContain('Too many requests in a short time. Try again in 1 minute.'))
+        harness.standIn.limitFor(0)
+        button('Try again').click()
+        await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
+        closePage()
+
+        vi.spyOn(harness.standIn.service.public.songs, 'get').mockRejectedValueOnce(new Error('broken'))
+        show(SongPage)
+        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        button('Try again').click()
+        await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
+    })
+
+    it('uses an answer only for the song it was asked for', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
+        const real = harness.standIn.service.public.songs.get
+        let releaseFirst: () => void = () => {}
+        const get = vi.spyOn(harness.standIn.service.public.songs, 'get').mockImplementation(async input => {
+            if (input.id === ids['Moonlit Path']) await new Promise<void>(resolve => { releaseFirst = resolve })
+            return real(input)
+        })
+        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        show(SongPage)
+        await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+        openAt(`/library/song?id=${ids['River Song']}`)
+        flushSync()
+        await vi.waitFor(() => expect(text(title())).toBe('River Song'))
+        const first = get.mock.results[0].value
+        releaseFirst()
+        await first
+        flushSync()
+        expect(text(title())).toBe('River Song')
+    })
+})
+
+describe('the actions', () => {
+    it('Listen plays the song here, with the mini player', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        target.querySelector<HTMLButtonElement>('.song-actions .listen-button')?.click()
+        await vi.waitFor(() => expect(listenStore.current?.key).toBe(`library:${ids['Moonlit Path']}:1`))
+        await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
+    })
+
+    it('Play opens the song in the Player without keeping it, converted when it is the other game\'s', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', other: true}])
+        await openSong(ids['Moonlit Path'])
+        button('Play').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        const handed = testPage.state.handedSong
+        if (handed === undefined || !('unsaved' in handed)) throw new Error('no song handed over')
+        expect(vi.mocked(goto).mock.calls.at(-1)).toEqual(['/player', {state: {handedSong: {unsaved: handed.unsaved}}}])
+        const played: {song: RecordedSong | ComposedSong; mode: HandedMode}[] = []
+        expect(await playHandedSong(handed, {ready: Promise.resolve(), untouched: () => true, play: (song, mode) => played.push({song, mode})})).toBe(true)
+        expect(played).toHaveLength(1)
+        expect(played[0].mode).toBe('play')
+        expect(played[0].song.name).toBe('Moonlit Path')
+        expect(played[0].song.serialize().data.appName).toBe(APP_NAME)
+        expect(await songService.getSongs()).toEqual([])
+        expect(harness.standIn.calls).not.toContain('library.countDownload')
+        // Handed over once: Back to the same entry hands nothing.
+        expect(await playHandedSong(handed, {ready: Promise.resolve(), untouched: () => true, play: () => played.push(played[0])})).toBe(false)
+    })
+
+    it('Practice takes the song into the person\'s songs first, in the same press, and Approach then opens that copy', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        const practice = action('Practice')
+        expect(practice.getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Adds it to your songs first')
+        practice.click()
+        practice.click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        const copies = await copiesOf(ids['Moonlit Path'])
+        expect(copies).toHaveLength(1)
+        const copy = copies[0].id
+        expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy, mode: 'practice'}}})
+        expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
+        expect(toasts()).toContain('"Moonlit Path" is in your songs now.')
+
+        // The Player starts the copy in the mode it was handed in.
+        const handed = testPage.state.handedSong
+        if (handed === undefined) throw new Error('no song handed over')
+        const modes: HandedMode[] = []
+        expect(await playHandedSong(handed, {ready: Promise.resolve(), untouched: () => true, play: (_song, mode) => modes.push(mode)})).toBe(true)
+        expect(modes).toEqual(['practice'])
+
+        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        await vi.waitFor(() => expect(action('Approach').getAttribute('aria-label')).toBe('Play "Moonlit Path" in Approach mode'))
+        action('Approach').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy, mode: 'approaching'}}}))
+        expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
+    })
+
+    it('Download takes the song into the person\'s songs, and "Download again" makes a second copy, saying so', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        button('Download').click()
+        await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
+        expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
+        expect(toasts()).toContain('"Moonlit Path" is in your songs now.')
+        button('Download again').click()
+        await vi.waitFor(async () => expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(2))
+        await vi.waitFor(() => expect(toasts()).toContain('A second copy of "Moonlit Path" is in your songs now.'))
+    })
+
+    it('"Edit a copy" downloads the song and opens it in the composer', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        const copies = await copiesOf(ids['Moonlit Path'])
+        expect(copies).toHaveLength(1)
+        expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${copies[0].id}`)
+    })
+
+    it('Share opens the device\'s share sheet, or copies the address where there is none', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        const writeText = vi.fn(async () => {})
+        Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true})
+        pressMenu('Share').click()
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`http://localhost/library/song?id=${ids['Moonlit Path']}`))
+        await vi.waitFor(() => expect(toasts()).toContain('The link to this song was copied.'))
+        const share = vi.fn(async () => {})
+        Object.defineProperty(navigator, 'share', {value: share, configurable: true})
+        try {
+            pressMenu('Share').click()
+            await vi.waitFor(() => expect(share).toHaveBeenCalledWith({title: 'Moonlit Path', url: `http://localhost/library/song?id=${ids['Moonlit Path']}`}))
+            expect(writeText).toHaveBeenCalledTimes(1)
+        } finally {
+            Reflect.deleteProperty(navigator, 'share')
+        }
+    })
+
+    it('offline once shown, says so and disables what needs a connection', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
+        window.dispatchEvent(new Event('offline'))
+        flushSync()
+        expect(text(target.querySelector('.song-offline-line'))).toBe('You are offline.')
+        for (const name of ['Play', 'Download', 'Practice', 'Approach', 'Edit a copy', 'Listen']) expect(action(name).disabled, name).toBe(true)
+        expect(stars().every(star => star.disabled)).toBe(true)
+        expect(text(target.querySelector('.your-review'))).toContain('You are offline.')
+        expect(pressMenu('Report').disabled).toBe(true)
+    })
+})
+
+describe('an action that waits', () => {
+    /** Holds back every file the service sends until `release` is called. */
+    function holdFiles(h: Harness) {
+        const real = h.standIn.service.public.songs.file
+        let release: () => void = () => {}
+        const held = new Promise<void>(resolve => { release = resolve })
+        const file = vi.spyOn(h.standIn.service.public.songs, 'file').mockImplementation(async input => {
+            await held
+            return real(input)
+        })
+        return {release: () => release(), file}
+    }
+
+    it('Practice goes nowhere once another song was opened, and the song it took stays in the person\'s songs', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
+        const {release} = holdFiles(harness)
+        await openSong(ids['Moonlit Path'])
+        action('Practice').click()
+        await vi.waitFor(() => expect(button('Download').disabled).toBe(true))
+        openAt(`/library/song?id=${ids['River Song']}`)
+        await vi.waitFor(() => expect(text(title())).toBe('River Song'))
+        release()
+        await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.'))
+        expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
+        await vi.waitFor(() => expect(button('Play').disabled).toBe(false))
+        expect(goto).not.toHaveBeenCalled()
+    })
+
+    it('Play and "Edit a copy" go nowhere once the page was left', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const held = holdFiles(harness)
+        const parse = vi.spyOn(songService, 'parseSong')
+        await openSong(ids['Moonlit Path'])
+        button('Play').click()
+        flushSync()
+        closePage()
+        held.release()
+        // The file came and was read as a song: Play would go now.
+        await vi.waitFor(() => expect(parse).toHaveBeenCalled())
+        expect(goto).not.toHaveBeenCalled()
+
+        held.file.mockRestore()
+        const again = holdFiles(harness)
+        await openSong(ids['Moonlit Path'])
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(button('Download').disabled).toBe(true))
+        closePage()
+        again.release()
+        await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.'))
+        expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
+        expect(goto).not.toHaveBeenCalled()
+    })
+
+    it('lets go of a song handed to the Player when the navigation does not arrive', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        const player = {ready: Promise.resolve(), untouched: () => true, play: () => {}}
+        const handedBy = (call: number) => {
+            const handed = vi.mocked(goto).mock.calls[call]?.[1]?.state?.handedSong
+            if (handed === undefined) throw new Error('no song handed over')
+            return handed
+        }
+        // A navigation that ended without arriving, as one a page stops does.
+        vi.mocked(goto).mockImplementationOnce(async () => {})
+        button('Play').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1))
+        await vi.mocked(goto).mock.results[0].value
+        expect(await playHandedSong(handedBy(0), player)).toBe(false)
+        // A navigation that failed.
+        await vi.waitFor(() => expect(button('Play').disabled).toBe(false))
+        vi.mocked(goto).mockRejectedValueOnce(new Error('not loaded'))
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        button('Play').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(2))
+        await vi.waitFor(() => expect(button('Play').disabled).toBe(false))
+        expect(await playHandedSong(handedBy(1), player)).toBe(false)
+    })
+
+    it('"Edit a copy" asks, when the person has a copy, whether to open it or to make a new one', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const songId = ids['Moonlit Path']
+        const mine = await songService.addSong({...buildComposedSong().serialize(), name: 'My Moonlit Path', library: {downloadedFrom: {id: songId, version: 1}}})
+        await openSong(songId)
+        await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        const select = asyncPromptStore.selectState
+        expect(select.question).toBe('You already have "Moonlit Path" in your songs. Which do you want to edit?')
+        expect(select.options.map(option => [option.value, option.text, option.description])).toEqual([
+            ['open', 'The copy you have', 'Saving changes that copy'],
+            ['new', 'A new copy', 'Downloads the song again as a new song'],
+            ['cancel', 'Cancel', undefined],
+        ])
+        // The answer that changes nothing comes first, and has focus.
+        expect(select.focus).toBe(0)
+        asyncPromptStore.answerSelect('open')
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${mine}`))
+        expect(await copiesOf(songId)).toHaveLength(1)
+
+        openAt(`/library/song?id=${songId}`)
+        await vi.waitFor(() => expect(button('Edit a copy').disabled).toBe(false))
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        asyncPromptStore.answerSelect('new')
+        await vi.waitFor(async () => expect(await copiesOf(songId)).toHaveLength(2))
+        const made = (await copiesOf(songId)).find(copy => copy.id !== mine)
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
+        await vi.waitFor(() => expect(toasts()).toContain('A second copy of "Moonlit Path" is in your songs now.'))
+
+        openAt(`/library/song?id=${songId}`)
+        await vi.waitFor(() => expect(button('Edit a copy').disabled).toBe(false))
+        const calls = vi.mocked(goto).mock.calls.length
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        asyncPromptStore.answerSelect('cancel')
+        await vi.waitFor(() => expect(button('Edit a copy').disabled).toBe(false))
+        expect(goto).toHaveBeenCalledTimes(calls)
+        expect(await copiesOf(songId)).toHaveLength(2)
+    })
+
+    it('opens the copy of the highest version when the person has several', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const songId = ids['Moonlit Path']
+        const newer = await songService.addSong({...buildComposedSong().serialize(), name: 'Newer', library: {downloadedFrom: {id: songId, version: 2}}})
+        await songService.addSong({...buildComposedSong().serialize(), name: 'Older', library: {downloadedFrom: {id: songId, version: 1}}})
+        await openSong(songId)
+        await vi.waitFor(() => expect(action('Approach').getAttribute('aria-label')).toBe('Play "Moonlit Path" in Approach mode'))
+        action('Approach').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: newer, mode: 'approaching'}}}))
+    })
+})
+
+describe('Reviews', () => {
+    it('shows the average large with its count, the spread of the scores, and Accuracy and Playability', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', reviews: [5, 4, 5, 1, 3]}])
+        await openSong(ids['Moonlit Path'])
+        const summary = target.querySelector('.reviews-summary')
+        expect(text(summary?.querySelector('.reviews-average'))).toBe('★ 3.6 5 reviews')
+        expect([...(summary?.querySelectorAll('.reviews-spread-row') ?? [])].map(row => row.getAttribute('aria-label'))).toEqual([
+            'Reviews giving 5 out of 5: 2', 'Reviews giving 4 out of 5: 1', 'Reviews giving 3 out of 5: 1', 'Reviews giving 2 out of 5: 0', 'Reviews giving 1 out of 5: 1',
+        ])
+        expect([...(summary?.querySelectorAll('.reviews-score') ?? [])].map(row => text(row))).toEqual(['Accuracy 4.0', 'Playability 5.0'])
+    })
+
+    it('says "Not enough reviews yet" under three, with the count', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', reviews: [5, 4]}])
+        await openSong(ids['Moonlit Path'])
+        expect(text(target.querySelector('.reviews-summary'))).toBe('Reviews 2 reviews Not enough reviews yet')
+        expect(target.querySelector('.reviews-spread')).toBeNull()
+        expect(text(target.querySelector('.song-figures'))).toContain('★ – 2 reviews')
+    })
+
+    it('saves the overall score with one press, then each other score as pressed, and removes the review after asking', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put')
+        await openSong(ids['Moonlit Path'])
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        expect(dots('Accuracy')).toHaveLength(0)
+        stars()[3].click()
+        flushSync()
+        expect(pressed(stars())).toBe(4)
+        await vi.waitFor(() => expect(toasts()).toContain('Review saved.'))
+        expect(put).toHaveBeenLastCalledWith({songId: ids['Moonlit Path'], overall: 4})
+        await vi.waitFor(() => expect(dots('Accuracy')).toHaveLength(5))
+        expect(text(target.querySelector('.your-review'))).toContain('How true the song is to the original music')
+
+        dots('Accuracy')[4].click()
+        await vi.waitFor(() => expect(put).toHaveBeenLastCalledWith({songId: ids['Moonlit Path'], overall: 4, accuracy: 5}))
+        await sent()
+        expect(pressed(dots('Accuracy'))).toBe(5)
+        stars()[1].click()
+        await vi.waitFor(() => expect(put).toHaveBeenLastCalledWith({songId: ids['Moonlit Path'], overall: 2, accuracy: 5}))
+        await sent()
+        expect(pressed(stars())).toBe(2)
+        const own = await harness.standIn.service.reviews.getOwn({songId: ids['Moonlit Path']})
+        expect(own.ok && own.value.review).toMatchObject({overall: 2, accuracy: 5, playability: null})
+
+        button('Remove my review').click()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        expect(asyncPromptStore.confirmState.question).toBe('Remove your review of "Moonlit Path"?')
+        expect(asyncPromptStore.confirmState.safe).toBe(true)
+        asyncPromptStore.answerConfirm(true)
+        await vi.waitFor(() => expect(toasts()).toContain('Your review was removed.'))
+        expect(pressed(stars())).toBe(0)
+        const gone = await harness.standIn.service.reviews.getOwn({songId: ids['Moonlit Path']})
+        expect(gone.ok && gone.value.review).toBeNull()
+    })
+
+    it('takes no second press while a score is sent, with a spinner on its row; a refused score is put back, saying why', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const real = harness.standIn.service.reviews.put
+        let release: () => void = () => {}
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put').mockImplementationOnce(async input => {
+            await new Promise<void>(resolve => { release = resolve })
+            return real(input)
+        })
+        await openSong(ids['Moonlit Path'])
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        stars()[3].click()
+        flushSync()
+        expect(target.querySelector('.your-review-sending')).not.toBeNull()
+        stars()[1].click()
+        flushSync()
+        expect(put).toHaveBeenCalledTimes(1)
+        release()
+        await vi.waitFor(() => expect(target.querySelector('.your-review-sending')).toBeNull())
+        expect(pressed(stars())).toBe(4)
+
+        put.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
+        stars()[0].click()
+        flushSync()
+        expect(pressed(stars())).toBe(1)
+        await vi.waitFor(() => expect(pressed(stars())).toBe(4))
+        expect(toasts()).toContain('Too many requests in a short time. Try again in 30 seconds.')
+        expect(said()).toBe('Too many requests in a short time. Try again in 30 seconds.')
+    })
+
+    it('keeps a score pressed while signed out for the sign-in started from it, and sends it on that sign-in\'s return', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const songId = ids['Moonlit Path']
+        await openSong(songId)
+        expect(stars()).toHaveLength(5)
+        stars()[2].click()
+        flushSync()
+        expect(text(target.querySelector('.your-review'))).toBe('Your review Sign in to review this song. The stars you chose are sent once you are signed in. Sign in')
+        const mark = await signInFrom(songId)
+
+        // Back from the accounts site, signed in: the page opens again and sends the score, once.
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: mark})
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put')
+        await openSong(songId)
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith({songId, overall: 3}))
+        await vi.waitFor(() => expect(pressed(stars())).toBe(3))
+        await vi.waitFor(() => expect(toasts()).toContain('Review saved.'))
+        expect(said()).toBe('Review saved.')
+        expect(sessionStorage.length).toBe(0)
+        closePage()
+        await openSong(songId)
+        await vi.waitFor(() => expect(pressed(stars())).toBe(3))
+        expect(put).toHaveBeenCalledTimes(1)
+    })
+
+    it('drops a kept score when its sign-in failed or was cancelled, and never sends it after another sign-in', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const songId = ids['Moonlit Path']
+        await openSong(songId)
+        stars()[2].click()
+        flushSync()
+        const mark = await signInFrom(songId)
+        harness = await startHarness({standIn: harness.standIn, signedIn: false, signInReturn: {result: 'failed', reason: 'cancelled', retryAfterSeconds: null}, signInMark: mark})
+        await openSong(songId)
+        await vi.waitFor(() => expect(sessionStorage.length).toBe(0))
+        // The person then signs in from elsewhere in the App: nothing is sent.
+        closePage()
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}})
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put')
+        await openSong(songId)
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        expect(pressed(stars())).toBe(0)
+        expect(put).not.toHaveBeenCalled()
+    })
+
+    it('does not send a kept score after a sign-in that was not the one started for it', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const songId = ids['Moonlit Path']
+        await openSong(songId)
+        stars()[2].click()
+        flushSync()
+        await signInFrom(songId)
+        // A return that carries another sign-in's mark, as when two were started.
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: 'another-sign-in-0001'})
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put')
+        await openSong(songId)
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        expect(sessionStorage.length).toBe(0)
+        expect(pressed(stars())).toBe(0)
+        expect(put).not.toHaveBeenCalled()
+    })
+
+    it('drops a kept score, saying so, when the person signs in as the song\'s author', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'My Tune', author: ANA}])
+        const songId = ids['My Tune']
+        await openSong(songId)
+        stars()[4].click()
+        flushSync()
+        const mark = await signInFrom(songId)
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: mark})
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put')
+        await openSong(songId)
+        await vi.waitFor(() => expect(toasts()).toContain('This song is yours, so the stars you chose were not sent.'))
+        expect(target.querySelector('.your-review')).toBeNull()
+        expect(put).not.toHaveBeenCalled()
+        expect(sessionStorage.length).toBe(0)
+    })
+
+    it('says when "Your review" could not be read, and "Try again" reads it', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const getOwn = vi.spyOn(harness.standIn.service.reviews, 'getOwn').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
+        await openSong(ids['Moonlit Path'])
+        await vi.waitFor(() => expect(text(target.querySelector('.your-review'))).toContain('Your review could not be read.'))
+        expect(said()).toBe('Your review could not be read.')
+        button('Try again').click()
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        expect(getOwn).toHaveBeenCalledTimes(2)
+        expect(text(target.querySelector('.your-review'))).not.toContain('could not be read')
+    })
+
+    it('reads the review again when a score got no answer, and shows what the service holds', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const songId = ids['Moonlit Path']
+        const real = harness.standIn.service.reviews.put
+        // Saved, but the answer is lost on its way back.
+        const put = vi.spyOn(harness.standIn.service.reviews, 'put').mockImplementationOnce(async input => {
+            await real(input)
+            return {ok: false, error: {code: 'NO_ANSWER'}}
+        })
+        await openSong(songId)
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        stars()[3].click()
+        await vi.waitFor(() => expect(said()).toBe('Review saved.'))
+        await sent()
+        expect(pressed(stars())).toBe(4)
+        expect(toasts()).toContain('Review saved.')
+
+        // Not saved, and no answer: the score saved before is shown again, saying so.
+        put.mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
+        stars()[0].click()
+        flushSync()
+        expect(pressed(stars())).toBe(1)
+        await vi.waitFor(() => expect(said()).toBe('The Song Library did not answer.'))
+        await sent()
+        expect(pressed(stars())).toBe(4)
+
+        // Read again in vain: the review is not known, and "Try again" reads it.
+        put.mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
+        vi.spyOn(harness.standIn.service.reviews, 'getOwn').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
+        stars()[1].click()
+        await vi.waitFor(() => expect(said()).toBe('It is not known whether your review was saved. Try again.'))
+        button('Try again').click()
+        await vi.waitFor(() => expect(pressed(stars())).toBe(4))
+    })
+
+    it('reads the song\'s figures again after the person\'s own review, so that a third brings out the average', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path', reviews: [5, 4]}])
+        await openSong(ids['Moonlit Path'])
+        expect(text(target.querySelector('.song-figures'))).toContain('★ – 2 reviews')
+        await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
+        stars()[2].click()
+        await vi.waitFor(() => expect(text(target.querySelector('.song-figures'))).toContain('★ 4.0 3 reviews'))
+        expect(text(target.querySelector('.reviews-average'))).toBe('★ 4.0 3 reviews')
+        expect(target.querySelector('.reviews-spread')).not.toBeNull()
+        // The page was not read as new: the review stays as it is shown.
+        expect(pressed(stars())).toBe(3)
+    })
+
+    it('leaves "Your review" out on the author\'s own song, which they can find in their songs', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'My Tune', author: ANA}])
+        const mine = await songService.addSong({...buildComposedSong().serialize(), name: 'My Tune', library: {publishedAs: {id: ids['My Tune']}}})
+        await openSong(ids['My Tune'])
+        await vi.waitFor(() => expect(target.querySelector('.reviews-summary')).not.toBeNull())
+        expect(target.querySelector('.your-review')).toBeNull()
+        await vi.waitFor(() => expect(pressMenu('View in my songs')).toBeTruthy())
+        pressMenu('View in my songs').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}}))
+    })
+})
+
+describe('Remixes and the author', () => {
+    it('names what a Remix was edited from, lists the Remixes made from a song with "Show all", and more by its author', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Original Song'}])
+        const remixes = Array.from({length: REMIXES_SHOWN + 1}, (_, index) => ({title: `Remix ${index + 1}`, remixOf: ids['Original Song']}))
+        Object.assign(ids, await seed(harness, remixes))
+        await openSong(ids['Original Song'])
+        const madeFrom = target.querySelector('.song-made-from')
+        expect(madeFrom?.querySelectorAll('.library-row')).toHaveLength(REMIXES_SHOWN)
+        expect(text(madeFrom?.querySelector('.song-link'))).toBe(`Show all (${REMIXES_SHOWN + 1})`)
+        expect(madeFrom?.querySelector('.song-link')?.getAttribute('href')).toBe(`/library?games=all&madeFrom=${ids['Original Song']}`)
+        await vi.waitFor(() => expect(text(target.querySelector('.song-more-by h2'))).toBe('More by Ben'))
+        expect(target.querySelectorAll('.song-more-by .library-row').length).toBeGreaterThan(0)
+        expect([...target.querySelectorAll('.song-more-by .library-row-title')].map(row => text(row))).not.toContain('Original Song')
+        closePage()
+
+        await openSong(ids['Remix 1'])
+        const edited = target.querySelector('.song-edited-from')
+        expect(text(edited)).toBe('Edited from: Original Song · Ben')
+        expect([...(edited?.querySelectorAll('a') ?? [])].map(link => link.getAttribute('href'))).toEqual([
+            `/library/song?id=${ids['Original Song']}`,
+            `/library/author?id=${BEN.id}`,
+        ])
+    })
+
+    it('draws the song\'s sheet with the Sheet Visualizer\'s frames, its first two rows and then the whole', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', file: longFileOf('Moonlit Path', 0)}])
+        await openSong(ids['Moonlit Path'])
+        const frames = () => target.querySelectorAll('.song-sheet .frame-outer-background').length
+        await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
+        // Seven frames a row, the Sheet Visualizer's own setting.
+        expect(frames()).toBe(14)
+        const whole = button('Show the whole sheet')
+        expect(whole.getAttribute('aria-expanded')).toBe('false')
+        whole.click()
+        flushSync()
+        expect(frames()).toBe(60)
+        expect(button('Show less of the sheet').getAttribute('aria-expanded')).toBe('true')
+    })
+
+    it('cuts a long stretch at one tempo where the first rows end', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Slow Song', file: longFileOf('Slow Song', 1)}])
+        await openSong(ids['Slow Song'])
+        const frames = () => target.querySelectorAll('.song-sheet .frame-outer-background').length
+        await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
+        expect(frames()).toBe(14)
+        button('Show the whole sheet').click()
+        flushSync()
+        expect(frames()).toBeGreaterThanOrEqual(60)
+    })
+})
+
+describe('reporting', () => {
+    async function report(h: Harness, songTitle: string, ids: Record<string, string>) {
+        await openSong(ids[songTitle])
+        show(ReportNote)
+        pressMenu('Report').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        return asyncPromptStore.selectState
+    }
+
+    it('asks the reason, each with its second line, then an optional note that only the owner reads', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Original Song'}])
+        Object.assign(ids, await seed(harness, [{title: 'Remix', remixOf: ids['Original Song']}]))
+        const select = await report(harness, 'Remix', ids)
+        expect(select.question).toBe('Why are you reporting "Remix"?')
+        expect(select.options.map(option => [option.text, option.description])).toEqual([
+            ['Not a song, or broken', 'It is empty, or does not play'],
+            ['Spam or misleading', 'The title or description is not what the song is'],
+            ['Offensive', 'The title, artist or description is offensive'],
+            ['Copied without credit', "It is someone else's song, published as their own"],
+            ['Not made from the song it names', 'It says it was edited from a song it does not come from'],
+            ['Something else', 'Something not listed here'],
+            ['Cancel', undefined],
+        ])
+        asyncPromptStore.answerSelect('not-made-from-original')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        expect(text(target.querySelector('.report-note-title'))).toBe('Report: Not made from the song it names')
+        expect(text(target.querySelector('#report-note-who'))).toBe('Only the people who look after the Song Library read this note.')
+        const note = target.querySelector<HTMLTextAreaElement>('.report-note-text')
+        if (note === null) throw new Error('no note')
+        expect(note.maxLength).toBe(1000)
+        note.value = '  It is a different tune.  '
+        note.dispatchEvent(new Event('input', {bubbles: true}))
+        flushSync()
+        expect(text(target.querySelector('.report-note-count'))).toBe('27 / 1,000')
+        button('Send report').click()
+        await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
+        expect(harness.standIn.reports).toEqual([{about: 'song', id: ids.Remix, reason: 'not-made-from-original', note: 'It is a different tune.'}])
+        expect(target.querySelector('.report-note')).toBeNull()
+    })
+
+    it('takes its turn among the App\'s dialogs, and gives focus back to "⋯" as it ends', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        show(ReportNote)
+        const row = pressMenu('Report')
+        row.focus()
+        row.click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        asyncPromptStore.answerSelect('broken')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        // No notice of the queue opens over the note.
+        expect(BROWSER_DIALOGS.questionOpen()).toBe(true)
+        button('Cancel').click()
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).toBeNull())
+        await vi.waitFor(() => expect(BROWSER_DIALOGS.questionOpen()).toBe(false))
+        expect(document.activeElement).toBe(target.querySelector('.song-more button'))
+    })
+
+    it('sends a report without a note, says the same when sent twice, and sends nothing when cancelled', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const select = await report(harness, 'Moonlit Path', ids)
+        expect(select.options.map(option => option.value)).not.toContain('not-made-from-original')
+        asyncPromptStore.answerSelect('broken')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        button('Send report').click()
+        await vi.waitFor(() => expect(harness?.standIn.reports).toHaveLength(1))
+        await vi.waitFor(() => {
+            pressMenu('Report').click()
+            expect(asyncPromptStore.selectState.deferred).not.toBeNull()
+        })
+        asyncPromptStore.answerSelect('broken')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        button('Send report').click()
+        await vi.waitFor(() => expect(harness?.standIn.reports).toHaveLength(2))
+        expect(harness.standIn.reports).toEqual([
+            {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
+            {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
+        ])
+        await vi.waitFor(() => expect(toasts().filter(toast => toast === 'Thanks. The report was sent.')).toHaveLength(2))
+
+        pressMenu('Report').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        asyncPromptStore.answerSelect('cancel')
+        // Once the cancelled report has ended, Report asks again.
+        await vi.waitFor(() => {
+            pressMenu('Report').click()
+            expect(asyncPromptStore.selectState.deferred).not.toBeNull()
+        })
+        asyncPromptStore.answerSelect('offensive')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        button('Cancel').click()
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).toBeNull())
+        expect(harness.standIn.reports).toHaveLength(2)
+    })
+})

@@ -140,6 +140,19 @@ describe('a start that fails', () => {
     })
 })
 
+describe('the return of a marked sign-in', () => {
+    it('reads the mark of the sign-in a return comes back from, and takes it out of the address', async () => {
+        window.localStorage.clear()
+        const {given, replaced} = demoAt('http://localhost/library/song?id=a&signin_for=mark-of-a-sign-in&signin=signed-in')
+        expect(await startMusic(given)).toBe(true)
+        const {accountStore} = await import('../src/lib/stores/AccountStore.svelte')
+        expect(replaced.map(url => url.href)).toEqual(['http://localhost/library/song?id=a'])
+        expect(accountStore.takeMarkedReturn('another-sign-in')).toBeNull()
+        expect(accountStore.takeMarkedReturn('mark-of-a-sign-in')).toEqual({result: 'signed-in'})
+        window.localStorage.clear()
+    })
+})
+
 describe('the demo', () => {
     it('starts accounts and sync against a seeded library, and reads a return from the address', async () => {
         window.localStorage.clear()

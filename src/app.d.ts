@@ -23,10 +23,13 @@ declare global {
     // interface PageData {}
     interface PageState {
       /**
-       * The person's song the Player opens when this navigation arrives, handed to it by the Song
-       * Library (src/lib/stores/PlayerSongRoute.ts); in no other entry.
+       * The song the Player opens when this navigation arrives, handed to it by the Song Library
+       * (src/lib/stores/PlayerSongRoute.ts); in no other entry: one of the person's songs by its
+       * ID, in a mode, or a song not theirs by the name it is held under for this navigation.
        */
-      handedSong?: string;
+      handedSong?:
+        | { readonly id: string; readonly mode?: 'practice' | 'approaching' }
+        | { readonly unsaved: string };
     }
     // interface Platform {}
   }

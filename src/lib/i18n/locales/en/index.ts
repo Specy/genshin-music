@@ -1754,6 +1754,171 @@ export const i18n_en = {
     no_answer: 'The Song Library did not answer.',
     try_again: 'Try again',
   },
+  // A song's own page in the Song Library, and what the person's own songs show of the Song
+  // Library. A "Download" is taking a song of the Song Library into one's own songs; a "Review" is
+  // a score from 1 to 5 stars; a "Remix" is a song made from another song of the Song Library.
+  library_song: {
+    // The page's description for search engines; app is the app's name, such as "Sky Music".
+    page_description:
+      'A song in the Song Library of {{app}}: listen to it, play it and download it.',
+    // artist is the person or group who made the music the song plays.
+    original_artist: 'Original: {{artist}}',
+    // The person who published the song, for screen readers; name is their name.
+    published_by: 'Published by {{name}}',
+    // A song made for the other app; app is that app's name, such as "Sky Music".
+    made_for: 'Made for {{app}}',
+    // The count of a song's reviews; number is written, and the form is chosen by it (i18next's
+    // plural forms: +one, +few, +many, +other).
+    'reviews_count+one': '{{number}} review',
+    'reviews_count+other': '{{number}} reviews',
+    // date is a date, already written in the language of the page.
+    published_on: 'Published {{date}}',
+    more_details: 'More details',
+    tempo: 'Tempo',
+    // bpm is a number of beats per minute.
+    tempo_value: '{{bpm}} BPM',
+    notes: 'Notes',
+    published: 'Published',
+    // The last time the author published the song again.
+    updated: 'Last changed',
+    // The buttons of the page. Play opens the song in the Player without adding it to the
+    // person's songs; Practice and Approach are the Player's two modes for learning a song.
+    play: 'Play',
+    play_song: 'Play "{{song_name}}" in the Player',
+    practice: 'Practice',
+    approach: 'Approach',
+    practice_song: 'Practice "{{song_name}}" in the Player',
+    approach_song: 'Play "{{song_name}}" in Approach mode',
+    // Said of Practice and Approach while the person does not have the song yet: one press
+    // downloads it, then opens it in the Player.
+    adds_to_your_songs: 'Adds it to your songs first',
+    download_again: 'Download again',
+    download_again_song: 'Download "{{song_name}}" again, as a second copy',
+    downloaded_again: 'A second copy of "{{song_name}}" is in your songs now.',
+    // Downloads the song and opens it in the composer, to make a new song from it.
+    edit_copy: 'Edit a copy',
+    edit_copy_song: 'Edit a copy of "{{song_name}}" in the composer',
+    // Asked when the person already has a copy of the song, which may hold their own changes; the
+    // answers are the two below, each with its second line, and Cancel.
+    edit_copy_question:
+      'You already have "{{song_name}}" in your songs. Which do you want to edit?',
+    edit_copy_open: 'The copy you have',
+    edit_copy_open_text: 'Saving changes that copy',
+    edit_copy_new: 'A new copy',
+    edit_copy_new_text: 'Downloads the song again as a new song',
+    // The "⋯" menu of the page.
+    share: 'Share',
+    link_copied: 'The link to this song was copied.',
+    link_not_copied: 'The link could not be copied.',
+    report: 'Report',
+    // Opens the author's own song, the one they published.
+    view_in_my_songs: 'View in my songs',
+    // Before the title and the author of the song this one was made from.
+    edited_from: 'Edited from:',
+    // The song's reviews.
+    reviews: 'Reviews',
+    // average is a number from 1 to 5, already written; for screen readers.
+    average_stars: 'Average: {{average}} out of 5 stars',
+    // The two optional scores of a review.
+    accuracy: 'Accuracy',
+    playability: 'Playability',
+    accuracy_help: 'How true the song is to the original music',
+    playability_help: 'How comfortable it is to play on the instrument',
+    // How many reviews gave each number of stars, as five small bars; for screen readers. stars
+    // is a number from 1 to 5, and number how many reviews gave it, written after the words, so
+    // that no language needs a plural for it.
+    spread_label: 'Reviews by number of stars',
+    spread_row: 'Reviews giving {{stars}} out of 5: {{number}}',
+    // The person's own review of the song.
+    your_review: 'Your review',
+    overall: 'Overall',
+    optional: 'optional',
+    // The name of one star or dot, for screen readers; name is Overall, Accuracy or Playability,
+    // and score a number from 1 to 5.
+    score_of: '{{name}}: {{score}} out of 5',
+    review_saved: 'Review saved.',
+    review_removed: 'Your review was removed.',
+    // Said with a "Try again" button.
+    review_not_read: 'Your review could not be read.',
+    // After a review was sent and no answer came, and reading it again failed too.
+    review_not_known: 'It is not known whether your review was saved. Try again.',
+    // Stars chosen while signed out are not sent when the person signs in as the song's author.
+    kept_score_own: 'This song is yours, so the stars you chose were not sent.',
+    remove_review: 'Remove my review',
+    // A question with the answers No and Yes; song_name is the song's title.
+    remove_review_question: 'Remove your review of "{{song_name}}"?',
+    sending: 'Sending…',
+    sign_in_to_review: 'Sign in to review this song.',
+    // Said under the line above, once a star was pressed.
+    score_kept: 'The stars you chose are sent once you are signed in.',
+    offline: 'You are offline.',
+    // Remixes: songs other people made from this one.
+    made_from_this: 'Made from this song',
+    // number is how many such songs there are in all.
+    show_all: 'Show all ({{number}})',
+    // name is the name of the person who published the song.
+    more_by: 'More by {{name}}',
+    // The song's notes, drawn as the Sheet Visualizer draws them.
+    sheet: 'Sheet',
+    show_whole_sheet: 'Show the whole sheet',
+    show_less_sheet: 'Show less of the sheet',
+    sheet_not_shown: 'The sheet could not be drawn.',
+    // The page's states.
+    not_found: 'This song is not in the Song Library any more.',
+    copy_still_yours: 'Your copy is still in your songs.',
+    back_to_library: 'Back to the Song Library',
+    // A filter of the Song Library's page: only the songs made from one song.
+    made_from_filter: 'Made from one song',
+    // Reporting a song or a profile to the people who look after the Song Library. song_name is
+    // the title of a song, name the name of a person.
+    report_song_question: 'Why are you reporting "{{song_name}}"?',
+    report_profile_question: 'Why are you reporting {{name}}?',
+    song_reason: {
+      broken: 'Not a song, or broken',
+      misleading: 'Spam or misleading',
+      offensive: 'Offensive',
+      copied: 'Copied without credit',
+      'not-made-from-original': 'Not made from the song it names',
+      other: 'Something else',
+    },
+    song_reason_text: {
+      broken: 'It is empty, or does not play',
+      misleading: 'The title or description is not what the song is',
+      offensive: 'The title, artist or description is offensive',
+      copied: "It is someone else's song, published as their own",
+      'not-made-from-original': 'It says it was edited from a song it does not come from',
+      other: 'Something not listed here',
+    },
+    profile_reason: {
+      'offensive-name': 'Offensive name',
+      'offensive-description': 'Offensive description',
+      impersonation: 'Pretends to be someone else',
+      'spam-links': 'Spam links',
+      other: 'Something else',
+    },
+    // reason is one of the reasons above, as the person chose it.
+    report_title: 'Report: {{reason}}',
+    note_label: 'A note (optional)',
+    note_placeholder: 'Anything that helps us understand',
+    note_who: 'Only the people who look after the Song Library read this note.',
+    // written and max are numbers: the characters written, and the most there may be.
+    note_count: '{{written}} / {{max}}',
+    send_report: 'Send report',
+    report_sent: 'Thanks. The report was sent.',
+    // In the "⋯" menu of a song downloaded from the Song Library, in the person's own songs.
+    open_in_library: 'Open in the Song Library',
+    // A mark on such a song when its author published it again since.
+    newer_version: 'A newer version is in the Song Library',
+    download_new_version: 'Download the new version',
+    new_version_downloaded: 'The new version of "{{song_name}}" is in your songs now.',
+    new_version_already: 'The new version of "{{song_name}}" is already in your songs.',
+    // The filter of the list of songs by where each song came from; shown as icons with these
+    // names. origin_label names the three together, for screen readers.
+    origin_label: 'Show songs by where they came from',
+    origin_all: 'All songs',
+    origin_mine: 'Songs you made',
+    origin_downloads: 'Downloaded from the Song Library',
+  },
   // Where each of a person's songs is kept: in their account, or only on this device.
   places: {
     // The marks before a song's name in the list of songs, while signed in: their tooltips, and

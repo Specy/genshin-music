@@ -18,8 +18,18 @@
   let {
     song,
     labelled = false,
+    disabled = false,
+    tooltip,
     class: cls = '',
-  }: { song: ListenRequest; labelled?: boolean; class?: ClassValue } = $props();
+  }: {
+    song: ListenRequest;
+    labelled?: boolean;
+    /** Offline, for one: the song cannot come. A listen already playing can still be paused. */
+    disabled?: boolean;
+    /** Said under the pointer of a labelled button, as why it is disabled. */
+    tooltip?: string;
+    class?: ClassValue;
+  } = $props();
 
   const phase = $derived(
     listenStore.current !== null && listenStore.current.key === song.key
@@ -63,6 +73,8 @@
   <AppButton
     class={['listen-button', cls]}
     toggled={phase === 'playing'}
+    disabled={disabled && phase === null}
+    {tooltip}
     ariaLabel={name}
     onclick={press}
     {icon}

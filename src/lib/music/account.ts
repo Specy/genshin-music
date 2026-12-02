@@ -27,14 +27,16 @@ function appName(): string {
 }
 
 /**
- * Leaves for the accounts site, to come back where the person is. What is open is saved first, as
- * the page asks before any leaving (the Composer's own question); the pill says it is signing in
- * until the browser has left, and a toast says why when it cannot.
+ * Leaves for the accounts site, to come back where the person is, with `mark` in the address when
+ * a part of the App waits for this sign-in's own return (signInReturn.ts). What is open is saved
+ * first, as the page asks before any leaving (the Composer's own question); the pill says it is
+ * signing in until the browser has left, and a toast says why when it cannot. Answers whether the
+ * browser is leaving.
  */
-export async function signIn(): Promise<void> {
-  if (!(await canLeave(ACCOUNTS_SITE))) return;
+export async function signIn(mark?: string): Promise<boolean> {
+  if (!(await canLeave(ACCOUNTS_SITE))) return false;
   logger.showPill(t('account:signing_in'), { spinner: true });
-  const refusal = await accountStore.signIn();
+  const refusal = await accountStore.signIn(window.location.href, mark);
   if (refusal === null) {
     // The browser is leaving. Brought back by its back button from its page cache, the App is
     // as it was, pill included: it goes then.
@@ -46,11 +48,12 @@ export async function signIn(): Promise<void> {
       },
       { once: true }
     );
-    return;
+    return true;
   }
   logger.hidePill();
   const message = messageOf(refusal);
   if (message !== null) logger.error(musicText(message));
+  return false;
 }
 
 /** The names of songs on this device, as a list in the person's language. */

@@ -57,6 +57,10 @@ export async function startHarness(options: {
     signedIn?: boolean
     picture?: boolean
     signInReturn?: SignInReturn
+    /** The mark of the sign-in the return comes back from (src/lib/music/signInReturn.ts). */
+    signInMark?: string
+    /** The stand-in of a harness before, as the App opens again against the same service. */
+    standIn?: MusicAppStandIn
     before?: (standIn: MusicAppStandIn) => void
     /** The channel on which this tab hears the others (anotherTab). */
     tabs?: TabChannel
@@ -67,9 +71,10 @@ export async function startHarness(options: {
     stopLast?.()
     visited.length = 0
     const clock: SyncClock = {now: () => Date.now(), after: () => () => {}}
-    const standIn = musicAppStandIn({clock, game: currentGame.id === 'sky' ? 'sky' : 'genshin'})
+    const standIn = options.standIn ?? musicAppStandIn({clock, game: currentGame.id === 'sky' ? 'sky' : 'genshin'})
     standIn.addAuthor(ANA, 'ana_plays', options.picture === false ? {} : {picture: 'lyre'})
     if (options.signedIn !== false) standIn.signInAs(ANA)
+    else if (options.standIn !== undefined) standIn.endSignIn()
     options.before?.(standIn)
     const device = inMemoryDevice()
     const memory = options.memory ?? inMemorySyncMemory()
@@ -84,7 +89,7 @@ export async function startHarness(options: {
     }
     const unsubscribe = engine.subscribe(state => { testSync.state = state })
     testSync.engine = engine
-    testAccountStore.start(standIn.service, options.signInReturn ?? null)
+    testAccountStore.start(standIn.service, options.signInReturn ?? null, options.signInMark ?? null)
     music.service = standIn.service
     await engine.start()
     await testAccountStore.load()

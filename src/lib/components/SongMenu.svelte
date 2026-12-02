@@ -36,7 +36,9 @@
   import SongFolderContent from './SongFolderContent.svelte';
   import SongMenuSearch from './SongMenuSearch.svelte';
   import MusicPart from './music/MusicPart.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
+  import type { OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
 
   let {
     songs,
@@ -70,6 +72,10 @@
   // Where each song is kept, while the music switch is on and the person signed in: the filter by
   // place, null for every song, and the song whose row the status line asked to show.
   let placeFilter: PlaceFilterChoice | null = $state.raw(null);
+  // Where each song came from, while the music switch is on: the filter of the person's own songs
+  // from their Downloads, null for every song. Its choice outlives its control, which goes with the
+  // switch: with the switch off the panel keeps no song by it.
+  let originFilter: OriginFilterChoice | null = $state.raw(null);
   let revealing: { readonly id: string } | null = $state.raw(null);
   let root: HTMLDivElement | undefined = $state();
 
@@ -79,7 +85,10 @@
 
   const filteredSongs = $derived.by(() => {
     const excluded = songs.filter(
-      (s) => !exclude?.includes(s.type) && (placeFilter === null || placeFilter.keep(s.id))
+      (s) =>
+        !exclude?.includes(s.type) &&
+        (placeFilter === null || placeFilter.keep(s.id)) &&
+        (originFilter === null || !music.on || originFilter.keep(s.id))
     );
     if (searchValue === '') return excluded;
     const searcher = new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true });
@@ -158,6 +167,7 @@
     if (!shows(id)) return;
     searchValue = '';
     placeFilter = null;
+    originFilter = null;
     revealing = { id };
     void (async () => {
       await tick();
@@ -191,6 +201,10 @@
         signedIn
         load={() => import('./music/PlaceFilter.svelte')}
         props={{ selected: placeFilter, onChange: (choice) => (placeFilter = choice) }}
+      />
+      <MusicPart
+        load={() => import('./music/library/OriginFilter.svelte')}
+        props={{ selected: originFilter, onChange: (choice) => (originFilter = choice), shows }}
       />
     {/if}
     {@render importButton?.()}

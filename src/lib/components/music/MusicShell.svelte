@@ -8,7 +8,7 @@
    * at the first sign-in on a device that has songs, the offer to move them to the Account, with
    * the list for choosing songs, which the account page opens too (the study, 3.3); and the choice
    * between the two versions of a song changed on another device. The offer, the list and the
-   * choice are loaded only once someone is signed in.
+   * choice are loaded only once someone is signed in; the note of a report, for anyone.
    */
   import { onDestroy, untrack } from 'svelte';
   import { APP_NAME } from '$core/legacyConfig';
@@ -145,3 +145,5 @@
 
 <MusicPart signedIn load={() => import('./MoveSongsList.svelte')} props={{}} />
 <MusicPart signedIn load={() => import('./VersionChoice.svelte')} props={{}} />
+<!-- A report's note, for anyone: a song's page and a profile's report through it. -->
+<MusicPart load={() => import('./ReportNote.svelte')} props={{}} />
