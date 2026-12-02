@@ -390,6 +390,7 @@
             exclude={excludedSongsForAudioPicker}
             style="margin-top:0.6rem"
             SongComponent={VsrgComposerAudioSongRow}
+            places={false}
             componentProps={{
               currentSongId: data.audioSongId,
               onClick: functions.setAudioSong,

@@ -17,6 +17,7 @@
   import { metronome } from '$lib/audio/Metronome';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayWithPlace } from '$lib/music/songPlaces.svelte';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
@@ -645,12 +646,13 @@
       const id = await songsStore.addSong(song);
       song.id = id;
       const type = song.type ?? (song.data.isComposedVersion ? 'composed' : 'recorded');
-      logger.success(
+      sayWithPlace(
         t('logs:song_added_to_folder', {
           song_name: song.name,
           folder_name: t(`menu:${type}`),
         }),
-        4000
+        (text) => logger.success(text, 4000),
+        [id]
       );
     } catch (e) {
       console.error(e);

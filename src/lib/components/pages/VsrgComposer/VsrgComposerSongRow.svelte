@@ -13,6 +13,7 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
 
@@ -159,6 +160,12 @@
   <div class="row">Invalid song</div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
+    <MusicPart
+      signedIn
+      load={() => import('$cmp/music/PlaceMark.svelte')}
+      props={{ id: data.id, name: data.name }}
+    />
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openSong}
@@ -207,6 +214,11 @@
             {/each}
           </select>
         </FloatingDropdownRow>
+        <MusicPart
+          signedIn
+          load={() => import('$cmp/music/PlaceMenuRow.svelte')}
+          props={{ id: data.id, name: data.name }}
+        />
         <FloatingDropdownRow onclick={downloadSong}>
           {@render faDownloadIcon()}
           <FloatingDropdownText text="Download" />

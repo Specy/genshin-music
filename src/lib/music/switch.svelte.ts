@@ -56,6 +56,11 @@ class MusicSwitch {
    * is stopped, and the pages say so with a way to try again (startMusic).
    */
   failed = $state(false);
+  /**
+   * Whether someone is signed in, as sync last said (SyncStore): the parts that only a signed-in
+   * person has are loaded and shown only then, so that a page asks it without loading sync.
+   */
+  signedIn = $state(false);
 
   get on(): boolean {
     return this.service !== null;
@@ -115,4 +120,5 @@ export function stopMusic(): void {
   music.service = null;
   music.ready = false;
   music.failed = false;
+  music.signedIn = false;
 }

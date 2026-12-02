@@ -1,0 +1,41 @@
+<script lang="ts">
+  /**
+   * The row of a song's "⋯" menu that moves it, while signed in (the interface study, 3.3): "Move
+   * to my account" for a song only on this device, and "Keep only on this device", which asks
+   * first, for a song in the Account. A press closes the menu, and the row takes no other press
+   * until the move it started has settled.
+   */
+  import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';
+  import IconMobileScreen from '~icons/fa6-solid/mobile-screen';
+  import FloatingDropdownRow from '../utility/FloatingDropdownRow.svelte';
+  import FloatingDropdownText from '../utility/FloatingDropdownText.svelte';
+  import { floatingDropdown } from '../utility/floatingDropdown';
+  import { syncStore } from '$stores/SyncStore.svelte';
+  import { keepOnDevice, moveToAccount, moving } from '$lib/music/places';
+  import { t } from '$i18n/binding.svelte';
+
+  let { id, name }: { id: string | null; name: string } = $props();
+
+  const menu = floatingDropdown();
+  const signedIn = $derived(syncStore.state.session.kind === 'signed-in');
+  const inAccount = $derived(id !== null && syncStore.state.songs.has(id));
+
+  function press(song: string, move: (id: string, name: string) => Promise<void>) {
+    menu?.close();
+    void move(song, name);
+  }
+</script>
+
+{#if signedIn && id !== null}
+  {#if inAccount}
+    <FloatingDropdownRow disabled={moving.has(id)} onclick={() => press(id, keepOnDevice)}>
+      <IconMobileScreen class="place-menu-icon" style="margin-right:0.4rem" />
+      <FloatingDropdownText text={t('places:keep_on_device')} />
+    </FloatingDropdownRow>
+  {:else}
+    <FloatingDropdownRow disabled={moving.has(id)} onclick={() => press(id, moveToAccount)}>
+      <IconCloudArrowUp class="place-menu-icon" style="margin-right:0.4rem" />
+      <FloatingDropdownText text={t('places:move_to_account')} />
+    </FloatingDropdownRow>
+  {/if}
+{/if}

@@ -17,8 +17,18 @@ import {game as currentGame} from '$game'
 export const ANA = {id: 'profile-ana-00000001', displayName: 'Ana'}
 
 class TestSync {
-    state: SyncState = $state.raw(SIGNED_OUT_STATE)
+    #state: SyncState = $state.raw(SIGNED_OUT_STATE)
     engine: SyncEngine | null = null
+
+    get state(): SyncState {
+        return this.#state
+    }
+
+    /** As SyncStore does, the switch hears whether someone is signed in. */
+    set state(state: SyncState) {
+        this.#state = state
+        music.signedIn = state.session.kind === 'signed-in'
+    }
 }
 
 export const testSync = new TestSync()

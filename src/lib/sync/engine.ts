@@ -12,7 +12,14 @@
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type { DeviceLibrary } from './device';
-import type { AccountRecord, Session, SongPlace, SongRecord, SyncMemory } from './memory';
+import type {
+  AccountRecord,
+  Session,
+  SongPlace,
+  SongRecord,
+  SongRefusal,
+  SyncMemory,
+} from './memory';
 import {
   READ_EVERY_MS,
   agreed,
@@ -29,6 +36,7 @@ import {
   movingTogether,
   newSongRecord,
   placeForNewSong,
+  refusalHolds,
   resolved,
   roomLeft,
   signOutPlan,
@@ -96,6 +104,11 @@ export interface SyncState {
   readonly songs: ReadonlyMap<string, SongMark>;
   /** How many songs have something waiting to be sent: an edit, a deletion or a move. */
   readonly waiting: number;
+  /**
+   * How many of those wait to leave the Account: deleted on this device, or moved back to it,
+   * and the service not told yet.
+   */
+  readonly leaving: number;
   /** The songs changed on another device, for which the person has to pick a version. */
   readonly changedElsewhere: readonly string[];
   readonly activity: {
@@ -119,6 +132,7 @@ export const SIGNED_OUT_STATE: SyncState = {
   lastPlace: 'account',
   songs: new Map(),
   waiting: 0,
+  leaving: 0,
   changedElsewhere: [],
   activity: { busy: false, offline: false, retryAt: null },
   firstSignInOffer: null,
@@ -144,11 +158,60 @@ interface StoppedSignOut {
   readonly edits: ReadonlyMap<string, number>;
 }
 
+/** A song a move to the Account sent, which the service would not take as it is. */
+export interface RefusedMove {
+  readonly id: string;
+  readonly refusal: SongRefusal;
+}
+
 export type MoveOutcome =
-  | { readonly kind: 'moved'; readonly songs: readonly string[] }
+  /**
+   * The move is recorded, and the pass that sends it has ended. `songs` are the songs that moved
+   * together; of them, `done` the service has answered for (it holds them, or let them go),
+   * `waiting` it has not answered for yet (no answer, or it asked the device to wait), and
+   * `refused` it would not take.
+   */
+  | {
+      readonly kind: 'moved';
+      readonly songs: readonly string[];
+      readonly done: readonly string[];
+      readonly waiting: readonly string[];
+      readonly refused: readonly RefusedMove[];
+    }
   /** These songs were changed on another device: the person picks a version first. */
   | { readonly kind: 'choose-first'; readonly songs: readonly string[] }
-  | { readonly kind: 'not-signed-in' };
+  | { readonly kind: 'not-signed-in' }
+  /** The Allowance has no room for every song that moves together: `needed`, `room`. None moved. */
+  | {
+      readonly kind: 'no-room';
+      readonly allowance: Allowance;
+      readonly needed: number;
+      readonly room: number;
+    }
+  /** Another Account is on the device than the one the person was asked about: none moved. */
+  | { readonly kind: 'account-changed' }
+  /** These songs changed after the person was asked about them: none moved. */
+  | { readonly kind: 'song-changed'; readonly songs: readonly string[] };
+
+/**
+ * A move back to this device as the person is asked about it: the Account, and each Synced Song
+ * that moves with the edit it has then. The answer holds for these alone (moveToDevice).
+ */
+export interface MoveQuestion {
+  readonly account: ProfileId;
+  readonly edits: ReadonlyMap<string, number>;
+}
+
+export type MoveAsk =
+  | { readonly kind: 'ask'; readonly question: MoveQuestion; readonly songs: readonly string[] }
+  | Extract<MoveOutcome, { readonly kind: 'choose-first' | 'not-signed-in' }>;
+
+/** A move recorded under the lock, before its pass. */
+interface RecordedMove {
+  readonly kind: 'recorded';
+  readonly profile: ProfileId;
+  readonly songs: readonly string[];
+}
 
 /** A pass stops at an answer that no step can go past: no answer, a refusal, a sign-in ended. */
 class PassStopped extends Error {
@@ -160,6 +223,11 @@ class PassStopped extends Error {
 function need<T, C extends ServiceErrorCode>(answer: Answer<T, C>): T {
   if (answer.ok) return answer.value;
   throw new PassStopped(answer.error);
+}
+
+/** Whether a song is on its way to `profile`'s Account: the service has never held it. */
+function onItsWay(record: SongRecord, profile: ProfileId): boolean {
+  return record.account === profile && record.intent === 'synced' && record.version === 0;
 }
 
 export class SyncEngine {
@@ -282,24 +350,42 @@ export class SyncEngine {
     await this.pass(false);
   }
 
-  /** A song was added on this device, with the place the person chose, or none where no prompt asked. */
-  async songAdded(id: string, chosen?: SongPlace): Promise<void> {
+  /**
+   * A song was added on this device, with the place the person chose, or none where no prompt
+   * asked. Answers where it went, or null when nobody is signed in.
+   */
+  async songAdded(id: string, chosen?: SongPlace): Promise<SongPlace | null> {
+    // One after another, in the order they were added, so that each counts the songs before it.
+    const placed = await this.lock.run(() => this.placeNewSong(id, chosen));
+    if (placed !== null) await this.publish();
+    return placed;
+  }
+
+  private async placeNewSong(id: string, chosen?: SongPlace): Promise<SongPlace | null> {
     const profile = await this.signedInProfile();
-    if (profile === null) return;
+    if (profile === null) return null;
     const account =
       chosen === undefined
         ? await this.memory.account(profile)
         : await this.memory.changeAccount(profile, (stored) => ({ ...stored, lastPlace: chosen }));
+    // The songs on their way take room that the service has not counted yet: an import of many
+    // songs fills the Allowance as it goes, and those past it stay on the device.
+    const onTheirWay = (await this.memory.songs()).filter(
+      (record) => record.id !== id && onItsWay(record, profile)
+    ).length;
+    const { allowance } = account;
     const place =
       chosen ??
       placeForNewSong({
         signedIn: true,
         prompted: false,
         lastPlace: account.lastPlace,
-        allowance: account.allowance,
+        allowance: allowance === null ? null : { ...allowance, used: allowance.used + onTheirWay },
       }).place;
-    if (place === 'account') await this.toAccount(profile, [id], this.clock.now());
-    await this.publish();
+    return place === 'account' &&
+      (await this.toAccount(profile, [id], this.clock.now())).includes(id)
+      ? 'account'
+      : 'device';
   }
 
   /** A song was saved on this device: an edit, a rename, a move to another folder. */
@@ -343,36 +429,94 @@ export class SyncEngine {
     await this.publish();
   }
 
-  /** Moves Local Songs to the Account, each chart with the song it is played over. */
+  /**
+   * Moves Local Songs to the Account, each chart with the song it is played over, when the
+   * Allowance has room for all of them; and sends them, answering once the service has answered.
+   */
   async moveToAccount(ids: readonly string[]): Promise<MoveOutcome> {
-    const profile = await this.signedInProfile();
-    if (profile === null) return { kind: 'not-signed-in' };
-    const moved = await this.toAccount(profile, ids, 0);
-    await this.publish();
-    void this.pass(false);
-    return { kind: 'moved', songs: moved };
+    const recorded = await this.lock.run(async (): Promise<RecordedMove | MoveOutcome> => {
+      const profile = await this.signedInProfile();
+      if (profile === null) return { kind: 'not-signed-in' };
+      const songs = await this.device.songs();
+      const records = (await this.memory.songs()).filter((record) => record.account === profile);
+      // The service holds a song still while a move back to the device waits to be sent.
+      const held = new Set(
+        records.flatMap((record) =>
+          record.intent === 'synced' || record.version > 0 ? [record.id] : []
+        )
+      );
+      const needed = movingTogether(ids, songs, 'account').filter(
+        (id) => songs.some((song) => song.id === id) && !held.has(id)
+      ).length;
+      const { allowance } = await this.memory.account(profile);
+      if (allowance !== null && needed > 0) {
+        const room = roomLeft(
+          allowance,
+          records.filter((record) => onItsWay(record, profile)).length
+        );
+        if (needed > room) return { kind: 'no-room', allowance, needed, room };
+      }
+      return { kind: 'recorded', profile, songs: await this.toAccount(profile, ids, 0) };
+    });
+    if (recorded.kind !== 'recorded') return recorded;
+    return this.sendMove(recorded, 'account');
+  }
+
+  /**
+   * What moving songs back to this device asks the person about: the Account and the songs as
+   * they are now, which the answer is given for (moveToDevice). A song changed on another device
+   * waits for a pick.
+   */
+  async askToDevice(ids: readonly string[]): Promise<MoveAsk> {
+    const { session } = await this.memory.device();
+    if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
+    const account = session.profile.id;
+    const moving = movingTogether(ids, await this.device.songs(), 'device');
+    const records = await this.syncedRecords(moving, account);
+    const conflicted = records.flatMap((record) => (record.other === null ? [] : [record.id]));
+    if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
+    return {
+      kind: 'ask',
+      question: { account, edits: new Map(records.map((record) => [record.id, record.edit])) },
+      songs: moving,
+    };
   }
 
   /**
    * Moves Synced Songs back to this device [0037]: they leave the Account, and every other
    * device keeps its copy as a Local Song. A song changed on another device waits for a pick.
+   * With `question`, the person's answer to askToDevice, nothing moves unless the same Account
+   * is on the device and every song that moves is as it was when they were asked. Answers once
+   * the service has answered.
    */
-  async moveToDevice(ids: readonly string[]): Promise<MoveOutcome> {
-    const { session } = await this.memory.device();
-    if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
-    const moving = movingTogether(ids, await this.device.songs(), 'device');
-    const records = await Promise.all(moving.map((id) => this.memory.song(id)));
-    const conflicted = records.flatMap((record) =>
-      record?.intent === 'synced' && record.other !== null ? [record.id] : []
-    );
-    if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
-    for (const id of moving)
-      await this.memory.changeSong(id, (stored) =>
-        stored?.intent === 'synced' ? { ...stored, intent: 'local' } : stored
-      );
-    await this.publish();
-    void this.pass(false);
-    return { kind: 'moved', songs: moving };
+  async moveToDevice(ids: readonly string[], question?: MoveQuestion): Promise<MoveOutcome> {
+    const recorded = await this.lock.run(async (): Promise<RecordedMove | MoveOutcome> => {
+      const { session } = await this.memory.device();
+      if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
+      const account = session.profile.id;
+      if (question !== undefined && question.account !== account)
+        return { kind: 'account-changed' };
+      const moving = movingTogether(ids, await this.device.songs(), 'device');
+      const records = await this.syncedRecords(moving, account);
+      const conflicted = records.flatMap((record) => (record.other === null ? [] : [record.id]));
+      if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
+      if (question !== undefined) {
+        const now = new Map(records.map((record) => [record.id, record.edit]));
+        const changed = [...new Set([...now.keys(), ...question.edits.keys()])].filter(
+          (id) => now.get(id) !== question.edits.get(id)
+        );
+        if (changed.length > 0) return { kind: 'song-changed', songs: changed };
+      }
+      for (const id of moving)
+        await this.memory.changeSong(id, (stored) =>
+          stored?.intent === 'synced' && stored.account === account
+            ? { ...stored, intent: 'local' }
+            : stored
+        );
+      return { kind: 'recorded', profile: account, songs: moving };
+    });
+    if (recorded.kind !== 'recorded') return recorded;
+    return this.sendMove(recorded, 'device');
   }
 
   /**
@@ -985,6 +1129,41 @@ export class SyncEngine {
     if (triesLeft > 0) await this.sendSong(profile, id, true, triesLeft - 1);
   }
 
+  /** The records of `ids` that are Synced Songs of `account`. */
+  private async syncedRecords(ids: readonly string[], account: ProfileId): Promise<SongRecord[]> {
+    const records = await Promise.all(ids.map((id) => this.memory.song(id)));
+    return records.flatMap((record) =>
+      record?.intent === 'synced' && record.account === account ? [record] : []
+    );
+  }
+
+  /** Sends a move just recorded, and says what became of each of its songs. */
+  private async sendMove(move: RecordedMove, to: SongPlace): Promise<MoveOutcome> {
+    await this.publish();
+    await this.pass(false);
+    const { profile, songs } = move;
+    const { allowance } = await this.memory.account(profile);
+    const done: string[] = [];
+    const waiting: string[] = [];
+    const refused: RefusedMove[] = [];
+    for (const id of songs) {
+      const record = await this.memory.song(id);
+      const own = record !== undefined && record.account === profile;
+      if (to === 'device') {
+        // Its record goes once the service has let it go; one synced again moved back since.
+        if (!own) done.push(id);
+        else if (record.intent === 'local') waiting.push(id);
+        continue;
+      }
+      if (!own || record.intent !== 'synced') continue;
+      if (record.version > 0 && !record.changed && record.other === null) done.push(id);
+      else if (record.refusal !== null && refusalHolds(record.refusal, record.edit, allowance))
+        refused.push({ id, refusal: record.refusal });
+      else waiting.push(id);
+    }
+    return { kind: 'moved', songs, done, waiting, refused };
+  }
+
   /** The offer is made once: a device with no Local Songs at its first sign-in never makes it. */
   private async settleOffer(profile: ProfileId): Promise<void> {
     const account = await this.memory.account(profile);
@@ -1151,6 +1330,7 @@ export class SyncEngine {
       lastPlace: account?.lastPlace ?? 'account',
       songs,
       waiting: records.filter(anythingWaiting).length,
+      leaving: records.filter((record) => record.intent !== 'synced').length,
       changedElsewhere: records.flatMap((record) => (record.other === null ? [] : [record.id])),
       activity: {
         busy: this.busy,

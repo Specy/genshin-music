@@ -5,6 +5,7 @@
   import { songService } from '$core/Services/SongService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayWithPlace } from '$lib/music/songPlaces.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
@@ -12,6 +13,7 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
 
@@ -119,8 +121,8 @@
     clone.name = `${parsed.name} - (clone)`;
     // A copy is not the Published Song's source: it forgets what the original was published as.
     clone.library = libraryOfCopy(parsed.library);
-    await songsStore.addSong(clone);
-    logger.log(t('logs:cloned_song', { song_name: data.name }));
+    const id = await songsStore.addSong(clone);
+    sayWithPlace(t('logs:cloned_song', { song_name: data.name }), (text) => logger.log(text), [id]);
   }
 </script>
 
@@ -226,6 +228,12 @@
   </div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
+    <MusicPart
+      signedIn
+      load={() => import('$cmp/music/PlaceMark.svelte')}
+      props={{ id: data.id, name: data.name }}
+    />
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openInComposer}
@@ -279,6 +287,11 @@
             {/each}
           </select>
         </FloatingDropdownRow>
+        <MusicPart
+          signedIn
+          load={() => import('$cmp/music/PlaceMenuRow.svelte')}
+          props={{ id: data.id, name: data.name }}
+        />
         <FloatingDropdownRow style="width:100%" onclick={editSong}>
           {@render faEditIcon()}
           <FloatingDropdownText text={t('common:edit_song')} />

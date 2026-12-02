@@ -1636,6 +1636,85 @@ export const i18n_en = {
     // Every part of the song is muted, or it has no notes.
     nothing_to_play: 'This song has no notes to play.',
   },
+  // Where each of a person's songs is kept: in their account, or only on this device.
+  places: {
+    // The marks before a song's name in the list of songs, while signed in: their tooltips, and
+    // their names for screen readers.
+    in_account: 'In your account',
+    waiting: 'Waiting to be saved to your account',
+    on_device: 'Only on this device',
+    changed_elsewhere: 'Changed on another device. Choose which version to keep.',
+    // A song the account did not take, for a reason other than being full.
+    not_taken: 'Not saved to your account. It stays on this device.',
+    // The same, said once the person tried to move the song. song_name is the name of a song.
+    not_taken_song: '"{{song_name}}" was not saved to your account. It stays on this device.',
+    // The line at the top of the list of songs. used and allowed are numbers of songs, written with
+    // the count after the words, so that no language needs a plural for it.
+    all_saved: 'Songs in your account: {{used}} of {{allowed}}. All changes are saved.',
+    // The same, before the account has said how many songs it holds.
+    all_saved_uncounted: 'All changes are saved.',
+    // number is a number of songs.
+    waiting_count: 'Songs waiting to be saved to your account: {{number}}',
+    offline_waiting:
+      'You are offline. Songs to be saved to your account when you are back online: {{number}}',
+    offline_saved: 'You are offline. All changes are saved.',
+    // Songs deleted on this device, or kept only on it, that the account has not been told of yet.
+    // number is a number of songs.
+    leaving_count: 'Songs waiting to leave your account: {{number}}',
+    offline_leaving:
+      'You are offline. Songs to leave your account when you are back online: {{number}}',
+    // Songs the account would not take, for a reason other than being full. number is a number of
+    // songs.
+    not_taken_count: 'Songs your account did not take, kept on this device: {{number}}',
+    // A link to the first such song. number is a number of songs.
+    changed_count: 'Songs changed on another device: {{number}}',
+    // Shown signed out, with a "Sign in" button beside it.
+    signed_out_line: 'Your songs are saved on this device only.',
+    // The cross that hides the line above for good, for screen readers and as its tooltip.
+    hide_line: 'Do not show this again',
+    // The filter of the list of songs by where each song is kept; shown as icons with these names.
+    // filter_label names the three together, for screen readers.
+    filter_label: 'Show songs by where they are kept',
+    filter_all: 'All songs',
+    filter_account: 'In my account',
+    filter_device: 'On this device',
+    // In the "⋯" menu of a song.
+    move_to_account: 'Move to my account',
+    keep_on_device: 'Keep only on this device',
+    // A question with the answers No and Yes. song_name is the name of a song.
+    keep_on_device_question:
+      'Keep "{{song_name}}" only on this device?\n\nIt leaves your account. Your other devices keep their own copy, only on those devices.',
+    moved_to_account: '"{{song_name}}" is in your account now.',
+    kept_on_device: '"{{song_name}}" is only on this device now.',
+    // Said when a move could not reach the account yet; it goes on by itself later.
+    move_waiting_account:
+      '"{{song_name}}" is waiting to be saved to your account. It is saved there as soon as your account can be reached.',
+    move_waiting_device:
+      '"{{song_name}}" is waiting to leave your account. It leaves as soon as your account can be reached.',
+    // A song moves with the songs that belong to it (a chart with the song it is played over), and
+    // the account has no room for all of them. needed and room are numbers of songs.
+    move_no_room:
+      'Not enough room in your account. Songs to move: {{needed}}. Room left: {{room}}.',
+    // The person was asked whether to move a song, and before they answered, another account was
+    // signed in on this device, or the song was changed: nothing was moved.
+    account_changed: 'Nothing was moved: another account is signed in now.',
+    song_changed: '"{{song_name}}" changed while you were asked, so nothing was moved. Try again.',
+    // The person has to pick one of the two versions before the song can move.
+    choose_first:
+      '"{{song_name}}" was changed on another device. Choose which version to keep first.',
+    // Said after a message that a song was added, imported or copied.
+    added_to_account: 'Kept in your account.',
+    added_to_device: 'Kept only on this device.',
+    // Songs added together, some kept in the account and some only on this device. account and
+    // device are numbers of songs.
+    added_mixed: 'Kept in your account: {{account}}. Kept only on this device: {{device}}.',
+    // message is the message that a song was added; place is one of the two sentences above, on a
+    // line of its own.
+    with_place: '{{message}}\n{{place}}',
+    // On the backup page, while signed in.
+    backup_line:
+      'A backup holds the songs on this device. Songs in your account are also kept online.',
+  },
 } as const;
 
 //console.log(JSON.stringify(i18n_en, null, 4))

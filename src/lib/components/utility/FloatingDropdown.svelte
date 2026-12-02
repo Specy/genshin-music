@@ -29,6 +29,7 @@
   import type { Component, Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import SongActionButton from '../inputs/SongActionButton.svelte';
+  import { provideFloatingDropdown } from './floatingDropdown';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. `.dropdown-select` - the dropdown some callers put inside a
@@ -90,6 +91,8 @@
   // single-open rule wins even mid-rename - the caller's `onClose` still runs,
   // so its rename state is reset rather than stranded on a closed menu.
   const instance: OpenDropdown = { close };
+  // A row inside may close the menu (./floatingDropdown.ts); none of the App's own rows does.
+  provideFloatingDropdown({ close });
 
   function close() {
     if (!isActive) return;

@@ -41,6 +41,7 @@
     data,
     isDefault,
     defaultOpen = false,
+    openRequest = null,
   }: {
     children?: Snippet;
     backgroundColor: string;
@@ -49,6 +50,9 @@
     data: Folder;
     isDefault?: boolean;
     defaultOpen?: boolean;
+    // A request to open the folder, as a list does to show a song's row in it: each new object
+    // opens it once more, a folder the person closed since included. Null asks nothing.
+    openRequest?: object | null;
   } = $props();
 
   // A writable $derived: `expanded` starts equal to `defaultOpen` and tracks
@@ -56,6 +60,10 @@
   // (Svelte allows assigning to a $derived to override it until its
   // dependency changes again).
   let expanded = $derived(defaultOpen);
+  // Each new request opens the folder, whatever the person did with it since; none closes it.
+  $effect.pre(() => {
+    if (openRequest !== null) expanded = true;
+  });
   let isRenaming = $state(false);
   let folderName = $derived(data.name);
 

@@ -27,6 +27,7 @@ import {themeStore} from "$stores/ThemeStore.svelte"
 import {AppError} from "../Errors"
 import type {SerializedSongKind} from "../types"
 import {logger} from "$stores/LoggerStore.svelte"
+import {sayWithPlace} from "$lib/music/songPlaces.svelte"
 import {APP_NAME} from "../legacyConfig"
 import {i18n} from "$i18n/i18n";
 
@@ -108,6 +109,17 @@ class UnknownFileResult {
         this.successful.push(file)
     }
 
+    /** The ID each imported song was stored under, for the message that names where it is kept. */
+    private readonly songIds = new WeakMap<object, string>()
+
+    rememberSongId(song: object, id: string) {
+        this.songIds.set(song, id)
+    }
+
+    songIdOf(song: object): string | null {
+        return this.songIds.get(song) ?? null
+    }
+
     getSongErrors(): ImportError<UnknownSong>[] {
         return this.errors.filter(error => FileService.getSerializedObjectType(error.file) === FileKind.Song) as ImportError<UnknownSong>[]
     }
@@ -180,13 +192,18 @@ export class FileService {
         }
         const songs = result.getSuccessfulSongs()
         const songErrors = result.getSongErrors()
+        //each message names where its songs went, while sync says so (songPlaces.svelte.ts)
+        const idsOf = (some: UnknownSong[]) => some.flatMap(s => {
+            const id = result.songIdOf(s)
+            return id === null ? [] : [id]
+        })
         if (songs.length > 5) {
-            logger.success(i18n.t("logs:imported_n_songs", {n: songs.length}))
+            sayWithPlace(i18n.t("logs:imported_n_songs", {n: songs.length}), text => logger.success(text), idsOf(songs))
         } else {
-            songs.forEach(s => logger.success(i18n.t("logs:imported_song", {
+            songs.forEach(s => sayWithPlace(i18n.t("logs:imported_song", {
                 song_name: s.name,
                 song_type: i18n.t(`menu:${s.type}`)
-            })))
+            }), text => logger.success(text), idsOf([s])))
         }
         songErrors.forEach(e => logger.error(`${i18n.t('logs:error_importing_song', {song_name: e.file?.name ?? ''})} | ${e.error}`))
         const unknown = result.getUnknownErrors()
@@ -317,6 +334,7 @@ export class FileService {
                 const parsed = songService.parseSong(song)
                 const id = await songsStore.addSong(parsed)
                 songIds.set(oldId!, id)
+                result.rememberSongId(parsed, id)
                 if (converted && convertedSongLostNotes(parsed)) result.convertedWithStrandedNotes++
                 result.appendSuccessful(parsed)
             } catch (e) {
@@ -331,7 +349,7 @@ export class FileService {
                 vsrgSong.folderId = folderIds.get(vsrgSong.folderId!) ?? null
                 const converted = isForeignSong(vsrgSong)
                 const parsed = songService.parseSong(vsrgSong)
-                await songsStore.addSong(parsed)
+                result.rememberSongId(parsed, await songsStore.addSong(parsed))
                 if (converted && convertedSongLostNotes(parsed)) result.convertedWithStrandedNotes++
                 result.appendSuccessful(parsed)
             } catch (e) {

@@ -40,6 +40,7 @@
   import rotateImg from '$lib/assets/images/rotate.svg';
   import { applyAppScale, readStoredAppScale } from './appScale';
   import { startMusic, stopMusic } from '$lib/music/switch.svelte';
+  import { remindToBackUp } from '$lib/music/songPlaces.svelte';
 
   // Effects-only orchestrator: no visual output except the rotate-screen
   // overlay markup below. Each block is commented with what it does.
@@ -204,10 +205,12 @@
     const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
       1000 * 60 * 60 * 24 * 7 * 3
     ); //3 weeks
-    if (shouldShowBackupWarning) {
-      logger.warn(t('logs:suggest_backup'), 8000);
-      settingsService.setLastBackupWarningTime(Date.now());
-    }
+    // Not for a person whose songs are all in their account, once the switch says who that is.
+    if (shouldShowBackupWarning)
+      remindToBackUp(() => {
+        logger.warn(t('logs:suggest_backup'), 8000);
+        settingsService.setLastBackupWarningTime(Date.now());
+      });
   });
 
   // File Handling API launch consumer -> confirm -> fileService.importAndLog.

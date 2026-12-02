@@ -36,11 +36,17 @@
     selected,
     onChange,
     style,
+    label,
   }: {
     options: Option<T>[];
     selected: T;
     onChange: (value: T) => void;
     style?: string;
+    /**
+     * Names the options as one group for a screen reader, and has each option say whether it is
+     * the one chosen. Left out, the slider is as it always was.
+     */
+    label?: string;
   } = $props();
 
   let rootEl: HTMLDivElement | undefined = $state();
@@ -82,6 +88,8 @@
 
 <div
   class="multiple-option-slider"
+  role={label === undefined ? undefined : 'group'}
+  aria-label={label}
   bind:this={rootEl}
   style="border: solid 0.1rem {selectedOption?.color ?? 'var(--accent)'}; {style}"
 >
@@ -92,6 +100,7 @@
       onclick={() => onChange(option.value)}
       data-value={option.value}
       aria-label={option.icon ? option.text : undefined}
+      aria-pressed={label === undefined ? undefined : option === selectedOption}
       class={[
         option === selectedOption && 'multiple-options-selected',
         option.icon && 'multiple-option-icon',

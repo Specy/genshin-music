@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts" generics="T extends SongMenuRowProps">
-  import type { Component, Snippet } from 'svelte';
+  import { tick, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import FuzzySearch from 'fuzzy-search';
   import { Folder } from '$core/Folder';
@@ -35,6 +35,8 @@
   import SongFolder from './SongFolder.svelte';
   import SongFolderContent from './SongFolderContent.svelte';
   import SongMenuSearch from './SongMenuSearch.svelte';
+  import MusicPart from './music/MusicPart.svelte';
+  import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
 
   let {
     songs,
@@ -46,6 +48,7 @@
     exclude,
     onCreateFolder,
     importButton,
+    places = true,
   }: {
     songs: SongStorable[];
     SongComponent: Component<T>;
@@ -58,16 +61,26 @@
     //the page's own import control (each page imports a different song kind),
     //rendered in the search row where the create-folder button used to sit
     importButton?: Snippet;
+    //whether this is a Songs panel, which shows where the songs are kept (its status line and
+    //its filter by place) while the music switch is on; a list that only picks a song does not
+    places?: boolean;
   } = $props();
 
   let searchValue = $state('');
+  // Where each song is kept, while the music switch is on and the person signed in: the filter by
+  // place, null for every song, and the song whose row the status line asked to show.
+  let placeFilter: PlaceFilterChoice | null = $state.raw(null);
+  let revealing: { readonly id: string } | null = $state.raw(null);
+  let root: HTMLDivElement | undefined = $state();
 
   function isInFolder(folders: Folder[], song: SongStorable) {
     return folders.some((f) => f.id === song.folderId);
   }
 
   const filteredSongs = $derived.by(() => {
-    const excluded = songs.filter((s) => !exclude?.includes(s.type));
+    const excluded = songs.filter(
+      (s) => !exclude?.includes(s.type) && (placeFilter === null || placeFilter.keep(s.id))
+    );
     if (searchValue === '') return excluded;
     const searcher = new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true });
     return searcher.search(searchValue);
@@ -126,9 +139,46 @@
   function rowProps(song: SongStorable): T {
     return { ...componentProps, data: song } as T;
   }
+
+  // The request to open a folder that holds the song whose row is being shown: a new one for each
+  // press, so that a folder closed again since opens again.
+  function openRequestFor(folderSongs: SongStorable[]): object | null {
+    const target = revealing;
+    return target !== null && folderSongs.some((song) => song.id === target.id) ? target : null;
+  }
+
+  // Whether this panel lists the song, whatever its search and its filter by place.
+  function shows(id: string): boolean {
+    return songs.some((song) => song.id === id && !exclude?.includes(song.type));
+  }
+
+  // Shows the row of a song this panel lists - its folder opened, the search and the filter by
+  // place cleared - and moves to its mark.
+  function reveal(id: string): void {
+    if (!shows(id)) return;
+    searchValue = '';
+    placeFilter = null;
+    revealing = { id };
+    void (async () => {
+      await tick();
+      // The mark is a part loaded behind the switch, so it may come a few frames after its row.
+      for (let frame = 0; frame < 60; frame++) {
+        const mark = root?.querySelector(`[data-place-mark="${CSS.escape(id)}"]`);
+        if (mark instanceof HTMLElement) {
+          mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          mark.focus({ preventScroll: true });
+          return;
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    })();
+  }
 </script>
 
-<div class={cls} {style}>
+<div class={cls} {style} bind:this={root}>
+  {#if places}
+    <MusicPart load={() => import('./music/PlaceStatus.svelte')} props={{ shows, reveal }} />
+  {/if}
   <Row justify="between" gap="0.5rem">
     <SongMenuSearch
       value={searchValue}
@@ -136,6 +186,13 @@
       backgroundColor={unselectedColor.toString()}
       textColor={unselectedColorText}
     />
+    {#if places}
+      <MusicPart
+        signedIn
+        load={() => import('./music/PlaceFilter.svelte')}
+        props={{ selected: placeFilter, onChange: (choice) => (placeFilter = choice) }}
+      />
+    {/if}
     {@render importButton?.()}
   </Row>
 
@@ -147,6 +204,7 @@
       data={noFolderComposed}
       isDefault={true}
       defaultOpen={baseType === 'composed'}
+      openRequest={openRequestFor(noFolderComposed.songs)}
     >
       <SongFolderContent>
         {#each noFolderComposed.songs as song (song.id)}
@@ -167,6 +225,7 @@
       data={noFolderRecorded}
       isDefault={true}
       defaultOpen={baseType === 'recorded'}
+      openRequest={openRequestFor(noFolderRecorded.songs)}
     >
       <SongFolderContent>
         {#each noFolderRecorded.songs as song (song.id)}
@@ -191,6 +250,7 @@
       data={noFolderVsrg}
       isDefault={true}
       defaultOpen={baseType === 'recorded'}
+      openRequest={openRequestFor(noFolderVsrg.songs)}
     >
       <SongFolderContent>
         {#each noFolderVsrg.songs as song (song.id)}
@@ -212,6 +272,7 @@
       headerColor={unselectedColorText}
       color={folderColor}
       data={folder}
+      openRequest={openRequestFor(folder.songs)}
     >
       {#if !exclude?.includes('composed') && composed.length > 0}
         <SongFolderContent title="Composed">

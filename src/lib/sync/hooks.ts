@@ -5,7 +5,8 @@
 import type { SongPlace } from './memory';
 
 export interface SyncListener {
-  songAdded(id: string, place?: SongPlace): Promise<void>;
+  /** Answers where the song went, or null when nobody is signed in. */
+  songAdded(id: string, place?: SongPlace): Promise<SongPlace | null>;
   songSaved(id: string): Promise<void>;
   songRemoved(id: string): Promise<void>;
   folderSaved(id: string): Promise<void>;
@@ -27,9 +28,36 @@ function tell(task: (to: SyncListener) => Promise<void>): void {
   task(listener).catch((error: unknown) => console.error('sync', error));
 }
 
+/**
+ * Where sync put each song added lately, until the message that names its place asks (placeOf).
+ * Kept for the last few hundred only, so that songs added with no message do not pile up.
+ */
+const placed = new Map<string, Promise<SongPlace | null>>();
+const PLACED_KEPT = 500;
+
 export const syncHooks = {
   /** `place` is the place a prompt asked for; with none, the song follows the last choice. */
-  songAdded: (id: string, place?: SongPlace) => tell((to) => to.songAdded(id, place)),
+  songAdded: (id: string, place?: SongPlace) => {
+    if (listener === null) return;
+    const answer = listener.songAdded(id, place).catch((error: unknown) => {
+      console.error('sync', error);
+      return null;
+    });
+    placed.set(id, answer);
+    if (placed.size > PLACED_KEPT) {
+      const oldest = placed.keys().next();
+      if (!oldest.done) placed.delete(oldest.value);
+    }
+  },
+  /**
+   * Where sync put a song just added, once it has: null when nobody was signed in, or sync was
+   * not listening. Answered once for each song.
+   */
+  placeOf: (id: string): Promise<SongPlace | null> => {
+    const answer = placed.get(id) ?? Promise.resolve(null);
+    placed.delete(id);
+    return answer;
+  },
   songSaved: (id: string) => tell((to) => to.songSaved(id)),
   songRemoved: (id: string) => tell((to) => to.songRemoved(id)),
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),

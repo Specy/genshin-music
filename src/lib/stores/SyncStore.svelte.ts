@@ -5,6 +5,7 @@ import { listenToLibrary } from '$lib/sync/hooks';
 import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
+import { music } from '$lib/music/switch.svelte';
 
 /**
  * Sync as the interface reads it: the engine's state, and the engine whose calls the interface
@@ -31,6 +32,7 @@ class SyncStore {
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;
+      music.signedIn = state.session.kind === 'signed-in';
     });
     const stopListening = listenToLibrary(engine);
     const stopOnline = on(window, 'online', () => void engine.nudge());
@@ -49,6 +51,7 @@ class SyncStore {
     this.stopAll = null;
     this.engine = null;
     this.state = SIGNED_OUT_STATE;
+    music.signedIn = false;
   };
 }
 

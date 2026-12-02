@@ -23,6 +23,7 @@
   import { t } from '$i18n/binding.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
   import MidiParser from './MidiParser/MidiParser.svelte';
   import ComposerTools from './ComposerTools.svelte';
   import ComposerKeyboard from './ComposerKeyboard.svelte';
@@ -3233,7 +3234,11 @@
      under the keyboard sheet, which may cover it (App.css, user revision 2026-08-22). -->
 <div class={['song-info', proView && 'song-info-pro']}>
   <div class="text-ellipsis">
-    {song.name}
+    {song.name}<MusicPart
+      signedIn
+      load={() => import('$cmp/music/PlaceMark.svelte')}
+      props={{ id: song.id, name: song.name, tooltipPosition: 'top' }}
+    />
   </div>
   <div>
     {formatMs(songLength.current)}

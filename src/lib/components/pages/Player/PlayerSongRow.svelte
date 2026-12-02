@@ -20,6 +20,7 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
   import IconMusic from '~icons/fa6-solid/music';
   import IconCrosshairs from '~icons/fa6-solid/crosshairs';
   import IconCircle from '~icons/fa6-regular/circle';
@@ -201,6 +202,12 @@
   </div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
+    <MusicPart
+      signedIn
+      load={() => import('$cmp/music/PlaceMark.svelte')}
+      props={{ id: data.id, name: data.name }}
+    />
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={playSong}
@@ -278,6 +285,11 @@
             {/each}
           </select>
         </FloatingDropdownRow>
+        <MusicPart
+          signedIn
+          load={() => import('$cmp/music/PlaceMenuRow.svelte')}
+          props={{ id: data.id, name: data.name }}
+        />
         <AppLink href={'/composer?songId=' + encodeURIComponent(data.id ?? '')} style="width:100%">
           <FloatingDropdownRow style="width:100%" onclick={onEditClick}>
             {@render faEditIcon()}

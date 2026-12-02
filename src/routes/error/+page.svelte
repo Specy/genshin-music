@@ -99,6 +99,7 @@
     <SongMenu
       SongComponent={ErrorSongRow}
       songs={songsStore.songs}
+      places={false}
       componentProps={{ deleteSong, download: downloadSong }}
     />
   </div>
