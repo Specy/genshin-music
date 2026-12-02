@@ -25,6 +25,7 @@ import {music} from '../src/lib/music/switch.svelte'
 import {buildComposedSong} from './builders'
 import {songService} from '../src/lib/core/Services/SongService'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
+import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 
 let harness: Harness | null = null
 
@@ -61,6 +62,40 @@ describe('an editor with the switch on and nobody signed in', () => {
             expect(loaded).toEqual(new Set())
         } finally {
             editor.stop()
+            await songService.removeSong(stored)
+        }
+    })
+
+    it('once a newer build took the memory of sync over, saves as it always did: no song is kept apart, nothing said, nothing loaded', async () => {
+        const name = `sync-memory-${Math.random()}`
+        harness = await startHarness({signedIn: false, memory: indexedDbSyncMemory(name)})
+        logger.clearToasts()
+        const stored = await songService.addSong({...buildComposedSong().serialize(), id: null, name: 'Starfall Overture', folderId: null})
+        const read = await songService.getSongById(stored)
+        if (read === null) throw new Error('no song')
+        const songs = (await songService.getSongs()).length
+        const saved: number[] = []
+        const editor = editorProbe(async song => { saved.push(song.bpm) })
+        // Opened at a later version, as a later build would.
+        const later = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(name, 4)
+            request.onupgradeneeded = () => request.result.createObjectStore('later')
+            request.onsuccess = () => resolve(request.result)
+            request.onerror = () => reject(request.error)
+        })
+        try {
+            editor.showRead(read)
+            editor.edit(111)
+            expect(await editor.save()).toBe('before')
+            expect(saved).toEqual([111])
+            expect(editor.probe.song?.id).toBe(stored)
+            expect(editor.probe.moves).toEqual([])
+            expect((await songService.getSongs()).length).toBe(songs)
+            expect(logger.toasts).toEqual([])
+            expect(loaded).toEqual(new Set())
+        } finally {
+            editor.stop()
+            later.close()
             await songService.removeSong(stored)
         }
     })

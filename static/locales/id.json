@@ -1405,6 +1405,7 @@
         "edit_kept_apart": "\"{{song_name}}\" diubah di perangkat lain saat Anda mengeditnya. Perubahan Anda disimpan di perangkat ini. Pilih versi yang ingin disimpan.",
         "edit_kept_local": "\"{{song_name}}\" dihapus dari akun Anda di perangkat lain. Perubahan Anda disimpan hanya di perangkat ini.",
         "edit_copied": "\"{{song_name}}\" berubah saat Anda mengeditnya. Tidak ada yang ditimpa: versi Anda disimpan sebagai lagu terpisah, hanya di perangkat ini, \"{{copy_name}}\", dan lagu itulah yang sekarang terbuka.",
+        "edit_kept_for_update": "Versi baru aplikasi ini terbuka di tab lain. Tidak ada yang ditimpa: perubahan Anda disimpan sebagai lagu terpisah, hanya di perangkat ini, \"{{copy_name}}\", dan lagu itulah yang sekarang terbuka. Muat ulang aplikasi untuk memperbaruinya.",
         "edit_deleted_elsewhere": "\"{{song_name}}\" dihapus dari akun Anda di perangkat lain. Versi Anda disimpan sebagai lagu hanya di perangkat ini, dan lagu itulah yang sekarang terbuka.",
         "edit_gone": "\"{{song_name}}\" tidak ada lagi di perangkat ini. Versi Anda disimpan sebagai lagu baru, hanya di perangkat ini, dan lagu itulah yang sekarang terbuka.",
         "edit_reloaded": "\"{{song_name}}\" diubah di tab lain atau di perangkat lain. Versi itu sekarang terbuka.",

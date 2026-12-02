@@ -1831,6 +1831,12 @@ export const i18n_en = {
     // the Composer shows from then on. copy_name is that song's name.
     edit_copied:
       '"{{song_name}}" changed while you were editing it. Nothing was replaced: your version is saved as a separate song, only on this device, "{{copy_name}}", and that is the one open now.',
+    // The same, when a newer version of the app, open in another tab, has taken over what this tab
+    // keeps of sync, so that it can save over no song: the save becomes a new song, only on this
+    // device, which the Composer shows from then on, until the app is reloaded. copy_name is that
+    // song's name.
+    edit_kept_for_update:
+      'A new version of the app is open in another tab. Nothing was replaced: your changes are saved as a separate song, only on this device, "{{copy_name}}", and that is the one open now. Reload the app to update it.',
     // The same, for a song deleted from the account on another device meanwhile.
     edit_deleted_elsewhere:
       '"{{song_name}}" was deleted from your account on another device. Your version is saved as a song only on this device, and that is the one open now.',

@@ -1410,6 +1410,7 @@
         "edit_kept_apart": "\"{{song_name}}\", siz düzenlerken başka bir cihazda değiştirildi. Değişiklikleriniz bu cihaza kaydedildi. Hangi sürümün kalacağını seçin.",
         "edit_kept_local": "\"{{song_name}}\" başka bir cihazda hesabınızdan silindi. Değişiklikleriniz yalnızca bu cihaza kaydedildi.",
         "edit_copied": "\"{{song_name}}\", siz düzenlerken değişti. Hiçbir şeyin üzerine yazılmadı: sürümünüz yalnızca bu cihazda duran ayrı bir şarkı olarak kaydedildi, \"{{copy_name}}\", ve şimdi açık olan o.",
+        "edit_kept_for_update": "Uygulamanın yeni bir sürümü başka bir sekmede açık. Hiçbir şeyin üzerine yazılmadı: değişiklikleriniz yalnızca bu cihazda duran ayrı bir şarkı olarak kaydedildi, \"{{copy_name}}\", ve şimdi açık olan o. Güncellemek için uygulamayı yenileyin.",
         "edit_deleted_elsewhere": "\"{{song_name}}\" başka bir cihazda hesabınızdan silindi. Sürümünüz yalnızca bu cihazda duran bir şarkı olarak kaydedildi ve şimdi açık olan o.",
         "edit_gone": "\"{{song_name}}\" artık bu cihazda değil. Sürümünüz yalnızca bu cihazda duran yeni bir şarkı olarak kaydedildi ve şimdi açık olan o.",
         "edit_reloaded": "\"{{song_name}}\" başka bir sekmede ya da başka bir cihazda değiştirildi. Şimdi o sürüm açık.",

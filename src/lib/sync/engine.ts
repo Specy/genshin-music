@@ -271,7 +271,11 @@ export type EditedSave =
    */
   | {
       readonly kind: 'copied';
-      readonly why: CopyReason;
+      /**
+       * 'replaced': this tab's memory of sync was taken over by a newer build (MemoryReplaced), so
+       * the save could be marked against nothing (keepApart).
+       */
+      readonly why: CopyReason | 'replaced';
       readonly copy: string;
       readonly name: string;
       readonly song: SerializedSong;
@@ -408,6 +412,12 @@ export class SyncEngine {
   private keptAsLocal: string[] = [];
   private signOutWaiting: StoppedSignOut | null = null;
   private stopped = false;
+  /**
+   * The songs an editor's save made here once this tab's memory was taken over (keepApart), each
+   * as it was last written, by ID: a later save from that editor goes into its song while the
+   * song is still as it was written.
+   */
+  private readonly keptApart = new Map<string, SerializedSong>();
 
   constructor(parts: SyncEngineParts) {
     this.service = parts.service;
@@ -539,56 +549,112 @@ export class SyncEngine {
     // The list of songs is told only of a song added (a copy): the editor shows its own save in
     // its row, as it did before sync.
     let refresh = false;
-    const saved = await this.songLock.run(async (): Promise<EditedSave> => {
-      const record = await this.memory.song(id);
-      const deviceSong = await this.device.song(id);
-      const writes = await this.memory.writes(id);
-      const deletedElsewhere = (await this.memory.device()).deletedElsewhere.includes(id);
-      const effect = editorSaveEffect(opened, song, record, deviceSong, writes, deletedElsewhere);
-      if (effect.kind === 'copy' || deviceSong === null) {
-        const why = effect.kind === 'copy' ? effect.why : 'gone';
-        const kept = deviceSong === null ? song : mergedSave(song, opened, deviceSong);
-        const name = why === 'changed' ? nameCopy(kept.name) : kept.name;
-        // A copy (songLibrary.ts): what the song was published as stays with the song it was.
-        const made = serializedCopy({ ...kept, id: null, name });
-        const copy = await this.device.copySong(made);
-        const copyWrites = await this.noteWrite(copy, true, null);
-        if (deviceSong === null) await this.forgetDeletedElsewhere(id);
-        refresh = true;
-        const copied = { ...made, id: copy };
-        return {
-          kind: 'copied',
-          why,
-          copy,
-          name,
-          song: copied,
-          opened: openedVersion(copy, copied, copyWrites),
-        };
-      }
-      const written = mergedSave(song, opened, deviceSong);
-      // The mark first, then the song: a write that fails between the two leaves a mark newer than
-      // any editor's, so that an older save is kept apart rather than written over this one.
-      const next = openedVersion(id, written, await this.noteWrite(id, true, null));
-      await this.device.writeSong(written);
-      const now = this.clock.now();
-      await this.memory.changeSong(id, (stored) => {
-        if (stored === undefined) return undefined;
-        const edited =
-          stored.intent === 'synced'
-            ? { ...stored, changed: true, edit: stored.edit + 1, editedAt: now }
-            : stored;
-        return effect.kind === 'hold' ? { ...edited, other: effect.other, refusal: null } : edited;
+    // Whether the device was written before a failure: then the save is not made again apart.
+    const step = { wrote: false };
+    let saved: EditedSave;
+    try {
+      saved = await this.songLock.run(async (): Promise<EditedSave> => {
+        const record = await this.memory.song(id);
+        const deviceSong = await this.device.song(id);
+        const writes = await this.memory.writes(id);
+        const deletedElsewhere = (await this.memory.device()).deletedElsewhere.includes(id);
+        const effect = editorSaveEffect(opened, song, record, deviceSong, writes, deletedElsewhere);
+        if (effect.kind === 'copy' || deviceSong === null) {
+          const why = effect.kind === 'copy' ? effect.why : 'gone';
+          const kept = deviceSong === null ? song : mergedSave(song, opened, deviceSong);
+          const name = why === 'changed' ? nameCopy(kept.name) : kept.name;
+          // A copy (songLibrary.ts): what the song was published as stays with the song it was.
+          const made = serializedCopy({ ...kept, id: null, name });
+          step.wrote = true;
+          const copy = await this.device.copySong(made);
+          const copyWrites = await this.noteWrite(copy, true, null);
+          if (deviceSong === null) await this.forgetDeletedElsewhere(id);
+          refresh = true;
+          const copied = { ...made, id: copy };
+          return {
+            kind: 'copied',
+            why,
+            copy,
+            name,
+            song: copied,
+            opened: openedVersion(copy, copied, copyWrites),
+          };
+        }
+        const written = mergedSave(song, opened, deviceSong);
+        // The mark first, then the song: a write that fails between the two leaves a mark newer than
+        // any editor's, so that an older save is kept apart rather than written over this one.
+        const next = openedVersion(id, written, await this.noteWrite(id, true, null));
+        step.wrote = true;
+        await this.device.writeSong(written);
+        const now = this.clock.now();
+        await this.memory.changeSong(id, (stored) => {
+          if (stored === undefined) return undefined;
+          const edited =
+            stored.intent === 'synced'
+              ? { ...stored, changed: true, edit: stored.edit + 1, editedAt: now }
+              : stored;
+          return effect.kind === 'hold'
+            ? { ...edited, other: effect.other, refusal: null }
+            : edited;
+        });
+        if (effect.kind === 'hold') return { kind: 'kept-apart', opened: next };
+        if (deletedElsewhere && record === undefined) {
+          await this.forgetDeletedElsewhere(id);
+          return { kind: 'kept-local', opened: next };
+        }
+        return { kind: 'saved', opened: next };
       });
-      if (effect.kind === 'hold') return { kind: 'kept-apart', opened: next };
-      if (deletedElsewhere && record === undefined) {
-        await this.forgetDeletedElsewhere(id);
-        return { kind: 'kept-local', opened: next };
-      }
-      return { kind: 'saved', opened: next };
-    });
+    } catch (error) {
+      if (!(error instanceof MemoryReplaced) || step.wrote) throw error;
+      return this.keepApart(song, opened, nameCopy);
+    }
     if (refresh) this.device.refreshed();
     await this.publish();
     return saved;
+  }
+
+  /**
+   * An editor's save of `song`, made from `opened`, once this tab's memory of sync was taken over
+   * by a newer build (MemoryReplaced): no write can be marked, so none goes over a song anyone else
+   * may hold. The save is kept as a new song only on this device, named with `nameCopy` as a copy,
+   * which the editor holds from then on and which needs no mark, since nothing else wrote it; a
+   * later save from that editor goes into it while it is as it was written, and into another new
+   * song otherwise. The list of songs and the other tabs hear of it as of a song added here.
+   */
+  private async keepApart(
+    song: SerializedSong,
+    opened: OpenedVersion,
+    nameCopy: CopyName
+  ): Promise<EditedSave> {
+    const kept = await this.songLock.run(async () => {
+      const before = this.keptApart.get(opened.id);
+      const now = before === undefined ? null : await this.device.song(opened.id);
+      if (before !== undefined && now !== null && sameSong(before, now)) {
+        const written = { ...song, id: opened.id };
+        await this.device.writeSong(written);
+        this.keptApart.set(opened.id, written);
+        return written;
+      }
+      // A copy (songLibrary.ts): what the song was published as stays with the song it was.
+      const made = serializedCopy({
+        ...song,
+        id: null,
+        name: before === undefined ? nameCopy(song.name) : song.name,
+      });
+      const copied = { ...made, id: await this.device.copySong(made) };
+      this.keptApart.set(copied.id, copied);
+      return copied;
+    });
+    this.device.refreshed();
+    this.tabs?.tell();
+    return {
+      kind: 'copied',
+      why: 'replaced',
+      copy: kept.id,
+      name: kept.name,
+      song: kept,
+      opened: openedVersion(kept.id, kept, undefined),
+    };
   }
 
   /**

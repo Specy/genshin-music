@@ -68,6 +68,8 @@ export async function saveEdited(
         logger.warn(t('places:edit_copied', { song_name: name, copy_name: saved.name }), 12000);
       else if (saved.why === 'deleted-elsewhere')
         logger.warn(t('places:edit_deleted_elsewhere', { song_name: name }), 12000);
+      else if (saved.why === 'replaced')
+        logger.warn(t('places:edit_kept_for_update', { copy_name: saved.name }), 15000);
       else logger.warn(t('places:edit_gone', { song_name: name }), 12000);
       break;
   }

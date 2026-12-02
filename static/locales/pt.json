@@ -1415,6 +1415,7 @@
     "edit_kept_apart": "\"{{song_name}}\" foi alterada em outro dispositivo enquanto você a editava. Suas alterações estão salvas neste dispositivo. Escolha qual versão manter.",
     "edit_kept_local": "\"{{song_name}}\" foi excluída da sua conta em outro dispositivo. Suas alterações estão salvas só neste dispositivo.",
     "edit_copied": "\"{{song_name}}\" mudou enquanto você a editava. Nada foi substituído: sua versão foi salva como uma música separada, só neste dispositivo, \"{{copy_name}}\", e é ela que está aberta agora.",
+    "edit_kept_for_update": "Uma nova versão do aplicativo está aberta em outra aba. Nada foi substituído: suas alterações foram salvas como uma música separada, só neste dispositivo, \"{{copy_name}}\", e é ela que está aberta agora. Recarregue o aplicativo para atualizá-lo.",
     "edit_deleted_elsewhere": "\"{{song_name}}\" foi excluída da sua conta em outro dispositivo. Sua versão foi salva como uma música só neste dispositivo, e é ela que está aberta agora.",
     "edit_gone": "\"{{song_name}}\" não está mais neste dispositivo. Sua versão foi salva como uma nova música, só neste dispositivo, e é ela que está aberta agora.",
     "edit_reloaded": "\"{{song_name}}\" foi alterada em outra aba ou em outro dispositivo. Essa versão está aberta agora.",

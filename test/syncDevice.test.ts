@@ -11,7 +11,7 @@ import {browserDevice} from '../src/lib/sync/browserDevice'
 import {SyncEngine, type SyncClock} from '../src/lib/sync/engine'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
-import {inTabLock, type SyncLock} from '../src/lib/sync/tabs'
+import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
 import {inMemoryDevice} from '../src/lib/sync/device'
 import {MemoryReplaced} from '../src/lib/sync/replaced'
 import {extractStorable} from '../src/lib/core/Songs/Song.svelte'
@@ -185,6 +185,101 @@ describe('the device\'s memory of sync in IndexedDB', () => {
             const remove = vi.fn(async () => {})
             await expect(engine.songRemoving('s1', remove)).rejects.toBeInstanceOf(MemoryReplaced)
             expect(remove).not.toHaveBeenCalled()
+            later.close()
+        })
+
+        /** The name keeping both gives a copy, as the interface words it in English. */
+        const copyName = (song: string) => `${song} (this device)`
+
+        /** What the database `db`, opened by the later build, holds under `key` in `store`. */
+        function stored(db: IDBDatabase, store: string, key: string) {
+            return new Promise<unknown>((resolve, reject) => {
+                const request = db.transaction(store, 'readonly').objectStore(store).get(key)
+                request.onsuccess = () => resolve(request.result)
+                request.onerror = () => reject(request.error)
+            })
+        }
+
+        /**
+         * A tab of this device with the song 's1' saved through sync, and an editor holding it open,
+         * when a later build takes the database over; `heard` hears what the other tabs hear.
+         */
+        async function takenOverWhileEditing() {
+            const name = `sync-memory-${Math.random()}`
+            const memory = indexedDbSyncMemory(name)
+            const device = inMemoryDevice()
+            const tabs = inMemoryTabs()
+            const engine = new SyncEngine({service: musicServiceStandIn({now: () => 0}).service, memory, device, lock: inTabLock(), clock: {now: () => 0, after: () => () => {}}, tabs: tabs.channel()})
+            const song = {...buildComposedSong().serialize(), id: 's1', name: 'Base', folderId: null, bpm: 100}
+            await device.writeSong(song)
+            await engine.songSaved('s1')
+            const opened = await engine.openSong('s1')
+            if (opened === null) throw new Error('no song')
+            const mark = (await memory.writes('s1'))?.mark
+            const heard = vi.fn()
+            tabs.channel().listen(heard)
+            const refreshed = vi.spyOn(device, 'refreshed')
+            const later = await openLater(name, 4)
+            return {engine, device, opened, song, mark, heard, refreshed, later}
+        }
+
+        it('an editor\'s save is kept as a new song only on this device, named as a copy, and nothing else changes', async () => {
+            const {engine, device, opened, song, mark, heard, refreshed, later} = await takenOverWhileEditing()
+            const saved = await engine.saveEdited({...opened.song, bpm: 111}, opened.opened, copyName)
+            expect(saved).toMatchObject({kind: 'copied', why: 'replaced', name: 'Base (this device)'})
+            if (saved.kind !== 'copied') throw new Error('not copied')
+            expect(saved.copy).not.toBe('s1')
+            expect(saved.opened).toMatchObject({id: saved.copy, name: 'Base (this device)', folderId: null})
+            expect(await device.song(saved.copy)).toMatchObject({id: saved.copy, name: 'Base (this device)', bpm: 111})
+            // The song it was opened from is as it was, and there is no other song.
+            expect(await device.song('s1')).toEqual(song)
+            expect([...device.songsById.keys()].sort()).toEqual(['s1', saved.copy].sort())
+            // Nothing written in the memory the later build holds: the mark of 's1' stays, and the new song has none.
+            expect(await stored(later, 'writes', 's1')).toMatchObject({mark})
+            expect(await stored(later, 'writes', saved.copy)).toBeUndefined()
+            expect(await stored(later, 'songs', saved.copy)).toBeUndefined()
+            // This tab's list, and the later build's tab, hear of it as of a song added here.
+            expect(refreshed).toHaveBeenCalled()
+            expect(heard).toHaveBeenCalled()
+            later.close()
+        })
+
+        it('the next save from that editor goes into the same new song, and every other change stays refused', async () => {
+            const {engine, device, opened, later} = await takenOverWhileEditing()
+            const first = await engine.saveEdited({...opened.song, bpm: 111}, opened.opened, copyName)
+            if (first.kind !== 'copied') throw new Error('not copied')
+            const second = await engine.saveEdited({...first.song, bpm: 112}, first.opened, copyName)
+            expect(second).toMatchObject({kind: 'copied', why: 'replaced', copy: first.copy, name: 'Base (this device)'})
+            expect(await device.song(first.copy)).toMatchObject({name: 'Base (this device)', bpm: 112})
+            expect(device.songsById.size).toBe(2)
+            expect((await device.song('s1'))?.bpm).toBe(100)
+            const write = vi.fn(async () => {})
+            await expect(engine.songWritten(first.copy, write, false)).rejects.toBeInstanceOf(MemoryReplaced)
+            await expect(engine.songWritten('s1', write, true)).rejects.toBeInstanceOf(MemoryReplaced)
+            expect(write).not.toHaveBeenCalled()
+            const remove = vi.fn(async () => {})
+            await expect(engine.songRemoving(first.copy, remove)).rejects.toBeInstanceOf(MemoryReplaced)
+            expect(remove).not.toHaveBeenCalled()
+            later.close()
+        })
+
+        it('a new song changed or deleted in another tab since is not written over: the next save is another new song', async () => {
+            const {engine, device, opened, later} = await takenOverWhileEditing()
+            const first = await engine.saveEdited({...opened.song, bpm: 111}, opened.opened, copyName)
+            if (first.kind !== 'copied') throw new Error('not copied')
+            // The later build's tab edits it.
+            await device.writeSong({...first.song, bpm: 150})
+            const second = await engine.saveEdited({...first.song, bpm: 112}, first.opened, copyName)
+            if (second.kind !== 'copied') throw new Error('not copied')
+            expect(second.copy).not.toBe(first.copy)
+            expect((await device.song(first.copy))?.bpm).toBe(150)
+            expect(await device.song(second.copy)).toMatchObject({name: 'Base (this device)', bpm: 112})
+            // And deletes the second.
+            await device.removeSong(second.copy)
+            const third = await engine.saveEdited({...second.song, bpm: 113}, second.opened, copyName)
+            if (third.kind !== 'copied') throw new Error('not copied')
+            expect(third.copy).not.toBe(second.copy)
+            expect(await device.song(third.copy)).toMatchObject({name: 'Base (this device)', bpm: 113})
             later.close()
         })
 

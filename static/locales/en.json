@@ -1410,6 +1410,7 @@
     "edit_kept_apart": "\"{{song_name}}\" was changed on another device while you were editing it. Your changes are saved on this device. Choose which version to keep.",
     "edit_kept_local": "\"{{song_name}}\" was deleted from your account on another device. Your changes are saved on this device only.",
     "edit_copied": "\"{{song_name}}\" changed while you were editing it. Nothing was replaced: your version is saved as a separate song, only on this device, \"{{copy_name}}\", and that is the one open now.",
+    "edit_kept_for_update": "A new version of the app is open in another tab. Nothing was replaced: your changes are saved as a separate song, only on this device, \"{{copy_name}}\", and that is the one open now. Reload the app to update it.",
     "edit_deleted_elsewhere": "\"{{song_name}}\" was deleted from your account on another device. Your version is saved as a song only on this device, and that is the one open now.",
     "edit_gone": "\"{{song_name}}\" is no longer on this device. Your version is saved as a new song, only on this device, and that is the one open now.",
     "edit_reloaded": "\"{{song_name}}\" was changed in another tab or on another device. That version is open now.",

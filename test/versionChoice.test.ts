@@ -27,6 +27,7 @@ import {music} from '../src/lib/music/switch.svelte'
 import {SyncEngine, type SyncClock} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
+import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
 import {summarize, versionChoice} from '../src/lib/music/versions.svelte'
 import {mustPickFirst} from '../src/lib/music/songGuard'
@@ -624,6 +625,89 @@ describe('an editor that holds a song open, as the Composer does', () => {
         } finally {
             editor.stop()
         }
+    })
+
+    describe('once a newer build of the App took this tab\'s memory of sync over', () => {
+        /** Opens the database `name` as a later build would, at a later version. */
+        function openLater(name: string, version: number) {
+            return new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(name, version)
+                request.onupgradeneeded = () => request.result.createObjectStore('later')
+                request.onsuccess = () => resolve(request.result)
+                request.onerror = () => reject(request.error)
+            })
+        }
+
+        it('the editor\'s unsaved work is saved as a new song only on this device, which it goes on with, and said; the next save goes into it', async () => {
+            const name = `sync-memory-${Math.random()}`
+            const tabs = inMemoryTabs()
+            harness = await startHarness({memory: indexedDbSyncMemory(name), tabs: tabs.channel()})
+            await inAccount(harness)
+            const heard = vi.fn()
+            tabs.channel().listen(heard)
+            const editor = editorProbe(async () => {})
+            let later: IDBDatabase | null = null
+            try {
+                await editor.open('song-1')
+                const before = await harness.device.song('song-1')
+                const songs = (await harness.device.songs()).length
+                editor.edit(111)
+                later = await openLater(name, 4)
+                expect(await editor.save()).toBe('sync')
+                const copy = editor.probe.song?.id ?? ''
+                expect(copy).not.toBe('song-1')
+                expect(editor.probe.song?.name).toBe('Starfall Overture (this device)')
+                expect(editor.probe.song?.history?.isDirty).toBe(false)
+                expect(editor.session.opened?.id).toBe(copy)
+                expect(await harness.device.song(copy)).toMatchObject({name: 'Starfall Overture (this device)', bpm: 111})
+                // Nothing else on the device changed.
+                expect(await harness.device.song('song-1')).toEqual(before)
+                expect((await harness.device.songs()).length).toBe(songs + 1)
+                // The page's address names the new song from then on; the other tabs heard of it.
+                expect(editor.probe.moves).toEqual([['song-1', copy]])
+                expect(heard).toHaveBeenCalled()
+                expect(toasts()).toEqual(['A new version of the app is open in another tab. Nothing was replaced: your changes are saved as a separate song, only on this device, "Starfall Overture (this device)", and that is the one open now. Reload the app to update it.'])
+                // The next save goes into that same song, not into a third.
+                editor.edit(112)
+                expect(await editor.save()).toBe('sync')
+                expect(editor.probe.song?.id).toBe(copy)
+                expect(await harness.device.song(copy)).toMatchObject({name: 'Starfall Overture (this device)', bpm: 112})
+                expect((await harness.device.songs()).length).toBe(songs + 1)
+                expect(await harness.device.song('song-1')).toEqual(before)
+                expect(editor.probe.moves).toEqual([['song-1', copy]])
+                expect(editor.probe.song?.history?.isDirty).toBe(false)
+            } finally {
+                editor.stop()
+                later?.close()
+            }
+        })
+
+        it('a song it opened that the Song Library published is saved apart as a copy: the next save does not put back what the original was published as', async () => {
+            const name = `sync-memory-${Math.random()}`
+            harness = await startHarness({memory: indexedDbSyncMemory(name)})
+            await inAccount(harness)
+            const published = {publishedAs: {id: 'published-song-0001'}, downloadedFrom: {id: 'published-song-0002', version: 3}}
+            const stored = await harness.device.song('song-1')
+            if (stored === null) throw new Error('no song')
+            await harness.device.writeSong({...stored, library: published})
+            const editor = editorProbe(async () => {})
+            let later: IDBDatabase | null = null
+            try {
+                await editor.open('song-1')
+                editor.edit(111)
+                later = await openLater(name, 4)
+                expect(await editor.save()).toBe('sync')
+                const copy = editor.probe.song?.id ?? ''
+                expect(editor.probe.song?.library).toEqual({downloadedFrom: published.downloadedFrom})
+                editor.edit(112)
+                expect(await editor.save()).toBe('sync')
+                expect((await harness.device.song(copy))?.library).toEqual({downloadedFrom: published.downloadedFrom})
+                expect((await harness.device.song('song-1'))?.library).toEqual(published)
+            } finally {
+                editor.stop()
+                later?.close()
+            }
+        })
     })
 
     it('goes on with the copy as it was saved: what the original was published as is not put back by the next save', async () => {

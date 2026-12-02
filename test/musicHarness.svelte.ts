@@ -60,6 +60,8 @@ export async function startHarness(options: {
     before?: (standIn: MusicAppStandIn) => void
     /** The channel on which this tab hears the others (anotherTab). */
     tabs?: TabChannel
+    /** The device's memory of sync, held in memory when left out. */
+    memory?: SyncMemory
 } = {}): Promise<Harness> {
     const {accountStore: testAccountStore} = await import('../src/lib/stores/AccountStore.svelte')
     stopLast?.()
@@ -70,7 +72,7 @@ export async function startHarness(options: {
     if (options.signedIn !== false) standIn.signInAs(ANA)
     options.before?.(standIn)
     const device = inMemoryDevice()
-    const memory = inMemorySyncMemory()
+    const memory = options.memory ?? inMemorySyncMemory()
     const lock = inTabLock()
     const songLock = inTabLock()
     const engine = new SyncEngine({service: standIn.service, memory, device, lock, songLock, clock, tabs: options.tabs})

@@ -7,7 +7,8 @@ import {join, relative} from 'node:path'
 // device: every change to it goes on at once, as it did before sync, and an editor saves as it
 // always did. Nothing of the choice of a version (src/lib/music/versions.svelte.ts and its dialog)
 // or of an editor's sync (src/lib/music/editorSync.svelte.ts) is loaded. With it on:
-// versionChoice.test.ts.
+// versionChoice.test.ts. Nor is the sync engine, which keeps an editor's save apart once a newer
+// build took this tab's memory of sync over.
 
 const {loaded, track} = vi.hoisted(() => {
     const loaded = new Set<string>()
@@ -21,6 +22,7 @@ vi.mock('../src/lib/music/versions.svelte', track('versions'))
 vi.mock('../src/lib/music/editorSync.svelte', track('editorSync'))
 vi.mock('../src/lib/components/music/VersionChoice.svelte', track('VersionChoice'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
+vi.mock('../src/lib/sync/engine', track('engine'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/'), state: {}, status: 200}}))
