@@ -23,9 +23,10 @@ export const SETTLE_MS = 5000;
 const LOOK_AGAIN_MS = 500;
 
 /**
- * The App's own dialogs that are not its shared questions but take their turn with them: the choice
- * of a version (versions.svelte.ts). While one is open, it counts as a question open, so that no
- * dialog of the queue opens over it, and one showing steps aside until it closes.
+ * The App's own dialogs that are not its shared questions but take their turn with them: a report
+ * (report.svelte.ts), the list for moving songs (moveSongs.svelte.ts) and the choice of a version
+ * (versions.svelte.ts). While one is open, it counts as a question open, so that no dialog of the
+ * queue opens over it, and one showing steps aside until it closes.
  */
 class OwnDialogs {
   open = $state(0);
@@ -42,6 +43,20 @@ export function holdDialogs(): () => void {
     released = true;
     ownDialogs.open -= 1;
   };
+}
+
+/**
+ * Waits its turn for one of the App's own dialogs that opens on its own rather than at a press (the
+ * choice of a version): while another of them is open (a report, the list for moving songs, another
+ * choice), it waits, as the dialogs of the queue below do, and then takes its turn as holdDialogs
+ * does. Answers what gives the turn back, or null once `gone` turned true, with no turn taken.
+ */
+export async function dialogTurn(
+  gone: () => boolean,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+): Promise<(() => void) | null> {
+  while (!gone() && ownDialogs.open > 0) await sleep(LOOK_AGAIN_MS);
+  return gone() ? null : holdDialogs();
 }
 
 /** How a dialog ended: the person closed it, or it stepped aside before they did. */

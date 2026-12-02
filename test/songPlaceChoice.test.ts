@@ -79,8 +79,11 @@ function hide() {
 }
 
 const text = (of: Element = target) => of.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-/** The markup, without the empty comments Svelte leaves where a block shows nothing. */
-const markup = () => target.innerHTML.replace(/<!--[^>]*-->/g, '')
+/**
+ * The markup, without the empty comments Svelte leaves where a block shows nothing, and with the ids
+ * the dialog frame makes for each mount written alike.
+ */
+const markup = () => target.innerHTML.replace(/<!--[^>]*-->/g, '').replace(/ id="[^"]*"/g, ' id=""')
 const toasts = () => logger.toasts.map(toast => toast.text)
 /** The choice of the place in the prompt that is open now (an answered one stays drawn as it fades). */
 const choice = () => asyncPromptStore.promptState.deferred === null ? null : target.querySelector<HTMLElement>('.place-choice')
@@ -236,6 +239,11 @@ describe('the question of a new song\'s name', () => {
             // Under the input, above the buttons.
             const input = promptInput()
             expect(input.compareDocumentPosition(choice() ?? input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+            // Cancel and Ok both on the right, Ok last and in the accent colour.
+            const row = button('Ok').closest('.prompt-row')
+            expect(row?.classList.contains('prompt-row-end')).toBe(true)
+            expect([...(row?.querySelectorAll('button') ?? [])].map(one => one.textContent?.trim())).toEqual(['Cancel', 'Ok'])
+            expect(button('Ok').style.backgroundColor).toBe('var(--accent)')
             answerName('Starfall Overture')
             // Given for the Account it was asked for.
             expect(await answer).toEqual({name: 'Starfall Overture', place: {place: 'account', account: ANA.id}})
@@ -444,6 +452,10 @@ describe('the offer at the first sign-in on a device with songs', () => {
             {text: 'Choose songs…', description: undefined, disabled: false},
             {text: 'Not now', description: 'You can move them later from your account page.', disabled: false},
         ])
+        // "Move all" is the main answer, in the accent colour; "Not now" the quiet one, an outline.
+        expect(selectOption('Move all (3)').style.backgroundColor).toBe('var(--accent)')
+        expect(selectOption('Not now').classList.contains('prompt-select-quiet')).toBe(true)
+        expect(selectOption('Choose songs…').classList.contains('prompt-select-quiet')).toBe(false)
         selectOption('Move all (3)').click()
         await vi.waitFor(() => expect(toasts()).toContain('Songs moved to your account: 3'))
         expect([...testSync.state.songs.keys()].sort()).toEqual(['song-1', 'song-2', 'song-3'])
@@ -632,10 +644,13 @@ describe('the list for choosing songs', () => {
         const folders = [...target.querySelectorAll('.folder-name')].map(name => name.textContent?.trim())
         expect(folders).toEqual(['Composed', 'Recorded', 'VSRG', 'Festival'])
         expect(boxes()).toHaveLength(5)
-        expect(text(target.querySelector('.move-songs-title') ?? target)).toBe('Move songs to your account')
-        const footer = target.querySelector('.move-songs-footer')
+        // Named by its title, which the frame ties to it.
+        expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? '') ?? target)).toBe('Move songs to your account')
+        // The App's dialog frame: the counter in the footer's line, Cancel and Move on the right.
+        const footer = dialog()?.querySelector('.prompt-row-end')
         const buttons = [...(footer?.querySelectorAll('button') ?? [])].map(one => one.textContent?.trim())
         expect(buttons).toEqual(['Cancel', 'Move'])
+        expect(footer?.querySelector('.prompt-footer .move-songs-counter')).not.toBeNull()
         expect(dialog()?.getAttribute('role')).toBe('dialog')
         expect(dialog()?.getAttribute('aria-modal')).toBe('true')
     })
@@ -785,6 +800,36 @@ describe('the list for choosing songs', () => {
         } finally {
             opener.remove()
         }
+    })
+
+    it('"Select all" chooses every song, and "None" none', () => {
+        void open(null)
+        expect(button('None').disabled).toBe(true)
+        button('Select all').click()
+        flushSync()
+        expect(counter()).toBe('Chosen: 5')
+        expect(boxes().every(one => one.checked)).toBe(true)
+        expect(button('Select all').disabled).toBe(true)
+        button('None').click()
+        flushSync()
+        expect(counter()).toBe('Chosen: 0')
+        expect(boxes().some(one => one.checked)).toBe(false)
+    })
+
+    it('with less room than songs, "Select as many as fit" keeps those chosen and adds the others from the top while they fit', () => {
+        void open(3, [['chart-1', ['song-4']]])
+        expect([...target.querySelectorAll('.move-songs button')].map(one => one.textContent?.trim())).not.toContain('Select all')
+        tick('Moonlit Path')
+        button('Select as many as fit').click()
+        flushSync()
+        // Listed folder by folder, newest first: Lantern Rite and Starfall Overture are the first two
+        // in Composed; the chart would need its song and a third place, which is gone.
+        expect(counter()).toBe('Chosen: 3 of 3')
+        expect(boxes().filter(one => one.checked).map(one => one.closest('label')?.textContent?.trim()).sort()).toEqual(['Lantern Rite', 'Moonlit Path', 'Starfall Overture'])
+        expect(button('Select as many as fit').disabled).toBe(true)
+        button('None').click()
+        flushSync()
+        expect(counter()).toBe('Chosen: 0 of 3')
     })
 
     it('chooses as many of those preselected as fit, in order', () => {

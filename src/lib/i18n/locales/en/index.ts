@@ -2246,12 +2246,17 @@ export const i18n_en = {
     signed_out_line: 'Your songs are saved on this device only.',
     // The cross that hides the line above for good, for screen readers and as its tooltip.
     hide_line: 'Do not show this again',
-    // The filter of the list of songs by where each song is kept; shown as icons with these names.
-    // filter_label names the three together, for screen readers.
-    filter_label: 'Show songs by where they are kept',
-    filter_all: 'All songs',
-    filter_account: 'In my account',
-    filter_device: 'On this device',
+    // The filters of the list of songs, while signed in: one row of short words, each on a button
+    // with an icon, that may be pressed together. chips_label names them together, for screen
+    // readers. "All" shows every song; "Account" the songs kept in the account, "Device" those only
+    // on this device; "Yours" the songs the person made, "Downloads" those downloaded from the Song
+    // Library. Keep each as short as the language allows.
+    chips_label: 'Show songs by where they are kept and where they came from',
+    chip_all: 'All',
+    chip_account: 'Account',
+    chip_device: 'Device',
+    chip_mine: 'Yours',
+    chip_downloads: 'Downloads',
     // In the "⋯" menu of a song.
     move_to_account: 'Move to my account',
     keep_on_device: 'Keep only on this device',
@@ -2323,6 +2328,12 @@ export const i18n_en = {
     chosen_uncounted: 'Chosen: {{chosen}}',
     // A button that moves the chosen songs to the account.
     move: 'Move',
+    // Buttons beside the list's title: choose every song, or none. With less room in the account
+    // than the songs listed, the first becomes select_fitting, which keeps the songs chosen and
+    // adds the others, from the top of the list, while there is room.
+    select_all: 'Select all',
+    select_fitting: 'Select as many as fit',
+    select_none: 'None',
     // number is a number of songs.
     moved_many: 'Songs moved to your account: {{number}}',
     songs_changed:
@@ -2361,10 +2372,14 @@ export const i18n_en = {
     'notes_count+other': '{{number}} notes',
     'tracks_count+one': '{{number}} track',
     'tracks_count+other': '{{number}} tracks',
-    // The three answers.
+    // The answers: "Keep this" sits in each of the two versions, side by side, and keeps that one;
+    // "Keep both" sits under them.
+    keep_this: 'Keep this',
+    // "Keep this" on each version, as a screen reader and voice control name it: it begins with the
+    // very words of keep_this, then says which version it keeps.
+    keep_this_device: 'Keep this, on this device',
+    keep_this_account: 'Keep this, in your account',
     keep_both: 'Keep both',
-    keep_device: "Keep this device's",
-    keep_account: "Keep the account's",
     keep_both_text: "Keeping both makes this device's a separate song, only on this device.",
     // The name of the copy of this device's version, a separate song only on this device, made when
     // both are kept or when a save could not go over the song. song_name is the song's name.
@@ -2431,6 +2446,15 @@ export const i18n_en = {
     // already joined in the language of the page.
     folder_not_removed:
       'The folder "{{folder_name}}" was not deleted, because songs in it changed while you were asked: {{songs}}. They stay in it. Look at them, then delete the folder again if you still want to.',
+  },
+  // Reporting a song or a profile, in one dialog of two steps: the reason, then an optional note.
+  report: {
+    // Beside the buttons of the first step. at and of are numbers, already written.
+    step: 'Step {{at}} of {{of}}',
+    // Goes on from the reason chosen to the note.
+    continue: 'Continue',
+    // Goes back from the note to the reasons, keeping the note.
+    change_reason: 'Change reason',
   },
   own_songs: {
     // The person's own songs published in the Song Library, with their figures. The card on the

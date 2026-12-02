@@ -1684,10 +1684,6 @@
         "changed_count": "別の端末で変更された曲：{{number}}",
         "signed_out_line": "曲はこの端末にだけ保存されています。",
         "hide_line": "今後表示しない",
-        "filter_label": "保存場所で曲を絞り込む",
-        "filter_all": "すべての曲",
-        "filter_account": "アカウントにある曲",
-        "filter_device": "この端末にある曲",
         "move_to_account": "アカウントに移動",
         "keep_on_device": "この端末にだけ残す",
         "keep_on_device_question": "「{{song_name}}」をこの端末にだけ残しますか？\n\nアカウントからは外れます。ほかの端末はそれぞれ今あるコピーを残しますが、端末どうしで変更は伝わらなくなります。",
@@ -1736,8 +1732,6 @@
         "notes_count+other": "ノート {{number}}",
         "tracks_count+other": "トラック {{number}}",
         "keep_both": "両方残す",
-        "keep_device": "この端末のものを残す",
-        "keep_account": "アカウントのものを残す",
         "keep_both_text": "両方残すと、この端末のものは別の曲になり、この端末にだけ残ります。",
         "kept_both_name": "{{song_name}}（この端末）",
         "version_name_device": "{{song_name}}（この端末のバージョン）",
@@ -1760,7 +1754,19 @@
         "edit_reloaded": "「{{song_name}}」は別のタブか別の端末で変更されました。そのバージョンを開いています。",
         "not_removed_changed": "確認している間に「{{song_name}}」が変更されたため、削除していません。内容を確認して、まだ削除したい場合はもう一度削除してください。",
         "roll_kept_apart": "「{{song_name}}」は生成後に変更されたため、そのまま残しています。今回生成した譜面は別の譜面として保存しました。",
-        "folder_not_removed": "確認している間にフォルダ「{{folder_name}}」の中の曲が変更されたため、フォルダを削除していません：{{songs}}。これらの曲はフォルダに残っています。内容を確認して、まだ削除したい場合はもう一度フォルダを削除してください。"
+        "folder_not_removed": "確認している間にフォルダ「{{folder_name}}」の中の曲が変更されたため、フォルダを削除していません：{{songs}}。これらの曲はフォルダに残っています。内容を確認して、まだ削除したい場合はもう一度フォルダを削除してください。",
+        "keep_this": "これを残す",
+        "keep_this_device": "これを残す（この端末）",
+        "keep_this_account": "これを残す（アカウント）",
+        "select_all": "すべて選択",
+        "select_fitting": "入るだけ選択",
+        "select_none": "選択を解除",
+        "chips_label": "保存場所と入手元で曲を絞り込む",
+        "chip_all": "すべて",
+        "chip_account": "アカウント",
+        "chip_device": "端末",
+        "chip_mine": "自作",
+        "chip_downloads": "ダウンロード"
     },
     "own_songs": {
         "card_title": "ソングライブラリにあるあなたの曲",
@@ -1803,5 +1809,10 @@
         "remixes_count+other": "この曲から作られた曲は{{number}}曲です",
         "show_remixes": "表示する",
         "show_remixes_of": "「{{title}}」から作られた曲を表示"
+    },
+    "report": {
+        "step": "ステップ {{at}}/{{of}}",
+        "continue": "次へ",
+        "change_reason": "理由を変更"
     }
 }

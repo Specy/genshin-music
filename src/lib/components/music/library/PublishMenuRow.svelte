@@ -47,7 +47,7 @@
 
 {#if id !== null && publishable(type)}
   {@const song = id}
-  <FloatingDropdownRow onclick={() => press(song)}>
+  <FloatingDropdownRow class="music-menu-row" onclick={() => press(song)}>
     {#if again}
       <IconRotate style="margin-right:0.4rem" />
       <FloatingDropdownText text={t('publish:publish_again')} />

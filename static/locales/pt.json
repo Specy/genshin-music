@@ -1700,10 +1700,6 @@
     "changed_count": "Músicas alteradas em outro dispositivo: {{number}}",
     "signed_out_line": "Suas músicas estão salvas só neste dispositivo.",
     "hide_line": "Não mostrar de novo",
-    "filter_label": "Mostrar as músicas por onde estão guardadas",
-    "filter_all": "Todas as músicas",
-    "filter_account": "Na minha conta",
-    "filter_device": "Neste dispositivo",
     "move_to_account": "Mover para minha conta",
     "keep_on_device": "Manter só neste dispositivo",
     "keep_on_device_question": "Manter \"{{song_name}}\" só neste dispositivo?\n\nEla sai da sua conta. Cada um dos seus outros dispositivos fica com a cópia que tem, mas as alterações deixam de passar entre eles.",
@@ -1762,8 +1758,6 @@
     "tracks_count+many": "{{number}} faixas",
     "tracks_count+other": "{{number}} faixas",
     "keep_both": "Manter as duas",
-    "keep_device": "Manter a deste dispositivo",
-    "keep_account": "Manter a da conta",
     "keep_both_text": "Ao manter as duas, a deste dispositivo vira uma música separada, só neste dispositivo.",
     "kept_both_name": "{{song_name}} (este dispositivo)",
     "version_name_device": "{{song_name}}, neste dispositivo",
@@ -1786,7 +1780,19 @@
     "edit_reloaded": "\"{{song_name}}\" foi alterada em outra aba ou em outro dispositivo. Essa versão está aberta agora.",
     "not_removed_changed": "\"{{song_name}}\" mudou enquanto você respondia, então não foi excluída. Dê uma olhada e exclua de novo se ainda quiser.",
     "roll_kept_apart": "\"{{song_name}}\" foi alterado depois de ser gerado, então ficou como está, e este novo beatmap foi salvo à parte.",
-    "folder_not_removed": "A pasta \"{{folder_name}}\" não foi excluída, porque músicas nela mudaram enquanto você respondia: {{songs}}. Elas continuam na pasta. Dê uma olhada e exclua a pasta de novo se ainda quiser."
+    "folder_not_removed": "A pasta \"{{folder_name}}\" não foi excluída, porque músicas nela mudaram enquanto você respondia: {{songs}}. Elas continuam na pasta. Dê uma olhada e exclua a pasta de novo se ainda quiser.",
+    "keep_this": "Manter esta",
+    "keep_this_device": "Manter esta, neste dispositivo",
+    "keep_this_account": "Manter esta, na sua conta",
+    "select_all": "Selecionar todas",
+    "select_fitting": "Selecionar as que couberem",
+    "select_none": "Nenhuma",
+    "chips_label": "Mostrar músicas por onde estão guardadas e de onde vieram",
+    "chip_all": "Todas",
+    "chip_account": "Conta",
+    "chip_device": "Dispositivo",
+    "chip_mine": "Suas",
+    "chip_downloads": "Baixadas"
   },
   "own_songs": {
     "card_title": "Suas músicas na Biblioteca de músicas",
@@ -1855,5 +1861,10 @@
     "remixes_count+other": "{{number}} músicas feitas a partir desta",
     "show_remixes": "Mostrar",
     "show_remixes_of": "Mostrar as músicas feitas a partir de \"{{title}}\""
+  },
+  "report": {
+    "step": "Passo {{at}} de {{of}}",
+    "continue": "Continuar",
+    "change_reason": "Mudar o motivo"
   }
 }

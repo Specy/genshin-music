@@ -29,7 +29,9 @@ import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
-import {summarize, versionChoice} from '../src/lib/music/versions.svelte'
+import {chooseVersion, summarize, versionChoice} from '../src/lib/music/versions.svelte'
+import {report, reportDialog} from '../src/lib/music/report.svelte'
+import {chooseSongs, moveList} from '../src/lib/music/moveSongs.svelte'
 import {mustPickFirst} from '../src/lib/music/songGuard'
 import {songTime} from '../src/lib/music/listen/time'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
@@ -69,10 +71,12 @@ const toasts = () => logger.toasts.map(toast => toast.text)
 const words = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 const dialog = () => target.querySelector<HTMLElement>('[role="dialog"]')
 const cards = () => [...target.querySelectorAll('.version-card')].map(words)
-const answers = () => [...target.querySelectorAll<HTMLButtonElement>('.version-answers button')]
+// The answers: "Keep this" in each version's card, this device's and then the account's, and "Keep both" under them.
+const answers = () => [...target.querySelectorAll<HTMLButtonElement>('.version-keep-device, .version-keep-held, .version-keep-both')]
+const ANSWERS: Record<string, string> = {'Keep this device\'s': '.version-keep-device', 'Keep the account\'s': '.version-keep-held', 'Keep both': '.version-keep-both'}
 const answer = (text: string) => {
-    const button = answers().find(one => words(one) === text)
-    if (button === undefined) throw new Error(`no answer ${text}`)
+    const button = target.querySelector<HTMLButtonElement>(ANSWERS[text] ?? '')
+    if (button === null) throw new Error(`no answer ${text}`)
     button.click()
 }
 /** A button by its words, opening the row's "⋯" menu first when it is in it. */
@@ -84,7 +88,8 @@ const button = (text: string) => {
     }
     return find()
 }
-const close = () => target.querySelector<HTMLButtonElement>('.version-head button')?.click()
+// The frame's close button, in its corner.
+const close = () => target.querySelector<HTMLButtonElement>('.version-dialog .prompt-close')?.click()
 
 const CLOCK: SyncClock = {now: () => Date.now(), after: () => () => {}}
 
@@ -169,8 +174,8 @@ describe('the choice between the two versions', () => {
         const versions = await harness.engine.versions('song-1')
         if (versions === null) throw new Error('not marked')
         expect(dialog()?.getAttribute('aria-modal')).toBe('true')
-        expect(words(target.querySelector('#version-title'))).toBe('"Starfall Overture" was changed on another device.')
-        expect(words(target.querySelector('#version-text'))).toBe('Choose which version to keep.')
+        expect(words(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('"Starfall Overture" was changed on another device.')
+        expect(words(document.getElementById(dialog()?.getAttribute('aria-describedby') ?? ''))).toBe('Choose which version to keep.')
         const dates = new Intl.DateTimeFormat('en', {dateStyle: 'medium', timeStyle: 'short'})
         const details = (song: SerializedSong) => {
             const summary = summarize(song)
@@ -182,13 +187,15 @@ describe('the choice between the two versions', () => {
         if (changedAt === null || versions.held.changedAt === null) throw new Error('no time')
         // The device's own time and the service's, each only shown.
         expect(cards()).toEqual([
-            `On this device Changed: ${dates.format(changedAt)} ${details(versions.device.song)} Listen`,
-            `In your account Saved: ${dates.format(versions.held.changedAt)} ${details(versions.held.song)} Listen`,
+            `On this device Changed: ${dates.format(changedAt)} ${details(versions.device.song)} Listen Keep this`,
+            `In your account Saved: ${dates.format(versions.held.changedAt)} ${details(versions.held.song)} Listen Keep this`,
         ])
         // The two differ in length: worked out on the device, from each version.
         expect(details(versions.device.song)).not.toBe(details(versions.held.song))
-        expect(answers().map(words)).toEqual(['Keep both', 'Keep this device\'s', 'Keep the account\'s'])
-        expect(words(target.querySelector('.version-note'))).toBe('Keeping both makes this device\'s a separate song, only on this device.')
+        // "Keep this" in each card, and "Keep both", the safe answer, in the accent colour, its explanation beside it.
+        expect(answers().map(words)).toEqual(['Keep this', 'Keep this', 'Keep both'])
+        expect(answers()[2].style.backgroundColor).toBe('var(--accent)')
+        expect(words(dialog()?.querySelector('.prompt-footer'))).toBe('Keeping both makes this device\'s a separate song, only on this device.')
         expect(dialog()?.contains(document.activeElement)).toBe(true)
     })
 
@@ -446,7 +453,7 @@ describe('the guard before any change to a marked song', () => {
         target.querySelector<HTMLButtonElement>('.place-status-changed')?.click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())
         expect(reveal).toHaveBeenCalledWith('song-1')
-        expect(words(target.querySelector('#version-title'))).toBe('"Starfall Overture" was changed on another device.')
+        expect(words(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('"Starfall Overture" was changed on another device.')
     })
 
     it('a song not marked is changed at once, as before, and plays as it is while marked', async () => {
@@ -1003,6 +1010,60 @@ describe('the choice is a modal of its own', () => {
             'Listen to "Starfall Overture, on this device"',
             'Listen to "Starfall Overture, in your account"',
         ])
+    })
+
+    it('names each "Keep this" by the version it keeps, beginning with the words it shows, for a screen reader and voice control', async () => {
+        harness = await startHarness()
+        await marked(harness)
+        await openFromMark()
+        const [device, held] = answers()
+        expect([words(device), words(held)]).toEqual(['Keep this', 'Keep this'])
+        expect([device.getAttribute('aria-label'), held.getAttribute('aria-label')]).toEqual(['Keep this, on this device', 'Keep this, in your account'])
+        for (const keep of [device, held]) expect(keep.getAttribute('aria-label')?.startsWith(words(keep))).toBe(true)
+    })
+
+    it('waits its turn behind a report and the list for moving songs: it opens once they close', async () => {
+        harness = await startHarness()
+        await marked(harness)
+        show(VersionChoice, {})
+        void report({about: 'song', id: 'published-1', title: 'Remix', remix: false}, null)
+        await vi.waitFor(() => expect(reportDialog.open).not.toBeNull())
+        const choosing = chooseVersion('song-1', 'Starfall Overture')
+        // Longer than the turn is looked at again.
+        await new Promise(resolve => setTimeout(resolve, 700))
+        expect(versionChoice.open).toBeNull()
+        expect(dialog()).toBeNull()
+        reportDialog.open?.close(null)
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+        close()
+        expect(await choosing).toBe('closed')
+
+        const songs = {songs: ['song-1'], together: new Map(), room: null}
+        const listed = chooseSongs(songs, [], {read: async () => songs, gone: () => false})
+        expect(moveList.open).not.toBeNull()
+        const again = chooseVersion('song-1', 'Starfall Overture')
+        await new Promise(resolve => setTimeout(resolve, 700))
+        expect(versionChoice.open).toBeNull()
+        moveList.open?.close(null)
+        expect(await listed).toBeNull()
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+        close()
+        expect(await again).toBe('closed')
+    })
+
+    it('waiting its turn, it does not open for someone who signed out meanwhile', async () => {
+        harness = await startHarness()
+        await marked(harness)
+        show(VersionChoice, {})
+        void report({about: 'song', id: 'published-1', title: 'Remix', remix: false}, null)
+        await vi.waitFor(() => expect(reportDialog.open).not.toBeNull())
+        const choosing = chooseVersion('song-1', 'Starfall Overture')
+        await harness.engine.signOut()
+        await harness.engine.finishSignOut(true)
+        expect(await choosing).toBe('gone')
+        reportDialog.open?.close(null)
+        await new Promise(resolve => setTimeout(resolve, 100))
+        expect(versionChoice.open).toBeNull()
     })
 
     it('takes its turn with the App\'s own dialogs: none opens over it, and one showing steps aside', async () => {

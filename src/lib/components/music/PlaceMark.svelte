@@ -89,9 +89,13 @@
     vertical-align: middle;
   }
 
+  /* A target a thumb can find, two rem square, without making the row taller: the margins it
+     takes above and below give the room back. */
   .place-mark-changed {
+    min-width: 2rem;
+    min-height: 2rem;
     padding: 0.2rem;
-    margin: -0.2rem 0 -0.2rem 0.1rem;
+    margin: -0.45rem -0.2rem -0.45rem 0;
     border: none;
     border-radius: 0.3rem;
     background-color: transparent;

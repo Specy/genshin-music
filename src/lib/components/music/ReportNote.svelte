@@ -2,149 +2,206 @@
 
 <script lang="ts">
   /**
-   * The second step of a report (src/lib/music/report.svelte.ts): the reason chosen, an optional
-   * note of at most the Contract's REPORT_NOTE_MAX, the line that says who reads it, and Cancel
-   * and Send. A modal dialog: Tab stays in it, focus goes back as it closes, and Escape closes it
-   * only while no question of the App's is open over it. Placed once in MusicShell.
+   * A report, in one dialog of two steps (src/lib/music/report.svelte.ts): first the reasons, one
+   * choice among them as a radio group (the arrow keys move the choice), each with its second line,
+   * and Continue; then the reason chosen, an optional note of at most the Contract's
+   * REPORT_NOTE_MAX with its counter, the line that says who reads it (which describes the field),
+   * "Change reason" back to the reasons, Cancel and Send. Drawn in the App's dialog frame
+   * (DialogFrame), which holds it modal: Tab stays in it, focus goes back as it closes, and Escape
+   * closes it only while it is the topmost of the App's dialogs. Placed once in MusicShell.
    */
-  import { asyncPromptStore } from '$stores/AsyncPromptStore.svelte';
+  import { tick } from 'svelte';
   import { REPORT_NOTE_MAX } from '$lib/music/contract';
-  import { reportNote } from '$lib/music/report.svelte';
+  import { reportDialog } from '$lib/music/report.svelte';
   import { language, t } from '$i18n/binding.svelte';
   import AppButton from '../inputs/AppButton.svelte';
-  import { giveFocusBack, keepTabInside } from '../utility/focus';
+  import DialogFrame from '../shell/DialogFrame.svelte';
 
-  const open = $derived(reportNote.open);
-  // What the dialog opens with each time (empty, or the note of a report not sent); typing
-  // changes it in between.
+  const open = $derived(reportDialog.open);
+  // Each starts again from what the dialog opens with (the first step, no reason, and the note of a
+  // report not sent); the person changes them in between.
+  let step: 'reason' | 'note' = $derived.by(() => {
+    void open;
+    return 'reason';
+  });
+  let chosen: string | null = $derived.by(() => {
+    void open;
+    return null;
+  });
   let note = $derived(open?.note ?? '');
+  const reason = $derived(open?.reasons.find((one) => one.value === chosen) ?? null);
   const numbers = $derived(new Intl.NumberFormat(language()));
 
-  let dialog: HTMLDivElement | null = $state(null);
+  const uid = $props.id();
   let field: HTMLTextAreaElement | null = $state(null);
+  const reasonButtons: HTMLButtonElement[] = $state([]);
+  /** The reason Tab reaches in the group: the one chosen, or the first while none is. */
+  const tabStop = $derived(
+    Math.max(0, open?.reasons.findIndex((one) => one.value === chosen) ?? 0)
+  );
+
+  // The note's field takes focus as its step opens.
   $effect(() => {
-    const request = open;
-    const at = dialog;
-    if (request === null || at === null) return;
-    field?.focus();
-    return () => giveFocusBack(request.returnFocus, at);
+    if (step === 'note') field?.focus();
   });
 
-  function covered(): boolean {
-    return (
-      asyncPromptStore.promptState.deferred !== null ||
-      asyncPromptStore.confirmState.deferred !== null ||
-      asyncPromptStore.selectState.deferred !== null
-    );
+  /** The arrow keys move the choice among the reasons, as in a radio group, round from the ends. */
+  function onReasonKey(event: KeyboardEvent, index: number) {
+    const reasons = open?.reasons ?? [];
+    let to: number;
+    if (event.key === 'Home') to = 0;
+    else if (event.key === 'End') to = reasons.length - 1;
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowRight')
+      to = (index + 1) % reasons.length;
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft')
+      to = (index - 1 + reasons.length) % reasons.length;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    const reason = reasons.at(to);
+    if (reason === undefined) return;
+    chosen = reason.value;
+    reasonButtons[to]?.focus();
   }
 
-  function onWindowKeydown(event: KeyboardEvent) {
-    if (open !== null && event.key === 'Escape' && !covered()) open.close(null);
-  }
-
-  function onFocusIn(event: FocusEvent) {
-    if (open === null || dialog === null || covered()) return;
-    if (event.target instanceof Node && !dialog.contains(event.target)) dialog.focus();
+  async function changeReason() {
+    step = 'reason';
+    await tick();
+    const at = open?.reasons.findIndex((one) => one.value === chosen) ?? -1;
+    reasonButtons[at]?.focus();
   }
 </script>
 
-<svelte:window onkeydowncapture={onWindowKeydown} />
-<svelte:document onfocusin={onFocusIn} />
-
 {#if open !== null}
-  <div class="report-note-overlay ignore_click_outside">
-    <div
-      bind:this={dialog}
+  {#key open}
+    <DialogFrame
       class="report-note"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="report-note-title"
-      aria-describedby="report-note-who"
-      tabindex="-1"
-      onkeydown={(event) => keepTabInside(event, event.currentTarget)}
+      look={{ width: 'wide', actions: 'end' }}
+      head={{
+        title:
+          step === 'reason' || reason === null
+            ? open.question
+            : t('library_song:report_title', { reason: reason.text }),
+      }}
+      close={{ onclose: () => open.close(null) }}
+      modal={{ returnFocus: open.returnFocus }}
+      footer={step === 'reason'
+        ? t('report:step', { at: numbers.format(1), of: numbers.format(2) })
+        : undefined}
+      back={step === 'note'
+        ? { text: t('report:change_reason'), onclick: changeReason }
+        : undefined}
     >
-      <div id="report-note-title" class="report-note-title">
-        {t('library_song:report_title', { reason: open.reason })}
-      </div>
-      <label class="report-note-label" for="report-note-text">{t('library_song:note_label')}</label>
-      <textarea
-        bind:this={field}
-        id="report-note-text"
-        class="report-note-text"
-        maxlength={REPORT_NOTE_MAX}
-        rows="4"
-        placeholder={t('library_song:note_placeholder')}
-        bind:value={note}></textarea>
-      <div class="report-note-under">
-        <span id="report-note-who">{t('library_song:note_who')}</span>
-        <span class="report-note-count">
-          {t('library_song:note_count', {
-            written: numbers.format(note.length),
-            max: numbers.format(REPORT_NOTE_MAX),
-          })}
-        </span>
-      </div>
-      <div class="report-note-buttons">
+      {#if step === 'reason'}
+        <div class="report-reasons" role="radiogroup" aria-label={open.question}>
+          {#each open.reasons as one, index (one.value)}
+            <button
+              bind:this={reasonButtons[index]}
+              class={['report-reason', { 'report-reason-chosen': chosen === one.value }]}
+              role="radio"
+              aria-checked={chosen === one.value}
+              tabindex={index === tabStop ? 0 : -1}
+              onclick={() => (chosen = one.value)}
+              onkeydown={(event) => onReasonKey(event, index)}
+            >
+              <span>{one.text}</span>
+              {#if one.description}
+                <span class="report-reason-text">{one.description}</span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <div class="report-note-step">
+          <label class="report-note-label" for="{uid}-note">
+            {t('library_song:note_label')}
+          </label>
+          <textarea
+            bind:this={field}
+            id="{uid}-note"
+            class="report-note-text"
+            aria-describedby="{uid}-who"
+            maxlength={REPORT_NOTE_MAX}
+            rows="4"
+            placeholder={t('library_song:note_placeholder')}
+            bind:value={note}></textarea>
+          <div class="report-note-under">
+            <span id="{uid}-who" class="report-note-who">{t('library_song:note_who')}</span>
+            <span class="report-note-count">
+              {t('library_song:note_count', {
+                written: numbers.format(note.length),
+                max: numbers.format(REPORT_NOTE_MAX),
+              })}
+            </span>
+          </div>
+        </div>
+      {/if}
+      {#snippet actions()}
         <AppButton class="report-note-cancel" onclick={() => open.close(null)}>
           {t('common:cancel')}
         </AppButton>
-        <AppButton cssVar="accent" onclick={() => open.close(note.trim())}>
-          {t('library_song:send_report')}
-        </AppButton>
-      </div>
-    </div>
-  </div>
+        {#if step === 'reason'}
+          <AppButton cssVar="accent" disabled={chosen === null} onclick={() => (step = 'note')}>
+            {t('report:continue')}
+          </AppButton>
+        {:else}
+          <AppButton
+            cssVar="accent"
+            onclick={() => chosen !== null && open.close({ reason: chosen, note })}
+          >
+            {t('library_song:send_report')}
+          </AppButton>
+        {/if}
+      {/snippet}
+    </DialogFrame>
+  {/key}
 {/if}
 
 <style>
-  /* Under the App's own questions (AsyncPrompt), as the list for moving songs is. */
-  .report-note-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 999;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 1rem;
-    background-color: rgba(var(--primary-rgb), 0.7);
-    animation: report-note-show 0.2s linear;
-  }
-
-  @keyframes report-note-show {
-    from {
-      opacity: 0.5;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  /* The App's questions' own colours (AsyncPrompt): its background, its border, and what is pressed
-     or typed in a layer off the background, in every theme. */
-  .report-note {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    width: min(28rem, 100%);
-    max-height: 100%;
-    overflow-y: auto;
-    padding: 0.8rem;
-    border: 2px solid var(--secondary);
-    border-radius: 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    outline: none;
-  }
-
-  .report-note :global(.report-note-cancel) {
+  /* What is pressed or typed sits a layer off the dialog's background, in every theme. */
+  :global(.report-note) :global(.report-note-cancel) {
     background-color: var(--primary-layer-10);
     color: var(--primary-text);
   }
 
-  .report-note-title {
-    font-size: 1.15rem;
-    font-weight: bold;
+  .report-reasons {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .report-reason {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.7rem;
+    border: 2px solid transparent;
+    border-radius: 0.4rem;
+    background-color: var(--primary-layer-10);
+    color: var(--primary-text);
+    font-family: inherit;
+    font-size: 1rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .report-reason-chosen {
+    border-color: var(--accent);
+    background-color: var(--primary-layer-20);
+  }
+
+  .report-reason-text {
+    font-size: 0.8rem;
+    opacity: 0.85;
+  }
+
+  .report-note-step {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
   }
 
   .report-note-label {
@@ -168,10 +225,6 @@
     opacity: 0.6;
   }
 
-  .report-note-text:focus-visible {
-    outline: solid 2px var(--accent);
-  }
-
   .report-note-under {
     display: flex;
     justify-content: space-between;
@@ -185,22 +238,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .report-note-buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-  }
-
   @media only screen and (max-height: 500px) {
-    .report-note-overlay {
-      padding: 0.5rem;
-    }
-
-    .report-note {
-      gap: 0.35rem;
-      padding: 0.5rem;
-    }
-
     .report-note-text {
       min-height: 3rem;
     }

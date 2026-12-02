@@ -1700,10 +1700,6 @@
     "changed_count": "Canciones cambiadas en otro dispositivo: {{number}}",
     "signed_out_line": "Tus canciones solo están guardadas en este dispositivo.",
     "hide_line": "No volver a mostrar",
-    "filter_label": "Mostrar las canciones según dónde se guardan",
-    "filter_all": "Todas las canciones",
-    "filter_account": "En mi cuenta",
-    "filter_device": "En este dispositivo",
     "move_to_account": "Mover a mi cuenta",
     "keep_on_device": "Conservar solo en este dispositivo",
     "keep_on_device_question": "¿Conservar \"{{song_name}}\" solo en este dispositivo?\n\nSaldrá de tu cuenta. Cada uno de tus otros dispositivos conserva la copia que tiene, pero los cambios dejan de pasar entre ellos.",
@@ -1762,8 +1758,6 @@
     "tracks_count+many": "{{number}} pistas",
     "tracks_count+other": "{{number}} pistas",
     "keep_both": "Conservar ambas",
-    "keep_device": "Conservar la de este dispositivo",
-    "keep_account": "Conservar la de la cuenta",
     "keep_both_text": "Si conservas ambas, la de este dispositivo pasa a ser una canción aparte, solo en este dispositivo.",
     "kept_both_name": "{{song_name}} (este dispositivo)",
     "version_name_device": "{{song_name}}, en este dispositivo",
@@ -1786,7 +1780,19 @@
     "edit_reloaded": "\"{{song_name}}\" se cambió en otra pestaña o en otro dispositivo. Ahora está abierta esa versión.",
     "not_removed_changed": "\"{{song_name}}\" cambió mientras se te preguntaba, así que no se eliminó. Revísala y vuelve a eliminarla si todavía quieres.",
     "roll_kept_apart": "\"{{song_name}}\" se cambió después de generarse, así que se queda como está, y este nuevo mapa de notas se guardó aparte.",
-    "folder_not_removed": "La carpeta \"{{folder_name}}\" no se eliminó, porque algunas canciones que contiene cambiaron mientras se te preguntaba: {{songs}}. Siguen en ella. Revísalas y vuelve a eliminar la carpeta si todavía quieres."
+    "folder_not_removed": "La carpeta \"{{folder_name}}\" no se eliminó, porque algunas canciones que contiene cambiaron mientras se te preguntaba: {{songs}}. Siguen en ella. Revísalas y vuelve a eliminar la carpeta si todavía quieres.",
+    "keep_this": "Conservar esta",
+    "keep_this_device": "Conservar esta, en este dispositivo",
+    "keep_this_account": "Conservar esta, en tu cuenta",
+    "select_all": "Elegir todas",
+    "select_fitting": "Elegir las que quepan",
+    "select_none": "Ninguna",
+    "chips_label": "Mostrar canciones según dónde se guardan y de dónde vienen",
+    "chip_all": "Todas",
+    "chip_account": "Cuenta",
+    "chip_device": "Dispositivo",
+    "chip_mine": "Tuyas",
+    "chip_downloads": "Descargas"
   },
   "own_songs": {
     "card_title": "Tus canciones en la Biblioteca de canciones",
@@ -1855,5 +1861,10 @@
     "remixes_count+other": "{{number}} canciones hechas a partir de esta",
     "show_remixes": "Verlas",
     "show_remixes_of": "Ver las canciones hechas a partir de \"{{title}}\""
+  },
+  "report": {
+    "step": "Paso {{at}} de {{of}}",
+    "continue": "Continuar",
+    "change_reason": "Cambiar el motivo"
   }
 }

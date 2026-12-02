@@ -1700,10 +1700,6 @@
     "changed_count": "Brani modificati su un altro dispositivo: {{number}}",
     "signed_out_line": "I tuoi brani sono salvati solo su questo dispositivo.",
     "hide_line": "Non mostrare più",
-    "filter_label": "Mostra i brani in base a dove sono conservati",
-    "filter_all": "Tutti i brani",
-    "filter_account": "Nel mio account",
-    "filter_device": "Su questo dispositivo",
     "move_to_account": "Sposta nel mio account",
     "keep_on_device": "Tieni solo su questo dispositivo",
     "keep_on_device_question": "Tenere \"{{song_name}}\" solo su questo dispositivo?\n\nUscirà dal tuo account. Ciascuno dei tuoi altri dispositivi tiene la copia che ha, ma le modifiche non passano più tra loro.",
@@ -1762,8 +1758,6 @@
     "tracks_count+many": "{{number}} tracce",
     "tracks_count+other": "{{number}} tracce",
     "keep_both": "Tieni entrambe",
-    "keep_device": "Tieni quella di questo dispositivo",
-    "keep_account": "Tieni quella dell'account",
     "keep_both_text": "Se le tieni entrambe, quella di questo dispositivo diventa un brano a parte, solo su questo dispositivo.",
     "kept_both_name": "{{song_name}} (questo dispositivo)",
     "version_name_device": "{{song_name}}, su questo dispositivo",
@@ -1786,7 +1780,19 @@
     "edit_reloaded": "\"{{song_name}}\" è stato modificato in un'altra scheda o su un altro dispositivo. Ora è aperta quella versione.",
     "not_removed_changed": "\"{{song_name}}\" è cambiato mentre ti veniva chiesto, quindi non è stato eliminato. Controllalo, poi eliminalo di nuovo se vuoi ancora farlo.",
     "roll_kept_apart": "\"{{song_name}}\" è stato modificato dopo essere stato generato, quindi resta com'è, e questa nuova mappa è salvata a parte.",
-    "folder_not_removed": "La cartella \"{{folder_name}}\" non è stata eliminata, perché alcuni brani al suo interno sono cambiati mentre ti veniva chiesto: {{songs}}. Restano nella cartella. Controllali, poi elimina di nuovo la cartella se vuoi ancora farlo."
+    "folder_not_removed": "La cartella \"{{folder_name}}\" non è stata eliminata, perché alcuni brani al suo interno sono cambiati mentre ti veniva chiesto: {{songs}}. Restano nella cartella. Controllali, poi elimina di nuovo la cartella se vuoi ancora farlo.",
+    "keep_this": "Tieni questa",
+    "keep_this_device": "Tieni questa, su questo dispositivo",
+    "keep_this_account": "Tieni questa, nel tuo account",
+    "select_all": "Seleziona tutti",
+    "select_fitting": "Seleziona quanti ne entrano",
+    "select_none": "Nessuno",
+    "chips_label": "Mostra i brani in base a dove sono salvati e da dove vengono",
+    "chip_all": "Tutti",
+    "chip_account": "Account",
+    "chip_device": "Dispositivo",
+    "chip_mine": "Tuoi",
+    "chip_downloads": "Scaricati"
   },
   "own_songs": {
     "card_title": "I tuoi brani nella Libreria dei brani",
@@ -1855,5 +1861,10 @@
     "remixes_count+other": "{{number}} brani creati da questo",
     "show_remixes": "Mostrali",
     "show_remixes_of": "Mostra i brani creati da \"{{title}}\""
+  },
+  "report": {
+    "step": "Passo {{at}} di {{of}}",
+    "continue": "Continua",
+    "change_reason": "Cambia motivo"
   }
 }

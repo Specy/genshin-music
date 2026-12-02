@@ -1029,44 +1029,69 @@ describe('Remixes and the author', () => {
 })
 
 describe('reporting', () => {
+    // One dialog of two steps (ReportNote.svelte): the reasons, then the note.
+    const dialog = () => target.querySelector<HTMLElement>('.report-note')
+    const reasons = () => [...target.querySelectorAll('.report-reason')].map(one => [text(one.querySelector('span')), one.querySelector('.report-reason-text') === null ? undefined : text(one.querySelector('.report-reason-text'))])
+    /** Presses the reason that reads `name`, then Continue. */
+    function chooseReason(name: string) {
+        const found = [...target.querySelectorAll<HTMLButtonElement>('.report-reason')].find(one => text(one.querySelector('span')) === name)
+        if (found === undefined) throw new Error(`no reason "${name}" in: ${text()}`)
+        found.click()
+        flushSync()
+        button('Continue').click()
+        flushSync()
+    }
     async function report(h: Harness, songTitle: string, ids: Record<string, string>) {
         await openSong(ids[songTitle])
         show(ReportNote)
         pressMenu('Report').click()
-        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
-        return asyncPromptStore.selectState
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
     }
 
-    it('asks the reason, each with its second line, then an optional note that only the owner reads', async () => {
+    it('asks the reason, each with its second line, then an optional note that only the owner reads, with a way back', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Original Song'}])
         Object.assign(ids, await seed(harness, [{title: 'Remix', remixOf: ids['Original Song']}]))
-        const select = await report(harness, 'Remix', ids)
-        expect(select.question).toBe('Why are you reporting "Remix"?')
-        expect(select.options.map(option => [option.text, option.description])).toEqual([
+        await report(harness, 'Remix', ids)
+        expect(dialog()?.getAttribute('role')).toBe('dialog')
+        expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Why are you reporting "Remix"?')
+        expect(reasons()).toEqual([
             ['Not a song, or broken', 'It is empty, or does not play'],
             ['Spam or misleading', 'The title or description is not what the song is'],
             ['Offensive', 'The title, artist or description is offensive'],
             ['Copied without credit', "It is someone else's song, published as their own"],
             ['Not made from the song it names', 'It says it was edited from a song it does not come from'],
             ['Something else', 'Something not listed here'],
-            ['Cancel', undefined],
         ])
-        asyncPromptStore.answerSelect('not-made-from-original')
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
-        expect(text(target.querySelector('.report-note-title'))).toBe('Report: Not made from the song it names')
-        expect(text(target.querySelector('#report-note-who'))).toBe('Only the people who look after the Song Library read this note.')
+        // The reasons scroll in the dialog's body, between its title and its footer.
+        expect(dialog()?.querySelector('.prompt-body .report-reasons')).not.toBeNull()
+        expect(text(dialog()?.querySelector('.prompt-footer') ?? null)).toBe('Step 1 of 2')
+        expect(button('Continue').disabled).toBe(true)
+        chooseReason('Spam or misleading')
+        expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Report: Spam or misleading')
         const note = target.querySelector<HTMLTextAreaElement>('.report-note-text')
         if (note === null) throw new Error('no note')
-        expect(note.maxLength).toBe(1000)
         note.value = '  It is a different tune.  '
         note.dispatchEvent(new Event('input', {bubbles: true}))
         flushSync()
+        // "Change reason" goes back to the reasons, the one chosen still pressed, and keeps the note.
+        button('Change reason').click()
+        flushSync()
+        expect(target.querySelector('.report-note-text')).toBeNull()
+        expect(text(target.querySelector('.report-reason[aria-checked="true"] span'))).toBe('Spam or misleading')
+        chooseReason('Not made from the song it names')
+        expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Report: Not made from the song it names')
+        // Read with the note's field, by a screen reader too.
+        const who = document.getElementById(target.querySelector('.report-note-text')?.getAttribute('aria-describedby') ?? '')
+        expect(text(who)).toBe('Only the people who look after the Song Library read this note.')
+        const again = target.querySelector<HTMLTextAreaElement>('.report-note-text')
+        expect(again?.maxLength).toBe(1000)
+        expect(again?.value).toBe('  It is a different tune.  ')
         expect(text(target.querySelector('.report-note-count'))).toBe('27 / 1,000')
         button('Send report').click()
         await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
         expect(harness.standIn.reports).toEqual([{about: 'song', id: ids.Remix, reason: 'not-made-from-original', note: 'It is a different tune.'}])
-        expect(target.querySelector('.report-note')).toBeNull()
+        expect(dialog()).toBeNull()
     })
 
     it('refused by a limit on calls, says the wait, and gives the note typed back the next time; a tab in it is sent as a space', async () => {
@@ -1081,15 +1106,14 @@ describe('reporting', () => {
             flushSync()
         }
         await report(harness, 'Moonlit Path', ids)
-        asyncPromptStore.answerSelect('broken')
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        chooseReason('Not a song, or broken')
         typeNote('It does not\tplay.')
         button('Send report').click()
         await vi.waitFor(() => expect(toasts()).toContain('Too many requests in a short time. Try again in 1 minute.'))
         expect(harness.standIn.reports).toEqual([])
         pressMenu('Report').click()
-        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
-        asyncPromptStore.answerSelect('broken')
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+        chooseReason('Not a song, or broken')
         await vi.waitFor(() => expect(target.querySelector<HTMLTextAreaElement>('.report-note-text')?.value).toBe('It does not\tplay.'))
         harness.standIn.limitCall('reports.send', 0)
         button('Send report').click()
@@ -1105,32 +1129,41 @@ describe('reporting', () => {
         const row = pressMenu('Report')
         row.focus()
         row.click()
-        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
-        asyncPromptStore.answerSelect('broken')
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
-        // No notice of the queue opens over the note.
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+        // No notice of the queue opens over it, at either step.
         expect(BROWSER_DIALOGS.questionOpen()).toBe(true)
+        chooseReason('Not a song, or broken')
+        expect(BROWSER_DIALOGS.questionOpen()).toBe(true)
+        expect(document.activeElement).toBe(target.querySelector('.report-note-text'))
         button('Cancel').click()
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).toBeNull())
+        await vi.waitFor(() => expect(dialog()).toBeNull())
         await vi.waitFor(() => expect(BROWSER_DIALOGS.questionOpen()).toBe(false))
         expect(document.activeElement).toBe(target.querySelector('.song-more button'))
+    })
+
+    it('Escape closes it, sending nothing', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await report(harness, 'Moonlit Path', ids)
+        chooseReason('Offensive')
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
+        await vi.waitFor(() => expect(dialog()).toBeNull())
+        expect(harness.standIn.reports).toEqual([])
     })
 
     it('sends a report without a note, says the same when sent twice, and sends nothing when cancelled', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
-        const select = await report(harness, 'Moonlit Path', ids)
-        expect(select.options.map(option => option.value)).not.toContain('not-made-from-original')
-        asyncPromptStore.answerSelect('broken')
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        await report(harness, 'Moonlit Path', ids)
+        expect(reasons().map(([name]) => name)).not.toContain('Not made from the song it names')
+        chooseReason('Not a song, or broken')
         button('Send report').click()
         await vi.waitFor(() => expect(harness?.standIn.reports).toHaveLength(1))
         await vi.waitFor(() => {
             pressMenu('Report').click()
-            expect(asyncPromptStore.selectState.deferred).not.toBeNull()
+            expect(dialog()).not.toBeNull()
         })
-        asyncPromptStore.answerSelect('broken')
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        chooseReason('Not a song, or broken')
         button('Send report').click()
         await vi.waitFor(() => expect(harness?.standIn.reports).toHaveLength(2))
         expect(harness.standIn.reports).toEqual([
@@ -1140,17 +1173,18 @@ describe('reporting', () => {
         await vi.waitFor(() => expect(toasts().filter(toast => toast === 'Thanks. The report was sent.')).toHaveLength(2))
 
         pressMenu('Report').click()
-        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
-        asyncPromptStore.answerSelect('cancel')
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+        // Cancelled at the first step.
+        button('Cancel').click()
+        await vi.waitFor(() => expect(dialog()).toBeNull())
         // Once the cancelled report has ended, Report asks again.
         await vi.waitFor(() => {
             pressMenu('Report').click()
-            expect(asyncPromptStore.selectState.deferred).not.toBeNull()
+            expect(dialog()).not.toBeNull()
         })
-        asyncPromptStore.answerSelect('offensive')
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        chooseReason('Offensive')
         button('Cancel').click()
-        await vi.waitFor(() => expect(target.querySelector('.report-note')).toBeNull())
+        await vi.waitFor(() => expect(dialog()).toBeNull())
         expect(harness.standIn.reports).toHaveLength(2)
     })
 })

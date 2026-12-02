@@ -13,11 +13,14 @@
     onInput,
     backgroundColor,
     textColor,
+    grow = false,
   }: {
     value: string;
     onInput: (value: string) => void;
     backgroundColor: string;
     textColor: string;
+    //whether it takes the free width of its row, as it does above the Songs panel's chips
+    grow?: boolean;
   } = $props();
 </script>
 
@@ -52,7 +55,7 @@
 {/snippet}
 
 <div
-  class="search"
+  class={['search', grow && 'search-grow']}
   style="background-color:{backgroundColor};color:{textColor};outline:solid 0.2rem transparent;outline-offset:-0.2rem;outline-color:{value ===
   ''
     ? 'transparent'
@@ -97,5 +100,16 @@
     background-color: transparent;
     max-width: 6rem;
     outline: none;
+  }
+
+  .search-grow {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+
+  .search-grow input {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
   }
 </style>

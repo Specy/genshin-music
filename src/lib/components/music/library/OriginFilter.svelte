@@ -6,8 +6,10 @@
    * all songs, those the person made, or their Downloads, shown while the panel lists any Download.
    * It is the panel's own part of the Song Library: it reads which songs are Downloads as they
    * change, and asks the service once for the panel which versions it shows of those it lists (A6),
-   * for the rows' marks, signed in or not, as a Download needs no sign-in. MusicPart places it only
-   * while the music switch is on, and the panel keeps no song by its choice once the switch is off.
+   * for the rows' marks, signed in or not, as a Download needs no sign-in. Signed in, its choice is
+   * one of the panel's chips (SongFilters.svelte) and it shows nothing of its own. MusicPart places
+   * it only while the music switch is on, and the panel keeps no song by its choice once the switch
+   * is off.
    */
   import { untrack } from 'svelte';
   import IconLayerGroup from '~icons/fa6-solid/layer-group';
@@ -84,7 +86,7 @@
 {#snippet mine()}<IconPenNib />{/snippet}
 {#snippet downloads()}<IconDownload />{/snippet}
 
-{#if any || selected !== null}
+{#if !music.signedIn && (any || selected !== null)}
   <div class="origin-filter">
     <MultipleOptionSlider
       label={t('library_song:origin_label')}
@@ -107,7 +109,9 @@
     min-height: 2.2rem;
   }
 
-  /* As the filter by place's (PlaceFilter.svelte): the search row wraps while this is in it. */
+  /* The Songs panel's search row, while this is in it: it wraps where it no longer fits, its last
+     control, the page's import, staying on the right. With no filter it lays out as it always did,
+     as this is loaded only with the filter. */
   :global(.row:has(> .origin-filter)) {
     flex-wrap: wrap;
   }

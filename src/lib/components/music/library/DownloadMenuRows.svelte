@@ -61,12 +61,16 @@
 
 {#if source !== null}
   {@const publishedId = source.id}
-  <FloatingDropdownRow onclick={() => open(publishedId)}>
+  <FloatingDropdownRow class="music-menu-row" onclick={() => open(publishedId)}>
     <IconBookOpen style="margin-right:0.4rem" />
     <FloatingDropdownText text={t('library_song:open_in_library')} />
   </FloatingDropdownRow>
   {#if newer !== null}
-    <FloatingDropdownRow disabled={busy} onclick={() => void downloadNewer(publishedId)}>
+    <FloatingDropdownRow
+      class="music-menu-row"
+      disabled={busy}
+      onclick={() => void downloadNewer(publishedId)}
+    >
       <IconCircleArrowUp style="margin-right:0.4rem" />
       <FloatingDropdownText text={t('library_song:download_new_version')} />
     </FloatingDropdownRow>

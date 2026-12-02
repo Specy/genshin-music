@@ -5,29 +5,25 @@
    * The choice between the two versions of a song changed on another device (the interface study,
    * 3.3): the song's name, two cards side by side, "On this device" and "In your account", each
    * with when it was changed (the device's own time, and the service's: only shown, never
-   * compared), its length, notes and tracks, and a Listen button, one playing at a time; and the
-   * three answers. Wider than the App's questions, with the cards side by side on a phone held
-   * sideways too. A modal dialog: Tab stays in it, focus goes back to where it was as it closes, the
-   * App's keys (its shortcuts, the notes of an instrument) do not reach the page behind it, and
-   * Escape closes it, all only while no question of the App's is open over it. Opened by
-   * chooseVersion (src/lib/music/versions.svelte.ts), and placed once in MusicShell, loaded only
-   * while someone is signed in.
+   * compared), its length, notes and tracks, a Listen button, one playing at a time, and "Keep
+   * this"; and "Keep both", the safe answer, in the accent colour, its explanation beside it. Drawn
+   * in the App's dialog frame (DialogFrame), wide, with the cards side by side on a phone held
+   * sideways too, which holds it modal: Tab stays in it, focus goes back to where it was as it
+   * closes, the App's keys (its shortcuts, the notes of an instrument) do not reach the page behind
+   * it, and Escape and the frame's close button in its corner close it, all only while it is the
+   * topmost of the App's dialogs. Opened by chooseVersion (src/lib/music/versions.svelte.ts) in its
+   * turn, and placed once in MusicShell, loaded only while someone is signed in.
    */
-  import IconXmark from '~icons/fa6-solid/xmark';
   import IconCloud from '~icons/fa6-solid/cloud';
   import IconMobileScreen from '~icons/fa6-solid/mobile-screen';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
-  import { asyncPromptStore } from '$stores/AsyncPromptStore.svelte';
   import { versionChoice, type VersionSummary } from '$lib/music/versions.svelte';
   import { songTime } from '$lib/music/listen/time';
   import { language, t } from '$i18n/binding.svelte';
-  import DecoratedCard from '../layout/DecoratedCard.svelte';
   import AppButton from '../inputs/AppButton.svelte';
-  import IconButton from '../inputs/IconButton.svelte';
-  import { on } from 'svelte/events';
+  import DialogFrame from '../shell/DialogFrame.svelte';
   import ListenButton from './ListenButton.svelte';
-  import { giveFocusBack, keepTabInside } from '../utility/focus';
 
   const open = $derived(versionChoice.open);
   const dates = $derived(
@@ -49,66 +45,13 @@
     });
   }
 
-  /** Whether one of the App's questions is open over the choice: it, not the choice, takes keys. */
-  function covered(): boolean {
-    return (
-      asyncPromptStore.promptState.deferred !== null ||
-      asyncPromptStore.confirmState.deferred !== null ||
-      asyncPromptStore.selectState.deferred !== null
-    );
-  }
-
-  // Bound while the choice is open; null once it is gone.
-  let dialog: HTMLDivElement | null = $state(null);
-  // Focus goes into the choice as it opens, and back to what had it as it closes.
-  $effect(() => {
-    const choice = open;
-    const at = dialog;
-    if (choice === null || at === null) return;
-    at.focus();
-    return () => giveFocusBack(choice.returnFocus, at);
-  });
-
-  // In the capture phase, before AsyncPrompt's own keys and the App's shortcuts, and only while the
-  // choice is the topmost dialog: Escape closes it, and a key aimed at the page behind it goes
-  // nowhere, focus coming back into the choice. Keys inside it stop at it (keysStayInside).
-  function onWindowKeydown(event: KeyboardEvent) {
-    if (open === null || covered()) return;
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      if (!open.busy) open.close('closed');
-      return;
-    }
-    if (dialog !== null && event.target instanceof Node && dialog.contains(event.target)) return;
-    event.stopPropagation();
-    event.preventDefault();
-    dialog?.focus();
-  }
-
-  /** Tab stays inside the choice, and no key pressed in it reaches the App's keys behind it. */
-  function keysStayInside(node: HTMLElement) {
-    return on(node, 'keydown', (event) => {
-      keepTabInside(event, node);
-      event.stopPropagation();
-    });
-  }
-
   /** A version's name for its Listen button, the mini player and a screen reader: which one it is. */
   function versionName(kind: 'device' | 'held', name: string): string {
     return t(kind === 'device' ? 'places:version_name_device' : 'places:version_name_account', {
       song_name: name,
     });
   }
-
-  // Focus that leaves the choice for the App behind it comes back, unless a question opened over it.
-  function onFocusIn(event: FocusEvent) {
-    if (open === null || dialog === null || covered()) return;
-    if (event.target instanceof Node && !dialog.contains(event.target)) dialog.focus();
-  }
 </script>
-
-<svelte:window onkeydowncapture={onWindowKeydown} />
-<svelte:document onfocusin={onFocusIn} />
 
 {#snippet card(
   kind: 'device' | 'held',
@@ -116,7 +59,9 @@
   changedAt: number | null,
   summary: VersionSummary | null,
   key: string,
-  named: boolean
+  named: boolean,
+  busy: boolean,
+  keep: () => void
 )}
   <section class="version-card" aria-labelledby="version-{kind}">
     <div id="version-{kind}" class="version-card-title">
@@ -144,174 +89,98 @@
     {#if summary !== null}
       <div class="version-card-line">{details(summary)}</div>
     {/if}
-    {#if summary?.listenable}
-      <ListenButton
-        labelled
-        class="version-listen"
-        song={{ key, name: versionName(kind, song.name), author: null, song: async () => song }}
-      />
-    {/if}
+    <div class="version-card-answers">
+      {#if summary?.listenable}
+        <ListenButton
+          labelled
+          class="version-listen"
+          song={{ key, name: versionName(kind, song.name), author: null, song: async () => song }}
+        />
+      {/if}
+      <!-- Named by which version it keeps, beginning with the words it shows, for a screen reader and
+           for voice control alike. -->
+      <AppButton
+        class={['version-answer', 'version-keep-' + kind]}
+        ariaLabel={t(kind === 'device' ? 'places:keep_this_device' : 'places:keep_this_account')}
+        disabled={busy}
+        onclick={keep}
+      >
+        {t('places:keep_this')}
+      </AppButton>
+    </div>
   </section>
 {/snippet}
 
 {#if open !== null}
   {@const { versions, device, held } = open.shown}
   {@const named = versions.device.song.name !== versions.held.song.name}
-  <div class="version-overlay ignore_click_outside">
-    <div
-      bind:this={dialog}
-      class="version-dialog-frame"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="version-title"
-      aria-describedby="version-text"
-      tabindex="-1"
-      {@attach keysStayInside}
+  {#key open}
+    <DialogFrame
+      class="version-dialog"
+      look={{ width: 'wide', actions: 'end' }}
+      head={{
+        title: t('places:versions_title', { song_name: open.name }),
+        text: t('places:versions_text'),
+      }}
+      footer={t('places:keep_both_text')}
+      close={{ onclose: () => open.close('closed'), button: true, disabled: open.busy }}
+      modal={{ returnFocus: open.returnFocus, keysStayInside: true }}
     >
-      <DecoratedCard class="version-dialog" size="1.1rem">
-        <div class="version-head">
-          <IconCodeCompare class="version-head-icon" />
-          <div class="version-head-words">
-            <div id="version-title" class="version-title">
-              {t('places:versions_title', { song_name: open.name })}
-            </div>
-            <div id="version-text" class="version-text">{t('places:versions_text')}</div>
-          </div>
-          <IconButton
-            size="2rem"
-            ariaLabel={t('common:close')}
-            tooltip={t('common:close')}
-            tooltipPosition="left"
-            style="background-color:transparent;color:inherit"
-            disabled={open.busy}
-            onclick={() => open.close('closed')}
-          >
-            <IconXmark />
-          </IconButton>
-        </div>
-        {#if open.changed}
-          <div class="version-changed" role="alert">{t('places:versions_changed')}</div>
-        {/if}
-        <div class="version-cards">
-          {@render card(
-            'device',
-            versions.device.song,
-            versions.device.changedAt,
-            device,
-            `versions:${open.id}:device:${versions.edit}`,
-            named
-          )}
-          {@render card(
-            'held',
-            versions.held.song,
-            versions.held.changedAt,
-            held,
-            `versions:${open.id}:account:${versions.held.version}`,
-            named
-          )}
-        </div>
-        <div class="version-answers">
-          <AppButton
-            class="version-answer"
-            disabled={open.busy}
-            onclick={() => void open.pick('both')}
-          >
-            {t('places:keep_both')}
-          </AppButton>
-          <div class="version-answers-end">
-            <AppButton
-              class="version-answer"
-              disabled={open.busy}
-              onclick={() => void open.pick('device')}
-            >
-              {t('places:keep_device')}
-            </AppButton>
-            <AppButton
-              class="version-answer"
-              disabled={open.busy}
-              onclick={() => void open.pick('account')}
-            >
-              {t('places:keep_account')}
-            </AppButton>
-          </div>
-        </div>
-        <div class="version-note">{t('places:keep_both_text')}</div>
-      </DecoratedCard>
-    </div>
-  </div>
+      {#snippet icon()}
+        <IconCodeCompare class="version-head-icon" />
+      {/snippet}
+      {#if open.changed}
+        <div class="version-changed" role="alert">{t('places:versions_changed')}</div>
+      {/if}
+      <div class="version-cards">
+        {@render card(
+          'device',
+          versions.device.song,
+          versions.device.changedAt,
+          device,
+          `versions:${open.id}:device:${versions.edit}`,
+          named,
+          open.busy,
+          () => void open.pick('device')
+        )}
+        {@render card(
+          'held',
+          versions.held.song,
+          versions.held.changedAt,
+          held,
+          `versions:${open.id}:account:${versions.held.version}`,
+          named,
+          open.busy,
+          () => void open.pick('account')
+        )}
+      </div>
+      {#snippet actions()}
+        <AppButton
+          class="version-keep-both"
+          cssVar="accent"
+          disabled={open.busy}
+          onclick={() => void open.pick('both')}
+        >
+          {t('places:keep_both')}
+        </AppButton>
+      {/snippet}
+    </DialogFrame>
+  {/key}
 {/if}
 
 <style>
-  /* Under the App's own questions (AsyncPrompt), which may open over it. */
-  .version-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 999;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 1rem;
-    overflow-y: auto;
-    background-color: rgba(var(--primary-rgb), 0.7);
-    animation: version-show 0.2s linear;
-  }
-
-  @keyframes version-show {
-    from {
-      opacity: 0.5;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  .version-dialog-frame {
-    width: min(36rem, 100%);
-    margin: auto 0;
-    outline: none;
-  }
-
-  .version-dialog-frame :global(.version-dialog) {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    padding: 0.7rem;
-    border: 2px solid var(--secondary);
-    border-radius: 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+  :global(.version-dialog) {
     overflow-wrap: anywhere;
   }
 
-  .version-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-  }
-
-  .version-head :global(.version-head-icon) {
+  :global(.version-dialog) :global(.version-head-icon) {
     flex-shrink: 0;
     margin-top: 0.2rem;
     color: var(--orange);
   }
 
-  .version-head-words {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .version-title {
-    font-size: 1.1rem;
-    font-weight: bold;
-  }
-
-  .version-text {
-    font-size: 0.9rem;
-    opacity: 0.85;
-  }
-
   .version-changed {
+    margin-bottom: 0.5rem;
     padding: 0.4rem 0.6rem;
     border-left: 0.25rem solid var(--orange);
     border-radius: 0.3rem;
@@ -360,58 +229,28 @@
     font-style: italic;
   }
 
-  .version-card :global(.version-listen) {
+  /* Listen on the left and "Keep this" on the right, under the card's lines; one under the other
+     where the card is too narrow for both. */
+  .version-card-answers {
+    display: flex;
+    flex-wrap: wrap;
+    align-self: stretch;
+    gap: 0.4rem;
     margin-top: auto;
+    padding-top: 0.2rem;
+  }
+
+  .version-card :global(.version-listen),
+  .version-card :global(.version-answer) {
     background-color: var(--primary-layer-20);
+    color: var(--primary-text);
   }
 
-  .version-answers {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  .version-answers-end {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.5rem;
+  .version-card :global(.version-answer) {
     margin-left: auto;
   }
 
-  .version-answers :global(.version-answer) {
-    background-color: var(--primary-layer-20);
-  }
-
-  .version-note {
-    font-size: 0.85rem;
-    opacity: 0.85;
-  }
-
-  /* Held upright, the three answers one under the other, each as wide as the choice. */
-  @media only screen and (max-width: 480px) {
-    .version-answers,
-    .version-answers-end {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .version-answers-end {
-      margin-left: 0;
-    }
-  }
-
   @media only screen and (max-height: 500px) {
-    .version-overlay {
-      padding: 0.5rem;
-    }
-
-    .version-dialog-frame :global(.version-dialog) {
-      gap: 0.4rem;
-      padding: 0.5rem;
-    }
-
     .version-card {
       padding: 0.4rem 0.5rem;
       gap: 0.2rem;

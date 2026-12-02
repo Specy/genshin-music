@@ -18,7 +18,7 @@ const {loaded, track} = vi.hoisted(() => {
 })
 vi.mock('../src/lib/components/music/PlaceMark.svelte', track('PlaceMark'))
 vi.mock('../src/lib/components/music/PlaceStatus.svelte', track('PlaceStatus'))
-vi.mock('../src/lib/components/music/PlaceFilter.svelte', track('PlaceFilter'))
+vi.mock('../src/lib/components/music/SongFilters.svelte', track('SongFilters'))
 vi.mock('../src/lib/components/music/PlaceMenuRow.svelte', track('PlaceMenuRow'))
 vi.mock('../src/lib/components/music/BackupPlaceLine.svelte', track('BackupPlaceLine'))
 vi.mock('../src/lib/components/music/PlaceChoice.svelte', track('PlaceChoice'))
@@ -83,6 +83,17 @@ describe('where songs are kept, with the switch off', () => {
         await settle()
         expect(target.textContent).toContain('Starfall Overture')
         expect(loaded).toEqual(new Set())
+        // No chips, the search as narrow as it was, and its "⋯" as it was: no row set apart, no bound
+        // on its height.
+        expect(target.querySelector('.song-filters')).toBeNull()
+        expect(target.querySelector('.search')?.classList.contains('search-grow')).toBe(false)
+        target.querySelector<HTMLButtonElement>('.floating-dropdown > button')?.click()
+        flushSync()
+        const menu = target.querySelector<HTMLElement>('.floating-dropdown-active .floating-dropdown-children')
+        expect(menu).not.toBeNull()
+        expect(menu?.querySelector('.music-menu-row')).toBeNull()
+        expect(menu?.classList.contains('floating-dropdown-bounded')).toBe(false)
+        expect(menu?.style.maxHeight).toBe('')
     })
 
     it('says a song added as it did, and reminds to back up, at once and loading nothing', () => {
@@ -112,7 +123,7 @@ describe('where songs are kept, with the switch off', () => {
 
     it('is imported only by the parts that are shown behind the switch', () => {
         const root = join(__dirname, '..', 'src')
-        const staticImport = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/places|music\/placeMarks\.svelte|music\/moveSongs\.svelte|music\/songChoice|Place(Mark|Status|Filter|MenuRow|Choice)\.svelte|MoveSongs(List|Button)\.svelte|BackupPlaceLine\.svelte)['"]/m
+        const staticImport = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/places|music\/placeMarks\.svelte|music\/moveSongs\.svelte|music\/songChoice|(Place(Mark|Status|MenuRow|Choice)|SongFilters)\.svelte|MoveSongs(List|Button)\.svelte|BackupPlaceLine\.svelte)['"]/m
         const importers = sources(root)
             .map(path => relative(root, path).replaceAll('\\', '/'))
             .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
@@ -145,9 +156,9 @@ describe('where songs are kept, with the switch on and nobody signed in', () => 
             await settle()
             expect(target.textContent).toContain('Starfall Overture')
             expect(loaded.has('PlaceStatus')).toBe(true)
-            for (const part of ['PlaceMark', 'PlaceFilter', 'PlaceMenuRow', 'placeMarks', 'BackupPlaceLine', 'PlaceChoice', 'moveSongs'])
+            for (const part of ['PlaceMark', 'SongFilters', 'PlaceMenuRow', 'placeMarks', 'BackupPlaceLine', 'PlaceChoice', 'moveSongs'])
                 expect(loaded.has(part), part).toBe(false)
-            expect(target.querySelector('[data-place-mark], .place-filter')).toBeNull()
+            expect(target.querySelector('[data-place-mark], .song-filters')).toBeNull()
 
             // Nor does the question of a new song's name, which asks the name alone.
             unmount(mounted)

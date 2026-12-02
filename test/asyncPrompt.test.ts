@@ -1,7 +1,8 @@
 import {flushSync, mount, unmount} from 'svelte'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import AsyncPrompt from '../src/lib/components/shell/AsyncPrompt.svelte'
-import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
+import {asyncPrompt, asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
+import {ThemeProvider} from '../src/lib/core/theme/ThemeProvider.svelte'
 
 // The App's own questions (src/lib/components/shell/AsyncPrompt.svelte): every question it asks
 // keeps the behaviour it had, and a question that removes something can ask for the safe one: the
@@ -190,5 +191,155 @@ describe('a question that holds only while its signal has not aborted', () => {
         // Already aborted: nothing is asked.
         expect(await asyncPromptStore.confirm('Never shown?', true, {signal: AbortSignal.abort()})).toBeNull()
         expect(asyncPromptStore.confirmState.deferred).toBeNull()
+    })
+})
+
+// What only a real layout shows (the height bounded by the screen, the body scrolling with a least
+// height of its own, the focus rings drawn inside each button in its own text colour) is checked in
+// the pictures of every question, at 800x360 first; jsdom lays nothing out and draws no ring. Here:
+// what is rendered, where, and in which order.
+describe('every question, in the App\'s dialog frame', () => {
+    const card = () => [...target.querySelectorAll<HTMLElement>('.floating-prompt')].find(one => !one.classList.contains('floating-prompt-hidden'))
+    const shown = () => {
+        const found = card()
+        if (found === undefined) throw new Error('no question is shown')
+        return found
+    }
+
+    it('puts the options in the body that scrolls, between the question and the footer', async () => {
+        const many = Array.from({length: 40}, (_, at) => ({value: at, text: `Option ${at}`, description: 'A second line'}))
+        void asyncPromptStore.select('Which one?', many, true, {footer: 'Forty to choose from'})
+        await settle()
+        const frame = shown()
+        const dialog = frame.querySelector('.prompt-frame')
+        // In order: the question, the body with every option, the footer; the question outside the
+        // part that scrolls.
+        expect([...(dialog?.children ?? [])].map(one => one.className.split(' ')[0])).toEqual(['prompt-head', 'prompt-body', 'prompt-row'])
+        expect(frame.querySelector('.prompt-head')?.textContent?.trim()).toBe('Which one?')
+        expect(frame.querySelectorAll('.prompt-body .prompt-select-option')).toHaveLength(40)
+        expect(frame.querySelector('.prompt-row .prompt-footer')?.textContent).toBe('Forty to choose from')
+        // With a body under it, the question is never the part that scrolls.
+        expect(frame.querySelector('.prompt-head')?.classList.contains('prompt-head-alone')).toBe(false)
+
+        // A confirm's and a prompt's answers sit in the footer, outside the body, too.
+        asyncPromptStore.answerSelect(null)
+        void asyncPromptStore.prompt('Name the folder')
+        await settle()
+        const prompt = shown()
+        expect(prompt.querySelector('.prompt-body .prompt-input')).not.toBeNull()
+        expect(prompt.querySelector('.prompt-body button')).toBeNull()
+        expect([...prompt.querySelectorAll('.prompt-row button')].map(one => one.textContent?.trim())).toEqual(['Cancel', 'Ok'])
+    })
+
+    it('keeps the decoration at its corners, on the card, outside the part that scrolls', async () => {
+        void asyncPromptStore.confirm('Delete the folder?')
+        await settle()
+        const frame = shown()
+        expect(frame.querySelectorAll(':scope > svg')).toHaveLength(4)
+        expect(frame.querySelector('.prompt-head svg, .prompt-body svg')).toBeNull()
+    })
+
+    it('a question with nothing under it takes the room it needs: the question scrolls only as the whole frame', async () => {
+        // A confirm has no body: its question may scroll, only once the frame is full. A prompt and a
+        // select have one, which scrolls in its place, so that nothing in the head is ever cut.
+        void asyncPromptStore.confirm('Delete the folder?')
+        await settle()
+        expect(shown().querySelector('.prompt-head')?.classList.contains('prompt-head-alone')).toBe(true)
+        expect(shown().querySelector('.prompt-body')).toBeNull()
+        asyncPromptStore.answerConfirm(null)
+        void asyncPromptStore.prompt('Name the folder')
+        await settle()
+        expect(shown().querySelector('.prompt-head')?.classList.contains('prompt-head-alone')).toBe(false)
+    })
+
+    it('a press beside a question closes it only where it can be closed unanswered, as it always did', async () => {
+        const closable = asyncPromptStore.confirm('Delete the folder?')
+        await settle()
+        shown().closest<HTMLElement>('.prompt-overlay')?.click()
+        expect(await closable).toBeNull()
+        await settle()
+        const kept = asyncPrompt('Name the folder', false)
+        await settle()
+        shown().closest<HTMLElement>('.prompt-overlay')?.click()
+        expect(asyncPromptStore.promptState.deferred).not.toBeNull()
+        asyncPromptStore.answerPrompt('Festival')
+        expect(await kept).toBe('Festival')
+    })
+
+    it('takes every colour from the theme: no fixed white, red or teal', async () => {
+        const layer = ThemeProvider.layer('primary', 0.1)
+        const onLayer = ThemeProvider.getTextColorFromBackground(layer).toString()
+        void asyncPromptStore.confirm('Delete the folder?')
+        await settle()
+        const [no, yes] = [...shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')]
+        expect([no.style.backgroundColor, no.style.color]).toEqual(['var(--secondary)', 'var(--secondary-text)'])
+        expect([yes.style.backgroundColor, yes.style.color]).toEqual(['var(--accent)', 'var(--accent-text)'])
+        asyncPromptStore.answerConfirm(null)
+        void asyncPromptStore.prompt('Name the folder')
+        await settle()
+        for (const button of shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')) {
+            const written = document.createElement('div')
+            written.style.backgroundColor = layer.toString()
+            expect(button.style.backgroundColor).toBe(written.style.backgroundColor)
+            expect(button.getAttribute('style')).toContain(onLayer)
+        }
+        for (const button of target.querySelectorAll<HTMLElement>('button'))
+            expect(button.getAttribute('style') ?? '').not.toMatch(/white|rgb\(169, 82, 90\)|rgb\(98, 140, 131\)/)
+    })
+
+    it('as it was unless asked: the usual width, the answers apart, no line in the footer', async () => {
+        void asyncPromptStore.prompt('Name the folder')
+        await settle()
+        const frame = shown()
+        expect(frame.classList.contains('floating-prompt-wide')).toBe(false)
+        expect(frame.querySelector('.prompt-row')?.classList.contains('prompt-row-apart')).toBe(true)
+        expect(frame.querySelector('.prompt-footer')).toBeNull()
+    })
+
+    it('wide, with the answers on the right, the main one emphasised, and a line in the footer', async () => {
+        const answer = asyncPromptStore.prompt('Name the folder', true, {width: 'wide', actions: 'end', emphasis: 'main', footer: 'Folders: 3 of 10'})
+        await settle()
+        const frame = shown()
+        expect(frame.classList.contains('floating-prompt-wide')).toBe(true)
+        const row = frame.querySelector('.prompt-row')
+        expect(row?.classList.contains('prompt-row-end')).toBe(true)
+        expect(row?.querySelector('.prompt-footer')?.textContent?.trim()).toBe('Folders: 3 of 10')
+        const [cancel, ok] = [...(row?.querySelectorAll<HTMLButtonElement>('.prompt-actions button') ?? [])]
+        expect(ok.textContent?.trim()).toBe('Ok')
+        expect(ok.style.backgroundColor).toBe('var(--accent)')
+        expect(cancel.style.backgroundColor).not.toBe('var(--accent)')
+        asyncPromptStore.answerPrompt(null)
+        expect(await answer).toBeNull()
+    })
+
+    it('the safe answer emphasised, in a prompt and in a confirm', async () => {
+        void asyncPromptStore.prompt('Name the folder', true, {emphasis: 'safe'})
+        await settle()
+        const [cancel, ok] = [...shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')]
+        expect(cancel.style.backgroundColor).toBe('var(--accent)')
+        expect(ok.style.backgroundColor).not.toBe('var(--accent)')
+        asyncPromptStore.answerPrompt(null)
+        void asyncPromptStore.confirm('Sign out of this App?', true, {safe: true, emphasis: 'safe'})
+        await settle()
+        const [no, yes] = [...shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')]
+        expect(no.style.backgroundColor).toBe('var(--accent)')
+        expect(yes.style.backgroundColor).toBe('var(--secondary)')
+        // What else it did stays: No has focus.
+        expect(document.activeElement).toBe(no)
+        asyncPromptStore.answerConfirm(null)
+    })
+
+    it('a select\'s options may be the main one or a quiet one', async () => {
+        void asyncPromptStore.select('Keep them?', [
+            {value: 'all', text: 'Move all', tone: 'main'},
+            {value: 'choose', text: 'Choose songs…'},
+            {value: 'later', text: 'Not now', tone: 'quiet'},
+        ])
+        await settle()
+        const [all, choose, later] = [...shown().querySelectorAll<HTMLButtonElement>('.prompt-select-option')]
+        expect(all.style.backgroundColor).toBe('var(--accent)')
+        expect(choose.style.backgroundColor).not.toBe('var(--accent)')
+        expect(later.classList.contains('prompt-select-quiet')).toBe(true)
+        expect(later.style.backgroundColor).toBe('')
     })
 })

@@ -1684,10 +1684,6 @@
         "changed_count": "在另一部裝置上變更的歌曲：{{number}}",
         "signed_out_line": "您的歌曲僅儲存在此裝置上。",
         "hide_line": "不再顯示",
-        "filter_label": "按儲存位置顯示歌曲",
-        "filter_all": "全部歌曲",
-        "filter_account": "在我的帳戶中",
-        "filter_device": "在此裝置上",
         "move_to_account": "移到我的帳戶",
         "keep_on_device": "僅保留在此裝置上",
         "keep_on_device_question": "要將“{{song_name}}”僅保留在此裝置上嗎？\n\n它將離開您的帳戶。您的其他裝置會各自保留已有的副本，但裝置之間不再傳遞變更。",
@@ -1736,8 +1732,6 @@
         "notes_count+other": "{{number}} 個音符",
         "tracks_count+other": "{{number}} 條音軌",
         "keep_both": "兩個都保留",
-        "keep_device": "保留此裝置的",
-        "keep_account": "保留帳戶的",
         "keep_both_text": "兩個都保留時，此裝置的版本會成為一首獨立的歌曲，僅在此裝置上。",
         "kept_both_name": "{{song_name}}（此裝置）",
         "version_name_device": "{{song_name}}，此裝置上的版本",
@@ -1760,7 +1754,19 @@
         "edit_reloaded": "“{{song_name}}”已在另一個分頁或另一部裝置上變更。現在開啟的是那個版本。",
         "not_removed_changed": "詢問期間“{{song_name}}”已變更，因此沒有刪除。請先查看，如果仍想刪除，請再刪除一次。",
         "roll_kept_apart": "“{{song_name}}”在生成後被變更過，因此保持原樣，這次生成的譜面已另存為一份獨立的譜面。",
-        "folder_not_removed": "詢問期間資料夾“{{folder_name}}”中的歌曲已變更，因此沒有刪除這個資料夾：{{songs}}。這些歌曲仍在資料夾中。請先查看，如果仍想刪除，請再刪除一次資料夾。"
+        "folder_not_removed": "詢問期間資料夾“{{folder_name}}”中的歌曲已變更，因此沒有刪除這個資料夾：{{songs}}。這些歌曲仍在資料夾中。請先查看，如果仍想刪除，請再刪除一次資料夾。",
+        "keep_this": "保留這個",
+        "keep_this_device": "保留這個（在此裝置上）",
+        "keep_this_account": "保留這個（在您的帳戶中）",
+        "select_all": "全選",
+        "select_fitting": "選取放得下的",
+        "select_none": "全不選",
+        "chips_label": "依儲存位置和來源顯示歌曲",
+        "chip_all": "全部",
+        "chip_account": "帳戶",
+        "chip_device": "裝置",
+        "chip_mine": "我的",
+        "chip_downloads": "下載的"
     },
     "own_songs": {
         "card_title": "你在曲庫中的歌曲",
@@ -1803,5 +1809,10 @@
         "remixes_count+other": "有 {{number}} 首歌曲由這首改編",
         "show_remixes": "查看",
         "show_remixes_of": "查看由「{{title}}」改編的歌曲"
+    },
+    "report": {
+        "step": "第 {{at}} 步，共 {{of}} 步",
+        "continue": "繼續",
+        "change_reason": "更改原因"
     }
 }

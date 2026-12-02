@@ -4,13 +4,16 @@
   /**
    * The list for choosing songs to move to the Account (the interface study, 3.3): the person's
    * folders and songs with a checkbox each, in the look of the Songs panels, a counter of how many
-   * are chosen out of how many there is room for, and "Move" on the right. It never lets more be
-   * chosen than there is room for, counting the songs that move with a chosen one. While open it
-   * follows the songs and the room (OpenList): a song deleted meanwhile leaves it and is no longer
-   * chosen, and room that shrank shows in the counter and the rows. A modal dialog: Tab stays in
-   * it, focus goes back to where it was as it closes, and Escape closes it only while no question
-   * of the App's is open over it. Opened by chooseSongs (src/lib/music/moveSongs.svelte.ts), and
-   * placed once in MusicShell, loaded only while someone is signed in.
+   * are chosen out of how many there is room for in the footer's line, "Select all" and "None",
+   * and "Move" on the right. It never lets more be chosen than there is room for, counting the
+   * songs that move with a chosen one: with less room than songs, "Select all" becomes "Select as
+   * many as fit", which keeps those chosen and adds the others in the order they are listed while
+   * they fit. While open it follows the songs and the room (OpenList): a song deleted meanwhile
+   * leaves it and is no longer chosen, and room that shrank shows in the counter and the rows.
+   * Drawn in the App's dialog frame (DialogFrame), wide, which holds it modal: Tab stays in it,
+   * focus goes back to where it was as it closes, and Escape closes it only while it is the topmost
+   * of the App's dialogs; while open it holds the App's other dialogs back. Opened by chooseSongs (src/lib/music/moveSongs.svelte.ts), and placed
+   * once in MusicShell, loaded only while someone is signed in.
    */
   import { untrack } from 'svelte';
   import { Folder } from '$core/Folder';
@@ -19,7 +22,6 @@
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
   import type { SongType } from '$core/Songs/Song.svelte';
-  import { asyncPromptStore } from '$stores/AsyncPromptStore.svelte';
   import { moveList } from '$lib/music/moveSongs.svelte';
   import { chooseOne, firstChosen, fits, stillChosen, unchooseOne } from '$lib/music/songChoice';
   import { allowanceFullText } from '$lib/music/places';
@@ -27,7 +29,7 @@
   import AppButton from '../inputs/AppButton.svelte';
   import SongFolder from '../SongFolder.svelte';
   import SongFolderContent from '../SongFolderContent.svelte';
-  import { giveFocusBack, keepTabInside } from '../utility/focus';
+  import DialogFrame from '../shell/DialogFrame.svelte';
 
   interface Row {
     readonly id: string;
@@ -96,60 +98,52 @@
     else chosen = chooseOne(ticked, id, choice) ?? ticked;
   }
 
-  /** Whether one of the App's questions is open over the list: it, not the list, takes the keys. */
-  function covered(): boolean {
-    return (
-      asyncPromptStore.promptState.deferred !== null ||
-      asyncPromptStore.confirmState.deferred !== null ||
-      asyncPromptStore.selectState.deferred !== null
-    );
-  }
-
-  // Bound while the list is open; null once it is gone.
-  let dialog: HTMLDivElement | null = $state(null);
-  // Focus goes into the list as it opens, and back to what had it as it closes.
-  $effect(() => {
-    const list = open;
-    const at = dialog;
-    if (list === null || at === null) return;
-    at.focus();
-    return () => giveFocusBack(list.returnFocus, at);
-  });
-
-  // In the capture phase, before AsyncPrompt's own keys: Escape closes the list only while it is
-  // the topmost dialog.
-  function onWindowKeydown(event: KeyboardEvent) {
-    if (open !== null && event.key === 'Escape' && !covered()) open.close(null);
-  }
-
-  // Focus that leaves the list for the App behind it comes back, unless a question opened over it.
-  function onFocusIn(event: FocusEvent) {
-    if (open === null || dialog === null || covered()) return;
-    if (event.target instanceof Node && !dialog.contains(event.target)) dialog.focus();
-  }
+  /** The songs in the order the list shows them: folder by folder, as the rows are. */
+  const listed = $derived(folders.flatMap((group) => group.songs.map((song) => song.id)));
+  /** What "Select all" chooses: those chosen, then the others in the order listed, while they fit. */
+  const all = $derived(choice === null ? ticked : firstChosen(choice, [...ticked, ...listed]));
+  /** Whether the room has a place for every song listed: "Select all" then chooses them all. */
+  const roomForAll = $derived(
+    choice !== null && fits(firstChosen({ ...choice, room: null }, listed), choice)
+  );
 </script>
 
-<svelte:window onkeydowncapture={onWindowKeydown} />
-<svelte:document onfocusin={onFocusIn} />
-
 {#if open !== null}
-  <div class="move-songs-overlay ignore_click_outside">
-    <div
-      bind:this={dialog}
+  {#key open}
+    <DialogFrame
       class="move-songs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="move-songs-title"
-      aria-describedby="move-songs-text"
-      tabindex="-1"
-      onkeydown={(event) => keepTabInside(event, event.currentTarget)}
+      look={{ width: 'wide', actions: 'end' }}
+      head={{
+        title: t('places:choose_title'),
+        text:
+          open.choice.room === 0 && allowance !== null
+            ? allowanceFullText(allowance)
+            : t('places:choose_text'),
+      }}
+      close={{ onclose: () => open.close(null) }}
+      modal={{ returnFocus: open.returnFocus }}
     >
-      <div id="move-songs-title" class="move-songs-title">{t('places:choose_title')}</div>
-      <div id="move-songs-text" class="move-songs-text">
-        {open.choice.room === 0 && allowance !== null
-          ? allowanceFullText(allowance)
-          : t('places:choose_text')}
-      </div>
+      {#snippet headEnd()}
+        <div class="move-songs-all">
+          <AppButton
+            class="move-songs-select"
+            disabled={all.size === ticked.size}
+            onclick={() => (chosen = all)}
+          >
+            {roomForAll ? t('places:select_all') : t('places:select_fitting')}
+          </AppButton>
+          <AppButton
+            class="move-songs-select"
+            disabled={ticked.size === 0}
+            onclick={() => (chosen = new Set())}
+          >
+            {t('places:select_none')}
+          </AppButton>
+        </div>
+      {/snippet}
+      {#if over}
+        <div class="move-songs-over" role="alert">{t('places:choose_over')}</div>
+      {/if}
       <div class="move-songs-list">
         {#each folders as group (group.key)}
           <SongFolder
@@ -177,87 +171,39 @@
           </SongFolder>
         {/each}
       </div>
-      {#if over}
-        <div class="move-songs-over" role="alert">{t('places:choose_over')}</div>
-      {/if}
-      <div class="move-songs-footer">
-        <div class="move-songs-counter" aria-live="polite">{counter}</div>
-        <div class="move-songs-buttons">
-          <AppButton class="move-songs-cancel" onclick={() => open.close(null)}>
-            {t('common:cancel')}
-          </AppButton>
-          <AppButton
-            cssVar="accent"
-            disabled={ticked.size === 0 || over || open.checking}
-            onclick={() => void open.move(ticked)}
-          >
-            {t('places:move')}
-          </AppButton>
-        </div>
-      </div>
-    </div>
-  </div>
+      {#snippet footer()}
+        <span class="move-songs-counter" aria-live="polite">{counter}</span>
+      {/snippet}
+      {#snippet actions()}
+        <AppButton class="move-songs-cancel" onclick={() => open.close(null)}>
+          {t('common:cancel')}
+        </AppButton>
+        <AppButton
+          cssVar="accent"
+          disabled={ticked.size === 0 || over || open.checking}
+          onclick={() => void open.move(ticked)}
+        >
+          {t('places:move')}
+        </AppButton>
+      {/snippet}
+    </DialogFrame>
+  {/key}
 {/if}
 
 <style>
-  /* Under the App's own questions (AsyncPrompt), which may open over it. */
-  .move-songs-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 999;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 1rem;
-    background-color: rgba(var(--primary-rgb), 0.7);
-    animation: move-songs-show 0.2s linear;
-  }
-
-  @keyframes move-songs-show {
-    from {
-      opacity: 0.5;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  /* The App's questions' own colours (AsyncPrompt): its background, its border, and its buttons a
-     layer off the background, in every theme. */
-  .move-songs {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    width: min(36rem, 100%);
-    max-height: 100%;
-    padding: 0.7rem;
-    border: 2px solid var(--secondary);
-    border-radius: 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    outline: none;
-  }
-
-  .move-songs :global(.move-songs-cancel) {
+  /* What is pressed sits a layer off the dialog's background, in every theme. */
+  :global(.move-songs) :global(.move-songs-cancel),
+  :global(.move-songs) :global(.move-songs-select) {
     background-color: var(--primary-layer-10);
     color: var(--primary-text);
   }
 
-  .move-songs-title {
-    font-size: 1.2rem;
-    font-weight: bold;
-  }
-
-  .move-songs-text {
-    font-size: 0.9rem;
-    opacity: 0.85;
-  }
-
-  .move-songs-list {
-    flex: 1;
-    min-height: 3rem;
-    overflow-y: auto;
+  .move-songs-all {
+    display: flex;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    gap: 0.4rem;
   }
 
   .move-songs-row {
@@ -288,6 +234,7 @@
   }
 
   .move-songs-over {
+    margin-bottom: 0.4rem;
     padding: 0.4rem 0.6rem;
     border-left: 0.25rem solid var(--orange);
     border-radius: 0.3rem;
@@ -296,32 +243,7 @@
     font-size: 0.9rem;
   }
 
-  .move-songs-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-  }
-
   .move-songs-counter {
     font-variant-numeric: tabular-nums;
-  }
-
-  .move-songs-buttons {
-    display: flex;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
-  @media only screen and (max-height: 500px) {
-    .move-songs-overlay {
-      padding: 0.5rem;
-    }
-
-    .move-songs {
-      padding: 0.5rem;
-      gap: 0.35rem;
-    }
   }
 </style>

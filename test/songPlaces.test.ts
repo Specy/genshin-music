@@ -530,6 +530,13 @@ describe('moving a song', () => {
         const row = () => [...target.querySelectorAll<HTMLButtonElement>('.floating-dropdown-children button')]
             .find(button => button.textContent?.trim() === 'Keep only on this device')
         await vi.waitFor(() => expect(row()).toBeDefined())
+        // Set apart from the App's own rows by a line (FloatingDropdown's styles, by this class; the
+        // line itself is seen in the pictures): the rows that carry it come together, between the
+        // App's own rows, each of which goes on without it.
+        expect(row()?.classList.contains('music-menu-row')).toBe(true)
+        const kinds = [...(target.querySelector('.floating-dropdown-children')?.children ?? [])]
+            .map(one => (one.classList.contains('music-menu-row') ? 'music' : 'app'))
+        expect(kinds.join(' ')).toMatch(/^(app )+(music )+app( app)*$/)
         toggle()?.click()
         flushSync()
         expect(target.querySelector('.floating-dropdown-active')).not.toBeNull()
@@ -568,28 +575,43 @@ describe('the filter by place, in the Songs panel search', () => {
         return copy.textContent?.trim()
     })
 
-    it('shows all, those in my account, or those on this device', async () => {
+    it('shows all, those in my account, or those on this device, as chips under the search', async () => {
         switchOn(signedIn({songs: new Map([['song-a', UP_TO_DATE]])}))
         panel()
-        const option = (value: string) => target.querySelector<HTMLButtonElement>(`.place-filter button[data-value="${value}"]`)
-        await vi.waitFor(() => expect(option('all')).not.toBeNull())
-        expect(option('all')?.getAttribute('aria-label')).toBe('All songs')
-        // The options are one named group, and each says whether it is the one chosen.
-        expect(target.querySelector('.place-filter [role="group"]')?.getAttribute('aria-label')).toBe('Show songs by where they are kept')
-        expect(['all', 'account', 'device'].map(value => option(value)?.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
+        const chip = (value: string) => target.querySelector<HTMLButtonElement>(`.song-filters button[data-value="${value}"]`)
+        await vi.waitFor(() => expect(chip('all')).not.toBeNull())
+        // An icon and a word each; the chips are one named group, each saying whether it is pressed.
+        expect(['all', 'account', 'device'].map(value => chip(value)?.textContent?.trim())).toEqual(['All', 'Account', 'Device'])
+        expect(chip('account')?.querySelector('svg')).not.toBeNull()
+        expect(target.querySelector('.song-filters')?.getAttribute('role')).toBe('group')
+        expect(target.querySelector('.song-filters')?.getAttribute('aria-label')).toBe('Show songs by where they are kept and where they came from')
+        // Under the search row, not in it: the search takes the row's free width.
+        expect(target.querySelector('.row .song-filters')).toBeNull()
+        expect(target.querySelector('.search')?.classList.contains('search-grow')).toBe(true)
+        // With no Download listed, no chip by origin.
+        expect(chip('mine')).toBeNull()
+        expect(chip('downloads')).toBeNull()
+        expect(['all', 'account', 'device'].map(value => chip(value)?.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
         expect(names()).toEqual(['Above the Clouds', 'Basement Tapes'])
-        option('account')?.click()
+        chip('account')?.click()
         flushSync()
         expect(names()).toEqual(['Above the Clouds'])
-        expect(['all', 'account', 'device'].map(value => option(value)?.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false'])
-        option('device')?.click()
+        expect(['all', 'account', 'device'].map(value => chip(value)?.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false'])
+        chip('device')?.click()
         flushSync()
         expect(names()).toEqual(['Basement Tapes'])
         // The filter follows a song as it moves.
         testSync.state = signedIn({songs: new Map([['song-a', UP_TO_DATE], ['song-b', WAITING]])})
         flushSync()
         expect(names()).toEqual([])
-        option('all')?.click()
+        // Pressed again, a chip lets its filter go.
+        chip('device')?.click()
+        flushSync()
+        expect(names()).toEqual(['Above the Clouds', 'Basement Tapes'])
+        expect(chip('all')?.getAttribute('aria-pressed')).toBe('true')
+        chip('account')?.click()
+        flushSync()
+        chip('all')?.click()
         flushSync()
         expect(names()).toEqual(['Above the Clouds', 'Basement Tapes'])
     })
@@ -598,12 +620,13 @@ describe('the filter by place, in the Songs panel search', () => {
         panel()
         await settle()
         const today = markup()
-        expect(target.querySelector('.place-filter, .place-status')).toBeNull()
+        expect(target.querySelector('.song-filters, .place-status')).toBeNull()
 
         switchOn(SIGNED_OUT_STATE)
         panel()
         await settle()
         expect(markup()).toBe(today)
+        expect(target.querySelector('.search-grow')).toBeNull()
 
         songsStore.songs.push(...songs)
         panel()

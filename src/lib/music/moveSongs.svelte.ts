@@ -18,7 +18,7 @@ import { language, t } from '$i18n/binding.svelte';
 import { musicText } from './messages';
 import { allowanceFullText, noRoomText } from './places';
 import { music } from './switch.svelte';
-import type { NoticeDialogs } from './noticeDialogs.svelte';
+import { holdDialogs, type NoticeDialogs } from './noticeDialogs.svelte';
 import { fits, stillChosen } from './songChoice';
 
 /** Where the list reads the songs it shows, and when it is no longer for whom it was opened. */
@@ -41,6 +41,8 @@ export class OpenList {
   readonly returnFocus: Element | null;
   readonly #source: ListSource;
   readonly #resolve: (chosen: string[] | null) => void;
+  /** Lets the App's own dialogs take their turn again (noticeDialogs.svelte.ts), once it closes. */
+  readonly #release: () => void;
   #reads = 0;
   #stop = () => {};
 
@@ -55,6 +57,7 @@ export class OpenList {
     this.returnFocus = typeof document === 'undefined' ? null : document.activeElement;
     this.#source = source;
     this.#resolve = resolve;
+    this.#release = holdDialogs();
   }
 
   /** Follows the songs and sync until it closes: read again on every change of either. */
@@ -107,6 +110,7 @@ export class OpenList {
   close(chosen: string[] | null): void {
     this.#stop();
     if (moveList.open === this) moveList.open = null;
+    this.#release();
     this.#resolve(chosen);
   }
 }
@@ -168,8 +172,8 @@ async function chooseFor(
 
 /**
  * The offer at the first sign-in of `profile` on this device, while it has songs (the owner's
- * choice 18): move all, when they fit; choose songs, with as many as fit chosen, newest first; or
- * not now. It waits its turn among the App's dialogs, and asks until the person answers. The
+ * choice 18): move all, when they fit, the main answer; choose songs, with as many as fit chosen,
+ * newest first; or not now, the quiet one. It waits its turn among the App's dialogs, and asks until the person answers. The
  * engine counts the offer as answered once "not now" or a move is recorded; a move it could not
  * make (no room any more, the songs gone) is said, and the offer asked again as things are now.
  * When another tab answers it, the engine says so to this one, and the offer leaves the screen.
@@ -202,6 +206,7 @@ export function offerFirstSignIn(dialogs: NoticeDialogs, profile: ProfileId): vo
             {
               value: 'all',
               text: t('places:offer_move_all', { count, number }),
+              tone: 'main',
               disabled: !offer.allFit,
               description: offer.allFit
                 ? undefined
@@ -211,6 +216,7 @@ export function offerFirstSignIn(dialogs: NoticeDialogs, profile: ProfileId): vo
             {
               value: 'later',
               text: t('places:offer_later'),
+              tone: 'quiet',
               description: t('places:offer_later_text', { count }),
             },
           ],

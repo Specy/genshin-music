@@ -1684,10 +1684,6 @@
     "changed_count": "다른 기기에서 변경된 노래: {{number}}",
     "signed_out_line": "노래가 이 기기에만 저장되어 있습니다.",
     "hide_line": "다시 표시하지 않기",
-    "filter_label": "보관 위치별로 노래 보기",
-    "filter_all": "모든 노래",
-    "filter_account": "내 계정에 있는 노래",
-    "filter_device": "이 기기에 있는 노래",
     "move_to_account": "내 계정으로 옮기기",
     "keep_on_device": "이 기기에만 남기기",
     "keep_on_device_question": "\"{{song_name}}\"을(를) 이 기기에만 남길까요?\n\n계정에서 빠집니다. 다른 기기는 각자 가진 사본을 남기지만, 기기 사이에 변경 사항이 더는 전달되지 않습니다.",
@@ -1736,8 +1732,6 @@
     "notes_count+other": "음표 {{number}}개",
     "tracks_count+other": "트랙 {{number}}개",
     "keep_both": "둘 다 남기기",
-    "keep_device": "이 기기 버전 남기기",
-    "keep_account": "계정 버전 남기기",
     "keep_both_text": "둘 다 남기면 이 기기의 버전은 이 기기에만 있는 별도의 노래가 됩니다.",
     "kept_both_name": "{{song_name}} (이 기기)",
     "version_name_device": "{{song_name}}, 이 기기의 버전",
@@ -1760,7 +1754,19 @@
     "edit_reloaded": "\"{{song_name}}\"이(가) 다른 탭이나 다른 기기에서 변경되었습니다. 지금 그 버전이 열려 있습니다.",
     "not_removed_changed": "확인하는 동안 \"{{song_name}}\"이(가) 변경되어 삭제하지 않았습니다. 내용을 확인한 뒤, 그래도 삭제하려면 다시 삭제하세요.",
     "roll_kept_apart": "\"{{song_name}}\"이(가) 생성된 뒤 변경되어 그대로 두었고, 이번에 생성한 채보는 별도의 채보로 저장했습니다.",
-    "folder_not_removed": "확인하는 동안 폴더 \"{{folder_name}}\" 안의 곡이 변경되어 폴더를 삭제하지 않았습니다: {{songs}}. 이 곡들은 폴더에 그대로 있습니다. 내용을 확인한 뒤, 그래도 삭제하려면 폴더를 다시 삭제하세요."
+    "folder_not_removed": "확인하는 동안 폴더 \"{{folder_name}}\" 안의 곡이 변경되어 폴더를 삭제하지 않았습니다: {{songs}}. 이 곡들은 폴더에 그대로 있습니다. 내용을 확인한 뒤, 그래도 삭제하려면 폴더를 다시 삭제하세요.",
+    "keep_this": "이것 남기기",
+    "keep_this_device": "이것 남기기 (이 기기)",
+    "keep_this_account": "이것 남기기 (내 계정)",
+    "select_all": "모두 선택",
+    "select_fitting": "들어가는 만큼 선택",
+    "select_none": "선택 해제",
+    "chips_label": "보관 위치와 출처별로 노래 보기",
+    "chip_all": "전체",
+    "chip_account": "계정",
+    "chip_device": "기기",
+    "chip_mine": "내 노래",
+    "chip_downloads": "다운로드"
   },
   "own_songs": {
     "card_title": "노래 라이브러리에 있는 내 노래",
@@ -1803,5 +1809,10 @@
     "remixes_count+other": "이 노래로 만든 노래 {{number}}개",
     "show_remixes": "보기",
     "show_remixes_of": "\"{{title}}\"(으)로 만든 노래 보기"
+  },
+  "report": {
+    "step": "{{at}}/{{of}}단계",
+    "continue": "계속",
+    "change_reason": "사유 바꾸기"
   }
 }

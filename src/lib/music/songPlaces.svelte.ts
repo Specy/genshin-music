@@ -67,7 +67,12 @@ export async function askSongName(question: string): Promise<NewSongName | null>
   }
   const account = places?.signedInAccount() ?? null;
   const start = places?.promptedPlace() ?? null;
-  const answer = await asyncPromptStore.promptSong(question, start?.place ?? null);
+  // With the place to choose, Cancel and Ok both sit on the right, Ok in the accent colour.
+  const answer = await asyncPromptStore.promptSong(
+    question,
+    start?.place ?? null,
+    start === null ? {} : { actions: 'end', emphasis: 'main' }
+  );
   if (answer === null) return null;
   // What the choice shows as the name is answered: the device once the Allowance is full. Sync
   // checks the Account and the room once more as it keeps the song (SyncEngine.songAdded).

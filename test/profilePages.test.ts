@@ -323,10 +323,14 @@ describe('another author\'s profile', () => {
         flushSync()
         const row = [...target.querySelectorAll<HTMLButtonElement>('.author-menu .floating-dropdown-children button')].find(one => text(one) === 'Report')
         row?.click()
-        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
-        expect(asyncPromptStore.selectState.question).toBe('Why are you reporting Mira Lune?')
-        asyncPromptStore.answerSelect('impersonation')
+        // One dialog of two steps: the reason, then the note.
         await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        expect(text(document.getElementById(target.querySelector('.report-note')?.getAttribute('aria-labelledby') ?? ''))).toBe('Why are you reporting Mira Lune?')
+        const reason = [...target.querySelectorAll<HTMLButtonElement>('.report-reason')].find(one => text(one) === 'Pretends to be someone else')
+        reason?.click()
+        flushSync()
+        button('Continue').click()
+        flushSync()
         type(field<HTMLTextAreaElement>('.report-note textarea'), 'Not the real Mira.')
         button('Send report').click()
         await vi.waitFor(() => expect(harness?.standIn.reports).toEqual([

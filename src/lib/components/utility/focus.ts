@@ -1,6 +1,7 @@
 /**
  * How the App's dialogs hold focus while open and give it back as they close: AsyncPrompt's
- * questions and the list for choosing songs (src/lib/components/music/MoveSongsList.svelte).
+ * questions, and the dialogs with a body of their own that the App's dialog frame holds modal
+ * (src/lib/components/shell/DialogFrame.svelte).
  */
 
 /**

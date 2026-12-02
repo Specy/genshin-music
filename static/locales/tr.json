@@ -1692,10 +1692,6 @@
         "changed_count": "Başka bir cihazda değiştirilen şarkılar: {{number}}",
         "signed_out_line": "Şarkılarınız yalnızca bu cihazda kayıtlı.",
         "hide_line": "Bunu bir daha gösterme",
-        "filter_label": "Şarkıları saklandıkları yere göre göster",
-        "filter_all": "Tüm şarkılar",
-        "filter_account": "Hesabımda",
-        "filter_device": "Bu cihazda",
         "move_to_account": "Hesabıma taşı",
         "keep_on_device": "Yalnızca bu cihazda tut",
         "keep_on_device_question": "\"{{song_name}}\" yalnızca bu cihazda tutulsun mu?\n\nHesabınızdan çıkar. Diğer cihazlarınızın her biri kendindeki kopyayı tutar, ancak değişiklikler artık aralarında aktarılmaz.",
@@ -1749,8 +1745,6 @@
         "tracks_count+one": "{{number}} parça",
         "tracks_count+other": "{{number}} parça",
         "keep_both": "İkisini de tut",
-        "keep_device": "Bu cihazdakini tut",
-        "keep_account": "Hesaptakini tut",
         "keep_both_text": "İkisini de tutarsanız bu cihazdaki sürüm, yalnızca bu cihazda duran ayrı bir şarkı olur.",
         "kept_both_name": "{{song_name}} (bu cihaz)",
         "version_name_device": "{{song_name}}, bu cihazda",
@@ -1773,7 +1767,19 @@
         "edit_reloaded": "\"{{song_name}}\" başka bir sekmede ya da başka bir cihazda değiştirildi. Şimdi o sürüm açık.",
         "not_removed_changed": "\"{{song_name}}\" size sorulurken değişti, bu yüzden silinmedi. Bir göz atın, hâlâ istiyorsanız yeniden silin.",
         "roll_kept_apart": "\"{{song_name}}\" oluşturulduktan sonra değiştirildi, bu yüzden olduğu gibi kaldı ve bu yeni beatmap ayrı kaydedildi.",
-        "folder_not_removed": "\"{{folder_name}}\" klasörü silinmedi, çünkü size sorulurken içindeki şarkılar değişti: {{songs}}. Bu şarkılar klasörde kalıyor. Bir göz atın, hâlâ istiyorsanız klasörü yeniden silin."
+        "folder_not_removed": "\"{{folder_name}}\" klasörü silinmedi, çünkü size sorulurken içindeki şarkılar değişti: {{songs}}. Bu şarkılar klasörde kalıyor. Bir göz atın, hâlâ istiyorsanız klasörü yeniden silin.",
+        "keep_this": "Bunu tut",
+        "keep_this_device": "Bunu tut, bu cihazda",
+        "keep_this_account": "Bunu tut, hesabınızda",
+        "select_all": "Tümünü seç",
+        "select_fitting": "Sığdığı kadarını seç",
+        "select_none": "Hiçbiri",
+        "chips_label": "Şarkıları saklandığı yere ve geldiği yere göre göster",
+        "chip_all": "Tümü",
+        "chip_account": "Hesap",
+        "chip_device": "Cihaz",
+        "chip_mine": "Seninkiler",
+        "chip_downloads": "İndirilenler"
     },
     "own_songs": {
         "card_title": "Şarkı Kütüphanesindeki şarkılarınız",
@@ -1829,5 +1835,10 @@
         "remixes_count+other": "Bu şarkıdan yapılan {{number}} şarkı",
         "show_remixes": "Göster",
         "show_remixes_of": "\"{{title}}\" şarkısından yapılan şarkıları göster"
+    },
+    "report": {
+        "step": "Adım {{at}}/{{of}}",
+        "continue": "Devam et",
+        "change_reason": "Nedeni değiştir"
     }
 }

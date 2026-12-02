@@ -17,7 +17,7 @@ import { PickFailed, type HeldVersions, type SyncEngine } from '$lib/sync/engine
 import type { ConflictChoice } from '$lib/sync/rules';
 import type { ProfileId } from '$lib/sync/service';
 import { t } from '$i18n/binding.svelte';
-import { holdDialogs } from './noticeDialogs.svelte';
+import { dialogTurn } from './noticeDialogs.svelte';
 import { copyName } from './places';
 import { music } from './switch.svelte';
 
@@ -93,14 +93,15 @@ export class OpenChoice {
     id: string,
     first: ShownVersions,
     engine: SyncEngine,
-    resolve: (end: ChoiceEnd) => void
+    resolve: (end: ChoiceEnd) => void,
+    release: () => void
   ) {
     this.id = id;
     this.shown = $state.raw(first);
     this.returnFocus = typeof document === 'undefined' ? null : document.activeElement;
     this.#engine = engine;
     this.#resolve = resolve;
-    this.#release = holdDialogs();
+    this.#release = release;
   }
 
   /** The song's name, as this device's version has it. */
@@ -293,8 +294,12 @@ async function openChoice(id: string, name: string): Promise<ChoiceEnd> {
     return 'gone';
   }
   versionChoice.open?.close('closed');
+  // Behind a report or the list for moving songs open now: it opens once they close, and the
+  // versions are read again as it opens (OpenChoice.follow).
+  const release = await dialogTurn(() => !stillFor(engine, versions.account));
+  if (release === null) return 'gone';
   return new Promise<ChoiceEnd>((resolve) => {
-    const open = new OpenChoice(id, shownOf(versions), engine, resolve);
+    const open = new OpenChoice(id, shownOf(versions), engine, resolve, release);
     versionChoice.open = open;
     open.follow();
   });

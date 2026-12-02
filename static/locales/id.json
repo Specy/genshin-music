@@ -1684,10 +1684,6 @@
         "changed_count": "Lagu yang diubah di perangkat lain: {{number}}",
         "signed_out_line": "Lagu Anda hanya tersimpan di perangkat ini.",
         "hide_line": "Jangan tampilkan lagi",
-        "filter_label": "Tampilkan lagu menurut tempat penyimpanannya",
-        "filter_all": "Semua lagu",
-        "filter_account": "Di akun saya",
-        "filter_device": "Di perangkat ini",
         "move_to_account": "Pindahkan ke akun saya",
         "keep_on_device": "Simpan hanya di perangkat ini",
         "keep_on_device_question": "Simpan \"{{song_name}}\" hanya di perangkat ini?\n\nLagu ini akan keluar dari akun Anda. Setiap perangkat Anda yang lain tetap menyimpan salinan yang dimilikinya, tetapi perubahan tidak lagi berpindah di antara perangkat tersebut.",
@@ -1736,8 +1732,6 @@
         "notes_count+other": "{{number}} not",
         "tracks_count+other": "{{number}} trek",
         "keep_both": "Simpan keduanya",
-        "keep_device": "Simpan versi perangkat ini",
-        "keep_account": "Simpan versi akun",
         "keep_both_text": "Jika keduanya disimpan, versi perangkat ini menjadi lagu terpisah, hanya di perangkat ini.",
         "kept_both_name": "{{song_name}} (perangkat ini)",
         "version_name_device": "{{song_name}}, di perangkat ini",
@@ -1760,7 +1754,19 @@
         "edit_reloaded": "\"{{song_name}}\" diubah di tab lain atau di perangkat lain. Versi itu sekarang terbuka.",
         "not_removed_changed": "\"{{song_name}}\" berubah saat Anda ditanya, jadi tidak dihapus. Periksa dulu, lalu hapus lagi jika masih ingin.",
         "roll_kept_apart": "\"{{song_name}}\" diubah setelah dibuat, jadi dibiarkan apa adanya, dan beatmap baru ini disimpan terpisah.",
-        "folder_not_removed": "Folder \"{{folder_name}}\" tidak dihapus, karena lagu di dalamnya berubah saat Anda ditanya: {{songs}}. Lagu-lagu itu tetap di dalamnya. Periksa dulu, lalu hapus folder itu lagi jika masih ingin."
+        "folder_not_removed": "Folder \"{{folder_name}}\" tidak dihapus, karena lagu di dalamnya berubah saat Anda ditanya: {{songs}}. Lagu-lagu itu tetap di dalamnya. Periksa dulu, lalu hapus folder itu lagi jika masih ingin.",
+        "keep_this": "Simpan yang ini",
+        "keep_this_device": "Simpan yang ini, di perangkat ini",
+        "keep_this_account": "Simpan yang ini, di akun Anda",
+        "select_all": "Pilih semua",
+        "select_fitting": "Pilih sebanyak yang muat",
+        "select_none": "Tidak ada",
+        "chips_label": "Tampilkan lagu menurut tempat penyimpanan dan asalnya",
+        "chip_all": "Semua",
+        "chip_account": "Akun",
+        "chip_device": "Perangkat",
+        "chip_mine": "Milik Anda",
+        "chip_downloads": "Unduhan"
     },
     "own_songs": {
         "card_title": "Lagu Anda di Perpustakaan Lagu",
@@ -1803,5 +1809,10 @@
         "remixes_count+other": "{{number}} lagu dibuat dari lagu ini",
         "show_remixes": "Tampilkan",
         "show_remixes_of": "Tampilkan lagu yang dibuat dari \"{{title}}\""
+    },
+    "report": {
+        "step": "Langkah {{at}} dari {{of}}",
+        "continue": "Lanjutkan",
+        "change_reason": "Ganti alasan"
     }
 }

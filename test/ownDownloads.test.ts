@@ -21,7 +21,7 @@ vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
     return {...real, accountStore: new real.AccountStore(testSync, url => { visited.push(url) })}
 })
 
-import {startHarness, type Harness} from './musicHarness.svelte'
+import {ANA, startHarness, type Harness} from './musicHarness.svelte'
 import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import ComposerSongRow from '../src/lib/components/pages/Composer/ComposerSongRow.svelte'
@@ -117,6 +117,21 @@ async function library(h: Harness) {
     return {first, second}
 }
 
+/** Signs Ana in, after library() ended the author's sign-in. */
+async function signInAna(h: Harness) {
+    h.standIn.signInAs(ANA)
+    await h.engine.refreshSignIn()
+    await h.engine.syncNow()
+}
+
+/** jsdom has no media queries; a row's mark asks one whether this is a desktop. */
+function signedInMarks() {
+    window.matchMedia = (query: string) => {
+        const list = new EventTarget()
+        return Object.assign(list, {matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: list.addEventListener.bind(list), removeEventListener: list.removeEventListener.bind(list), dispatchEvent: list.dispatchEvent.bind(list)})
+    }
+}
+
 describe('a Download among the person\'s songs', () => {
     it('asks the service once for the panel\'s Downloads, and marks the one with a newer version', async () => {
         harness = await startHarness({signedIn: false})
@@ -203,6 +218,65 @@ describe('a Download among the person\'s songs', () => {
         option('All songs').click()
         flushSync()
         expect(rowNames()).toHaveLength(3)
+    })
+
+    it('signed in, filters by place and by origin together, as chips under the search, asking once', async () => {
+        signedInMarks()
+        harness = await startHarness({signedIn: false})
+        const {first} = await library(harness)
+        await signInAna(harness)
+        const versions = vi.spyOn(harness.standIn.service.public.songs, 'versions')
+        const songs = await ownSongs([
+            {name: 'Old Starfall', from: {id: first, version: 1}},
+            {name: 'My Own Tune'},
+            {name: 'Another Tune'},
+        ])
+        // My Own Tune is kept in the account; the other two only on this device.
+        const kept = songs[1].id
+        if (kept === null) throw new Error('no id')
+        await harness.device.writeSong({...buildComposedSong().serialize(), id: kept, name: 'My Own Tune', folderId: null})
+        await harness.engine.moveToAccount([kept])
+        showPanel(songs)
+        const chip = (value: string) => {
+            const found = target.querySelector<HTMLButtonElement>(`.song-filters button[data-value="${value}"]`)
+            if (found === null) throw new Error(`no chip "${value}" in: ${text()}`)
+            return found
+        }
+        await vi.waitFor(() => expect(chip('downloads').textContent?.trim()).toBe('Downloads'))
+        expect([...target.querySelectorAll('.song-filters button')].map(one => text(one))).toEqual(['All', 'Account', 'Device', 'Yours', 'Downloads'])
+        // The slider of before is not shown signed in.
+        expect(target.querySelector('.origin-filter')).toBeNull()
+        const press = (value: string) => {
+            chip(value).click()
+            flushSync()
+        }
+        press('mine')
+        expect(rowNames().sort()).toEqual(['Another Tune', 'My Own Tune'])
+        press('device')
+        expect(rowNames()).toEqual(['Another Tune'])
+        expect(['all', 'account', 'device', 'mine', 'downloads'].map(value => chip(value).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'true', 'false'])
+        press('downloads')
+        expect(rowNames()).toEqual(['Old Starfall'])
+        press('account')
+        expect(rowNames()).toEqual([])
+        press('downloads')
+        expect(rowNames()).toEqual(['My Own Tune'])
+        press('all')
+        expect(rowNames()).toHaveLength(3)
+        // One request for the versions of the panel's Downloads, as before.
+        await vi.waitFor(() => expect(rowOf('Old Starfall').querySelector('[data-newer-version]')).not.toBeNull())
+        expect(versions).toHaveBeenCalledTimes(1)
+    })
+
+    it('signed in with no Download, shows no chip by origin', async () => {
+        signedInMarks()
+        harness = await startHarness({signedIn: false})
+        await library(harness)
+        await signInAna(harness)
+        const songs = await ownSongs([{name: 'My Own Tune'}])
+        showPanel(songs)
+        await vi.waitFor(() => expect(target.querySelector('.song-filters')).not.toBeNull())
+        expect([...target.querySelectorAll('.song-filters button')].map(one => text(one))).toEqual(['All', 'Account', 'Device'])
     })
 
     it('asks only about the Downloads the panel lists', async () => {

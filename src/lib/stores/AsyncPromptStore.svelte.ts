@@ -1,8 +1,49 @@
-// Calling prompt()/confirm()/select() again while one is already pending first resolves the
-// pending promise with null (supersede-cancel), then installs the new
-// question/cancellable/deferred.
+/**
+ * The App's own questions: prompt (a text), promptSong (a new song's name, and where to keep it),
+ * confirm (Yes or No) and select (one of some options). AsyncPrompt.svelte draws each in the App's
+ * dialog frame (DialogFrame.svelte): the decoration at its corners, a height bounded by the screen
+ * with the body scrolling between the question and the answers, and only the theme's colours.
+ *
+ * How a question looks is asked in its options object, the last argument of each, whose every part
+ * is off unless asked for, so that a question that asks none looks as it always did:
+ *   width: 'wide'               every question: a wider frame, for a question that lists or compares
+ *   footer: '…'                 every question: a line in the footer, a counter or a hint
+ *   actions: 'end'              prompt, promptSong and confirm: both answers on the right, the main
+ *                               one last; left out, the first sits on the left and the last on the
+ *                               right, as they always did
+ *   emphasis: 'main' | 'safe'   prompt, promptSong and confirm: which answer wears the accent
+ *                               colour, the main one (Ok, Yes) or the safe one (Cancel, No); a
+ *                               confirm's Yes wears it unless asked otherwise
+ * A select has no answers of its own to place or emphasise: its options each take a tone instead,
+ * 'main' in the accent colour or 'quiet', only an outline. Its options object also takes focus (the
+ * option focused as it opens); a confirm's takes safe and signal (each says what it does below).
+ * Whether a question can be closed unanswered (Escape, a press beside it) is its cancellable
+ * argument, as it always was.
+ *
+ * A dialog with a body of its own (a list, a comparison, steps with a way back) is drawn in the same
+ * frame, which takes its options as its props (DialogFrame.svelte says each): the width and where
+ * the answers sit as above, a footer line, a way back, and, off unless asked for, a close button in
+ * its corner and closing by a press beside it. holdDialogs (src/lib/music/noticeDialogs.svelte.ts)
+ * gives such a dialog its place in the queue of the App's dialogs. Those dialogs sit under these
+ * questions.
+ *
+ * Calling prompt()/confirm()/select() again while one is already pending first resolves the
+ * pending promise with null (supersede-cancel), then installs the new question.
+ */
 
 import type { SongPlace } from '$lib/sync/memory';
+
+/** How any question looks; every part is off unless asked for (the comment at the top says each). */
+export interface QuestionLook {
+  readonly width?: 'usual' | 'wide';
+  readonly footer?: string;
+}
+
+/** How a question with answers of its own (prompt, promptSong, confirm) looks, and places them. */
+export interface AnswersLook extends QuestionLook {
+  readonly actions?: 'apart' | 'end';
+  readonly emphasis?: 'main' | 'safe';
+}
 
 export type AsyncPromptState = {
   question: string;
@@ -12,6 +53,7 @@ export type AsyncPromptState = {
    * where the prompt asks only for a text, as every prompt did before accounts.
    */
   place: SongPlace | null;
+  look: AnswersLook;
   deferred: ((value: string | null) => void) | null;
 };
 export type AsyncConfirmState = {
@@ -22,6 +64,7 @@ export type AsyncConfirmState = {
    * button that has focus rather than answering Yes, and focus goes back where it was at the end.
    */
   safe: boolean;
+  look: AnswersLook;
   deferred: ((value: boolean | null) => void) | null;
 };
 /** The answer to a prompt for a new song's name: the name, and the place chosen, if one was asked. */
@@ -29,7 +72,9 @@ export type AsyncSongAnswer = {
   name: string;
   place: SongPlace | null;
 };
-export type AsyncConfirmOptions = {
+/** A prompt's options (prompt and promptSong): only how it looks. */
+export type AsyncPromptOptions = AnswersLook;
+export type AsyncConfirmOptions = AnswersLook & {
   safe?: boolean;
   /**
    * Closes the question unanswered (null) when it aborts, as a question that holds only for the
@@ -37,7 +82,7 @@ export type AsyncConfirmOptions = {
    */
   signal?: AbortSignal;
 };
-export type AsyncSelectOptions<T> = {
+export type AsyncSelectOptions<T> = QuestionLook & {
   /** The option whose button has focus when the question opens; focus goes back at the end. */
   focus?: T;
 };
@@ -46,6 +91,8 @@ export type AsyncSelectOption<T> = {
   text: string;
   description?: string;
   disabled?: boolean;
+  /** 'main': the answer most people give, in the accent colour; 'quiet': only an outline. */
+  tone?: 'main' | 'quiet';
 };
 export type AsyncSelectState = {
   question: string;
@@ -61,20 +108,42 @@ export type AsyncSelectState = {
   options: AsyncSelectOption<unknown>[];
   /** The position of the option focused when the question opens, or null for none. */
   focus: number | null;
+  look: QuestionLook;
   deferred: ((value: unknown) => void) | null;
 };
+
+/** The parts of a QuestionLook alone, out of options that carry other choices too. */
+function questionLook(options: QuestionLook): QuestionLook {
+  const { width, footer } = options;
+  return {
+    ...(width !== undefined && { width }),
+    ...(footer !== undefined && { footer }),
+  };
+}
+
+/** The parts of an AnswersLook alone, out of options that carry other choices too. */
+function answersLook(options: AnswersLook): AnswersLook {
+  const { actions, emphasis } = options;
+  return {
+    ...questionLook(options),
+    ...(actions !== undefined && { actions }),
+    ...(emphasis !== undefined && { emphasis }),
+  };
+}
 
 class AsyncPromptStore {
   promptState: AsyncPromptState = $state({
     question: '',
     cancellable: true,
     place: null,
+    look: {},
     deferred: null,
   });
   confirmState: AsyncConfirmState = $state({
     question: '',
     cancellable: true,
     safe: false,
+    look: {},
     deferred: null,
   });
   selectState: AsyncSelectState = $state({
@@ -82,16 +151,18 @@ class AsyncPromptStore {
     cancellable: true,
     options: [],
     focus: null,
+    look: {},
     deferred: null,
   });
 
-  prompt = (question: string, cancellable = true) => {
+  prompt = (question: string, cancellable = true, options: AsyncPromptOptions = {}) => {
     if (this.promptState.deferred) this.promptState.deferred(null);
     return new Promise<string | null>((res) => {
       Object.assign(this.promptState, {
         question,
         cancellable,
         place: null,
+        look: answersLook(options),
         deferred: res,
       });
     });
@@ -103,13 +174,14 @@ class AsyncPromptStore {
    * (src/lib/music/songPlaces.svelte.ts says which to start at). With `place` null it is the
    * prompt above, and answers the place as null.
    */
-  promptSong = (question: string, place: SongPlace | null) => {
+  promptSong = (question: string, place: SongPlace | null, options: AsyncPromptOptions = {}) => {
     if (this.promptState.deferred) this.promptState.deferred(null);
     return new Promise<AsyncSongAnswer | null>((res) => {
       Object.assign(this.promptState, {
         question,
         cancellable: true,
         place,
+        look: answersLook(options),
         // The place is read as the name is answered, so it is the one shown at that moment.
         deferred: (name: string | null) =>
           res(name === null ? null : { name, place: this.promptState.place }),
@@ -136,6 +208,7 @@ class AsyncPromptStore {
         question,
         cancellable,
         safe: options.safe ?? false,
+        look: answersLook(options),
         deferred,
       });
       signal?.addEventListener(
@@ -171,6 +244,7 @@ class AsyncPromptStore {
         cancellable,
         options,
         focus: 'focus' in choices && focus !== -1 ? focus : null,
+        look: questionLook(choices),
         // The narrowing the state's boundary note describes. The lookup runs over the STATE's
         // options rather than the array captured here, so it compares what the dialog actually
         // read against what the dialog answered with — `$state` deep-proxies whatever it stores,
@@ -204,8 +278,12 @@ class AsyncPromptStore {
 
 export const asyncPromptStore = new AsyncPromptStore();
 
-export async function asyncPrompt(question: string): Promise<string | null> {
-  return asyncPromptStore.prompt(question);
+export async function asyncPrompt(
+  question: string,
+  cancellable = true,
+  options: AsyncPromptOptions = {}
+): Promise<string | null> {
+  return asyncPromptStore.prompt(question, cancellable, options);
 }
 
 export async function asyncConfirm(

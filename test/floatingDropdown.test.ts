@@ -128,3 +128,138 @@ describe('FloatingDropdown single-open rule', () => {
         expect(a.onClose).not.toHaveBeenCalled()
     })
 })
+
+describe('FloatingDropdown bounded by the screen', () => {
+    // jsdom lays nothing out: each test says where the menu's button ends (menuTop, where the menu
+    // starts below it) and how tall its rows are. What the bound looks like, and that every row can
+    // be reached by scrolling inside it, only a real browser shows: the pictures at 800x360 do, for a
+    // row at the top, in the middle and at the bottom of a Songs panel.
+    let menuTop = 0
+    let menuHeight = 0
+    let target: HTMLDivElement
+    let component: ReturnType<typeof mount> | null = null
+    const innerHeight = window.innerHeight
+    let sizeChanged: (() => void) | null = null
+
+    beforeEach(() => {
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: 360})
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return this.classList.contains('floating-dropdown') ? DOMRect.fromRect({x: 0, y: menuTop, width: 40, height: 0}) : DOMRect.fromRect()
+        })
+        // The menu's size as it changes (its rows load after it opens), as a browser tells it.
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback: () => void) { sizeChanged = callback }
+            observe() {}
+            disconnect() { sizeChanged = null }
+        })
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.closest('.floating-dropdown-active') === null ? 0 : menuHeight
+            },
+        })
+        target = document.createElement('div')
+        document.body.append(target)
+        component = mount(FloatingDropdown, {
+            target,
+            props: {Icon: FaEllipsisH, children: createRawSnippet(() => ({render: () => '<span>rows</span>'}))},
+        })
+        flushSync()
+    })
+
+    afterEach(() => {
+        if (component !== null) unmount(component)
+        component = null
+        target.remove()
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: innerHeight})
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight')
+        vi.restoreAllMocks()
+        vi.unstubAllGlobals()
+    })
+
+    const toggle = () => {
+        target.querySelector<HTMLElement>('button.song-button')?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        flushSync()
+    }
+    const menu = () => {
+        const found = target.querySelector<HTMLElement>('.floating-dropdown-children')
+        if (found === null) throw new Error('no menu')
+        return found
+    }
+    const opensUp = () => menu().style.transform.includes('translateY')
+
+    it('changes nothing for a menu that fits below its button, or above it', () => {
+        menuTop = 40
+        menuHeight = 200
+        toggle()
+        expect(menu().style.maxHeight).toBe('')
+        expect(menu().classList.contains('floating-dropdown-bounded')).toBe(false)
+        expect(opensUp()).toBe(false)
+        toggle()
+
+        menuTop = 300
+        toggle()
+        expect(menu().style.maxHeight).toBe('')
+        expect(opensUp()).toBe(true)
+    })
+
+    it('a menu taller than the room on either side opens on the side with more room, as tall as it, scrolling inside', () => {
+        menuTop = 100
+        menuHeight = 500
+        toggle()
+        // Below: the screen's 360 less the 100 above the menu and 8 of margin.
+        expect(menu().style.maxHeight).toBe('252px')
+        expect(menu().classList.contains('floating-dropdown-bounded')).toBe(true)
+        expect(opensUp()).toBe(false)
+        toggle()
+        expect(menu().style.maxHeight).toBe('')
+
+        menuTop = 280
+        toggle()
+        // Above: the 280 above it, less the 2rem the menu keeps from its button and 8 of margin.
+        expect(menu().style.maxHeight).toBe('240px')
+        expect(opensUp()).toBe(true)
+        toggle()
+
+        // Once it fits again, nothing of the bound is left.
+        menuHeight = 120
+        menuTop = 40
+        toggle()
+        expect(menu().style.maxHeight).toBe('')
+        expect(menu().classList.contains('floating-dropdown-bounded')).toBe(false)
+    })
+
+    it('follows the window: a screen made shorter or turned while it is open bounds it, and one made taller lets it go', () => {
+        menuTop = 100
+        menuHeight = 200
+        toggle()
+        expect(menu().style.maxHeight).toBe('')
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: 250})
+        window.dispatchEvent(new Event('resize'))
+        flushSync()
+        // Below: the 250 less the 100 above the menu and 8 of margin; more room than above.
+        expect(menu().style.maxHeight).toBe('142px')
+        expect(opensUp()).toBe(false)
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: 800})
+        window.dispatchEvent(new Event('resize'))
+        flushSync()
+        expect(menu().style.maxHeight).toBe('')
+    })
+
+    it('measures again as its rows change after it opened: rows that load late are bounded too', () => {
+        menuTop = 100
+        menuHeight = 120
+        toggle()
+        expect(menu().style.maxHeight).toBe('')
+        menuHeight = 500
+        sizeChanged?.()
+        flushSync()
+        expect(menu().style.maxHeight).toBe('252px')
+        expect(menu().classList.contains('floating-dropdown-bounded')).toBe(true)
+    })
+
+    // The line that sets the rows of accounts and the Song Library apart is drawn by these styles
+    // from the class those rows carry (music-menu-row); which rows carry it, and in which order they
+    // come, is tested with the rows themselves (songPlaces.test.ts and songPlacesSwitchOff.test.ts),
+    // and the line in the pictures.
+})

@@ -30,12 +30,20 @@
 
 {#if signedIn && id !== null}
   {#if inAccount}
-    <FloatingDropdownRow disabled={moving.has(id)} onclick={() => press(id, keepOnDevice)}>
+    <FloatingDropdownRow
+      class="music-menu-row"
+      disabled={moving.has(id)}
+      onclick={() => press(id, keepOnDevice)}
+    >
       <IconMobileScreen class="place-menu-icon" style="margin-right:0.4rem" />
       <FloatingDropdownText text={t('places:keep_on_device')} />
     </FloatingDropdownRow>
   {:else}
-    <FloatingDropdownRow disabled={moving.has(id)} onclick={() => press(id, moveToAccount)}>
+    <FloatingDropdownRow
+      class="music-menu-row"
+      disabled={moving.has(id)}
+      onclick={() => press(id, moveToAccount)}
+    >
       <IconCloudArrowUp class="place-menu-icon" style="margin-right:0.4rem" />
       <FloatingDropdownText text={t('places:move_to_account')} />
     </FloatingDropdownRow>

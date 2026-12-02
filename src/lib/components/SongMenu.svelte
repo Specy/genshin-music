@@ -181,13 +181,9 @@
       onInput={(v) => (searchValue = v)}
       backgroundColor={unselectedColor.toString()}
       textColor={unselectedColorText}
+      grow={places && music.on && music.signedIn}
     />
     {#if places}
-      <MusicPart
-        signedIn
-        load={() => import('./music/PlaceFilter.svelte')}
-        props={{ selected: placeFilter, onChange: (choice) => (placeFilter = choice) }}
-      />
       <MusicPart
         load={() => import('./music/library/OriginFilter.svelte')}
         props={{ selected: originFilter, onChange: (choice) => (originFilter = choice), shows }}
@@ -195,6 +191,20 @@
     {/if}
     {@render importButton?.()}
   </Row>
+  {#if places}
+    <!-- Signed in, the filters by place and by origin are one row of chips under the search. -->
+    <MusicPart
+      signedIn
+      load={() => import('./music/SongFilters.svelte')}
+      props={{
+        place: placeFilter,
+        origin: originFilter,
+        onPlace: (choice) => (placeFilter = choice),
+        onOrigin: (choice) => (originFilter = choice),
+        shows,
+      }}
+    />
+  {/if}
 
   {#if !exclude?.includes('composed')}
     <SongFolder

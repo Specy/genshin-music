@@ -11,6 +11,11 @@
   // through prerendering.
   let openDropdown: OpenDropdown | null = null;
 
+  /** Pixels left free between a menu bounded by the screen and the screen's edge. */
+  const MENU_MARGIN = 8;
+  /** The least a bounded menu is tall, in pixels: a row or two, whatever the screen. */
+  const MENU_MIN = 96;
+
   function openExclusively(instance: OpenDropdown) {
     // Claim the token BEFORE closing the previous instance: that instance's
     // close() calls releaseIfOpen on itself, which would otherwise clear the
@@ -26,7 +31,7 @@
 </script>
 
 <script lang="ts">
-  import type { Component, Snippet } from 'svelte';
+  import { flushSync, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import SongActionButton from '../inputs/SongActionButton.svelte';
   import { provideFloatingDropdown } from './floatingDropdown';
@@ -67,7 +72,13 @@
   } = $props();
 
   let isActive = $state(false);
+  // Where the menu opens: above its button (up) where it does not fit below and fits above; and
+  // the most it may be tall, in pixels (bound), where it fits on neither side: it opens on the side
+  // with more room then, as tall as that room, and scrolls inside. A menu that fits on a side has no
+  // bound and looks as it always did. Measured as it opens, as its rows change and as the window
+  // changes its size or turns (place).
   let overflows = $state(false);
+  let bound: number | null = $state(null);
   let ref: HTMLDivElement | undefined = $state();
 
   // Own local click-outside handling below (hasFocusable + the $effect
@@ -97,6 +108,9 @@
   function close() {
     if (!isActive) return;
     isActive = false;
+    // Measured anew as it opens again.
+    overflows = false;
+    bound = null;
     releaseIfOpen(instance);
     onClose?.();
   }
@@ -122,15 +136,38 @@
     };
   });
 
-  $effect(() => {
-    void isActive;
-    if (!ref) return;
-    const bounds = ref.getBoundingClientRect();
-    const overflowsBottom = bounds.top + bounds.height > (window.innerHeight ?? 0);
-    const overflowsTop = bounds.top - bounds.height - 2 * 16 < 0;
-    // if it overflows on top, force it to overflow on bottom
-    overflows = overflowsTop ? false : overflowsBottom;
-  });
+  /** Measures where the open menu goes (above). Called from events, never from an effect. */
+  function place() {
+    const holder = ref?.parentElement;
+    if (!isActive || ref === undefined || holder === null || holder === undefined) return;
+    // Where the menu starts below its button, before it is moved up: the button's place and the
+    // menu's own offset in it, which no transform changes.
+    const top = holder.getBoundingClientRect().top + ref.offsetTop;
+    // Its whole height, borders included, also while a bound holds it shorter.
+    const height = ref.scrollHeight + (ref.offsetHeight - ref.clientHeight);
+    const screen = window.innerHeight;
+    const overflowsBottom = top + height > screen;
+    // Above, it ends 2rem over where it would start below: over its button.
+    const overflowsTop = top - height - 2 * 16 < 0;
+    if (!overflowsBottom || !overflowsTop) {
+      // As it always did: below, or above where only above has room.
+      overflows = overflowsBottom;
+      bound = null;
+      return;
+    }
+    const below = screen - top - MENU_MARGIN;
+    const above = top - 2 * 16 - MENU_MARGIN;
+    overflows = above > below;
+    bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below)));
+  }
+
+  /** Measures the menu again whenever its size changes: as it opens, and as its rows load. */
+  function watchSize(node: HTMLElement) {
+    if (typeof ResizeObserver === 'undefined') return;
+    const watching = new ResizeObserver(() => place());
+    watching.observe(node);
+    return () => watching.disconnect();
+  }
 
   const transform = $derived(
     `translateX(calc(-100% + ${offset}rem)) ${overflows ? 'translateY(calc(-100% - 2rem))' : ''}`
@@ -143,8 +180,13 @@
     }
     isActive = true;
     openExclusively(instance);
+    // Shown at once, so that it is measured before it is first drawn.
+    flushSync();
+    place();
   }
 </script>
+
+<svelte:window onresize={place} />
 
 <div class={[cls, 'floating-dropdown', isActive && 'floating-dropdown-active']}>
   <!-- the `;` after {style} is load-bearing: callers pass declarations without a trailing one
@@ -179,10 +221,11 @@
   </SongActionButton>
   <div
     bind:this={ref}
-    class="floating-dropdown-children"
+    {@attach watchSize}
+    class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
     style="transform:{transform};--existing-transform:{transform};transform-origin:{overflows
       ? 'bottom'
-      : 'top'}"
+      : 'top'}{bound === null ? '' : `;max-height:${bound}px`}"
   >
     {@render children()}
   </div>
@@ -205,6 +248,35 @@
     color: var(--primary-text);
     border: solid 1px var(--secondary);
     border-radius: 0.4rem;
+  }
+
+  /* Bounded by the screen (bound, above): the rows scroll inside, the menu's own colours kept. Only a
+     real layout shows it: the pictures, at 800x360, are where it is checked. */
+  .floating-dropdown-bounded {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
+
+  /* Where the rows of accounts and the Song Library (class music-menu-row) sit among the App's
+     own, a line sets them apart, before them and after them. Only those rows carry the class, so a
+     menu without them looks as it always did. */
+  .floating-dropdown-children > :global(:not(.music-menu-row) + .music-menu-row),
+  .floating-dropdown-children > :global(.music-menu-row + :not(.music-menu-row)) {
+    position: relative;
+    margin-top: 0.45rem;
+  }
+
+  .floating-dropdown-children > :global(:not(.music-menu-row) + .music-menu-row)::before,
+  .floating-dropdown-children > :global(.music-menu-row + :not(.music-menu-row))::before {
+    content: '';
+    position: absolute;
+    top: -0.3rem;
+    left: 0.4rem;
+    right: 0.4rem;
+    border-top: 1px solid var(--secondary);
+    pointer-events: none;
   }
 
   .floating-dropdown {
