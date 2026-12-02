@@ -23,6 +23,16 @@ import { messageOf, musicText } from './messages';
 import { giveFocusBack } from '../components/utility/focus';
 import { holdDialogs } from './noticeDialogs.svelte';
 import { music } from './switch.svelte';
+import { withoutRefusedCharacters } from './textFit';
+
+/**
+ * A note as it is sent: without the characters no typed text may hold, a tab read as a space, and
+ * trimmed, as the service reads it; '' for none. Only the owner reads it, so nothing of what it says
+ * is the App's to refuse.
+ */
+function noteOf(typed: string): string {
+  return withoutRefusedCharacters(typed, true).trim();
+}
 
 /** What is reported: a Published Song, which may be a Remix, or an author's profile. */
 export type ReportSubject =
@@ -44,6 +54,8 @@ export type ReportSubject =
 export interface NoteRequest {
   /** The reason chosen, as the person read it. */
   readonly reason: string;
+  /** What the note holds as it opens: what the person typed for a report of it not sent. */
+  readonly note: string;
   /** Where focus goes back as the dialog closes. */
   readonly returnFocus: Element | null;
   /** Ends the dialog: the note, '' for none, or null to send nothing. */
@@ -56,11 +68,16 @@ class ReportNoteDialog {
 
 export const reportNote = new ReportNoteDialog();
 
-function askNote(reason: string, returnFocus: Element | null): Promise<string | null> {
+function askNote(
+  reason: string,
+  note: string,
+  returnFocus: Element | null
+): Promise<string | null> {
   reportNote.open?.close(null);
   return new Promise((resolve) => {
     const request: NoteRequest = {
       reason,
+      note,
       returnFocus,
       close(note) {
         if (reportNote.open === request) reportNote.open = null;
@@ -85,6 +102,13 @@ async function chooseReason<T extends string>(
   const answer = await asyncSelect(question, options, true, { focus: CANCEL });
   return reasons.find((reason) => reason.value === answer)?.value ?? null;
 }
+
+/**
+ * The note typed for each subject whose report was not sent (a limit on calls, no answer), given
+ * back when it is reported again, so that what was typed is not lost.
+ */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read as a note opens, never shown
+const unsentNotes = new Map<string, string>();
 
 /** The subjects being reported now: a second press while one is asked or sent does nothing. */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- asked before each report, never shown
@@ -117,8 +141,14 @@ export async function report(
         }))
       );
       if (reason === null) return;
-      const note = await askNote(t(`library_song:song_reason.${reason}`), returnFocus);
-      if (note === null) return;
+      const typed = await askNote(
+        t(`library_song:song_reason.${reason}`),
+        unsentNotes.get(key) ?? '',
+        returnFocus
+      );
+      if (typed === null) return;
+      unsentNotes.set(key, typed);
+      const note = noteOf(typed);
       input = { about: 'song', id: subject.id, reason, ...(note !== '' && { note }) };
     } else {
       const reason = await chooseReason<ProfileReportReason>(
@@ -129,8 +159,14 @@ export async function report(
         }))
       );
       if (reason === null) return;
-      const note = await askNote(t(`library_song:profile_reason.${reason}`), returnFocus);
-      if (note === null) return;
+      const typed = await askNote(
+        t(`library_song:profile_reason.${reason}`),
+        unsentNotes.get(key) ?? '',
+        returnFocus
+      );
+      if (typed === null) return;
+      unsentNotes.set(key, typed);
+      const note = noteOf(typed);
       input = { about: 'profile', id: subject.id, reason, ...(note !== '' && { note }) };
     }
     let answer: Awaited<ReturnType<typeof service.reports.send>>;
@@ -141,6 +177,7 @@ export async function report(
       answer = { ok: false, error: { code: 'NO_ANSWER' } };
     }
     if (answer.ok) {
+      unsentNotes.delete(key);
       logger.success(t('library_song:report_sent'));
       return;
     }

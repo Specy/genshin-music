@@ -34,7 +34,7 @@ export type ProfileUpdate = Awaited<ReturnType<MusicAppService['profile']['updat
 
 export type SignInRefusal = Extract<
   MusicError,
-  { readonly code: 'RETURN_NOT_ALLOWED' | 'RATE_LIMITED' | 'NO_ANSWER' }
+  { readonly code: 'RETURN_NOT_ALLOWED' | 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER' }
 >;
 
 /** What was read for one Account from one service, while the store runs: it is theirs alone. */
@@ -44,6 +44,16 @@ interface Loaded {
   readonly run: number;
   readonly ownProfile: OwnProfile | null;
   readonly notices: readonly Notice[];
+}
+
+/** Whether an address is a web page's, http or https. */
+function isWebAddress(address: string): boolean {
+  try {
+    const { protocol } = new URL(address);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 export class AccountStore {
@@ -169,6 +179,12 @@ export class AccountStore {
         return { code: 'NO_ANSWER' };
       const answer = await service.signIn.start({ returnTo: returnAddress(returnTo, mark) });
       if (!answer.ok) return answer.error;
+      // Only a web page's address, as the Contract's package goes to, so that an answer cannot run
+      // script in the App's page.
+      if (!isWebAddress(answer.value.authorizeUrl)) {
+        console.error('music: the sign-in address is not a web page', answer.value.authorizeUrl);
+        return { code: 'NO_ANSWER' };
+      }
       this.navigate(answer.value.authorizeUrl);
       return null;
     } catch (error) {

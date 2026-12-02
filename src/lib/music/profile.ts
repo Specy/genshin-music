@@ -19,7 +19,8 @@ import {
   type ProfileLink,
   type ProfilePicture,
 } from './contract';
-import { HANDLE_RULES_MESSAGE, messageOf, musicText } from './messages';
+import { HANDLE_RULES_MESSAGE, messageOf, musicText, textFaultText } from './messages';
+import { descriptionFault, handleReserved, ownNameFault, type TextFault } from './text';
 
 /** A profile's public ID, as the Contract's ProfileId takes one. */
 const PROFILE_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -57,15 +58,12 @@ export const LINK_SITES = {
 } as const satisfies Readonly<Record<LinkService, LinkSite>>;
 
 /**
- * Whether `name` is a name at `service`: in the Contract's shape for it, and neither only dots nor
- * holding a segment of dots, which the address would read as "this folder" or "the one above" and
- * collapse to the site's front page (Instagram's shape allows "." and "..").
+ * Whether `name` is a name at `service`: in the Contract's shape for it, which is never dots alone,
+ * since the address would read "." or ".." as "this folder" or "the one above" and collapse to the
+ * site's front page.
  */
 export function isLinkName(service: LinkService, name: string): boolean {
-  return (
-    LINK_NAME_PATTERNS[service].test(name) &&
-    !name.split('/').some((segment) => /^\.+$/.test(segment))
-  );
+  return LINK_NAME_PATTERNS[service].test(name);
 }
 
 /**
@@ -142,50 +140,51 @@ export function canAddLink(form: ProfileForm): boolean {
 }
 
 /**
- * What a description cannot hold, as the Contract's own rules for one say (its text.ts,
- * readsAsOutside): a markdown image or link, a link's definition, a tag, an address with a scheme
- * or `www.`, or a name under a top-level domain. The App checks only these, so as to say it under
- * the field; the service applies the whole rule, and its automatic check of text, when it is saved.
+ * Why a field cannot be saved as it is: the App's own checks, by the Contract's rules of text
+ * (TextFault), then the service's answers.
  */
-const OUTSIDE = [
-  /!\[/,
-  /\]\(|\]\[/,
-  /\[[^\]]*\]\s*:/,
-  /<\s*[a-z!?/]/,
-  /[a-z][a-z0-9+.-]*:\/\//,
-  /(?:^|[^a-z0-9])www\./,
-  /(?:^|[^\p{L}\p{N}-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?![\p{L}\p{N}-])/u,
-] as const;
-
-export function holdsOutside(description: string): boolean {
-  const plain = description.normalize('NFKC').toLowerCase();
-  return OUTSIDE.some((pattern) => pattern.test(plain));
-}
-
-/** Why a field cannot be saved as it is: the App's own checks, then the service's answers. */
 export type ProfileProblem =
-  | { readonly field: 'name'; readonly kind: 'too-long' | 'refused' }
+  | {
+      readonly field: 'name';
+      readonly kind:
+        Extract<TextFault, 'too-long' | 'character' | 'address' | 'claims'> | 'refused';
+    }
   | {
       readonly field: 'handle';
       readonly kind: 'rules' | 'taken' | 'reserved';
     }
   | { readonly field: 'handle'; readonly kind: 'changed-recently'; readonly changeAfter: Date }
-  | { readonly field: 'description'; readonly kind: 'too-long' | 'outside' | 'refused' }
+  | {
+      readonly field: 'description';
+      readonly kind: Extract<TextFault, 'too-long' | 'character' | 'outside'> | 'refused';
+    }
   | { readonly field: 'link'; readonly index: number; readonly kind: 'empty' | 'shape' }
   | { readonly field: 'save'; readonly kind: 'check-unavailable' };
 
-/** What the App can tell before sending, field by field, in the order of the page. */
+/**
+ * What the App can tell before sending, field by field, in the order of the page, under the
+ * Contract's own rules (./text.ts), so that the service refuses none of it: a name and a description
+ * left empty are none, and a handle left empty is made by the service.
+ */
 export function formProblems(form: ProfileForm): ProfileProblem[] {
   const problems: ProfileProblem[] = [];
-  if (form.name.trim().length > PROFILE_NAME_MAX)
-    problems.push({ field: 'name', kind: 'too-long' });
+  const name = form.name.trim() === '' ? null : ownNameFault(form.name, PROFILE_NAME_MAX);
+  if (name !== null && name !== 'empty' && name !== 'outside')
+    problems.push({ field: 'name', kind: name });
   const handle = handleOf(form.handle);
   if (handle !== '' && !HANDLE_PATTERN.test(handle))
     problems.push({ field: 'handle', kind: 'rules' });
-  const description = descriptionOf(form.description);
-  if (description.length > PROFILE_DESCRIPTION_MAX)
-    problems.push({ field: 'description', kind: 'too-long' });
-  else if (holdsOutside(description)) problems.push({ field: 'description', kind: 'outside' });
+  else if (handle !== '' && handleReserved(handle))
+    problems.push({ field: 'handle', kind: 'reserved' });
+  const typed = descriptionOf(form.description);
+  const description = typed === '' ? null : descriptionFault(typed, PROFILE_DESCRIPTION_MAX);
+  if (
+    description !== null &&
+    description !== 'empty' &&
+    description !== 'address' &&
+    description !== 'claims'
+  )
+    problems.push({ field: 'description', kind: description });
   for (const [index, link] of form.links.entries()) {
     const name = linkNameOf(link.name);
     if (name === '') problems.push({ field: 'link', index, kind: 'empty' });
@@ -254,9 +253,9 @@ export function refusalProblems(error: MusicError): ProfileProblem[] | null {
 export function problemText(problem: ProfileProblem, locale?: string): string {
   switch (problem.field) {
     case 'name':
-      return problem.kind === 'too-long'
-        ? t('profile:name_too_long', { max: PROFILE_NAME_MAX })
-        : musicText({ key: 'profile_text_refused' });
+      if (problem.kind === 'too-long') return t('profile:name_too_long', { max: PROFILE_NAME_MAX });
+      if (problem.kind === 'refused') return musicText({ key: 'profile_text_refused' });
+      return textFaultText(problem.kind);
     case 'handle':
       if (problem.kind === 'changed-recently')
         return musicText(
@@ -271,6 +270,7 @@ export function problemText(problem: ProfileProblem, locale?: string): string {
       if (problem.kind === 'too-long')
         return t('profile:description_too_long', { max: PROFILE_DESCRIPTION_MAX });
       if (problem.kind === 'outside') return t('profile:description_outside');
+      if (problem.kind === 'character') return textFaultText(problem.kind);
       return musicText({ key: 'profile_text_refused' });
     case 'link':
       return problem.kind === 'empty' ? t('profile:link_empty') : t('profile:link_shape');

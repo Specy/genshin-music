@@ -62,7 +62,9 @@ export type SongRefusal =
   /** The service did not read the file as a song, for `reason`: the next edit may be one it reads. */
   | { readonly code: 'NOT_A_SONG'; readonly reason: SongFileRefusal; readonly edit: number }
   /** The song's ID has a shape the service does not take, which only very old songs can have. */
-  | { readonly code: 'ID_NOT_TAKEN' };
+  | { readonly code: 'ID_NOT_TAKEN' }
+  /** The service could not take the put as it was sent (INPUT_REFUSED): the next edit may be one it takes. */
+  | { readonly code: 'INPUT_REFUSED'; readonly edit: number };
 
 /**
  * What the device remembers beside one song it has synced, or is about to. A song with no record
@@ -296,7 +298,7 @@ function parseRefusal(value: unknown): SongRefusal | null | undefined {
   if (value === null) return null;
   if (!isObject(value)) return undefined;
   if (value.code === 'ALLOWANCE_FULL' || value.code === 'ID_NOT_TAKEN') return { code: value.code };
-  if (value.code === 'FILE_TOO_LARGE' && isCount(value.edit))
+  if ((value.code === 'FILE_TOO_LARGE' || value.code === 'INPUT_REFUSED') && isCount(value.edit))
     return { code: value.code, edit: value.edit };
   if (value.code === 'NOT_A_SONG' && isCount(value.edit)) {
     const reason = SONG_FILE_REFUSALS.find((known) => known === value.reason);

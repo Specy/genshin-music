@@ -59,8 +59,11 @@ describe('the address of the Song Library', () => {
         expect(view.categories).toEqual(['jazz'])
         expect(view.instruments).toHaveLength(LIBRARY_INSTRUMENTS_MAX)
         expect(view.instruments[0]).toBe('I0')
-        // A search over two lines is no search the Contract takes.
-        expect(readSearch('one\ntwo')).toBe('')
+        // A search over two lines, or with a character no typed text holds, is made one the
+        // Contract takes: a break or a tab between words read as a space, the others taken out.
+        expect(readSearch('one\ntwo')).toBe('one two')
+        expect(readSearch('one\ttwo\u{200B}')).toBe('one two')
+        expect(readSearch('\u{200B}\u{202E}')).toBe('')
         expect(readSearch('a'.repeat(LIBRARY_SEARCH_MAX))).toHaveLength(LIBRARY_SEARCH_MAX)
     })
 

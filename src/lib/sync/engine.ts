@@ -37,6 +37,7 @@ import {
   folderChangeEffect,
   folderNameForService,
   folderSortOrder,
+  songNameForService,
   holding,
   mergedSave,
   movingTogether,
@@ -133,6 +134,8 @@ export interface SyncState {
     readonly busy: boolean;
     /** The last try got no answer. */
     readonly offline: boolean;
+    /** The last try was refused by a limit on calls: `retryAt` says when the next is made. */
+    readonly limited: boolean;
     /** No call is made before this time, by the device's clock, after a refusal or no answer. */
     readonly retryAt: number | null;
   };
@@ -142,6 +145,11 @@ export interface SyncState {
   readonly signOut: { readonly waiting: readonly string[] } | null;
   /** Songs deleted on another device while this one had an edit of them: kept here, as Local. */
   readonly keptAsLocal: readonly string[];
+  /**
+   * The folders on this device the Account would not keep, set aside until they change: each by
+   * its ID and its name as the device has it. The rest of sync goes on without them.
+   */
+  readonly refusedFolders: readonly { readonly id: string; readonly name: string }[];
 }
 
 export const SIGNED_OUT_STATE: SyncState = {
@@ -152,10 +160,11 @@ export const SIGNED_OUT_STATE: SyncState = {
   waiting: 0,
   leaving: 0,
   changedElsewhere: [],
-  activity: { busy: false, offline: false, retryAt: null },
+  activity: { busy: false, offline: false, limited: false, retryAt: null },
   firstSignInOffer: null,
   signOut: null,
   keptAsLocal: [],
+  refusedFolders: [],
 };
 
 export type SignOutOutcome =
@@ -406,6 +415,8 @@ export class SyncEngine {
   private stopListening: (() => void) | null = null;
   private busy = false;
   private offline = false;
+  /** Whether the last pass was stopped by a limit on calls, until a pass gets through. */
+  private limited = false;
   private touched = false;
   private sent = false;
   private lastPassAt = 0;
@@ -1279,6 +1290,7 @@ export class SyncEngine {
         }));
         await this.settleOffer(profile);
         this.offline = false;
+        this.limited = false;
       } catch (error) {
         // A newer build took the memory over: nothing more is noted, and the person is asked to
         // reload (SyncStore).
@@ -1303,6 +1315,7 @@ export class SyncEngine {
     const now = this.clock.now();
     switch (reason.code) {
       case 'RATE_LIMITED':
+        this.limited = true;
         await this.memory.changeAccount(profile, (stored) => ({
           ...stored,
           retryAt: now + reason.retryAfterSeconds * 1000,
@@ -1319,6 +1332,16 @@ export class SyncEngine {
         );
         return;
       }
+      // A call the service could not take is no sign of being offline: the pass waits as after no
+      // answer, and is said as the App's fault in the console.
+      case 'INPUT_REFUSED':
+        console.error('sync: the service could not take a call');
+        await this.memory.changeAccount(profile, (stored) => ({
+          ...stored,
+          failures: stored.failures + 1,
+          retryAt: now + waitAfterNoAnswer(stored.failures + 1),
+        }));
+        return;
       default:
         this.offline = true;
         await this.memory.changeAccount(profile, (stored) => ({
@@ -1520,12 +1543,21 @@ export class SyncEngine {
     const effect = folderChangeEffect(record, change);
     if (effect === 'nothing') return;
     if (change.kind === 'folder-removed') return this.removeFolder(change.id);
-    this.touched = true;
-    await this.device.writeFolder({
-      id: change.id,
-      name: change.name,
-      sortOrder: change.sortOrder,
-    });
+    // The Account's copy of what this device sent, its name made one the Account keeps
+    // (folderNameForService): the device keeps the name as the person typed it.
+    const onDevice = (await this.device.folders()).find((folder) => folder.id === change.id);
+    const sentFromHere =
+      onDevice !== undefined &&
+      folderNameForService(onDevice.name) === change.name &&
+      folderSortOrder(onDevice.filterType) === change.sortOrder;
+    if (!sentFromHere) {
+      this.touched = true;
+      await this.device.writeFolder({
+        id: change.id,
+        name: change.name,
+        sortOrder: change.sortOrder,
+      });
+    }
     await this.memory.changeFolder(change.id, () => ({
       id: change.id,
       account: profile,
@@ -1645,7 +1677,12 @@ export class SyncEngine {
         name,
         sortOrder: folderSortOrder(folder.filterType),
       });
-      if (!answer.ok && answer.error.code !== 'FOLDER_LIMIT_REACHED')
+      // A folder the Account will not keep is set aside, said, and the rest goes on.
+      if (
+        !answer.ok &&
+        answer.error.code !== 'FOLDER_LIMIT_REACHED' &&
+        answer.error.code !== 'INPUT_REFUSED'
+      )
         throw new PassStopped(answer.error);
       await this.memory.changeFolder(
         id,
@@ -1742,7 +1779,7 @@ export class SyncEngine {
       );
       return;
     }
-    const bytes = encodeSongFile(song);
+    const bytes = encodeSongFile({ ...song, name: songNameForService(song.name) });
     if (bytes.length > SONG_FILE_MAX_BYTES) {
       await this.refuseTooLarge(id, sentEdit);
       return;
@@ -1776,6 +1813,12 @@ export class SyncEngine {
         await this.refuseTooLarge(id, sentEdit);
         return;
       // Refused for this song as it is now, as a file too large is: the others go on.
+      case 'INPUT_REFUSED':
+        await this.memory.changeSong(
+          id,
+          (stored) => stored && { ...stored, refusal: { code: 'INPUT_REFUSED', edit: sentEdit } }
+        );
+        return;
       case 'NOT_A_SONG': {
         const { reason } = error;
         await this.memory.changeSong(
@@ -2064,14 +2107,30 @@ export class SyncEngine {
       activity: {
         busy: this.busy,
         offline: this.offline,
+        limited: this.limited,
         retryAt: account !== null && account.retryAt > now ? account.retryAt : null,
       },
       firstSignInOffer: offer,
       signOut:
         this.signOutWaiting === null ? null : { waiting: [...this.signOutWaiting.edits.keys()] },
       keptAsLocal: this.keptAsLocal,
+      refusedFolders: await this.refusedFolders(profile),
     };
     for (const listener of this.listeners) listener(this.current);
+  }
+
+  private async refusedFolders(
+    profile: ProfileId | null
+  ): Promise<readonly { readonly id: string; readonly name: string }[]> {
+    const refused = (await this.memory.folders()).filter(
+      (record) => record.account === profile && record.refused && record.pending === 'put'
+    );
+    if (refused.length === 0) return [];
+    const onDevice = await this.device.folders();
+    return refused.flatMap(({ id }) => {
+      const folder = onDevice.find((candidate) => candidate.id === id);
+      return folder === undefined ? [] : [{ id, name: folder.name }];
+    });
   }
 
   private async schedule(): Promise<void> {

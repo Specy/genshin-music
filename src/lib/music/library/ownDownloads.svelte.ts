@@ -9,7 +9,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { songService } from '$core/Services/SongService';
 import { readSongLibrary, type PublishedSongSource } from '$core/Songs/songLibrary';
-import { SONG_VERSIONS_MAX } from '../contract';
+import { PUBLISHED_VERSIONS_MAX } from '../contract';
 import type { MusicAppService } from '../service';
 
 /** Each of the person's songs that is a Download, by its ID: what it came from. */
@@ -45,7 +45,7 @@ let questions = 0;
 
 /**
  * Asks the service which version of each Published Song in `ids` it shows now, as few calls as the
- * Contract allows (SONG_VERSIONS_MAX in each), one after another. A song no longer shown is
+ * Contract allows (PUBLISHED_VERSIONS_MAX in each), one after another. A song no longer shown is
  * forgotten; an answer about a song asked again since is not used, as the later answer is newer.
  * Answers the songs no call answered, to be asked again another time.
  */
@@ -57,8 +57,8 @@ export async function askVersions(
   const question = ++questions;
   for (const id of unique) askedLast.set(id, question);
   const unanswered: string[] = [];
-  for (let start = 0; start < unique.length; start += SONG_VERSIONS_MAX) {
-    const asked = unique.slice(start, start + SONG_VERSIONS_MAX);
+  for (let start = 0; start < unique.length; start += PUBLISHED_VERSIONS_MAX) {
+    const asked = unique.slice(start, start + PUBLISHED_VERSIONS_MAX);
     let answer: Awaited<ReturnType<typeof service.public.songs.versions>>;
     try {
       answer = await service.public.songs.versions({ ids: asked });

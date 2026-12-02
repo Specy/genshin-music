@@ -16,7 +16,9 @@ import {
   type MusicError,
   type SignInFailure,
   type SignInReturn,
+  type UNREADABLE_RETURN,
 } from './contract';
+import type { TextFault } from './text';
 
 export type MusicMessageKey = keyof (typeof i18n_en)['music'];
 
@@ -71,14 +73,17 @@ const REFUSED = {
  * A wait of `seconds` as the language says one, such as "in 30 seconds" or "in 2 hours": in whole
  * seconds, minutes or hours, rounded up, so that the App never says a time sooner than the service.
  */
-function waitOf(seconds: number, locale: string): string {
+export function waitOf(seconds: number, locale: string = i18n.language): string {
   const format = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
   if (seconds < 60) return format.format(Math.max(1, Math.ceil(seconds)), 'second');
-  if (seconds < 60 * 60) return format.format(Math.ceil(seconds / 60), 'minute');
+  const minutes = Math.ceil(seconds / 60);
+  // Just under an hour reads as an hour, not as 60 minutes.
+  if (minutes < 60) return format.format(minutes, 'minute');
   return format.format(Math.ceil(seconds / (60 * 60)), 'hour');
 }
 
 const SIGN_IN_FAILED = {
+  unreadable: 'sign_in_failed',
   expired: 'sign_in_expired',
   cancelled: 'sign_in_cancelled',
   platform_error: 'sign_in_failed',
@@ -88,9 +93,9 @@ const SIGN_IN_FAILED = {
   platform_refused: 'sign_in_failed',
   platform_malformed: 'sign_in_failed',
   not_started_here: 'sign_in_failed',
-  // With the seconds to wait, signInReturnMessage says them.
-  rate_limited: 'rate_limited_later',
-} as const satisfies Readonly<Record<SignInFailure, MusicMessageKey>>;
+} as const satisfies Readonly<
+  Record<Exclude<SignInFailure, 'rate_limited'> | typeof UNREADABLE_RETURN, MusicMessageKey>
+>;
 
 export function messageOf(error: MusicError, context: MessageContext = {}): MusicMessage | null {
   switch (error.code) {
@@ -117,6 +122,8 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
       };
     case 'NO_ANSWER':
       return { key: 'no_answer' };
+    case 'INPUT_REFUSED':
+      return { key: 'input_refused' };
     case 'FILE_TOO_LARGE':
       return context.songName === undefined
         ? { key: 'file_too_large_to_publish' }
@@ -192,15 +199,15 @@ export function signInReturnMessage(
   name: string | null,
   locale: string = i18n.language
 ): MusicMessage {
-  switch (ret.result) {
+  switch (ret.kind) {
     case 'signed-in':
       return name === null ? { key: 'signed_in' } : { key: 'signed_in_as', values: { name } };
     case 'refused':
       return { key: REFUSED[ret.reason] };
     case 'failed':
-      if (ret.reason === 'rate_limited' && ret.retryAfterSeconds !== null)
+      if (ret.reason === 'rate_limited')
         return { key: 'rate_limited', values: { wait: waitOf(ret.retryAfterSeconds, locale) } };
-      return { key: ret.reason === null ? 'sign_in_failed' : SIGN_IN_FAILED[ret.reason] };
+      return { key: SIGN_IN_FAILED[ret.reason] };
   }
 }
 
@@ -209,6 +216,21 @@ export const HANDLE_RULES_MESSAGE: MusicMessage = {
   key: 'handle_rules',
   values: { min: HANDLE_MIN, max: HANDLE_MAX },
 };
+
+/** Why the Contract's rules of text refuse a text the App checks itself (./text.ts), beside its length. */
+export type TextRuleFault = Extract<TextFault, 'character' | 'address' | 'outside' | 'claims'>;
+
+const TEXT_FAULTS = {
+  character: 'text_character',
+  address: 'text_address',
+  outside: 'text_outside',
+  claims: 'text_claims',
+} as const satisfies Readonly<Record<TextRuleFault, MusicMessageKey>>;
+
+/** What is said under a field whose text the Contract's rules refuse: what to change. */
+export function textFaultText(fault: TextRuleFault): string {
+  return musicText({ key: TEXT_FAULTS[fault] });
+}
 
 /** A message in the App's language, re-read when the language changes. */
 export function musicText(message: MusicMessage): string {

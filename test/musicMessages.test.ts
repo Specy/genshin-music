@@ -21,6 +21,7 @@ const EVERY_CODE: readonly MusicError[] = [
     {code: 'RATE_LIMITED', retryAfterSeconds: 30},
     {code: 'PLACE_FORGOTTEN'},
     {code: 'NO_ANSWER'},
+    {code: 'INPUT_REFUSED'},
     {code: 'NOT_A_SONG', reason: 'old-version'},
     {code: 'NOT_A_SONG', reason: 'newer-version'},
     {code: 'NOT_A_SONG', reason: 'not-json'},
@@ -84,6 +85,9 @@ describe('the music messages', () => {
         expect(musicText(messageOf({code: 'HANDLE_CHANGED_RECENTLY', changeAfter: new Date(Date.UTC(2026, 11, 12, 12))}, {locale: 'en-GB'}) ?? {key: 'no_answer'}))
             .toBe('You can change your handle again on 12 December 2026.')
         expectComplete(HANDLE_RULES_MESSAGE)
+        // A call the service could not take is never said as being offline.
+        expect(musicText(messageOf({code: 'INPUT_REFUSED'}) ?? {key: 'no_answer'})).toBe(
+            'The Song Library could not take this. Check what you typed and try again. If it keeps happening, update the app.')
     })
 
     it('say how long to wait as the service gives it, in seconds, minutes or hours rounded up, the way each language says a wait', () => {
@@ -100,13 +104,12 @@ describe('the music messages', () => {
     })
 
     it('word a return from the accounts site', () => {
-        expect(signInReturnMessage({result: 'signed-in'}, 'Ana')).toEqual({key: 'signed_in_as', values: {name: 'Ana'}})
-        expect(signInReturnMessage({result: 'signed-in'}, null)).toEqual({key: 'signed_in'})
-        expect(signInReturnMessage({result: 'refused', reason: 'removed'}, null)).toEqual({key: 'account_removed'})
-        expect(signInReturnMessage({result: 'failed', reason: 'cancelled', retryAfterSeconds: null}, null)).toEqual({key: 'sign_in_cancelled'})
-        expect(signInReturnMessage({result: 'failed', reason: 'rate_limited', retryAfterSeconds: 60}, null, 'en')).toEqual({key: 'rate_limited', values: {wait: 'in 1 minute'}})
-        expect(signInReturnMessage({result: 'failed', reason: 'rate_limited', retryAfterSeconds: null}, null)).toEqual({key: 'rate_limited_later'})
-        expect(signInReturnMessage({result: 'failed', reason: null, retryAfterSeconds: null}, null)).toEqual({key: 'sign_in_failed'})
+        expect(signInReturnMessage({kind: 'signed-in'}, 'Ana')).toEqual({key: 'signed_in_as', values: {name: 'Ana'}})
+        expect(signInReturnMessage({kind: 'signed-in'}, null)).toEqual({key: 'signed_in'})
+        expect(signInReturnMessage({kind: 'refused', reason: 'removed'}, null)).toEqual({key: 'account_removed'})
+        expect(signInReturnMessage({kind: 'failed', reason: 'cancelled'}, null)).toEqual({key: 'sign_in_cancelled'})
+        expect(signInReturnMessage({kind: 'failed', reason: 'rate_limited', retryAfterSeconds: 60}, null, 'en')).toEqual({key: 'rate_limited', values: {wait: 'in 1 minute'}})
+        expect(signInReturnMessage({kind: 'failed', reason: 'unreadable'}, null)).toEqual({key: 'sign_in_failed'})
     })
 
     it('are said in every language with the values the English names, and none left in English', () => {

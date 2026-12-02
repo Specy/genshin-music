@@ -110,6 +110,8 @@ interface Seed {
 /** Publishes `songs` as Ben, the first the newest; answers their IDs by title. */
 async function seed(h: Harness, songs: readonly Seed[]): Promise<Record<string, string>> {
     h.standIn.addAuthor(BEN, 'ben_plays')
+    // The server shows an Account's name once its check passed it.
+    h.standIn.checkAccountName(BEN.id, true)
     const ids: Record<string, string> = {}
     for (const [index, song] of songs.entries()) {
         const id = await h.standIn.addSong({

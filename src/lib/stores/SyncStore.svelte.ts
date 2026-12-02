@@ -9,6 +9,7 @@ import { heardSession, music } from '$lib/music/switch.svelte';
 import { hearTabs } from '$lib/music/library/publishedChanges.svelte';
 import { changedElsewhereOf } from '$lib/music/songGuard';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+import { logger } from '$stores/LoggerStore.svelte';
 import { t } from '$i18n/binding.svelte';
 
 /**
@@ -22,6 +23,19 @@ class SyncStore {
   private stopAll: (() => void) | null = null;
   /** Whether the person is being asked to reload (replaced). */
   private asking = false;
+  /** The folders set aside that this tab has said, while they stay set aside. */
+  private readonly saidFolders = new Set<string>();
+
+  /** Says once each folder the Account would not keep, which stays on this device. */
+  private sayRefusedFolders(state: SyncState): void {
+    for (const id of this.saidFolders)
+      if (!state.refusedFolders.some((folder) => folder.id === id)) this.saidFolders.delete(id);
+    for (const folder of state.refusedFolders) {
+      if (this.saidFolders.has(folder.id)) continue;
+      this.saidFolders.add(folder.id);
+      logger.warn(t('places:folder_not_taken', { name: folder.name }), 8000);
+    }
+  }
 
   /**
    * A newer build of the App took the memory of sync over in another tab, or a call was refused
@@ -63,6 +77,7 @@ class SyncStore {
       heardSession(state.session);
       music.sessionRead = engine.stateRead;
       music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere);
+      this.sayRefusedFolders(state);
     });
     const stopListening = listenToLibrary(engine);
     const stopHearing = hearTabs(tabs?.published ?? null);

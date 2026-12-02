@@ -285,6 +285,7 @@ describe('publishing a song', () => {
     it('a Download names the song it was edited from, sent as its credit; removed, it is not, and the Download keeps where it came from', async () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
+        harness.standIn.checkAccountName(BEN.id, true)
         const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
         const publish = vi.spyOn(harness.standIn.service.library, 'publish')
         const from = {downloadedFrom: {id: original, version: 1}}
@@ -332,6 +333,34 @@ describe('publishing a song', () => {
         // A field changed loses what was said of it.
         type(titleField(), 'Starfall')
         expect(problems()).toEqual(['Use at most 1,000 characters.'])
+    })
+
+    it('says under each field what the Contract\'s rules of text refuse, before sending, in words that say what to change', async () => {
+        harness = await startHarness()
+        const publish = vi.spyOn(harness.standIn.service.library, 'publish')
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        type(titleField(), 'Free gems at discord.gg/x')
+        type(descriptionField(), 'Tab\there')
+        publishButton()?.click()
+        await vi.waitFor(() => expect(problems()).toEqual([
+            "Web and email addresses can't be used here. Remove the address.",
+            "This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.",
+        ]))
+        expect(publish).not.toHaveBeenCalled()
+        expect(titleField()?.value).toBe('Free gems at discord.gg/x')
+    })
+
+    it('says a refusal of the service it could not tell before as the Song Library\'s, never as no connection, keeping the form', async () => {
+        harness = await startHarness()
+        vi.spyOn(harness.standIn.service.library, 'publish').mockResolvedValueOnce({ok: false, error: {code: 'INPUT_REFUSED'}})
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        type(titleField(), 'Starfall')
+        publishButton()?.click()
+        await vi.waitFor(() => expect(text(field('.publish-song-message'))).toContain('The Song Library could not take this.'))
+        expect(text(field('.publish-song-message'))).not.toContain('connection')
+        expect(titleField()?.value).toBe('Starfall')
     })
 
     it('puts the text the service refuses under each field it names, keeping what was typed and focusing the first', async () => {
@@ -662,7 +691,7 @@ describe('signed out', () => {
         closePage()
 
         // Back from the accounts site, signed in: the form is as it was typed.
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: mark, before: standIn => standIn.signInAs(ANA)})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}, signInMark: mark, before: standIn => standIn.signInAs(ANA)})
         await openForm(id)
         expect(titleField()?.value).toBe('Starfall (my version)')
         expect(descriptionField()?.value).toBe('Slow.')
@@ -695,7 +724,7 @@ describe('what was typed, kept for one sign-in, one song and one Account', () =>
         harness = await startHarness({signedIn: false})
         const id = await ownSong(longSong('Starfall Overture'))
         const mark = await signInFromForm(id, 'Typed while signed out')
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'failed', reason: 'cancelled', retryAfterSeconds: null}, signInMark: mark})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'failed', reason: 'cancelled'}, signInMark: mark})
         await openForm(id)
         expect(titleField()?.value).toBe('Starfall Overture')
     })
@@ -705,7 +734,7 @@ describe('what was typed, kept for one sign-in, one song and one Account', () =>
         const id = await ownSong(longSong('Starfall Overture'))
         const other = await ownSong(longSong('Another Song', 21))
         const mark = await signInFromForm(id, 'Typed for the first song')
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: mark, before: standIn => standIn.signInAs(ANA)})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}, signInMark: mark, before: standIn => standIn.signInAs(ANA)})
         // Back at another song's page: it starts from that song.
         await openForm(other)
         expect(titleField()?.value).toBe('Another Song')

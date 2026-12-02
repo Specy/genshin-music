@@ -157,12 +157,13 @@ describe('a song kept in the Account', () => {
         if (song === null) throw new Error('no song')
         // Random text barely compresses, so the file stays over the limit.
         const noise = Array.from({length: 1_600_000}, () => String.fromCharCode(33 + Math.floor(Math.random() * 90))).join('')
-        await a.library.writeSong({...song, name: noise})
+        await a.library.writeSong({...song, data: {...song.data, noise}})
         await a.engine.songSaved('big')
         await a.engine.syncNow()
         expect(standIn.calls).not.toContain('songs.put')
         expect(a.engine.state.songs.get('big')).toEqual({status: 'refused', refusal: {code: 'FILE_TOO_LARGE', edit: 2}})
-        await a.edit('big', 'small again')
+        await a.library.writeSong({...song, name: 'small again'})
+        await a.engine.songSaved('big')
         await a.engine.syncNow()
         expect(standIn.song('big')?.song?.name).toBe('small again')
     })
@@ -1984,5 +1985,198 @@ describe('the device\'s memory in IndexedDB', () => {
         expect(w.standIn.song('s1')?.version).toBe(1)
         expect(await a.memory.song('s1')).toMatchObject({account: PROFILE.id, intent: 'synced', version: 1, changed: false})
         expect((await a.memory.account(PROFILE.id)).position).toBe(1)
+    })
+})
+
+describe('what the Account cannot take as it is', () => {
+    async function folderNamed(device: {library: DeviceLibrary; engine: SyncEngine}, id: string, name: string) {
+        await device.library.writeFolder({id, name, sortOrder: 'alphabetical'})
+        await device.engine.folderSaved(id)
+    }
+
+    it('sends a folder\'s name made one the Account keeps, the name on the device left as typed', async () => {
+        const {a, standIn} = await signedIn()
+        const names = {
+            tab: ['Tab\there', 'Tab here'],
+            zero: ['Zero\u{200B}width', 'Zerowidth'],
+            half: ['Half \u{1F3B5}'.slice(0, -1) + 'note', 'Half note'],
+            joined: ['Family \u{1F468}\u{200D}\u{1F469}', 'Family \u{1F468}\u{200D}\u{1F469}'],
+            long: ['x'.repeat(99) + '\u{1F3B5}', 'x'.repeat(99)],
+        } as const
+        for (const [id, [typed]] of Object.entries(names)) await folderNamed(a, id, typed)
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        for (const [id, [typed, kept]] of Object.entries(names)) {
+            expect(standIn.folder(id)?.name, id).toBe(kept)
+            expect(a.library.foldersById.get(id)?.name, id).toBe(typed)
+        }
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.refusedFolders).toEqual([])
+        expect(a.engine.state.activity.offline).toBe(false)
+    })
+
+    it('sets aside a folder whose name holds nothing it can keep, says so, and sends everything else', async () => {
+        const {a, standIn} = await signedIn()
+        await folderNamed(a, 'blank', '\u{200B}\t\u{202E}')
+        await folderNamed(a, 'fine', 'Fine')
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        expect(standIn.folder('blank')).toBeNull()
+        expect(standIn.folder('fine')?.name).toBe('Fine')
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.refusedFolders).toEqual([{id: 'blank', name: '\u{200B}\t\u{202E}'}])
+        expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+        // Renamed, it is sent again.
+        await folderNamed(a, 'blank', 'Named now')
+        await a.engine.syncNow()
+        expect(standIn.folder('blank')?.name).toBe('Named now')
+        expect(a.engine.state.refusedFolders).toEqual([])
+    })
+
+    it('sets aside a folder the service still refuses, and a song, and goes on: none of it is being offline', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const service: MusicService = {
+            ...w.standIn.service,
+            folders: {
+                ...w.standIn.service.folders,
+                put: async input => input.id === 'odd' ? {ok: false, error: {code: 'INPUT_REFUSED'}} : w.standIn.service.folders.put(input),
+            },
+            songs: {
+                ...w.standIn.service.songs,
+                put: async input => input.id === 'odd-song' ? {ok: false, error: {code: 'INPUT_REFUSED'}} : w.standIn.service.songs.put(input),
+            },
+        }
+        const a = w.device({service})
+        await a.engine.start()
+        await folderNamed(a, 'odd', 'Odd')
+        await folderNamed(a, 'fine', 'Fine')
+        await a.add('odd-song', 'Odd song', 'account')
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        expect(w.standIn.folder('fine')?.name).toBe('Fine')
+        expect(w.standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.refusedFolders).toEqual([{id: 'odd', name: 'Odd'}])
+        expect(a.engine.state.songs.get('odd-song')).toEqual({status: 'refused', refusal: {code: 'INPUT_REFUSED', edit: 1}})
+        expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+    })
+
+    it('waits after a read the service could not take, without saying it is offline', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const service: MusicService = {...w.standIn.service, changes: {read: async () => ({ok: false, error: {code: 'INPUT_REFUSED'}})}}
+        const a = w.device({service})
+        await a.engine.start()
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.offline).toBe(false)
+        expect(a.engine.state.activity.retryAt).not.toBeNull()
+    })
+
+    it('sends a song\'s name of more than the song format holds cut by whole characters, the song on the device keeping it', async () => {
+        const {a, standIn} = await signedIn()
+        const long = 'x'.repeat(254) + '\u{1F3B5}' + 'y'.repeat(20)
+        await a.add('s1', long, 'account')
+        await a.engine.syncNow()
+        expect(standIn.song('s1')).toMatchObject({state: 'synced', song: {name: 'x'.repeat(254)}})
+        expect(await a.name('s1')).toBe(long)
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('a limit on one call holds sync back until it ends, says so, and the reads still go', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Patient', 'account')
+        standIn.limitCall('songs.put', 60)
+        await a.engine.syncNow()
+        expect(standIn.calls).toContain('changes.read')
+        expect(standIn.song('s1')).toBeNull()
+        expect(a.engine.state.activity).toMatchObject({offline: false, limited: true})
+        expect(a.engine.state.activity.retryAt).not.toBeNull()
+        const calls = standIn.calls.length
+        later(30_000)
+        await a.engine.syncNow()
+        expect(standIn.calls.length).toBe(calls)
+        later(31_000)
+        await a.engine.syncNow()
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.activity).toMatchObject({limited: false, retryAt: null})
+    })
+})
+
+describe('the stand-in, as the server answers', () => {
+    const songFile = (name: string) => new File([gzipSync(strToU8(JSON.stringify({...buildComposedSong().serialize(), id: null, name, folderId: null})))], 'song.json.gz')
+
+    it('keeps no more deleted songs than the Allowance: the one deleted longest ago goes for good, its notice staying', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        w.standIn.setAllowed(2)
+        for (const id of ['s1', 's2', 's3']) {
+            w.standIn.setAllowed(3)
+            expect((await service.songs.put({id, startedFrom: 0, file: songFile(id)})).ok).toBe(true)
+        }
+        w.standIn.setAllowed(2)
+        for (const id of ['s1', 's2', 's3']) {
+            w.later(1000)
+            expect((await service.songs.delete({id, startedFrom: 1})).ok).toBe(true)
+        }
+        const listed = await service.deletedSongs.list()
+        expect(listed.ok && listed.value.songs.map(song => song.id)).toEqual(['s3', 's2'])
+        expect(await service.deletedSongs.restore({id: 's1'})).toEqual({ok: false, error: {code: 'SONG_NOT_FOUND'}})
+        expect(await service.deletedSongs.get({id: 's1'})).toEqual({ok: false, error: {code: 'SONG_NOT_FOUND'}})
+        const read = await service.changes.read({after: 0})
+        expect(read.ok && read.value.changes.filter(change => change.id === 's1')).toEqual([{kind: 'song-deleted', position: 4, id: 's1', version: 2}])
+    })
+
+    it('keeps no more notices than its most, the oldest going for good: a device behind them starts again', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        w.standIn.keepNotices(2)
+        for (const id of ['s1', 's2', 's3']) await service.songs.put({id, startedFrom: 0, file: songFile(id)})
+        for (const id of ['s1', 's2', 's3']) await service.songs.delete({id, startedFrom: 1})
+        expect(await service.changes.read({after: 3})).toEqual({ok: false, error: {code: 'PLACE_FORGOTTEN'}})
+        expect((await service.changes.read({after: 4})).ok).toBe(true)
+    })
+
+    it('lists a kept song by the name its file had, cut as the server keeps it', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        // 256 code units: kept as 254, never cut through the emoji.
+        const name = 'n'.repeat(254) + '\u{1F3B5}'
+        expect((await service.songs.put({id: 's1', startedFrom: 0, file: songFile(name)})).ok).toBe(true)
+        await service.songs.delete({id: 's1', startedFrom: 1})
+        const listed = await service.deletedSongs.list()
+        expect(listed.ok && listed.value.songs[0]?.name).toBe('n'.repeat(254))
+    })
+
+    it('refuses a file too large before it asks who is signed in, as the server does', async () => {
+        const w = world()
+        const big = new File([new Uint8Array(1024 * 1024 + 1)], 'big.json.gz')
+        expect(await w.standIn.service.songs.put({id: 's1', startedFrom: 0, file: big})).toEqual({ok: false, error: {code: 'FILE_TOO_LARGE', maxBytes: 1024 * 1024}})
+        expect(await w.standIn.service.songs.put({id: 's1', startedFrom: 0, file: songFile('x')})).toEqual({ok: false, error: {code: 'SIGNED_OUT'}})
+    })
+
+    it('answers INPUT_REFUSED for what the Contract\'s schemas refuse, a folder\'s name by the rules of text', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        for (const name of ['', 'Tab\there', 'Zero\u{200B}', 'Half \u{1F3B5}'.slice(0, -1), 'x'.repeat(101)])
+            expect(await service.folders.put({id: 'f1', name, sortOrder: 'alphabetical'}), name).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect((await service.folders.put({id: 'f1', name: ' Spaces kept \u{1F468}\u{200D}\u{1F469} ', sortOrder: 'alphabetical'})).ok).toBe(true)
+        expect(w.standIn.folder('f1')?.name).toBe(' Spaces kept \u{1F468}\u{200D}\u{1F469} ')
+        expect(await service.songs.put({id: 'not an id', startedFrom: 0, file: songFile('x')})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.changes.read({after: -1})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+    })
+
+    it('limits one call at a time, as each of the server\'s limits counts its own calls', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        w.standIn.limitCall('folders.put', 30)
+        expect(await service.folders.put({id: 'f1', name: 'F', sortOrder: 'alphabetical'})).toEqual({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
+        expect((await service.songs.put({id: 's1', startedFrom: 0, file: songFile('x')})).ok).toBe(true)
+        w.later(30_000)
+        expect((await service.folders.put({id: 'f1', name: 'F', sortOrder: 'alphabetical'})).ok).toBe(true)
     })
 })

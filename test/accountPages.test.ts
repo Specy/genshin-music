@@ -440,14 +440,14 @@ describe('the account page', () => {
 
 describe('what accounts say on every page', () => {
     it('says who signed in on the return from the accounts site, once', async () => {
-        harness = await startHarness({signInReturn: {result: 'signed-in'}})
+        harness = await startHarness({signInReturn: {kind: 'signed-in'}})
         show(MusicShell)
         expect(toasts()).toEqual(['Signed in as Ana'])
         expect(testAccountStore.signInReturn).toBeNull()
     })
 
     it('says why the return did not sign in, in the person\'s language', async () => {
-        harness = await startHarness({signedIn: false, signInReturn: {result: 'failed', reason: 'expired', retryAfterSeconds: null}})
+        harness = await startHarness({signedIn: false, signInReturn: {kind: 'failed', reason: 'expired'}})
         show(MusicShell)
         expect(toasts()).toEqual(['Signing in took too long. Try again.'])
     })

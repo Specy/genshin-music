@@ -79,14 +79,26 @@ describe('AccountStore', () => {
         expect(await store.signIn('https://app.example/library/song?id=a&signin_for=old-mark-0001&signin=failed', 'new-mark-0001')).toBeNull()
         const returnTo = new URL(visited[0]).searchParams.get('return_to')
         expect(returnTo).toBe('https://app.example/library/song?id=a&signin_for=new-mark-0001')
-        store.start(standIn.service, {result: 'signed-in'}, 'new-mark-0001')
+        store.start(standIn.service, {kind: 'signed-in'}, 'new-mark-0001')
         expect(store.takeMarkedReturn('other-mark-0001')).toBeNull()
-        expect(store.takeMarkedReturn('new-mark-0001')).toEqual({result: 'signed-in'})
+        expect(store.takeMarkedReturn('new-mark-0001')).toEqual({kind: 'signed-in'})
         expect(store.takeMarkedReturn('new-mark-0001')).toBeNull()
         // The toast of the return is said as before, whatever started the sign-in.
-        expect(store.signInReturn).toEqual({result: 'signed-in'})
+        expect(store.signInReturn).toEqual({kind: 'signed-in'})
         store.start(standIn.service, null, 'new-mark-0001')
         expect(store.takeMarkedReturn('new-mark-0001')).toBeNull()
+    })
+
+    it('goes to no sign-in address but a web page\'s, as the Contract\'s package does', async () => {
+        const {standIn, store, visited} = await setup({signedIn: false})
+        for (const authorizeUrl of ['javascript:alert(1)', 'data:text/html,x', 'not an address']) {
+            store.start({...standIn.service, signIn: {...standIn.service.signIn, start: async () => ({ok: true, value: {authorizeUrl}})}}, null)
+            expect(await store.signIn('https://app.example/'), authorizeUrl).toEqual({code: 'NO_ANSWER'})
+        }
+        expect(visited).toEqual([])
+        store.start({...standIn.service, signIn: {...standIn.service.signIn, start: async () => ({ok: true, value: {authorizeUrl: 'http://localhost:5173/x'}})}}, null)
+        expect(await store.signIn('https://app.example/')).toBeNull()
+        expect(visited).toEqual(['http://localhost:5173/x'])
     })
 
     it('says why a sign-in cannot start, and leaves nothing', async () => {
@@ -245,7 +257,7 @@ describe('AccountStore', () => {
     it('keeps what the return from the accounts site said, for a page to say', async () => {
         const {standIn} = await setup()
         const store = new AccountStore({state: SIGNED_OUT_STATE, engine: null})
-        store.start(standIn.service, {result: 'refused', reason: 'closed'})
-        expect(store.signInReturn).toEqual({result: 'refused', reason: 'closed'})
+        store.start(standIn.service, {kind: 'refused', reason: 'closed'})
+        expect(store.signInReturn).toEqual({kind: 'refused', reason: 'closed'})
     })
 })

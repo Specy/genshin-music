@@ -34,6 +34,12 @@ import { musicAppStandIn } from './standIn';
 /** Remembers, across the page loads of the faked trip, that the demo is signed in. */
 const DEMO_SIGNED_IN = 'music-demo-signed-in';
 
+/**
+ * To see what a limit on calls shows: `?music-demo-limit=reviews.put` in the address refuses that
+ * call, named as the stand-in names it, for an hour of this page load; the name may be given again.
+ */
+const DEMO_LIMIT = 'music-demo-limit';
+
 /** The person using the demo. */
 export const DEMO_PROFILE: MusicProfile = { id: 'demo-you-0000000001', displayName: 'Demo Player' };
 
@@ -46,12 +52,15 @@ interface DemoAuthor {
   readonly picture?: ProfilePicture;
   readonly description?: string;
   readonly links?: readonly ProfileLink[];
+  /** Whether the server's check of the Account's name passed it, so that it shows: some have not yet. */
+  readonly nameChecked?: boolean;
 }
 
 const AUTHORS: readonly DemoAuthor[] = [
   {
     profile: { id: 'demo-author-0000001', displayName: 'Mira Lune' },
     handle: 'miralune',
+    nameChecked: true,
     picture: 'lyre',
     description:
       'I arrange game music for the lyre.\n\n**Favourites**: anything slow and sad.\n\n- Requests welcome\n- One song a week',
@@ -63,6 +72,7 @@ const AUTHORS: readonly DemoAuthor[] = [
   {
     profile: { id: 'demo-author-0000002', displayName: '小林 春' },
     handle: 'haru_k',
+    nameChecked: true,
     picture: 'flute',
     description: 'ゲーム音楽を中心に。',
     links: [{ service: 'pixiv', name: '1234567' }],
@@ -188,8 +198,12 @@ export async function openDemoService(): Promise<MusicAppService> {
       return back.href;
     },
   });
-  for (const author of AUTHORS) standIn.addAuthor(author.profile, author.handle, author);
+  for (const author of AUTHORS) {
+    standIn.addAuthor(author.profile, author.handle, author);
+    if (author.nameChecked === true) standIn.checkAccountName(author.profile.id, true);
+  }
   standIn.addAuthor(DEMO_PROFILE, 'demo_player', { picture: 'piano' });
+  standIn.checkAccountName(DEMO_PROFILE.id, true);
 
   const bases = baseSongs();
   const otherApp = APP_NAME === 'Sky' ? 'Genshin' : 'Sky';
@@ -281,6 +295,8 @@ export async function openDemoService(): Promise<MusicAppService> {
   standIn.hideSong(hidden, 'misleading');
 
   if (window.localStorage.getItem(DEMO_SIGNED_IN) === 'yes') standIn.signInAs(DEMO_PROFILE);
+  for (const call of new URL(window.location.href).searchParams.getAll(DEMO_LIMIT))
+    standIn.limitCall(call, 60 * 60);
   // With no connection the demo answers nothing, as the service would: the pages say they are offline.
   const followConnection = () => standIn.setOffline(!window.navigator.onLine);
   on(window, 'online', followConnection);

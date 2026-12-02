@@ -163,13 +163,23 @@ describe('publishing', () => {
         expect((await service.library.publish({file: tune(50), title: 'One more', categories: []})).ok).toBe(true)
     })
 
-    it('answers NO_ANSWER for input the Contract refuses', async () => {
+    it('answers INPUT_REFUSED, the server\'s BAD_REQUEST, for input the Contract refuses, by its rules of text too', async () => {
         const {service, standIn} = world()
         standIn.signInAs(ANA)
-        expect(await service.library.publish({file: tune(1), title: 'x'.repeat(101), categories: []})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
-        expect(await service.library.publish({file: tune(1), title: '   ', categories: []})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
-        expect(await service.library.publish({file: tune(1), title: 'x', categories: ['pop', 'rock', 'jazz', 'folk']})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
-        expect(await service.library.publish({file: tune(1), title: 'x', categories: ['pop', 'pop']})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        const refused = {ok: false, error: {code: 'INPUT_REFUSED'}}
+        expect(await service.library.publish({file: tune(1), title: 'x'.repeat(101), categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: '   ', categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'x', categories: ['pop', 'rock', 'jazz', 'folk']})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'x', categories: ['pop', 'pop']})).toEqual(refused)
+        // The rules of text.ts: a character that cannot be shown, half an emoji, an address in a
+        // title or an artist, and anything from outside in a description.
+        expect(await service.library.publish({file: tune(1), title: 'Tab\there', categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'Zero\u{200B}width', categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'Half \u{1F3B5}'.slice(0, -1), categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'Free gems discord.gg/x', categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'Song', artist: 'me@mail.com', categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'Song', description: 'See [my page](https://x.com)', categories: []})).toEqual(refused)
+        expect(await service.library.publish({file: tune(1), title: 'Mr.Children \u{1F468}\u{200D}\u{1F469}', categories: []})).toMatchObject({ok: true})
     })
 
     it('publishes again: a new file raises the version, the text alone keeps it, and the game stays', async () => {
@@ -376,7 +386,7 @@ describe('the Song Library', () => {
             .toEqual({ok: false, error: {code: 'CURSOR_NOT_VALID'}})
         expect(await service.public.songs.list({game: GAME, order: 'newest', cursor: first.next.slice(0, -1) + 'A'}))
             .toMatchObject({ok: false})
-        expect(await service.public.songs.list({game: GAME, limit: 51})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(await service.public.songs.list({game: GAME, limit: 51})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
         expect((await listed()).songs).toHaveLength(7)
     })
 
@@ -403,6 +413,9 @@ describe('the Song Library', () => {
         const found = async (search: string) => (await listed({search})).songs.map(song => song.id)
         expect(await found('pokemon')).toEqual([a])
         expect(await found('theme junichi')).toEqual([a])
+        // The Account's name is found only once the server's check passed it, as it is shown.
+        expect(await found('ana lima')).toEqual([])
+        standIn.checkAccountName(ANA.id, true)
         expect(await found('ana lima')).toEqual([a])
         expect(await found('@ben_plays')).toEqual([b])
         expect(await found('かえる')).toEqual([b])
@@ -453,6 +466,7 @@ describe('the Song Library', () => {
         const {service, standIn, publish} = world()
         const original = await publish(ANA, 1, {description: 'Hello', categories: ['pop', 'anime']})
         const remix = await publish(BEN, 2, {remixOf: original})
+        standIn.checkAccountName(ANA.id, true)
         standIn.endSignIn()
         expect(await service.public.songs.get({id: original})).toMatchObject({
             ok: true,
@@ -466,8 +480,8 @@ describe('the Song Library', () => {
         await service.library.publishAgain({id: original, file: tune(5), title: 'New', categories: []})
         expect(await service.public.songs.versions({ids: [original, remix, original, 'nothing-00000000000']}))
             .toEqual({ok: true, value: {songs: [{id: original, version: 2}, {id: remix, version: 1}]}})
-        expect(await service.public.songs.versions({ids: []})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
-        expect(await service.public.songs.versions({ids: Array.from({length: 51}, () => original)})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(await service.public.songs.versions({ids: []})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.public.songs.versions({ids: Array.from({length: 51}, () => original)})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
     })
 
     it('gives an author’s page with its totals and its songs of every game', async () => {
@@ -475,13 +489,26 @@ describe('the Song Library', () => {
         await publish(ANA, 1)
         await standIn.addSong({author: ANA.id, title: 'Other game', file: otherGameTune(2)})
         standIn.signInAs(ANA)
-        await service.profile.update({description: 'About me', links: [{service: 'youtube', name: 'ana_music'}], picture: 'harp'})
+        await service.profile.update({handle: 'ana_music', description: 'About me', links: [{service: 'youtube', name: 'ana_music'}], picture: 'harp'})
         const page = await service.public.authors.get({id: ANA.id, limit: 1})
         expect(page).toMatchObject({ok: true, value: {author: {songs: 2, description: 'About me', picture: 'harp', links: [{service: 'youtube', name: 'ana_music'}]}, songs: [{}]}})
         if (!page.ok || page.value.next === null) throw new Error('no next page')
         expect(await service.public.authors.get({id: ANA.id, limit: 1, cursor: page.value.next})).toMatchObject({ok: true, value: {next: null, songs: [{}]}})
         standIn.hideProfile(ANA.id, 'offensive-description')
-        expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: null, picture: null, description: null, links: []}}})
+        // Hidden, the page is no one's and cannot be reported; the songs stay, under the
+        // generated handle, with no name or picture (reading/queries.ts, AUTHOR_HANDLE).
+        expect(await service.public.authors.get({id: ANA.id})).toEqual({ok: false, error: {code: 'AUTHOR_NOT_FOUND'}})
+        expect(await service.reports.send({about: 'profile', id: ANA.id, reason: 'other'})).toEqual({ok: false, error: {code: 'AUTHOR_NOT_FOUND'}})
+        const listed = await service.public.songs.list({game: GAME, otherGames: true})
+        if (!listed.ok) throw new Error('not listed')
+        expect(listed.value.songs).toHaveLength(2)
+        for (const song of listed.value.songs) {
+            expect(song.author.handle).toMatch(HANDLE_PATTERN)
+            expect(song.author.handle).not.toBe('ana_music')
+            expect(song.author).toMatchObject({displayName: null, picture: null})
+        }
+        standIn.restoreProfile(ANA.id, 'reviewed')
+        expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {description: 'About me'}}})
     })
 })
 
@@ -492,7 +519,19 @@ describe('profiles', () => {
         expect(await service.public.authors.get({id: ANA.id})).toEqual({ok: false, error: {code: 'AUTHOR_NOT_FOUND'}})
         const set = await service.profile.update({})
         expect(set).toMatchObject({ok: true, value: {public: true, accountName: 'Ana Lima', name: null}})
+        // The Account's name shows only once the server's check passed it, and only that name.
+        expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: null, songs: 0}}})
+        standIn.checkAccountName(ANA.id, true)
         expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: 'Ana Lima', songs: 0}}})
+        standIn.signInAs({...ANA, displayName: 'Ana Lima Costa'})
+        expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: null}}})
+        standIn.checkAccountName(ANA.id, false)
+        expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: null}}})
+        standIn.signInAs({...ANA, displayName: 'Specy Team'})
+        standIn.checkAccountName(ANA.id, true)
+        expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: null}}})
+        standIn.signInAs(ANA)
+        standIn.checkAccountName(ANA.id, true)
         expect(await service.profile.update({name: 'Ana L.'})).toMatchObject({ok: true, value: {name: 'Ana L.'}})
         expect(await service.public.authors.get({id: ANA.id})).toMatchObject({ok: true, value: {author: {displayName: 'Ana L.'}}})
         expect(await service.profile.update({name: null})).toMatchObject({ok: true, value: {name: null}})
@@ -503,10 +542,18 @@ describe('profiles', () => {
         standIn.signInAs(BEN)
         expect((await service.profile.update({handle: 'taken_one'})).ok).toBe(true)
         standIn.signInAs(ANA)
-        expect(await service.profile.update({handle: 'ab'})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
-        expect(await service.profile.update({handle: '1abc'})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(await service.profile.update({handle: 'ab'})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.profile.update({handle: '1abc'})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
         expect(await service.profile.update({handle: 'ad_min'})).toEqual({ok: false, error: {code: 'HANDLE_RESERVED'}})
         expect(await service.profile.update({handle: 'specyfan'})).toEqual({ok: false, error: {code: 'HANDLE_RESERVED'}})
+        // The rules of text.ts: lookalike letters, and office words written together.
+        for (const handle of ['admln', 'mod_team', 'sky_music_team', 'spec_y', 'theadmin'])
+            expect(await service.profile.update({handle}), handle).toEqual({ok: false, error: {code: 'HANDLE_RESERVED'}})
+        // Before the sign-in, as the server checks it.
+        standIn.endSignIn()
+        expect(await service.profile.update({handle: 'admln'})).toEqual({ok: false, error: {code: 'HANDLE_RESERVED'}})
+        expect(await service.profile.update({handle: 'fine_name'})).toEqual({ok: false, error: {code: 'SIGNED_OUT'}})
+        standIn.signInAs(ANA)
         expect(await service.profile.update({handle: 'Taken_One '})).toEqual({ok: false, error: {code: 'HANDLE_TAKEN'}})
         expect(await service.profile.update({handle: 'ana_plays'})).toMatchObject({ok: true, value: {handle: 'ana_plays'}})
         const recent = await service.profile.update({handle: 'ana_sings'})
@@ -527,8 +574,16 @@ describe('profiles', () => {
         standIn.signInAs(ANA)
         standIn.refuseText('bad')
         expect(await service.profile.update({name: 'Bad name', description: 'fine'})).toEqual({ok: false, error: {code: 'TEXT_REFUSED', fields: ['name']}})
-        expect(await service.profile.update({links: [{service: 'bilibili', name: 'not-a-number'}]})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
-        expect(await service.profile.update({links: [{service: 'x', name: 'a'}, {service: 'x', name: 'b'}]})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(await service.profile.update({links: [{service: 'bilibili', name: 'not-a-number'}]})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.profile.update({links: [{service: 'x', name: 'a'}, {service: 'x', name: 'b'}]})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        // A name at a site is never dots alone; a name claims no office; a description holds nothing from outside.
+        for (const name of ['.', '..']) {
+            expect(await service.profile.update({links: [{service: 'instagram', name}]})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+            expect(await service.profile.update({links: [{service: 'tiktok', name: name + '.'}]})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        }
+        for (const name of ['Specy (Official Team)', 'ADMlN', 'ModTeam', 's p e c y', 'Tab\tname', 'mira.lune.com'])
+            expect(await service.profile.update({name}), name).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.profile.update({description: 'find me at site.com'})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
         expect(await service.profile.get()).toMatchObject({ok: true, value: {public: false, name: null}})
     })
 })
@@ -630,5 +685,57 @@ describe('as the sync stand-in', () => {
         now += 1000
         await standIn.service.songs.delete({id: 's1', startedFrom: 1})
         expect(await standIn.service.deletedSongs.list()).toMatchObject({ok: true, value: {songs: [{id: 's1', name: 'Kept', version: 2}]}})
+    })
+})
+
+describe('the stand-in, as the server answers', () => {
+    it('breaks ties by the lower ID first, and answers versions ordered by ID', async () => {
+        const {service, standIn} = world()
+        const ids: string[] = []
+        for (const seed of [1, 2, 3]) ids.push(await standIn.addSong({author: ANA.id, title: `Same ${seed}`, file: tune(seed), publishedAt: Date.UTC(2026, 10, 1)}))
+        standIn.endSignIn()
+        const page = await service.public.songs.list({game: GAME, order: 'newest', limit: 2})
+        if (!page.ok || page.value.next === null) throw new Error('no page')
+        expect(page.value.songs.map(song => song.id)).toEqual(ids.slice(0, 2))
+        const next = await service.public.songs.list({game: GAME, order: 'newest', limit: 2, cursor: page.value.next})
+        expect(next.ok && next.value.songs.map(song => song.id)).toEqual(ids.slice(2))
+        expect(await service.public.songs.versions({ids: [...ids].reverse()})).toEqual({ok: true, value: {songs: ids.map(id => ({id, version: 1}))}})
+    })
+
+    it('lists one\'s own songs by their last publishing, again or not', async () => {
+        const {service, standIn, publish, later} = world()
+        const first = await publish(ANA, 1)
+        later(1000)
+        const second = await publish(ANA, 2)
+        later(1000)
+        standIn.signInAs(ANA)
+        await service.library.publishAgain({id: first, title: 'Again', categories: []})
+        const own = await service.library.listOwn()
+        expect(own.ok && own.value.songs.map(song => song.id)).toEqual([first, second])
+    })
+
+    it('refuses every set of notes a song carried while hidden, until it is restored', async () => {
+        const {service, standIn, publish} = world()
+        const id = await publish(ANA, 1)
+        standIn.hideSong(id, 'copied')
+        standIn.signInAs(ANA)
+        // Published again while hidden with other notes: those are refused under another ID too.
+        expect((await service.library.publishAgain({id, file: tune(2), title: 'Again', categories: []})).ok).toBe(true)
+        expect(await service.library.publish({file: tune(1), title: 'First notes', categories: []})).toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
+        expect(await service.library.publish({file: tune(2), title: 'Second notes', categories: []})).toEqual({ok: false, error: {code: 'NOTES_HIDDEN_BY_OWNER'}})
+        standIn.restoreSong(id, 'reviewed')
+        expect((await service.library.publish({file: tune(1), title: 'First notes', categories: []})).ok).toBe(true)
+    })
+
+    it('limits one call at a time, as each of the server\'s limits counts its own calls', async () => {
+        const {service, standIn, publish, later} = world()
+        const id = await publish(BEN, 1)
+        standIn.signInAs(ANA)
+        standIn.limitCall('reviews.put', 60)
+        expect(await service.reviews.put({songId: id, overall: 4})).toEqual({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 60}})
+        expect((await service.reviews.getOwn({songId: id})).ok).toBe(true)
+        expect((await service.public.songs.get({id})).ok).toBe(true)
+        later(60_000)
+        expect((await service.reviews.put({songId: id, overall: 4})).ok).toBe(true)
     })
 })

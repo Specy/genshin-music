@@ -41,9 +41,11 @@ import {
   type SongCategory,
 } from '../contract';
 import { signIn } from '../account';
-import { messageOf, musicText, type MusicMessage } from '../messages';
+import { messageOf, musicText, textFaultText, type MusicMessage } from '../messages';
 import type { MusicAppService } from '../service';
 import { newSignInMark } from '../signInReturn';
+import { descriptionFault, shownLineFault, type TextFault } from '../text';
+import { cutToLength, withoutRefusedCharacters } from '../textFit';
 import { pickFirst } from '../songGuard';
 import { music, whenSessionEnds } from '../switch.svelte';
 import { publishedSongsChanged } from './publishedChanges.svelte';
@@ -108,10 +110,16 @@ export interface PublishForm {
   readonly remixOf: string | null;
 }
 
-/** The form for a first publishing of `song`: its name as the title, and its credit as it remembers it. */
+/**
+ * The form for a first publishing of `song`: its name as the title, without the characters no title
+ * may hold and cut by whole characters, and its credit as it remembers it.
+ */
 export function firstForm(song: Pick<SerializedSong, 'name'>, remixOf: string | null): PublishForm {
   return {
-    title: song.name.trim().slice(0, PUBLISHED_TITLE_MAX),
+    title: cutToLength(
+      withoutRefusedCharacters(song.name, false).trim(),
+      PUBLISHED_TITLE_MAX
+    ).trim(),
     artist: '',
     description: '',
     categories: [],
@@ -157,10 +165,13 @@ export function toggledCategory(
 /** The fields a problem is said under. */
 export type PublishField = CheckedTextField;
 
-/** What is wrong with a field: what the App checks itself, or what the service's check refused. */
+/**
+ * What is wrong with a field: what the App checks itself, by the Contract's rules of text (TextFault),
+ * or what the service's check refused.
+ */
 export interface PublishProblem {
   readonly field: PublishField;
-  readonly kind: 'empty' | 'too-long' | 'refused';
+  readonly kind: TextFault | 'refused';
 }
 
 const LIMITS = {
@@ -175,30 +186,40 @@ export function limitOf(field: PublishField): number {
 }
 
 /**
- * What the App checks before sending, in the order of the fields: a title, and each text within
- * its length once trimmed, as the service trims it. The rest of what a text may hold is the
- * service's to refuse.
+ * What the App checks before sending, in the order of the fields: each text under the Contract's own
+ * rules (../text.ts), as the service reads it, so that the service refuses none of them. A title is
+ * needed; an artist or a description left empty is none. What the words say is the automatic
+ * check's, on the server.
  */
 export function formProblems(form: PublishForm): PublishProblem[] {
-  const problems: PublishProblem[] = [];
-  const title = form.title.trim();
-  if (title === '') problems.push({ field: 'title', kind: 'empty' });
-  else if (title.length > LIMITS.title) problems.push({ field: 'title', kind: 'too-long' });
-  if (form.artist.trim().length > LIMITS.artist)
-    problems.push({ field: 'artist', kind: 'too-long' });
-  if (form.description.trim().length > LIMITS.description)
-    problems.push({ field: 'description', kind: 'too-long' });
-  return problems;
+  const faults = {
+    title: shownLineFault(form.title, LIMITS.title),
+    artist: form.artist.trim() === '' ? null : shownLineFault(form.artist, LIMITS.artist),
+    description:
+      form.description.trim() === ''
+        ? null
+        : descriptionFault(form.description, LIMITS.description),
+  } as const satisfies Readonly<Record<PublishField, TextFault | null>>;
+  return CHECKED_TEXT_FIELDS.flatMap((field) => {
+    const kind = faults[field];
+    return kind === null ? [] : [{ field, kind }];
+  });
 }
 
 /** What a problem says, under its field. */
 export function problemText(problem: PublishProblem): string {
-  if (problem.kind === 'empty') return t('publish:title_empty');
-  if (problem.kind === 'too-long')
-    return t('publish:too_long', {
-      max: new Intl.NumberFormat(language()).format(LIMITS[problem.field]),
-    });
-  return t('music:text_refused');
+  switch (problem.kind) {
+    case 'empty':
+      return t('publish:title_empty');
+    case 'too-long':
+      return t('publish:too_long', {
+        max: new Intl.NumberFormat(language()).format(LIMITS[problem.field]),
+      });
+    case 'refused':
+      return t('music:text_refused');
+    default:
+      return textFaultText(problem.kind);
+  }
 }
 
 /** What is sent of the form: each text trimmed, one left empty left out, as the Contract takes them. */
@@ -370,7 +391,7 @@ export function takeKeptForm(
   const kept = readKept();
   forgetKept();
   if (kept === null || kept.songId !== songId || now - kept.at > KEPT_FOR_MS) return null;
-  return returned(kept.mark)?.result === 'signed-in' ? kept.form : null;
+  return returned(kept.mark)?.kind === 'signed-in' ? kept.form : null;
 }
 
 /** The Account signed in now: null while nobody is. */

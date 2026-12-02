@@ -14,9 +14,11 @@ import type {
   SongWrites,
   FolderRecord,
 } from './memory';
+import { cutToLength, withoutRefusedCharacters } from '$lib/music/textFit';
 import {
   FOLDER_NAME_MAX,
   FOLDER_SORT_ORDERS,
+  SONG_NAME_MAX,
   type Allowance,
   type Change,
   type FolderChange,
@@ -219,6 +221,7 @@ export function refusalHolds(
       return !hasRoom(allowance);
     case 'FILE_TOO_LARGE':
     case 'NOT_A_SONG':
+    case 'INPUT_REFUSED':
       return refusal.edit === edit;
     case 'ID_NOT_TAKEN':
       return true;
@@ -562,10 +565,24 @@ export function movingTogether(
   return [...moving];
 }
 
-/** A folder's name as the service takes it: at most FOLDER_NAME_MAX, and never empty. */
+/**
+ * A folder's name as the service takes it (the Contract's FolderName, a typed text of one line): the
+ * characters it refuses taken out, a tab or a break between words made a space, and cut to
+ * FOLDER_NAME_MAX by whole characters; the name on the device stays as the person typed it. Null
+ * when nothing that shows is left, and the folder is set aside (chosen).
+ */
 export function folderNameForService(name: string): string | null {
-  const cut = name.slice(0, FOLDER_NAME_MAX);
-  return cut.length === 0 ? null : cut;
+  const fitted = cutToLength(withoutRefusedCharacters(name, false), FOLDER_NAME_MAX);
+  return fitted.trim() === '' ? null : fitted;
+}
+
+/**
+ * A song's name as it goes to the service in its file: cut to SONG_NAME_MAX by whole characters,
+ * the song format's bound, so that a long name does not make the file no song. The song on the
+ * device keeps its name.
+ */
+export function songNameForService(name: string): string {
+  return cutToLength(name, SONG_NAME_MAX);
 }
 
 export function folderSortOrder(filterType: string): FolderSortOrder {

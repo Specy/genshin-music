@@ -5,11 +5,10 @@
  * compare them part by part. The part the sync engine uses (sign-in, Synced Songs, deleted songs,
  * folders, changes) is in src/lib/sync/service.ts and is not restated here.
  *
- * Not mirrored: the text rules of text.ts (look-alike letters, addresses, words that claim an
- * office). The server refuses such text and the App says so; the App checks only lengths and the
- * handle's pattern itself. IDs are plain strings, dates are Date, files are File.
+ * The rules of typed text (text.ts) are copied whole in ./text.ts, for the App to refuse first what
+ * the server would. IDs are plain strings, dates are Date, files are File.
  */
-import type { RefusalReason, ServiceError } from '../sync/service';
+import type { ServiceError } from '../sync/service';
 
 // Of the sync engine's part, what the rest of the Contract names too.
 export {
@@ -104,18 +103,21 @@ export const LINK_SERVICES = [
 ] as const;
 export type LinkService = (typeof LINK_SERVICES)[number];
 
-/** The shape of a person's name at each service, as it goes in the address the App builds. */
+/**
+ * The shape of a person's name at each service, as it goes in the address the App builds. Where
+ * dots are allowed a name is never dots alone: "." and ".." are steps in an address.
+ */
 export const LINK_NAME_PATTERNS = {
-  youtube: /^[A-Za-z0-9._-]{3,30}$/,
+  youtube: /^(?!\.+$)[A-Za-z0-9._-]{3,30}$/,
   bilibili: /^[1-9][0-9]{0,15}$/,
   discord: /^[A-Za-z0-9-]{2,32}$/,
   x: /^[A-Za-z0-9_]{1,15}$/,
-  tiktok: /^[A-Za-z0-9._]{2,24}$/,
+  tiktok: /^(?!\.+$)[A-Za-z0-9._]{2,24}$/,
   twitch: /^[A-Za-z0-9_]{4,25}$/,
   weibo: /^[1-9][0-9]{4,15}$/,
   niconico: /^[1-9][0-9]{0,11}$/,
   pixiv: /^[1-9][0-9]{0,11}$/,
-  instagram: /^[A-Za-z0-9._]{1,30}$/,
+  instagram: /^(?!\.+$)[A-Za-z0-9._]{1,30}$/,
   soundcloud: /^[a-z0-9_-]{3,25}$/,
 } as const satisfies Readonly<Record<LinkService, RegExp>>;
 
@@ -148,6 +150,20 @@ export const OFFICE_WORDS = [
   'verified',
   'employee',
   'security',
+] as const;
+/** Office words that are also people's names, which a profile's own name may hold as a word. */
+export const OFFICE_WORDS_THAT_ARE_NAMES = ['dev'] as const;
+/** Words that join an office word to another without changing what it claims (`TheAdmin`). */
+export const JOINING_WORDS = [
+  'the',
+  'your',
+  'our',
+  'real',
+  'true',
+  'and',
+  'not',
+  'from',
+  'for',
 ] as const;
 export const ROUTE_WORDS = [
   'sky',
@@ -555,9 +571,9 @@ export interface AuthorPageInput extends Paging {
 }
 
 /** The most Published Songs one `public.songs.versions` asks about. */
-export const SONG_VERSIONS_MAX = 50;
+export const PUBLISHED_VERSIONS_MAX = 50;
 
-/** From 1 to SONG_VERSIONS_MAX Published Song IDs. */
+/** From 1 to PUBLISHED_VERSIONS_MAX Published Song IDs. */
 export interface SongVersionsInput {
   readonly ids: readonly string[];
 }
@@ -617,20 +633,21 @@ export type MusicError =
 
 export type MusicErrorCode = MusicError['code'];
 
-// ---- The return from the accounts site (specy-services, packages/service-kit/src/http/return-route.ts
-// and sign-in/flow.ts): not a Contract call but a page load, which comes back to `returnTo` with
-// these in its query. ----
+// ---- sign-in/return.ts: the return from the accounts site, not a Contract call but a page load,
+// which comes back to `returnTo` with these in its query; the reader is in ./signInReturn.ts. ----
 
+/** The names of the parameters that the App Service writes the result in. */
 export const SIGN_IN_RETURN_PARAMS = {
   result: 'signin',
   reason: 'reason',
   retryAfter: 'retry_after',
 } as const;
 
+/** What a sign-in that came back ended as. */
 export const SIGN_IN_RESULTS = ['signed-in', 'failed', 'refused'] as const;
 export type SignInResult = (typeof SIGN_IN_RESULTS)[number];
 
-/** Why a return came back without signing in (`failed`). */
+/** Why a sign-in came back without completing, with `signin=failed`. */
 export const SIGN_IN_FAILURES = [
   'expired',
   'cancelled',
@@ -645,14 +662,35 @@ export const SIGN_IN_FAILURES = [
 ] as const;
 export type SignInFailure = (typeof SIGN_IN_FAILURES)[number];
 
-/** A return as the App reads it from its address. */
+/** Why the App Service's own records refuse the Account, with `signin=refused`. */
+export const SIGN_IN_REFUSALS = ['suspended', 'closed', 'removed'] as const;
+export type SignInRefusal = (typeof SIGN_IN_REFUSALS)[number];
+
+/**
+ * The reason read when the address carries a result the App does not know, such as one a newer App
+ * Service writes, or one written by hand: signing in did not work.
+ */
+export const UNREADABLE_RETURN = 'unreadable';
+
 export type SignInReturn =
-  | { readonly result: 'signed-in' }
+  | { readonly kind: 'signed-in' }
   | {
-      readonly result: 'failed';
-      /** Null for a reason this App does not know yet. */
-      readonly reason: SignInFailure | null;
-      /** For `rate_limited`: the whole seconds until the browser may come back. */
-      readonly retryAfterSeconds: number | null;
+      readonly kind: 'failed';
+      readonly reason: Exclude<SignInFailure, 'rate_limited'> | typeof UNREADABLE_RETURN;
     }
-  | { readonly result: 'refused'; readonly reason: RefusalReason };
+  | {
+      readonly kind: 'failed';
+      readonly reason: 'rate_limited';
+      readonly retryAfterSeconds: number;
+    }
+  | { readonly kind: 'refused'; readonly reason: SignInRefusal };
+
+export interface ReadSignInReturn {
+  /** The result of the sign-in that just came back, or null when the address carries none. */
+  readonly result: SignInReturn | null;
+  /**
+   * The address without the result's parameters, or as it was given when it carries none (and
+   * then also its own `reason` or `retry_after`, if it has them).
+   */
+  readonly address: string;
+}

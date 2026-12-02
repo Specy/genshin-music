@@ -1461,9 +1461,10 @@ export const i18n_en = {
     // wait is how long the service asks the app to wait, already written in the language of the
     // page as a time from now, such as "in 30 seconds" or "in 2 hours".
     rate_limited: 'Too many requests in a short time. Try again {{wait}}.',
-    // The same, when the accounts site did not say how long to wait.
-    rate_limited_later: 'Too many requests in a short time. Wait a little and try again.',
     no_answer: 'There was no answer. Check your connection and try again.',
+    // The service could not take what the app sent: a fault of the app, or of what was typed.
+    input_refused:
+      'The Song Library could not take this. Check what you typed and try again. If it keeps happening, update the app.',
     // A song the person chose to keep in their account is too large to be kept there.
     file_too_large:
       '"{{song_name}}" is too large to keep in your account. It stays on this device.',
@@ -1496,6 +1497,17 @@ export const i18n_en = {
     text_refused: "This can't be published as written. Change the wording and try again.",
     // The automatic check refused the words of a profile name or description.
     profile_text_refused: "This can't be shown as written. Change the wording and try again.",
+    // Under a field the app checks before sending: what in the text cannot be taken, and what to do.
+    // A tab, an invisible character or a character that changes the direction of text.
+    text_character:
+      "This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.",
+    // A title, an original artist or a name holding a web address or an email address.
+    text_address: "Web and email addresses can't be used here. Remove the address.",
+    // A song's description holding a link, a picture, an HTML tag or a web address.
+    text_outside: "A description can't hold links, pictures, tags or web addresses. Remove them.",
+    // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".
+    text_claims:
+      "A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.",
     text_check_unavailable: 'Publishing is not available right now. Try again in a few minutes.',
     profile_check_unavailable:
       'Your profile cannot be changed right now. Try again in a few minutes.',
@@ -2201,6 +2213,10 @@ export const i18n_en = {
     not_taken: 'Not saved to your account. It stays on this device.',
     // The same, said once the person tried to move the song. song_name is the name of a song.
     not_taken_song: '"{{song_name}}" was not saved to your account. It stays on this device.',
+    // A folder the account would not keep, as it is named or as it already has as many as it can;
+    // name is the folder's name.
+    folder_not_taken:
+      'Your account could not keep the folder "{{name}}". It stays on this device only.',
     // The line at the top of the list of songs. used and allowed are numbers of songs, written with
     // the count after the words, so that no language needs a plural for it.
     all_saved: 'Songs in your account: {{used}} of {{allowed}}. All changes are saved.',
@@ -2211,6 +2227,10 @@ export const i18n_en = {
     offline_waiting:
       'You are offline. Songs to be saved to your account when you are back online: {{number}}',
     offline_saved: 'You are offline. All changes are saved.',
+    // Sync is held back by the service's limit on calls; wait is when it goes on, already written
+    // in the language of the page as a time from now, such as "in 30 seconds" or "in 2 hours".
+    limited:
+      'Too many changes were sent in a short time. Saving to your account starts again {{wait}}.',
     // Songs deleted on this device, or kept only on it, that the account has not been told of yet.
     // number is a number of songs.
     leaving_count: 'Songs waiting to leave your account: {{number}}',

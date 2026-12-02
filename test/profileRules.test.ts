@@ -12,7 +12,6 @@ import {
     formOf,
     formProblems,
     handleOf,
-    holdsOutside,
     isLinkName,
     linkAddress,
     LINK_SITES,
@@ -73,14 +72,18 @@ describe('the links', () => {
         }
     })
 
-    it('takes no name that is only dots, which the address would read as the site\'s front page, though the Contract\'s shape allows it', () => {
-        for (const name of ['.', '..']) {
-            expect(LINK_NAME_PATTERNS.instagram.test(name)).toBe(true)
-            expect(new URL(`https://instagram.com/${name}`).pathname).toBe('/')
-            expect(isLinkName('instagram', name)).toBe(false)
-            expect(linkAddress({service: 'instagram', name})).toBeNull()
+    it('takes no name that is only dots, which the address would read as the site\'s front page, as the Contract\'s shape says', () => {
+        for (const service of ['youtube', 'tiktok', 'instagram'] as const) {
+            for (const name of ['.', '..', '...']) {
+                expect(LINK_NAME_PATTERNS[service].test(name), `${service} ${name}`).toBe(false)
+                expect(isLinkName(service, name)).toBe(false)
+                expect(linkAddress({service, name})).toBeNull()
+                expect(formProblems(formWith({links: [{key: 0, service, name}]}))).toEqual([{field: 'link', index: 0, kind: 'shape'}])
+            }
         }
+        expect(new URL('https://instagram.com/..').pathname).toBe('/')
         expect(isLinkName('instagram', 'mira.lune')).toBe(true)
+        expect(isLinkName('youtube', '...mira')).toBe(true)
     })
 
     it('builds each address on its own site, over https', () => {
@@ -129,10 +132,28 @@ describe('the change sent', () => {
         expect(formProblems(formWith({handle: 'ab'}))).toEqual([{field: 'handle', kind: 'rules'}])
         expect(formProblems(formWith({name: 'n'.repeat(41)}))).toEqual([{field: 'name', kind: 'too-long'}])
         expect(formProblems(formWith({description: 'd'.repeat(1001)}))).toEqual([{field: 'description', kind: 'too-long'}])
-        for (const outside of ['see [me](https://x.com)', '![a](b.png)', '<b>hi</b>', 'https://x', 'www.site', 'find me at site.com', '[a]: /x'])
-            expect(holdsOutside(outside), outside).toBe(true)
+        for (const outside of ['see [me](https://x.com)', '![a](b.png)', '<b>hi</b>', 'https://x', 'www.site', 'find me at site.com', '[a]: /x', 'mail me@x.co', 'discord dot gg slash x', '1.2.3.4'])
+            expect(formProblems(formWith({description: outside})), outside).toEqual([{field: 'description', kind: 'outside'}])
         for (const inside of ['**Bold**, *italic*.', '## Songs\n\n- one\n- two\n\n> a quote', 'Mr. Smith plays 1.5 songs', '曲を弾きます。'])
-            expect(holdsOutside(inside), inside).toBe(false)
+            expect(formProblems(formWith({description: inside})), inside).toEqual([])
+    })
+
+    it('refuses first, under its field, what the Contract\'s rules of text refuse, saying what to change', () => {
+        for (const name of ['Specy (Official Team)', 'ADMlN', 'ModTeam', 's p e c y', 'Sky Music fan'])
+            expect(formProblems(formWith({name})), name).toEqual([{field: 'name', kind: 'claims'}])
+        for (const name of ['Dev Patel', 'Mr.Children', 'Ana \u{1F468}\u{200D}\u{1F469}'])
+            expect(formProblems(formWith({name})), name).toEqual([])
+        for (const name of ['Ana\tLima', 'Ana\u{200B}', 'Ana\u{202E}', 'Ana \u{1F3B5}'.slice(0, -1)])
+            expect(formProblems(formWith({name})), name).toEqual([{field: 'name', kind: 'character'}])
+        expect(formProblems(formWith({name: 'Ana www.ana.com'}))).toEqual([{field: 'name', kind: 'address'}])
+        for (const handle of ['admln', 'mod_team', 'sky_music_team', 'specyfan'])
+            expect(formProblems(formWith({handle})), handle).toEqual([{field: 'handle', kind: 'reserved'}])
+        expect(formProblems(formWith({description: 'Hi\u{202E}there'}))).toEqual([{field: 'description', kind: 'character'}])
+        expect(formProblems(formWith({description: 'Line one\nLine two'}))).toEqual([])
+        expect(problemText({field: 'name', kind: 'claims'})).toBe("A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.")
+        expect(problemText({field: 'name', kind: 'character'})).toContain("a character that can't be shown")
+        expect(problemText({field: 'name', kind: 'address'})).toBe("Web and email addresses can't be used here. Remove the address.")
+        expect(problemText({field: 'description', kind: 'character'})).toContain('such as a tab')
     })
 
     it('puts each refusal of the service under its field, with its own words', () => {

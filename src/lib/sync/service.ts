@@ -4,9 +4,10 @@
  * the app depends on no package that is not published yet. The real client is wired in later
  * behind this interface; the tests use the stand-in in ./standIn.ts.
  *
- * Every call answers instead of throwing. An error is the Contract's code with its data, and
- * NO_ANSWER stands for a call that got no answer at all: offline, the service down, or an answer
- * that is not the Contract's.
+ * Every call answers instead of throwing. An error is the Contract's code with its data, and two
+ * codes are the App's own: NO_ANSWER stands for a call that got no answer at all (offline, the
+ * service down, or an answer that is not the Contract's), and INPUT_REFUSED for a call the service
+ * answered it could not take as it was sent (BAD_REQUEST: its input schema refused it).
  */
 
 /** The largest file of a Synced Song, as the app sends it, compressed. */
@@ -29,6 +30,12 @@ export type SongFileRefusal = (typeof SONG_FILE_REFUSALS)[number];
 
 /** The longest folder name the service takes, in UTF-16 code units. */
 export const FOLDER_NAME_MAX = 100;
+
+/**
+ * The longest name of a song the service reads in its file, in UTF-16 code units: the song format's
+ * bound, past which the file is not a song (NOT_A_SONG).
+ */
+export const SONG_NAME_MAX = 255;
 
 /** The most changes one page of `changes.read` gives, and how many it gives when not asked. */
 export const CHANGES_PAGE_MAX = 500;
@@ -98,7 +105,7 @@ export type FolderChange = Exclude<Change, SongChange>;
 /** A Synced Song deleted and kept, which can be brought back until `keptUntil`. */
 export interface DeletedSong {
   readonly id: SongId;
-  /** The song's name, as its file held it when it was deleted. */
+  /** The name the song's file had at its last put, cut as the service keeps it; empty when it holds none. */
   readonly name: string;
   readonly version: SongVersion;
   readonly deletedAt: Date;
@@ -134,12 +141,17 @@ export type ServiceError =
    * again from 0, the start, and settles what it holds against the whole collection.
    */
   | { readonly code: 'PLACE_FORGOTTEN' }
-  | { readonly code: 'NO_ANSWER' };
+  | { readonly code: 'NO_ANSWER' }
+  /**
+   * The service could not take what was sent (BAD_REQUEST): a fault of what the App sent, which the
+   * App checks first; never a sign of being offline.
+   */
+  | { readonly code: 'INPUT_REFUSED' };
 
 export type ServiceErrorCode = ServiceError['code'];
 
-/** What any call can end with, whatever it asks: a limit on calls, or no answer at all. */
-type AnyCall = 'RATE_LIMITED' | 'NO_ANSWER';
+/** What any call can end with, whatever it asks: a limit on calls, its input refused, or no answer. */
+type AnyCall = 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER';
 /** What a call that needs a sign-in can end with besides. */
 type Signed = 'SIGNED_OUT' | 'ACCOUNT_REFUSED';
 

@@ -50,7 +50,7 @@ export async function startRunning(
   const service = await openMusicService(source);
   if (service === null || running.stopped()) return false;
   const address = inputs.address?.() ?? new URL(window.location.href);
-  const signInReturn = readSignInReturn(address);
+  const { result: signInReturn } = readSignInReturn(address);
   if (signInReturn !== null)
     (inputs.replaceAddress ?? replaceBrowserAddress)(withoutSignInReturn(address));
   running.started(service, () => {

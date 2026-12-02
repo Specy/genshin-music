@@ -15,11 +15,9 @@
   import { giveFocusBack, keepTabInside } from '../utility/focus';
 
   const open = $derived(reportNote.open);
-  // Empty again each time the dialog opens; typing changes it in between.
-  let note = $derived.by(() => {
-    void open;
-    return '';
-  });
+  // What the dialog opens with each time (empty, or the note of a report not sent); typing
+  // changes it in between.
+  let note = $derived(open?.note ?? '');
   const numbers = $derived(new Intl.NumberFormat(language()));
 
   let dialog: HTMLDivElement | null = $state(null);

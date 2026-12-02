@@ -25,6 +25,7 @@ import {
   type PublishedKind,
   type SongCategory,
 } from '../contract';
+import { withoutRefusedCharacters } from '../textFit';
 
 export interface LibraryView {
   /** Trimmed; '' for none. */
@@ -70,13 +71,13 @@ export const ADDRESS_NAMES = {
 export type ListFilter = 'kinds' | 'complexity' | 'lengths' | 'instruments' | 'categories';
 
 /**
- * A search as the Contract takes one: one line, trimmed, of 1 to LIBRARY_SEARCH_MAX characters;
- * '' for none, and for one the Contract would refuse.
+ * A search as the Contract takes one: one line, trimmed, of 1 to LIBRARY_SEARCH_MAX characters,
+ * without the characters no typed text may hold (a tab or a break between words read as a space);
+ * '' for none, and for one too long.
  */
 export function readSearch(value: string | null): string {
-  const trimmed = value?.trim() ?? '';
-  if (trimmed.length > LIBRARY_SEARCH_MAX || /[\r\n]/.test(trimmed)) return '';
-  return trimmed;
+  const trimmed = withoutRefusedCharacters(value ?? '', false).trim();
+  return trimmed.length > LIBRARY_SEARCH_MAX ? '' : trimmed;
 }
 
 /** The values of `known` the address names, each once, in `known`'s order. */

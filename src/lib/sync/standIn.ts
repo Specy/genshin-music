@@ -2,21 +2,28 @@
  * The music App Service held in memory, keeping the server's rules (specy-services,
  * services/music/src/features): versions that rise by one on every change, a change refused when
  * it did not start from the server's version, one order of changes read a page at a time, the
- * Allowance, a deleted song kept for 30 days and brought back, a song moved back to its device,
- * folders, the notice of a deletion or of a song moved back removed for good after CHANGES_KEPT_DAYS
- * so that a read that started from an older place is answered PLACE_FORGOTTEN, and calls refused
- * for a while or never answered. It is for the tests, which run the
+ * Allowance, a deleted song kept for 30 days and brought back, and no more of them than the
+ * Allowance, a song moved back to its device, folders, the notice of a deletion or of a song moved
+ * back removed for good after CHANGES_KEPT_DAYS or past STAND_IN_NOTICES_KEPT_MAX so that a read
+ * that started from an older place is answered PLACE_FORGOTTEN, input the Contract's schemas refuse
+ * answered INPUT_REFUSED, and calls refused for a while, one by one, or never answered. It is for
+ * the tests, which run the
  * engine against it, and for the demo in development (src/lib/music/demoService.ts); no build for
  * people loads it.
  */
 import { gunzipSync } from 'fflate';
 import { readSong, type GameId, type RefusalCode, type SongFile } from '@specy/song-format';
+import { typedTextFault } from '$lib/music/text';
 import { decodeSongFile } from './songFile';
 import {
   CHANGES_KEPT_DAYS,
   CHANGES_PAGE_DEFAULT,
+  CHANGES_PAGE_MAX,
+  FOLDER_NAME_MAX,
   SONG_FILE_MAX_BYTES,
   SONG_FILE_MAX_UNPACKED_BYTES,
+  SONG_NAME_MAX,
+  isServiceId,
   type Allowance,
   type Change,
   type FolderSortOrder,
@@ -95,10 +102,27 @@ function readingOf(
 const KEPT_MS = 30 * DAY_MS;
 const CHANGES_KEPT_MS = CHANGES_KEPT_DAYS * DAY_MS;
 export const STAND_IN_FOLDER_MAX = 200;
+/**
+ * The most notices of songs, and of folders, a collection keeps, as the server's scheduled job keeps
+ * them (changes/rules.ts, NOTICES_KEPT_MAX): past it the oldest go for good.
+ */
+export const STAND_IN_NOTICES_KEPT_MAX = 1000;
+
+/**
+ * The name kept beside a Synced Song, as the server keeps it (songs/rules.ts, keptNameOf): at most
+ * SONG_NAME_MAX code units, cut where it would split a character in two.
+ */
+function keptNameOf(name: string): string {
+  if (name.length <= SONG_NAME_MAX) return name;
+  const cut = name.slice(0, SONG_NAME_MAX);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
 
 interface HeldSong {
   readonly version: number;
-  readonly state: 'synced' | 'deleted' | 'local';
+  /** `removed`: deleted, and removed for good since; only the notice of its deletion is left. */
+  readonly state: 'synced' | 'deleted' | 'removed' | 'local';
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly position: number;
   readonly changedAt: number;
@@ -114,6 +138,10 @@ interface HeldFolder {
 }
 
 type Stop = Extract<ServiceError, { readonly code: 'RATE_LIMITED' | 'NO_ANSWER' }>;
+const INPUT_REFUSED = { ok: false, error: { code: 'INPUT_REFUSED' } } as const;
+
+/** A version or a place, as the Contract takes one: a whole number from 0. */
+const isVersion = (value: number) => Number.isSafeInteger(value) && value >= 0;
 type SignedStop = Stop | Extract<ServiceError, { readonly code: 'SIGNED_OUT' | 'ACCOUNT_REFUSED' }>;
 
 export interface MusicServiceStandIn {
@@ -128,6 +156,13 @@ export interface MusicServiceStandIn {
   allowance(): Allowance;
   /** Refuses every call for `seconds`, saying when to try again. */
   limitFor(seconds: number): void;
+  /**
+   * Refuses the call named `call` (as `calls` names it, such as `songs.put`) for `seconds`, as
+   * one of the server's limits does, and no other; 0 lifts it.
+   */
+  limitCall(call: string, seconds: number): void;
+  /** Keeps at most `max` notices of songs, and of folders, in place of STAND_IN_NOTICES_KEPT_MAX. */
+  keepNotices(max: number): void;
   /** No call is answered while offline. */
   setOffline(offline: boolean): void;
   /** The next call that changes something does it, and its answer is lost. */
@@ -155,6 +190,8 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
   let refused: RefusalReason | null = null;
   let allowed = 100;
   let limitedUntil = 0;
+  const callsLimitedUntil = new Map<string, number>();
+  let noticesKept = STAND_IN_NOTICES_KEPT_MAX;
   let offline = false;
   let loseAnswer = false;
 
@@ -176,35 +213,72 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
     calls.push(name);
     if (offline) return { code: 'NO_ANSWER' };
     const now = clock.now();
-    if (now < limitedUntil)
-      return { code: 'RATE_LIMITED', retryAfterSeconds: Math.ceil((limitedUntil - now) / 1000) };
+    const until = Math.max(limitedUntil, callsLimitedUntil.get(name) ?? 0);
+    if (now < until)
+      return { code: 'RATE_LIMITED', retryAfterSeconds: Math.ceil((until - now) / 1000) };
     return null;
   }
 
-  function signedGate(name: string): SignedStop | null {
-    const stop = gate(name);
-    if (stop !== null) return stop;
+  /** Who may call, once the call passed its gate: the sign-in, and the Account's state. */
+  function signedCheck(): SignedStop | null {
     if (profile === null) return { code: 'SIGNED_OUT' };
     if (refused !== null) return { code: 'ACCOUNT_REFUSED', reason: refused };
     forgetOld(mine());
     return null;
   }
 
+  function signedGate(name: string): SignedStop | null {
+    return gate(name) ?? signedCheck();
+  }
+
   /**
    * Removes for good what was deleted, or moved back to its device, CHANGES_KEPT_DAYS ago or more,
-   * as the server does.
+   * and the oldest notices past the most a collection keeps, as the server's scheduled jobs do; a
+   * deleted song past its 30 days leaves only its notice.
    */
   function forgetOld(collection: Collection): void {
-    const before = clock.now() - CHANGES_KEPT_MS;
-    const forget = (held: { readonly position: number; readonly changedAt: number }) => {
-      if (held.changedAt > before) return false;
-      collection.forgotten = Math.max(collection.forgotten, held.position);
-      return true;
+    const now = clock.now();
+    const before = now - CHANGES_KEPT_MS;
+    const forgetAt = (position: number) => {
+      collection.forgotten = Math.max(collection.forgotten, position);
     };
-    for (const [id, held] of collection.songs)
-      if (held.state !== 'synced' && forget(held)) collection.songs.delete(id);
-    for (const [id, held] of collection.folders)
-      if (held.removed && forget(held)) collection.folders.delete(id);
+    for (const [id, held] of collection.songs) {
+      if (held.state === 'deleted' && held.keptUntil !== null && held.keptUntil <= now)
+        collection.songs.set(id, { ...held, state: 'removed', keptUntil: null });
+    }
+    for (const [id, held] of collection.songs) {
+      if (held.state === 'synced' || held.changedAt > before) continue;
+      forgetAt(held.position);
+      collection.songs.delete(id);
+    }
+    for (const [id, held] of collection.folders) {
+      if (!held.removed || held.changedAt > before) continue;
+      forgetAt(held.position);
+      collection.folders.delete(id);
+    }
+    const past = <T extends { readonly position: number }>(notices: [string, T][]) =>
+      notices.sort(([, a], [, b]) => b.position - a.position).slice(noticesKept);
+    for (const [id, held] of past([...collection.songs].filter(([, s]) => s.state !== 'synced'))) {
+      forgetAt(held.position);
+      collection.songs.delete(id);
+    }
+    for (const [id, held] of past([...collection.folders].filter(([, f]) => f.removed))) {
+      forgetAt(held.position);
+      collection.folders.delete(id);
+    }
+  }
+
+  /**
+   * After a deletion, the deleted songs past the Allowance, the longest deleted first, removed for
+   * good as the server removes them in the deletion's batch (songs/queries.ts, deleteSong): their
+   * notice stays, at its place.
+   */
+  function removePastAllowance(collection: Collection): void {
+    const deleted = [...collection.songs]
+      .filter(([, held]) => held.state === 'deleted')
+      .sort(([idA, a], [idB, b]) => b.changedAt - a.changedAt || (idA < idB ? 1 : -1));
+    for (const [id, held] of deleted.slice(allowed))
+      collection.songs.set(id, { ...held, state: 'removed', keptUntil: null });
   }
 
   /** Whether the answer of a change just made is lost on its way back. */
@@ -242,10 +316,14 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
     },
     songs: {
       async put({ id, startedFrom, file }) {
-        const stop = signedGate('songs.put');
+        const stop = gate('songs.put');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id) || !isVersion(startedFrom) || file.size < 1) return INPUT_REFUSED;
+        // As the server (songs/flow.ts, putSong): the file's size before the sign-in.
         if (file.size > SONG_FILE_MAX_BYTES)
           return { ok: false, error: { code: 'FILE_TOO_LARGE', maxBytes: SONG_FILE_MAX_BYTES } };
+        const who = signedCheck();
+        if (who !== null) return { ok: false, error: who };
         // Read before the checks, so that they and the write see the collection as it is then.
         const bytes = new Uint8Array(await file.arrayBuffer());
         const held = mine().songs.get(id);
@@ -271,6 +349,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async get({ id }) {
         const stop = signedGate('songs.get');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id)) return INPUT_REFUSED;
         const held = mine().songs.get(id);
         if (held?.state !== 'synced') return { ok: false, error: { code: 'SONG_NOT_FOUND' } };
         return {
@@ -286,6 +365,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async delete({ id, startedFrom }) {
         const stop = signedGate('songs.delete');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id) || !isVersion(startedFrom)) return INPUT_REFUSED;
         const held = mine().songs.get(id);
         const version = held?.version ?? 0;
         if (startedFrom !== version)
@@ -300,12 +380,14 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
           changedAt: clock.now(),
           keptUntil,
         });
+        removePastAllowance(mine());
         if (lost()) return { ok: false, error: { code: 'NO_ANSWER' } };
         return { ok: true, value: { id, version: version + 1, keptUntil: new Date(keptUntil) } };
       },
       async makeLocal({ id, startedFrom }) {
         const stop = signedGate('songs.makeLocal');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id) || !isVersion(startedFrom)) return INPUT_REFUSED;
         const held = mine().songs.get(id);
         const version = held?.version ?? 0;
         if (startedFrom !== version)
@@ -333,10 +415,10 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
               ? [{ id, held, keptUntil: held.keptUntil }]
               : []
           )
-          .sort((a, b) => b.held.changedAt - a.held.changedAt)
+          .sort((a, b) => b.held.changedAt - a.held.changedAt || (a.id < b.id ? -1 : 1))
           .map(({ id, held, keptUntil }) => ({
             id,
-            name: decodeSongFile(held.bytes, id)?.name ?? '',
+            name: keptNameOf(decodeSongFile(held.bytes, id)?.name ?? ''),
             version: held.version,
             deletedAt: new Date(held.changedAt),
             keptUntil: new Date(keptUntil),
@@ -346,6 +428,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async get({ id }) {
         const stop = signedGate('deletedSongs.get');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id)) return INPUT_REFUSED;
         const held = mine().songs.get(id);
         if (held?.state !== 'deleted' || held.keptUntil === null || held.keptUntil <= clock.now())
           return { ok: false, error: { code: 'SONG_NOT_FOUND' } };
@@ -362,6 +445,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async restore({ id }) {
         const stop = signedGate('deletedSongs.restore');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id)) return INPUT_REFUSED;
         const held = mine().songs.get(id);
         if (held?.state !== 'deleted' || held.keptUntil === null || held.keptUntil <= clock.now())
           return { ok: false, error: { code: 'SONG_NOT_FOUND' } };
@@ -382,6 +466,9 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async put({ id, name, sortOrder }) {
         const stop = signedGate('folders.put');
         if (stop !== null) return { ok: false, error: stop };
+        // The Contract's FolderName: a typed text of one line, as it is typed.
+        if (!isServiceId(id) || typedTextFault(name, FOLDER_NAME_MAX) !== null)
+          return INPUT_REFUSED;
         const present = [...mine().folders.values()].filter((folder) => !folder.removed).length;
         const held = mine().folders.get(id);
         if ((held === undefined || held.removed) && present >= STAND_IN_FOLDER_MAX)
@@ -398,6 +485,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async remove({ id }) {
         const stop = signedGate('folders.remove');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(id)) return INPUT_REFUSED;
         const held = mine().folders.get(id);
         if (held === undefined || held.removed) return { ok: true, value: { removed: false } };
         mine().folders.set(id, {
@@ -413,6 +501,8 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       async read({ after, reading, limit = CHANGES_PAGE_DEFAULT }) {
         const stop = signedGate('changes.read');
         if (stop !== null) return { ok: false, error: stop };
+        if (!isVersion(after) || !Number.isInteger(limit) || limit < 1 || limit > CHANGES_PAGE_MAX)
+          return INPUT_REFUSED;
         // As the server answers (its changes/rules.ts, pageForgotten). A later page of a read from
         // the start, which carries what its first page noted: nothing may have been removed for
         // good since. Any other page: its own place must not be behind the place forgotten.
@@ -429,9 +519,9 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
           const kind =
             held.state === 'synced'
               ? 'song-synced'
-              : held.state === 'deleted'
-                ? 'song-deleted'
-                : 'song-made-local';
+              : held.state === 'local'
+                ? 'song-made-local'
+                : 'song-deleted';
           all.push({ kind, position: held.position, id, version: held.version });
         }
         for (const [id, held] of mine().folders) {
@@ -487,6 +577,12 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
     allowance: () => ({ allowed, used: used(mine(lastProfile)) }),
     limitFor(seconds) {
       limitedUntil = clock.now() + seconds * 1000;
+    },
+    limitCall(call, seconds) {
+      callsLimitedUntil.set(call, clock.now() + seconds * 1000);
+    },
+    keepNotices(max) {
+      noticesKept = max;
     },
     setOffline(next) {
       offline = next;

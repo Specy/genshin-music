@@ -139,6 +139,7 @@ interface Seed {
 /** Publishes `songs` as Ben (or their author), one after another; answers their IDs by title. */
 async function seed(h: Harness, songs: readonly Seed[]): Promise<Record<string, string>> {
     h.standIn.addAuthor(BEN, 'ben_plays', {picture: 'harp'})
+    h.standIn.checkAccountName(BEN.id, true)
     const ids: Record<string, string> = {}
     for (const [index, song] of songs.entries()) {
         const id = await h.standIn.addSong({
@@ -827,7 +828,7 @@ describe('Reviews', () => {
         const mark = await signInFrom(songId)
 
         // Back from the accounts site, signed in: the page opens again and sends the score, once.
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: mark})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}, signInMark: mark})
         const put = vi.spyOn(harness.standIn.service.reviews, 'put')
         await openSong(songId)
         await vi.waitFor(() => expect(put).toHaveBeenCalledWith({songId, overall: 3}))
@@ -849,12 +850,12 @@ describe('Reviews', () => {
         stars()[2].click()
         flushSync()
         const mark = await signInFrom(songId)
-        harness = await startHarness({standIn: harness.standIn, signedIn: false, signInReturn: {result: 'failed', reason: 'cancelled', retryAfterSeconds: null}, signInMark: mark})
+        harness = await startHarness({standIn: harness.standIn, signedIn: false, signInReturn: {kind: 'failed', reason: 'cancelled'}, signInMark: mark})
         await openSong(songId)
         await vi.waitFor(() => expect(sessionStorage.length).toBe(0))
         // The person then signs in from elsewhere in the App: nothing is sent.
         closePage()
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}})
         const put = vi.spyOn(harness.standIn.service.reviews, 'put')
         await openSong(songId)
         await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
@@ -871,7 +872,7 @@ describe('Reviews', () => {
         flushSync()
         await signInFrom(songId)
         // A return that carries another sign-in's mark, as when two were started.
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: 'another-sign-in-0001'})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}, signInMark: 'another-sign-in-0001'})
         const put = vi.spyOn(harness.standIn.service.reviews, 'put')
         await openSong(songId)
         await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
@@ -888,7 +889,7 @@ describe('Reviews', () => {
         stars()[4].click()
         flushSync()
         const mark = await signInFrom(songId)
-        harness = await startHarness({standIn: harness.standIn, signInReturn: {result: 'signed-in'}, signInMark: mark})
+        harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}, signInMark: mark})
         const put = vi.spyOn(harness.standIn.service.reviews, 'put')
         await openSong(songId)
         await vi.waitFor(() => expect(toasts()).toContain('This song is yours, so the stars you chose were not sent.'))
@@ -1066,6 +1067,34 @@ describe('reporting', () => {
         await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
         expect(harness.standIn.reports).toEqual([{about: 'song', id: ids.Remix, reason: 'not-made-from-original', note: 'It is a different tune.'}])
         expect(target.querySelector('.report-note')).toBeNull()
+    })
+
+    it('refused by a limit on calls, says the wait, and gives the note typed back the next time; a tab in it is sent as a space', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        harness.standIn.limitCall('reports.send', 60)
+        const typeNote = (value: string) => {
+            const note = target.querySelector<HTMLTextAreaElement>('.report-note-text')
+            if (note === null) throw new Error('no note')
+            note.value = value
+            note.dispatchEvent(new Event('input', {bubbles: true}))
+            flushSync()
+        }
+        await report(harness, 'Moonlit Path', ids)
+        asyncPromptStore.answerSelect('broken')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        typeNote('It does not\tplay.')
+        button('Send report').click()
+        await vi.waitFor(() => expect(toasts()).toContain('Too many requests in a short time. Try again in 1 minute.'))
+        expect(harness.standIn.reports).toEqual([])
+        pressMenu('Report').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        asyncPromptStore.answerSelect('broken')
+        await vi.waitFor(() => expect(target.querySelector<HTMLTextAreaElement>('.report-note-text')?.value).toBe('It does not\tplay.'))
+        harness.standIn.limitCall('reports.send', 0)
+        button('Send report').click()
+        await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
+        expect(harness.standIn.reports).toEqual([{about: 'song', id: ids['Moonlit Path'], reason: 'broken', note: 'It does not play.'}])
     })
 
     it('takes its turn among the App\'s dialogs, and gives focus back to "⋯" as it ends', async () => {

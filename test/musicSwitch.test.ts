@@ -148,7 +148,7 @@ describe('the return of a marked sign-in', () => {
         const {accountStore} = await import('../src/lib/stores/AccountStore.svelte')
         expect(replaced.map(url => url.href)).toEqual(['http://localhost/library/song?id=a'])
         expect(accountStore.takeMarkedReturn('another-sign-in')).toBeNull()
-        expect(accountStore.takeMarkedReturn('mark-of-a-sign-in')).toEqual({result: 'signed-in'})
+        expect(accountStore.takeMarkedReturn('mark-of-a-sign-in')).toEqual({kind: 'signed-in'})
         window.localStorage.clear()
     })
 })
@@ -163,7 +163,7 @@ describe('the demo', () => {
         const {accountStore} = await import('../src/lib/stores/AccountStore.svelte')
         expect(music.on).toBe(true)
         expect(syncStore.engine).not.toBeNull()
-        expect(accountStore.signInReturn).toEqual({result: 'refused', reason: 'suspended'})
+        expect(accountStore.signInReturn).toEqual({kind: 'refused', reason: 'suspended'})
         expect(replaced.map(url => url.href)).toEqual([`http://localhost/player?${MUSIC_DEMO_FLAG}=`])
         const service = music.service
         if (service === null) throw new Error('no service')

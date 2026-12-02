@@ -3,9 +3,11 @@
  * client is wired in (./demoService.ts): the sync stand-in (src/lib/sync/standIn.ts) as it is, with
  * the rest of the Contract beside it. It keeps the rules of the server that pages depend on
  * (specy-services, services/music/src/features): who may publish what, the Song Library's order,
- * search, filters and pages, Reviews and their averages, Downloads, reports, notices and profiles.
- * Input the Contract's schemas refuse is answered NO_ANSWER, as the real client answers a refusal it
- * does not know. The demo imports it behind import.meta.env.DEV, which a production build drops.
+ * search, filters and pages, Reviews and their averages, Downloads, reports, notices and profiles,
+ * hidden profiles and the names of Accounts that wait for their check. Input the Contract's schemas
+ * refuse, by the rules of its text.ts (../music/text.ts) too, is answered INPUT_REFUSED, the App's
+ * code for the server's BAD_REQUEST. Each call can be refused by a limit of its own (limitCall). The
+ * demo imports it behind import.meta.env.DEV, which a production build drops.
  */
 import { complexity, songFacts, timedNotes, type SongFile } from '@specy/song-format';
 import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
@@ -33,14 +35,12 @@ import {
   PUBLISHED_TITLE_MAX,
   REMIXES_SHOWN,
   REPORT_NOTE_MAX,
-  RESERVED_HANDLES,
-  RESERVED_HANDLE_STARTS,
   REVIEW_AVERAGE_MIN,
   REVIEW_SCORES,
   FIGURES_DAYS,
   SONG_CATEGORIES,
   SONG_CATEGORIES_MAX,
-  SONG_VERSIONS_MAX,
+  PUBLISHED_VERSIONS_MAX,
   type CheckedTextField,
   type Game,
   type LengthRange,
@@ -69,6 +69,14 @@ import {
   type SongHidingReason,
 } from './contract';
 import type { MusicAppService } from './service';
+import {
+  descriptionFault,
+  handleReserved,
+  oneLineFault,
+  ownNameFault,
+  plainTextFault,
+  shownLineFault,
+} from './text';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -108,12 +116,20 @@ type TextVerdict = Extract<
   { readonly code: 'TEXT_REFUSED' | 'TEXT_CHECK_UNAVAILABLE' }
 > | null;
 
-const NO_ANSWER = { ok: false, error: { code: 'NO_ANSWER' } } as const;
+/** The answer to input the Contract's schemas refuse: the server's BAD_REQUEST, as the App reads it. */
+const INPUT_REFUSED = { ok: false, error: { code: 'INPUT_REFUSED' } } as const;
 
 interface HeldProfile {
   readonly id: string;
   accountName: string | null;
+  /**
+   * The Account's name as the server's scheduled check last judged it, and whether it may be shown
+   * (profiles/name-check.ts): it is shown, and searched, only while it is the name judged and passed.
+   */
+  accountNameChecked: { readonly name: string; readonly shown: boolean } | null;
   handle: string | null;
+  /** The handle the server generated for it, which every public profile has, shown while it is hidden. */
+  generatedHandle: string | null;
   /** When the person last chose their handle; null while it is generated, or there is none. */
   handleChosenAt: number | null;
   name: string | null;
@@ -189,6 +205,12 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
   readonly service: MusicAppService;
   /** Every report received, in order, notes included. */
   readonly reports: readonly ReportInput[];
+  /**
+   * The server's scheduled check of an Account's name, as it judges the name the Account has now:
+   * shown when `shown`, and the name passes the rules of a profile's own name. Until it is judged,
+   * the profile shows its handle alone.
+   */
+  checkAccountName(profileId: string, shown: boolean): void;
   /** The automatic check refuses every text that holds this, whatever its case; null for none. */
   refuseText(text: string | null): void;
   /** While the automatic check does not answer, texts are refused for the moment. */
@@ -273,30 +295,20 @@ function searchWords(search: string): readonly string[] {
   return [...new Set(words)].slice(0, LIBRARY_SEARCH_WORDS_MAX);
 }
 
-/** A typed text of one line, trimmed, from one character to `max`; null when it is not one. */
-function oneLine(text: string, max: number): string | null {
-  const trimmed = text.trim();
-  return trimmed.length >= 1 && trimmed.length <= max && !/[\r\n]/.test(trimmed) ? trimmed : null;
-}
-
-/** Plain text, which may hold line breaks, trimmed, from one character to `max`. */
-function plainText(text: string, max: number): string | null {
-  const trimmed = text.trim();
-  return trimmed.length >= 1 && trimmed.length <= max ? trimmed : null;
-}
-
 /** What a publishing's typed text is once the Contract's schema read it; null when it refuses it. */
 function heldTextOf(input: PublishedText): HeldText | null {
-  const title = oneLine(input.title, PUBLISHED_TITLE_MAX);
-  const artist = input.artist === undefined ? null : oneLine(input.artist, PUBLISHED_ARTIST_MAX);
-  const description =
-    input.description === undefined
-      ? null
-      : plainText(input.description, PUBLISHED_DESCRIPTION_MAX);
   const { categories } = input;
-  if (title === null) return null;
-  if (input.artist !== undefined && artist === null) return null;
-  if (input.description !== undefined && description === null) return null;
+  if (shownLineFault(input.title, PUBLISHED_TITLE_MAX) !== null) return null;
+  if (input.artist !== undefined && shownLineFault(input.artist, PUBLISHED_ARTIST_MAX) !== null)
+    return null;
+  if (
+    input.description !== undefined &&
+    descriptionFault(input.description, PUBLISHED_DESCRIPTION_MAX) !== null
+  )
+    return null;
+  const title = input.title.trim();
+  const artist = input.artist?.trim() ?? null;
+  const description = input.description?.trim() ?? null;
   if (categories.length > SONG_CATEGORIES_MAX || new Set(categories).size !== categories.length)
     return null;
   if (!categories.every((category) => SONG_CATEGORIES.includes(category))) return null;
@@ -360,6 +372,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   let lastProfile = '';
   let offline = false;
   let limitedUntil = 0;
+  const callsLimitedUntil = new Map<string, number>();
   const refusals = new Map<string, RefusalReason>();
 
   let refusedText: string | null = null;
@@ -368,8 +381,11 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   /** Handles let go, kept for their last owner until `until`. */
   const heldHandles = new Map<string, { readonly by: string; readonly until: number }>();
   const songs = new Map<string, HeldSong>();
-  /** The notes of each Account's songs taken down while hidden, refused from it for good. */
-  const notesTakenDownHidden = new Map<string, Set<string>>();
+  /**
+   * The notes each Account may not publish (library/queries.ts, refused_notes): every set a song of
+   * its own carried while the owner had it hidden, by that song, freed when the song is restored.
+   */
+  const refusedNotes = new Map<string, { readonly fingerprint: string; readonly song: string }[]>();
   const notices = new Map<string, Notice[]>();
   const publishings = new Map<string, { readonly from: number; readonly count: number }>();
   const reports: ReportInput[] = [];
@@ -383,8 +399,9 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     calls.push(name);
     if (offline) return { code: 'NO_ANSWER' };
     const now = clock.now();
-    if (now < limitedUntil)
-      return { code: 'RATE_LIMITED', retryAfterSeconds: Math.ceil((limitedUntil - now) / 1000) };
+    const until = Math.max(limitedUntil, callsLimitedUntil.get(name) ?? 0);
+    if (now < until)
+      return { code: 'RATE_LIMITED', retryAfterSeconds: Math.ceil((until - now) / 1000) };
     return null;
   }
 
@@ -424,7 +441,9 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     const made: HeldProfile = {
       id,
       accountName: null,
+      accountNameChecked: null,
       handle: null,
+      generatedHandle: null,
       handleChosenAt: null,
       name: null,
       picture: null,
@@ -437,9 +456,16 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     return made;
   }
 
-  const authorShown = (id: string) =>
+  /**
+   * Whether an author's songs are shown: their Account not refused, their profile public with a
+   * handle. A profile the owner hid keeps its songs in the library, under its generated handle
+   * (reading/queries.ts, SHOWN_JOINED and AUTHOR_HANDLE).
+   */
+  const songsShown = (id: string) =>
     !refusals.has(id) && profileOf(id).public && profileOf(id).handle !== null;
-  const shown = (song: HeldSong) => song.state === 'public' && authorShown(song.owner);
+  /** Whether an author's page is shown, and may be reported: as songsShown, and not hidden (profileShown). */
+  const authorShown = (id: string) => songsShown(id) && profileOf(id).hiddenFor === null;
+  const shown = (song: HeldSong) => song.state === 'public' && songsShown(song.owner);
   const shownSong = (id: string) => {
     const song = songs.get(id);
     return song !== undefined && shown(song) ? song : null;
@@ -450,18 +476,13 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     return song !== undefined && song.owner === owner ? song : null;
   };
 
-  function handleReserved(handle: string): boolean {
-    const bare = handle.replaceAll('_', '');
-    return (
-      RESERVED_HANDLES.some((word) => word === bare) ||
-      RESERVED_HANDLE_STARTS.some((start) => bare.startsWith(start))
-    );
-  }
-
+  /** Another profile has this handle, or was generated it, or holds it (profiles/queries.ts). */
   function handleTaken(handle: string, by: string): boolean {
     const held = heldHandles.get(handle);
     if (held !== undefined && held.by !== by && held.until > clock.now()) return true;
-    return [...profiles.values()].some((other) => other.id !== by && other.handle === handle);
+    return [...profiles.values()].some(
+      (other) => other.id !== by && (other.handle === handle || other.generatedHandle === handle)
+    );
   }
 
   /** A handle as the server makes one at a first publishing: ten letters and digits, a letter first. */
@@ -500,10 +521,14 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     };
   }
 
-  /** A first publishing, or setting the profile up, makes it public, with a handle. */
+  /**
+   * A first publishing, or setting the profile up, makes it public, with a handle, and a generated
+   * handle beside it, which every public profile has (profiles/queries.ts, writeProfile).
+   */
   function makePublic(held: HeldProfile): void {
     held.public = true;
-    if (held.handle === null) held.handle = generatedHandle();
+    held.generatedHandle ??= generatedHandle();
+    held.handle ??= held.generatedHandle;
   }
 
   function textVerdict(
@@ -622,22 +647,19 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     if (remixOf !== null && shownSong(remixOf) === null) return { code: 'REMIX_NOT_FOUND' };
     // The song published again may carry its own notes again, and stays hidden
     // (library/queries.ts, notesRefused).
-    const hiddenNotes = [...songs.values()].some(
-      (song) =>
-        song.id !== self &&
-        song.owner === owner &&
-        song.state === 'hidden' &&
-        song.fingerprint === fingerprint
+    const refused = (refusedNotes.get(owner) ?? []).some(
+      (notes) => notes.fingerprint === fingerprint && notes.song !== self
     );
-    if (hiddenNotes || (notesTakenDownHidden.get(owner)?.has(fingerprint) ?? false))
-      return { code: 'NOTES_HIDDEN_BY_OWNER' };
+    if (refused) return { code: 'NOTES_HIDDEN_BY_OWNER' };
     // The song shown with the same notes that the refusal names: the caller's own first, then the
     // oldest (library/queries.ts, copyOf).
     const copies = [...songs.values()]
       .filter((song) => song.id !== self && shown(song) && song.fingerprint === fingerprint)
       .sort(
         (a, b) =>
-          Number(b.owner === owner) - Number(a.owner === owner) || a.publishedAt - b.publishedAt
+          Number(b.owner === owner) - Number(a.owner === owner) ||
+          a.publishedAt - b.publishedAt ||
+          byId(a, b)
       );
     const [copy] = copies;
     return copy === undefined
@@ -687,13 +709,21 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     return digits - 1 + (x - base) / (9 * base) + song.publishedAt / (7 * DAY_MS);
   }
 
+  /**
+   * An author as the library names one (reading/queries.ts, AUTHOR_HANDLE and AUTHOR_NAME): of a
+   * profile the owner hid, its generated handle and no name or picture; else its handle, and its own
+   * name, or the Account's while that name is the one the check passed.
+   */
   function publicAuthorOf(id: string): PublicAuthor {
     const held = profileOf(id);
     const hidden = held.hiddenFor !== null;
+    const checked = held.accountNameChecked;
+    const accountName =
+      checked !== null && checked.shown && checked.name === held.accountName ? checked.name : null;
     return {
       id,
-      handle: held.handle ?? '',
-      displayName: hidden ? null : (held.name ?? held.accountName),
+      handle: (hidden ? (held.generatedHandle ?? held.handle) : held.handle) ?? '',
+      displayName: hidden ? null : (held.name ?? accountName),
       picture: hidden ? null : held.picture,
     };
   }
@@ -729,39 +759,43 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     };
   }
 
+  /** Among equal keys, the lower ID first, as the server's orders break their ties. */
   const byId = (a: { readonly id: string }, b: { readonly id: string }) =>
-    a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
+  /** The person's own, the most recently published first, again or not (library/queries.ts, listOwn). */
   const ownSongs = (owner: string) =>
     [...songs.values()]
       .filter((song) => song.owner === owner)
-      .sort((a, b) => b.publishedAt - a.publishedAt || byId(a, b))
+      .sort((a, b) => b.updatedAt - a.updatedAt || byId(a, b))
       .slice(0, OWN_PUBLISHED_LIST_MAX);
 
-  /** The songs in an order, the first first: higher keys, and among equal keys higher IDs. */
+  /** The songs in an order, the first first: higher keys, and among equal keys lower IDs. */
   function inOrder(list: readonly HeldSong[], order: LibraryOrder) {
     return list
       .map((song) => ({ song, key: order === 'best' ? bestOf(song) : song.publishedAt }))
       .sort((a, b) => b.key - a.key || byId(a.song, b.song));
   }
 
-  /** A page of `list`, or why the paging is refused: NO_ANSWER for a limit the schema refuses. */
+  /** A page of `list`, or why the paging is refused: INPUT_REFUSED for a limit the schema refuses. */
   function pageOf(
     list: readonly HeldSong[],
     paging: { readonly order?: LibraryOrder; readonly cursor?: string; readonly limit?: number }
   ):
-    | { readonly ok: false; readonly error: { readonly code: 'CURSOR_NOT_VALID' | 'NO_ANSWER' } }
+    | {
+        readonly ok: false;
+        readonly error: { readonly code: 'CURSOR_NOT_VALID' | 'INPUT_REFUSED' };
+      }
     | { readonly ok: true; readonly songs: LibrarySong[]; readonly next: string | null } {
     const order = paging.order ?? 'best';
     const limit = paging.limit ?? LIBRARY_PAGE_DEFAULT;
-    if (!Number.isInteger(limit) || limit < 1 || limit > LIBRARY_PAGE_MAX)
-      return { ok: false, error: { code: 'NO_ANSWER' } };
+    if (!Number.isInteger(limit) || limit < 1 || limit > LIBRARY_PAGE_MAX) return INPUT_REFUSED;
     const after = paging.cursor === undefined ? null : afterOf(order, paging.cursor);
     if (paging.cursor !== undefined && after === null)
       return { ok: false, error: { code: 'CURSOR_NOT_VALID' } };
     const rest = inOrder(list, order).filter(
       ({ song, key }) =>
-        after === null || key < after.key || (key === after.key && song.id < after.id)
+        after === null || key < after.key || (key === after.key && song.id > after.id)
     );
     const page = rest.slice(0, limit);
     const last = page.at(-1);
@@ -771,6 +805,14 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       next:
         rest.length > limit && last !== undefined ? cursorOf(order, last.key, last.song.id) : null,
     };
+  }
+
+  /** The notes `song` carries now refused from its author under any other ID, while it is hidden. */
+  function refuseNotesOf(song: HeldSong): void {
+    const refused = refusedNotes.get(song.owner) ?? [];
+    if (!refused.some((notes) => notes.fingerprint === song.fingerprint && notes.song === song.id))
+      refused.push({ fingerprint: song.fingerprint, song: song.id });
+    refusedNotes.set(song.owner, refused);
   }
 
   function noticesOf(owner: string): Notice[] {
@@ -800,16 +842,16 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
 
   /** A profile change as the Contract's schema reads it; null when it refuses it. */
   function changeOf(change: ProfileChange): ProfileChange | null {
-    const name =
-      change.name === undefined || change.name === null
-        ? change.name
-        : oneLine(change.name, PROFILE_NAME_MAX);
-    if (typeof change.name === 'string' && name === null) return null;
+    if (typeof change.name === 'string' && ownNameFault(change.name, PROFILE_NAME_MAX) !== null)
+      return null;
+    if (
+      typeof change.description === 'string' &&
+      descriptionFault(change.description, PROFILE_DESCRIPTION_MAX) !== null
+    )
+      return null;
+    const name = typeof change.name === 'string' ? change.name.trim() : change.name;
     const description =
-      change.description === undefined || change.description === null
-        ? change.description
-        : plainText(change.description, PROFILE_DESCRIPTION_MAX);
-    if (typeof change.description === 'string' && description === null) return null;
+      typeof change.description === 'string' ? change.description.trim() : change.description;
     const links = change.links?.map((link) => ({ service: link.service, name: link.name.trim() }));
     if (
       links !== undefined &&
@@ -861,7 +903,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         const stop = gate('library.publish');
         if (stop !== null) return { ok: false, error: stop };
         const text = heldTextOf(input);
-        if (text === null || input.file.size === 0) return NO_ANSWER;
+        if (text === null || input.file.size === 0) return INPUT_REFUSED;
         // In the server's order (library/flow.ts, publishWithFile): the file's size, the sign-in,
         // the limit of the day, the original named, the file read as a song, its notes as the
         // library holds them once the file is read, and the text last.
@@ -913,7 +955,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         const stop = gate('library.publishAgain');
         if (stop !== null) return { ok: false, error: stop };
         const text = heldTextOf(input);
-        if (text === null || input.file?.size === 0) return NO_ANSWER;
+        if (text === null || input.file?.size === 0) return INPUT_REFUSED;
         // In the server's order (library/flow.ts, publishAgain): a song named as its own original
         // first, then as a first publishing. A file for another App's game is WRONG_GAME; one for
         // this App's game that the song is not of is GAME_CHANGED. The text alone reads neither the
@@ -965,6 +1007,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           updatedAt: clock.now(),
         };
         songs.set(song.id, song);
+        // A hidden song published again carries other notes, refused from its author too.
+        if (song.state === 'hidden') refuseNotesOf(song);
         return {
           ok: true,
           value: { song: ownSongOf(song), author: { id: me.id, handle: me.handle ?? '' } },
@@ -976,11 +1020,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         const song = songs.get(id);
         if (song === undefined || song.owner !== at.me.id)
           return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
-        if (song.state === 'hidden') {
-          const refused = notesTakenDownHidden.get(song.owner) ?? new Set<string>();
-          refused.add(song.fingerprint);
-          notesTakenDownHidden.set(song.owner, refused);
-        }
+        if (song.state === 'hidden') refuseNotesOf(song);
         songs.delete(id);
         return { ok: true, value: { id } };
       },
@@ -1060,7 +1100,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         if (!at.ok) return at;
         const scores = [input.overall, input.accuracy, input.playability];
         if (!scores.every((score) => score === undefined || REVIEW_SCORES.includes(score)))
-          return NO_ANSWER;
+          return INPUT_REFUSED;
         const song = shownSong(input.songId);
         if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
         if (song.owner === at.me.id) return { ok: false, error: { code: 'REVIEW_OF_OWN_SONG' } };
@@ -1099,8 +1139,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         if (stop !== null) return { ok: false, error: stop };
         const refused = refusalOfCaller();
         if (refused !== null) return { ok: false, error: refused };
-        if (input.note !== undefined && plainText(input.note, REPORT_NOTE_MAX) === null)
-          return NO_ANSWER;
+        if (input.note !== undefined && plainTextFault(input.note, REPORT_NOTE_MAX) !== null)
+          return INPUT_REFUSED;
         if (input.about === 'song') {
           const song = shownSong(input.id);
           if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
@@ -1140,15 +1180,19 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         return { ok: true, value: ownProfileOf(at.me) };
       },
       async update(input) {
-        const at = signed('profile.update');
-        if (!at.ok) return at;
+        const stop = gate('profile.update');
+        if (stop !== null) return { ok: false, error: stop };
         const change = changeOf(input);
-        if (change === null) return NO_ANSWER;
-        const { me } = at;
+        if (change === null) return INPUT_REFUSED;
         const { handle } = change;
+        // As the server (profiles/flow.ts, changeProfile): a reserved handle before the sign-in.
+        if (handle !== undefined && handleReserved(handle))
+          return { ok: false, error: { code: 'HANDLE_RESERVED' } };
+        const at = caller();
+        if (!at.ok) return at;
+        const { me } = at;
         const newHandle = handle !== undefined && handle !== me.handle ? handle : null;
         if (newHandle !== null) {
-          if (handleReserved(newHandle)) return { ok: false, error: { code: 'HANDLE_RESERVED' } };
           if (handleTaken(newHandle, me.id)) return { ok: false, error: { code: 'HANDLE_TAKEN' } };
           const after = handleChangeAfter(me);
           if (after !== null)
@@ -1183,16 +1227,16 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         async list(query) {
           const stop = gate('public.songs.list');
           if (stop !== null) return { ok: false, error: stop };
-          const search =
-            query.search === undefined ? null : oneLine(query.search, LIBRARY_SEARCH_MAX);
           const instruments = query.instruments ?? [];
           if (
             !GAMES.includes(query.game) ||
-            (query.search !== undefined && search === null) ||
+            (query.search !== undefined &&
+              oneLineFault(query.search, LIBRARY_SEARCH_MAX) !== null) ||
             instruments.length > LIBRARY_INSTRUMENTS_MAX ||
             instruments.some((name) => name.length < 1 || name.length > INSTRUMENT_NAME_MAX)
           )
-            return NO_ANSWER;
+            return INPUT_REFUSED;
+          const search = query.search?.trim() ?? null;
           const words = search === null ? [] : searchWords(search);
           const any = <T>(wanted: readonly T[] | undefined, has: (value: T) => boolean) =>
             wanted === undefined || wanted.length === 0 || wanted.some(has);
@@ -1261,11 +1305,14 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         async versions({ ids }) {
           const stop = gate('public.songs.versions');
           if (stop !== null) return { ok: false, error: stop };
-          if (ids.length < 1 || ids.length > SONG_VERSIONS_MAX) return NO_ANSWER;
-          const found = [...new Set(ids)].flatMap((id) => {
-            const song = shownSong(id);
-            return song === null ? [] : [{ id, version: song.version }];
-          });
+          if (ids.length < 1 || ids.length > PUBLISHED_VERSIONS_MAX) return INPUT_REFUSED;
+          // Ordered by ID, as the server reads them (reading/queries.ts, versionsOf).
+          const found = [...new Set(ids)]
+            .flatMap((id) => {
+              const song = shownSong(id);
+              return song === null ? [] : [{ id, version: song.version }];
+            })
+            .sort(byId);
           return { ok: true, value: { songs: found } };
         },
       },
@@ -1280,7 +1327,6 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           const page = pageOf(theirs, input);
           if (!page.ok) return page;
           const held = profileOf(input.id);
-          const hidden = held.hiddenFor !== null;
           return {
             ok: true,
             value: {
@@ -1291,8 +1337,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
                   (sum, song) => sum + song.signedInDownloads.size + song.signedOutDownloads,
                   0
                 ),
-                description: hidden ? null : held.description,
-                links: hidden ? [] : held.links,
+                description: held.description,
+                links: held.links,
               },
               songs: page.songs,
               next: page.next,
@@ -1343,6 +1389,18 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       sync.limitFor(seconds);
       limitedUntil = clock.now() + seconds * 1000;
     },
+    limitCall(call, seconds) {
+      sync.limitCall(call, seconds);
+      callsLimitedUntil.set(call, clock.now() + seconds * 1000);
+    },
+    checkAccountName(profileId, shown) {
+      const held = profileOf(profileId);
+      const name = held.accountName;
+      held.accountNameChecked =
+        name === null
+          ? null
+          : { name, shown: shown && ownNameFault(name, PROFILE_NAME_MAX) === null };
+    },
     refuseAccount(reason, profileId = profile?.id ?? lastProfile) {
       if (reason === null) refusals.delete(profileId);
       else refusals.set(profileId, reason);
@@ -1355,6 +1413,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       textCheckAnswers = answers;
     },
     hideSong(id, reason) {
+      const song = songs.get(id);
+      if (song !== undefined) refuseNotesOf(song);
       ownerActs(id, 'hidden', reason, (song, base) => ({
         ...base,
         kind: 'song-hidden',
@@ -1363,6 +1423,13 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       }));
     },
     restoreSong(id, reason) {
+      // Restored, every set of notes it carried while hidden is free again.
+      const owner = songs.get(id)?.owner;
+      if (owner !== undefined)
+        refusedNotes.set(
+          owner,
+          (refusedNotes.get(owner) ?? []).filter((notes) => notes.song !== id)
+        );
       ownerActs(id, 'public', null, (song, base) => ({
         ...base,
         kind: 'song-restored',
@@ -1394,6 +1461,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       const held = profileOf(next.id);
       held.accountName = next.displayName;
       held.handle = handle;
+      held.generatedHandle ??= generatedHandle();
       held.public = true;
       held.name = more.name ?? null;
       held.picture = more.picture ?? null;

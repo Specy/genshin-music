@@ -15,7 +15,7 @@ import { placeForNewSong, type NewSongPlace } from '$lib/sync/rules';
 import type { SongPlace, SongRefusal } from '$lib/sync/memory';
 import type { Allowance, ProfileId, RefusalReason } from '$lib/sync/service';
 import { language, t } from '$i18n/binding.svelte';
-import { messageOf, musicText } from './messages';
+import { messageOf, musicText, waitOf } from './messages';
 import { music } from './switch.svelte';
 import type { PlaceFilterChoice } from './songPlaces.svelte';
 
@@ -110,6 +110,8 @@ export type StatusLine =
   /** Songs deleted here or moved back to this device, whose leaving the Account waits. */
   | { readonly kind: 'leaving'; readonly number: number; readonly offline: boolean }
   | { readonly kind: 'offline-saved' }
+  /** What waits is held back by the service's limit on calls until `retryAt`, by the device's clock. */
+  | { readonly kind: 'limited'; readonly retryAt: number }
   /**
    * `songs`: the songs changed on another device, the first to be shown first; `shown`, the
    * first of them the panel lists, or null when it lists none. The line opens the choice of a
@@ -160,7 +162,9 @@ export function statusLines(
     lines.push({ kind: 'full', allowance: state.allowance });
   if (notTaken > 0) lines.push({ kind: 'not-taken', number: notTaken });
   const waiting = marks.filter((mark) => mark.status === 'waiting').length;
-  const { offline } = state.activity;
+  const { offline, limited, retryAt } = state.activity;
+  if (limited && retryAt !== null && (waiting > 0 || state.leaving > 0))
+    lines.push({ kind: 'limited', retryAt });
   if (waiting > 0) lines.push({ kind: 'waiting', number: waiting, offline });
   if (state.leaving > 0) lines.push({ kind: 'leaving', number: state.leaving, offline });
   if (lines.length === 0)
@@ -186,6 +190,10 @@ export function statusText(line: StatusLine): string {
       });
     case 'offline-saved':
       return t('places:offline_saved');
+    case 'limited':
+      return t('places:limited', {
+        wait: waitOf(Math.max(1, (line.retryAt - Date.now()) / 1000), language()),
+      });
     case 'changed':
       return t('places:changed_count', { number: numbers.format(line.songs.length) });
     case 'full':
@@ -300,6 +308,7 @@ function refusalText(refusal: SongRefusal, name: string): string {
       return musicText({ key: 'file_too_large', values: { song_name: name } });
     case 'NOT_A_SONG':
     case 'ID_NOT_TAKEN':
+    case 'INPUT_REFUSED':
       return t('places:not_taken_song', { song_name: name });
   }
 }

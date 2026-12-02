@@ -111,7 +111,7 @@ export function takeKeptScore(
   const kept = readKept();
   forgetKeptScore();
   if (kept === null || kept.songId !== songId || now - kept.at > KEPT_FOR_MS) return null;
-  return returned(kept.mark)?.result === 'signed-in' ? kept.overall : null;
+  return returned(kept.mark)?.kind === 'signed-in' ? kept.overall : null;
 }
 
 /**
@@ -192,7 +192,14 @@ export class ReviewDraft {
     this.reading = false;
     if (!answer.ok) {
       this.failed = true;
-      this.say(t('library_song:review_not_read'), 'error', false);
+      // A limit on calls says how long to wait; anything else, that the Review was not read.
+      this.say(
+        answer.error.code === 'RATE_LIMITED'
+          ? errorText(answer.error)
+          : t('library_song:review_not_read'),
+        'error',
+        false
+      );
       return;
     }
     this.take(answer.value.review);

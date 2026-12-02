@@ -69,7 +69,7 @@
       ret,
       shownName(accountStore.state, accountStore.ownProfile)
     );
-    if (ret.result === 'signed-in') logger.success(musicText(message));
+    if (ret.kind === 'signed-in') logger.success(musicText(message));
     else logger.error(musicText(message), 8000);
   }
 

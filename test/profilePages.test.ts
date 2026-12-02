@@ -107,6 +107,8 @@ async function seedMira(h: Harness, songs = ['Moonlit Path', 'Lantern Rite']) {
             {service: 'bilibili', name: '123456'},
         ],
     })
+    // The server shows the Account's name once its check passed it.
+    h.standIn.checkAccountName(MIRA.id, true)
     const ids: string[] = []
     for (const [index, title] of songs.entries()) {
         const id = await h.standIn.addSong({author: MIRA.id, title, file: fileOf(title, index === 1), publishedAt: Date.now() - index * 60_000})
@@ -228,16 +230,17 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
         expect(field('.profile-description')).not.toBeNull()
         expect(field('.author-links')).not.toBeNull()
-        // Hidden by the owner meanwhile: the service answers with no description and no links.
-        harness.standIn.hideProfile(MIRA.id, 'spam-links')
+        // Its name changed meanwhile, to one the server's check has not passed yet: its handle shows.
+        harness.standIn.signInAs({...MIRA, displayName: 'Mira L.'})
+        harness.standIn.endSignIn()
         button('Show more').click()
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT * 2))
-        expect(field('.profile-description')).toBeNull()
-        expect(field('.author-links')).toBeNull()
-        // Its name too, which a hidden profile no longer shows: its handle is in its place.
         expect(text(field('.author-name'))).toBe('@miralune')
+        expect(field('.profile-description')).not.toBeNull()
 
-        vi.spyOn(harness.standIn.service.public.authors, 'get').mockResolvedValueOnce({ok: false, error: {code: 'AUTHOR_NOT_FOUND'}})
+        // Hidden by the owner meanwhile: the server answers that there is no such profile, as it
+        // does for any page of a hidden profile, and the page empties.
+        harness.standIn.hideProfile(MIRA.id, 'spam-links')
         button('Show more').click()
         await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library'))
         expect(rows()).toHaveLength(0)
@@ -386,6 +389,7 @@ describe('another author\'s profile', () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
         harness.standIn.addAuthor(NEW, 'newcomer')
+        harness.standIn.checkAccountName(NEW.id, true)
         let release: () => void = () => {}
         const real = harness.standIn.service.public.authors.get
         vi.spyOn(harness.standIn.service.public.authors, 'get').mockImplementation(async input => {
@@ -437,10 +441,10 @@ describe('one\'s own profile', () => {
         await accountStore.load()
         openAt(`/library/author?id=${ANA.id}`)
         show(AuthorPage)
-        // The service answers with the profile, its description and links taken out: the owner's
-        // notice shows above it.
-        await vi.waitFor(() => expect(rows()).toHaveLength(1))
-        expect(text(field('.author-warning'))).toBe('Your profile was hidden from the Song Library. It pretends to be someone else.')
+        // The server answers that there is no such page, as it does for anyone's hidden profile:
+        // the person is told why, from their own profile, and not that it does not exist.
+        await vi.waitFor(() => expect(text()).toBe('Your profile was hidden from the Song Library. It pretends to be someone else.'))
+        expect(rows()).toHaveLength(0)
         expect(field('.author-links')).toBeNull()
         expect(field('.profile-description')).toBeNull()
     })
@@ -538,6 +542,23 @@ describe('editing one\'s profile', () => {
         // Typing again takes what was said away.
         type(handleInput(), 'lives9')
         expect(problems()).toEqual([])
+    })
+
+    it('says under each field what the Contract\'s rules of text refuse before anything is sent, a reserved handle too', async () => {
+        const h = await openEditor()
+        const update = vi.spyOn(h.standIn.service.profile, 'update')
+        type(nameInput(), 'Specy Official Team')
+        type(handleInput(), 'admln')
+        type(description(), 'Hi\u{202E}there')
+        save().click()
+        await vi.waitFor(() => expect(problems()).toEqual([
+            "A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.",
+            'This handle is not available.',
+            "This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.",
+        ]))
+        expect(update).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(nameInput())
+        expect(nameInput()?.value).toBe('Specy Official Team')
     })
 
     it('says a handle taken, reserved, or changed too recently, with when it may change again', async () => {

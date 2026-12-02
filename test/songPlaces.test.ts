@@ -313,6 +313,23 @@ describe('the status line', () => {
         expect(said).toBe('Your account is full (50 of 50). Move or delete a song to make room.')
     })
 
+    it('says when a limit on calls holds sync back, and when it goes on, beside what waits', async () => {
+        const at = Date.now()
+        const limited = (retryAt: number) => signedIn({
+            waiting: 1,
+            songs: new Map([['song-1', WAITING]]),
+            activity: {busy: false, offline: false, limited: true, retryAt},
+        })
+        expect(statusLines(limited(at + 90_000), 3, false)).toEqual([
+            {kind: 'limited', retryAt: at + 90_000},
+            {kind: 'waiting', number: 1, offline: false},
+        ])
+        const said = await status(limited(at + 90_000))
+        expect(said).toContain('Too many changes were sent in a short time. Saving to your account starts again in 2 minutes.')
+        // Nothing waits: nothing to say.
+        expect(statusLines({...limited(at + 90_000), waiting: 0, songs: new Map()}, 3, false)).toEqual([{kind: 'saved', allowance: {allowed: 50, used: 12}}])
+    })
+
     it('signed out, says once the person has songs that they are on this device only, until crossed out for good', async () => {
         expect(await status(SIGNED_OUT_STATE)).toBe('')
         songsStore.songs.push(storable('song-1', 'Starfall Overture'))
