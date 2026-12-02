@@ -3,8 +3,8 @@
    * The account page's cards (the interface study, 3.2 and 3.14). Signed out: one card that says
    * what an account adds. Signed in: the Account, the line that the two Apps sign in separately,
    * the songs kept in the account, with "Move songs to your account" while some are only on this
-   * device, and the notices. The cards of one's Published Songs and of one's profile come in later
-   * phases, after these.
+   * device, the card of one's profile, and the notices. The card of one's Published Songs comes in a
+   * later phase.
    */
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
@@ -14,6 +14,7 @@
   import ProfilePicture from './ProfilePicture.svelte';
   import AccountPlaceholder from './AccountPlaceholder.svelte';
   import RecentlyDeleted from './RecentlyDeleted.svelte';
+  import ProfileCard from './profile/ProfileCard.svelte';
   import MusicPart from './MusicPart.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -139,6 +140,9 @@
       <div class="account-separately">
         {t('account:signed_in_separately', { app: names.app, other_app: names.otherApp })}
       </div>
+    {/if}
+    {#if account.kind === 'signed-in'}
+      <ProfileCard profile={own} />
     {/if}
 
     <Card background="none" border="secondary" gap="0.8rem">

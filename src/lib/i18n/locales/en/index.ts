@@ -1638,6 +1638,140 @@ export const i18n_en = {
     // Every part of the song is muted, or it has no notes.
     nothing_to_play: 'This song has no notes to play.',
   },
+  // An author's profile in the Song Library, and the page where a person edits their own. A profile
+  // is named by its name and its handle, the unique @name of a profile. A "Download" is taking a
+  // song of the Song Library into one's own songs.
+  profile: {
+    // The page's name, in the address bar; and its description for search engines, where app is the
+    // app's name, such as "Sky Music".
+    page_title: 'Profile',
+    page_description:
+      'An author in the Song Library of {{app}}: their songs, and where to find them.',
+    edit_title: 'Edit your profile',
+    edit_description:
+      'Your profile in the Song Library of {{app}}: your name, handle, picture, description and links.',
+    // How many songs an author has in the Song Library; number is written, and the form is chosen by
+    // the count (i18next's plural forms: +one, +few, +many, +other).
+    'songs+one': '{{number}} song',
+    'songs+other': '{{number}} songs',
+    // In the profile's menu: shares the address of the profile.
+    share: 'Share',
+    link_copied: 'The link to this profile was copied.',
+    link_not_copied: 'The link could not be copied.',
+    // The description is cut after four lines: these show all of it, and cut it again.
+    show_more: 'Show more',
+    show_less: 'Show less',
+    // Under a profile that has no songs in the Song Library.
+    no_songs: 'No songs yet.',
+    // Shown to a person on their own profile before it is public.
+    not_public:
+      'Your profile is not public yet. It becomes public when you publish a song or set it up here.',
+    set_up: 'Set up my profile',
+    // The buttons that open the author's pages on other sites. For screen readers: name is their name
+    // there, and service the site's name, such as "YouTube".
+    links_label: 'Links',
+    link_label: '{{name}} on {{service}}',
+    // The names of the sites a profile can link to. Write them as the sites write themselves in the
+    // language; most keep their own name.
+    service: {
+      youtube: 'YouTube',
+      bilibili: 'bilibili',
+      discord: 'Discord',
+      x: 'X',
+      tiktok: 'TikTok',
+      twitch: 'Twitch',
+      weibo: 'Weibo',
+      niconico: 'niconico',
+      pixiv: 'pixiv',
+      instagram: 'Instagram',
+      soundcloud: 'SoundCloud',
+    },
+    // The card about one's own profile on the account page, and its state.
+    your_profile: 'Your profile',
+    state_public: 'Public in the Song Library',
+    state_not_public: 'Not public yet',
+    state_hidden: 'Hidden from the Song Library',
+    // Opens one's own profile as others see it.
+    view: 'View',
+    // The editing page's parts. The name is what the profile shows; the handle is the unique @name.
+    name: 'Name',
+    // A button that clears the name set here, so that the profile shows the account's name again.
+    use_account_name: "Use my account's name",
+    name_follows_account: "Left empty, your profile shows your account's name.",
+    handle: 'Handle',
+    handle_made_for_you: 'Left empty, one is made for you when you save.',
+    picture: 'Picture',
+    // The choice of no picture: the profile shows the first letter of its name in a circle.
+    picture_none: 'No picture',
+    // The pictures a profile chooses from, for screen readers.
+    pictures: {
+      lyre: 'Lyre',
+      harp: 'Harp',
+      flute: 'Flute',
+      horn: 'Horn',
+      drum: 'Drum',
+      bell: 'Bell',
+      piano: 'Piano',
+      violin: 'Violin',
+      star: 'Star',
+      moon: 'Moon',
+      sun: 'Sun',
+      cloud: 'Cloud',
+    },
+    description: 'Description',
+    description_placeholder: 'Say who you are and what you play.',
+    // The buttons that put marks in the description, for screen readers and tooltips.
+    marks: 'Marks',
+    mark: {
+      bold: 'Bold',
+      italic: 'Italic',
+      heading: 'Heading',
+      list: 'List',
+      quote: 'Quote',
+    },
+    // Shows the description as others will see it.
+    preview: 'Preview',
+    // How many more characters the description can hold; the form is chosen by the count.
+    'characters_left+one': '{{number}} character left',
+    'characters_left+other': '{{number}} characters left',
+    links: 'Links',
+    // For screen readers: the list of sites, and the name typed for one; service is the site's name.
+    link_service: 'Site',
+    link_name: 'Your name on {{service}}',
+    // What is typed for a link, shown in its empty box.
+    link_kind: {
+      handle: 'your name',
+      number: 'your user number',
+      invite: 'invite code',
+    },
+    remove_link: 'Remove the link to {{service}}',
+    add_link: 'Add a link',
+    // max is a number; the form is chosen by it.
+    'links_max+one': 'Up to {{max}} link.',
+    'links_max+other': 'Up to {{max}} links.',
+    link_empty: 'Type your name there, or remove the link.',
+    link_shape:
+      "This doesn't look like a name on that site. Type only what comes after the address shown beside it.",
+    // max is a number of characters.
+    name_too_long: 'Use at most {{max}} characters.',
+    description_too_long: 'Use at most {{max}} characters.',
+    description_outside:
+      "A description can't hold links, pictures or web addresses. Add your pages under Links.",
+    // Said before the first save, when the profile is not public yet.
+    becomes_public:
+      'Saving makes your profile public: anyone can see it in the Song Library, with your songs.',
+    saved: 'Your profile is saved.',
+    offline: 'You are offline. Your profile can be saved once you are back online.',
+    // Asked before leaving for a link on a profile: service is the site's name, such as "YouTube",
+    // and address the whole address the link goes to, shown on its own line.
+    leave_for_link:
+      'You are about to leave the app for {{service}}, at this address:\n{{address}}\nDo you want to continue?',
+    // Asked before leaving the editing page with changes that are not saved.
+    leave_unsaved:
+      'Your profile has changes that are not saved. Leave this page without saving them?',
+    // Said to screen readers while a save is under way, when the fields cannot be changed.
+    saving: 'Saving your profile. The fields can be changed again once it is saved.',
+  },
   // The Song Library's page: songs other people published, searched, filtered, listened to and
   // downloaded into the person's own songs. A "Download" is taking such a song into one's own songs.
   library: {

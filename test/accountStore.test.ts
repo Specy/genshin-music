@@ -219,6 +219,29 @@ describe('AccountStore', () => {
         expect(store.unreadNotices).toBe(0)
     })
 
+    it('keeps the profile a change answered when a read that set out before it comes back after', async () => {
+        const {standIn, store} = await setup()
+        const real = standIn.service.profile.get
+        let release: () => void = () => {}
+        const held = new Promise<void>(resolve => { release = resolve })
+        standIn.service.profile.get = async () => {
+            const found = await real()
+            await held
+            return found
+        }
+        const reading = store.load()
+        const answer = await store.updateProfile({name: 'Ana K.'})
+        expect(answer?.ok).toBe(true)
+        expect(store.ownProfile?.name).toBe('Ana K.')
+        release()
+        await reading
+        expect(store.ownProfile?.name).toBe('Ana K.')
+        // A read that sets out after it is taken as it comes.
+        standIn.service.profile.get = real
+        await store.load()
+        expect(store.ownProfile?.name).toBe('Ana K.')
+    })
+
     it('keeps what the return from the accounts site said, for a page to say', async () => {
         const {standIn} = await setup()
         const store = new AccountStore({state: SIGNED_OUT_STATE, engine: null})

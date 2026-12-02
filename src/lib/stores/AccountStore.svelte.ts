@@ -6,7 +6,13 @@
  */
 import type { SignOutOutcome, SyncEngine, SyncState } from '$lib/sync/engine';
 import type { MusicProfile, ProfileId, RefusalReason } from '$lib/sync/service';
-import type { MusicError, Notice, OwnProfile, SignInReturn } from '$lib/music/contract';
+import type {
+  MusicError,
+  Notice,
+  OwnProfile,
+  ProfileChange,
+  SignInReturn,
+} from '$lib/music/contract';
 import type { MusicAppService } from '$lib/music/service';
 import { returnAddress } from '$lib/music/signInReturn';
 import { syncStore } from './SyncStore.svelte';
@@ -22,6 +28,9 @@ export interface SyncHandle {
   readonly state: SyncState;
   readonly engine: SyncEngine | null;
 }
+
+/** What a change of the person's profile answers. */
+export type ProfileUpdate = Awaited<ReturnType<MusicAppService['profile']['update']>>;
 
 export type SignInRefusal = Extract<
   MusicError,
@@ -55,6 +64,11 @@ export class AccountStore {
    */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read only when `loaded` is set, which is the state shown
   private readonly markedRead = new Set<string>();
+  /**
+   * Counts the changes of the profile the service answered: a read that set out before one came
+   * back keeps the profile that change answered, which is newer than what the read found.
+   */
+  private profileChanges = 0;
   private readonly sync: SyncHandle;
   private readonly navigate: (url: string) => void;
 
@@ -204,7 +218,7 @@ export class AccountStore {
    * that is no longer the one, is dropped.
    */
   load = async () => {
-    const { service, run } = this;
+    const { service, run, profileChanges } = this;
     const account = this.signedInAccount();
     if (service === null || account === null) {
       this.loaded = null;
@@ -217,9 +231,34 @@ export class AccountStore {
       service,
       account,
       run,
-      ownProfile: profile.ok ? profile.value : (kept?.ownProfile ?? null),
+      ownProfile:
+        profile.ok && profileChanges === this.profileChanges
+          ? profile.value
+          : (kept?.ownProfile ?? null),
       notices: this.withMarks(notices.ok ? notices.value.notices : (kept?.notices ?? [])),
     };
+  };
+
+  /**
+   * Changes the person's profile. The profile it answers becomes theirs as the store holds it only
+   * while the same Account is signed in, in the same run; null when nobody's profile is read.
+   */
+  updateProfile = async (change: ProfileChange): Promise<ProfileUpdate | null> => {
+    const asked = this.current();
+    if (asked === null) return null;
+    let answer: ProfileUpdate;
+    try {
+      answer = await asked.service.profile.update(change);
+    } catch (error) {
+      console.error('music: the profile was not changed', error);
+      return { ok: false, error: { code: 'NO_ANSWER' } };
+    }
+    const now = this.current();
+    if (answer.ok && now !== null && now.run === asked.run && now.account === asked.account) {
+      this.profileChanges += 1;
+      this.loaded = { ...now, ownProfile: answer.value };
+    }
+    return answer;
   };
 
   markNoticeRead = async (id: string) => {

@@ -6,6 +6,7 @@ function makePageVersion<T extends string>(id: T, version: number, changes: stri
 
 export const PAGES_VERSIONS = {
     account: makePageVersion('account', 0),
+    author: makePageVersion('author', 0),
     backup: makePageVersion('backup', 1, ["Redesigned the page"]),
     blog: makePageVersion('blog', 0),
     changelog: makePageVersion('changelog', 0),
@@ -30,6 +31,7 @@ export const PAGES_VERSIONS = {
             : []),
     ]),
     privacy: makePageVersion('privacy', 0),
+    profile: makePageVersion('profile', 0),
     sheetVisualizer: makePageVersion('sheetVisualizer', 3, [
         "Sustained notes are now shown in the sheet",
         "Redesigned the page",
