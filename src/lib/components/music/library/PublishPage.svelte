@@ -57,7 +57,9 @@
     limitOf,
     problemText,
     publishable,
+    openPublishPage,
     publishFileOf,
+    readPublishAs,
     readPublishSong,
     refusalPlace,
     rememberPublished,
@@ -72,6 +74,7 @@
     type RefusalPlace,
   } from '$lib/music/library/publish.svelte';
   import { workedOutFacts } from '$lib/music/library/publishFacts';
+  import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
 
   /** The song a credit names, as the library shows it; null when it could not be read. */
@@ -90,6 +93,11 @@
     | { readonly kind: 'again-signed-out'; readonly song: SerializedSong }
     /** Publishing again, and the Published Song is gone: taken down, or not this Account's. */
     | { readonly kind: 'gone'; readonly song: SerializedSong }
+    /**
+     * Publishing again a Published Song the person chose (its "⋯" on their figures), and their song
+     * no longer remembers that one: `now` is the one it remembers, or null for none.
+     */
+    | { readonly kind: 'not-that'; readonly song: SerializedSong; readonly now: string | null }
     | { readonly kind: 'failed'; readonly error: MusicError }
     | {
         readonly kind: 'form';
@@ -111,6 +119,8 @@
 
   /** The person's own song the address names. */
   const songId = $derived(readPublishSong(page.url.searchParams));
+  /** The Published Song the person chose to publish again, which their song must still remember. */
+  const chosen = $derived(readPublishAs(page.url.searchParams));
   const account = $derived(
     accountStore.state.kind === 'signed-out' ? null : accountStore.state.profile.id
   );
@@ -130,6 +140,7 @@
     void songId;
     void account;
     void publishAsNew;
+    void chosen;
     void reads;
     void music.service;
     void music.ready;
@@ -228,6 +239,7 @@
       songId: untrack(() => songId),
       account: untrack(() => account),
       asNew: untrack(() => publishAsNew),
+      chosen: untrack(() => chosen),
       service: untrack(() => music.service),
       ready: untrack(() => music.ready),
     };
@@ -239,6 +251,7 @@
     songId: string | null;
     account: string | null;
     asNew: boolean;
+    chosen: string | null;
     service: typeof music.service;
     ready: boolean;
   }) {
@@ -252,7 +265,7 @@
     }
     let next: Shown;
     try {
-      next = await prepare(service, forSong, asked.account, asked.asNew);
+      next = await prepare(service, forSong, asked.account, asked.asNew, asked.chosen);
     } catch (error) {
       console.error('library: the song to publish was not read', error);
       next = { kind: 'failed', error: { code: 'NO_ANSWER' } };
@@ -286,13 +299,18 @@
     service: NonNullable<typeof music.service>,
     forSong: string,
     signedIn: string | null,
-    publishAsNew: boolean
+    publishAsNew: boolean,
+    chosen: string | null
   ): Promise<Shown> {
     const song = await songService.getSongById(forSong);
     if (song === null) return { kind: 'missing' };
     if (!publishable(song.type)) return { kind: 'chart' };
     const facts = workedOutFacts(song);
     const remembered = readSongLibrary(song.library);
+    // Read here, after the guard in front of the change was answered: the person's song may
+    // remember another Published Song since they chose, or none.
+    const now = remembered?.publishedAs?.id ?? null;
+    if (!publishAsNew && chosen !== null && now !== chosen) return { kind: 'not-that', song, now };
     const publishedAs = publishAsNew ? undefined : remembered?.publishedAs;
     if (publishedAs === undefined) {
       const from = remembered?.downloadedFrom?.id ?? null;
@@ -465,6 +483,7 @@
         return;
       }
       await rememberPublished(asked.songId, asked.name, got.value.song.id);
+      if (asked.account !== null) publishedSongsChanged(asked.account);
       if (!alive) return;
       if (asked.request !== request) {
         sending = false;
@@ -667,6 +686,25 @@
       </AppButton>
     {/snippet}
     {@render stateBox(t('publish:gone', { title: shown.song.name }), asNewButton)}
+  {:else if shown.kind === 'not-that'}
+    {@const now = shown.now}
+    <h2 class="publish-title">{t('publish:title_again', { title: shown.song.name })}</h2>
+    {#snippet whatIsTrue()}
+      <AppButton
+        cssVar="accent"
+        onclick={() => {
+          if (songId !== null) void openPublishPage(songId, now, { replaceState: true });
+        }}
+      >
+        {now === null ? t('publish:publish_as_new') : t('publish:publish_again')}
+      </AppButton>
+    {/snippet}
+    {@render stateBox(
+      now === null
+        ? t('publish:remembers_none', { name: shown.song.name })
+        : t('publish:remembers_another', { name: shown.song.name }),
+      whatIsTrue
+    )}
   {:else if form !== null}
     {@const published = shown.published}
     {@const credit = shown.credit}

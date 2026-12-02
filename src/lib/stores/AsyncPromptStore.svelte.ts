@@ -31,6 +31,11 @@ export type AsyncSongAnswer = {
 };
 export type AsyncConfirmOptions = {
   safe?: boolean;
+  /**
+   * Closes the question unanswered (null) when it aborts, as a question that holds only for the
+   * person who was asked does once someone else is signed in; a question asked after it is kept.
+   */
+  signal?: AbortSignal;
 };
 export type AsyncSelectOptions<T> = {
   /** The option whose button has focus when the question opens; focus goes back at the end. */
@@ -123,13 +128,23 @@ class AsyncPromptStore {
 
   confirm = (question: string, cancellable = true, options: AsyncConfirmOptions = {}) => {
     if (this.confirmState.deferred) this.confirmState.deferred(null);
+    const { signal } = options;
+    if (signal?.aborted) return Promise.resolve(null);
     return new Promise<boolean | null>((res) => {
+      const deferred = (answer: boolean | null) => res(answer);
       Object.assign(this.confirmState, {
         question,
         cancellable,
         safe: options.safe ?? false,
-        deferred: res,
+        deferred,
       });
+      signal?.addEventListener(
+        'abort',
+        () => {
+          if (this.confirmState.deferred === deferred) this.answerConfirm(null);
+        },
+        { once: true }
+      );
     });
   };
 

@@ -2,9 +2,8 @@
   /**
    * The account page's cards (the interface study, 3.2 and 3.14). Signed out: one card that says
    * what an account adds. Signed in: the Account, the line that the two Apps sign in separately,
-   * the songs kept in the account, with "Move songs to your account" while some are only on this
-   * device, the card of one's profile, and the notices. The card of one's Published Songs comes in a
-   * later phase.
+   * the card of one's profile, the songs kept in the account, with "Move songs to your account"
+   * while some are only on this device, the card of one's Published Songs, and the notices.
    */
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
@@ -225,6 +224,11 @@
         {/await}
       {/if}
     </Card>
+
+    {#if account.kind === 'signed-in'}
+      <!-- Loaded only while someone is signed in: it reads their figures and can take a song down. -->
+      <MusicPart signedIn load={() => import('./library/OwnSongsCard.svelte')} props={{}} />
+    {/if}
 
     {#if accountStore.notices.length > 0}
       <Card background="none" border="secondary" gap="0.8rem">

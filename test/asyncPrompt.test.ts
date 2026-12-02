@@ -164,3 +164,31 @@ describe('a question that removes something', () => {
         elsewhere.remove()
     })
 })
+
+describe('a question that holds only while its signal has not aborted', () => {
+    it('closes unanswered when it aborts, gives focus back, and leaves a question asked after it open', async () => {
+        const ended = new AbortController()
+        const answer = asyncPromptStore.confirm('Take down "Starfall Overture"?', true, {safe: true, signal: ended.signal})
+        await settle()
+        expect(target.textContent).toContain('Take down "Starfall Overture"?')
+        ended.abort()
+        expect(await answer).toBeNull()
+        expect(asyncPromptStore.confirmState.deferred).toBeNull()
+        await settle()
+        expect(document.activeElement).toBe(opener)
+
+        // Aborted once another question took its place: the other one stays.
+        const first = new AbortController()
+        const replaced = asyncPromptStore.confirm('First?', true, {signal: first.signal})
+        const second = asyncPromptStore.confirm('Second?')
+        expect(await replaced).toBeNull()
+        first.abort()
+        expect(asyncPromptStore.confirmState.deferred).not.toBeNull()
+        asyncPromptStore.answerConfirm(true)
+        expect(await second).toBe(true)
+
+        // Already aborted: nothing is asked.
+        expect(await asyncPromptStore.confirm('Never shown?', true, {signal: AbortSignal.abort()})).toBeNull()
+        expect(asyncPromptStore.confirmState.deferred).toBeNull()
+    })
+})

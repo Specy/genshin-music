@@ -231,16 +231,46 @@ export async function openDemoService(): Promise<MusicAppService> {
     standIn.addDownloads(id, listeners.slice(0, (index * 5) % 12), (index * 41) % 1500);
   }
 
-  // The demo person's own: one in the library, one the owner hid, which leaves them a notice.
+  // The demo person's own: two in the library, with Downloads on each of their days, Reviews and
+  // a Remix made from one, and one the owner hid, which leaves them a notice.
   const own = await standIn.addSong({
     author: DEMO_PROFILE.id,
     title: 'My First Arrangement',
     categories: ['original'],
     file: fileOf(variant(pick(bases, 1), 12, true, 'My First Arrangement')),
-    publishedAt: now - 3 * DAY_MS,
+    publishedAt: now - 24 * DAY_MS,
   });
-  standIn.addReview(own, pick(listeners, 0), { overall: 4 });
-  standIn.addDownloads(own, listeners.slice(0, 3), 17);
+  for (const [at, listener] of listeners.slice(0, 7).entries())
+    standIn.addReview(own, listener, {
+      overall: pick<ReviewScore>([5, 4, 5, 3, 4, 5, 2], at),
+      accuracy: at % 2 === 0 ? pick<ReviewScore>([4, 5, 3], at) : undefined,
+      playability: at % 3 === 0 ? pick<ReviewScore>([3, 4, 5], at) : undefined,
+    });
+  for (let day = 24; day >= 0; day--)
+    standIn.addDownloads(
+      own,
+      listeners.slice(day % 12, (day % 12) + (day % 3)),
+      Math.round(4 + 3 * Math.sin(day / 3) + (24 - day) / 4),
+      now - day * DAY_MS
+    );
+  await standIn.addSong({
+    author: pick(AUTHORS, 0).profile.id,
+    title: 'My First Arrangement (lyre)',
+    categories: ['original'],
+    file: fileOf(variant(pick(bases, 1), 10, false, 'My First Arrangement (lyre)')),
+    remixOf: own,
+    publishedAt: now - 6 * DAY_MS,
+  });
+  const second = await standIn.addSong({
+    author: DEMO_PROFILE.id,
+    title: 'Evening by the Sea',
+    categories: ['game'],
+    file: fileOf(variant(pick(bases, 3), 4, false, 'Evening by the Sea')),
+    publishedAt: now - 2 * DAY_MS,
+  });
+  standIn.addReview(second, pick(listeners, 1), { overall: 5 });
+  standIn.addDownloads(second, [], 3, now - DAY_MS);
+  standIn.addDownloads(second, listeners.slice(0, 2), 1, now);
   const hidden = await standIn.addSong({
     author: DEMO_PROFILE.id,
     title: 'Old Tune',

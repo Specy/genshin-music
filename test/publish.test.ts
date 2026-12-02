@@ -78,6 +78,7 @@ import {
 } from '../src/lib/music/library/publish.svelte'
 import {chooseVersion} from '../src/lib/music/versions.svelte'
 import {music} from '../src/lib/music/switch.svelte'
+import {changesOf} from '../src/lib/music/library/publishedChanges.svelte'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
 import {readSongLibrary} from '../src/lib/core/Songs/songLibrary'
 import {gunzipSync, strFromU8} from 'fflate'
@@ -747,6 +748,7 @@ describe('publishing again', () => {
         harness = await startHarness()
         const {id, publishedId} = await published(harness, longSong('Starfall Overture'), {artist: 'Someone', description: 'Old words.', categories: ['anime', 'pop']})
         const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
+        const changes = changesOf(ANA.id)
         await openForm(id)
         expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture (published)" again')
         expect(text(field('.publish-line'))).toBe('This replaces "Starfall Overture (published)" in the Song Library. Its reviews and downloads stay.')
@@ -767,6 +769,8 @@ describe('publishing again', () => {
         // The person's song remembers what it was published as; the copy sent does not.
         expectACopy(await sentFile(input))
         expect(toasts()).toContain('"Starfall Overture (published)" was published again.')
+        // The views of Ana's Published Songs hear it, in this tab and the others.
+        expect(changesOf(ANA.id)).toBe(changes + 1)
         expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {state: {justPublished: {id: publishedId}}})
         expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
     })
@@ -865,6 +869,33 @@ describe('publishing again', () => {
         expect((await stored(id)).library).toEqual({publishedAs: {id: listed.value.songs[0].id}})
     })
 
+    it('opens for the Published Song chosen only while the person\'s song still remembers it; otherwise says so and offers what is true', async () => {
+        harness = await startHarness()
+        const {id, publishedId} = await published(harness, longSong('Starfall Overture'))
+        // Chosen, and still remembered: the form for it.
+        openAt(`/library/publish?song=${id}&as=${publishedId}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        closePage()
+        // Remembering another one since: says so, and "Publish again" opens the form for that one.
+        openAt(`/library/publish?song=${id}&as=published-song-chosen-1`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text()).toContain('Your song "Starfall Overture" is now published as another song in the Song Library, not the one you chose. You can publish that one again.'))
+        expect(titleField()).toBeNull()
+        button('Publish again').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}&as=${publishedId}`, {replaceState: true}))
+        await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        closePage()
+        // Remembering none any more: says so, and offers to publish it as a new song.
+        await forgetPublished(publishedId)
+        openAt(`/library/publish?song=${id}&as=${publishedId}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text()).toContain('Your song "Starfall Overture" no longer remembers the song you chose in the Song Library. You can publish it as a new song.'))
+        button('Publish as a new song').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}`, {replaceState: true}))
+        await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture"'))
+    })
+
     it('signed out, asks to sign in before anything is shown of the text', async () => {
         harness = await startHarness()
         const {id} = await published(harness, longSong('Starfall Overture'))
@@ -951,7 +982,7 @@ describe('taking down', () => {
         expect((await stored(id)).library).toEqual({publishedAs: {id: 'published-song-newer'}})
     })
 
-    it('does nothing once another Account is signed in by the time the person answers', async () => {
+    it('the question closes by itself once another Account is signed in, and nothing is done', async () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const song = longSong('Starfall Overture')
@@ -965,10 +996,37 @@ describe('taking down', () => {
         harness.standIn.signInAs(BEN)
         await harness.engine.refreshSignIn()
         await vi.waitFor(() => expect(accountStore.state.kind === 'signed-in' && accountStore.state.profile.id).toBe(BEN.id))
-        asyncPromptStore.answerConfirm(true)
+        // Closed unanswered: the question about Ana's song is not left open for Ben.
+        expect(asyncPromptStore.confirmState.deferred).toBeNull()
         expect(await taking).toBe('kept')
         expect(down).not.toHaveBeenCalled()
         expect(toasts()).toContain('Nothing was changed: another account is signed in now.')
+        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+    })
+
+    it('an answer that comes once another session is on says nothing that names the song, and the song remembers what it did', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const song = longSong('Starfall Overture')
+        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(song)})
+        if (!answer.ok) throw new Error('not published')
+        const publishedId = answer.value.song.id
+        const id = await ownSong(song, {publishedAs: {id: publishedId}})
+        const real = harness.standIn.service.library.takeDown
+        let release = () => {}
+        vi.spyOn(harness.standIn.service.library, 'takeDown').mockImplementationOnce(input => {
+            const taken = real(input)
+            return new Promise(resolve => { release = () => void taken.then(resolve) })
+        })
+        const taking = takeDown(harness.standIn.service, {id: publishedId, title: 'Starfall Overture'})
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        asyncPromptStore.answerConfirm(true)
+        await vi.waitFor(() => expect(harness?.standIn.service.library.takeDown).toHaveBeenCalled())
+        harness.standIn.signInAs(BEN)
+        await harness.engine.refreshSignIn()
+        release()
+        expect(await taking).toBe('gone')
+        expect(toasts().filter(toast => toast.includes('Starfall Overture'))).toEqual([])
         expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
     })
 

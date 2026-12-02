@@ -225,7 +225,11 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
       readonly playability?: ReviewScore;
     }
   ): void;
-  addDownloads(songId: string, signedIn: readonly string[], signedOut: number): void;
+  /**
+   * Counts Downloads of a song: one for each of the Accounts `signedIn` not counted yet, and
+   * `signedOut` without a sign-in; on the day of `at` too, among its Downloads by day, when given.
+   */
+  addDownloads(songId: string, signedIn: readonly string[], signedOut: number, at?: number): void;
 }
 
 /**
@@ -1435,11 +1439,19 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         updatedAt: clock.now(),
       });
     },
-    addDownloads(songId, signedIn, signedOut) {
+    addDownloads(songId, signedIn, signedOut, at) {
       const song = songs.get(songId);
       if (song === undefined) return;
+      const added = signedIn.filter((id) => !song.signedInDownloads.has(id)).length;
       for (const id of signedIn) song.signedInDownloads.add(id);
       song.signedOutDownloads += signedOut;
+      if (at === undefined) return;
+      const day = dayOf(at);
+      const counts = song.byDay.get(day) ?? { signedIn: 0, signedOut: 0 };
+      song.byDay.set(day, {
+        signedIn: counts.signedIn + added,
+        signedOut: counts.signedOut + signedOut,
+      });
     },
   };
 }

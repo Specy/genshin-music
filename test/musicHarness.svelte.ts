@@ -11,7 +11,7 @@ import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
 import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
 import {inTabLock, type SyncLock, type TabChannel} from '../src/lib/sync/tabs'
 import type {SignInReturn} from '../src/lib/music/contract'
-import {music} from '../src/lib/music/switch.svelte'
+import {heardSession, music} from '../src/lib/music/switch.svelte'
 import {changedElsewhereOf} from '../src/lib/music/songGuard'
 import {game as currentGame} from '$game'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
@@ -85,6 +85,7 @@ class TestSync {
     set state(state: SyncState) {
         this.#state = state
         music.signedIn = state.session.kind === 'signed-in'
+        heardSession(state.session)
         music.sessionRead = state !== SIGNED_OUT_STATE
         music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere)
     }

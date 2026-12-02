@@ -1,6 +1,7 @@
 /**
  * How the tabs of the app on one device keep out of each other's way: one lock, so that one tab at a
- * time talks to the service, and a channel on which a tab says that it changed something.
+ * time talks to the service, and one channel on which a tab says that it changed something: what
+ * sync remembers, or an Account's Published Songs.
  */
 
 export interface SyncLock {
@@ -34,15 +35,48 @@ export interface TabChannel {
   listen(heard: () => void): () => void;
 }
 
-export function broadcastTabs(name: string): TabChannel | undefined {
+/** What a tab tells the others of an Account: that its Published Songs changed. */
+export interface AccountTabSignal {
+  tell(account: string): void;
+  /** Calls `heard` with the Account another tab tells of; the answer stops listening. */
+  listen(heard: (account: string) => void): () => void;
+}
+
+/** The Account a message on the channel tells of, or null for any other message. */
+function publishedOf(message: unknown): string | null {
+  if (typeof message !== 'object' || message === null || !('published' in message)) return null;
+  return typeof message.published === 'string' ? message.published : null;
+}
+
+/**
+ * The App's one channel between its tabs, named `name`: sync's, and the signal that an Account's
+ * Published Songs changed, each hearing only its own messages.
+ */
+export function broadcastTabs(
+  name: string
+): { readonly sync: TabChannel; readonly published: AccountTabSignal } | undefined {
   if (typeof BroadcastChannel === 'undefined') return undefined;
   const channel = new BroadcastChannel(name);
+  const listen = (heard: (message: unknown) => void) => {
+    const onMessage = (event: MessageEvent) => heard(event.data);
+    channel.addEventListener('message', onMessage);
+    return () => channel.removeEventListener('message', onMessage);
+  };
   return {
-    tell: () => channel.postMessage('changed'),
-    listen(heard) {
-      const onMessage = () => heard();
-      channel.addEventListener('message', onMessage);
-      return () => channel.removeEventListener('message', onMessage);
+    sync: {
+      tell: () => channel.postMessage('changed'),
+      listen: (heard) =>
+        listen((message) => {
+          if (message === 'changed') heard();
+        }),
+    },
+    published: {
+      tell: (account) => channel.postMessage({ published: account }),
+      listen: (heard) =>
+        listen((message) => {
+          const account = publishedOf(message);
+          if (account !== null) heard(account);
+        }),
     },
   };
 }

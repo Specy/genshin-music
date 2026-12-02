@@ -45,24 +45,52 @@ import { messageOf, musicText, type MusicMessage } from '../messages';
 import type { MusicAppService } from '../service';
 import { newSignInMark } from '../signInReturn';
 import { pickFirst } from '../songGuard';
+import { music, whenSessionEnds } from '../switch.svelte';
+import { publishedSongsChanged } from './publishedChanges.svelte';
 
 /** The address's name for the person's own song the page publishes. */
 export const PUBLISH_ADDRESS_SONG = 'song';
+/** The address's name for the Published Song the person chose to publish again, when they chose one. */
+export const PUBLISH_ADDRESS_AS = 'as';
 
 /** The longest song ID an address may name: the App's own IDs are far shorter. */
 const SONG_ID_MAX = 128;
 
-/** The person's song the page publishes, from its address: null for none. */
-export function readPublishSong(params: URLSearchParams): string | null {
-  const id = params.get(PUBLISH_ADDRESS_SONG);
+/** An ID from the address: null for none, or for one longer than any the App gives. */
+function idFrom(params: URLSearchParams, name: string): string | null {
+  const id = params.get(name);
   return id !== null && id !== '' && id.length <= SONG_ID_MAX ? id : null;
 }
 
-/** Opens the page that publishes the person's song `songId`, first or again. */
-export async function openPublishPage(songId: string): Promise<void> {
+/** The person's song the page publishes, from its address: null for none. */
+export function readPublishSong(params: URLSearchParams): string | null {
+  return idFrom(params, PUBLISH_ADDRESS_SONG);
+}
+
+/**
+ * The Published Song the person chose to publish again, from the address: null when they chose
+ * none, and the page publishes again whatever their song remembers.
+ */
+export function readPublishAs(params: URLSearchParams): string | null {
+  return idFrom(params, PUBLISH_ADDRESS_AS);
+}
+
+/**
+ * Opens the page that publishes the person's song `songId`, first or again; `as`: the Published
+ * Song the person chose to publish again, which the page checks their song still remembers.
+ */
+export async function openPublishPage(
+  songId: string,
+  as: string | null = null,
+  options: { readonly replaceState?: boolean } = {}
+): Promise<void> {
   const path = resolve('/[library=library]/publish', { library: 'library' });
-  // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
-  await goto(`${path}?${PUBLISH_ADDRESS_SONG}=${encodeURIComponent(songId)}`);
+  const chosen = as === null ? '' : `&${PUBLISH_ADDRESS_AS}=${encodeURIComponent(as)}`;
+  const address = `${path}?${PUBLISH_ADDRESS_SONG}=${encodeURIComponent(songId)}${chosen}`;
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the IDs after it
+  if (options.replaceState === true) await goto(address, { replaceState: true });
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- as above
+  else await goto(address);
 }
 
 /** The kinds of song the Song Library takes: a chart is refused (CHART_NOT_ACCEPTED). */
@@ -408,14 +436,30 @@ async function songsPublishedAs(
 }
 
 /**
+ * Asks `question`, with its safe answer focused, for the session `session` only: it closes
+ * unanswered (null) as soon as someone else is signed in, here or in another tab.
+ */
+async function askInSession(question: string, session: number): Promise<boolean | null> {
+  if (music.session !== session) return null;
+  const ended = new AbortController();
+  const stop = whenSessionEnds(() => ended.abort());
+  try {
+    return await asyncConfirm(question, true, { safe: true, signal: ended.signal });
+  } finally {
+    stop();
+  }
+}
+
+/**
  * Takes one of the person's own Published Songs down, after the study's question with its safe
  * answer focused (3.9): it leaves the library at once, with its Reviews; Downloads stay their
- * owners'. The person's song then forgets what it was published as, while the Account that took it
- * down is still the one signed in. One the service does not find under this Account (taken down
- * from another device, or published from another Account) is said so, and the person's song
- * forgets it only once they say yes. Answers 'kept' when the person kept it, or nothing was asked
- * of the service; 'gone' once it is not in the library under this Account; and 'failed' when the
- * service did not take it down.
+ * owners'. The person's song then forgets what it was published as. Everything here belongs to the
+ * session it started in (music.session): the question closes when the session changes, and nothing
+ * that names the song is said, nor anything remembered, once another session is on. One the service
+ * does not find under this Account (taken down from another device, or published from another
+ * Account) is said so, and the person's song forgets it only once they say yes. Answers 'kept' when
+ * the person kept it, or nothing was asked of the service; 'gone' once it is not in the library
+ * under this Account; and 'failed' when the service did not take it down.
  */
 export async function takeDown(
   service: MusicAppService,
@@ -423,15 +467,18 @@ export async function takeDown(
 ): Promise<'kept' | 'gone' | 'failed'> {
   const account = signedIn();
   if (account === null) return 'kept';
-  const agreed = await asyncConfirm(t('publish:take_down_question', { title: song.title }), true, {
-    safe: true,
-  });
-  if (agreed !== true) return 'kept';
-  // The answer holds only for the Account it was asked for.
-  if (signedIn() !== account) {
+  const session = music.session;
+  const sameSession = () => music.session === session;
+  const agreed = await askInSession(
+    t('publish:take_down_question', { title: song.title }),
+    session
+  );
+  // The answer holds only for the session it was asked in.
+  if (!sameSession()) {
     logger.warn(t('places:versions_account_changed'));
     return 'kept';
   }
+  if (agreed !== true) return 'kept';
   let got: Awaited<ReturnType<MusicAppService['library']['takeDown']>>;
   try {
     got = await service.library.takeDown({ id: song.id });
@@ -439,9 +486,15 @@ export async function takeDown(
     console.error('library: the song was not taken down', error);
     got = { ok: false, error: { code: 'NO_ANSWER' } };
   }
+  if (got.ok || got.error.code === 'PUBLISHED_SONG_NOT_FOUND') publishedSongsChanged(account);
+  // An answer that comes once another session is on says nothing of the song to it.
+  if (!sameSession()) {
+    console.warn('library: a take-down answered once another session was on');
+    return got.ok ? 'gone' : 'kept';
+  }
   if (got.ok) {
     logger.success(t('publish:taken_down', { title: song.title }));
-    if (signedIn() === account) await forgetPublished(song.id);
+    await forgetPublished(song.id);
     return 'gone';
   }
   if (got.error.code !== 'PUBLISHED_SONG_NOT_FOUND') {
@@ -449,14 +502,12 @@ export async function takeDown(
     return 'failed';
   }
   // Not this Account's, or no longer: the person's song forgets it only once they say so.
-  if (signedIn() !== account || (await songsPublishedAs(song.id)).length === 0) {
-    logger.warn(musicText({ key: 'published_song_not_found' }));
+  if ((await songsPublishedAs(song.id)).length === 0) {
+    if (sameSession()) logger.warn(musicText({ key: 'published_song_not_found' }));
     return 'gone';
   }
-  const forget = await asyncConfirm(t('publish:not_found_forget', { title: song.title }), true, {
-    safe: true,
-  });
-  if (forget === true && signedIn() === account) await forgetPublished(song.id);
+  const forget = await askInSession(t('publish:not_found_forget', { title: song.title }), session);
+  if (forget === true && sameSession()) await forgetPublished(song.id);
   return 'gone';
 }
 

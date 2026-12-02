@@ -5,7 +5,8 @@ import { listenToLibrary } from '$lib/sync/hooks';
 import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
-import { music } from '$lib/music/switch.svelte';
+import { heardSession, music } from '$lib/music/switch.svelte';
+import { hearTabs } from '$lib/music/library/publishedChanges.svelte';
 import { changedElsewhereOf } from '$lib/music/songGuard';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { t } from '$i18n/binding.svelte';
@@ -45,6 +46,7 @@ class SyncStore {
    */
   start = async (service: MusicService, storageId: string) => {
     this.stop();
+    const tabs = broadcastTabs(`${storageId}-sync`);
     const engine: SyncEngine = new SyncEngine({
       service,
       memory: indexedDbSyncMemory(syncDatabaseName(storageId), {
@@ -53,20 +55,23 @@ class SyncStore {
       device: browserDevice(),
       lock: sharedLock(`${storageId}-sync`),
       songLock: sharedLock(`${storageId}-sync-songs`),
-      tabs: broadcastTabs(`${storageId}-sync`),
+      tabs: tabs?.sync,
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;
       music.signedIn = state.session.kind === 'signed-in';
+      heardSession(state.session);
       music.sessionRead = engine.stateRead;
       music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere);
     });
     const stopListening = listenToLibrary(engine);
+    const stopHearing = hearTabs(tabs?.published ?? null);
     const stopOnline = on(window, 'online', () => void engine.nudge());
     this.engine = engine;
     this.stopAll = () => {
       unsubscribe();
       stopListening();
+      stopHearing();
       stopOnline();
       engine.stop();
     };
@@ -79,6 +84,7 @@ class SyncStore {
     this.engine = null;
     this.state = SIGNED_OUT_STATE;
     music.signedIn = false;
+    heardSession(SIGNED_OUT_STATE.session);
     music.sessionRead = false;
     music.changedElsewhere = new Set();
   };

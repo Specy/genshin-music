@@ -21,6 +21,7 @@ export const PAGES_VERSIONS = {
     // Version 1 with nothing to tell: Home marks the Song Library "New!" until it is first opened.
     library: makePageVersion('library', 1),
     librarySong: makePageVersion('librarySong', 0),
+    ownSongs: makePageVersion('ownSongs', 0),
     player: makePageVersion('player', 9, [
         "Hold a note to sustain it, on the instruments that support it",
         ...(APP_NAME === "Sky"

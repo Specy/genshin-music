@@ -71,6 +71,12 @@ class MusicSwitch {
    * waits before it opens or saves a song, so that no save goes round sync (editorSession.svelte.ts).
    */
   sessionRead = $state(false);
+  /**
+   * Counts the changes of who is signed in on this device, by any way and heard from any tab, as
+   * sync last said (heardSession): an answer asked for in one session is dropped in another, and a
+   * question about a person's songs closes when it ends.
+   */
+  session = $state(0);
 
   get on(): boolean {
     return this.service !== null;
@@ -78,6 +84,37 @@ class MusicSwitch {
 }
 
 export const music = new MusicSwitch();
+
+/** Who the last session heard was: its kind and its Account. */
+let sessionHeard: string | null = null;
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- who waits for the session to end, never shown
+const sessionEnds = new Set<() => void>();
+
+/**
+ * Sync says who is signed in now (SyncStore, as its state changes in this tab or as another tab
+ * tells): when it is another session than the last heard, music.session goes up and whatever
+ * waited for the session to end hears it.
+ */
+export function heardSession(session: {
+  readonly kind: string;
+  readonly profile?: { readonly id: string };
+}): void {
+  const who = `${session.kind}:${session.profile?.id ?? ''}`;
+  if (who === sessionHeard) return;
+  sessionHeard = who;
+  music.session += 1;
+  for (const ended of [...sessionEnds]) ended();
+}
+
+/** Calls `ended` once, when the session changes; the answer stops waiting. */
+export function whenSessionEnds(ended: () => void): () => void {
+  const once = () => {
+    sessionEnds.delete(once);
+    ended();
+  };
+  sessionEnds.add(once);
+  return () => void sessionEnds.delete(once);
+}
 
 /** Counts the starts and stops: a start that sees a later one gives up. */
 let runs = 0;

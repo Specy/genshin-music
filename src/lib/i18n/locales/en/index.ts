@@ -2166,6 +2166,12 @@ export const i18n_en = {
     // When publishing again; title is the song's name. A button to publish it as a new song follows.
     gone: '"{{title}}" is not in the Song Library any more. It was taken down, or published from another account.',
     publish_as_new: 'Publish as a new song',
+    // "Publish again" was chosen for one published song, and by the time the page opened the
+    // person's own song remembered another one (or none): name is the person's song's name.
+    remembers_another:
+      'Your song "{{name}}" is now published as another song in the Song Library, not the one you chose. You can publish that one again.',
+    remembers_none:
+      'Your song "{{name}}" no longer remembers the song you chose in the Song Library. You can publish it as a new song.',
     // The address names a song that is not on this device.
     song_missing: 'This song is not among your songs on this device.',
     // Said once it is done; title is the song's title.
@@ -2407,6 +2413,98 @@ export const i18n_en = {
     // already joined in the language of the page.
     folder_not_removed:
       'The folder "{{folder_name}}" was not deleted, because songs in it changed while you were asked: {{songs}}. They stay in it. Look at them, then delete the folder again if you still want to.',
+  },
+  own_songs: {
+    // The person's own songs published in the Song Library, with their figures. The card on the
+    // account page, and the page that shows each song's figures.
+    card_title: 'Your songs in the Song Library',
+    page_title: 'Your published songs',
+    // The page's description for search engines; app is the app's name, such as "Sky Music".
+    page_description:
+      'Your songs in the Song Library of {{app}}, with their downloads, reviews and remixes.',
+    // The state of a published song: shown to everyone, or hidden by the people who look after the
+    // Song Library.
+    state_public: 'Public',
+    state_hidden: 'Hidden',
+    // reason is one of the sentences that say why a song was hidden, such as "It has offensive
+    // content."
+    hidden_because: 'Hidden. {{reason}}',
+    // Under the reason, on the page of the figures.
+    hidden_what_to_do:
+      'Only you can see it now. You can change it and publish it again, or take it down. It stays hidden until the people who look after the Song Library show it again.',
+    no_reviews: 'No reviews yet',
+    // number is how many more songs the page shows.
+    'more_songs+one': '{{number}} more song on the page of your figures',
+    'more_songs+other': '{{number}} more songs on the page of your figures',
+    // For screen readers, beside a song's average review: average is a number such as "4.5", and
+    // number how many reviews were given.
+    'review_label+one': 'Average: {{average}} out of 5 stars, from {{number}} review',
+    'review_label+other': 'Average: {{average}} out of 5 stars, from {{number}} reviews',
+    // A button that opens the page of the figures.
+    see_figures: 'See your songs and their figures',
+    // When the person has published no song. action is the name of the menu item, "Publish to the
+    // Song Library", already translated.
+    none: 'You have not published a song yet. To publish one, open the "⋯" menu of one of your songs in the Player or the Composer and choose "{{action}}".',
+    open_library: 'Open the Song Library',
+    offline: 'You are offline. The figures of your songs need a connection.',
+    // Beside "Publish again" in the menu of a published song, when the person's own song that was
+    // published is not on this device.
+    not_on_device: 'Not among your songs on this device',
+    // The totals of all the person's published songs, each a number with its name under it: the
+    // name alone, in the form that number asks for (the number is written above it).
+    totals_title: 'All your published songs',
+    'total_songs+one': 'Song',
+    'total_songs+other': 'Songs',
+    'total_downloads+one': 'Download',
+    'total_downloads+other': 'Downloads',
+    'total_reviews+one': 'Review',
+    'total_reviews+other': 'Reviews',
+    'total_remixes+one': 'Remix',
+    'total_remixes+other': 'Remixes',
+    // Under the totals, when the person has more published songs than the Song Library gives at
+    // once: number is how many, the newest, the totals are of.
+    'totals_newest+one': 'These totals are of your newest {{number}} song.',
+    'totals_newest+other': 'These totals are of your newest {{number}} songs.',
+    // A song's figures.
+    downloads: 'Downloads',
+    // number is a number of downloads: those by people signed in to an account, and those by people
+    // who were not.
+    'with_sign_in_count+one': '{{number}} download with a sign-in',
+    'with_sign_in_count+other': '{{number}} downloads with a sign-in',
+    'without_sign_in_count+one': '{{number}} download without a sign-in',
+    'without_sign_in_count+other': '{{number}} downloads without a sign-in',
+    // The chart of downloads by day. day is a short date, such as "Nov 20", which can end with a full
+    // stop of its own in some languages: no sentence ends with it. number is a number of downloads.
+    'day_downloads+one': '{{day}}: {{number}} download',
+    'day_downloads+other': '{{day}}: {{number}} downloads',
+    no_downloads_these_days: 'No downloads in these days.',
+    // Two sentences under the chart: the downloads of all its days, then the most in one day, and
+    // which day that was.
+    'chart_total+one': '{{number}} download in these days.',
+    'chart_total+other': '{{number}} downloads in these days.',
+    'chart_most+one': 'On {{day}}, the most in one day: {{number}} download.',
+    'chart_most+other': 'On {{day}}, the most in one day: {{number}} downloads.',
+    // The name of the table that says what the chart shows, read by screen readers and shown by
+    // "Show as a table". title is the song's title, from and to are short dates.
+    chart_caption: 'From {{from}} to {{to}}, the downloads of "{{title}}" by day.',
+    // A button under the chart that shows the same as a table of the days, and hides it again.
+    show_table: 'Show as a table',
+    hide_table: 'Hide the table',
+    // The heads of that table's columns.
+    day: 'Day',
+    with_sign_in: 'Signed in',
+    without_sign_in: 'Not signed in',
+    in_all: 'In all',
+    // Remixes: songs other people made from this one.
+    remixes: 'Remixes',
+    no_remixes: 'No one has made a song from this one yet.',
+    // number is how many songs were made from this one.
+    'remixes_count+one': '{{number}} song made from this one',
+    'remixes_count+other': '{{number}} songs made from this one',
+    // A link that opens the Song Library showing only those songs; and its name for screen readers,
+    // where title is the song's title.
+    show_remixes: 'Show them',
+    show_remixes_of: 'Show the songs made from "{{title}}"',
   },
 } as const;
 
