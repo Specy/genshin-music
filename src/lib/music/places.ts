@@ -10,9 +10,10 @@ import { songService } from '$core/Services/SongService';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
-import type { MoveOutcome, SyncState } from '$lib/sync/engine';
+import type { MoveOutcome, NotKept, SyncState } from '$lib/sync/engine';
+import { placeForNewSong, type NewSongPlace } from '$lib/sync/rules';
 import type { SongPlace, SongRefusal } from '$lib/sync/memory';
-import type { Allowance, RefusalReason } from '$lib/sync/service';
+import type { Allowance, ProfileId, RefusalReason } from '$lib/sync/service';
 import { language, t } from '$i18n/binding.svelte';
 import { messageOf, musicText } from './messages';
 import { music } from './switch.svelte';
@@ -201,6 +202,48 @@ export function statusText(line: StatusLine): string {
   }
 }
 
+/**
+ * Where a prompt for a new song's name starts, and whether "In my account" can be chosen: sync's
+ * rule (placeForNewSong, which the engine answers with too) read from the state as the interface
+ * reads it, so that a view of it follows the state; null while nobody is signed in.
+ */
+export function promptedPlace(state: SyncState = syncStore.state): NewSongPlace | null {
+  if (state.session.kind !== 'signed-in') return null;
+  return placeForNewSong({
+    signedIn: true,
+    prompted: true,
+    lastPlace: state.lastPlace,
+    allowance: state.allowance,
+  });
+}
+
+/** The Account signed in now, which a question about where songs go is asked for. */
+export function signedInAccount(): ProfileId | null {
+  const { session } = syncStore.state;
+  return session.kind === 'signed-in' ? session.profile.id : null;
+}
+
+/** Why a move to the Account had no room, with the numbers. */
+export function noRoomText(outcome: Extract<MoveOutcome, { readonly kind: 'no-room' }>): string {
+  const numbers = new Intl.NumberFormat(language());
+  return outcome.room === 0
+    ? allowanceFullText(outcome.allowance)
+    : t('places:move_no_room', {
+        needed: numbers.format(outcome.needed),
+        room: numbers.format(outcome.room),
+      });
+}
+
+/** Says why a new song is kept on this device, where the person chose their account. */
+export function sayNotKept(notKept: NotKept): void {
+  logger.warn(
+    notKept.kind === 'account-changed'
+      ? t('places:new_song_account_changed')
+      : t('places:new_song_no_room', { reason: noRoomText(notKept) }),
+    8000
+  );
+}
+
 /** The filter of the Songs panel by place; while signed out it keeps every song. */
 export function placeFilter(value: SongPlace): PlaceFilterChoice {
   return {
@@ -238,7 +281,6 @@ function refusalText(refusal: SongRefusal, name: string): string {
 
 /** Says what became of a move of the song `id`, named `name`, to `to`. */
 function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace): void {
-  const numbers = new Intl.NumberFormat(language());
   switch (outcome.kind) {
     case 'not-signed-in':
       logger.error(musicText({ key: 'signed_out' }));
@@ -253,15 +295,7 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
       logger.warn(t('places:choose_first', { song_name: name }), 8000);
       return;
     case 'no-room':
-      logger.error(
-        outcome.room === 0
-          ? allowanceFullText(outcome.allowance)
-          : t('places:move_no_room', {
-              needed: numbers.format(outcome.needed),
-              room: numbers.format(outcome.room),
-            }),
-        8000
-      );
+      logger.error(noRoomText(outcome), 8000);
       return;
     case 'moved':
       break;

@@ -8,8 +8,8 @@
 import {musicAppStandIn, type MusicAppStandIn} from '../src/lib/music/standIn'
 import {SIGNED_OUT_STATE, SyncEngine, type SyncClock, type SyncState} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
-import {inMemorySyncMemory} from '../src/lib/sync/memory'
-import {inTabLock} from '../src/lib/sync/tabs'
+import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
+import {inTabLock, type SyncLock, type TabChannel} from '../src/lib/sync/tabs'
 import type {SignInReturn} from '../src/lib/music/contract'
 import {music} from '../src/lib/music/switch.svelte'
 import {game as currentGame} from '$game'
@@ -39,6 +39,11 @@ export interface Harness {
     readonly standIn: MusicAppStandIn
     readonly engine: SyncEngine
     readonly device: DeviceLibrary
+    /** What a second tab of the same device shares with this one (anotherTab). */
+    readonly memory: SyncMemory
+    readonly lock: SyncLock
+    /** A second tab of this device: its own engine, on the same songs, memory and lock. */
+    anotherTab(tabs: TabChannel): SyncEngine
     stop(): void
 }
 
@@ -50,6 +55,8 @@ export async function startHarness(options: {
     picture?: boolean
     signInReturn?: SignInReturn
     before?: (standIn: MusicAppStandIn) => void
+    /** The channel on which this tab hears the others (anotherTab). */
+    tabs?: TabChannel
 } = {}): Promise<Harness> {
     const {accountStore: testAccountStore} = await import('../src/lib/stores/AccountStore.svelte')
     stopLast?.()
@@ -60,13 +67,15 @@ export async function startHarness(options: {
     if (options.signedIn !== false) standIn.signInAs(ANA)
     options.before?.(standIn)
     const device = inMemoryDevice()
-    const engine = new SyncEngine({
-        service: standIn.service,
-        memory: inMemorySyncMemory(),
-        device,
-        lock: inTabLock(),
-        clock,
-    })
+    const memory = inMemorySyncMemory()
+    const lock = inTabLock()
+    const engine = new SyncEngine({service: standIn.service, memory, device, lock, clock, tabs: options.tabs})
+    const others: SyncEngine[] = []
+    const anotherTab = (tabs: TabChannel) => {
+        const other = new SyncEngine({service: standIn.service, memory, device, lock, clock, tabs})
+        others.push(other)
+        return other
+    }
     const unsubscribe = engine.subscribe(state => { testSync.state = state })
     testSync.engine = engine
     testAccountStore.start(standIn.service, options.signInReturn ?? null)
@@ -77,6 +86,7 @@ export async function startHarness(options: {
     const stop = () => {
         unsubscribe()
         engine.stop()
+        for (const other of others) other.stop()
         testAccountStore.stop()
         testSync.engine = null
         testSync.state = SIGNED_OUT_STATE
@@ -84,5 +94,5 @@ export async function startHarness(options: {
         music.ready = false
     }
     stopLast = stop
-    return {standIn, engine, device, stop}
+    return {standIn, engine, device, memory, lock, anotherTab, stop}
 }

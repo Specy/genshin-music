@@ -44,7 +44,8 @@ describe('the demo', () => {
         if (engine === null) throw new Error('no sync')
         expect(engine.state.session.kind).toBe('signed-in')
         const demoId = await signedIn.songService.addSong({...buildComposedSong().serialize(), name: 'A demo song', folderId: null})
-        await engine.songAdded(demoId, 'account')
+        const {session} = engine.state
+        await engine.songAdded(demoId, {place: 'account', account: session.kind === 'signed-in' ? session.profile.id : null})
         await engine.moveToAccount([realId])
         await engine.syncNow()
         expect(engine.state.songs.get(demoId)?.status).toBe('up-to-date')

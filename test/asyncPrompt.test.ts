@@ -69,6 +69,47 @@ describe('the App\'s questions as they were', () => {
     })
 })
 
+describe('the prompt for a text, as it was', () => {
+    const write = (value: string) => {
+        const input = target.querySelector<HTMLInputElement>('.prompt-input')
+        if (input === null) throw new Error('no prompt is open')
+        input.value = value
+        input.dispatchEvent(new Event('input', {bubbles: true}))
+        flushSync()
+        return input
+    }
+
+    it('Enter in its field answers what was written', async () => {
+        const answer = asyncPromptStore.prompt('Name the folder')
+        await settle()
+        write('Festival').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
+        expect(await answer).toBe('Festival')
+    })
+
+    it('Enter elsewhere answers what was written, even on one of its buttons', async () => {
+        const answer = asyncPromptStore.prompt('Name the folder')
+        await settle()
+        write('Festival').blur()
+        enter()
+        expect(await answer).toBe('Festival')
+        const again = asyncPromptStore.prompt('Name the folder')
+        await settle()
+        write('Lanterns')
+        const cancel = [...target.querySelectorAll('button')].find(one => one.textContent?.trim() === 'Cancel')
+        cancel?.focus()
+        enter()
+        expect(await again).toBe('Lanterns')
+    })
+
+    it('Escape answers nothing', async () => {
+        const answer = asyncPromptStore.prompt('Name the folder')
+        await settle()
+        write('Festival').blur()
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
+        expect(await answer).toBeNull()
+    })
+})
+
 describe('a question that removes something', () => {
     it('has No focused when it opens, and Enter presses No, not Yes', async () => {
         const answer = asyncPromptStore.confirm('Sign out of this App?', true, {safe: true})

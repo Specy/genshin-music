@@ -34,6 +34,11 @@ vi.mock('../src/lib/music/noticeDialogs.svelte', async importOriginal => {
                     dialogs.shown.push(text)
                     return 'closed' as const
                 },
+                // A question (the first sign-in offer, songPlaceChoice.test.ts') closed unanswered.
+                ask: async question => {
+                    dialogs.shown.push(question)
+                    return {answer: null}
+                },
             })
         }
     }
@@ -183,7 +188,7 @@ describe('signing out', () => {
         // A song added while offline waits to be sent.
         await device.writeSong({...buildComposedSong().serialize(), id: 'mine', name: 'Starfall Overture', folderId: null})
         harness.standIn.setOffline(true)
-        await engine.songAdded('mine', 'account')
+        await engine.songAdded('mine', {place: 'account', account: ANA.id})
         expect(testSync.state.waiting).toBe(1)
 
         const pill = vi.spyOn(logger, 'showPill')

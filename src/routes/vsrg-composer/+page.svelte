@@ -33,7 +33,8 @@
   import { AudioPlayer } from '$lib/audio/AudioPlayer';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import type { KeyboardEventData } from '$lib/providers/KeyboardProvider';
-  import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { askSongName } from '$lib/music/songPlaces.svelte';
   import { createShortcutListener, type ShortcutListener } from '$stores/KeybindsStore.svelte';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import { settingsService } from '$core/Services/SettingsService';
@@ -578,9 +579,9 @@
         await saveSong();
       }
     }
-    const name = await asyncPrompt(t('question:enter_song_name'));
-    if (name) {
-      const newVsrg = new VsrgSong(name);
+    const answer = await askSongName(t('question:enter_song_name'));
+    if (answer !== null && answer.name) {
+      const newVsrg = new VsrgSong(answer.name);
       newVsrg.set({
         bpm: settings.bpm.value,
         keys: settings.keys.value,
@@ -588,7 +589,7 @@
         snapPoint,
       });
       newVsrg.addTrack();
-      const id = await songsStore.addSong(newVsrg);
+      const id = await songsStore.addSong(newVsrg, answer.place);
       newVsrg.set({ id });
       vsrg = newVsrg;
       //the references below point into the song being replaced
@@ -858,11 +859,14 @@
   }
 
   async function saveSong() {
-    const name = vsrg.id !== null ? vsrg.name : await asyncPrompt(t('question:enter_song_name'));
-    if (name === null) return null;
-    vsrg.set({ name });
+    const answer =
+      vsrg.id !== null
+        ? { name: vsrg.name, place: undefined }
+        : await askSongName(t('question:enter_song_name'));
+    if (answer === null) return null;
+    vsrg.set({ name: answer.name });
     if (vsrg.id === null) {
-      const id = await songsStore.addSong(vsrg);
+      const id = await songsStore.addSong(vsrg, answer.place);
       vsrg.set({ id });
     } else {
       songsStore.updateSong(vsrg);

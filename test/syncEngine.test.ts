@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {SyncEngine, type SyncClock} from '../src/lib/sync/engine'
+import {SyncEngine, type ChosenPlace, type SyncClock} from '../src/lib/sync/engine'
 import {inMemoryDevice} from '../src/lib/sync/device'
 import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
@@ -16,6 +16,12 @@ import {VsrgSong} from './imports'
 // each test makes the engine read and send by calling it, and moves the clock itself.
 
 const PROFILE = {id: 'profile-one-abcdef', displayName: 'One'}
+
+/** `place`, as a prompt answers it on `engine`: asked for the Account signed in there now. */
+function chosen(place: 'account' | 'device', engine: SyncEngine): ChosenPlace {
+    const {session} = engine.state
+    return {place, account: session.kind === 'signed-out' ? null : session.profile.id}
+}
 
 function world() {
     let now = 1_700_000_000_000
@@ -35,7 +41,7 @@ function world() {
             /** A song made on this device, as a prompt or a copy adds it. */
             async add(id: string, name: string, place?: 'account' | 'device', on = engine) {
                 await library.writeSong({...buildComposedSong().serialize(), id, name, folderId: null})
-                await on.songAdded(id, place)
+                await on.songAdded(id, place === undefined ? undefined : chosen(place, on))
             },
             async edit(id: string, name: string, on = engine) {
                 const song = await library.song(id)
@@ -139,7 +145,7 @@ describe('a song kept in the Account', () => {
         const {a, standIn} = await signedIn()
         // A song saved by a newer version of the app, which the service does not read yet.
         await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'From the future', folderId: null, version: 999})
-        await a.engine.songAdded('newer', 'account')
+        await a.engine.songAdded('newer', chosen('account', a.engine))
         await a.add('fine', 'Fine', 'account')
         await a.engine.syncNow()
         expect(a.engine.state.songs.get('newer')).toEqual({status: 'refused', refusal: {code: 'NOT_A_SONG', reason: 'newer-version', edit: 1}})
@@ -333,18 +339,46 @@ describe('deleting and moving between the two kinds', () => {
 describe('the Allowance', () => {
     it('refuses a song new to the count when full, and the song waits as refused', async () => {
         const {a, standIn} = await signedIn()
+        // Full before this device has read it: both songs go, and the service refuses the second.
         standIn.setAllowed(1)
         await a.add('s1', 'One', 'account')
-        await a.engine.syncNow()
-        expect(a.engine.placeForNewSong(true)).toEqual({place: 'device', accountAvailable: false})
         await a.add('s2', 'Two', 'account')
         await a.engine.syncNow()
+        expect(a.engine.placeForNewSong(true)).toEqual({place: 'device', accountAvailable: false})
         expect(a.engine.state.songs.get('s2')).toEqual({status: 'refused', refusal: {code: 'ALLOWANCE_FULL'}})
         expect(a.engine.state.allowance).toEqual({allowed: 1, used: 1})
         standIn.setAllowed(2)
         await a.engine.syncNow()
         await a.engine.syncNow()
         expect(standIn.song('s2')?.state).toBe('synced')
+    })
+
+    it('keeps a new song on this device when the Allowance it knows has no room, and says why', async () => {
+        const {a, standIn} = await signedIn()
+        standIn.setAllowed(2)
+        await a.engine.syncNow()
+        await a.add('s1', 'One', 'account')
+        // The room counts the songs still on their way, and everything that moves together: a
+        // new chart needs room for the song it is played over too.
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'tune', name: 'Tune', folderId: null})
+        const chart = new VsrgSong('Chart')
+        chart.audioSongId = 'tune'
+        await a.library.writeSong({...chart.serialize(), id: 'chart', folderId: null})
+        expect(await a.engine.songAdded('chart', chosen('account', a.engine))).toEqual({
+            place: 'device',
+            notKept: {kind: 'no-room', allowance: {allowed: 2, used: 0}, needed: 2, room: 1},
+        })
+        expect(a.engine.state.songs.has('chart')).toBe(false)
+        expect(a.engine.state.songs.has('tune')).toBe(false)
+        await a.add('s2', 'Two', 'account')
+        await a.engine.syncNow()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's3', name: 'Three', folderId: null})
+        expect(await a.engine.songAdded('s3', chosen('account', a.engine))).toEqual({
+            place: 'device',
+            notKept: {kind: 'no-room', allowance: {allowed: 2, used: 2}, needed: 1, room: 0},
+        })
+        expect(a.engine.state.songs.has('s3')).toBe(false)
+        expect(standIn.allowance()).toEqual({allowed: 2, used: 2})
     })
 
     it('decides the place of a song added with no prompt by the last choice', async () => {
@@ -431,6 +465,7 @@ describe('refusals, silence and failures half way', () => {
     it('reads the order of changes a page at a time', async () => {
         const {a, b, standIn} = await signedIn()
         standIn.setAllowed(300)
+        await a.engine.syncNow()
         for (let i = 0; i < 205; i++) await a.add(`s${i}`, `Song ${i}`, 'account')
         await a.engine.syncNow()
         const before = standIn.calls.filter(call => call === 'changes.read').length
@@ -843,10 +878,106 @@ describe('the first sign-in on a device with songs', () => {
         await a.engine.refreshSignIn()
         expect(a.engine.state.songs.size).toBe(0)
         expect(a.engine.state.firstSignInOffer).toEqual({songs: ['new', 'middle', 'old'], preselected: ['new', 'middle'], allFit: false, room: 2})
-        await a.engine.answerFirstSignInOffer(['new', 'middle'])
+        await a.engine.answerFirstSignInOffer(['new', 'middle'], {account: PROFILE.id})
         await a.engine.syncNow()
         expect(w.standIn.allowance()).toEqual({allowed: 2, used: 2})
         expect(a.engine.state.firstSignInOffer).toBeNull()
+    })
+
+    /** A device with `ids`' songs, the oldest first, and PROFILE signed in on it for the first time. */
+    async function firstSignIn(ids: string[], allowed = 50) {
+        const w = world()
+        w.standIn.setAllowed(allowed)
+        const a = w.device()
+        await a.engine.start()
+        for (const id of ids) await a.add(id, id)
+        w.standIn.signInAs(PROFILE)
+        await a.engine.refreshSignIn()
+        return {...w, a}
+    }
+
+    it('"Move all" read when the offer opened moves nothing once the room has shrunk, and it is offered again', async () => {
+        const {a, standIn} = await firstSignIn(['old', 'middle', 'new'], 3)
+        const all = a.engine.state.firstSignInOffer?.songs ?? []
+        expect(a.engine.state.firstSignInOffer?.allFit).toBe(true)
+        // Another device fills a place while the person reads the offer.
+        await standIn.service.songs.put({id: 'elsewhere', startedFrom: 0, file: new File([gzipSync(strToU8(JSON.stringify({...buildComposedSong().serialize(), id: 'elsewhere'})))], 'elsewhere.json.gz')})
+        await a.engine.syncNow()
+        expect(await a.engine.answerFirstSignInOffer(all, {account: PROFILE.id})).toEqual({kind: 'no-room', allowance: {allowed: 3, used: 1}, needed: 3, room: 2})
+        expect([...a.engine.state.songs.keys()]).toEqual(['elsewhere'])
+        expect(a.engine.state.firstSignInOffer).toMatchObject({allFit: false, room: 2})
+        expect(await a.engine.answerFirstSignInOffer(['new', 'middle'], {account: PROFILE.id})).toMatchObject({kind: 'moved', songs: ['new', 'middle']})
+        expect(a.engine.state.firstSignInOffer).toBeNull()
+    })
+
+    it('a chart and the song it is played over count together against the room', async () => {
+        const {a} = await firstSignIn(['tune'], 1)
+        const chart = new VsrgSong('Chart')
+        chart.audioSongId = 'tune'
+        await a.library.writeSong({...chart.serialize(), id: 'chart', folderId: null})
+        expect(await a.engine.answerFirstSignInOffer(['chart'], {account: PROFILE.id})).toMatchObject({kind: 'no-room', needed: 2, room: 1})
+        expect(a.engine.state.firstSignInOffer).not.toBeNull()
+    })
+
+    it('an answer given for another Account, or for songs all gone, does nothing, and the offer stays', async () => {
+        const {a} = await firstSignIn(['old', 'new'])
+        expect(await a.engine.answerFirstSignInOffer(['new'], {account: 'profile-two-abcdef'})).toEqual({kind: 'account-changed'})
+        expect(await a.engine.answerFirstSignInOffer([], {account: null})).toEqual({kind: 'account-changed'})
+        await a.library.removeSong('new')
+        await a.engine.songRemoved('new')
+        expect(await a.engine.answerFirstSignInOffer(['new'], {account: PROFILE.id})).toEqual({kind: 'song-changed', songs: ['new']})
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(a.engine.state.firstSignInOffer?.songs).toEqual(['old'])
+    })
+
+    it('two tabs that both answer it act once: the second answer does nothing', async () => {
+        const {a} = await firstSignIn(['old', 'new'])
+        const other = a.tab()
+        await other.start()
+        expect(other.state.firstSignInOffer).not.toBeNull()
+        const [first, second] = await Promise.all([
+            a.engine.answerFirstSignInOffer([], {account: PROFILE.id}),
+            other.answerFirstSignInOffer(['old', 'new'], {account: PROFILE.id}),
+        ])
+        expect(first).toEqual({kind: 'later'})
+        expect(second).toEqual({kind: 'answered'})
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.size).toBe(0)
+        // The other tab heard it: its offer is gone too.
+        expect(other.state.firstSignInOffer).toBeNull()
+    })
+})
+
+describe('an answer holds only for the Account it was asked for', () => {
+    it('a new song chosen for another Account, or asked while nobody was signed in, stays on this device', async () => {
+        const {a, standIn} = await signedIn()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'One', folderId: null})
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's2', name: 'Two', folderId: null})
+        expect(await a.engine.songAdded('s1', {place: 'account', account: 'profile-two-abcdef'})).toEqual({place: 'device', notKept: {kind: 'account-changed'}})
+        expect(await a.engine.songAdded('s2', {place: 'device', account: null})).toEqual({place: 'device', notKept: {kind: 'account-changed'}})
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(standIn.song('s1')).toBeNull()
+        // The last choice of the Account signed in is not the other one's.
+        expect(a.engine.state.lastPlace).toBe('account')
+    })
+
+    it('a choice for the Account signed in once it signed out puts the song on this device', async () => {
+        const {a} = await signedIn()
+        const asked = chosen('account', a.engine)
+        await a.engine.signOut()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'One', folderId: null})
+        expect(await a.engine.songAdded('s1', asked)).toEqual({place: 'device', notKept: {kind: 'account-changed'}})
+        // Asked for nobody, and nobody signed in: nothing to say.
+        expect(await a.engine.songAdded('s1', {place: 'device', account: null})).toBeNull()
+    })
+
+    it('songs chosen to move for another Account do not move', async () => {
+        const {a} = await signedIn()
+        await a.add('s1', 'One', 'device')
+        expect(await a.engine.moveToAccount(['s1'], {account: 'profile-two-abcdef'})).toEqual({kind: 'account-changed'})
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(await a.engine.moveToAccount(['s1'], {account: PROFILE.id})).toMatchObject({kind: 'moved', done: ['s1']})
     })
 })
 
@@ -856,7 +987,7 @@ describe('folders', () => {
         await a.library.writeFolder({id: 'folder-1', name: 'Favourites', sortOrder: 'alphabetical'})
         await a.engine.folderSaved('folder-1')
         await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'In it', folderId: 'folder-1'})
-        await a.engine.songAdded('s1', 'account')
+        await a.engine.songAdded('s1', chosen('account', a.engine))
         await a.engine.syncNow()
         await b.engine.syncNow()
         expect(b.library.foldersById.get('folder-1')?.name).toBe('Favourites')

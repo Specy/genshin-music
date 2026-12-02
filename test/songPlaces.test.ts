@@ -628,8 +628,8 @@ describe('the Backup page', () => {
         expect(text()).toBe('')
         switchOn(signedIn())
         show(MusicPart, {load, props: {}, signedIn: true})
-        await settle()
-        expect(text()).toBe('A backup holds the songs on this device. Songs in your account are also kept online.')
+        // Waits for the line itself, which comes in behind a dynamic import.
+        await vi.waitFor(() => expect(text()).toBe('A backup holds the songs on this device. Songs in your account are also kept online.'))
         const page = readFileSync('src/routes/backup/+page.svelte', 'utf8')
         expect(page).toContain("<MusicPart signedIn load={() => import('$cmp/music/BackupPlaceLine.svelte')} props={{}} />")
     })

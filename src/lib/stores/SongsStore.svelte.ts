@@ -7,7 +7,8 @@ import {
   type SongStorable,
 } from '$core/Songs/Song.svelte';
 import { syncHooks } from '$lib/sync/hooks';
-import type { SongPlace } from '$lib/sync/memory';
+import type { ChosenPlace } from '$lib/sync/engine';
+import { sayNotKept } from '$lib/music/songPlaces.svelte';
 
 class SongsStore {
   songs: SongStorable[] = $state([]);
@@ -29,10 +30,14 @@ class SongsStore {
     syncHooks.songRemoved(id);
     this.sync();
   };
-  /** `place` is where a prompt asked the song to go; with none, sync's rule for no prompt applies. */
-  addSong = async (song: Song, place?: SongPlace) => {
+  /**
+   * `place` is where a prompt asked the song to go (askSongName), said again when sync could not
+   * keep it there; with none, sync's rule for no prompt applies.
+   */
+  addSong = async (song: Song, place?: ChosenPlace) => {
     const result = await songService.addSong(song.serialize());
-    syncHooks.songAdded(result, place);
+    const added = syncHooks.songAdded(result, place);
+    if (place !== undefined) sayNotKept(added);
     this.sync();
     return result;
   };

@@ -4,9 +4,12 @@
    * (the interface study, 3.2 and 3.12): the toast that says how the return from the accounts site
    * went; the pill "You are signed out" with "Sign in", when the sign-in ended on the service's
    * side, until pressed or closed; the notice, once, that the Account is refused; and each unread
-   * notice of the service, once, as a dialog, after the App's own welcome and update prompts.
+   * notice of the service, once, as a dialog, after the App's own welcome and update prompts; and
+   * at the first sign-in on a device that has songs, the offer to move them to the Account, with
+   * the list for choosing songs, which the account page opens too (the study, 3.3). The offer and
+   * the list are loaded only once someone is signed in.
    */
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { APP_NAME } from '$core/legacyConfig';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -15,6 +18,8 @@
   import { messageOf, musicText, signInReturnMessage } from '$lib/music/messages';
   import { NoticeDialogs } from '$lib/music/noticeDialogs.svelte';
   import { signIn } from '$lib/music/account';
+  import { syncStore } from '$stores/SyncStore.svelte';
+  import MusicPart from './MusicPart.svelte';
   import { t } from '$i18n/binding.svelte';
   import type { RefusalReason } from '$lib/sync/service';
 
@@ -22,6 +27,7 @@
   const REFUSAL_TOLD = `${APP_NAME}_music_refusal_told`;
 
   const dialogs = new NoticeDialogs();
+  onDestroy(() => dialogs.stop());
   let pillShown = false;
 
   const account = $derived(accountStore.state);
@@ -118,4 +124,22 @@
           )
       );
   });
+
+  // The offer once the engine has it: it says whether this Account was asked on this device.
+  const offerFor = $derived.by(() => {
+    const { session, firstSignInOffer } = syncStore.state;
+    return session.kind === 'signed-in' && firstSignInOffer !== null ? session.profile.id : null;
+  });
+  $effect(() => {
+    if (!music.ready || offerFor === null) return;
+    const profile = offerFor;
+    untrack(() => {
+      import('$lib/music/moveSongs.svelte').then(
+        ({ offerFirstSignIn }) => offerFirstSignIn(dialogs, profile),
+        (error: unknown) => console.error('music: the offer to move songs did not load', error)
+      );
+    });
+  });
 </script>
+
+<MusicPart signedIn load={() => import('./MoveSongsList.svelte')} props={{}} />

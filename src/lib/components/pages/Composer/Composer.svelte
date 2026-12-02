@@ -67,7 +67,9 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { songService } from '$core/Services/SongService';
   import { fileService } from '$core/Services/FileService';
-  import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { askSongName } from '$lib/music/songPlaces.svelte';
+  import type { ChosenPlace } from '$lib/sync/engine';
   import {
     createKeyboardListener,
     createReleaseGuard,
@@ -1952,8 +1954,9 @@
     }
   }
 
-  async function addSong(songToAdd: ComposedSong | RecordedSong) {
-    const id = await songsStore.addSong(songToAdd);
+  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
+  async function addSong(songToAdd: ComposedSong | RecordedSong, place?: ChosenPlace) {
+    const id = await songsStore.addSong(songToAdd, place);
     songToAdd.id = id;
     return songToAdd;
   }
@@ -1970,12 +1973,12 @@
   async function updateSong(songToSave: ComposedSong): Promise<boolean> {
     //if it is the default song, ask for name and add it
     if (songToSave.name === 'Untitled') {
-      const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-      if (name === null || !mounted) return false;
-      songToSave.name = name;
+      const answer = await askSongName(t('question:ask_song_name_cancellable'));
+      if (answer === null || !mounted) return false;
+      songToSave.name = answer.name;
       changes = 0;
       songToSave.history?.markSavepoint();
-      await addSong(songToSave);
+      await addSong(songToSave, answer.place);
       midiPreviewLoaded = false;
       return true;
     }
@@ -1991,10 +1994,10 @@
     } else {
       //if it doesn't exist, add it
       if (songToSave.name.includes('- Composed')) {
-        const name = await asyncPrompt(t('composer:ask_song_name_for_composed_song_version'));
-        if (name === null) return false;
-        songToSave.name = name;
-        await addSong(songToSave);
+        const answer = await askSongName(t('composer:ask_song_name_for_composed_song_version'));
+        if (answer === null) return false;
+        songToSave.name = answer.name;
+        await addSong(songToSave, answer.place);
         changes = 0;
         songToSave.history?.markSavepoint();
         midiPreviewLoaded = false;
@@ -2026,9 +2029,9 @@
         if (!(await updateSong(song))) return;
       }
     }
-    const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-    if (name === null) return;
-    const newSong = new ComposedSong(name, [
+    const answer = await askSongName(t('question:ask_song_name_cancellable'));
+    if (answer === null) return;
+    const newSong = new ComposedSong(answer.name, [
       game.instruments.list[0],
       game.instruments.list[0],
       game.instruments.list[0],
@@ -2041,7 +2044,7 @@
     newSong.pitch = settings.pitch.value;
     changes = 0;
     if (!mounted) return;
-    const added = (await addSong(newSong)) as ComposedSong;
+    const added = (await addSong(newSong, answer.place)) as ComposedSong;
     if (!mounted) return;
     //same reason as loadSong's guard: creating replaces the song under a running transport
     if (playbackActive || transport.isRunning) void togglePlay(false);

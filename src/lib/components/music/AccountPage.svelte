@@ -2,8 +2,9 @@
   /**
    * The account page's cards (the interface study, 3.2 and 3.14). Signed out: one card that says
    * what an account adds. Signed in: the Account, the line that the two Apps sign in separately,
-   * the songs kept in the account, and the notices. The cards of one's Published Songs and of one's
-   * profile, and "Move songs to your account", come in later phases, after these.
+   * the songs kept in the account, with "Move songs to your account" while some are only on this
+   * device, and the notices. The cards of one's Published Songs and of one's profile come in later
+   * phases, after these.
    */
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
@@ -13,6 +14,7 @@
   import ProfilePicture from './ProfilePicture.svelte';
   import AccountPlaceholder from './AccountPlaceholder.svelte';
   import RecentlyDeleted from './RecentlyDeleted.svelte';
+  import MusicPart from './MusicPart.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
@@ -171,6 +173,12 @@
       {/if}
       <div class="account-line">
         <div>{t('account:only_on_device', { number: numbers.format(localSongs) })}</div>
+        {#if localSongs > 0}
+          <div class="account-buttons">
+            <!-- Loaded only while someone is signed in, as what it opens is. -->
+            <MusicPart signedIn load={() => import('./MoveSongsButton.svelte')} props={{}} />
+          </div>
+        {/if}
       </div>
       <div class="account-line">
         <div>

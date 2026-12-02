@@ -17,7 +17,8 @@
   import { metronome } from '$lib/audio/Metronome';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
-  import { sayWithPlace } from '$lib/music/songPlaces.svelte';
+  import { askSongName, sayWithPlace } from '$lib/music/songPlaces.svelte';
+  import type { ChosenPlace } from '$lib/sync/engine';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
@@ -641,9 +642,10 @@
     );
   }
 
-  async function addSong(song: RecordedSong | ComposedSong) {
+  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
+  async function addSong(song: RecordedSong | ComposedSong, place?: ChosenPlace) {
     try {
-      const id = await songsStore.addSong(song);
+      const id = await songsStore.addSong(song, place);
       song.id = id;
       const type = song.type ?? (song.data.isComposedVersion ? 'composed' : 'recorded');
       sayWithPlace(
@@ -706,10 +708,10 @@
     if (!newState && recording.notes.length > 0) {
       //if there was a song recording — keys still held at stop count as released now
       recording.closeAllOpenNotes();
-      const songName = await asyncPrompt(t('question:ask_song_name_cancellable'));
+      const answer = await askSongName(t('question:ask_song_name_cancellable'));
       if (!mounted) return;
-      if (songName !== null) {
-        const song = new RecordedSong(songName, recording.notes, [instruments[0].name]);
+      if (answer !== null) {
+        const song = new RecordedSong(answer.name, recording.notes, [instruments[0].name]);
         //the recorded track sounds as the keyboard did: its Instrument Settings (the Variant) too
         song.instruments = song.instruments.map((ins, i) =>
           i === 0 ? ins.clone().set({ settings: { ...instruments[0].settings } }) : ins
@@ -717,7 +719,7 @@
         song.bpm = settings.bpm.value;
         song.pitch = settings.pitch.value;
         song.reverb = settings.reverb.value;
-        addSong(song);
+        addSong(song, answer.place);
         Analytics.userSongs('record', { page: 'player' });
       }
     } else {

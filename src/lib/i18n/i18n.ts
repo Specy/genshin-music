@@ -22,6 +22,8 @@ declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: typeof defaultNS;
     resources: EngI18n;
+    // As init() below sets it: a counted string's forms are keyed `name+one`, `name+other`.
+    pluralSeparator: '+';
   }
 }
 

@@ -4,7 +4,9 @@
  * and what answers it while someone is signed in (./places.ts) is loaded behind a dynamic import.
  */
 import type { SongPlace } from '$lib/sync/memory';
+import type { AddedSong, ChosenPlace } from '$lib/sync/engine';
 import { syncHooks } from '$lib/sync/hooks';
+import { asyncPromptStore } from '$stores/AsyncPromptStore.svelte';
 import { music, musicExpected } from './switch.svelte';
 
 /**
@@ -39,6 +41,54 @@ export function sayWithPlace(
     ([{ withPlaces }, placed]) => say(withPlaces(message, placed)),
     () => say(message)
   );
+}
+
+/**
+ * A new song's name, and the place chosen for it with the Account it was asked for: undefined
+ * with the switch off, where no place is asked.
+ */
+export interface NewSongName {
+  readonly name: string;
+  readonly place: ChosenPlace | undefined;
+}
+
+/**
+ * Asks a new song's name, and while signed in where to keep it (the interface study, 3.3): the
+ * App's prompt with the choice under the name, starting where sync's rule says. The answer's
+ * place goes to songsStore.addSong, and holds only for the Account it was asked for: asked while
+ * nobody is signed in, it is this device. With the switch off, or nobody signed in, it is the
+ * prompt as it always was, and nothing more is loaded.
+ */
+export async function askSongName(question: string): Promise<NewSongName | null> {
+  const places = music.on && music.signedIn ? await import('./places').catch(() => null) : null;
+  if (!music.on || (music.signedIn && places === null)) {
+    const answer = await asyncPromptStore.promptSong(question, null);
+    return answer === null ? null : { name: answer.name, place: undefined };
+  }
+  const account = places?.signedInAccount() ?? null;
+  const start = places?.promptedPlace() ?? null;
+  const answer = await asyncPromptStore.promptSong(question, start?.place ?? null);
+  if (answer === null) return null;
+  // What the choice shows as the name is answered: the device once the Allowance is full. Sync
+  // checks the Account and the room once more as it keeps the song (SyncEngine.songAdded).
+  const available = places?.promptedPlace()?.accountAvailable ?? false;
+  const place = answer.place !== null && available ? answer.place : 'device';
+  return { name: answer.name, place: { place, account } };
+}
+
+/**
+ * Says why a song added with askSongName's answer is not where the person chose, once sync has
+ * placed it (`added`, from syncHooks.songAdded): another Account signed in, or no room.
+ */
+export function sayNotKept(added: Promise<AddedSong | null>): void {
+  added
+    .then(async (song) => {
+      const notKept = song?.notKept;
+      if (notKept === undefined || notKept === null) return;
+      const places = await import('./places');
+      places.sayNotKept(notKept);
+    })
+    .catch((error: unknown) => console.error('music: where a new song went', error));
 }
 
 /** Resolves once the start of the switch has ended, having turned it on or not. */

@@ -101,7 +101,7 @@ describe('what the stores tell sync', () => {
 
     function listen() {
         const listener: SyncListener = {
-            songAdded: vi.fn(async () => {}),
+            songAdded: vi.fn(async () => null),
             songSaved: vi.fn(async () => {}),
             songRemoved: vi.fn(async () => {}),
             folderSaved: vi.fn(async () => {}),
@@ -114,8 +114,8 @@ describe('what the stores tell sync', () => {
     it('a song added, saved, renamed and deleted', async () => {
         const listener = listen()
         const song = buildComposedSong()
-        const id = await songsStore.addSong(song, 'account')
-        expect(listener.songAdded).toHaveBeenCalledWith(id, 'account')
+        const id = await songsStore.addSong(song, {place: 'account', account: 'profile-ana-00000001'})
+        expect(listener.songAdded).toHaveBeenCalledWith(id, {place: 'account', account: 'profile-ana-00000001'})
         song.id = id
         await songsStore.updateSong(song)
         await songsStore.renameSong(id, 'Renamed')

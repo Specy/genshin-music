@@ -4,7 +4,10 @@
   import { asyncPromptStore } from '$stores/AsyncPromptStore.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
+  import type { SongPlace } from '$lib/sync/memory';
   import DecoratedCard from '../layout/DecoratedCard.svelte';
+  import MusicPart from '../music/MusicPart.svelte';
+  import { giveFocusBack } from '../utility/focus';
 
   // One file renders all three dialogs (confirm + free-text prompt + option
   // select) directly against asyncPromptStore's state, rather than splitting
@@ -32,14 +35,8 @@
   const selectState = asyncPromptStore.selectState;
 
   // A question that asks for focus (a confirm marked `safe`, a select given `focus`) gives it
-  // back when it ends to what had it before, unless the person or another dialog moved it since.
-  function giveFocusBack(to: Element | null, dialog: HTMLElement | undefined) {
-    const now = document.activeElement;
-    const stillHere = now === null || now === document.body || dialog?.contains(now) === true;
-    if (!stillHere) return;
-    if (to instanceof HTMLElement && to !== document.body && to.isConnected) to.focus();
-    else if (now instanceof HTMLElement) now.blur();
-  }
+  // back when it ends to what had it before, unless the person or another dialog moved it since
+  // (giveFocusBack).
 
   // ---- Confirm dialog ----
   let confirmIsMounted = $state(false);
@@ -158,6 +155,10 @@
 
   function handlePromptKeydown(e: KeyboardEvent) {
     if (!promptState.deferred) return;
+    // In the question of a new song's name, Enter on a button is that button's own press: on a
+    // place it chooses the place and answers nothing; the name field and Ok answer the question.
+    const onButton = document.activeElement instanceof HTMLButtonElement;
+    if (e.key === 'Enter' && promptState.place !== null && onButton) return;
     if (e.key === 'Enter' && value) asyncPromptStore.answerPrompt(value);
     if (e.key === 'Escape' && promptState.cancellable) asyncPromptStore.answerPrompt(null);
   }
@@ -270,6 +271,17 @@
       bind:value
       onkeydown={handlePromptInputKeydown}
     />
+    {#if promptState.place !== null}
+      <!-- Where a new song is kept, while signed in: loaded behind the switch, as MusicPart says. -->
+      <MusicPart
+        signedIn
+        load={() => import('../music/PlaceChoice.svelte')}
+        props={{
+          place: promptState.place,
+          onChange: (place: SongPlace) => (promptState.place = place),
+        }}
+      />
+    {/if}
     <div class="prompt-row">
       <button
         class="prompt-button"

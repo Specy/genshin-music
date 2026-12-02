@@ -21,6 +21,11 @@ vi.mock('../src/lib/components/music/PlaceStatus.svelte', track('PlaceStatus'))
 vi.mock('../src/lib/components/music/PlaceFilter.svelte', track('PlaceFilter'))
 vi.mock('../src/lib/components/music/PlaceMenuRow.svelte', track('PlaceMenuRow'))
 vi.mock('../src/lib/components/music/BackupPlaceLine.svelte', track('BackupPlaceLine'))
+vi.mock('../src/lib/components/music/PlaceChoice.svelte', track('PlaceChoice'))
+vi.mock('../src/lib/components/music/MoveSongsList.svelte', track('MoveSongsList'))
+vi.mock('../src/lib/components/music/MoveSongsButton.svelte', track('MoveSongsButton'))
+vi.mock('../src/lib/music/moveSongs.svelte', track('moveSongs'))
+vi.mock('../src/lib/music/songChoice', track('songChoice'))
 vi.mock('../src/lib/music/places', track('places'))
 vi.mock('../src/lib/music/placeMarks.svelte', track('placeMarks'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
@@ -31,7 +36,9 @@ vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/'), state: {
 import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
-import {sayWithPlace, remindToBackUp} from '../src/lib/music/songPlaces.svelte'
+import {sayWithPlace, remindToBackUp, askSongName} from '../src/lib/music/songPlaces.svelte'
+import AsyncPrompt from '../src/lib/components/shell/AsyncPrompt.svelte'
+import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -86,9 +93,26 @@ describe('where songs are kept, with the switch off', () => {
         expect(loaded).toEqual(new Set())
     })
 
+    it('the question of a new song\'s name asks the name alone, loading nothing', async () => {
+        show(AsyncPrompt, {})
+        const answer = askSongName("Write the song's name")
+        await vi.waitFor(() => expect(asyncPromptStore.promptState.deferred).not.toBeNull())
+        flushSync()
+        expect(target.querySelector('.prompt-input')).not.toBeNull()
+        expect(target.querySelector('.place-choice')).toBeNull()
+        const input = target.querySelector<HTMLInputElement>('.prompt-input')
+        if (input === null) throw new Error('no prompt')
+        input.value = 'Starfall Overture'
+        input.dispatchEvent(new Event('input', {bubbles: true}))
+        flushSync()
+        input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
+        expect(await answer).toEqual({name: 'Starfall Overture', place: undefined})
+        expect(loaded).toEqual(new Set())
+    })
+
     it('is imported only by the parts that are shown behind the switch', () => {
         const root = join(__dirname, '..', 'src')
-        const staticImport = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/places|music\/placeMarks\.svelte|Place(Mark|Status|Filter|MenuRow)\.svelte|BackupPlaceLine\.svelte)['"]/m
+        const staticImport = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/places|music\/placeMarks\.svelte|music\/moveSongs\.svelte|music\/songChoice|Place(Mark|Status|Filter|MenuRow|Choice)\.svelte|MoveSongs(List|Button)\.svelte|BackupPlaceLine\.svelte)['"]/m
         const importers = sources(root)
             .map(path => relative(root, path).replaceAll('\\', '/'))
             .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
@@ -96,6 +120,10 @@ describe('where songs are kept, with the switch off', () => {
         expect(importers.length).toBeGreaterThan(0)
         for (const importer of importers)
             expect(importer.startsWith('lib/components/music/'), importer).toBe(true)
+        // Moving songs is a signed-in person's alone: what is shown signed out loads it lazily.
+        const moving = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/moveSongs\.svelte|MoveSongs(List|Button)\.svelte)['"]/m
+        for (const shown of ['lib/components/music/MusicShell.svelte', 'lib/components/music/AccountPage.svelte'])
+            expect(moving.test(readFileSync(join(root, shown), 'utf8')), shown).toBe(false)
     })
 })
 
@@ -117,9 +145,46 @@ describe('where songs are kept, with the switch on and nobody signed in', () => 
             await settle()
             expect(target.textContent).toContain('Starfall Overture')
             expect(loaded.has('PlaceStatus')).toBe(true)
-            for (const part of ['PlaceMark', 'PlaceFilter', 'PlaceMenuRow', 'placeMarks', 'BackupPlaceLine'])
+            for (const part of ['PlaceMark', 'PlaceFilter', 'PlaceMenuRow', 'placeMarks', 'BackupPlaceLine', 'PlaceChoice', 'moveSongs'])
                 expect(loaded.has(part), part).toBe(false)
             expect(target.querySelector('[data-place-mark], .place-filter')).toBeNull()
+
+            // Nor does the question of a new song's name, which asks the name alone.
+            unmount(mounted)
+            target.innerHTML = ''
+            show(AsyncPrompt, {})
+            const answer = askSongName("Write the song's name")
+            await vi.waitFor(() => expect(asyncPromptStore.promptState.deferred).not.toBeNull())
+            flushSync()
+            expect(target.querySelector('.prompt-input')).not.toBeNull()
+            expect(target.querySelector('.place-choice')).toBeNull()
+            expect(loaded.has('PlaceChoice')).toBe(false)
+            const input = target.querySelector<HTMLInputElement>('.prompt-input')
+            if (input === null) throw new Error('no prompt')
+            input.value = 'Moonlit Path'
+            input.dispatchEvent(new Event('input', {bubbles: true}))
+            flushSync()
+            input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
+            // Asked for nobody: were someone signed in before the song is saved, it stays on this device.
+            expect(await answer).toEqual({name: 'Moonlit Path', place: {place: 'device', account: null}})
+
+            // Nor the shell on every page and the account page: moving songs is loaded once
+            // someone is signed in.
+            unmount(mounted)
+            target.innerHTML = ''
+            // Imported here: what they import would count as loaded with the switch off above.
+            const {default: MusicShell} = await import('../src/lib/components/music/MusicShell.svelte')
+            const {default: AccountPage} = await import('../src/lib/components/music/AccountPage.svelte')
+            show(MusicShell, {})
+            const page = mount(AccountPage, {target})
+            try {
+                flushSync()
+                await vi.waitFor(() => expect(target.textContent).toContain('Everything else in'))
+                for (const part of ['moveSongs', 'MoveSongsList', 'MoveSongsButton', 'songChoice'])
+                    expect(loaded.has(part), part).toBe(false)
+            } finally {
+                unmount(page)
+            }
         } finally {
             music.service = null
             music.ready = false

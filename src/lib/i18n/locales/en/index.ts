@@ -1547,6 +1547,8 @@ export const i18n_en = {
     no_songs_yet: 'No songs in your account yet.',
     // number is a number of songs.
     only_on_device: 'Songs only on this device: {{number}}',
+    // A button beside the line above: it opens a list for choosing which of them to move.
+    move_songs: 'Move songs to your account',
     recently_deleted: 'Recently deleted',
     // number is a number of songs.
     recently_deleted_count: 'Recently deleted ({{number}})',
@@ -1714,6 +1716,57 @@ export const i18n_en = {
     // On the backup page, while signed in.
     backup_line:
       'A backup holds the songs on this device. Songs in your account are also kept online.',
+    // In the App's question that asks a new song's name, while signed in: where to keep the song.
+    // place_label names the two choices together, for screen readers.
+    place_label: 'Where to keep the song',
+    place_account: 'In my account',
+    place_device: 'On this device',
+    // The question at the first sign-in on a device that has songs. number is a number of songs,
+    // written; the form is chosen by that number (i18next's plural forms: +one, +few, +many,
+    // +other, as each language has them), so that the words agree with it.
+    'offer_question+one':
+      'Songs on this device: {{number}}\n\nKeep it in your account too? It stays on this device as well.',
+    'offer_question+other':
+      'Songs on this device: {{number}}\n\nKeep them in your account too? They stay on this device as well.',
+    // The answers to the question above. number is the number of songs on this device, and the
+    // form is chosen by it, as above.
+    'offer_move_all+one': 'Move the song',
+    'offer_move_all+other': 'Move all ({{number}})',
+    // Under "Move all", when the account has no room for all of them. room is a number of songs.
+    offer_room: 'Not enough room. Room left in your account: {{room}}',
+    offer_choose: 'Choose songs…',
+    offer_later: 'Not now',
+    // Under "Not now". Its form is chosen by the number of songs, as above.
+    'offer_later_text+one': 'You can move it later from your account page.',
+    'offer_later_text+other': 'You can move them later from your account page.',
+    // The list for choosing the songs to move to the account.
+    choose_title: 'Move songs to your account',
+    choose_text: 'The songs you choose are kept in your account, and stay on this device too.',
+    // The list's counter. chosen is how many songs are chosen, room how many more songs the account
+    // has room for.
+    chosen_count: 'Chosen: {{chosen}} of {{room}}',
+    // The same, before the account has said how many songs it holds.
+    chosen_uncounted: 'Chosen: {{chosen}}',
+    // A button that moves the chosen songs to the account.
+    move: 'Move',
+    // number is a number of songs.
+    moved_many: 'Songs moved to your account: {{number}}',
+    songs_changed:
+      'Nothing was moved: some of the songs changed while you were choosing. Try again.',
+    // In the list, when the account's room shrank while it was open (another device saved songs).
+    choose_over: 'Your account has less room now than the songs chosen need. Choose fewer songs.',
+    // Said after a move of many songs, on a line of its own under how many moved and how many wait.
+    // number is a number of songs.
+    not_moved_count: 'Songs that could not be moved, kept on this device: {{number}}',
+    // An error stopped a move of many songs.
+    move_failed: 'Something went wrong, and the songs were not moved. Try again.',
+    // The person chose "In my account" for a new song, and before it was saved another account was
+    // signed in on this device, or none.
+    new_song_account_changed:
+      'The new song was saved on this device only, because the account signed in changed while you were naming it.',
+    // The person chose "In my account" for a new song, and the account had no room for it when it
+    // was saved. reason says why, with the numbers, on a line of its own.
+    new_song_no_room: 'The new song was saved on this device only.\n{{reason}}',
   },
 } as const;
 

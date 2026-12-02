@@ -2,9 +2,16 @@
 // pending promise with null (supersede-cancel), then installs the new
 // question/cancellable/deferred.
 
+import type { SongPlace } from '$lib/sync/memory';
+
 export type AsyncPromptState = {
   question: string;
   cancellable: boolean;
+  /**
+   * Where a new song is kept, asked under its name (promptSong): the place chosen so far, or null
+   * where the prompt asks only for a text, as every prompt did before accounts.
+   */
+  place: SongPlace | null;
   deferred: ((value: string | null) => void) | null;
 };
 export type AsyncConfirmState = {
@@ -16,6 +23,11 @@ export type AsyncConfirmState = {
    */
   safe: boolean;
   deferred: ((value: boolean | null) => void) | null;
+};
+/** The answer to a prompt for a new song's name: the name, and the place chosen, if one was asked. */
+export type AsyncSongAnswer = {
+  name: string;
+  place: SongPlace | null;
 };
 export type AsyncConfirmOptions = {
   safe?: boolean;
@@ -51,6 +63,7 @@ class AsyncPromptStore {
   promptState: AsyncPromptState = $state({
     question: '',
     cancellable: true,
+    place: null,
     deferred: null,
   });
   confirmState: AsyncConfirmState = $state({
@@ -73,7 +86,28 @@ class AsyncPromptStore {
       Object.assign(this.promptState, {
         question,
         cancellable,
+        place: null,
         deferred: res,
+      });
+    });
+  };
+
+  /**
+   * Asks a new song's name and, with `place` given, where to keep it, starting at `place`: the
+   * dialog shows the choice under the name while the music switch is on and someone is signed in
+   * (src/lib/music/songPlaces.svelte.ts says which to start at). With `place` null it is the
+   * prompt above, and answers the place as null.
+   */
+  promptSong = (question: string, place: SongPlace | null) => {
+    if (this.promptState.deferred) this.promptState.deferred(null);
+    return new Promise<AsyncSongAnswer | null>((res) => {
+      Object.assign(this.promptState, {
+        question,
+        cancellable: true,
+        place,
+        // The place is read as the name is answered, so it is the one shown at that moment.
+        deferred: (name: string | null) =>
+          res(name === null ? null : { name, place: this.promptState.place }),
       });
     });
   };

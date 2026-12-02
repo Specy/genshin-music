@@ -86,7 +86,7 @@ describe('AccountStore', () => {
     it('signs out through the sync engine, which ends the sign-in and forgets the profile', async () => {
         const {standIn, store, engine, library} = await setup()
         await library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'Mine', folderId: null})
-        await engine.songAdded('s1', 'account')
+        await engine.songAdded('s1', {place: 'account', account: ANA.id})
         await engine.syncNow()
         expect(standIn.song('s1')).toMatchObject({state: 'synced'})
         expect(await store.signOut()).toEqual({kind: 'signed-out', kept: []})

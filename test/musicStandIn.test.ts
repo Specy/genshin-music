@@ -572,7 +572,7 @@ describe('as the sync stand-in', () => {
         const engine = new SyncEngine({service: standIn.service, memory: inMemorySyncMemory(), device: library, lock: inTabLock(), clock})
         await engine.start()
         await library.writeSong({...tuneSong(1), id: 's1', name: 'Kept', folderId: null})
-        await engine.songAdded('s1', 'account')
+        await engine.songAdded('s1', {place: 'account', account: ANA.id})
         await engine.syncNow()
         expect(standIn.song('s1')).toMatchObject({version: 1, state: 'synced'})
         expect(await standIn.service.songs.get({id: 's1'})).toMatchObject({ok: true, value: {version: 1, changedAt: new Date(now)}})

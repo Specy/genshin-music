@@ -202,6 +202,48 @@ export interface MoveQuestion {
   readonly edits: ReadonlyMap<string, number>;
 }
 
+/**
+ * Who a question about where songs go was asked for: the Account signed in as it was shown. An
+ * answer holds only while the same Account is signed in; the engine checks it under its lock.
+ */
+export interface AccountQuestion {
+  /** null: the question was asked while nobody was signed in. */
+  readonly account: ProfileId | null;
+}
+
+/** The place a person chose for a new song in the question that asked its name. */
+export interface ChosenPlace extends AccountQuestion {
+  readonly place: SongPlace;
+}
+
+/** Why a new song was not kept where the person chose: it stays on this device. */
+export type NotKept = Extract<MoveOutcome, { readonly kind: 'no-room' | 'account-changed' }>;
+
+/** Where a song added on this device went (songAdded). */
+export interface AddedSong {
+  readonly place: SongPlace;
+  /** Why it is not where the person chose, or null when it is, or nobody chose. */
+  readonly notKept: NotKept | null;
+}
+
+/** What became of the answer to the first sign-in offer (answerFirstSignInOffer). */
+export type OfferOutcome =
+  | MoveOutcome
+  /** "Not now": nothing moved, and the offer is not made again. */
+  | { readonly kind: 'later' }
+  /** Another tab answered it first: nothing was done. */
+  | { readonly kind: 'answered' };
+
+/** The songs a person can choose to move to the Account (songsToMove). */
+export interface MoveChoice {
+  /** This device's Local Songs, newest first. */
+  readonly songs: readonly string[];
+  /** For each of them, the other Local Songs that move with it: a chart's song [0037]. */
+  readonly together: ReadonlyMap<string, readonly string[]>;
+  /** How many more songs the Allowance has room for, or null before it is counted. */
+  readonly room: number | null;
+}
+
 export type MoveAsk =
   | { readonly kind: 'ask'; readonly question: MoveQuestion; readonly songs: readonly string[] }
   | Extract<MoveOutcome, { readonly kind: 'choose-first' | 'not-signed-in' }>;
@@ -352,22 +394,30 @@ export class SyncEngine {
 
   /**
    * A song was added on this device, with the place the person chose, or none where no prompt
-   * asked. Answers where it went, or null when nobody is signed in.
+   * asked. Answers where it went, or null when nobody is signed in and nobody was asked about it.
+   * A choice holds only for the Account it was asked for, and "In my account" only while the
+   * Allowance has room for the song and what moves with it: otherwise the song stays on this
+   * device, and the answer says why.
    */
-  async songAdded(id: string, chosen?: SongPlace): Promise<SongPlace | null> {
+  async songAdded(id: string, chosen?: ChosenPlace): Promise<AddedSong | null> {
     // One after another, in the order they were added, so that each counts the songs before it.
     const placed = await this.lock.run(() => this.placeNewSong(id, chosen));
     if (placed !== null) await this.publish();
     return placed;
   }
 
-  private async placeNewSong(id: string, chosen?: SongPlace): Promise<SongPlace | null> {
+  private async placeNewSong(id: string, chosen?: ChosenPlace): Promise<AddedSong | null> {
     const profile = await this.signedInProfile();
+    if (chosen !== undefined && chosen.account !== profile)
+      return { place: 'device', notKept: { kind: 'account-changed' } };
     if (profile === null) return null;
     const account =
       chosen === undefined
         ? await this.memory.account(profile)
-        : await this.memory.changeAccount(profile, (stored) => ({ ...stored, lastPlace: chosen }));
+        : await this.memory.changeAccount(profile, (stored) => ({
+            ...stored,
+            lastPlace: chosen.place,
+          }));
     // The songs on their way take room that the service has not counted yet: an import of many
     // songs fills the Allowance as it goes, and those past it stay on the device.
     const onTheirWay = (await this.memory.songs()).filter(
@@ -375,17 +425,20 @@ export class SyncEngine {
     ).length;
     const { allowance } = account;
     const place =
-      chosen ??
+      chosen?.place ??
       placeForNewSong({
         signedIn: true,
         prompted: false,
         lastPlace: account.lastPlace,
         allowance: allowance === null ? null : { ...allowance, used: allowance.used + onTheirWay },
       }).place;
-    return place === 'account' &&
-      (await this.toAccount(profile, [id], this.clock.now())).includes(id)
-      ? 'account'
-      : 'device';
+    if (place === 'device') return { place, notKept: null };
+    // A chart goes with the song it is played over: the room counts both.
+    const noRoom = await this.noRoomFor(profile, [id]);
+    if (noRoom !== null) return { place: 'device', notKept: chosen === undefined ? null : noRoom };
+    return (await this.toAccount(profile, [id], this.clock.now())).includes(id)
+      ? { place: 'account', notKept: null }
+      : { place: 'device', notKept: null };
   }
 
   /** A song was saved on this device: an edit, a rename, a move to another folder. */
@@ -399,13 +452,16 @@ export class SyncEngine {
     if (record !== undefined) await this.publish();
   }
 
-  /** A song was deleted on this device. */
+  /**
+   * A song was deleted on this device. Told to the other tabs even for a Local Song, which sync
+   * holds no record of: a list of songs open in one of them follows it.
+   */
   async songRemoved(id: string): Promise<void> {
-    const record = await this.memory.changeSong(
+    await this.memory.changeSong(
       id,
       (stored) => stored && { ...stored, intent: 'deleted', other: null }
     );
-    if (record !== undefined) await this.publish();
+    await this.publish();
   }
 
   /** A folder was made, renamed or given another sort order on this device. */
@@ -432,30 +488,17 @@ export class SyncEngine {
   /**
    * Moves Local Songs to the Account, each chart with the song it is played over, when the
    * Allowance has room for all of them; and sends them, answering once the service has answered.
+   * With `question`, the Account the person chose them for, nothing moves unless it is the one
+   * signed in.
    */
-  async moveToAccount(ids: readonly string[]): Promise<MoveOutcome> {
+  async moveToAccount(ids: readonly string[], question?: AccountQuestion): Promise<MoveOutcome> {
     const recorded = await this.lock.run(async (): Promise<RecordedMove | MoveOutcome> => {
       const profile = await this.signedInProfile();
       if (profile === null) return { kind: 'not-signed-in' };
-      const songs = await this.device.songs();
-      const records = (await this.memory.songs()).filter((record) => record.account === profile);
-      // The service holds a song still while a move back to the device waits to be sent.
-      const held = new Set(
-        records.flatMap((record) =>
-          record.intent === 'synced' || record.version > 0 ? [record.id] : []
-        )
-      );
-      const needed = movingTogether(ids, songs, 'account').filter(
-        (id) => songs.some((song) => song.id === id) && !held.has(id)
-      ).length;
-      const { allowance } = await this.memory.account(profile);
-      if (allowance !== null && needed > 0) {
-        const room = roomLeft(
-          allowance,
-          records.filter((record) => onItsWay(record, profile)).length
-        );
-        if (needed > room) return { kind: 'no-room', allowance, needed, room };
-      }
+      if (question !== undefined && question.account !== profile)
+        return { kind: 'account-changed' };
+      const noRoom = await this.noRoomFor(profile, ids);
+      if (noRoom !== null) return noRoom;
       return { kind: 'recorded', profile, songs: await this.toAccount(profile, ids, 0) };
     });
     if (recorded.kind !== 'recorded') return recorded;
@@ -549,14 +592,70 @@ export class SyncEngine {
     void this.pass(false);
   }
 
-  /** The answer to the first sign-in offer: the songs to move, or none for "not now". */
-  async answerFirstSignInOffer(ids: readonly string[]): Promise<void> {
+  /**
+   * The Local Songs the person can choose to move to the Account, with what moves with each and
+   * the room left, counted as moveToAccount counts it; null while nobody is signed in.
+   */
+  async songsToMove(): Promise<MoveChoice | null> {
     const profile = await this.signedInProfile();
-    if (profile === null) return;
-    await this.toAccount(profile, ids, 0);
-    await this.memory.changeAccount(profile, (stored) => ({ ...stored, offerAnswered: true }));
+    if (profile === null) return null;
+    const songs = await this.device.songs();
+    const local = await this.localSongs();
+    const isLocal = new Set(local);
+    const together = new Map(
+      local.map((id) => [
+        id,
+        movingTogether([id], songs, 'account').filter(
+          (other) => other !== id && isLocal.has(other)
+        ),
+      ])
+    );
+    const { allowance } = await this.memory.account(profile);
+    const onTheirWay = (await this.memory.songs()).filter((record) =>
+      onItsWay(record, profile)
+    ).length;
+    return {
+      songs: local,
+      together,
+      room: allowance === null ? null : roomLeft(allowance, onTheirWay),
+    };
+  }
+
+  /**
+   * The answer to the first sign-in offer, given for `question`'s Account: the songs to move, or
+   * none for "not now"; the songs are sent as moveToAccount sends them. The offer counts as
+   * answered only when the answer is acted on: "not now", or a move recorded. Nothing is done when
+   * another Account is signed in, when another tab answered first, when the Allowance has no room
+   * for every song that moves (a chart with its song, counting the songs on their way), or when
+   * none of the songs is still a Local Song; the offer is then made again.
+   */
+  async answerFirstSignInOffer(
+    ids: readonly string[],
+    question: AccountQuestion
+  ): Promise<OfferOutcome> {
+    const recorded = await this.lock.run(async (): Promise<RecordedMove | OfferOutcome> => {
+      const profile = await this.signedInProfile();
+      if (profile === null) return { kind: 'not-signed-in' };
+      if (question.account !== profile) return { kind: 'account-changed' };
+      if ((await this.memory.account(profile)).offerAnswered) return { kind: 'answered' };
+      const answered = () =>
+        this.memory.changeAccount(profile, (stored) => ({ ...stored, offerAnswered: true }));
+      if (ids.length === 0) {
+        await answered();
+        return { kind: 'later' };
+      }
+      const local = new Set(await this.localSongs());
+      const still = ids.filter((id) => local.has(id));
+      if (still.length === 0) return { kind: 'song-changed', songs: [...ids] };
+      const noRoom = await this.noRoomFor(profile, still);
+      if (noRoom !== null) return noRoom;
+      const songs = await this.toAccount(profile, still, 0);
+      await answered();
+      return { kind: 'recorded', profile, songs };
+    });
+    if (recorded.kind === 'recorded') return this.sendMove(recorded, 'account');
     await this.publish();
-    void this.pass(false);
+    return recorded;
   }
 
   /**
@@ -1135,6 +1234,32 @@ export class SyncEngine {
     return records.flatMap((record) =>
       record?.intent === 'synced' && record.account === account ? [record] : []
     );
+  }
+
+  /**
+   * Under the lock: what is missing for every song that moves to the Account with `ids` (a chart
+   * with its song), counting the songs on their way, or null when the Allowance has room for them,
+   * or is not counted yet. A song the service holds still needs no room.
+   */
+  private async noRoomFor(
+    profile: ProfileId,
+    ids: readonly string[]
+  ): Promise<Extract<MoveOutcome, { readonly kind: 'no-room' }> | null> {
+    const songs = await this.device.songs();
+    const records = (await this.memory.songs()).filter((record) => record.account === profile);
+    // The service holds a song still while a move back to the device waits to be sent.
+    const held = new Set(
+      records.flatMap((record) =>
+        record.intent === 'synced' || record.version > 0 ? [record.id] : []
+      )
+    );
+    const needed = movingTogether(ids, songs, 'account').filter(
+      (id) => songs.some((song) => song.id === id) && !held.has(id)
+    ).length;
+    const { allowance } = await this.memory.account(profile);
+    if (allowance === null || needed === 0) return null;
+    const room = roomLeft(allowance, records.filter((record) => onItsWay(record, profile)).length);
+    return needed > room ? { kind: 'no-room', allowance, needed, room } : null;
   }
 
   /** Sends a move just recorded, and says what became of each of its songs. */
