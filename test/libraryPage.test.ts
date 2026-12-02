@@ -58,7 +58,10 @@ import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {APP_NAMES} from '../src/lib/music/messages'
-import {LIBRARY_PAGE_DEFAULT, type LibraryQuery} from '../src/lib/music/contract'
+import {LIBRARY_PAGE_DEFAULT, SONG_CATEGORIES, type LibraryQuery} from '../src/lib/music/contract'
+import {instrumentsOf} from '../src/lib/components/music/library/LibraryFilters.svelte'
+import {isNewSong, NEW_SONG_DAYS} from '../src/lib/music/library/newSong'
+import {tInstrument} from '../src/lib/i18n/binding.svelte'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
 import {buildComposedSong} from './builders'
 import {game as currentGame} from '$game'
@@ -330,7 +333,10 @@ describe('a row', () => {
         const mark = row.querySelector('.library-row-game')
         expect(mark?.getAttribute('aria-label')).toBe(`Made for ${APP_NAMES[OTHER]}. Converted when played or downloaded.`)
         expect(text(mark)).toContain(OTHER === 'sky' ? 'Sky' : 'Genshin')
-        expect(text(row.querySelector('.library-row-average'))).toBe('★ – Not enough reviews yet')
+        // "New", quietly, in the place of the star and the average; the tooltip and the name say why.
+        expect(text(row.querySelector('.library-row-average'))).toBe('New Not enough reviews yet')
+        expect(row.querySelector('.library-row-new')?.getAttribute('aria-label')).toBe('New. Not enough reviews yet.')
+        expect(row.querySelector('.library-row-no-average')).toBeNull()
         expect(row.querySelector('.library-row-artist')).toBeNull()
         expect(text(row.querySelector('.library-row-downloads-words'))).toBe('1 download')
     })
@@ -833,16 +839,18 @@ describe('for the keyboard and screen readers', () => {
 })
 
 describe('the mini player on the page', () => {
-    it('holds the song listened to, with "Open" for its page and Download', async () => {
+    it('holds the song listened to, its title and author a link to its page, and Download', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         show(LibraryPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.listen-button')?.click()
         await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
-        const open = target.querySelector('.mini-player a.library-mini-button')
+        // No separate "Open": the title and the author are the link, with the word that says so.
+        expect(target.querySelector('.mini-player a.library-mini-button')).toBeNull()
+        const open = target.querySelector('.mini-player a.mini-player-song-link')
         expect(open?.getAttribute('href')).toBe(`/library/song?id=${ids['Moonlit Path']}`)
-        expect(open?.getAttribute('aria-label')).toBe('Open the page of "Moonlit Path"')
+        expect(text(open)).toBe('Moonlit Path Ben · Open song')
         const download = target.querySelector<HTMLButtonElement>('.mini-player button.library-mini-button')
         expect(download?.getAttribute('aria-label')).toBe('Download "Moonlit Path"')
         download?.click()
@@ -851,3 +859,257 @@ describe('the mini player on the page', () => {
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
     })
 })
+
+
+describe('the filters\' tray', () => {
+    it('starts folded in every window, a wide one too, and asks no media query whether to open', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}])
+        const asked = vi.fn((query: string) => Object.assign(new EventTarget(), {matches: true, media: query, onchange: null, addListener: () => {}, removeListener: () => {}}))
+        window.matchMedia = asked
+        show(LibraryPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
+        expect(target.querySelector('.library-filters')).toBeNull()
+        expect(target.querySelector('.library-filters-button')?.getAttribute('aria-expanded')).toBe('false')
+        expect(asked).not.toHaveBeenCalled()
+    })
+
+    it('opens with the game and the kind first, each other group a line of chips, and says how many songs match', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
+        show(LibraryPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        button('Filters').click()
+        flushSync()
+        const tray = target.querySelector('.library-filters')
+        expect(target.querySelector('.library-filters-button')?.getAttribute('aria-expanded')).toBe('true')
+        expect([...(tray?.querySelectorAll('.library-filter-name') ?? [])].map(name => text(name))).toEqual(['Game', 'Kind', 'Complexity', 'Length', 'Instruments', 'Categories'])
+        expect(tray?.querySelectorAll('.library-filter-short')).toHaveLength(2)
+        // The service answers no total: the songs it has listed, all of them here.
+        expect(text(tray?.querySelector('.library-tray-matching') ?? null)).toBe('Songs that match: 2')
+        // Nothing chosen: no "Clear filters" yet, and "Done" on the right.
+        expect(tray?.querySelector('.library-tray-buttons .library-clear')).toBeNull()
+        expect(text(tray?.querySelector('.library-tray-buttons') ?? null)).toBe('Done')
+    })
+
+    it('takes a chip chosen, counts the songs again, and "Done" folds it with the choice kept', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}])
+        const list = listCalls(harness)
+        show(LibraryPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
+        button('Filters').click()
+        flushSync()
+        chipNamed('Anime').click()
+        await vi.waitFor(() => expect(lastQuery(list)?.categories).toEqual(['anime']))
+        expect(chipNamed('Anime').getAttribute('aria-pressed')).toBe('true')
+        await vi.waitFor(() => expect(text(target.querySelector('.library-tray-matching'))).toBe('No songs match.'))
+        expect(text(target.querySelector('.library-tray-buttons'))).toBe('Clear filters Done')
+        button('Done').click()
+        flushSync()
+        expect(target.querySelector('.library-filters')).toBeNull()
+        expect(document.activeElement).toBe(target.querySelector('.library-filters-button'))
+        // Folded, the choice shows as its chip.
+        expect(text(target.querySelector('.library-chosen'))).toContain('Anime')
+        expect(testPage.url.searchParams.getAll('category')).toEqual(['anime'])
+    })
+
+    it('says "or more" while the library has more of the songs that match', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, Array.from({length: LIBRARY_PAGE_DEFAULT + 1}, (_, index) => ({title: `Song ${String(index).padStart(2, '0')}`})))
+        show(LibraryPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
+        button('Filters').click()
+        flushSync()
+        expect(text(target.querySelector('.library-tray-matching'))).toBe(`Songs that match: ${LIBRARY_PAGE_DEFAULT} or more`)
+        button('Show more').click()
+        await vi.waitFor(() => expect(text(target.querySelector('.library-tray-matching'))).toBe(`Songs that match: ${LIBRARY_PAGE_DEFAULT + 1}`))
+    })
+})
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The selectors that hide something in a narrow row: the rules with `display: none` inside the
+ * row's container query, as the component's injected styles hold them.
+ */
+function hiddenInNarrowRows(): string[] {
+    const css = [...document.querySelectorAll('style')].map(style => style.textContent ?? '').join('\n')
+    const start = css.indexOf('@container library-row')
+    if (start < 0) throw new Error('no container query for the row')
+    let depth = 0
+    let end = css.indexOf('{', start)
+    const open = end
+    for (; end < css.length; end++) {
+        if (css[end] === '{') depth++
+        else if (css[end] === '}' && --depth === 0) break
+    }
+    const inside = css.slice(open + 1, end)
+    return [...inside.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(rule => /display:\s*none/.test(rule[2]))
+        .flatMap(rule => rule[1].split(',').map(selector => selector.trim()))
+}
+
+describe('"New" in a row', () => {
+    it('is decided in one place: too few Reviews, and published in the last thirty days', () => {
+        const now = Date.UTC(2026, 11, 2)
+        const song = (count: number, daysAgo: number) => ({reviews: {count, overall: null, accuracy: null, playability: null}, publishedAt: new Date(now - daysAgo * DAY_MS)})
+        expect(NEW_SONG_DAYS).toBe(30)
+        expect(isNewSong(song(0, 0), now)).toBe(true)
+        expect(isNewSong(song(2, 29.9), now)).toBe(true)
+        expect(isNewSong(song(2, 30), now)).toBe(false)
+        expect(isNewSong(song(3, 0), now)).toBe(false)
+    })
+
+    it('shows for a new song with too few Reviews, at every size, named with both things', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Fresh Tune', reviews: [5]}])
+        show(LibraryPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
+        const badge = rowOf('Fresh Tune').querySelector('.library-row-new')
+        expect(badge?.getAttribute('aria-label')).toBe('New. Not enough reviews yet.')
+        expect(text(badge)).toContain('New')
+        // A narrow row (a phone held upright) hides some of the facts: never "New".
+        const hidden = hiddenInNarrowRows()
+        expect(hidden.length).toBeGreaterThan(0)
+        for (const selector of hidden) expect(badge?.matches(selector)).toBe(false)
+    })
+
+    it('shows nothing for an older song with too few Reviews', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Old Tune', reviews: [5, 4], at: Date.now() - (NEW_SONG_DAYS + 1) * DAY_MS}])
+        show(LibraryPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
+        const row = rowOf('Old Tune')
+        expect(row.querySelector('.library-row-new')).toBeNull()
+        expect(text(row)).not.toContain('New')
+        expect(text(row)).not.toContain('★')
+        const place = row.querySelector('.library-row-no-average')
+        expect(text(place)).toBe('')
+        expect(place?.getAttribute('aria-hidden')).toBe('true')
+    })
+})
+
+describe('the tray\'s foot, and what is chosen in the tray', () => {
+    it('says while the songs load that it looks for them, and with no answer that the count is not known', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}])
+        const songs = harness.standIn.service.public.songs
+        const real = songs.list.bind(songs)
+        let release = () => {}
+        const waiting = new Promise<void>(resolve => { release = resolve })
+        vi.spyOn(songs, 'list').mockImplementation(async query => {
+            await waiting
+            return real(query)
+        })
+        show(LibraryPage)
+        button('Filters').click()
+        flushSync()
+        expect(text(target.querySelector('.library-tray-matching'))).toBe('Looking for songs that match…')
+        release()
+        await vi.waitFor(() => expect(text(target.querySelector('.library-tray-matching'))).toBe('Songs that match: 1'))
+        closeAndStop()
+        // Nothing seen earlier is kept to show in the place of an answer.
+        await clearLibraryKept()
+
+        harness = await startHarness({signedIn: false})
+        harness.standIn.setOffline(true)
+        show(LibraryPage)
+        button('Filters').click()
+        flushSync()
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('The Song Library did not answer.'))
+        expect(text(target.querySelector('.library-tray-matching'))).toBe('How many songs match is not known right now.')
+    })
+
+    it('keeps every instrument chosen in the tray to take off: the other game\'s with this game\'s songs, and one neither game has', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}])
+        const own = instrumentsOf(GAME)
+        const otherOnly = instrumentsOf(OTHER).find(name => !own.includes(name))
+        if (otherOnly === undefined) throw new Error('the other game has no instrument of its own')
+        openAt(`/library?instrument=${encodeURIComponent(otherOnly)}&instrument=Kazoo`)
+        show(LibraryPage)
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('No songs match.'))
+        target.querySelector<HTMLButtonElement>('.library-filters-button')?.click()
+        flushSync()
+        const chosen = [...target.querySelectorAll('.library-filters .chip[aria-pressed="true"]')].map(chip => text(chip))
+        expect(chosen).toEqual([tInstrument(otherOnly), 'Kazoo'])
+        chipNamed(tInstrument(otherOnly)).click()
+        await vi.waitFor(() => expect(testPage.url.searchParams.getAll('instrument')).toEqual(['Kazoo']))
+        flushSync()
+        // Taken off, the other game's instrument is offered no more while this game's songs show.
+        expect([...target.querySelectorAll('.library-filters .chip')].map(chip => text(chip))).not.toContain(tInstrument(otherOnly))
+        chipNamed('Kazoo').click()
+        await vi.waitFor(() => expect(testPage.url.searchParams.getAll('instrument')).toEqual([]))
+    })
+
+    it('opens with the first chip chosen of each line in view, the focus where it was, its focus ring inside the chip', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}])
+        const last = SONG_CATEGORIES[SONG_CATEGORIES.length - 1]
+        openAt(`/library?category=${last}`)
+        show(LibraryPage)
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('No songs match.'))
+        // Each line 200 px wide, its chips 100 px each, running on past it as on a phone held sideways.
+        vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(2000)
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200)
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.classList.contains('library-chips')) return new DOMRect(0, 0, 200, 30)
+            const line = this.parentElement
+            const index = line === null ? 0 : [...line.children].indexOf(this)
+            return new DOMRect(index * 100 - (line?.scrollLeft ?? 0), 0, 100, 30)
+        })
+        const filters = target.querySelector<HTMLButtonElement>('.library-filters-button')
+        filters?.focus()
+        filters?.click()
+        flushSync()
+        const lines = [...target.querySelectorAll<HTMLElement>('.library-filters .library-chips')]
+        const categories = lines.find(line => line.querySelector('.chip-on') !== null)
+        if (categories === undefined) throw new Error('no line with a chip chosen')
+        // The chip chosen, the line's last, comes to the middle of the line.
+        await vi.waitFor(() => expect(categories.scrollLeft).toBe((SONG_CATEGORIES.length - 1) * 100 - 50))
+        for (const line of lines) if (line !== categories) expect(line.scrollLeft).toBe(0)
+        expect(document.activeElement).toBe(filters)
+        const css = [...document.querySelectorAll('style')].map(style => style.textContent ?? '').join('\n')
+        expect(css).toMatch(/\.library-chips[^{}]*\.chip:focus-visible\s*\{[^}]*outline-offset:\s*-2px/)
+    })
+})
+
+describe('the states of the list, with their icons', () => {
+    it('marks "none found" with the search icon, no connection with the orange edge and no answer with the red', async () => {
+        harness = await startHarness({signedIn: false})
+        openAt('/library?q=nothing')
+        show(LibraryPage)
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('No songs match.'))
+        expect(target.querySelector('.library-state .library-state-icon')?.getAttribute('aria-hidden')).toBe('true')
+        expect(target.querySelector('.library-state')?.classList.contains('library-state-offline')).toBe(false)
+        closeAndStop()
+
+        harness = await startHarness({signedIn: false})
+        harness.standIn.setOffline(true)
+        show(LibraryPage)
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('The Song Library did not answer.'))
+        expect(target.querySelector('.library-state')?.classList.contains('library-state-failed')).toBe(true)
+        expect(target.querySelector('.library-state .library-state-icon')).not.toBeNull()
+        closeAndStop()
+
+        harness = await startHarness({signedIn: false})
+        harness.standIn.setOffline(true)
+        Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
+        try {
+            show(LibraryPage)
+            await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('You are offline.'))
+            expect(target.querySelector('.library-state')?.classList.contains('library-state-offline')).toBe(true)
+        } finally {
+            Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
+        }
+    })
+})
+
+/** Unmounts the page and stops its service, for a second start in the same test. */
+function closeAndStop() {
+    if (mounted !== null) unmount(mounted)
+    mounted = null
+    harness?.stop()
+    harness = null
+}

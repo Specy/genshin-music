@@ -18,7 +18,10 @@ const stand = vi.hoisted(() => ({
     loads: [] as ((loaded: boolean) => void)[],
     after: [] as {handler: () => void, ms: number}[],
     leaving: [] as ((navigation: Navigating) => void)[],
+    /** The address of the page open. */
+    url: new URL('http://localhost/library'),
 }))
+vi.mock('$app/state', () => ({page: {get url() { return stand.url }, state: {}, status: 200}}))
 vi.mock('$app/navigation', () => ({
     goto: vi.fn(),
     afterNavigate: vi.fn(),
@@ -116,6 +119,7 @@ beforeEach(() => {
     stand.loads = []
     stand.after = []
     stand.leaving = []
+    stand.url = new URL('http://localhost/library')
     target = document.createElement('div')
     document.body.append(target)
 })
@@ -374,5 +378,77 @@ describe('the mini player', () => {
         // No mini player came in the time a page has to show one.
         runAfter(1500)
         expect(listenStore.current).toBeNull()
+    })
+})
+
+
+describe('the mini player, as revised', () => {
+    it('says "Loading…" in the place of the time while the song loads, with no thumb on the bar until it plays', async () => {
+        stand.holdLoads = true
+        show(MiniPlayer, {})
+        void listenStore.listen(requestOf('a'))
+        await settle()
+        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('Loading…')
+        expect(target.querySelector('.mini-player-time')?.classList.contains('mini-player-waiting')).toBe(false)
+        expect(target.querySelector('.mini-player-thumb')).toBeNull()
+        stand.loads[0](true)
+        await settle()
+        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:03')
+        expect(target.querySelector('.mini-player-thumb')).not.toBeNull()
+    })
+
+    it('makes the title and the author a link to the song\'s page the listen carries, saying so', async () => {
+        show(MiniPlayer, {})
+        void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
+        await settle()
+        const link = target.querySelector<HTMLAnchorElement>('.mini-player a.mini-player-song-link')
+        expect(link?.getAttribute('href')).toBe('/library/song?id=song-a')
+        expect(link?.querySelector('.mini-player-name')?.textContent).toBe('Song a')
+        expect(link?.querySelector('.mini-player-by')?.textContent).toBe('Ana · ')
+        expect(link?.querySelector('.mini-player-open')?.textContent).toBe('Open song')
+    })
+
+    it('draws no link to the song\'s page when that page is the one open', async () => {
+        stand.url = new URL('http://localhost/library/song?id=song-a')
+        show(MiniPlayer, {})
+        void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
+        await settle()
+        expect(target.querySelector('.mini-player a')).toBeNull()
+        expect(target.querySelector('.mini-player-name')?.textContent).toBe('Song a')
+        listenStore.stop()
+        flushSync()
+        // Another song's page, or the same song's with another song open, links as before.
+        stand.url = new URL('http://localhost/library/song?id=song-b')
+        void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
+        await settle()
+        expect(target.querySelector('.mini-player a.mini-player-song-link')?.getAttribute('href')).toBe('/library/song?id=song-a')
+    })
+
+    it('says "Loading…" in a status region that is there before the song comes, with the time outside it', async () => {
+        stand.holdLoads = true
+        show(MiniPlayer, {})
+        const status = target.querySelector('.mini-player-status')
+        expect(status?.getAttribute('role')).toBe('status')
+        expect(status?.textContent).toBe('')
+        void listenStore.listen(requestOf('a'))
+        await settle()
+        expect(target.querySelector('.mini-player-status')).toBe(status)
+        expect(status?.textContent).toBe('Loading…')
+        // The word shown in the place of the time is not said twice.
+        expect(target.querySelector('.mini-player-time')?.getAttribute('aria-hidden')).toBe('true')
+        stand.loads[0](true)
+        await settle()
+        expect(status?.textContent).toBe('')
+        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:03')
+        expect(status?.contains(target.querySelector('.mini-player-time'))).toBe(false)
+    })
+
+    it('is as it was where there is no page to open: the title and the author, and no link', async () => {
+        show(MiniPlayer, {})
+        void listenStore.listen(requestOf('b'))
+        await settle()
+        expect(target.querySelector('.mini-player a')).toBeNull()
+        expect(target.querySelector('.mini-player-name')?.textContent).toBe('Song b')
+        expect(target.querySelector('.mini-player-author')?.textContent).toBe('Ana')
     })
 })

@@ -9,7 +9,7 @@
    * switch is on (MusicOnly, in src/routes/[library=library]).
    */
   import { onMount, tick, untrack } from 'svelte';
-  import { SvelteMap, MediaQuery } from 'svelte/reactivity';
+  import { SvelteMap } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
@@ -20,9 +20,9 @@
   import IconDownload from '~icons/fa6-solid/download';
   import IconCheck from '~icons/fa6-solid/check';
   import IconSpinner from '~icons/fa6-solid/spinner';
-  import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
+  import IconWifi from '~icons/fa6-solid/wifi';
+  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import AppButton from '../../inputs/AppButton.svelte';
-  import AppLink from '../../AppLink.svelte';
   import Chip from '../../inputs/Chip.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
@@ -31,7 +31,7 @@
   import LibraryFilters from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibraryEarlier from './LibraryEarlier.svelte';
-  import LibrarySongRow, { listenKeyOf, songPageOf } from './LibrarySongRow.svelte';
+  import LibrarySongRow, { listenKeyOf } from './LibrarySongRow.svelte';
   import { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -44,6 +44,7 @@
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import { libraryKeeper, type Owner } from '$lib/music/library/kept';
+  import { EarlierLists, earlierFor } from '$lib/music/library/earlierLists.svelte';
   import {
     filtersChosen,
     libraryAddress,
@@ -73,8 +74,6 @@
 
   const appGame = musicGameOf(game.id);
   const accent = $derived(ThemeProvider.getValue('accent').toString());
-  /** A window with room for the filters beside the first rows: they start open there. */
-  const roomy = new MediaQuery('(min-width: 1000px) and (min-height: 700px)');
   const counts = $derived(new Intl.NumberFormat(language()));
 
   /** The view in the address, as it was read last. */
@@ -120,8 +119,8 @@
   /** Whether there is a connection, as the browser last said: not only what the page shows. */
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
 
-  let filtersOpen = $state<boolean | null>(null);
-  const open = $derived(filtersOpen ?? roomy.current);
+  /** Whether the filters' tray is open: folded at the start in every window, so the songs show first. */
+  let open = $state(false);
   let filtersButton = $state<HTMLButtonElement | null>(null);
   let list = $state<HTMLDivElement | null>(null);
 
@@ -139,6 +138,30 @@
         : narrowed(view)
           ? t('library:no_results')
           : t('library:empty')
+  );
+
+  /** The lists kept, shown under the line that says the service gave no answer (LibraryEarlier). */
+  const earlier = new EarlierLists();
+  const kept = $derived(earlier.of(libraryKeeper.owner(), request));
+  const keptShown = $derived(earlierFor(kept, key).shown);
+
+  /**
+   * What the tray says of the songs that match, as far as the service tells: it answers no total,
+   * so it is how many of them are shown, "or more" while it has more of them to give; while they
+   * load, that they do; with no answer, that it is not known, or how many songs seen earlier show.
+   */
+  const matching = $derived(
+    shown.kind === 'loading'
+      ? t('library:matching_loading')
+      : shown.kind === 'ready'
+        ? shown.songs.length === 0
+          ? t('library:no_results')
+          : t(shown.next === null ? 'library:matching' : 'library:matching_more', {
+              number: counts.format(shown.songs.length),
+            })
+        : shown.kind === 'no-answer' && keptShown !== null && keptShown.songs.length > 0
+          ? t('library:matching_kept', { number: counts.format(keptShown.songs.length) })
+          : t('library:matching_unknown')
   );
 
   let alive = true;
@@ -177,6 +200,14 @@
       owner: untrack(() => libraryKeeper.owner()),
     };
     untrack(() => void readFirst(asked));
+  });
+
+  // With no answer, the lists kept, read for who is signed in at this request: again for each
+  // person signed in, so that what another saw is never shown.
+  $effect(() => {
+    if (shown.kind !== 'no-answer') return;
+    const asked = { owner: libraryKeeper.owner(), request };
+    return untrack(() => earlier.read(asked.owner, asked.request));
   });
 
   // Which songs the person has from the library, read again whenever their songs change.
@@ -411,14 +442,6 @@
   {@const song = seen.get(listenKey)}
   {#if song !== undefined}
     {@const has = rows.downloads.get(song.id) ?? null}
-    <AppLink
-      class={['library-mini-button', hasTooltip(true)]}
-      href={songPageOf(song.id)}
-      aria-label={t('library:open_song', { song_name: song.title })}
-    >
-      <IconArrowUpRightFromSquare />
-      <Tooltip position="top" style="right:0;white-space:nowrap">{t('common:open')}</Tooltip>
-    </AppLink>
     <button
       class={['library-mini-button', hasTooltip(true), { 'library-mini-has': has !== null }]}
       aria-label={has !== null
@@ -480,7 +503,7 @@
         class={['library-filters-button', { 'library-filters-button-open': open }]}
         aria-expanded={open}
         aria-controls="library-filters"
-        onclick={() => (filtersOpen = !open)}
+        onclick={() => (open = !open)}
       >
         <IconFilter />
         <span class="library-filters-word">{t('library:filters')}</span>
@@ -504,28 +527,46 @@
   </div>
 
   {#if open}
-    <LibraryFilters id="library-filters" {view} game={appGame ?? 'genshin'} onChange={show} />
-    {#if chosen > 0}
-      <div class="library-chosen library-chosen-open">
-        {#if view.madeFrom !== ''}
-          <!-- Not one of the filters below, so it shows here too, as the one chip to take away. -->
-          <div class="library-chosen-chips">
-            <Chip
-              removable
-              ariaLabel={t('library:remove_filter', {
-                filter: t('library_song:made_from_filter'),
-              })}
-              onclick={() => void showFromGone({ ...view, madeFrom: '' })}
-            >
-              {t('library_song:made_from_filter')}
-            </Chip>
-          </div>
-        {/if}
-        <AppButton onclick={() => void showFromGone(withoutFilters(view))}
-          >{t('library:clear_filters')}</AppButton
-        >
+    {#if view.madeFrom !== ''}
+      <!-- Not one of the filters below, so it shows here too, as the one chip to take away. -->
+      <div class="library-chosen">
+        <div class="library-chosen-chips">
+          <Chip
+            removable
+            ariaLabel={t('library:remove_filter', {
+              filter: t('library_song:made_from_filter'),
+            })}
+            onclick={() => void showFromGone({ ...view, madeFrom: '' })}
+          >
+            {t('library_song:made_from_filter')}
+          </Chip>
+        </div>
       </div>
     {/if}
+    <LibraryFilters id="library-filters" {view} game={appGame ?? 'genshin'} onChange={show}>
+      {#snippet foot()}
+        <div class="library-tray-foot">
+          <span class="library-tray-matching">{matching}</span>
+          <div class="library-tray-buttons">
+            {#if chosen > 0}
+              <button class="library-clear" onclick={() => void showFromGone(withoutFilters(view))}>
+                {t('library:clear_filters')}
+              </button>
+            {/if}
+            <AppButton
+              cssVar="accent"
+              class="library-tray-done"
+              onclick={() => {
+                open = false;
+                filtersButton?.focus();
+              }}
+            >
+              {t('common:done')}
+            </AppButton>
+          </div>
+        </div>
+      {/snippet}
+    </LibraryFilters>
   {:else if chosen > 0}
     <div class="library-chosen">
       <div class="library-chosen-chips">
@@ -552,7 +593,10 @@
     {:else if shown.kind === 'ready'}
       {#if shown.songs.length === 0}
         <div class="library-state">
-          <div>{narrowed(view) ? t('library:no_results') : t('library:empty')}</div>
+          <div class="library-state-words">
+            <IconSearch class="library-state-icon" aria-hidden="true" />
+            <span>{narrowed(view) ? t('library:no_results') : t('library:empty')}</span>
+          </div>
           {#if narrowed(view)}
             <div class="library-state-buttons">
               {#if chosen > 0}
@@ -604,8 +648,15 @@
       {/if}
     {:else if shown.kind === 'no-answer'}
       <!-- The service gave no answer: offline as the browser says, or the library not answering. -->
-      <div class="library-state">
-        <div>{online ? t('library:no_answer') : t('library:offline')}</div>
+      <div class={['library-state', online ? 'library-state-failed' : 'library-state-offline']}>
+        <div class="library-state-words">
+          {#if online}
+            <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+          {:else}
+            <IconWifi class="library-state-icon" aria-hidden="true" />
+          {/if}
+          <span>{online ? t('library:no_answer') : t('library:offline')}</span>
+        </div>
         <div class="library-state-buttons">
           {#if online}
             <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
@@ -616,10 +667,13 @@
           {/if}
         </div>
       </div>
-      <LibraryEarlier {view} row={keptRow} />
+      <LibraryEarlier {view} {kept} row={keptRow} />
     {:else}
-      <div class="library-state">
-        <div>{shown.kind === 'limited' ? errorText(shown.error) : t('library:no_answer')}</div>
+      <div class={['library-state', 'library-state-failed']}>
+        <div class="library-state-words">
+          <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+          <span>{shown.kind === 'limited' ? errorText(shown.error) : t('library:no_answer')}</span>
+        </div>
         <div class="library-state-buttons">
           <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
         </div>
@@ -766,10 +820,6 @@
     min-width: 0;
   }
 
-  .library-chosen-open {
-    justify-content: flex-end;
-  }
-
   .library-chosen-chips {
     display: flex;
     flex: 1;
@@ -831,6 +881,67 @@
     border-radius: 0.5rem;
   }
 
+  /* Each state with its icon: none found, no connection, no answer; the last two with the App's
+     own orange and red on the edge, as the song's page says it is offline. */
+  .library-state-words {
+    display: flex;
+    flex: 1 1 14rem;
+    align-items: center;
+    gap: 0.7rem;
+  }
+
+  .library-state :global(.library-state-icon) {
+    flex-shrink: 0;
+    font-size: 1.15rem;
+    color: var(--accent);
+  }
+
+  .library-state-offline {
+    border-left: solid 0.3rem var(--orange);
+  }
+
+  .library-state-offline :global(.library-state-icon) {
+    color: var(--orange);
+  }
+
+  .library-state-failed {
+    border-left: solid 0.3rem var(--red);
+  }
+
+  .library-state-failed :global(.library-state-icon) {
+    color: var(--red);
+  }
+
+  /* The tray's last line: the songs that match, then "Clear filters" and "Done" on the right. */
+  .library-tray-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem 0.8rem;
+  }
+
+  .library-tray-matching {
+    font-size: 0.85rem;
+    opacity: 0.85;
+  }
+
+  .library-tray-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  .library-tray-buttons :global(.library-tray-done) {
+    min-width: 4.5rem;
+    padding: 0.35rem 0.9rem;
+  }
+
+  .library-tray-buttons .library-clear {
+    color: inherit;
+  }
+
   .library-state-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -839,7 +950,7 @@
     margin-left: auto;
   }
 
-  /* The mini player's own buttons, given to it by this page: Open and Download. */
+  /* The mini player's own button, given to it by this page: Download. */
   :global(.library-mini-button) {
     display: flex;
     flex-shrink: 0;
@@ -885,16 +996,13 @@
     white-space: nowrap;
   }
 
-  /* A phone held upright: the filters' word gives its place to the search, and stays the button's
-     name for screen readers. */
-  @media screen and (max-width: 480px) {
-    .library-filters-word {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+  /* A phone held upright: the search has the first line; Filters, with its word, starts the second
+     and the order ends it, with no gap left between them. */
+  @media screen and (max-width: 560px) {
+    .library-toolbar-end {
+      flex: 1 1 100%;
+      justify-content: space-between;
+      margin-left: 0;
     }
   }
 </style>

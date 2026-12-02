@@ -3,9 +3,10 @@
 <script lang="ts">
   /**
    * The Player's Library tab while the music switch is on (the interface study, 3.4; the owner's
-   * choice 5; the addition A2): a quick search of the Song Library, its first songs as the library's
-   * own rows, and the way to the library's page. A row has one way to play: its play button and its
-   * title both play the song on the Player's keyboard at once, without keeping it, as the old tab
+   * choice 5; the addition A2): a compact head with its title and "Full library", the way to the
+   * library's page, always in reach; a quick search of the Song Library; and its first songs as the
+   * library's own rows. A row has one way to play: its play button and its title, marked with a
+   * note, both play the song on the Player's keyboard at once, without keeping it, as the old tab
    * did, where the Player's own controls stop it; nothing here starts a listen, which the Player's
    * page has no mini player to stop. Download takes it into the person's songs. A song plays once
    * loaded only if the person still wants it (playLoaded).
@@ -16,6 +17,7 @@
   import { game } from '$game';
   import IconSearch from '~icons/fa6-solid/magnifying-glass';
   import IconXmark from '~icons/fa6-solid/xmark';
+  import IconBookOpen from '~icons/fa6-solid/book-open';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
@@ -273,7 +275,13 @@
 />
 
 <div class="library-tab">
-  <p class="library-tab-text">{t('library_reading:tab_text')}</p>
+  <div class="library-tab-head">
+    <h2 class="library-tab-title">{t('library:title')}</h2>
+    <AppLink href={libraryHref} class={['app-button', 'app-button-with-icon', 'library-tab-open']}>
+      <IconBookOpen aria-hidden="true" />
+      {t('library_reading:full_library')}
+    </AppLink>
+  </div>
   <div class={['library-tab-search', { 'library-tab-search-on': typed !== '' }]} role="search">
     <input
       type="search"
@@ -345,12 +353,6 @@
       </div>
     {/if}
   </div>
-
-  <div class="library-tab-foot">
-    <AppLink href={libraryHref} class="library-tab-open">
-      <AppButton>{t('library_reading:open_library')}</AppButton>
-    </AppLink>
-  </div>
 </div>
 
 <style>
@@ -361,9 +363,33 @@
     width: 100%;
   }
 
-  .library-tab-text {
+  /* The tab's title on the left and "Full library" on the right, on one line while they fit. */
+  .library-tab-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 0.8rem;
+  }
+
+  .library-tab-title {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 1.25rem;
+    font-weight: normal;
+  }
+
+  .library-tab-head :global(.library-tab-open) {
+    min-width: unset;
+    margin-left: auto;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .library-tab-head :global(.library-tab-open:focus-visible) {
+    outline: solid 2px var(--accent);
+    outline-offset: 2px;
   }
 
   /* The library page's search box: rounded, the accent outline while it holds a search, and a
@@ -473,10 +499,5 @@
     padding: 0.6rem;
     border: solid 2px var(--secondary);
     border-radius: 0.4rem;
-  }
-
-  .library-tab-foot {
-    display: flex;
-    justify-content: flex-end;
   }
 </style>

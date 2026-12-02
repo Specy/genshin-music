@@ -15,6 +15,8 @@ export class RowDownloads {
   /** The person's songs Downloaded from each Published Song, read from their songs. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed in place
   downloads: ReadonlyMap<string, string> = $state.raw(new Map());
+  /** Whether the person's songs were read at least once: until then `downloads` knows nothing. */
+  known = $state(false);
   #reads = 0;
   readonly #alive: () => boolean;
 
@@ -33,6 +35,7 @@ export class RowDownloads {
       const found = await downloadedSongs();
       if (!this.#alive() || read !== this.#reads) return null;
       this.downloads = found;
+      this.known = true;
       return found;
     } catch (error) {
       console.error('library: the songs Downloaded were not read', error);
@@ -63,7 +66,10 @@ export class RowDownloads {
       return;
     }
     if (!this.#alive()) return;
-    if (read === this.#reads) this.downloads = found;
+    if (read === this.#reads) {
+      this.downloads = found;
+      this.known = true;
+    }
     const songId = found.get(song.id);
     if (songId !== undefined) await openInPlayer(songId);
   };

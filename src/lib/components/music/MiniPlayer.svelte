@@ -10,14 +10,19 @@
    * A page mounts it as the last thing in its scrolling content: while it shows, it leaves room
    * there as tall as itself, so that the end of the page is never under it. A page may give it
    * buttons of its own for the song, before the cross (`actions`, given the listen's key): the
-   * Song Library's are "Open" and Download.
+   * Song Library's is Download. A listen that carries the address of its song's page (its request's
+   * `page`) has its title and author as a link to it, with a word that says so, unless that page is
+   * the one open. While the song loads, one status region that stays says so.
    */
   import { onMount, type Snippet } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
+  import { page } from '$app/state';
+  import { resolve } from '$app/paths';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
   import IconSpinner from '~icons/fa6-solid/spinner';
   import IconXmark from '~icons/fa6-solid/xmark';
+  import AppLink from '../AppLink.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip } from '../utility/tooltip';
   import { listenStore } from '$stores/ListenStore.svelte';
@@ -29,6 +34,9 @@
 
   let { actions }: { actions?: Snippet<[string]> } = $props();
 
+  /** The site's base, before every address in the App: '' at the root of its site. */
+  const base = resolve('/').replace(/\/$/, '');
+
   onMount(() => listenStore.holdMini());
 
   beforeNavigate((navigation) => {
@@ -37,6 +45,11 @@
   });
 
   const current = $derived(listenStore.current);
+  /** The song's page to link to: none when the listen has none, or when it is the page open. */
+  const pageOfSong = $derived(
+    current === null || current.page === null || isOpen(current.page) ? null : current.page
+  );
+  const loading = $derived(current?.phase === 'loading');
   const durationS = $derived(current?.durationS ?? 0);
   const ready = $derived(current !== null && current.phase !== 'loading' && durationS > 0);
   /**
@@ -62,6 +75,21 @@
   const lengthS = $derived(current?.lengthS ?? durationS);
   const position = $derived(songTime(Math.min(shownS, lengthS), language()));
   const duration = $derived(songTime(lengthS, language()));
+
+  /** Whether `address`, as an AppLink is given it, is the page open now, whatever else its query holds. */
+  function isOpen(address: string): boolean {
+    const to = new URL(address, page.url.origin);
+    const path = page.url.pathname.startsWith(base)
+      ? page.url.pathname.slice(base.length)
+      : page.url.pathname;
+    const trimmed = (one: string) => (one.length > 1 ? one.replace(/\/$/, '') : one);
+    return (
+      trimmed(path) === trimmed(to.pathname) &&
+      [...to.searchParams].every(([name, value]) =>
+        page.url.searchParams.getAll(name).includes(value)
+      )
+    );
+  }
 
   function secondsAt(event: PointerEvent): number {
     const box = bar?.getBoundingClientRect();
@@ -118,6 +146,8 @@
   }
 </script>
 
+<!-- Says that the song is loading: there from the start, so that what comes into it is heard. -->
+<div class="mini-player-status" role="status">{loading ? t('library:song_loading') : ''}</div>
 {#if current !== null}
   <div
     class="mini-player-room"
@@ -152,12 +182,24 @@
         </Tooltip>
       {/if}
     </button>
-    <div class="mini-player-song">
-      <div class="mini-player-name">{current.name}</div>
-      {#if current.author !== null}
-        <div class="mini-player-author">{current.author}</div>
-      {/if}
-    </div>
+    {#if pageOfSong !== null}
+      <AppLink class={['mini-player-song', 'mini-player-song-link']} href={pageOfSong}>
+        <span class="mini-player-name">{current.name}</span>
+        <span class={['mini-player-author', 'mini-player-author-link']}>
+          {#if current.author !== null}
+            <span class="mini-player-by">{`${current.author} · `}</span>
+          {/if}
+          <span class="mini-player-open">{t('library:open_song_page')}</span>
+        </span>
+      </AppLink>
+    {:else}
+      <div class="mini-player-song">
+        <div class="mini-player-name">{current.name}</div>
+        {#if current.author !== null}
+          <div class="mini-player-author">{current.author}</div>
+        {/if}
+      </div>
+    {/if}
     <div class="mini-player-progress">
       <div
         bind:this={bar}
@@ -183,19 +225,18 @@
             style="transform:scaleX({share.toFixed(4)})"
           ></div>
         </div>
-        <div class="mini-player-thumb" style="left:{(share * 100).toFixed(2)}%">
-          <svg viewBox="0 0 16 16" height="1em" width="1em" aria-hidden="true">
-            <path
-              fill="currentColor"
-              fill-rule="evenodd"
-              d="M7.022 1.566a1.13 1.13 0 0 1 1.96 0l6.857 11.667c.457.778-.092 1.767-.98 1.767H1.144c-.889 0-1.437-.99-.98-1.767z"
-            />
-          </svg>
-        </div>
+        {#if ready}
+          <div class="mini-player-thumb" style="left:{(share * 100).toFixed(2)}%"></div>
+        {/if}
       </div>
-      <span class={['mini-player-time', { 'mini-player-waiting': !ready }]}>
-        {position} / {duration}
-      </span>
+      {#if loading}
+        <!-- Said to a screen reader by the status region, which stays when the time comes. -->
+        <span class="mini-player-time" aria-hidden="true">{t('library:song_loading')}</span>
+      {:else}
+        <span class={['mini-player-time', { 'mini-player-waiting': !ready }]}>
+          {position} / {duration}
+        </span>
+      {/if}
     </div>
     {@render actions?.(current.key)}
     <button
@@ -293,7 +334,7 @@
     }
   }
 
-  .mini-player-song {
+  .mini-player :global(.mini-player-song) {
     display: flex;
     flex-direction: column;
     flex: 0 1 14rem;
@@ -306,6 +347,46 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The title and the author as a link to the song's page: the words after the author say so. */
+  .mini-player :global(.mini-player-song-link) {
+    padding: 0.1rem 0.3rem;
+    margin: -0.1rem -0.3rem;
+    border-radius: 0.3rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .mini-player :global(.mini-player-song-link:focus-visible) {
+    outline: solid 2px var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* The author gives way first: the word that says the link opens the song's page stays whole. */
+  .mini-player-author-link {
+    display: flex;
+    min-width: 0;
+  }
+
+  .mini-player-by {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+
+  .mini-player-open {
+    flex-shrink: 0;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  @media (hover: hover) {
+    .mini-player :global(.mini-player-song-link:hover .mini-player-name) {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
   }
 
   .mini-player-author {
@@ -321,8 +402,8 @@
     min-width: 0;
   }
 
-  /* The Player's own slider laid on its side: the track in the primary colour darkened, what has
-     played in the accent, and the accent arrow pointing at where the song is. */
+  /* A track in the primary colour darkened, what has played in the accent, and a round thumb on the
+     track where the song is; the whole height of the bar takes a finger. */
   .mini-player-bar {
     position: relative;
     flex: 1;
@@ -346,10 +427,10 @@
 
   .mini-player-track {
     position: absolute;
-    top: 0.45rem;
+    top: calc(50% - 0.2rem);
     left: 0;
     right: 0;
-    height: 0.5rem;
+    height: 0.4rem;
     background-color: var(--primary-darken-20);
     border-radius: 0.2rem;
     overflow: hidden;
@@ -369,13 +450,24 @@
 
   .mini-player-thumb {
     position: absolute;
-    top: 0.95rem;
-    display: flex;
-    transform: translateX(-50%);
-    color: var(--accent);
-    font-size: 0.9rem;
-    filter: drop-shadow(rgb(0 0 0 / 0.4) 0 2px 2px);
+    top: 50%;
+    width: 0.95rem;
+    height: 0.95rem;
+    border: solid 2px var(--primary-text);
+    border-radius: 50%;
+    background-color: var(--accent);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+    transform: translate(-50%, -50%);
     pointer-events: none;
+  }
+
+  .mini-player-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* Nothing to read before the song has loaded, but its place is kept so that nothing moves. */
@@ -408,24 +500,30 @@
     }
   }
 
-  /* A narrow screen gives the bar a row of its own, under the song and its buttons. */
+  /* A narrow screen gives the bar a row of its own, along the top edge, away from the rail under
+     the player. */
   @media screen and (max-width: 560px) {
     .mini-player {
       flex-wrap: wrap;
-      row-gap: 0.2rem;
+      row-gap: 0;
+      padding-top: 0.1rem;
     }
 
-    .mini-player-song {
+    .mini-player :global(.mini-player-song) {
       flex: 1 1 0;
     }
 
     .mini-player-progress {
-      order: 1;
+      order: -1;
       flex-basis: 100%;
     }
 
+    .mini-player-bar {
+      height: 1.6rem;
+    }
+
     .mini-player-room {
-      height: 6.4rem;
+      height: 6rem;
     }
   }
 

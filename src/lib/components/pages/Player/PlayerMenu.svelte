@@ -565,8 +565,9 @@
         <DonateButton />
       </MenuPanel>
 
-      <MenuPanel title={t('menu:song_library')} id="Library">
-        <!-- With the music switch on, a quick search of the Song Library; off, the old library. -->
+      <!-- With the music switch on, a quick search of the Song Library under its own compact head;
+           off, the old library under the panel's title. -->
+      <MenuPanel title={music.on ? undefined : t('menu:song_library')} id="Library">
         {#if music.on}
           <MusicPart
             load={() => import('$cmp/music/library/PlayerLibraryTab.svelte')}

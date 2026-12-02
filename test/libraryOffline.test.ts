@@ -264,6 +264,34 @@ describe("the library's page with no answer from the service", () => {
     })
 })
 
+describe("the library's page beside a list kept", () => {
+    it('the filters\' tray says how many songs seen earlier are shown, as from earlier', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, ['Starfall Overture', 'Moonlit Path'])
+        await see('/library', 2)
+        notAnswering('list')
+        openAt('/library')
+        show(LibraryPage)
+        await vi.waitFor(() => expect(earlier()).not.toBeNull())
+        action('Filters').click()
+        flushSync()
+        await vi.waitFor(() => expect(text(target.querySelector('.library-tray-matching'))).toBe('Showing songs seen earlier: 2'))
+    })
+
+    it('the mini player links to the page of a song listened to from the list kept', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, ['Starfall Overture'])
+        await see('/library', 1)
+        notAnswering('list')
+        openAt('/library')
+        show(LibraryPage)
+        await vi.waitFor(() => expect(earlier()).not.toBeNull())
+        earlier()?.querySelector<HTMLButtonElement>('.listen-button')?.click()
+        await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
+        expect(target.querySelector('.mini-player a.mini-player-song-link')?.getAttribute('href')).toBe(`/library/song?id=${ids['Starfall Overture']}`)
+    })
+})
+
 describe("a song's page with no answer from the service", () => {
     async function seeSong(id: string) {
         openAt(`/library/song?id=${id}`)

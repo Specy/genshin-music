@@ -39,14 +39,18 @@
    * given `onPlay`, a play button that plays the song where the row is, and no listen), the title
    * (to the song's page) and the original artist, a mark when the song was made for the other game, and on the
    * right, at fixed widths so that the rows line up, the Complexity, the length, the average of
-   * the Reviews and Download. The second: who published it (to their profile), its first two
-   * instruments, and its Downloads. A song the person already has from it shows a check in the
-   * place of Download, which opens their song in the Player.
+   * the Reviews ("New" while there are too few and the song is new, else nothing: isNewSong) and
+   * Download. The second: who published it (to their profile), its first two instruments, and its
+   * Downloads. In a narrow row the Complexity and the average, or "New", move to the end of the
+   * second line, so that the title keeps the first. A song
+   * the person already has from it shows a check in the place of Download, which opens their song
+   * in the Player.
    */
   import IconDownload from '~icons/fa6-solid/download';
   import IconCheck from '~icons/fa6-solid/check';
   import IconSpinner from '~icons/fa6-solid/spinner';
   import IconPlay from '~icons/fa6-solid/play';
+  import IconMusic from '~icons/fa6-solid/music';
   import AppLink from '../../AppLink.svelte';
   import SongActionButton from '../../inputs/SongActionButton.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
@@ -57,6 +61,7 @@
   import { APP_NAMES } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
   import { readSongFile } from '$lib/music/library/kept';
+  import { isNewSong } from '$lib/music/library/newSong';
   import { songTime } from '$lib/music/listen/time';
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
@@ -110,6 +115,7 @@
       ? song.reviews.overall
       : null
   );
+  const fresh = $derived(average === null && isNewSong(song, Date.now()));
   const numbers = $derived({
     average: new Intl.NumberFormat(language(), {
       minimumFractionDigits: 1,
@@ -131,6 +137,7 @@
     name: song.title,
     author,
     lengthS: song.facts.lengthMs / 1000,
+    page: songPageOf(song.id),
     song: async () => {
       const service = music.service;
       if (service === null) throw new Error('the Song Library is off');
@@ -166,7 +173,8 @@
         <button
           class={['library-row-title', 'library-row-title-play']}
           aria-label={t('library_reading:play_song', { song_name: song.title })}
-          onclick={() => onTitle(song)}>{song.title}</button
+          onclick={() => onTitle(song)}
+          ><IconMusic class="library-row-title-icon" aria-hidden="true" />{song.title}</button
         >
       {:else}
         <AppLink class="library-row-title" href={songPageOf(song.id)}>{song.title}</AppLink>
@@ -218,33 +226,41 @@
         </span>
       </span>
     </div>
-  </div>
-  <div class="library-row-facts">
-    <ComplexityMark level={song.facts.complexity} />
-    <span class="library-row-length" aria-label={t('library:length_of', { time: length })}>
-      {length}
-    </span>
-    <span
-      class={[
-        'library-row-average',
-        hasTooltip(true),
-        { 'library-row-no-average': average === null },
-      ]}
-      role="note"
-      aria-label={average === null
-        ? t('library:few_reviews')
-        : `★ ${numbers.average.format(average)}. ${t('library:average_of', { count: song.reviews.count, number: numbers.whole.format(song.reviews.count) })}`}
-    >
-      ★ {average === null ? '–' : numbers.average.format(average)}
-      <Tooltip style="right:0;width:max-content;max-width:12rem">
-        {average === null
-          ? t('library:few_reviews')
-          : t('library:average_of', {
+    <div class="library-row-facts">
+      <ComplexityMark level={song.facts.complexity} />
+      <span class="library-row-length" aria-label={t('library:length_of', { time: length })}>
+        {length}
+      </span>
+      {#if average !== null}
+        <span
+          class={['library-row-average', hasTooltip(true)]}
+          role="note"
+          aria-label={`★ ${numbers.average.format(average)}. ${t('library:average_of', { count: song.reviews.count, number: numbers.whole.format(song.reviews.count) })}`}
+        >
+          ★ {numbers.average.format(average)}
+          <Tooltip style="right:0;width:max-content;max-width:12rem">
+            {t('library:average_of', {
               count: song.reviews.count,
               number: numbers.whole.format(song.reviews.count),
             })}
-      </Tooltip>
-    </span>
+          </Tooltip>
+        </span>
+      {:else if fresh}
+        <span
+          class={['library-row-average', 'library-row-new', hasTooltip(true)]}
+          role="note"
+          aria-label={t('library:new_song_label')}
+        >
+          {t('library:new_song')}
+          <Tooltip style="right:0;width:max-content;max-width:12rem">
+            {t('library:few_reviews')}
+          </Tooltip>
+        </span>
+      {:else}
+        <!-- Too few Reviews on a song that is not new: nothing, its place kept in a wide row. -->
+        <span class={['library-row-average', 'library-row-no-average']} aria-hidden="true"></span>
+      {/if}
+    </div>
   </div>
   <button
     class={[
@@ -310,11 +326,17 @@
     }
   }
 
+  /* The two lines on the left and the facts on the right, across both; in a narrow row the facts
+     end the second line instead (below). */
   .library-row-main {
-    display: flex;
+    display: grid;
     flex: 1;
-    flex-direction: column;
-    gap: 0.1rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'first facts'
+      'second facts';
+    align-items: center;
+    gap: 0.1rem 0.5rem;
     min-width: 0;
   }
 
@@ -325,6 +347,14 @@
     gap: 0.45rem;
     min-width: 0;
     white-space: nowrap;
+  }
+
+  .library-row-first {
+    grid-area: first;
+  }
+
+  .library-row-second {
+    grid-area: second;
   }
 
   .library-row-first :global(.library-row-title) {
@@ -416,6 +446,7 @@
 
   /* Fixed widths, so that the facts of every row stand in columns. */
   .library-row-facts {
+    grid-area: facts;
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -430,11 +461,13 @@
   }
 
   .library-row-average {
-    width: 2.6rem;
+    min-width: 2.6rem;
     white-space: nowrap;
   }
 
-  .library-row-no-average {
+  /* "New": too few Reviews for an average on a new song, said quietly where the average would be. */
+  .library-row-new {
+    font-size: 0.75rem;
     opacity: 0.6;
   }
 
@@ -465,9 +498,35 @@
     cursor: pointer;
   }
 
+  /* A note before the title: pressing it plays the song on the Player's keyboard. */
+  .library-row-title-play :global(.library-row-title-icon) {
+    margin-right: 0.35rem;
+    font-size: 0.8em;
+    vertical-align: -0.05em;
+    opacity: 0.8;
+  }
+
   /* A narrow row (a phone held upright, the Player's Library tab): the length and the instruments
-     give their place to the title and the Downloads, which need it more; the song's page has them. */
+     give their place to the title and the Downloads, which need it more; the song's page has them.
+     The Complexity and the average, or "New", end the second line, so that the title has the whole
+     first; the empty place of an average not shown goes. */
   @container library-row (max-width: 30rem) {
+    .library-row-main {
+      grid-template-areas:
+        'first first'
+        'second facts';
+    }
+
+    .library-row-facts {
+      gap: 0.4rem;
+      font-size: 0.8rem;
+    }
+
+    .library-row-average {
+      width: auto;
+    }
+
+    .library-row-no-average,
     .library-row-length,
     .library-row-instruments,
     .library-row-artist,

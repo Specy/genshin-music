@@ -6,13 +6,14 @@
    * service gave no answer on the library's page (the interface study, 3.4 and 3.15, addition A9):
    * the list of the view in the address when it was kept, else the one seen last, marked with when
    * it was seen; and, when more than one is kept, a link to each, by its search and its filters.
-   * The lists are read again whenever who is signed in changes, and shown only to whom they were
-   * read for. The page gives the row of a song, as it wires its own rows.
+   * The page reads the lists (EarlierLists), again whenever who is signed in changes, and gives
+   * them only to whom they were read for; it gives the row of a song, as it wires its own rows.
    */
-  import { untrack, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
   import AppLink from '../../AppLink.svelte';
   import type { LibrarySong } from '$lib/music/contract';
-  import { libraryKeeper, seenWords, type KeptList } from '$lib/music/library/kept';
+  import { seenWords, type KeptList } from '$lib/music/library/kept';
+  import { earlierFor } from '$lib/music/library/earlierLists.svelte';
   import {
     filtersChosen,
     narrowed,
@@ -22,37 +23,21 @@
   } from '$lib/music/library/view';
   import { language, t } from '$i18n/binding.svelte';
 
-  let { view, row }: { view: LibraryView; row: Snippet<[LibrarySong]> } = $props();
+  let {
+    view,
+    kept,
+    row,
+  }: {
+    view: LibraryView;
+    /** The lists kept, as read for who is signed in now. */
+    kept: readonly KeptList[];
+    row: Snippet<[LibrarySong]>;
+  } = $props();
 
   const key = $derived(viewKey(view));
-  const owner = $derived(libraryKeeper.owner());
-  let found = $state.raw<{
-    readonly owner: typeof owner;
-    readonly lists: readonly KeptList[];
-  } | null>(null);
-  /** The lists read for who is signed in now; an empty one only for its own view, as it was seen. */
-  const lists = $derived(
-    found === null || found.owner !== owner
-      ? []
-      : found.lists.filter((list) => list.songs.length > 0 || list.view === key)
-  );
-  const shown = $derived(
-    lists.find((list) => list.view === key) ?? lists.find((list) => list.songs.length > 0) ?? null
-  );
-
-  // The lists kept, read again for each person signed in: what another saw is never shown.
-  $effect(() => {
-    const asked = owner;
-    let alive = true;
-    untrack(() => {
-      void libraryKeeper.lists(asked).then((read) => {
-        if (alive) found = { owner: asked, lists: read };
-      });
-    });
-    return () => {
-      alive = false;
-    };
-  });
+  const offered = $derived(earlierFor(kept, key));
+  const lists = $derived(offered.lists);
+  const shown = $derived(offered.shown);
 
   /** A kept list's view in words: its search, or all songs, then its order and its filters. */
   function wordsOf(list: KeptList): string {

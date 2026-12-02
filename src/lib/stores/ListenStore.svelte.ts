@@ -41,6 +41,11 @@ export interface ListenRequest {
    * the last notes' sound. Left out, the time is that of the sound.
    */
   readonly lengthS?: number;
+  /**
+   * The address of the song's own page, as an AppLink is given one ("/library/song?id=…"): the mini
+   * player's title links to it wherever the listen goes on. Left out where the song has none.
+   */
+  readonly page?: string;
 }
 
 export interface Listening {
@@ -54,6 +59,8 @@ export interface Listening {
   readonly durationS: number;
   /** How long the page said it is (ListenRequest.lengthS); null when it said nothing. */
   readonly lengthS: number | null;
+  /** The address of the song's own page (ListenRequest.page); null when it has none. */
+  readonly page: string | null;
 }
 
 /** A navigation away from the page, as a Listen button or a mini player sees it begin. */
@@ -168,6 +175,7 @@ export class ListenStore {
       positionS: 0,
       durationS: 0,
       lengthS: request.lengthS ?? null,
+      page: request.page ?? null,
     };
     this.watch();
     const pill = t('logs:loading_instruments');

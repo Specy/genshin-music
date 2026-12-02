@@ -168,10 +168,22 @@ describe("the Player's Library tab, with the switch on", () => {
         await vi.waitFor(() => expect(titles()).toHaveLength(10))
         expect(list).toHaveBeenCalledTimes(1)
         expect(list.mock.calls[0][0]).toEqual({game: GAME, order: 'best', limit: 10})
-        expect(text(target.querySelector('.library-tab-text'))).toBe('Find songs other people made. Press a title to play it here; Download keeps it in your songs.')
-        const open = target.querySelector<HTMLAnchorElement>('.library-tab-open')
-        expect(text(open)).toBe('Open the Song Library')
+        // A compact head in the place of the panel's title and the lines of introduction: the title,
+        // and "Full library" beside it, before the songs, always in reach.
+        const panel = tab()?.closest('.menu-panel')
+        expect(panel?.querySelector('.menu-title')).toBeNull()
+        expect(target.querySelector('.library-tab-text')).toBeNull()
+        expect(text(target.querySelector('.library-tab-head .library-tab-title'))).toBe('Song Library')
+        const open = target.querySelector<HTMLAnchorElement>('.library-tab-head a.library-tab-open')
+        expect(text(open)).toBe('Full library')
         expect(open?.getAttribute('href')).toBe('/library')
+        const listed = target.querySelector('.library-tab-rows')
+        if (open === null || listed === null) throw new Error('no head or no songs')
+        expect(open.compareDocumentPosition(listed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        // A row's one way to play, named so, its title marked with a note.
+        const row = target.querySelector('.library-tab .library-row')
+        expect(row?.querySelector('.library-row-title .library-row-title-icon')).not.toBeNull()
+        expect(row?.querySelector('.listen-button')).toBeNull()
 
         // Closed and opened again, it asks nothing more.
         openTab()

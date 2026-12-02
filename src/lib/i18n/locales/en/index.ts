@@ -1784,10 +1784,8 @@ export const i18n_en = {
   // whose songs play on the keyboard without being kept; and, with no connection, the lists and the
   // songs' pages the person saw earlier, kept on the device and marked as seen earlier.
   library_reading: {
-    // The line at the top of the Player's Library tab. "Download" is the button's word.
-    tab_text:
-      'Find songs other people made. Press a title to play it here; Download keeps it in your songs.',
-    open_library: 'Open the Song Library',
+    // The link beside the title of the Player's Library tab that opens the Song Library's own page.
+    full_library: 'Full library',
     // The title of a song in the Player's tab, for screen readers: pressing it plays the song on the
     // keyboard. song_name is the song's title.
     play_song: 'Play "{{song_name}}" here, without keeping it',
@@ -1894,6 +1892,12 @@ export const i18n_en = {
     'average_of+other': 'Average of {{number}} reviews',
     // Before a song has enough reviews to show their average.
     few_reviews: 'Not enough reviews yet',
+    // Shown quietly in a song's row where the average of its reviews would be, while it has too few
+    // reviews to show one. It describes the song ("a new song").
+    new_song: 'New',
+    // The name of "New" above for screen readers: the song is new, and has too few reviews to show
+    // their average.
+    new_song_label: 'New. Not enough reviews yet.',
     // How many times a song was downloaded; number is written short, such as "1.2K", and the form
     // is chosen by the count, as above.
     'downloads+one': '{{number}} download',
@@ -1907,8 +1911,12 @@ export const i18n_en = {
     in_your_songs: 'In your songs',
     open_in_player: 'In your songs. Open "{{song_name}}" in the Player',
     not_a_song: '"{{song_name}}" could not be read as a song.',
-    // The button of the small player that opens the song's own page.
-    open_song: 'Open the page of "{{song_name}}"',
+    // After the title and the author in the small player at the foot of the page, which together
+    // are a link to the song's own page.
+    open_song_page: 'Open song',
+    // In the small player at the foot of the page while the song listened to is being fetched; also
+    // said to screen readers. Written whole, with its own closing punctuation.
+    song_loading: 'Loading…',
     // The person who published a song, for screen readers; name is their name.
     songs_by: 'Songs by {{name}}',
     songs_label: 'Songs',
@@ -1917,6 +1925,18 @@ export const i18n_en = {
     // For screen readers, said each time the list changes; number is how many songs it shows,
     // written after the words, so that no language needs a plural for it.
     shown_count: 'Songs shown: {{number}}',
+    // At the foot of the open filters: how many songs match them. The library says how many it has
+    // shown, and whether it has more: number is written after the words, so that no language needs
+    // a plural for it.
+    matching: 'Songs that match: {{number}}',
+    matching_more: 'Songs that match: {{number}} or more',
+    // In the same place while the songs are being looked for.
+    matching_loading: 'Looking for songs that match…',
+    // In the same place when the library gave no answer, so that the number is not known.
+    matching_unknown: 'How many songs match is not known right now.',
+    // In the same place when, with no answer, songs seen earlier are shown under the filters; number
+    // is how many, written after the words, so that no language needs a plural for it.
+    matching_kept: 'Showing songs seen earlier: {{number}}',
     no_results: 'No songs match.',
     show_all_games: 'Show songs from all games',
     empty: 'There are no songs in the Song Library yet.',
@@ -1964,6 +1984,8 @@ export const i18n_en = {
     // Said of Practice and Approach while the person does not have the song yet: one press
     // downloads it, then opens it in the Player.
     adds_to_your_songs: 'Adds it to your songs first',
+    // A quiet line under the buttons, shown while the person does not have the song yet.
+    practice_downloads_first: 'Practice and Approach download the song into your songs first.',
     download_again: 'Download again',
     download_again_song: 'Download "{{song_name}}" again, as a second copy',
     downloaded_again: 'A second copy of "{{song_name}}" is in your songs now.',

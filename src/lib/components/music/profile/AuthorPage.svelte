@@ -20,10 +20,8 @@
   import IconSpinner from '~icons/fa6-solid/spinner';
   import IconPen from '~icons/fa6-solid/pen';
   import IconShare from '~icons/fa6-solid/share-nodes';
-  import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
   import IconFlag from '~icons/fa6-solid/flag';
   import AppButton from '../../inputs/AppButton.svelte';
-  import AppLink from '../../AppLink.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
@@ -35,11 +33,7 @@
   import ProfilePicture from '../ProfilePicture.svelte';
   import LibraryPlaceholder from '../library/LibraryPlaceholder.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
-  import LibrarySongRow, {
-    listenKeyOf,
-    shownCount,
-    songPageOf,
-  } from '../library/LibrarySongRow.svelte';
+  import LibrarySongRow, { listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
   import LinkServiceIcon from './LinkServiceIcon.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
   import AuthorPlaceholder from './AuthorPlaceholder.svelte';
@@ -333,14 +327,6 @@
   {@const song = seen.get(listenKey)}
   {#if song !== undefined}
     {@const has = rows.downloads.get(song.id) ?? null}
-    <AppLink
-      class={['author-mini-button', hasTooltip(true)]}
-      href={songPageOf(song.id)}
-      aria-label={t('library:open_song', { song_name: song.title })}
-    >
-      <IconArrowUpRightFromSquare />
-      <Tooltip position="top" style="right:0;white-space:nowrap">{t('common:open')}</Tooltip>
-    </AppLink>
     <button
       class={['author-mini-button', hasTooltip(true), { 'author-mini-has': has !== null }]}
       aria-label={has !== null

@@ -2,9 +2,10 @@
 
 <script lang="ts">
   /**
-   * One fact of a Published Song on its page (the interface study, 3.5 and 3.17): a small pill of
-   * one shape for each, read-only, in the status pill's rounded shape: kind, Complexity, length,
-   * instruments and the other game's mark.
+   * One fact of a Published Song on its page (the interface study, 3.5 and 3.17): a small, quiet
+   * pill of one shape for each, read-only: kind, Complexity, length, instruments and the other
+   * game's mark. Square-cornered and filled, with no outline, so that it is not taken for the
+   * categories' outlined links beside it.
    */
   import type { Snippet } from 'svelte';
 
@@ -20,12 +21,12 @@
     align-items: center;
     gap: 0.35rem;
     max-width: 100%;
-    min-height: 1.7rem;
-    padding: 0.15rem 0.65rem;
-    border-radius: 3rem;
-    background-color: var(--primary);
+    min-height: 1.5rem;
+    padding: 0.1rem 0.55rem;
+    border-radius: 0.3rem;
+    background-color: var(--primary-darken-10);
     color: var(--primary-text);
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     line-height: 1.2;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -3,8 +3,9 @@
 <script lang="ts">
   /**
    * "Your review" on a song's page (the interface study, 3.7, and the addition A8). One press on a
-   * star saves the overall score; Accuracy and Playability appear once it is set, each with a "?"
-   * that says what it is; each score is sent when pressed, with a small spinner on its row, and put
+   * star saves the overall score; Accuracy and Playability appear once it is set, each with a line
+   * under its name that says what it is, which describes its buttons; each score is sent when
+   * pressed, with a small spinner on its row, and put
    * back with the reason when refused; "Remove my review" asks first. What was saved, removed or
    * refused is said in a status line that stays in the card, for a screen reader; a Review that
    * could not be read says so, with "Try again". Signed out, the stars show and a press asks to
@@ -13,7 +14,6 @@
    * The page leaves the card out on the author's own song.
    */
   import IconSpinner from '~icons/fa6-solid/spinner';
-  import HelpTooltip from '../../utility/HelpTooltip.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
   import ScoreInput from './ScoreInput.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -109,23 +109,18 @@
       {@const review = draft}
       {#each rows as row (row.id)}
         <div class="your-review-row">
-          <span class="your-review-name">
+          <span class={['your-review-name', 'your-review-name-long']}>
             <span class="your-review-label">
               {row.name}
-              <HelpTooltip
-                buttonStyle="width:1.3rem;height:1.3rem"
-                parentStyle="display:inline-flex"
-                position="middle"
-              >
-                {row.help}
-              </HelpTooltip>
+              <span class="your-review-optional">{t('library_song:optional')}</span>
             </span>
-            <span class="your-review-optional">{t('library_song:optional')}</span>
+            <span class="your-review-help" id={`your-review-help-${row.id}`}>{row.help}</span>
           </span>
           <ScoreInput
             name={row.name}
             shape="dot"
             value={review.shown[row.id]}
+            describedBy={`your-review-help-${row.id}`}
             disabled={!online || review.sending !== null}
             onPick={(score) => void review.press(row.id, score)}
           />
@@ -162,31 +157,46 @@
 </section>
 
 <style>
+  /* The score's name on the left, its five buttons on the right, under it where both do not fit. */
   .your-review-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 0.2rem 0.5rem;
-    min-height: 2.2rem;
+    min-height: 2.4rem;
   }
 
-  /* The score's name, with "optional" under it for the two that are. */
+  /* The score's name, with "optional" beside it and what it is under it, for the two that are:
+     those have the room of the line under it, their buttons under them where the card is narrow. */
   .your-review-name {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
-    min-width: 7.5rem;
+    min-width: 0;
+  }
+
+  .your-review-name-long {
+    flex-basis: 12rem;
   }
 
   .your-review-label {
     display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.45rem;
     font-size: 0.95rem;
   }
 
   .your-review-optional {
     font-size: 0.75rem;
     opacity: 0.7;
+  }
+
+  .your-review-help {
+    font-size: 0.78rem;
+    line-height: 1.25;
+    opacity: 0.75;
   }
 
   .your-review-sending {

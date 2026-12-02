@@ -4,7 +4,8 @@
   /**
    * The Reviews of a Published Song, read (the interface study, 3.7; the owner's choice 10 and the
    * addition A5): the average large with the count, the spread of the overall scores as five thin
-   * bars, and Accuracy and Playability each as a short bar once it has enough scores of its own.
+   * bars, each a share of all the Reviews with its count beside it, and Accuracy and Playability
+   * each as a short bar once it has enough scores of its own.
    * Under REVIEW_AVERAGE_MIN Reviews the count shows, with "Not enough reviews yet".
    */
   import { REVIEW_AVERAGE_MIN, type ReviewSpread, type ReviewSummary } from '$lib/music/contract';
@@ -26,13 +27,16 @@
       number: numbers.whole.format(summary.count),
     })
   );
-  /** The bars from five stars down to one, each as a share of the most given. */
+  /** The bars from five stars down to one, each as a share of all the Reviews. */
   const bars = $derived.by(() => {
     if (spread === null) return [];
-    const most = Math.max(1, ...spread);
+    const all = Math.max(
+      1,
+      spread.reduce((sum, given) => sum + given, 0)
+    );
     return [5, 4, 3, 2, 1].map((stars) => {
       const given = spread[stars - 1];
-      return { stars, given, share: given / most };
+      return { stars, given, share: given / all };
     });
   });
   const scores = $derived(
@@ -74,6 +78,9 @@
               </span>
               <span class="reviews-bar reviews-bar-thin" aria-hidden="true">
                 <span class="reviews-bar-fill" style="width:{bar.share * 100}%"></span>
+              </span>
+              <span class="reviews-spread-given" aria-hidden="true">
+                {numbers.whole.format(bar.given)}
               </span>
             </li>
           {/each}
@@ -145,6 +152,13 @@
 
   .reviews-spread-stars {
     width: 0.7rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+  }
+
+  .reviews-spread-given {
+    min-width: 1.4rem;
     text-align: right;
     font-variant-numeric: tabular-nums;
     opacity: 0.8;

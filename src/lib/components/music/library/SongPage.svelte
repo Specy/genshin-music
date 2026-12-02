@@ -24,16 +24,16 @@
   import IconShare from '~icons/fa6-solid/share-nodes';
   import IconFlag from '~icons/fa6-solid/flag';
   import IconFolderOpen from '~icons/fa6-solid/folder-open';
-  import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
   import IconWifi from '~icons/fa6-solid/wifi';
   import IconRotate from '~icons/fa6-solid/rotate';
   import IconTrash from '~icons/fa6-solid/trash';
+  import IconTag from '~icons/fa6-solid/tag';
+  import IconChevronRight from '~icons/fa6-solid/chevron-right';
   import { documentTitle } from '$lib/seo';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import PageHeading from '../../shell/PageHeading.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
-  import ExpandableContainer from '../../ExpandableContainer.svelte';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
@@ -63,6 +63,7 @@
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import {
     REVIEW_AVERAGE_MIN,
+    SONG_CATEGORIES,
     type LibrarySong,
     type LibrarySongPage,
     type MusicError,
@@ -99,6 +100,7 @@
     songOfFile,
   } from '$lib/music/library/songActions';
   import { songTime } from '$lib/music/listen/time';
+  import { EMPTY_VIEW, libraryAddress } from '$lib/music/library/view';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
 
   /** How many of the author's other songs "More by" shows. */
@@ -256,7 +258,10 @@
   } | null>(null);
   /** Whether the page's song was read from its file, now or kept: it can be listened to offline. */
   const fileHere = $derived(sheetShown !== null && sheetShown.song !== null);
-  let publishedCopy = $state.raw<{ readonly song: string; readonly copy: string } | null>(null);
+  /** The person's own song published as this one, as last looked for: `copy` null when there is none. */
+  let publishedCopy = $state.raw<{ readonly song: string; readonly copy: string | null } | null>(
+    null
+  );
   /**
    * The person's own song published as this one, on this device: then the song is theirs, and
    * Download and "Edit a copy" give way to "View in my songs", and Play, Practice and Approach open
@@ -266,6 +271,18 @@
     song !== null && publishedCopy !== null && publishedCopy.song === song.id
       ? publishedCopy.copy
       : null
+  );
+  /**
+   * Whether the App knows that the person has no copy of the song: their songs were looked at, both
+   * for one Downloaded from it and for their own published as it.
+   */
+  const noCopyKnown = $derived(
+    song !== null &&
+      downloadRows.known &&
+      have === null &&
+      publishedCopy !== null &&
+      publishedCopy.song === song.id &&
+      publishedCopy.copy === null
   );
   /** Play needs the song's file, which cannot come now; the person's own song needs nothing. */
   const cannotPlay = $derived(yours === null && away !== null && !fileHere);
@@ -458,7 +475,7 @@
     try {
       const copy = await publishedCopyOf(songId);
       if (!alive || song?.id !== songId) return;
-      publishedCopy = copy === null ? null : { song: songId, copy };
+      publishedCopy = { song: songId, copy };
     } catch (error) {
       console.error('library: the published song was not looked for', error);
     }
@@ -495,6 +512,9 @@
     await goto(resolve('/[account=account]/songs', { account: 'account' }), { replaceState: true });
   }
 
+  /** Whether "More details" is open. */
+  let detailsOpen = $state(false);
+
   /** The page's "⋯", where focus goes back once a report started from it ends. */
   let titleRow: HTMLDivElement | null = $state(null);
 
@@ -511,6 +531,7 @@
       name: of.title,
       author: authorName(of.author),
       lengthS: of.facts.lengthMs / 1000,
+      page: songPageOf(of.id),
       song: async () => {
         const got = song !== null && song.id === of.id ? await readFile(of) : null;
         const read = got ?? (await publishedFileOf(of));
@@ -542,6 +563,7 @@
     song === null ? '' : [...new Set(song.facts.instruments)].map(tInstrument).join(', ')
   );
   const libraryPath = resolve('/[library=library]', { library: 'library' });
+
   /** Practice and Approach, the Player's two modes for learning a song: both are practising. */
   const practices = $derived(
     song === null
@@ -580,26 +602,6 @@
   text={documentTitle(song?.title ?? t('library:title'))}
   description={t('library_song:page_description', { app: game.display.name })}
 />
-
-{#snippet miniActions(listenKey: string)}
-  {#if song === null || listenKey !== listenKeyOf(song)}
-    {@const other = [
-      ...(shown.kind === 'ready' ? shown.page.remixes.songs : []),
-      ...(moreBy?.songs ?? []),
-      ...(shown.kind === 'ready' && shown.page.editedFrom !== null ? [shown.page.editedFrom] : []),
-    ].find((one) => listenKeyOf(one) === listenKey)}
-    {#if other !== undefined}
-      <AppLink
-        class={['library-mini-button', hasTooltip(true)]}
-        href={songPageOf(other.id)}
-        aria-label={t('library:open_song', { song_name: other.title })}
-      >
-        <IconArrowUpRightFromSquare />
-        <Tooltip position="top" style="right:0;white-space:nowrap">{t('common:open')}</Tooltip>
-      </AppLink>
-    {/if}
-  {/if}
-{/snippet}
 
 {#snippet rows(list: readonly LibrarySong[], label: string)}
   <div class="song-rows" role="list" aria-label={label}>
@@ -804,49 +806,49 @@
               disabled={away !== null && !fileHere}
               tooltip={fileHere ? undefined : (away ?? undefined)}
             />
-            <AppButton
-              disabled={cannotPlay || pressing !== null}
-              ariaLabel={cannotPlay
-                ? `${t('library_song:play_song', { song_name: song.title })}. ${away}`
-                : t('library_song:play_song', { song_name: song.title })}
-              tooltip={cannotPlay ? (away ?? undefined) : undefined}
-              onclick={() => {
-                const mine = yours;
-                void act('play', (still) =>
-                  mine !== null
-                    ? openInPlayer(mine)
-                    : playPublished(song, () => readFile(song), still)
-                );
-              }}
-            >
-              {#snippet icon()}
-                {#if pressing === 'play'}<IconSpinner class="listen-spinner" />{:else}<IconMusic
-                  />{/if}
-              {/snippet}
-              {t('library_song:play')}
-            </AppButton>
-            {#each practices as practice (practice.mode)}
-              {@const opens = yours ?? have}
-              {@const takes = opens === null}
+            <div class="song-play-cluster">
               <AppButton
-                class="song-practice"
-                disabled={(takes && away !== null) ||
-                  pressing !== null ||
-                  downloadsUnderWay.has(song.id)}
-                ariaLabel={takes
-                  ? `${practice.label}. ${away ?? t('library_song:adds_to_your_songs')}`
-                  : practice.label}
-                tooltip={takes ? (away ?? t('library_song:adds_to_your_songs')) : undefined}
-                onclick={() =>
-                  void act(practice.mode, async (still) => {
-                    const service = music.service;
-                    if (service === null) return;
-                    await practise(service, song, practice.mode, opens, still);
-                    await downloadRows.read();
-                  })}
+                disabled={cannotPlay || pressing !== null}
+                ariaLabel={cannotPlay
+                  ? `${t('library_song:play_song', { song_name: song.title })}. ${away}`
+                  : t('library_song:play_song', { song_name: song.title })}
+                tooltip={cannotPlay ? (away ?? undefined) : undefined}
+                onclick={() => {
+                  const mine = yours;
+                  void act('play', (still) =>
+                    mine !== null
+                      ? openInPlayer(mine)
+                      : playPublished(song, () => readFile(song), still)
+                  );
+                }}
               >
                 {#snippet icon()}
-                  <span class="song-practice-icon">
+                  {#if pressing === 'play'}<IconSpinner class="listen-spinner" />{:else}<IconMusic
+                    />{/if}
+                {/snippet}
+                {t('library_song:play')}
+              </AppButton>
+              {#each practices as practice (practice.mode)}
+                {@const opens = yours ?? have}
+                {@const takes = opens === null}
+                <AppButton
+                  class="song-practice"
+                  disabled={(takes && away !== null) ||
+                    pressing !== null ||
+                    downloadsUnderWay.has(song.id)}
+                  ariaLabel={takes
+                    ? `${practice.label}. ${away ?? t('library_song:adds_to_your_songs')}`
+                    : practice.label}
+                  tooltip={takes ? (away ?? undefined) : undefined}
+                  onclick={() =>
+                    void act(practice.mode, async (still) => {
+                      const service = music.service;
+                      if (service === null) return;
+                      await practise(service, song, practice.mode, opens, still);
+                      await downloadRows.read();
+                    })}
+                >
+                  {#snippet icon()}
                     {#if pressing === practice.mode}
                       <IconSpinner class="listen-spinner" />
                     {:else if practice.mode === 'practice'}
@@ -854,14 +856,11 @@
                     {:else}
                       <IconCircle />
                     {/if}
-                    {#if takes && pressing !== practice.mode}
-                      <span class="song-practice-badge" aria-hidden="true"><IconDownload /></span>
-                    {/if}
-                  </span>
-                {/snippet}
-                {practice.word}
-              </AppButton>
-            {/each}
+                  {/snippet}
+                  {practice.word}
+                </AppButton>
+              {/each}
+            </div>
           </div>
           <div class="song-actions-end">
             {#if yours !== null}
@@ -920,6 +919,11 @@
             {/if}
           </div>
         </div>
+        <!-- While the person has no copy, Practice and Approach take one first: said once, here, and
+             only while it is known and they can be pressed to do it. -->
+        {#if noCopyKnown && away === null && !downloadsUnderWay.has(song.id)}
+          <p class="song-actions-note">{t('library_song:practice_downloads_first')}</p>
+        {/if}
 
         {#if song.description !== null || song.categories.length > 0 || view.editedFrom !== null}
           <div class="song-about">
@@ -929,12 +933,23 @@
             {#if song.categories.length > 0}
               <div class="song-categories" aria-label={t('library:categories')}>
                 {#each song.categories as category (category)}
-                  <AppLink
-                    class="song-category"
-                    href={`/library?category=${encodeURIComponent(category)}`}
-                  >
-                    {t(`library:category.${category}`)}
-                  </AppLink>
+                  {@const known = SONG_CATEGORIES.find((one) => one === category)}
+                  <!-- The library of every game for a song of the other game, where it is; a
+                       category the App does not know opens no list, so it is only its name. -->
+                  {#if known !== undefined}
+                    <AppLink
+                      class="song-category"
+                      href={`/library?${libraryAddress({ ...EMPTY_VIEW, allGames: otherGame, categories: [known] })}`}
+                    >
+                      <IconTag class="song-category-icon" aria-hidden="true" />
+                      {t(`library:category.${known}`)}
+                    </AppLink>
+                  {:else}
+                    <span class={['song-category', 'song-category-unknown']}>
+                      <IconTag class="song-category-icon" aria-hidden="true" />
+                      {category}
+                    </span>
+                  {/if}
                 {/each}
               </div>
             {/if}
@@ -952,21 +967,37 @@
           </div>
         {/if}
 
-        <ExpandableContainer class="song-details" headerBackground="primary" borderColor="primary">
-          {#snippet headerContent()}{t('library_song:more_details')}{/snippet}
-          <dl class="song-details-list">
-            <dt>{t('library_song:tempo')}</dt>
-            <dd>{t('library_song:tempo_value', { bpm: numbers.whole.format(song.facts.bpm) })}</dd>
-            <dt>{t('library_song:notes')}</dt>
-            <dd>{numbers.whole.format(song.facts.noteCount)}</dd>
-            <dt>{t('library_song:published')}</dt>
-            <dd>{numbers.date.format(song.publishedAt)}</dd>
-            {#if song.updatedAt.getTime() !== song.publishedAt.getTime()}
-              <dt>{t('library_song:updated')}</dt>
-              <dd>{numbers.date.format(song.updatedAt)}</dd>
-            {/if}
-          </dl>
-        </ExpandableContainer>
+        <!-- A slim line that opens the details in place. -->
+        <div class="song-details">
+          <button
+            class="song-details-toggle"
+            aria-expanded={detailsOpen}
+            aria-controls="song-details-list"
+            onclick={() => (detailsOpen = !detailsOpen)}
+          >
+            <IconChevronRight
+              class={['song-details-chevron', { 'song-details-chevron-open': detailsOpen }]}
+              aria-hidden="true"
+            />
+            {t('library_song:more_details')}
+          </button>
+          {#if detailsOpen}
+            <dl class="song-details-list" id="song-details-list">
+              <dt>{t('library_song:tempo')}</dt>
+              <dd>
+                {t('library_song:tempo_value', { bpm: numbers.whole.format(song.facts.bpm) })}
+              </dd>
+              <dt>{t('library_song:notes')}</dt>
+              <dd>{numbers.whole.format(song.facts.noteCount)}</dd>
+              <dt>{t('library_song:published')}</dt>
+              <dd>{numbers.date.format(song.publishedAt)}</dd>
+              {#if song.updatedAt.getTime() !== song.publishedAt.getTime()}
+                <dt>{t('library_song:updated')}</dt>
+                <dd>{numbers.date.format(song.updatedAt)}</dd>
+              {/if}
+            </dl>
+          {/if}
+        </div>
       </div>
 
       <div class="song-cards">
@@ -1065,7 +1096,7 @@
       </div>
     {/if}
   {/if}
-  <MiniPlayer actions={miniActions} />
+  <MiniPlayer />
 </div>
 
 <style>
@@ -1228,42 +1259,61 @@
     }
   }
 
+  /* Two groups that wrap whole: trying the song (Listen, and Play, Practice and Approach as one
+     cluster) on the left, keeping it (Edit a copy, Download) on the right, also once wrapped. */
   .song-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.5rem 0.8rem;
   }
 
   .song-actions-start,
   .song-actions-end {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.4rem;
   }
 
   .song-actions-end {
+    justify-content: flex-end;
     margin-left: auto;
   }
 
-  .song-practice-icon {
-    position: relative;
+  /* The three ways to play in the Player, joined: one control of three parts, a line between. */
+  /* Its parts share one height, also where a long word wraps one of them on a narrow screen. */
+  .song-play-cluster {
     display: inline-flex;
-    margin-right: 0.2rem;
+    align-items: stretch;
+    max-width: 100%;
   }
 
-  /* Says, on the icon, that the press takes the song into the person's songs first. */
-  .song-practice-badge {
-    position: absolute;
-    right: -0.45rem;
-    bottom: -0.35rem;
-    display: flex;
-    padding: 0.1rem;
-    border-radius: 50%;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    font-size: 0.5rem;
+  .song-play-cluster :global(.app-button) {
+    min-width: unset;
+    height: auto;
+    margin: 0;
+    padding-right: 0.75rem;
+    border-radius: 0;
+  }
+
+  .song-play-cluster :global(.app-button:first-child) {
+    border-radius: 0.3rem 0 0 0.3rem;
+  }
+
+  .song-play-cluster :global(.app-button:last-child) {
+    border-radius: 0 0.3rem 0.3rem 0;
+  }
+
+  .song-play-cluster :global(.app-button + .app-button) {
+    border-left: solid 1px var(--primary-layer-20);
+  }
+
+  .song-actions-note {
+    margin: -0.3rem 0 0;
+    font-size: 0.8rem;
+    opacity: 0.75;
   }
 
   .song-about {
@@ -1286,14 +1336,63 @@
     gap: 0.35rem;
   }
 
+  /* Links to the library filtered by each: outlined, unlike the facts' filled pills. */
   .song-categories :global(.song-category) {
-    padding: 0.2rem 0.75rem;
-    border: solid 0.1rem var(--primary-layer-20);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 1.9rem;
+    padding: 0.15rem 0.75rem;
+    border: solid 0.1rem var(--secondary);
     border-radius: 3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    color: var(--background-text);
     font-size: 0.85rem;
     text-decoration: none;
+  }
+
+  /* A category the App does not know: its name, which opens nothing. */
+  .song-category-unknown {
+    border-style: dashed;
+  }
+
+  .song-categories :global(.song-category-icon) {
+    font-size: 0.75em;
+    opacity: 0.8;
+  }
+
+  .song-details {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .song-details-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2rem;
+    padding: 0.2rem 0.7rem 0.2rem 0.5rem;
+    border: none;
+    border-radius: 0.3rem;
+    background-color: var(--primary-darken-10);
+    color: var(--primary-text);
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+
+  .song-details-toggle :global(.song-details-chevron) {
+    font-size: 0.7rem;
+    transition: transform 0.15s;
+  }
+
+  .song-details-toggle :global(.song-details-chevron-open) {
+    transform: rotate(90deg);
+  }
+
+  .song-details-toggle:focus-visible {
+    outline: solid 2px var(--accent);
+    outline-offset: 2px;
   }
 
   .song-edited-from {
@@ -1319,7 +1418,11 @@
   }
 
   @media (hover: hover) {
-    .song-categories :global(.song-category:hover) {
+    .song-categories :global(a.song-category:hover) {
+      border-color: var(--accent);
+    }
+
+    .song-details-toggle:hover {
       filter: brightness(1.1);
     }
 
@@ -1334,6 +1437,10 @@
     grid-template-columns: max-content 1fr;
     gap: 0.3rem 1rem;
     margin: 0;
+    padding: 0.5rem 0.7rem;
+    border-radius: 0.3rem;
+    background-color: var(--primary-darken-10);
+    color: var(--primary-text);
     font-size: 0.9rem;
   }
 
