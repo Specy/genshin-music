@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * Editing one's own profile (the interface study, 3.11, 3.14 and 3.16): one card for each part,
@@ -23,7 +25,7 @@
   import AppButton from '../../inputs/AppButton.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
-  import ProfilePicture from '../ProfilePicture.svelte';
+  import ProfilePicture, { pictureName } from '../ProfilePicture.svelte';
   import AccountPlaceholder from '../AccountPlaceholder.svelte';
   import LinkServiceIcon from './LinkServiceIcon.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
@@ -410,8 +412,7 @@
       <Header type="h2"><span id="{id}-picture">{t('profile:picture')}</span></Header>
       <div class="profile-pictures" role="radiogroup" aria-labelledby="{id}-picture">
         {#each [null, ...PROFILE_PICTURES] as picture (picture ?? 'none')}
-          {@const label =
-            picture === null ? t('profile:picture_none') : t(`profile:pictures.${picture}`)}
+          {@const label = picture === null ? t('profile:picture_none') : pictureName(picture)}
           <label
             class={[
               'profile-picture-choice',

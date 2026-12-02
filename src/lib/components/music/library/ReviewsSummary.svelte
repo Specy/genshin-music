@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Reviews of a Published Song, read (the interface study, 3.7; the owner's choice 10 and the

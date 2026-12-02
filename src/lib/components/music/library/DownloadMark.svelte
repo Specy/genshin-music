@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The mark on a Download's row in the person's own songs when its author published a newer

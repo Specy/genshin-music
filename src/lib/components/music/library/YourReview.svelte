@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * "Your review" on a song's page (the interface study, 3.7, and the addition A8). One press on a
@@ -6,8 +8,9 @@
    * back with the reason when refused; "Remove my review" asks first. What was saved, removed or
    * refused is said in a status line that stays in the card, for a screen reader; a Review that
    * could not be read says so, with "Try again". Signed out, the stars show and a press asks to
-   * sign in, keeping the score for that sign-in, to be sent on its return. Offline, they are
-   * disabled, saying so. The page leaves the card out on the author's own song.
+   * sign in, keeping the score for that sign-in, to be sent on its return: the stars stay as
+   * pressed, with the line that says signing in sends them. Offline, they are disabled, saying so.
+   * The page leaves the card out on the author's own song.
    */
   import IconSpinner from '~icons/fa6-solid/spinner';
   import HelpTooltip from '../../utility/HelpTooltip.svelte';
@@ -78,15 +81,7 @@
 
 <section class="song-card your-review" aria-labelledby="your-review-title">
   <h2 id="your-review-title" class="song-card-title">{t('library_song:your_review')}</h2>
-  {#if draft === null && kept !== null && online}
-    <div class="your-review-sign-in">
-      <div>
-        <div>{t('library_song:sign_in_to_review')}</div>
-        <div class="your-review-note">{t('library_song:score_kept')}</div>
-      </div>
-      <AppButton cssVar="accent" onclick={() => onSignIn(kept)}>{t('music:sign_in')}</AppButton>
-    </div>
-  {:else if draft !== null && draft.failed && online}
+  {#if draft !== null && draft.failed && online}
     {@const review = draft}
     <div class="your-review-sign-in">
       <!-- Said to a screen reader by the status line below. -->
@@ -103,7 +98,7 @@
       <ScoreInput
         name={t('library_song:overall')}
         shape="star"
-        value={draft?.shown.overall ?? null}
+        value={draft === null ? kept : draft.shown.overall}
         disabled={!online || (draft !== null && (!draft.read || draft.sending !== null))}
         onPick={(score) =>
           draft === null ? pressSignedOut(score) : void draft.press('overall', score)}
@@ -140,6 +135,15 @@
     {/if}
     {#if !online}
       <div class="your-review-note">{t('library_song:offline')}</div>
+    {:else if draft === null && kept !== null}
+      {@const score = kept}
+      <div class="your-review-sign-in">
+        <div>
+          <div>{t('library_song:sign_in_to_review')}</div>
+          <div class="your-review-note">{t('library_song:score_kept')}</div>
+        </div>
+        <AppButton cssVar="accent" onclick={() => onSignIn(score)}>{t('music:sign_in')}</AppButton>
+      </div>
     {:else if draft !== null && draft.hasSaved}
       <div class="your-review-end">
         <button

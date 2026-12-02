@@ -54,6 +54,13 @@ const underWay = new Map<string, Promise<DownloadOutcome>>();
 export const downloadsUnderWay = new SvelteSet<string>();
 
 /**
+ * What a Download makes of the song: the song as it was published, or a composed song to edit, made
+ * as the composer makes one of a recorded song when it opens it ("Edit a copy"), so that editing it
+ * adds no second song.
+ */
+export type DownloadForm = 'as-published' | 'composed';
+
+/**
  * Which copy the person already has a Download makes do with, instead of making another: any copy
  * of the Published Song (a first Download), one of this version or a later one (its new version),
  * or none ("Download again", asked by a person who knows they have one).
@@ -68,11 +75,16 @@ export type DownloadReuse = 'any' | 'this-version' | 'none';
 export function downloadPublishedSong(
   service: MusicAppService,
   song: LibrarySong,
-  options: { readonly reuse?: DownloadReuse } = {}
+  options: { readonly reuse?: DownloadReuse; readonly form?: DownloadForm } = {}
 ): Promise<DownloadOutcome> {
   const running = underWay.get(song.id);
   if (running !== undefined) return running;
-  const turn = downloadOnce(service, song, options.reuse ?? 'any').finally(() => {
+  const turn = downloadOnce(
+    service,
+    song,
+    options.reuse ?? 'any',
+    options.form ?? 'as-published'
+  ).finally(() => {
     underWay.delete(song.id);
     downloadsUnderWay.delete(song.id);
   });
@@ -89,7 +101,8 @@ export function downloadPublishedSong(
 async function downloadOnce(
   service: MusicAppService,
   song: LibrarySong,
-  reuse: DownloadReuse
+  reuse: DownloadReuse,
+  form: DownloadForm
 ): Promise<DownloadOutcome> {
   if (reuse !== 'none') {
     const had = (await downloadedCopies()).get(song.id);
@@ -110,9 +123,10 @@ async function downloadOnce(
   // The library takes no rhythm-game chart (CHART_NOT_ACCEPTED), so only these two can come.
   if (!(parsed instanceof RecordedSong) && !(parsed instanceof ComposedSong))
     return { ok: false, error: null };
-  parsed.name = song.title;
-  parsed.library = libraryOfDownload({ id: song.id, version: song.version });
-  const songId = await songsStore.addSong(parsed);
+  const made = form === 'composed' && parsed instanceof RecordedSong ? composedOf(parsed) : parsed;
+  made.name = song.title;
+  made.library = libraryOfDownload({ id: song.id, version: song.version });
+  const songId = await songsStore.addSong(made);
   try {
     const counted = await service.library.countDownload({ id: song.id });
     if (!counted.ok) console.warn('library: the Download was not counted', counted.error.code);
@@ -120,6 +134,12 @@ async function downloadOnce(
     console.warn('library: the Download was not counted', error);
   }
   return { ok: true, songId, lostNotes: foreign && convertedSongLostNotes(parsed), already: false };
+}
+
+/** A recorded song as the composer makes it composed when it opens one (Composer.svelte, loadSong). */
+function composedOf(recorded: RecordedSong): ComposedSong {
+  recorded.bpm = 400;
+  return recorded.toComposedSong(4);
 }
 
 /** One of the person's songs Downloaded from a Published Song, and the version it came from. */
@@ -147,8 +167,17 @@ export async function downloadedCopies(): Promise<ReadonlyMap<string, Downloaded
   return found;
 }
 
-/** The person's song Downloaded from each Published Song they have one of (downloadedCopies). */
+/**
+ * The person's song for each Published Song they have one of, as the library's rows offer it in the
+ * place of Download: their own song that remembers being published as it, else the one Downloaded
+ * from it (downloadedCopies). A person is not offered their own song to Download while it is here.
+ */
 export async function downloadedSongs(): Promise<ReadonlyMap<string, string>> {
   const copies = await downloadedCopies();
-  return new Map([...copies].map(([id, copy]) => [id, copy.songId]));
+  const found = new Map([...copies].map(([id, copy]) => [id, copy.songId]));
+  for (const song of await songService.getSongs()) {
+    const published = readSongLibrary(song.library)?.publishedAs;
+    if (published !== undefined && song.id !== null) found.set(published.id, song.id);
+  }
+  return found;
 }

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * A song's page while it loads (the interface study, 3.5 and 3.14): the title block's shape, pale

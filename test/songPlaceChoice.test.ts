@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs'
 // own, and the question also signed out, where it is as it was before accounts. With the switch
 // off: songPlacesSwitchOff.test.ts.
 
-vi.mock('$app/navigation', () => ({goto: vi.fn(async () => {}), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/navigation', () => ({goto: vi.fn(async () => {}), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/player'), state: {}, status: 200}}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
@@ -947,7 +947,9 @@ describe('"Move songs to your account" on the account page', () => {
     it('is not there while no song is only on this device', async () => {
         harness = await startHarness()
         show(AccountPage)
-        await vi.waitFor(() => expect(text()).toContain('Songs only on this device: 0'))
+        await vi.waitFor(() => expect(text()).toContain('Songs in your account'))
+        // A count of none is not said, and nothing offers to move what is not there.
+        expect(text()).not.toContain('Songs only on this device')
         expect(moveButton()).toBeNull()
     })
 

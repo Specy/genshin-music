@@ -26,7 +26,7 @@
     />
     <PageHeading text={t('own_songs:page_title')} />
     {#if music.on}
-      <MusicOnly load={() => import('$cmp/music/library/OwnSongsPage.svelte')} />
+      <MusicOnly whole load={() => import('$cmp/music/library/OwnSongsPage.svelte')} />
     {:else}
       {#await import('$cmp/music/AccountPlaceholder.svelte') then placeholder}
         <placeholder.default />

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * A Published Song's own page (the interface study, 3.5, 3.7, 3.8, 3.10 and 3.14; the owner's
@@ -255,6 +257,18 @@
   /** Whether the page's song was read from its file, now or kept: it can be listened to offline. */
   const fileHere = $derived(sheetShown !== null && sheetShown.song !== null);
   let publishedCopy = $state.raw<{ readonly song: string; readonly copy: string } | null>(null);
+  /**
+   * The person's own song published as this one, on this device: then the song is theirs, and
+   * Download and "Edit a copy" give way to "View in my songs", and Play, Practice and Approach open
+   * it. Without it on this device the page is as for anyone, a Download being how they get it back.
+   */
+  const yours = $derived(
+    song !== null && publishedCopy !== null && publishedCopy.song === song.id
+      ? publishedCopy.copy
+      : null
+  );
+  /** Play needs the song's file, which cannot come now; the person's own song needs nothing. */
+  const cannotPlay = $derived(yours === null && away !== null && !fileHere);
 
   onMount(() => {
     setPageVisited('librarySong');
@@ -336,10 +350,11 @@
     untrack(() => void readMoreBy(author, of, asked));
   });
 
-  // The author's own song, published as this one, for "View in my songs".
+  // The person's own song that remembers being published as this one, when it is on this device:
+  // the page offers it in the place of a Download, and plays and practises it.
   $effect(() => {
     const of = songId;
-    if (of === null || !own) return;
+    if (of === null) return;
     void songsStore.songs.length;
     untrack(() => void readPublishedCopy(of));
   });
@@ -469,13 +484,15 @@
   }
 
   /**
-   * Takes the person's own song down after the question, the safe answer first; the page then
-   * reads it again, and says it is gone.
+   * Takes the person's own song down after the question, the safe answer first. Once it is gone,
+   * the page it was on is no more: the person's Published Songs take its place in the history, the
+   * toast that says so there.
    */
   async function takeDownSong(taken: { readonly id: string; readonly title: string }) {
     const service = music.service;
     if (service === null) return;
-    if ((await takeDown(service, taken)) === 'gone' && alive) reads += 1;
+    if ((await takeDown(service, taken)) !== 'gone' || !alive || id !== taken.id) return;
+    await goto(resolve('/[account=account]/songs', { account: 'account' }), { replaceState: true });
   }
 
   /** The page's "⋯", where focus goes back once a report started from it ends. */
@@ -493,6 +510,7 @@
       key: listenKeyOf(of),
       name: of.title,
       author: authorName(of.author),
+      lengthS: of.facts.lengthMs / 1000,
       song: async () => {
         const got = song !== null && song.id === of.id ? await readFile(of) : null;
         const read = got ?? (await publishedFileOf(of));
@@ -624,7 +642,11 @@
     {#if page.state.justPublished?.id === song.id}
       {@const shared = song.title}
       <div class="song-published" role="status">
-        <span>{t('publish:now_in_library')}</span>
+        <span
+          >{page.state.justPublished.again
+            ? t('publish:published_again_line')
+            : t('publish:now_in_library')}</span
+        >
         <AppButton style="min-width:unset" onclick={() => void shareSong(shared, page.url.href)}>
           {#snippet icon()}<IconShare />{/snippet}
           {t('library_song:share')}
@@ -669,15 +691,9 @@
                   {#snippet icon()}<IconFlag />{/snippet}
                 </SongMenuRow>
               {/if}
-              <!-- The author's own: their song, publishing it again, and taking it down. -->
-              {#if own && publishedCopy !== null && publishedCopy.song === song.id}
-                {@const copy = publishedCopy.copy}
-                <SongMenuRow
-                  text={t('library_song:view_in_my_songs')}
-                  onclick={() => void act('view', () => openInPlayer(copy))}
-                >
-                  {#snippet icon()}<IconFolderOpen />{/snippet}
-                </SongMenuRow>
+              <!-- The author's own: publishing it again, and taking it down. -->
+              {#if own && yours !== null}
+                {@const copy = yours}
                 <SongMenuRow
                   text={t('publish:publish_again')}
                   onclick={() => void act('publish', () => openPublishPage(copy))}
@@ -789,13 +805,19 @@
               tooltip={fileHere ? undefined : (away ?? undefined)}
             />
             <AppButton
-              disabled={(away !== null && !fileHere) || pressing !== null}
-              ariaLabel={away !== null && !fileHere
+              disabled={cannotPlay || pressing !== null}
+              ariaLabel={cannotPlay
                 ? `${t('library_song:play_song', { song_name: song.title })}. ${away}`
                 : t('library_song:play_song', { song_name: song.title })}
-              tooltip={fileHere ? undefined : (away ?? undefined)}
-              onclick={() =>
-                void act('play', (still) => playPublished(song, () => readFile(song), still))}
+              tooltip={cannotPlay ? (away ?? undefined) : undefined}
+              onclick={() => {
+                const mine = yours;
+                void act('play', (still) =>
+                  mine !== null
+                    ? openInPlayer(mine)
+                    : playPublished(song, () => readFile(song), still)
+                );
+              }}
             >
               {#snippet icon()}
                 {#if pressing === 'play'}<IconSpinner class="listen-spinner" />{:else}<IconMusic
@@ -804,7 +826,8 @@
               {t('library_song:play')}
             </AppButton>
             {#each practices as practice (practice.mode)}
-              {@const takes = have === null}
+              {@const opens = yours ?? have}
+              {@const takes = opens === null}
               <AppButton
                 class="song-practice"
                 disabled={(takes && away !== null) ||
@@ -818,7 +841,7 @@
                   void act(practice.mode, async (still) => {
                     const service = music.service;
                     if (service === null) return;
-                    await practise(service, song, practice.mode, have, still);
+                    await practise(service, song, practice.mode, opens, still);
                     await downloadRows.read();
                   })}
               >
@@ -841,48 +864,60 @@
             {/each}
           </div>
           <div class="song-actions-end">
-            <AppButton
-              disabled={(have === null && away !== null) ||
-                pressing !== null ||
-                downloadsUnderWay.has(song.id)}
-              ariaLabel={have === null && away !== null
-                ? `${t('library_song:edit_copy_song', { song_name: song.title })}. ${away}`
-                : t('library_song:edit_copy_song', { song_name: song.title })}
-              tooltip={have === null ? (away ?? undefined) : undefined}
-              onclick={() =>
-                void act('edit', async (still) => {
-                  const service = music.service;
-                  if (service === null) return;
-                  // With no answer from the service, the copy the person has, with no new one offered.
-                  await editCopy(service, song, have, still, away === null);
-                  await downloadRows.read();
-                })}
-            >
-              {#snippet icon()}
-                {#if pressing === 'edit'}<IconSpinner
-                    class="listen-spinner"
-                  />{:else}<IconPenToSquare />{/if}
-              {/snippet}
-              {t('library_song:edit_copy')}
-            </AppButton>
-            <AppButton
-              cssVar="accent"
-              disabled={away !== null || downloadsUnderWay.has(song.id)}
-              ariaLabel={`${
-                have === null
-                  ? t('library:download_song', { song_name: song.title })
-                  : t('library_song:download_again_song', { song_name: song.title })
-              }${away === null ? '' : `. ${away}`}`}
-              tooltip={away ?? undefined}
-              onclick={() => void download(song, have !== null)}
-            >
-              {#snippet icon()}
-                {#if downloadsUnderWay.has(song.id)}<IconSpinner
-                    class="listen-spinner"
-                  />{:else}<IconDownload />{/if}
-              {/snippet}
-              {have === null ? t('common:download') : t('library_song:download_again')}
-            </AppButton>
+            {#if yours !== null}
+              {@const copy = yours}
+              <AppButton
+                cssVar="accent"
+                disabled={pressing !== null}
+                onclick={() => void act('view', () => openInPlayer(copy))}
+              >
+                {#snippet icon()}<IconFolderOpen />{/snippet}
+                {t('library_song:view_in_my_songs')}
+              </AppButton>
+            {:else}
+              <AppButton
+                disabled={(have === null && away !== null) ||
+                  pressing !== null ||
+                  downloadsUnderWay.has(song.id)}
+                ariaLabel={have === null && away !== null
+                  ? `${t('library_song:edit_copy_song', { song_name: song.title })}. ${away}`
+                  : t('library_song:edit_copy_song', { song_name: song.title })}
+                tooltip={have === null ? (away ?? undefined) : undefined}
+                onclick={() =>
+                  void act('edit', async (still) => {
+                    const service = music.service;
+                    if (service === null) return;
+                    // With no answer from the service, the copy the person has, with no new one offered.
+                    await editCopy(service, song, have, still, away === null);
+                    await downloadRows.read();
+                  })}
+              >
+                {#snippet icon()}
+                  {#if pressing === 'edit'}<IconSpinner
+                      class="listen-spinner"
+                    />{:else}<IconPenToSquare />{/if}
+                {/snippet}
+                {t('library_song:edit_copy')}
+              </AppButton>
+              <AppButton
+                cssVar="accent"
+                disabled={away !== null || downloadsUnderWay.has(song.id)}
+                ariaLabel={`${
+                  have === null
+                    ? t('library:download_song', { song_name: song.title })
+                    : t('library_song:download_again_song', { song_name: song.title })
+                }${away === null ? '' : `. ${away}`}`}
+                tooltip={away ?? undefined}
+                onclick={() => void download(song, have !== null)}
+              >
+                {#snippet icon()}
+                  {#if downloadsUnderWay.has(song.id)}<IconSpinner
+                      class="listen-spinner"
+                    />{:else}<IconDownload />{/if}
+                {/snippet}
+                {have === null ? t('common:download') : t('library_song:download_again')}
+              </AppButton>
+            {/if}
           </div>
         </div>
 

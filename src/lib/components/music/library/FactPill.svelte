@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * One fact of a Published Song on its page (the interface study, 3.5 and 3.17): a small pill of

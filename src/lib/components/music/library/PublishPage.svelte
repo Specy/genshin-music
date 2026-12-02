@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * Publishing one of the person's songs in the Song Library, first or again (the interface study,
@@ -490,16 +492,14 @@
         return;
       }
       done = true;
-      logger.success(
-        t(asked.published === null ? 'publish:published' : 'publish:published_again', {
-          title: got.value.song.title,
-        })
-      );
       const path = resolve('/[library=library]/song', { library: 'library' });
       const published = got.value.song.id;
+      // The song's page takes the form's place in the history, so that Back does not open the form
+      // ready to publish a second time; its line at the top says it is published, and no toast.
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
       await goto(`${path}?id=${encodeURIComponent(published)}`, {
-        state: { justPublished: { id: published } },
+        replaceState: true,
+        state: { justPublished: { id: published, again: asked.published !== null } },
       });
       return;
     }
@@ -656,10 +656,19 @@
 <div class="publish-page">
   {#if shown.kind === 'loading'}
     <div aria-busy="true"><AccountPlaceholder /></div>
-  {:else if shown.kind === 'missing'}
-    {@render stateBox(t('publish:song_missing'), null)}
-  {:else if shown.kind === 'chart'}
-    {@render stateBox(musicText({ key: 'chart_not_accepted' }), null)}
+  {:else if shown.kind === 'missing' || shown.kind === 'chart'}
+    <!-- Nothing to publish here: the way back, as a song's page that is not found has. -->
+    {#snippet backToLibrary()}
+      <AppButton onclick={() => void goto(resolve('/[library=library]', { library: 'library' }))}>
+        {t('library_song:back_to_library')}
+      </AppButton>
+    {/snippet}
+    {@render stateBox(
+      shown.kind === 'missing'
+        ? t('publish:song_missing')
+        : musicText({ key: 'chart_not_accepted' }),
+      backToLibrary
+    )}
   {:else if shown.kind === 'failed'}
     {#snippet tryAgain()}
       <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
@@ -937,7 +946,11 @@
     {#if preview !== null}
       <section class="publish-preview" aria-labelledby="{id}-preview">
         <h3 class="publish-facts-title" id="{id}-preview">{t('publish:preview')}</h3>
-        <!-- As the library will show it, and not pressed: a picture of the row, for the eye only. -->
+        <!-- As the library will show it, and not pressed: a picture of the row, for the eye only,
+             that a screen reader hears as one sentence instead of its controls. -->
+        <p class="publish-preview-said">
+          {t('publish:preview_said', { title: preview.title, name: authorName(preview.author) })}
+        </p>
         <div class="publish-preview-row" inert aria-hidden="true">
           <LibrarySongRow
             song={preview}
@@ -1334,8 +1347,10 @@
     margin-left: auto;
   }
 
-  .publish-hidden-status {
+  .publish-hidden-status,
+  .publish-preview-said {
     position: absolute;
+    margin: 0;
     width: 1px;
     height: 1px;
     overflow: hidden;

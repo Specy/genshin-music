@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The account page's card of one's own profile (the interface study, 3.11): its picture, name and

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Songs panel's filter by place, beside its search, while signed in (the interface study,
@@ -48,5 +50,16 @@
     align-self: stretch;
     margin-right: auto;
     min-height: 2.2rem;
+  }
+
+  /* The Songs panel's search row, while a filter is in it: it wraps where it no longer fits, its
+     last control, the page's import, staying on the right. With no filter it lays out as it always
+     did, as this is loaded only with the filter. */
+  :global(.row:has(> .place-filter)) {
+    flex-wrap: wrap;
+  }
+
+  :global(.row:has(> .place-filter) > :last-child) {
+    margin-left: auto;
   }
 </style>

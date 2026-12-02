@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The choice between the two versions of a song changed on another device (the interface study,

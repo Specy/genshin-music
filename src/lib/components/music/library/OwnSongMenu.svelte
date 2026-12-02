@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The "⋯" of one of the person's own Published Songs, on the account page's card and on the page

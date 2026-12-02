@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The mini player (the interface study, 3.4 and 3.6) that the Song Library's pages mount at
@@ -52,8 +54,14 @@
   let height = $state(0);
   const shownS = $derived(dragged ?? current?.positionS ?? 0);
   const share = $derived(durationS > 0 ? Math.min(1, Math.max(0, shownS / durationS)) : 0);
-  const position = $derived(songTime(shownS, language()));
-  const duration = $derived(songTime(durationS, language()));
+  /**
+   * The time as it is said: of the song's length as the page that offered it says it, so that one
+   * song has one length wherever it is shown. The bar runs on to the end of its last notes' sound,
+   * where the time stays at the length.
+   */
+  const lengthS = $derived(current?.lengthS ?? durationS);
+  const position = $derived(songTime(Math.min(shownS, lengthS), language()));
+  const duration = $derived(songTime(lengthS, language()));
 
   function secondsAt(event: PointerEvent): number {
     const box = bar?.getBoundingClientRect();

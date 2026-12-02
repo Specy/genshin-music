@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Songs panel's filter by where a song came from (the interface study, the addition A17):
@@ -103,5 +105,14 @@
     flex-shrink: 0;
     align-self: stretch;
     min-height: 2.2rem;
+  }
+
+  /* As the filter by place's (PlaceFilter.svelte): the search row wraps while this is in it. */
+  :global(.row:has(> .origin-filter)) {
+    flex-wrap: wrap;
+  }
+
+  :global(.row:has(> .origin-filter) > :last-child) {
+    margin-left: auto;
   }
 </style>

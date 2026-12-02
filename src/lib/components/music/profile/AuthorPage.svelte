@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * An author's profile (the interface study, 3.11 and 3.14; the owner's choice 20): the picture, the
@@ -529,13 +531,20 @@
         </div>
       {:else}
         <div>{musicText({ key: 'author_not_found' })}</div>
+        <div class="author-state-buttons">
+          <AppButton
+            onclick={() => void goto(resolve('/[library=library]', { library: 'library' }))}
+          >
+            {t('library_song:back_to_library')}
+          </AppButton>
+        </div>
       {/if}
     </div>
   {:else}
     <div class="author-state">
       <div>
         {shown.kind === 'offline'
-          ? t('library:offline')
+          ? t('profile:author_offline')
           : shown.kind === 'limited'
             ? errorText(shown.error)
             : t('library:no_answer')}

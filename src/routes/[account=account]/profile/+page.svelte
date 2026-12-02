@@ -25,7 +25,7 @@
     />
     <PageHeading text={t('profile:edit_title')} />
     {#if music.on}
-      <MusicOnly load={() => import('$cmp/music/profile/ProfileEditor.svelte')} />
+      <MusicOnly whole load={() => import('$cmp/music/profile/ProfileEditor.svelte')} />
     {:else}
       {#await import('$cmp/music/AccountPlaceholder.svelte') then placeholder}
         <placeholder.default />

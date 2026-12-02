@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /** The account page's cards while who is signed in is still being read: their shape, no words. */
   import Card from '../layout/Card.svelte';

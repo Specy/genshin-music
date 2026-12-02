@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * A Published Song's sheet on its page (the interface study, the addition A1), drawn by the

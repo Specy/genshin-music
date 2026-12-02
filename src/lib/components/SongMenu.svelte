@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts" generics="T extends SongMenuRowProps">
-  import { tick, type Component, type Snippet } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import FuzzySearch from 'fuzzy-search';
   import { Folder } from '$core/Folder';
@@ -77,7 +77,6 @@
   // switch: with the switch off the panel keeps no song by it.
   let originFilter: OriginFilterChoice | null = $state.raw(null);
   let revealing: { readonly id: string } | null = $state.raw(null);
-  let root: HTMLDivElement | undefined = $state();
 
   function isInFolder(folders: Folder[], song: SongStorable) {
     return folders.some((f) => f.id === song.folderId);
@@ -161,31 +160,18 @@
     return songs.some((song) => song.id === id && !exclude?.includes(song.type));
   }
 
-  // Shows the row of a song this panel lists - its folder opened, the search and the filter by
-  // place cleared - and moves to its mark.
+  // Shows the row of a song this panel lists: its folder opened, the search and the filters
+  // cleared. The status line, a part behind the switch, then moves to its mark (PlaceStatus).
   function reveal(id: string): void {
     if (!shows(id)) return;
     searchValue = '';
     placeFilter = null;
     originFilter = null;
     revealing = { id };
-    void (async () => {
-      await tick();
-      // The mark is a part loaded behind the switch, so it may come a few frames after its row.
-      for (let frame = 0; frame < 60; frame++) {
-        const mark = root?.querySelector(`[data-place-mark="${CSS.escape(id)}"]`);
-        if (mark instanceof HTMLElement) {
-          mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
-          mark.focus({ preventScroll: true });
-          return;
-        }
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-    })();
   }
 </script>
 
-<div class={cls} {style} bind:this={root}>
+<div class={cls} {style}>
   {#if places}
     <MusicPart load={() => import('./music/PlaceStatus.svelte')} props={{ shows, reveal }} />
   {/if}
@@ -375,16 +361,5 @@
     .create-folder:hover {
       background-color: var(--create-folder-color);
     }
-  }
-
-  /* The filters a part puts beside the search (only while the switch is on): the row wraps where it
-     no longer fits, its last control, the page's import, staying on the right. A row with no filter
-     lays out as it always did. */
-  :global(.row:has(> .place-filter, > .origin-filter)) {
-    flex-wrap: wrap;
-  }
-
-  :global(.row:has(> .place-filter, > .origin-filter) > :last-child) {
-    margin-left: auto;
   }
 </style>

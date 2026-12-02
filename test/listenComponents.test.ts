@@ -226,6 +226,22 @@ describe('the mini player', () => {
         expect(listenStore.current?.phase).toBe('playing')
     })
 
+    it('says the length the page gave the song, wherever its sound ends: the bar runs on, the time does not', async () => {
+        show(MiniPlayer, {})
+        // The notes' sound ends at 3 s; the page says the song is 2 s long, as a Published Song's facts do.
+        await listenStore.listen({...requestOf('a'), lengthS: 2})
+        flushSync()
+        expect(listenStore.current?.durationS).toBe(3)
+        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:02')
+        expect(bar()?.getAttribute('aria-valuetext')).toBe('0:00 of 0:02')
+        listenStore.seek(2.8)
+        flushSync()
+        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:02 / 0:02')
+        expect(bar()?.getAttribute('aria-valuetext')).toBe('0:02 of 0:02')
+        // The bar is of the sound: near its end, not past it.
+        expect(target.querySelector<HTMLElement>('.mini-player-current')?.style.transform).toBe('scaleX(0.9333)')
+    })
+
     it('shows no one when no one is named', async () => {
         show(MiniPlayer, {})
         await listenStore.listen(requestOf('a', null))

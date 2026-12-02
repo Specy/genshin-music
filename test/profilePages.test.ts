@@ -239,7 +239,7 @@ describe('another author\'s profile', () => {
 
         vi.spyOn(harness.standIn.service.public.authors, 'get').mockResolvedValueOnce({ok: false, error: {code: 'AUTHOR_NOT_FOUND'}})
         button('Show more').click()
-        await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public.'))
+        await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library'))
         expect(rows()).toHaveLength(0)
     })
 
@@ -338,14 +338,32 @@ describe('another author\'s profile', () => {
         harness = await startHarness({signedIn: false})
         openAt('/library/author?id=profile-nobody-00001')
         show(AuthorPage)
-        await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public.'))
+        // With the same way back as a song that is not found.
+        await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library'))
+        button('Back to the Song Library').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/library'))
         unmount(mounted ?? {})
         mounted = null
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get')
         openAt('/library/author?id=..%2Faccount')
         show(AuthorPage)
-        expect(text()).toBe('This profile does not exist, or is not public.')
+        expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library')
         expect(get).not.toHaveBeenCalled()
+    })
+
+    it('says, with no connection, what is true of a profile, not of the library', async () => {
+        harness = await startHarness({signedIn: false})
+        await seedMira(harness)
+        harness.standIn.setOffline(true)
+        Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
+        try {
+            openAt(`/library/author?id=${MIRA.id}`)
+            show(AuthorPage)
+            await vi.waitFor(() => expect(text()).toContain('You are offline. This profile can be seen once you are back online.'))
+            expect(text()).not.toContain('Your own songs are all on this device')
+        } finally {
+            Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
+        }
     })
 
     it('says a limit with its wait, no answer with Try again, and reads again when asked', async () => {
@@ -459,9 +477,9 @@ describe('editing one\'s profile', () => {
         expect(save().disabled).toBe(true)
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(nameInput(), 'Ana K.')
-        picture('Star').click()
+        picture('Picture 9 of 12').click()
         flushSync()
-        expect(picture('Star').checked).toBe(true)
+        expect(picture('Picture 9 of 12').checked).toBe(true)
         save().click()
         await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
         expect(update).toHaveBeenCalledWith({name: 'Ana K.', picture: 'star'})
@@ -482,7 +500,11 @@ describe('editing one\'s profile', () => {
         const radios = [...(group?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])]
         expect(radios).toHaveLength(13)
         expect(new Set(radios.map(radio => radio.name)).size).toBe(1)
-        expect(radios.filter(radio => radio.checked).map(radio => radio.getAttribute('aria-label'))).toEqual(['Lyre'])
+        // The set is not drawn yet: each picture is named by its place in it, not by an instrument
+        // its stand-in glyph does not show, for a screen reader and its tooltip alike.
+        expect(radios.map(radio => radio.getAttribute('aria-label'))).toEqual(['No picture', ...Array.from({length: 12}, (_, at) => `Picture ${at + 1} of 12`)])
+        expect(text(radios[1].closest('label')?.querySelector('.tooltip') ?? null)).toBe('Picture 1 of 12')
+        expect(radios.filter(radio => radio.checked).map(radio => radio.getAttribute('aria-label'))).toEqual(['Picture 1 of 12'])
         picture('No picture').click()
         flushSync()
         expect(radios.filter(radio => radio.checked).map(radio => radio.getAttribute('aria-label'))).toEqual(['No picture'])
@@ -743,7 +765,7 @@ describe('editing one\'s profile', () => {
         await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
         expect(update).toHaveBeenCalledWith({name: 'Ana K.'})
         expect(accountStore.ownProfile).toMatchObject({name: 'Ana K.', picture: 'moon'})
-        expect(picture('Moon').checked).toBe(true)
+        expect(picture('Picture 10 of 12').checked).toBe(true)
     })
 
     it('signed out, the address goes to the account page', async () => {

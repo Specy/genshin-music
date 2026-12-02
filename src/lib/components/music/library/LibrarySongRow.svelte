@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script module lang="ts">
   import type { LibrarySong } from '$lib/music/contract';
 
@@ -33,8 +35,9 @@
 <script lang="ts">
   /**
    * A song of the Song Library as its list shows it (the interface study, 3.4), built from the
-   * App's song-row classes, in two lines. The first: the Listen button, the title (to the song's
-   * page) and the original artist, a mark when the song was made for the other game, and on the
+   * App's song-row classes, in two lines. The first: the Listen button (or, where the row is
+   * given `onPlay`, a play button that plays the song where the row is, and no listen), the title
+   * (to the song's page) and the original artist, a mark when the song was made for the other game, and on the
    * right, at fixed widths so that the rows line up, the Complexity, the length, the average of
    * the Reviews and Download. The second: who published it (to their profile), its first two
    * instruments, and its Downloads. A song the person already has from it shows a check in the
@@ -43,7 +46,9 @@
   import IconDownload from '~icons/fa6-solid/download';
   import IconCheck from '~icons/fa6-solid/check';
   import IconSpinner from '~icons/fa6-solid/spinner';
+  import IconPlay from '~icons/fa6-solid/play';
   import AppLink from '../../AppLink.svelte';
+  import SongActionButton from '../../inputs/SongActionButton.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import ListenButton from '../ListenButton.svelte';
@@ -71,6 +76,8 @@
     onDownload,
     onOpen,
     onTitle,
+    onPlay,
+    playing = false,
     unavailable = null,
   }: {
     song: LibrarySong;
@@ -85,6 +92,13 @@
     onOpen: (song: LibrarySong) => void;
     /** What pressing the title does instead of opening the song's page: the Player's own tab plays it. */
     onTitle?: (song: LibrarySong) => void;
+    /**
+     * What the play button does in the place of Listen: the Player's own tab plays the song on its
+     * keyboard, so that a row there has one way to play, which the Player can stop.
+     */
+    onPlay?: (song: LibrarySong) => void;
+    /** Whether the song `onPlay` asked for is loading. */
+    playing?: boolean;
     /** Why Download cannot be pressed now, such as no connection; null when it can. */
     unavailable?: string | null;
   } = $props();
@@ -116,6 +130,7 @@
     key: listenKeyOf(song),
     name: song.title,
     author,
+    lengthS: song.facts.lengthMs / 1000,
     song: async () => {
       const service = music.service;
       if (service === null) throw new Error('the Song Library is off');
@@ -133,7 +148,18 @@
 </script>
 
 <div class={['song-row', 'library-row']} data-library-song={song.id}>
-  <ListenButton song={request} class="library-row-listen" />
+  {#if onPlay !== undefined}
+    <SongActionButton
+      class="library-row-listen"
+      ariaLabel={t('library_reading:play_song', { song_name: song.title })}
+      tooltip={t('common:play')}
+      onclick={() => onPlay(song)}
+    >
+      {#if playing}<IconSpinner class="listen-spinner" />{:else}<IconPlay />{/if}
+    </SongActionButton>
+  {:else}
+    <ListenButton song={request} class="library-row-listen" />
+  {/if}
   <div class="library-row-main">
     <div class="library-row-first">
       {#if onTitle !== undefined}
@@ -264,6 +290,24 @@
   .library-row :global(.library-row-listen) {
     flex-shrink: 0;
     margin-right: 0;
+  }
+
+  /* The row's own spinners turn by themselves: a row may be shown with no Listen button, whose
+     spinner rule (ListenButton.svelte) is in the page only while one is. */
+  .library-row :global(.listen-spinner) {
+    animation: library-row-spinner-turn 1.2s linear infinite;
+  }
+
+  @keyframes library-row-spinner-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .library-row :global(.listen-spinner) {
+      animation: none;
+    }
   }
 
   .library-row-main {

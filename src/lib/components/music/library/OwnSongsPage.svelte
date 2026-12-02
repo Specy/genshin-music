@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The page of one's own Published Songs with their figures, /account/songs (the owner's choice

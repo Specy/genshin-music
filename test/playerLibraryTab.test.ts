@@ -5,8 +5,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // the interface study, 3.4; the owner's choice 5; A2), in the Player's menu, against the stand-in of
 // the music App Service (test/musicHarness.svelte.ts): a quick search of the Song Library that reads
 // nothing until the tab is open, the first ten songs as the library's rows, the way to the library's
-// page with the search, a title that plays the song on the keyboard without keeping it, and only
-// while the person still wants it, Listen, Download, and each state of the list.
+// page with the search, a title and a play button that play the song on the keyboard without
+// keeping it, and only while the person still wants it, Download, and each state of the list.
 
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('$app/paths', () => ({
@@ -248,15 +248,43 @@ describe("the Player's Library tab, with the switch on", () => {
         await vi.waitFor(() => expect(logger.pillState.visible).toBe(false))
     })
 
-    it('Listen listens; Download takes the song into the person\'s songs, and then its check plays their copy', async () => {
+    it("a row has one way to play: its play button plays on the Player's keyboard, as its title does, and starts no listen", async () => {
         harness = await startHarness({signedIn: false})
-        const ids = await seed(harness, ['Moonlit Path'])
+        await seed(harness, ['Moonlit Path'])
+        const play = vi.spyOn(playerStore, 'play').mockImplementation(() => {})
+        const listen = vi.spyOn(listenStore, 'listen')
+        showMenu()
+        openTab()
+        await vi.waitFor(() => expect(titles()).toEqual(['Moonlit Path']))
+        expect(target.querySelector('.library-tab .listen-button')).toBeNull()
+        const button = rowOf('Moonlit Path').querySelector<HTMLButtonElement>('button.library-row-listen')
+        expect(button?.getAttribute('aria-label')).toBe('Play "Moonlit Path" here, without keeping it')
+        button?.click()
+        button?.click()
+        await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+        expect(play.mock.calls[0][0].name).toBe('Moonlit Path')
+        expect(play.mock.calls[0][1]).toBe(0)
+        expect(listen).not.toHaveBeenCalled()
+        expect(listenStore.current).toBeNull()
+        expect(await songService.getSongs()).toEqual([])
+
+        // Through the same guard as the title: refused while notes are being recorded.
+        await vi.waitFor(() => expect(logger.pillState.visible).toBe(false))
+        menuProps.recording = true
+        flushSync()
+        rowOf('Moonlit Path').querySelector<HTMLButtonElement>('button.library-row-listen')?.click()
+        expect(logger.toasts.map(toast => toast.text)).toContain('Stop the recording before you play a song.')
+        expect(play).toHaveBeenCalledTimes(1)
+        expect(listen).not.toHaveBeenCalled()
+    })
+
+    it("Download takes the song into the person's songs, and then its check plays their copy", async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, ['Moonlit Path'])
         const play = vi.spyOn(playerStore, 'play').mockImplementation(() => {})
         showMenu()
         openTab()
         await vi.waitFor(() => expect(titles()).toEqual(['Moonlit Path']))
-        rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.listen-button')?.click()
-        await vi.waitFor(() => expect(listenStore.current?.key).toBe(`library:${ids['Moonlit Path']}:1`))
 
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.library-row-download')?.click()
         await vi.waitFor(() => expect(rowOf('Moonlit Path').querySelector('.library-row-has')).not.toBeNull())

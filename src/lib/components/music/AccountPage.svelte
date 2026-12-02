@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The account page's cards (the interface study, 3.2 and 3.14). Signed out: one card that says
@@ -170,19 +172,18 @@
             })}
           </span>
         </div>
-        {#if sync.allowance.used === 0}
-          <div class="account-muted">{t('account:no_songs_yet')}</div>
-        {/if}
       {/if}
-      <div class="account-line">
-        <div>{t('account:only_on_device', { number: numbers.format(localSongs) })}</div>
-        {#if localSongs > 0}
+      <!-- Said once: the count above says what the account holds, even none; the songs only on this
+           device are said only while there are some, with the way to move them. -->
+      {#if localSongs > 0}
+        <div class="account-line">
+          <div>{t('account:only_on_device', { number: numbers.format(localSongs) })}</div>
           <div class="account-buttons">
             <!-- Loaded only while someone is signed in, as what it opens is. -->
             <MusicPart signedIn load={() => import('./MoveSongsButton.svelte')} props={{}} />
           </div>
-        {/if}
-      </div>
+        </div>
+      {/if}
       <div class="account-line">
         <div>
           {#await deleted}

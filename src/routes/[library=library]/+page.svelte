@@ -26,7 +26,7 @@
     />
     <PageHeading text={t('library:title')} />
     {#if music.on}
-      <MusicOnly load={() => import('$cmp/music/library/LibraryPage.svelte')} />
+      <MusicOnly whole load={() => import('$cmp/music/library/LibraryPage.svelte')} />
     {:else}
       <LibraryPlaceholder />
     {/if}

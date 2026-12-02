@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /** The Backup page's line, while signed in, about what a backup holds now (the interface study, 3.3). */
   import { t } from '$i18n/binding.svelte';

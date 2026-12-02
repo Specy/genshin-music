@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /** An author's profile while it is read: the header's shape and a few rows, without text. */
   import LibraryPlaceholder from '../library/LibraryPlaceholder.svelte';

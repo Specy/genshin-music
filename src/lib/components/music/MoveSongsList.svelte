@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The list for choosing songs to move to the Account (the interface study, 3.3): the person's
@@ -81,11 +83,12 @@
         })
   );
 
-  const folderBackground = $derived(ThemeProvider.layer('menu_background', 0.35).lighten(0.2));
+  // On the App's question's own colours (AsyncPrompt): the folders a layer off its background.
+  const folderBackground = $derived(ThemeProvider.layer('primary', 0.1));
   const folderHeader = $derived(
     ThemeProvider.getTextColorFromBackground(folderBackground).toString()
   );
-  const folderText = $derived(ThemeProvider.getText('menu_background').toString());
+  const folderText = $derived(ThemeProvider.getText('primary').toString());
 
   function toggle(id: string) {
     if (choice === null) return;
@@ -180,7 +183,9 @@
       <div class="move-songs-footer">
         <div class="move-songs-counter" aria-live="polite">{counter}</div>
         <div class="move-songs-buttons">
-          <AppButton onclick={() => open.close(null)}>{t('common:cancel')}</AppButton>
+          <AppButton class="move-songs-cancel" onclick={() => open.close(null)}>
+            {t('common:cancel')}
+          </AppButton>
           <AppButton
             cssVar="accent"
             disabled={ticked.size === 0 || over || open.checking}
@@ -218,6 +223,8 @@
     }
   }
 
+  /* The App's questions' own colours (AsyncPrompt): its background, its border, and its buttons a
+     layer off the background, in every theme. */
   .move-songs {
     display: flex;
     flex-direction: column;
@@ -227,9 +234,14 @@
     padding: 0.7rem;
     border: 2px solid var(--secondary);
     border-radius: 0.5rem;
-    background-color: var(--menu-background);
-    color: var(--menu-background-text);
+    background-color: var(--primary);
+    color: var(--primary-text);
     outline: none;
+  }
+
+  .move-songs :global(.move-songs-cancel) {
+    background-color: var(--primary-layer-10);
+    color: var(--primary-text);
   }
 
   .move-songs-title {
@@ -279,7 +291,7 @@
     padding: 0.4rem 0.6rem;
     border-left: 0.25rem solid var(--orange);
     border-radius: 0.3rem;
-    background-color: var(--primary);
+    background-color: var(--primary-layer-10);
     color: var(--primary-text);
     font-size: 0.9rem;
   }

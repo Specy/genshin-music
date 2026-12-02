@@ -32,9 +32,10 @@ declare global {
         | { readonly unsaved: string };
       /**
        * The Published Song just published from this App, as its page opens after the publishing
-       * (src/lib/components/music/library/PublishPage.svelte): the page offers Share at once.
+       * (src/lib/components/music/library/PublishPage.svelte): the page says so, published first or
+       * `again`, and offers Share at once.
        */
-      justPublished?: { readonly id: string };
+      justPublished?: { readonly id: string; readonly again: boolean };
     }
     // interface Platform {}
   }

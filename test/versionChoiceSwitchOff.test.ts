@@ -23,7 +23,7 @@ vi.mock('../src/lib/music/editorSync.svelte', track('editorSync'))
 vi.mock('../src/lib/components/music/VersionChoice.svelte', track('VersionChoice'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('../src/lib/sync/engine', track('engine'))
-vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/'), state: {}, status: 200}}))
 

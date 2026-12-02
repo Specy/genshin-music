@@ -23,7 +23,12 @@ import type { LibrarySong, MusicError } from '../contract';
 import { messageOf, musicText } from '../messages';
 import type { MusicAppService } from '../service';
 import { sayWithPlace } from '../songPlaces.svelte';
-import { downloadPublishedSong, type DownloadReuse, type FileAnswer } from './download';
+import {
+  downloadPublishedSong,
+  type DownloadForm,
+  type DownloadReuse,
+  type FileAnswer,
+} from './download';
 
 /** The address's name for the Published Song a song's page shows. */
 export const SONG_ADDRESS_ID = 'id';
@@ -59,15 +64,17 @@ const REUSE: Record<DownloadWords, DownloadReuse> = {
  * Takes `song` into the person's songs and says so, with where it went; answers the ID of their
  * song, or null when nothing came. `again` makes another copy of a song the person has, and says
  * that it did; `new-version` makes one unless they have a copy of that version already, which is
- * then the answer, said as there; for a first, a song the person has already is the answer.
+ * then the answer, said as there; for a first, a song the person has already is the answer. `form`
+ * says what the copy made is (DownloadForm).
  */
 export async function downloadAndSay(
   service: MusicAppService,
   song: LibrarySong,
-  words: DownloadWords = 'first'
+  words: DownloadWords = 'first',
+  form: DownloadForm = 'as-published'
 ): Promise<string | null> {
   try {
-    const outcome = await downloadPublishedSong(service, song, { reuse: REUSE[words] });
+    const outcome = await downloadPublishedSong(service, song, { reuse: REUSE[words], form });
     if (!outcome.ok) {
       sayNotDownloaded(song, outcome.error);
       return null;
@@ -168,7 +175,10 @@ type EditChoice = 'open' | 'new' | 'cancel';
  * "Edit a copy" (A7), opened in the composer, where saving changes the song opened: with no copy,
  * a Download of one; with one, which may hold the person's own changes, the person chooses to open
  * it or to make a new copy, opening the one they have first and focused, as it changes nothing.
- * With `offerNew` false, when the service gives no answer, the copy they have opens as it is.
+ * A new copy is made as the composer needs it: one song, composed, that remembers the Published
+ * Song it came from and counts as one Download, so that the composer asks no name for a composed
+ * version and leaves no second song. With `offerNew` false, when the service gives no answer, the
+ * copy they have opens as it is.
  */
 export async function editCopy(
   service: MusicAppService,
@@ -178,7 +188,7 @@ export async function editCopy(
   offerNew = true
 ): Promise<void> {
   let id: string | null;
-  if (have === null) id = await downloadAndSay(service, song);
+  if (have === null) id = await downloadAndSay(service, song, 'first', 'composed');
   else if (!offerNew) id = have;
   else {
     const choice = await asyncSelect<EditChoice>(
@@ -200,7 +210,7 @@ export async function editCopy(
       { focus: 'open' }
     );
     if (choice === 'open') id = have;
-    else if (choice === 'new') id = await downloadAndSay(service, song, 'again');
+    else if (choice === 'new') id = await downloadAndSay(service, song, 'again', 'composed');
     else return;
   }
   if (id === null || !still()) return;

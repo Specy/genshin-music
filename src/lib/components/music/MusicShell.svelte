@@ -11,6 +11,8 @@
    * choice are loaded only once someone is signed in; the note of a report, for anyone.
    */
   import { onDestroy, untrack } from 'svelte';
+  import { afterNavigate, preloadData } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -21,6 +23,7 @@
   import { signIn } from '$lib/music/account';
   import { syncStore } from '$stores/SyncStore.svelte';
   import MusicPart from './MusicPart.svelte';
+  import { heardNavigation } from './MusicNotLoaded.svelte';
   import { t } from '$i18n/binding.svelte';
   import type { RefusalReason } from '$lib/sync/service';
 
@@ -29,6 +32,27 @@
 
   const dialogs = new NoticeDialogs();
   onDestroy(() => dialogs.stop());
+
+  // Whether the page before is the App's own, for the way back from a page that did not load.
+  afterNavigate((navigation) => heardNavigation(navigation.from));
+
+  // The error pages of the routes of these features are loaded ahead, once the switch is on, as a
+  // navigation to a page under them loads them: a page not opened before that cannot be loaded
+  // with no connection then says so on its own error page (MusicPageError), and not on the App's.
+  let errorPagesAsked = false;
+  $effect(() => {
+    if (!music.ready || errorPagesAsked) return;
+    errorPagesAsked = true;
+    untrack(() => {
+      for (const address of [
+        resolve('/[library=library]', { library: 'library' }),
+        resolve('/[account=account]', { account: 'account' }),
+      ])
+        preloadData(address).catch((error: unknown) =>
+          console.warn('music: a page was not loaded ahead', error)
+        );
+    });
+  });
   let pillShown = false;
 
   const account = $derived(accountStore.state);

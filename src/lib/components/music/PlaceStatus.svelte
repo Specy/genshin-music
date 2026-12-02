@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The status line at the top of a Songs panel (the interface study, 3.3): in words what the
@@ -7,6 +9,7 @@
    * once the person has songs: the one line that they are on this device only, with "Sign in", which
    * a cross hides for good on this device.
    */
+  import { tick } from 'svelte';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
   import IconXmark from '~icons/fa6-solid/xmark';
   import AppButton from '../inputs/AppButton.svelte';
@@ -20,7 +23,10 @@
   import { pickFirst } from '$lib/music/songGuard';
   import { t } from '$i18n/binding.svelte';
 
-  /** `shows` says whether the panel lists a song, and `reveal` shows that song's row. */
+  /**
+   * `shows` says whether the panel lists a song, and `reveal` shows that song's row (SongMenu):
+   * then the line moves to its mark.
+   */
   let { shows, reveal }: { shows: (id: string) => boolean; reveal: (id: string) => void } =
     $props();
 
@@ -28,13 +34,32 @@
   const HIDDEN = `${APP_NAME}_music_signed_out_line_hidden`;
 
   let hidden = $state(localStorage.getItem(HIDDEN) === 'yes');
+  let status: HTMLDivElement | undefined = $state();
   const lines = $derived(
     music.ready ? statusLines(syncStore.state, songsStore.songs.length, hidden, shows) : []
   );
+
+  /**
+   * Moves to the mark of the song whose row was just shown, in the panel this line is at the top
+   * of. The mark is a part loaded behind the switch too, so it may come a few frames after its row.
+   */
+  async function moveToMark(id: string) {
+    const panel = status?.parentElement;
+    await tick();
+    for (let frame = 0; frame < 60; frame++) {
+      const mark = panel?.querySelector(`[data-place-mark="${CSS.escape(id)}"]`);
+      if (mark instanceof HTMLElement) {
+        mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        mark.focus({ preventScroll: true });
+        return;
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }
 </script>
 
 {#if lines.length > 0}
-  <div class="place-status">
+  <div class="place-status" bind:this={status}>
     {#each lines as line (line.kind)}
       {#if line.kind === 'changed'}
         {@const shown = line.shown}
@@ -43,7 +68,10 @@
           class="place-status-line place-status-changed"
           aria-haspopup="dialog"
           onclick={() => {
-            if (shown !== null) reveal(shown);
+            if (shown !== null) {
+              reveal(shown);
+              void moveToMark(shown);
+            }
             const name = songsStore.songs.find((song) => song.id === first)?.name ?? '';
             void pickFirst(first, name);
           }}

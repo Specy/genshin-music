@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // signed in, refused, with no answer, and at a limit.
 
 const navigation = vi.hoisted(() => ({goto: vi.fn(async () => {})}))
-vi.mock('$app/navigation', () => ({goto: navigation.goto, afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/navigation', () => ({goto: navigation.goto, afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
 vi.mock('$app/paths', () => ({
     resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
@@ -347,6 +347,12 @@ describe('the account page', () => {
         expect(text()).toContain('are signed in separately.')
         expect(text()).toContain('Songs only on this device: 1')
         expect(target.querySelector('[role="meter"]')?.getAttribute('aria-valuemax')).toBe('100')
+        // An empty account says so once, by its count: no line of its own, nor one of a count of none.
+        expect(text()).toContain('0 of 100')
+        expect(text()).not.toContain('No songs in your account yet.')
+        songsStore.songs.splice(0, songsStore.songs.length)
+        flushSync()
+        expect(text()).not.toContain('Songs only on this device')
         await vi.waitFor(() => expect(text()).toContain('Recently deleted (1)'))
         button('Show').click()
         flushSync()

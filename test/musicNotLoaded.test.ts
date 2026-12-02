@@ -5,9 +5,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // cannot be loaded (no connection on a first visit, say): the App's line for it with "Try again",
 // which loads it again. With the switch off, nothing is shown and nothing is loaded.
 
+vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/author?id=x'), state: {}, status: 500, error: {message: 'Internal Error'}, route: {id: '/[library=library]/author'}}}))
+
 import MusicOnly from '../src/lib/components/music/MusicOnly.svelte'
 import MusicPart from '../src/lib/components/music/MusicPart.svelte'
-import MusicNotLoaded from '../src/lib/components/music/MusicNotLoaded.svelte'
+import MusicNotLoaded, {heardNavigation} from '../src/lib/components/music/MusicNotLoaded.svelte'
+import MusicPageError from '../src/lib/components/music/MusicPageError.svelte'
+import {goto} from '$app/navigation'
 import {music} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 
@@ -82,6 +88,61 @@ describe('a part that could not be loaded', () => {
         expect(retry).toHaveBeenCalledTimes(1)
         expect(reload).toHaveBeenCalledTimes(1)
         onLine.mockRestore()
+    })
+
+    it('in the place of a whole page with no connection, says so, with the way back, and loads again once the connection is back', async () => {
+        const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+        try {
+            music.service = musicAppStandIn({clock: {now: () => Date.now(), after: () => () => {}}, game: 'genshin'}).service
+            const load = vi.fn<() => Promise<{default: Component}>>().mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'))
+            mounted = mount(MusicOnly, {target, props: {load, whole: true}})
+            flushSync()
+            await vi.waitFor(() => expect(text()).toBe('This page could not be loaded with no connection. It loads by itself once you are back online. Go back Try again'))
+            unmount(mounted)
+
+            const reload = vi.fn()
+            const retry = vi.fn()
+            mounted = mount(MusicNotLoaded, {target, props: {retry, retried: false, reload, whole: true}})
+            flushSync()
+            // With no connection, a load of the page would fail too: it tries in place.
+            tryAgain().click()
+            expect(retry).toHaveBeenCalledTimes(1)
+            expect(reload).not.toHaveBeenCalled()
+            // The App opened at this page: the way back is the Home page.
+            ;[...target.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Go back')?.click()
+            expect(goto).toHaveBeenLastCalledWith('/')
+            // From a page of the App's own, loaded already: back to it.
+            heardNavigation({url: new URL('http://localhost/library')})
+            const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+            ;[...target.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Go back')?.click()
+            expect(back).toHaveBeenCalledTimes(1)
+            expect(goto).toHaveBeenCalledTimes(1)
+            back.mockRestore()
+
+            onLine.mockReturnValue(true)
+            window.dispatchEvent(new Event('online'))
+            flushSync()
+            expect(reload).toHaveBeenCalledTimes(1)
+            expect(text()).toBe('This page could not be loaded. Go back Try again')
+            // With a connection, "Try again" loads the page again at once.
+            tryAgain().click()
+            expect(reload).toHaveBeenCalledTimes(2)
+        } finally {
+            onLine.mockRestore()
+        }
+    })
+
+    it("the error page of these features' routes says so in the App's page, not as a bare error", () => {
+        const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+        try {
+            mounted = mount(MusicPageError, {target})
+            flushSync()
+            expect(target.querySelector('.default-page')).not.toBeNull()
+            expect(text()).toContain('This page could not be loaded with no connection. It loads by itself once you are back online. Go back Try again')
+            expect(text()).not.toContain('Internal Error')
+        } finally {
+            onLine.mockRestore()
+        }
     })
 
     it('with the switch off, neither shows anything nor loads', async () => {

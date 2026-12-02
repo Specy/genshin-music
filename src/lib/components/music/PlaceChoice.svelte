@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * Where a new song is kept, chosen under its name in the App's prompt while signed in (the

@@ -236,6 +236,12 @@ describe('publishing a song', () => {
         expect(text(field('.publish-preview .library-row-title'))).toBe('Starfall Overture')
         type(titleField(), 'Starfall Overture (piano)')
         expect(text(field('.publish-preview .library-row-title'))).toBe('Starfall Overture (piano)')
+        // A preview does nothing: inert for the pointer and the keyboard, and one sentence for a
+        // screen reader instead of its controls.
+        const row = field('.publish-preview-row')
+        expect(row?.hasAttribute('inert')).toBe(true)
+        expect(row?.getAttribute('aria-hidden')).toBe('true')
+        expect(text(field('.publish-preview-said'))).toBe('"Starfall Overture (piano)" by Ana, as the Song Library will show it.')
         expect(text(publishButton())).toBe('Publish')
     })
 
@@ -270,9 +276,10 @@ describe('publishing a song', () => {
         const publishedId = published.value.songs[0].id
         const after = await stored(id)
         expect(after).toEqual({...before, library: {publishedAs: {id: publishedId}}})
-        // The new song's page, with the toast and Share one press away.
-        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {state: {justPublished: {id: publishedId}}})
-        expect(toasts()).toContain('"Starfall Overture" is in the Song Library now.')
+        // The new song's page takes the form's place in the history, so that Back does not open the
+        // form again; its line says it is published, with Share one press away, and no toast says it twice.
+        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {replaceState: true, state: {justPublished: {id: publishedId, again: false}}})
+        expect(toasts()).not.toContain('"Starfall Overture" is in the Song Library now.')
     })
 
     it('a Download names the song it was edited from, sent as its credit; removed, it is not, and the Download keeps where it came from', async () => {
@@ -612,16 +619,22 @@ describe('publishing a song', () => {
         expect(await leaving).toBe(false)
     })
 
-    it('says so for a song not on this device, and for a chart', async () => {
+    it('says so for no song, a song not on this device, and a chart, each with the way back', async () => {
         harness = await startHarness()
+        openAt('/library/publish')
+        show(PublishPage, {})
+        expect(text()).toBe('This song is not among your songs on this device. Back to the Song Library')
+        closePage()
         openAt('/library/publish?song=nothing-here')
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text()).toBe('This song is not among your songs on this device.'))
+        await vi.waitFor(() => expect(text()).toBe('This song is not among your songs on this device. Back to the Song Library'))
+        ;[...target.querySelectorAll('button')].find(one => text(one) === 'Back to the Song Library')?.click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/library'))
         closePage()
         const chart = await songService.addSong({...longSong('A chart'), type: 'vsrg'})
         openAt(`/library/publish?song=${chart}`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text()).toBe('Rhythm game charts cannot be published yet.'))
+        await vi.waitFor(() => expect(text()).toBe('Rhythm game charts cannot be published yet. Back to the Song Library'))
     })
 })
 
@@ -768,10 +781,10 @@ describe('publishing again', () => {
         expect(input).toMatchObject({id: publishedId, title: 'Starfall Overture (published)', description: 'New words.', categories: ['anime', 'pop']})
         // The person's song remembers what it was published as; the copy sent does not.
         expectACopy(await sentFile(input))
-        expect(toasts()).toContain('"Starfall Overture (published)" was published again.')
+        expect(toasts()).not.toContain('"Starfall Overture (published)" was published again.')
         // The views of Ana's Published Songs hear it, in this tab and the others.
         expect(changesOf(ANA.id)).toBe(changes + 1)
-        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {state: {justPublished: {id: publishedId}}})
+        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {replaceState: true, state: {justPublished: {id: publishedId, again: true}}})
         expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
     })
 
@@ -948,7 +961,8 @@ describe('taking down', () => {
         asyncPromptStore.answerConfirm(true)
         await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" was taken down.'))
         expect((await harness.standIn.service.library.getOwn({id: publishedId})).ok).toBe(false)
-        await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
+        // The page it was on is no more: the person's Published Songs take its place, the toast there.
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/account/songs', {replaceState: true}))
         expect((await stored(id)).library).toEqual({downloadedFrom: {id: 'some-original-000001', version: 2}})
     })
 
@@ -1072,9 +1086,13 @@ describe('taking down', () => {
         const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(longSong('Starfall Overture'))})
         if (!answer.ok) throw new Error('not published')
         openAt(`/library/song?id=${answer.value.song.id}`)
-        testPage.state = {justPublished: {id: answer.value.song.id}}
+        testPage.state = {justPublished: {id: answer.value.song.id, again: false}}
         show(SongPage, {})
         await vi.waitFor(() => expect(text(field('.song-published'))).toBe('Your song is in the Song Library. Share it? Share'))
+        closePage()
+        testPage.state = {justPublished: {id: answer.value.song.id, again: true}}
+        show(SongPage, {})
+        await vi.waitFor(() => expect(text(field('.song-published'))).toBe('Your song was published again. Share it? Share'))
     })
 })
 

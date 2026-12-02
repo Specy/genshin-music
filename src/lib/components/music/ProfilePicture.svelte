@@ -1,8 +1,29 @@
+<svelte:options css="injected" />
+
+<script module lang="ts">
+  import { PROFILE_PICTURES, type ProfilePicture } from '$lib/music/contract';
+  import { language, t } from '$i18n/binding.svelte';
+
+  /**
+   * A picture's name, for a screen reader and its tooltip, from this file, which draws the set:
+   * while each picture is a stand-in glyph, its place in the set, which says nothing the glyph does
+   * not show. Once the set is drawn, a name for what each drawing shows goes here.
+   */
+  export function pictureName(picture: ProfilePicture): string {
+    const numbers = new Intl.NumberFormat(language());
+    return t('profile:picture_number', {
+      number: numbers.format(PROFILE_PICTURES.indexOf(picture) + 1),
+      total: numbers.format(PROFILE_PICTURES.length),
+    });
+  }
+</script>
+
 <script lang="ts">
   /**
    * A music profile's picture, chosen from the Contract's set; with none chosen, the first letter
    * of the name. The set is not drawn yet (the Contract calls it a placeholder for the owner to
-   * decide), so each picture is a Font Awesome glyph standing in for its drawing.
+   * decide), so each picture is a Font Awesome glyph standing in for its drawing, and is named by
+   * its place in the set (pictureName).
    */
   import type { Component } from 'svelte';
   import IconGuitar from '~icons/fa6-solid/guitar';
@@ -18,7 +39,6 @@
   import IconSun from '~icons/fa6-solid/sun';
   import IconCloud from '~icons/fa6-solid/cloud';
   import IconUser from '~icons/fa6-solid/user';
-  import type { ProfilePicture } from '$lib/music/contract';
 
   let {
     picture,

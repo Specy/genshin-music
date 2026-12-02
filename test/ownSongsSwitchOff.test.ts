@@ -119,6 +119,6 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         expect(accountPage).toMatch(/<MusicPart signedIn load=\{\(\) => import\('\.\/library\/OwnSongsCard\.svelte'\)\}/)
         const route = readFileSync(join(root, 'routes/[account=account]/songs/+page.svelte'), 'utf8')
         expect(staticImport.test(route)).toBe(false)
-        expect(route).toMatch(/<MusicOnly load=\{\(\) => import\('\$cmp\/music\/library\/OwnSongsPage\.svelte'\)\}/)
+        expect(route).toMatch(/<MusicOnly whole load=\{\(\) => import\('\$cmp\/music\/library\/OwnSongsPage\.svelte'\)\}/)
     })
 })

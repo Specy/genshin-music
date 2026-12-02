@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * A row of a song's page's "⋯" (SongPage): it closes the menu as it is pressed, since what it

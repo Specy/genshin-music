@@ -1544,7 +1544,6 @@ export const i18n_en = {
     allowance_songs: 'Songs in your account: {{used}} of {{allowed}}',
     // Shown in place of the numbers before the service has said them.
     allowance_unknown: 'Not counted yet',
-    no_songs_yet: 'No songs in your account yet.',
     // number is a number of songs.
     only_on_device: 'Songs only on this device: {{number}}',
     // A button beside the line above: it opens a list for choosing which of them to move.
@@ -1566,6 +1565,13 @@ export const i18n_en = {
     // The song's 30 days ran out, or another device restored it, before Restore was pressed.
     restore_gone: '"{{song_name}}" is no longer in Recently deleted.',
     not_loaded: 'This could not be loaded.',
+    // In the place of a whole page of accounts or the Song Library that could not be loaded: when
+    // the reason is something else than no connection, and when it is no connection.
+    page_not_loaded: 'This page could not be loaded.',
+    page_offline:
+      'This page could not be loaded with no connection. It loads by itself once you are back online.',
+    // Under it: goes back to the page before, or to the Home page when there is none in the app.
+    go_back: 'Go back',
     try_again: 'Try again',
     offline: 'You are offline. This is what this device knew when it was last online.',
     notices_title: 'Notices',
@@ -1703,21 +1709,9 @@ export const i18n_en = {
     picture: 'Picture',
     // The choice of no picture: the profile shows the first letter of its name in a circle.
     picture_none: 'No picture',
-    // The pictures a profile chooses from, for screen readers.
-    pictures: {
-      lyre: 'Lyre',
-      harp: 'Harp',
-      flute: 'Flute',
-      horn: 'Horn',
-      drum: 'Drum',
-      bell: 'Bell',
-      piano: 'Piano',
-      violin: 'Violin',
-      star: 'Star',
-      moon: 'Moon',
-      sun: 'Sun',
-      cloud: 'Cloud',
-    },
+    // The name of a picture a profile chooses from, for screen readers and its tooltip: number is
+    // its place in the set, total how many pictures the set has.
+    picture_number: 'Picture {{number}} of {{total}}',
     description: 'Description',
     description_placeholder: 'Say who you are and what you play.',
     // The buttons that put marks in the description, for screen readers and tooltips.
@@ -1762,6 +1756,8 @@ export const i18n_en = {
       'Saving makes your profile public: anyone can see it in the Song Library, with your songs.',
     saved: 'Your profile is saved.',
     offline: 'You are offline. Your profile can be saved once you are back online.',
+    // An author's profile that could not be read with no connection.
+    author_offline: 'You are offline. This profile can be seen once you are back online.',
     // Asked before leaving for a link on a profile: service is the site's name, such as "YouTube",
     // and address the whole address the link goes to, shown on its own line.
     leave_for_link:
@@ -2145,6 +2141,9 @@ export const i18n_en = {
     publish_without_credit: 'Publish without it',
     // The library's row, as the song will show in it.
     preview: 'How it will look in the Song Library',
+    // Said to a screen reader in the place of the preview, which it does not read: title is the
+    // song's title as typed, name the person's name as the library will show it.
+    preview_said: '"{{title}}" by {{name}}, as the Song Library will show it.',
     // Shown in the preview after an @, in the place of a handle the person does not have yet.
     preview_handle: 'you',
     // When the Song Library already shows a song with the same notes: the person's own, or another
@@ -2174,11 +2173,10 @@ export const i18n_en = {
       'Your song "{{name}}" no longer remembers the song you chose in the Song Library. You can publish it as a new song.',
     // The address names a song that is not on this device.
     song_missing: 'This song is not among your songs on this device.',
-    // Said once it is done; title is the song's title.
-    published: '"{{title}}" is in the Song Library now.',
-    published_again: '"{{title}}" was published again.',
     // A line at the top of the song's page just after publishing, with a Share button.
     now_in_library: 'Your song is in the Song Library. Share it?',
+    // The same line just after publishing a song again.
+    published_again_line: 'Your song was published again. Share it?',
     // In the "⋯" menu of the page of the person's own song in the Song Library.
     take_down: 'Take down',
     // A question with the answers No and Yes; title is the song's title.

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The account page's card "Your songs in the Song Library" (the interface study, 3.2 and 3.9; the

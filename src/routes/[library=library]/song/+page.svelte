@@ -21,7 +21,7 @@
 {#if music.on || starting}
   <DefaultPage>
     {#if music.on}
-      <MusicOnly load={() => import('$cmp/music/library/SongPage.svelte')} />
+      <MusicOnly whole load={() => import('$cmp/music/library/SongPage.svelte')} />
     {:else}
       <PageMetadata
         text={documentTitle(t('library:title'))}

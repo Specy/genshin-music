@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The second step of a report (src/lib/music/report.svelte.ts): the reason chosen, an optional
@@ -85,7 +87,9 @@
         </span>
       </div>
       <div class="report-note-buttons">
-        <AppButton onclick={() => open.close(null)}>{t('common:cancel')}</AppButton>
+        <AppButton class="report-note-cancel" onclick={() => open.close(null)}>
+          {t('common:cancel')}
+        </AppButton>
         <AppButton cssVar="accent" onclick={() => open.close(note.trim())}>
           {t('library_song:send_report')}
         </AppButton>
@@ -118,6 +122,8 @@
     }
   }
 
+  /* The App's questions' own colours (AsyncPrompt): its background, its border, and what is pressed
+     or typed in a layer off the background, in every theme. */
   .report-note {
     display: flex;
     flex-direction: column;
@@ -128,9 +134,14 @@
     padding: 0.8rem;
     border: 2px solid var(--secondary);
     border-radius: 0.5rem;
-    background-color: var(--menu-background);
-    color: var(--menu-background-text);
+    background-color: var(--primary);
+    color: var(--primary-text);
     outline: none;
+  }
+
+  .report-note :global(.report-note-cancel) {
+    background-color: var(--primary-layer-10);
+    color: var(--primary-text);
   }
 
   .report-note-title {
@@ -147,7 +158,7 @@
     padding: 0.5rem;
     border: none;
     border-radius: 0.3rem;
-    background-color: var(--primary);
+    background-color: var(--primary-layer-10);
     color: var(--primary-text);
     font-family: inherit;
     font-size: 0.95rem;

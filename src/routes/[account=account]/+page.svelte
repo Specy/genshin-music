@@ -26,7 +26,7 @@
     />
     <PageHeading text={t('account:page_title')} />
     {#if music.on}
-      <MusicOnly load={() => import('$cmp/music/AccountPage.svelte')} />
+      <MusicOnly whole load={() => import('$cmp/music/AccountPage.svelte')} />
     {:else}
       <AccountPlaceholder />
     {/if}

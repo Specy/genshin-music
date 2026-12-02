@@ -62,7 +62,7 @@ import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {REMIXES_SHOWN, type ReviewScore} from '../src/lib/music/contract'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
-import {buildComposedSong} from './builders'
+import {buildComposedSong, buildRecordedSong} from './builders'
 
 const OTHER_APP_NAME = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
@@ -460,6 +460,45 @@ describe('the actions', () => {
         expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${copies[0].id}`)
     })
 
+    it('"Edit a copy" of a recorded song makes one composed song to edit, remembering it, counted as one Download', async () => {
+        harness = await startHarness({signedIn: false})
+        const recorded = buildRecordedSong().serialize()
+        const file = new File([encodeSongFile({...recorded, name: 'Moonlit Path'})], 'song.json.gz', {type: 'application/gzip'})
+        const ids = await seed(harness, [{title: 'Moonlit Path', file}])
+        const songId = ids['Moonlit Path']
+        const downloads = async () => {
+            const got = await harness?.standIn.service.public.songs.get({id: songId})
+            return got?.ok ? got.value.song.downloads : -1
+        }
+        const before = await downloads()
+        await openSong(songId)
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        const songs = await songService.getSongs()
+        expect(songs).toHaveLength(1)
+        expect(songs[0].type).toBe('composed')
+        expect(songs[0].name).toBe('Moonlit Path')
+        expect(songs[0].library).toEqual({downloadedFrom: {id: songId, version: 1}})
+        expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${songs[0].id}`)
+        expect(await downloads()).toBe(before + 1)
+
+        // A new copy of one the person has, recorded: again one song, composed, and no second recording.
+        await songService._clearAll()
+        songsStore.songs.splice(0, songsStore.songs.length)
+        const mine = await songService.addSong({...recorded, name: 'Moonlit Path', library: {downloadedFrom: {id: songId, version: 1}}})
+        openAt(`/library/song?id=${songId}`)
+        await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
+        button('Edit a copy').click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        asyncPromptStore.answerSelect('new')
+        await vi.waitFor(async () => expect(await songService.getSongs()).toHaveLength(2))
+        const made = (await songService.getSongs()).find(song => song.id !== mine)
+        expect(made?.type).toBe('composed')
+        expect(made?.library).toEqual({downloadedFrom: {id: songId, version: 1}})
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
+        expect(await downloads()).toBe(before + 2)
+    })
+
     it('Share opens the device\'s share sheet, or copies the address where there is none', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
@@ -496,6 +535,54 @@ describe('the actions', () => {
         expect(stars().every(star => star.disabled)).toBe(true)
         expect(text(target.querySelector('.your-review'))).toContain('You are offline.')
         expect(pressMenu('Report').disabled).toBe(true)
+    })
+})
+
+describe("one's own Published Song", () => {
+    it('with their song here, offers "View in my songs" for Download and "Edit a copy", and plays and practises their song', async () => {
+        harness = await startHarness({signedIn: true})
+        const publishedId = (await seed(harness, [{title: 'Starfall Overture', author: ANA}]))['Starfall Overture']
+        const mine = await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {publishedAs: {id: publishedId}}})
+        await openSong(publishedId)
+        await vi.waitFor(() => expect(button('View in my songs')).toBeTruthy())
+        const names = [...target.querySelectorAll('.song-actions button')].map(one => text(one))
+        expect(names.some(name => name.startsWith('Download'))).toBe(false)
+        expect(names.some(name => name.startsWith('Edit a copy'))).toBe(false)
+        // Practising takes nothing into their songs: it is there.
+        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Starfall Overture" in the Player')
+        button('View in my songs').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}}))
+        openAt(`/library/song?id=${publishedId}`)
+        await vi.waitFor(() => expect(button('Play').disabled).toBe(false))
+        button('Play').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(2))
+        expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}})
+        openAt(`/library/song?id=${publishedId}`)
+        await vi.waitFor(() => expect(action('Approach').disabled).toBe(false))
+        action('Approach').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine, mode: 'approaching'}}}))
+        expect(await songService.getSongs()).toHaveLength(1)
+    })
+
+    it('without their song on this device, is as for anyone: a Download is how they get it back', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Starfall Overture', author: ANA}])
+        await openSong(ids['Starfall Overture'])
+        await vi.waitFor(() => expect(button('Download')).toBeTruthy())
+        expect(action('Edit a copy')).toBeTruthy()
+        expect([...target.querySelectorAll('button')].some(one => text(one) === 'View in my songs')).toBe(false)
+    })
+
+    it("the rows of their own songs offer their song in the place of Download, as a song they have", async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        Object.assign(ids, await seed(harness, [{title: 'Starfall Overture', author: ANA, remixOf: ids['Moonlit Path']}]))
+        await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {publishedAs: {id: ids['Starfall Overture']}}})
+        await openSong(ids['Moonlit Path'])
+        const row = () => target.querySelector(`[data-library-song="${ids['Starfall Overture']}"]`)
+        await vi.waitFor(() => expect(row()).not.toBeNull())
+        await vi.waitFor(() => expect(row()?.querySelector('.library-row-has')).not.toBeNull())
+        expect(row()?.querySelector('.library-row-download')?.getAttribute('aria-label')).toBe('In your songs. Open "Starfall Overture" in the Player')
     })
 })
 
@@ -733,7 +820,10 @@ describe('Reviews', () => {
         expect(stars()).toHaveLength(5)
         stars()[2].click()
         flushSync()
-        expect(text(target.querySelector('.your-review'))).toBe('Your review Sign in to review this song. The stars you chose are sent once you are signed in. Sign in')
+        // The stars stay as pressed, with the line that says signing in sends them.
+        expect(stars()).toHaveLength(5)
+        expect(pressed(stars())).toBe(3)
+        expect(text(target.querySelector('.your-review-sign-in'))).toBe('Sign in to review this song. The stars you chose are sent once you are signed in. Sign in')
         const mark = await signInFrom(songId)
 
         // Back from the accounts site, signed in: the page opens again and sends the score, once.
@@ -877,8 +967,8 @@ describe('Reviews', () => {
         await openSong(ids['My Tune'])
         await vi.waitFor(() => expect(target.querySelector('.reviews-summary')).not.toBeNull())
         expect(target.querySelector('.your-review')).toBeNull()
-        await vi.waitFor(() => expect(pressMenu('View in my songs')).toBeTruthy())
-        pressMenu('View in my songs').click()
+        await vi.waitFor(() => expect(button('View in my songs')).toBeTruthy())
+        button('View in my songs').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}}))
     })
 })

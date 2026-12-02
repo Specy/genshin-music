@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Song Library's page (the interface study, 3.4 and 3.14; the owner's choices 6, 7 and 14,

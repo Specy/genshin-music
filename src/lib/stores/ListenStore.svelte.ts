@@ -35,6 +35,12 @@ export interface ListenRequest {
   readonly author: string | null;
   /** The song as the App holds one, serialized, of this App's game or of the other game. */
   readonly song: () => Promise<unknown>;
+  /**
+   * How long the page that offers it says the song is, in seconds (a Published Song's length, as
+   * the library shows it): the mini player's time says this, while its bar runs on to the end of
+   * the last notes' sound. Left out, the time is that of the sound.
+   */
+  readonly lengthS?: number;
 }
 
 export interface Listening {
@@ -44,8 +50,10 @@ export interface Listening {
   readonly phase: ListenPhase;
   /** Where it is, in seconds. */
   readonly positionS: number;
-  /** How long it lasts, in seconds; 0 while it loads. */
+  /** How long it lasts, in seconds, to the end of its sound; 0 while it loads. */
   readonly durationS: number;
+  /** How long the page said it is (ListenRequest.lengthS); null when it said nothing. */
+  readonly lengthS: number | null;
 }
 
 /** A navigation away from the page, as a Listen button or a mini player sees it begin. */
@@ -159,6 +167,7 @@ export class ListenStore {
       phase: 'loading',
       positionS: 0,
       durationS: 0,
+      lengthS: request.lengthS ?? null,
     };
     this.watch();
     const pill = t('logs:loading_instruments');

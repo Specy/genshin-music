@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The account row at the top of each Settings panel, for the pages whose rail has no room for the

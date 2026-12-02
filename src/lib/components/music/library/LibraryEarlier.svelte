@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Song Library's lists as a person saw them earlier, shown under the line that says the

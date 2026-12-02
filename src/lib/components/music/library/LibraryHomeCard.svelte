@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * Home's card for the Song Library (the owner's choice 1): wide and short, under the two big

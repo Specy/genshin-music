@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Listen button (the interface study, 3.6) that a row or a page of the Song Library places

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script module lang="ts">
   import type { Game } from '$lib/music/contract';
   import { gamesMeta } from '$lib/games/registry';

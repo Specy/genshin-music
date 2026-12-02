@@ -1,10 +1,14 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Player's Library tab while the music switch is on (the interface study, 3.4; the owner's
    * choice 5; the addition A2): a quick search of the Song Library, its first songs as the library's
-   * own rows, and the way to the library's page. Pressing a song's title plays it on the Player's
-   * keyboard at once, without keeping it, as the old tab did; Listen listens; Download takes it into
-   * the person's songs. A song plays once loaded only if the person still wants it (playLoaded).
+   * own rows, and the way to the library's page. A row has one way to play: its play button and its
+   * title both play the song on the Player's keyboard at once, without keeping it, as the old tab
+   * did, where the Player's own controls stop it; nothing here starts a listen, which the Player's
+   * page has no mini player to stop. Download takes it into the person's songs. A song plays once
+   * loaded only if the person still wants it (playLoaded).
    * The library is read only once the tab is open. Placed behind the switch (MusicPart, in
    * PlayerMenu.svelte), which shows the old tab while it is off.
    */
@@ -322,7 +326,9 @@
                 downloaded={downloads.get(song.id) ?? null}
                 downloading={downloadsUnderWay.has(song.id)}
                 unavailable={online ? null : t('library_song:offline')}
+                playing={playing === song.id}
                 onTitle={(chosen) => void playLoaded(chosen, () => publishedSong(chosen))}
+                onPlay={(chosen) => void playLoaded(chosen, () => publishedSong(chosen))}
                 onDownload={(chosen) => void download(chosen)}
                 onOpen={(chosen) => void playLoaded(chosen, () => downloadedSong(chosen))}
               />

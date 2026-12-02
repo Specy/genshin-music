@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * A Published Song's Downloads for each of the days the service gives, the oldest first, as a

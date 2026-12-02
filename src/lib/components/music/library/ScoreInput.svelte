@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * Five buttons for one score of a Review (the interface study, 3.7): stars for the overall score,

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Synced Songs deleted in the last 30 days, each with the days it is still kept and Restore:

@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * A profile's description as others see it (the interface study, 3.11): rendered by the App's

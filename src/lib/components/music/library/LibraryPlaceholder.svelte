@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   /**
    * The Song Library's list while its first songs load: six rows of a row's shape, without text,

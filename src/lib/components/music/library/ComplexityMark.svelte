@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script module lang="ts">
   import type { Complexity } from '$lib/music/contract';
 

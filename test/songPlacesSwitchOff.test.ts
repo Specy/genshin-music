@@ -29,7 +29,7 @@ vi.mock('../src/lib/music/songChoice', track('songChoice'))
 vi.mock('../src/lib/music/places', track('places'))
 vi.mock('../src/lib/music/placeMarks.svelte', track('placeMarks'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
-vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/'), state: {}, status: 200}}))
 
