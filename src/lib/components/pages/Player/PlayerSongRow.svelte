@@ -321,6 +321,10 @@
           load={() => import('$cmp/music/library/DownloadMenuRows.svelte')}
           props={{ id: data.id }}
         />
+        <MusicPart
+          load={() => import('$cmp/music/library/PublishMenuRow.svelte')}
+          props={{ id: data.id, name: data.name, type: data.type }}
+        />
         <AppLink
           href={'/composer?songId=' + encodeURIComponent(data.id ?? '')}
           style="width:100%"

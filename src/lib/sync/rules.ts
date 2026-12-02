@@ -26,6 +26,7 @@ import {
   type SongVersion,
 } from './service';
 import { sameContent, sameSong } from './songFile';
+import { readSongLibrary } from '$core/Songs/songLibrary';
 
 /**
  * How long an edit is held back before it is sent, so that the composer's automatic saves, a few
@@ -382,18 +383,24 @@ export function contentSince(
  * The song an editor's save writes over the device's (`deviceSong`): what the editor holds, with
  * the name and the folder the device has now, unless the editor changed them itself since it
  * opened the song: a rename or a move made meanwhile elsewhere is kept ("no folder" is a folder).
+ * What the song remembers of the Song Library is the device's always: an editor never changes it,
+ * and publishing the song or taking it down may have, while it was open (songLibrary.ts).
  */
 export function mergedSave(
   edited: SerializedSong,
   opened: OpenedVersion,
   deviceSong: SerializedSong
 ): SerializedSong {
-  return {
+  const merged: SerializedSong = {
     ...edited,
     id: opened.id,
     name: edited.name === opened.name ? deviceSong.name : edited.name,
     folderId: edited.folderId === opened.folderId ? deviceSong.folderId : edited.folderId,
   };
+  const library = readSongLibrary(deviceSong.library);
+  if (library === undefined) delete merged.library;
+  else merged.library = library;
+  return merged;
 }
 
 /** Why an editor's save went to a separate Local Song rather than over the song it opened. */

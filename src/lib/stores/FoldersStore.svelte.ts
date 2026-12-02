@@ -63,7 +63,9 @@ class FolderStore {
               () => songService.setSongFolder(songId, null, (now) => now.folderId === id),
               'details'
             );
-      if (!done.written) changed.push(song.name);
+      // Named as it is now, as the person will find it in the list: the list read above may hold
+      // the name it had before it changed, or the new one, whichever was read last.
+      if (!done.written) changed.push((await songService.getSongById(songId))?.name ?? song.name);
     }
     songsStore.sync();
     if (changed.length > 0) {

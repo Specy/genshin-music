@@ -19,6 +19,7 @@
   import IconPen from '~icons/fa6-solid/pen';
   import IconShare from '~icons/fa6-solid/share-nodes';
   import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
+  import IconFlag from '~icons/fa6-solid/flag';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
@@ -31,6 +32,7 @@
   import MiniPlayer from '../MiniPlayer.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import LibraryPlaceholder from '../library/LibraryPlaceholder.svelte';
+  import SongMenuRow from '../library/SongMenuRow.svelte';
   import LibrarySongRow, {
     listenKeyOf,
     shownCount,
@@ -45,7 +47,6 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
-  import { openInPlayer } from '$stores/PlayerSongRoute';
   import {
     LIBRARY_PAGE_DEFAULT,
     type AuthorPage,
@@ -57,12 +58,9 @@
   import { musicGameOf } from '$lib/music/accountView';
   import { messageOf, musicText } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
-  import { sayWithPlace } from '$lib/music/songPlaces.svelte';
-  import {
-    downloadedSongs,
-    downloadPublishedSong,
-    downloadsUnderWay,
-  } from '$lib/music/library/download';
+  import { downloadsUnderWay } from '$lib/music/library/download';
+  import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
+  import { report } from '$lib/music/report.svelte';
   import { linkAddress, profilePageOf, readProfileId, serviceName } from '$lib/music/profile';
   import { language, t } from '$i18n/binding.svelte';
 
@@ -126,11 +124,12 @@
 
   /** Every song this page listed, by its listen's key: what the mini player offers for it. */
   const seen = new SvelteMap<string, LibrarySong>();
-  /** The person's songs Downloaded from each Published Song, read from their songs. */
-  let downloads: ReadonlyMap<string, string> = $state.raw(new Map());
-  let downloadReads = 0;
+  /** The rows' Download and Open, and the person's songs Downloaded from each Published Song. */
+  const rows = new RowDownloads(() => alive);
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
   let list = $state<HTMLDivElement | null>(null);
+  /** The header's buttons, where focus goes back once a report started from its "⋯" ends. */
+  let actions = $state<HTMLDivElement | null>(null);
 
   let alive = true;
   onMount(() => {
@@ -154,7 +153,7 @@
   // Which songs the person has from the library, read again whenever their songs change.
   $effect(() => {
     void songsStore.songs.map((song) => song.id).join();
-    untrack(() => void readDownloads());
+    untrack(() => void rows.read());
   });
 
   async function readFirst(asked: {
@@ -270,67 +269,6 @@
     return message === null ? t('library:no_answer') : musicText(message);
   }
 
-  // The Download and Open of a row are a copy of the library page's (LibraryPage.svelte), to be
-  // shared with it once the work on the song's page is merged; Open's look-up here is its own.
-
-  /** Reads which songs the person has from the library, in the background: the newest read wins. */
-  async function readDownloads(): Promise<ReadonlyMap<string, string> | null> {
-    const read = ++downloadReads;
-    try {
-      const found = await downloadedSongs();
-      if (!alive || read !== downloadReads) return null;
-      downloads = found;
-      return found;
-    } catch (error) {
-      console.error('profile: the songs Downloaded were not read', error);
-      return null;
-    }
-  }
-
-  async function download(song: LibrarySong) {
-    const service = music.service;
-    if (service === null || downloadsUnderWay.has(song.id) || downloads.has(song.id)) return;
-    try {
-      const outcome = await downloadPublishedSong(service, song);
-      if (!outcome.ok) {
-        logger.error(
-          outcome.error === null
-            ? t('library:not_a_song', { song_name: song.title })
-            : errorText(outcome.error)
-        );
-        return;
-      }
-      if (!outcome.already) {
-        sayWithPlace(
-          t('library:downloaded', { song_name: song.title }),
-          (text) => logger.success(text, 4000),
-          [outcome.songId]
-        );
-        if (outcome.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
-      }
-      await readDownloads();
-    } catch (error) {
-      console.error('profile: the Download failed', error);
-      logger.error(t('library:not_a_song', { song_name: song.title }));
-    }
-  }
-
-  /**
-   * Opens the person's song from `song` in the Player, once their songs are looked at again: a
-   * look-up of its own, which a read in the background started meanwhile does not cancel.
-   */
-  async function openSong(song: LibrarySong) {
-    let found: ReadonlyMap<string, string>;
-    try {
-      found = await downloadedSongs();
-    } catch (error) {
-      console.error('profile: the songs Downloaded were not read', error);
-      return;
-    }
-    const songId = found.get(song.id);
-    if (alive && songId !== undefined) await openInPlayer(songId);
-  }
-
   /** Leaves for a link's site after the App's usual question, which names the site. */
   async function leaveFor(link: ProfileLink) {
     const address = linkAddress(link);
@@ -392,7 +330,7 @@
 {#snippet miniActions(listenKey: string)}
   {@const song = seen.get(listenKey)}
   {#if song !== undefined}
-    {@const has = downloads.get(song.id) ?? null}
+    {@const has = rows.downloads.get(song.id) ?? null}
     <AppLink
       class={['author-mini-button', hasTooltip(true)]}
       href={songPageOf(song.id)}
@@ -409,7 +347,7 @@
           ? t('library:downloading', { song_name: song.title })
           : t('library:download_song', { song_name: song.title })}
       aria-busy={downloadsUnderWay.has(song.id)}
-      onclick={() => void (has !== null ? openSong(song) : download(song))}
+      onclick={() => void (has !== null ? rows.open(song) : rows.download(song))}
     >
       {#if has !== null}
         <IconCheck />
@@ -472,7 +410,7 @@
           </div>
         {/if}
       </div>
-      <div class="author-actions">
+      <div class="author-actions" bind:this={actions}>
         {#if mine}
           <AppButton
             class="author-edit"
@@ -484,13 +422,30 @@
             <span class="author-edit-word">{t('common:edit')}</span>
           </AppButton>
         {/if}
-        <FloatingDropdown Icon={FaEllipsisH} tooltip={t('settings:more_options')}>
+        <FloatingDropdown
+          Icon={FaEllipsisH}
+          class="author-menu"
+          tooltip={t('settings:more_options')}
+        >
           <FloatingDropdownRow onclick={() => void share(author)}>
             <IconShare style="margin-right:0.4rem" />
             <FloatingDropdownText text={t('profile:share')} />
           </FloatingDropdownRow>
-          <!-- REPORT goes here, for another's profile (the interface study, 3.10): the reporting of
-               songs and profiles is built beside this page, and is wired here once the two are merged. -->
+          {#if !mine}
+            <SongMenuRow
+              disabled={!online}
+              text={online
+                ? t('library_song:report')
+                : `${t('library_song:report')} · ${t('library_song:offline')}`}
+              onclick={() =>
+                void report(
+                  { about: 'profile', id: author.id, name },
+                  actions?.querySelector('.author-menu button') ?? null
+                )}
+            >
+              {#snippet icon()}<IconFlag />{/snippet}
+            </SongMenuRow>
+          {/if}
         </FloatingDropdown>
       </div>
     </div>
@@ -529,10 +484,10 @@
                 <LibrarySongRow
                   {song}
                   game={appGame ?? 'genshin'}
-                  downloaded={downloads.get(song.id) ?? null}
+                  downloaded={rows.downloads.get(song.id) ?? null}
                   downloading={downloadsUnderWay.has(song.id)}
-                  onDownload={(chosenSong) => void download(chosenSong)}
-                  onOpen={(chosenSong) => void openSong(chosenSong)}
+                  onDownload={(chosenSong) => void rows.download(chosenSong)}
+                  onOpen={(chosenSong) => void rows.open(chosenSong)}
                 />
               </div>
             {/each}

@@ -11,6 +11,12 @@ export interface SyncListener {
   songSaved(id: string): Promise<void>;
   /** Runs `write`, a write of the song `id`, and notes it as songSaved, as one step with sync's. */
   songWritten(id: string, write: () => Promise<unknown>, content: boolean): Promise<void>;
+  /**
+   * Runs `write`, which writes only what the song `id` remembers of the Song Library, as one step
+   * with sync's, noted as a rename is: false, writing nothing, while the song is changed on another
+   * device.
+   */
+  songRemembering(id: string, write: () => Promise<unknown>): Promise<boolean>;
   /** The song as it is now, for a change the person is about to be asked about. */
   seen(id: string): Promise<SongSeen>;
   /**
@@ -101,6 +107,20 @@ export const syncHooks = {
       return;
     }
     await listener.songWritten(id, write, what === 'content');
+  },
+  /**
+   * Runs `write`, the App's write of what the song `id` remembers of the Song Library (publishing
+   * it, taking its Published Song down), which reads the song again itself and changes nothing else,
+   * as one step with sync's writes of songs, and noted as a rename is: no change of the song's
+   * content. Answers false, writing nothing, while the song is changed on another device, until the
+   * person picks a version (src/lib/music/songGuard.ts). With nothing listening, it is only `write`.
+   */
+  remembering: async (id: string, write: () => Promise<unknown>): Promise<boolean> => {
+    if (listener === null) {
+      await write();
+      return true;
+    }
+    return listener.songRemembering(id, write);
   },
   /**
    * The song `id` as it is now, before the person is asked about a change to it (removing,

@@ -664,35 +664,64 @@ export class SyncEngine {
    * `content`: whether more than the song's name and folder may change.
    */
   async songWritten(id: string, write: () => Promise<unknown>, content: boolean): Promise<void> {
-    const changed = await this.songLock.run(async () => {
-      // Read first: once the memory was taken over by a newer build, nothing is written.
-      const prior = await this.memory.writes(id);
-      const before = await this.device.song(id);
-      // A write of a song no longer on the device writes nothing.
-      if (before === null) {
-        await write();
-        return undefined;
-      }
-      // The mark first, then the song, as an editor's save does (saveEdited).
-      await this.noteWrite(id, content, null);
-      await write();
-      try {
-        const after = await this.device.song(id);
-        if (after !== null && sameSong(before, after)) {
-          // Nothing changed (the same name, the same folder): no new mark, which a question asked
-          // meanwhile (seen) would read as a change.
-          await this.memory.changeWrites(id, () => prior);
-          return undefined;
-        }
-        return await this.recordSaved(id);
-      } catch (error) {
-        // The song is written, and its mark is new: what sync could not note of it is found again
-        // by the next save.
-        console.error('sync', error);
-        return undefined;
-      }
-    });
+    const changed = await this.songLock.run(() => this.writeNoted(id, write, content));
     if (changed !== undefined) await this.publish();
+  }
+
+  /**
+   * Runs `write`, which writes only what the song `id` remembers of the Song Library, reading the
+   * song again itself (songLibrary.ts), as songWritten writes a rename: under the song lock, with a
+   * mark that is no change of its content, so that an editor holding the song saves into it as
+   * before, and the song goes to the Account as any change of it does. Not while the song is marked
+   * changed on another device, which waits for the person to pick a version (decision 0037): false
+   * then, writing nothing.
+   */
+  async songRemembering(id: string, write: () => Promise<unknown>): Promise<boolean> {
+    const done = await this.songLock.run(async () => {
+      if ((await this.memory.song(id))?.other != null) return null;
+      return { changed: await this.writeNoted(id, write, false) };
+    });
+    if (done === null) return false;
+    if (done.changed !== undefined) await this.publish();
+    return true;
+  }
+
+  /**
+   * Under the song lock: runs `write`, a write of the song `id` that reads it again itself, noted
+   * as a write of its content or not (`content`), and records it as songSaved does. Answers the
+   * song's record once something changed, undefined otherwise.
+   */
+  private async writeNoted(
+    id: string,
+    write: () => Promise<unknown>,
+    content: boolean
+  ): Promise<SongRecord | undefined> {
+    // Read first: once the memory was taken over by a newer build, nothing is written.
+    const prior = await this.memory.writes(id);
+    const before = await this.device.song(id);
+    // A write of a song no longer on the device writes nothing.
+    if (before === null) {
+      await write();
+      return undefined;
+    }
+    // The mark first, then the song, as an editor's save does (saveEdited).
+    await this.noteWrite(id, content, null);
+    await write();
+    try {
+      const after = await this.device.song(id);
+      if (after !== null && sameSong(before, after)) {
+        // Nothing changed (the same name, the same folder): no new mark, which a question asked
+        // meanwhile (seen) would read as a change.
+        await this.memory.changeWrites(id, () => prior);
+        return undefined;
+      }
+      return await this.recordSaved(id);
+    } catch (error) {
+      // The song is written, and its mark is new: what sync could not note of it is found again
+      // by the next save.
+      console.error('sync', error);
+      return undefined;
+    }
   }
 
   /**

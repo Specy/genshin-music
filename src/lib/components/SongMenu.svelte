@@ -376,4 +376,15 @@
       background-color: var(--create-folder-color);
     }
   }
+
+  /* The filters a part puts beside the search (only while the switch is on): the row wraps where it
+     no longer fits, its last control, the page's import, staying on the right. A row with no filter
+     lays out as it always did. */
+  :global(.row:has(> .place-filter, > .origin-filter)) {
+    flex-wrap: wrap;
+  }
+
+  :global(.row:has(> .place-filter, > .origin-filter) > :last-child) {
+    margin-left: auto;
+  }
 </style>

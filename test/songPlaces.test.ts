@@ -189,6 +189,15 @@ describe('the mark on each kind of song row', () => {
             switchOn(SIGNED_OUT_STATE)
             kind.render(song)
             await settle()
+            // Publishing is offered signed out too (the interface study, 3.13), in the "⋯" of the
+            // Player's and the composer's rows: that row is the one difference, and taken out, the
+            // row is as it was.
+            if (kind.name === 'PlayerSongRow' || kind.name === 'ComposerSongRow') {
+                const publishRow = () => [...target.querySelectorAll('.floating-dropdown-children button')]
+                    .find(row => row.textContent?.includes('Publish to the Song Library'))
+                await vi.waitFor(() => expect(publishRow()).toBeDefined())
+                publishRow()?.remove()
+            }
             expect(markup()).toBe(today)
         })
     }

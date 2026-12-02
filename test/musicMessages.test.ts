@@ -24,10 +24,11 @@ const EVERY_CODE: readonly MusicError[] = [
     {code: 'NOT_A_SONG', reason: 'old-version'},
     {code: 'NOT_A_SONG', reason: 'newer-version'},
     {code: 'NOT_A_SONG', reason: 'not-json'},
+    {code: 'FILE_REMEMBERS_LIBRARY'},
     {code: 'WRONG_GAME', game: 'sky'},
     {code: 'CHART_NOT_ACCEPTED'},
     {code: 'EMPTY_SONG', minNotes: 10, minLengthMs: 2000},
-    {code: 'ALREADY_IN_LIBRARY'},
+    {code: 'ALREADY_IN_LIBRARY', song: 'published-song-00001', own: false},
     {code: 'NOTES_HIDDEN_BY_OWNER'},
     {code: 'REMIX_NOT_FOUND'},
     {code: 'TEXT_REFUSED', fields: ['title']},
@@ -47,7 +48,7 @@ const EVERY_CODE: readonly MusicError[] = [
 ]
 
 /** The codes a page shows another way than in words. */
-const SHOWN_OTHERWISE = ['SONG_NOT_FOUND', 'VERSION_MOVED_ON', 'PLACE_FORGOTTEN', 'NOTICE_NOT_FOUND', 'CURSOR_NOT_VALID']
+const SHOWN_OTHERWISE = ['SONG_NOT_FOUND', 'VERSION_MOVED_ON', 'PLACE_FORGOTTEN', 'NOTICE_NOT_FOUND', 'CURSOR_NOT_VALID', 'FILE_REMEMBERS_LIBRARY']
 
 const placeholders = (text: string) => [...new Set([...text.matchAll(/{{(\w+)}}/g)].map(match => match[1]))].sort()
 

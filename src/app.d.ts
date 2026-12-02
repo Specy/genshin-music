@@ -30,6 +30,11 @@ declare global {
       handedSong?:
         | { readonly id: string; readonly mode?: 'practice' | 'approaching' }
         | { readonly unsaved: string };
+      /**
+       * The Published Song just published from this App, as its page opens after the publishing
+       * (src/lib/components/music/library/PublishPage.svelte): the page offers Share at once.
+       */
+      justPublished?: { readonly id: string };
     }
     // interface Platform {}
   }

@@ -24,6 +24,8 @@
   import IconFolderOpen from '~icons/fa6-solid/folder-open';
   import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
   import IconWifi from '~icons/fa6-solid/wifi';
+  import IconRotate from '~icons/fa6-solid/rotate';
+  import IconTrash from '~icons/fa6-solid/trash';
   import { documentTitle } from '$lib/seo';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import PageHeading from '../../shell/PageHeading.svelte';
@@ -68,8 +70,9 @@
   import { APP_NAMES } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
   import { report } from '$lib/music/report.svelte';
+  import { openPublishPage, takeDown } from '$lib/music/library/publish.svelte';
+  import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import {
-    downloadedSongs,
     downloadsUnderWay,
     publishedSongFile,
     type FileAnswer,
@@ -128,14 +131,15 @@
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
   let alive = true;
 
-  /** The person's songs Downloaded from each Published Song, read from their songs. */
-  let downloads: ReadonlyMap<string, string> = $state.raw(new Map());
-  let downloadReads = 0;
-  const have = $derived(song === null ? null : (downloads.get(song.id) ?? null));
-  const haveAfterGone = $derived(id === null ? null : (downloads.get(id) ?? null));
+  /** The rows' Download and Open, and the person's songs Downloaded from each Published Song. */
+  const downloadRows = new RowDownloads(() => alive);
+  const have = $derived(song === null ? null : (downloadRows.downloads.get(song.id) ?? null));
+  const haveAfterGone = $derived(id === null ? null : (downloadRows.downloads.get(id) ?? null));
 
   /** The one action under way on the page: a second press waits for it to settle. */
-  let pressing = $state<'play' | 'practice' | 'approaching' | 'edit' | 'view' | null>(null);
+  let pressing = $state<
+    'play' | 'practice' | 'approaching' | 'edit' | 'view' | 'publish' | 'take-down' | null
+  >(null);
 
   const account = $derived(
     accountStore.state.kind === 'signed-in' ? accountStore.state.profile.id : null
@@ -215,7 +219,7 @@
   // Which songs the person has from the library, read again whenever their songs change.
   $effect(() => {
     void songsStore.songs.map((one) => one.id).join();
-    untrack(() => void readDownloads());
+    untrack(() => void downloadRows.read());
   });
 
   // A score kept through a sign-in, once the start has read the return it came back with.
@@ -313,19 +317,6 @@
     }
   }
 
-  async function readDownloads(): Promise<ReadonlyMap<string, string> | null> {
-    const read = ++downloadReads;
-    try {
-      const found = await downloadedSongs();
-      if (!alive || read !== downloadReads) return null;
-      downloads = found;
-      return found;
-    } catch (error) {
-      console.error('library: the songs Downloaded were not read', error);
-      return null;
-    }
-  }
-
   async function readSheet(of: LibrarySong) {
     const key = listenKeyOf(of);
     if (sheet?.key === key) return;
@@ -388,6 +379,16 @@
     }
   }
 
+  /**
+   * Takes the person's own song down after the question, the safe answer first; the page then
+   * reads it again, and says it is gone.
+   */
+  async function takeDownSong(taken: { readonly id: string; readonly title: string }) {
+    const service = music.service;
+    if (service === null) return;
+    if ((await takeDown(service, taken)) === 'gone' && alive) reads += 1;
+  }
+
   /** The page's "⋯", where focus goes back once a report started from it ends. */
   let titleRow: HTMLDivElement | null = $state(null);
 
@@ -395,20 +396,7 @@
     const service = music.service;
     if (service === null || downloadsUnderWay.has(of.id)) return;
     await downloadAndSay(service, of, again ? 'again' : 'first');
-    await readDownloads();
-  }
-
-  /** A row's Download, as the library's page does it: no second copy from a row. */
-  async function downloadRow(of: LibrarySong) {
-    if (downloads.has(of.id)) return;
-    await download(of, false);
-  }
-
-  /** Opens the person's song from `of` in the Player, once their songs are looked at again. */
-  async function openSong(of: LibrarySong) {
-    const found = await readDownloads();
-    const copy = found?.get(of.id);
-    if (copy !== undefined) await openInPlayer(copy);
+    await downloadRows.read();
   }
 
   function requestOf(of: LibrarySong): ListenRequest {
@@ -510,10 +498,10 @@
         <LibrarySongRow
           song={one}
           game={appGame}
-          downloaded={downloads.get(one.id) ?? null}
+          downloaded={downloadRows.downloads.get(one.id) ?? null}
           downloading={downloadsUnderWay.has(one.id)}
-          onDownload={(chosen) => void downloadRow(chosen)}
-          onOpen={(chosen) => void openSong(chosen)}
+          onDownload={(chosen) => void downloadRows.download(chosen)}
+          onOpen={(chosen) => void downloadRows.open(chosen)}
         />
       </div>
     {/each}
@@ -529,6 +517,16 @@
       <div class="song-offline-line" role="status">
         <IconWifi />
         {t('library_song:offline')}
+      </div>
+    {/if}
+    {#if page.state.justPublished?.id === song.id}
+      {@const shared = song.title}
+      <div class="song-published" role="status">
+        <span>{t('publish:now_in_library')}</span>
+        <AppButton style="min-width:unset" onclick={() => void shareSong(shared, page.url.href)}>
+          {#snippet icon()}<IconShare />{/snippet}
+          {t('library_song:share')}
+        </AppButton>
       </div>
     {/if}
     <div class="song-layout">
@@ -548,25 +546,28 @@
               >
                 {#snippet icon()}<IconShare />{/snippet}
               </SongMenuRow>
-              <SongMenuRow
-                disabled={!online}
-                text={online
-                  ? t('library_song:report')
-                  : `${t('library_song:report')} · ${t('library_song:offline')}`}
-                onclick={() =>
-                  void report(
-                    {
-                      about: 'song',
-                      id: song.id,
-                      title: song.title,
-                      remix: view.editedFrom !== null,
-                    },
-                    titleRow?.querySelector('.song-more button') ?? null
-                  )}
-              >
-                {#snippet icon()}<IconFlag />{/snippet}
-              </SongMenuRow>
-              <!-- The author's own: "Publish again" and "Take down" come here with publishing. -->
+              <!-- Nobody reports their own song. -->
+              {#if !own}
+                <SongMenuRow
+                  disabled={!online}
+                  text={online
+                    ? t('library_song:report')
+                    : `${t('library_song:report')} · ${t('library_song:offline')}`}
+                  onclick={() =>
+                    void report(
+                      {
+                        about: 'song',
+                        id: song.id,
+                        title: song.title,
+                        remix: view.editedFrom !== null,
+                      },
+                      titleRow?.querySelector('.song-more button') ?? null
+                    )}
+                >
+                  {#snippet icon()}<IconFlag />{/snippet}
+                </SongMenuRow>
+              {/if}
+              <!-- The author's own: their song, publishing it again, and taking it down. -->
               {#if own && publishedCopy !== null && publishedCopy.song === song.id}
                 {@const copy = publishedCopy.copy}
                 <SongMenuRow
@@ -574,6 +575,24 @@
                   onclick={() => void act('view', () => openInPlayer(copy))}
                 >
                   {#snippet icon()}<IconFolderOpen />{/snippet}
+                </SongMenuRow>
+                <SongMenuRow
+                  text={t('publish:publish_again')}
+                  onclick={() => void act('publish', () => openPublishPage(copy))}
+                >
+                  {#snippet icon()}<IconRotate />{/snippet}
+                </SongMenuRow>
+              {/if}
+              {#if own}
+                {@const taken = { id: song.id, title: song.title }}
+                <SongMenuRow
+                  disabled={!online}
+                  text={online
+                    ? t('publish:take_down')
+                    : `${t('publish:take_down')} · ${t('library_song:offline')}`}
+                  onclick={() => void act('take-down', () => takeDownSong(taken))}
+                >
+                  {#snippet icon()}<IconTrash class="song-take-down-icon" />{/snippet}
                 </SongMenuRow>
               {/if}
             </FloatingDropdown>
@@ -698,7 +717,7 @@
                     const service = music.service;
                     if (service === null) return;
                     await practise(service, song, practice.mode, have, still);
-                    await readDownloads();
+                    await downloadRows.read();
                   })}
               >
                 {#snippet icon()}
@@ -731,7 +750,7 @@
                   const service = music.service;
                   if (service === null) return;
                   await editCopy(service, song, have, still);
-                  await readDownloads();
+                  await downloadRows.read();
                 })}
             >
               {#snippet icon()}
@@ -904,6 +923,23 @@
     flex-direction: column;
     gap: 0.8rem;
     padding-bottom: 1rem;
+  }
+
+  .song-published {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    padding: 0.4rem 0.4rem 0.4rem 0.7rem;
+    border-left: 0.25rem solid var(--accent);
+    border-radius: 0.3rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+  }
+
+  .song-title-row :global(.song-take-down-icon) {
+    color: var(--red);
   }
 
   .song-offline-line {

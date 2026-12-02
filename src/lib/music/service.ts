@@ -54,6 +54,7 @@ export type Answer<T, C extends MusicErrorCode = never> =
 export type PublishingRefusal =
   | 'FILE_TOO_LARGE'
   | 'NOT_A_SONG'
+  | 'FILE_REMEMBERS_LIBRARY'
   | 'WRONG_GAME'
   | 'CHART_NOT_ACCEPTED'
   | 'EMPTY_SONG'

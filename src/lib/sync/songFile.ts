@@ -80,8 +80,12 @@ export function sameSong(a: SerializedSong, b: SerializedSong): boolean {
   return canonical(a) === canonical(b);
 }
 
-/** Whether two songs hold the same thing beside their ID, name and folder. */
+/**
+ * Whether two songs hold the same thing beside their ID, name and folder, and what they remember of
+ * the Song Library (songLibrary.ts), which is written as a name is: no part of the song's content.
+ */
 export function sameContent(a: SerializedSong, b: SerializedSong): boolean {
-  const bare = (song: SerializedSong) => canonical({ ...song, id: null, name: '', folderId: null });
+  const bare = (song: SerializedSong) =>
+    canonical({ ...song, id: null, name: '', folderId: null, library: undefined });
   return bare(a) === bare(b);
 }

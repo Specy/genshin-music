@@ -311,6 +311,10 @@
           load={() => import('$cmp/music/library/DownloadMenuRows.svelte')}
           props={{ id: data.id }}
         />
+        <MusicPart
+          load={() => import('$cmp/music/library/PublishMenuRow.svelte')}
+          props={{ id: data.id, name: data.name, type: data.type }}
+        />
         <FloatingDropdownRow style="width:100%" onclick={editSong}>
           {@render faEditIcon()}
           <FloatingDropdownText text={t('common:edit_song')} />

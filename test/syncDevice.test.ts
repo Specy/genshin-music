@@ -4,7 +4,7 @@ import {SONG_FILE_MAX_BYTES} from '../src/lib/sync/service'
 import {MUSIC_SERVICE_ORIGIN, isMusicServiceAddress} from '../src/lib/sync/config'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {newSongRecord} from '../src/lib/sync/rules'
-import {listenToLibrary, type SyncListener} from '../src/lib/sync/hooks'
+import {listenToLibrary, syncHooks, type SyncListener} from '../src/lib/sync/hooks'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {folderStore} from '../src/lib/stores/FoldersStore.svelte'
 import {browserDevice} from '../src/lib/sync/browserDevice'
@@ -14,7 +14,6 @@ import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
 import {inMemoryDevice} from '../src/lib/sync/device'
 import {MemoryReplaced} from '../src/lib/sync/replaced'
-import {extractStorable} from '../src/lib/core/Songs/Song.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {Folder} from '../src/lib/core/Folder'
 import {_folderService} from '../src/lib/core/Services/FolderService'
@@ -60,8 +59,9 @@ describe('a song\'s file as it travels', () => {
         expect(sameSong(song, {...song, bpm: song.bpm + 1})).toBe(false)
     })
 
-    it('two songs hold the same content when only their ID, name or folder differ', () => {
+    it('two songs hold the same content when only their ID, name, folder or memory of the Song Library differ', () => {
         expect(sameContent(song, {...song, id: 'other', name: 'Renamed', folderId: 'folder-1'})).toBe(true)
+        expect(sameContent(song, {...song, library: {publishedAs: {id: 'published-song-00042'}}})).toBe(true)
         expect(sameContent(song, {...song, bpm: song.bpm + 1})).toBe(false)
     })
 })
@@ -303,6 +303,10 @@ describe('what the stores tell sync', () => {
             songAdded: vi.fn(async () => null),
             songSaved: vi.fn(async () => {}),
             songWritten: vi.fn(async (_id: string, write: () => Promise<unknown>) => { await write() }),
+            songRemembering: vi.fn(async (_id: string, write: () => Promise<unknown>) => {
+                await write()
+                return true
+            }),
             seen: vi.fn(async () => ({mark: 'seen'})),
             replaceUnchanged: vi.fn(async (_id: string, _seen: {mark: string | null}, write: () => Promise<unknown>) => {
                 await write()
@@ -453,7 +457,8 @@ describe('the App\'s own writes of songs, as one step with sync\'s [0037]', () =
         await engine.syncNow()
         const stored = await songService.getSongById(id)
         if (stored === null) throw new Error('not stored')
-        songsStore.songs.push(extractStorable(stored))
+        // As the store reads it: whole, in place of what it held (see the folder test below).
+        songsStore.songs.splice(0, songsStore.songs.length, ...(await songService.getStorableSongs()))
         const there = standIn.song(id)?.song
         if (there === null || there === undefined) throw new Error('not in the account')
         // The other device's edit: another tempo.
@@ -536,12 +541,11 @@ describe('the App\'s own writes of songs, as one step with sync\'s [0037]', () =
             const song = buildComposedSong()
             song.name = name
             song.folderId = folder.id
-            const id = await songsStore.addSong(song, {place: 'account', account: PROFILE.id})
-            const stored = await songService.getSongById(id)
-            if (stored === null) throw new Error('not stored')
-            songsStore.songs.push(extractStorable(stored))
-            ids.push(id)
+            ids.push(await songsStore.addSong(song, {place: 'account', account: PROFILE.id}))
         }
+        // The list of songs as the store reads it: whole, put in place of what it held, as the read
+        // each addSong starts does, so that one of those finishing later lists no song twice.
+        songsStore.songs.splice(0, songsStore.songs.length, ...(await songService.getStorableSongs()))
         const [alone, renamed] = ids
         // Renamed in another tab while the person is asked.
         const removed = await folderStore.removeFolderAsked(folder, async () => {
@@ -552,8 +556,9 @@ describe('the App\'s own writes of songs, as one step with sync\'s [0037]', () =
         expect((await songService.getSongById(alone))?.folderId).toBeNull()
         expect((await songService.getSongById(renamed))?.folderId).toBe(folder.id)
         expect((await _folderService.getFolders()).some(one => one.id === folder.id)).toBe(true)
+        // Named as it is now, whether this tab's list of songs was read again since the rename or not.
         await vi.waitFor(() => expect(logger.toasts.map(toast => toast.text)).toContain(
-            'The folder "Festival" was not deleted, because songs in it changed while you were asked: Renamed meanwhile. They stay in it. Look at them, then delete the folder again if you still want to.'))
+            'The folder "Festival" was not deleted, because songs in it changed while you were asked: Renamed meanwhile, again. They stay in it. Look at them, then delete the folder again if you still want to.'))
         // Asked again, with nothing written meanwhile: it goes, and its songs leave it.
         await songsStore.sync()
         songsStore.songs.splice(0, songsStore.songs.length, ...(await songService.getStorableSongs()))
@@ -561,5 +566,69 @@ describe('the App\'s own writes of songs, as one step with sync\'s [0037]', () =
         expect((await songService.getSongById(renamed))?.folderId).toBeNull()
         expect((await _folderService.getFolders()).some(one => one.id === folder.id)).toBe(false)
         for (const id of ids) await songService.removeSong(id)
+    })
+})
+
+describe('what a song remembers of the Song Library, as the App writes it with sync running', () => {
+    const PROFILE = {id: 'profile-two-abcdef', displayName: 'Two'}
+    const PUBLISHED = 'published-song-00042'
+    let stop = () => {}
+    afterEach(() => stop())
+
+    /** This device as the App runs it, with sync listening, and a song of the person's in the Account. */
+    async function synced() {
+        const clock: SyncClock = {now: () => Date.now(), after: () => () => {}}
+        const standIn = musicServiceStandIn(clock)
+        standIn.signInAs(PROFILE)
+        const memory = inMemorySyncMemory()
+        const engine = new SyncEngine({service: standIn.service, memory, device: browserDevice(), lock: inTabLock(), clock})
+        stop = listenToLibrary(engine)
+        await engine.start()
+        const id = await songsStore.addSong(buildComposedSong(), {place: 'account', account: PROFILE.id})
+        await engine.syncNow()
+        return {id, engine, standIn, memory}
+    }
+
+    const remember = (id: string, published: string | null) =>
+        syncHooks.remembering(id, () => songService.setSongLibrary(id, () => published === null ? undefined : {publishedAs: {id: published}}))
+
+    it('is written as a rename is: no change of the content, which an open editor saves into, keeping it; and it goes to the Account', async () => {
+        const {id, engine, standIn, memory} = await synced()
+        const opened = await engine.openSong(id)
+        if (opened === null) throw new Error('not opened')
+        const before = await memory.writes(id)
+        expect(await remember(id, PUBLISHED)).toBe(true)
+        const after = await memory.writes(id)
+        expect(after?.mark).not.toBe(before?.mark)
+        expect(after?.content ?? null).toBe(before?.content ?? null)
+        await engine.syncNow()
+        expect(standIn.song(id)?.song).toMatchObject({library: {publishedAs: {id: PUBLISHED}}})
+        // The editor's save, from the song as it opened it, remembering nothing: written into the
+        // song, not kept apart, and what the song remembers stays.
+        const saved = await engine.saveEdited({...opened.song, bpm: 140}, opened.opened, name => `${name} (copy)`)
+        expect(saved.kind).toBe('saved')
+        expect(await songService.getSongById(id)).toMatchObject({bpm: 140, library: {publishedAs: {id: PUBLISHED}}})
+        // Forgotten, and the editor saves again from a song that remembered it: it stays forgotten.
+        expect(await remember(id, null)).toBe(true)
+        expect((await songService.getSongById(id))?.library).toBeUndefined()
+        const again = await engine.saveEdited({...opened.song, bpm: 141, library: {publishedAs: {id: PUBLISHED}}}, saved.opened, name => `${name} (copy)`)
+        expect(again.kind).toBe('saved')
+        expect((await songService.getSongById(id))?.library).toBeUndefined()
+        await engine.syncNow()
+        expect(standIn.song(id)?.song).toMatchObject({bpm: 141})
+        expect(standIn.song(id)?.song).not.toHaveProperty('library')
+        await songService.removeSong(id)
+    })
+
+    it('waits while the song is changed on another device: nothing is written until a version is picked', async () => {
+        const {id, memory} = await synced()
+        const song = await songService.getSongById(id)
+        if (song === null) throw new Error('not stored')
+        await memory.changeSong(id, stored => stored && {...stored, other: {version: 9, song, changedAt: null, local: null}})
+        const mark = (await memory.writes(id))?.mark
+        expect(await remember(id, PUBLISHED)).toBe(false)
+        expect((await songService.getSongById(id))?.library).toBeUndefined()
+        expect((await memory.writes(id))?.mark).toBe(mark)
+        await songService.removeSong(id)
     })
 })

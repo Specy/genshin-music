@@ -37,6 +37,7 @@
   import IconPlus from '~icons/fa6-solid/plus';
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
 
   let {
     data,
@@ -435,6 +436,10 @@
           >
             {t('composer:export_audio')}
           </AppButton>
+          <MusicPart
+            load={() => import('$cmp/music/library/PublishOpenSong.svelte')}
+            props={{ id: data.currentSongId }}
+          />
         </div>
       </MenuPanel>
       <MenuPanel id="Settings">

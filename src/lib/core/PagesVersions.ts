@@ -32,6 +32,7 @@ export const PAGES_VERSIONS = {
     ]),
     privacy: makePageVersion('privacy', 0),
     profile: makePageVersion('profile', 0),
+    publish: makePageVersion('publish', 0),
     sheetVisualizer: makePageVersion('sheetVisualizer', 3, [
         "Sustained notes are now shown in the sheet",
         "Redesigned the page",

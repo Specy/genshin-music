@@ -2053,6 +2053,108 @@ export const i18n_en = {
     origin_mine: 'Songs you made',
     origin_downloads: 'Downloaded from the Song Library',
   },
+  // Publishing one of the person's songs in the Song Library, publishing it again, and taking it
+  // down. What is published is a copy: the person's own song stays theirs. "Song Library" is the name
+  // of the public library of songs. The app says "sign in", never "log in".
+  publish: {
+    // The page's name, in the address bar; and its description for search engines, where app is
+    // the app's name, such as "Sky Music".
+    page_title: 'Publish a song',
+    page_description:
+      'Publish a song you made in {{app}} to the Song Library, for others to listen to and play.',
+    // In the "⋯" menu of a song in the person's songs, and for the song open in the composer.
+    publish_to_library: 'Publish to the Song Library',
+    publish_again: 'Publish again',
+    // The page's heading; title is the song's name.
+    title_first: 'Publish "{{title}}"',
+    title_again: 'Publish "{{title}}" again',
+    // The line under the heading of a first publishing.
+    copy_line:
+      'A copy goes in the Song Library. Your song stays yours, and the library changes only when you publish again.',
+    // When publishing again; title is the song's title in the Song Library.
+    replaces_line: 'This replaces "{{title}}" in the Song Library. Its reviews and downloads stay.',
+    // A song the Song Library's moderators hid.
+    stays_hidden:
+      'This song is hidden from the Song Library. Publishing it again keeps it hidden until it is restored.',
+    // The fields of the form, by name; each is also shown inside its field until something is typed.
+    title: 'Title',
+    artist: 'Original artist',
+    artist_placeholder: 'Who made the music? (optional)',
+    description: 'Description',
+    description_placeholder: 'Description (optional)',
+    // written and max are numbers: the characters written, and the most there may be.
+    count: '{{written}} / {{max}}',
+    // max is a number of categories.
+    categories_max: 'Choose up to {{max}}.',
+    title_empty: 'Give the song a title.',
+    // max is a number of characters.
+    too_long: 'Use at most {{max}} characters.',
+    // A switch, when publishing again: on, the song is sent as it is now; off, only the text is.
+    use_song_now: 'Use the song as it is now',
+    use_song_now_on: 'The notes in the Song Library are replaced with your song as it is now.',
+    use_song_now_off: 'Only the text changes. The notes stay as they were published.',
+    // What the app worked out from the song (its game, kind, instruments, length, notes and
+    // Complexity), and, when only the text is published again, what the Song Library has.
+    facts_worked_out: 'Worked out from your song',
+    facts_published: 'In the Song Library now',
+    facts_unknown: 'This could not be worked out from your song.',
+    // number is written, and the form is chosen by it (i18next's plural forms: +one, +few, +many,
+    // +other).
+    'notes+one': '{{number}} note',
+    'notes+other': '{{number}} notes',
+    // After the title of the song this one was edited from; name is the name of its author.
+    by: 'by {{name}}',
+    // In the place of that title, when it could not be read.
+    credit_unknown: 'a song in the Song Library',
+    credit_helps: 'The credit helps the author of the original song.',
+    // title is the original song's title; a button that puts the credit back follows.
+    credit_removed: 'The credit to "{{title}}" is removed.',
+    credit_removed_unknown: 'The credit to the original song is removed.',
+    credit_put_back: 'Put it back',
+    // A button shown with the message that the original song is not in the library any more.
+    publish_without_credit: 'Publish without it',
+    // The library's row, as the song will show in it.
+    preview: 'How it will look in the Song Library',
+    // Shown in the preview after an @, in the place of a handle the person does not have yet.
+    preview_handle: 'you',
+    // When the Song Library already shows a song with the same notes: the person's own, or another
+    // person's. A button that opens that song's page follows, and, for the person's own, "Publish
+    // again".
+    already_yours: 'This song is already in the Song Library as yours.',
+    already_theirs: 'The Song Library already has a song with these notes.',
+    open_it: 'Open it',
+    // A button: publishing again sends only the text, not the notes.
+    text_only: 'Change only the text',
+    // The buttons of the form, and what they say while sending and offline.
+    publish: 'Publish',
+    sign_in_to_publish: 'Sign in to publish',
+    sign_in_to_publish_again: 'Sign in to publish this song again.',
+    sending: 'Publishing…',
+    offline: 'You are offline.',
+    // Asked before leaving the page with what was typed; the answers are No and Yes.
+    leave_unsaved: 'Leave without publishing? What you typed will be lost.',
+    // When publishing again; title is the song's name. A button to publish it as a new song follows.
+    gone: '"{{title}}" is not in the Song Library any more. It was taken down, or published from another account.',
+    publish_as_new: 'Publish as a new song',
+    // The address names a song that is not on this device.
+    song_missing: 'This song is not among your songs on this device.',
+    // Said once it is done; title is the song's title.
+    published: '"{{title}}" is in the Song Library now.',
+    published_again: '"{{title}}" was published again.',
+    // A line at the top of the song's page just after publishing, with a Share button.
+    now_in_library: 'Your song is in the Song Library. Share it?',
+    // In the "⋯" menu of the page of the person's own song in the Song Library.
+    take_down: 'Take down',
+    // A question with the answers No and Yes; title is the song's title.
+    take_down_question:
+      'Take down "{{title}}"? It leaves the Song Library at once, with its reviews. Copies people downloaded stay theirs. Your own song is not changed.',
+    taken_down: '"{{title}}" was taken down.',
+    // Asked when taking a song down finds it is not in the Song Library under the account signed
+    // in (taken down from another device, or published from another account); the answers are No
+    // and Yes. title is the song's title.
+    not_found_forget:
+      '"{{title}}" is not in the Song Library under this account. Should your song on this device forget that it was published?',
+  },
   // Where each of a person's songs is kept: in their account, or only on this device.
   places: {
     // The marks before a song's name in the list of songs, while signed in: their tooltips, and

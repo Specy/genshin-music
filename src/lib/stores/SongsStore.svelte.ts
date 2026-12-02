@@ -61,8 +61,9 @@ class SongsStore {
         */
     const serialized = song.serialize();
     const { id } = song;
+    // What the song remembers of the Song Library stays as it is stored (updateEditedSong).
     if (id !== null)
-      await syncHooks.written(id, () => songService.updateSong(id, serialized), 'content');
+      await syncHooks.written(id, () => songService.updateEditedSong(id, serialized), 'content');
     else await songService.updateSong(song.id!, serialized);
     this.showSaved(serialized);
   };

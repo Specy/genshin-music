@@ -221,7 +221,10 @@ export interface PublishedText {
   readonly remixOf?: string;
 }
 
-/** A first publishing: the song's file, gzip as a Synced Song's (src/lib/sync/songFile.ts). */
+/**
+ * A first publishing: the song's file, gzip as a Synced Song's (src/lib/sync/songFile.ts), with no
+ * `library` field (FILE_REMEMBERS_LIBRARY).
+ */
 export interface PublishInput extends PublishedText {
   readonly file: File;
 }
@@ -574,10 +577,20 @@ export interface SongVersions {
  */
 export type MusicError =
   | ServiceError
+  /**
+   * The file sent to be published carries the format's `library` field, what the person's own copy
+   * remembers of the Song Library: the App takes it out of the copy it sends, so this is a fault of
+   * the App, never the person's.
+   */
+  | { readonly code: 'FILE_REMEMBERS_LIBRARY' }
   | { readonly code: 'WRONG_GAME'; readonly game: Game }
   | { readonly code: 'CHART_NOT_ACCEPTED' }
   | { readonly code: 'EMPTY_SONG'; readonly minNotes: number; readonly minLengthMs: number }
-  | { readonly code: 'ALREADY_IN_LIBRARY' }
+  /**
+   * The library shows a song with the same notes: `song`, the caller's own when `own` (theirs
+   * first, then the oldest shown).
+   */
+  | { readonly code: 'ALREADY_IN_LIBRARY'; readonly song: string; readonly own: boolean }
   | { readonly code: 'NOTES_HIDDEN_BY_OWNER' }
   | { readonly code: 'REMIX_NOT_FOUND' }
   | {

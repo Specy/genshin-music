@@ -95,7 +95,12 @@ type FileRefusal = Extract<
   MusicError,
   {
     readonly code:
-      'FILE_TOO_LARGE' | 'NOT_A_SONG' | 'WRONG_GAME' | 'CHART_NOT_ACCEPTED' | 'EMPTY_SONG';
+      | 'FILE_TOO_LARGE'
+      | 'NOT_A_SONG'
+      | 'FILE_REMEMBERS_LIBRARY'
+      | 'WRONG_GAME'
+      | 'CHART_NOT_ACCEPTED'
+      | 'EMPTY_SONG';
   }
 >;
 type TextVerdict = Extract<
@@ -141,6 +146,8 @@ interface ReadFile {
   /** Null for a rhythm-game chart. */
   readonly facts: PublishedFacts | null;
   readonly fingerprint: string;
+  /** Whether it carries the format's `library` field, which no Published Song's file may. */
+  readonly remembersLibrary: boolean;
 }
 
 interface HeldSong extends HeldText {
@@ -567,6 +574,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
                 complexity: complexity(read.song).level,
               },
         fingerprint: notesFingerprint(read.song),
+        remembersLibrary: read.song.library !== undefined,
       },
     };
   }
@@ -581,6 +589,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     const got = await readFile(file);
     if (!got.ok) return got;
     const { read } = got;
+    // As the server reads it (library/rules.ts, remembersLibraryRefusal): before the game and kind.
+    if (read.remembersLibrary) return { ok: false, error: { code: 'FILE_REMEMBERS_LIBRARY' } };
     if (read.game !== game) return { ok: false, error: { code: 'WRONG_GAME', game: read.game } };
     if (read.facts === null) return { ok: false, error: { code: 'CHART_NOT_ACCEPTED' } };
     if (read.facts.noteCount < STAND_IN_MIN_NOTES || read.facts.lengthMs < STAND_IN_MIN_LENGTH_MS)
@@ -606,15 +616,29 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     { readonly code: 'REMIX_NOT_FOUND' | 'NOTES_HIDDEN_BY_OWNER' | 'ALREADY_IN_LIBRARY' }
   > | null {
     if (remixOf !== null && shownSong(remixOf) === null) return { code: 'REMIX_NOT_FOUND' };
+    // The song published again may carry its own notes again, and stays hidden
+    // (library/queries.ts, notesRefused).
     const hiddenNotes = [...songs.values()].some(
-      (song) => song.owner === owner && song.state === 'hidden' && song.fingerprint === fingerprint
+      (song) =>
+        song.id !== self &&
+        song.owner === owner &&
+        song.state === 'hidden' &&
+        song.fingerprint === fingerprint
     );
     if (hiddenNotes || (notesTakenDownHidden.get(owner)?.has(fingerprint) ?? false))
       return { code: 'NOTES_HIDDEN_BY_OWNER' };
-    const copy = [...songs.values()].some(
-      (song) => song.id !== self && shown(song) && song.fingerprint === fingerprint
-    );
-    return copy ? { code: 'ALREADY_IN_LIBRARY' } : null;
+    // The song shown with the same notes that the refusal names: the caller's own first, then the
+    // oldest (library/queries.ts, copyOf).
+    const copies = [...songs.values()]
+      .filter((song) => song.id !== self && shown(song) && song.fingerprint === fingerprint)
+      .sort(
+        (a, b) =>
+          Number(b.owner === owner) - Number(a.owner === owner) || a.publishedAt - b.publishedAt
+      );
+    const [copy] = copies;
+    return copy === undefined
+      ? null
+      : { code: 'ALREADY_IN_LIBRARY', song: copy.id, own: copy.owner === owner };
   }
 
   function summaryOf(song: HeldSong, min: number): ReviewSummary {

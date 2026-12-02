@@ -66,6 +66,13 @@ export function readSongLibrary(value: unknown): SongLibrary | undefined {
     return nonEmpty(library)
 }
 
+/** Whether two songs remember the same of the Song Library (each as readSongLibrary reads it). */
+export function sameSongLibrary(a: SongLibrary | undefined, b: SongLibrary | undefined): boolean {
+    return a?.downloadedFrom?.id === b?.downloadedFrom?.id
+        && a?.downloadedFrom?.version === b?.downloadedFrom?.version
+        && a?.publishedAs?.id === b?.publishedAs?.id
+}
+
 /** A copy that shares nothing with `library`, for a song's clone() and serialize(). */
 export function copySongLibrary(library: SongLibrary | undefined): SongLibrary | undefined {
     if (library === undefined) return undefined

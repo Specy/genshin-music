@@ -100,6 +100,10 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
     case 'NOTICE_NOT_FOUND':
     case 'CURSOR_NOT_VALID':
       return null;
+    // A file to publish that still remembers the Song Library: a fault of the App, which the page
+    // that publishes says in the App's general words, never a message of its own.
+    case 'FILE_REMEMBERS_LIBRARY':
+      return null;
     case 'SIGNED_OUT':
       return { key: 'signed_out' };
     case 'ACCOUNT_REFUSED':

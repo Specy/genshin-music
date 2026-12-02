@@ -1,0 +1,1343 @@
+<script lang="ts">
+  /**
+   * Publishing one of the person's songs in the Song Library, first or again (the interface study,
+   * 3.9, 3.14 and 3.16; the additions A11 and A15; the owner's choices 8, 12 and 13): the line that
+   * a copy goes in the library and the song stays theirs, the title, original artist, description
+   * and categories, what is worked out from the song, the credit of the song it was edited from, a
+   * preview of the library's row, and Publish on the right. The App checks lengths before sending;
+   * each refusal of the service goes under its field, which keeps what was typed and takes the
+   * focus, or above Publish when it is about the song. Signed out, the button signs in and what was
+   * typed comes back after. Loaded only while the music switch is on (MusicOnly, in
+   * src/routes/[library=library]/publish).
+   */
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import { game } from '$game';
+  import IconSpinner from '~icons/fa6-solid/spinner';
+  import IconWifi from '~icons/fa6-solid/wifi';
+  import IconGlobe from '~icons/fa6-solid/globe';
+  import IconRotate from '~icons/fa6-solid/rotate';
+  import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
+  import AppButton from '../../inputs/AppButton.svelte';
+  import AppLink from '../../AppLink.svelte';
+  import Chip from '../../inputs/Chip.svelte';
+  import AccountPlaceholder from '../AccountPlaceholder.svelte';
+  import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
+  import LibrarySongRow, { authorName, songPageOf } from './LibrarySongRow.svelte';
+  import { songService } from '$core/Services/SongService';
+  import type { SerializedSong } from '$core/Songs/Song.svelte';
+  import { readSongLibrary } from '$core/Songs/songLibrary';
+  import { accountStore } from '$stores/AccountStore.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { logger } from '$stores/LoggerStore.svelte';
+  import { setPageVisited } from '$stores/PageVisitStore.svelte';
+  import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
+  import {
+    SONG_CATEGORIES,
+    SONG_CATEGORIES_MAX,
+    PUBLISHED_DESCRIPTION_MAX,
+    type LibrarySong,
+    type MusicError,
+    type OwnPublishedSong,
+    type PublishedFacts,
+  } from '$lib/music/contract';
+  import { musicGameOf } from '$lib/music/accountView';
+  import { ACCOUNTS_SITE, signIn } from '$lib/music/account';
+  import { APP_NAMES, musicText } from '$lib/music/messages';
+  import { music } from '$lib/music/switch.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { errorText } from '$lib/music/library/songActions';
+  import { songTime } from '$lib/music/listen/time';
+  import {
+    againForm,
+    firstForm,
+    formProblems,
+    limitOf,
+    problemText,
+    publishable,
+    publishFileOf,
+    readPublishSong,
+    refusalPlace,
+    rememberPublished,
+    sameForm,
+    signInToPublish,
+    takeKeptForm,
+    textOf,
+    toggledCategory,
+    type PublishField,
+    type PublishForm,
+    type PublishProblem,
+    type RefusalPlace,
+  } from '$lib/music/library/publish.svelte';
+  import { workedOutFacts } from '$lib/music/library/publishFacts';
+  import { language, t, tInstrument } from '$i18n/binding.svelte';
+
+  /** The song a credit names, as the library shows it; null when it could not be read. */
+  interface Credit {
+    readonly id: string;
+    readonly song: LibrarySong | null;
+  }
+
+  type Shown =
+    | { readonly kind: 'loading' }
+    /** Not among the person's songs on this device. */
+    | { readonly kind: 'missing' }
+    /** A chart, or a song of a kind the library does not take. */
+    | { readonly kind: 'chart' }
+    /** Publishing again, signed out: the text in the library is read once signed in. */
+    | { readonly kind: 'again-signed-out'; readonly song: SerializedSong }
+    /** Publishing again, and the Published Song is gone: taken down, or not this Account's. */
+    | { readonly kind: 'gone'; readonly song: SerializedSong }
+    | { readonly kind: 'failed'; readonly error: MusicError }
+    | {
+        readonly kind: 'form';
+        readonly song: SerializedSong;
+        readonly facts: PublishedFacts | null;
+        /** The Published Song it replaces, when publishing again. */
+        readonly published: OwnPublishedSong | null;
+        readonly credit: Credit | null;
+        /** The Published Song's Downloads and Reviews, for the preview, while the library shows it. */
+        readonly figures: Pick<LibrarySong, 'downloads' | 'reviews'> | null;
+        /** What the form starts from, which leaving with changes asks about. */
+        readonly start: PublishForm;
+        /** What was typed before this read: kept through a sign-in, or a read again. */
+        readonly typed: PublishForm | null;
+      };
+
+  const id = $props.id();
+  const appGame = musicGameOf(game.id) ?? 'genshin';
+
+  /** The person's own song the address names. */
+  const songId = $derived(readPublishSong(page.url.searchParams));
+  const account = $derived(
+    accountStore.state.kind === 'signed-out' ? null : accountStore.state.profile.id
+  );
+  /**
+   * Chosen in the state of a Published Song that is gone: the song is published as a new one. It
+   * holds for the song and the Account it was chosen for, and for no other.
+   */
+  let asNew = $state.raw<{ readonly songId: string; readonly account: string | null } | null>(null);
+  const publishAsNew = $derived(
+    asNew !== null && asNew.songId === songId && asNew.account === account
+  );
+  /** Raised to read again: "Try again". */
+  let reads = $state(0);
+  let requests = 0;
+  /** The number of the newest read: an answer to an older one is never shown. */
+  const request = $derived.by(() => {
+    void songId;
+    void account;
+    void publishAsNew;
+    void reads;
+    void music.service;
+    void music.ready;
+    return ++requests;
+  });
+  let answer = $state.raw<{ readonly request: number; readonly shown: Shown } | null>(null);
+  const shown: Shown = $derived(
+    songId === null
+      ? { kind: 'missing' }
+      : answer !== null && answer.request === request
+        ? answer.shown
+        : { kind: 'loading' }
+  );
+  /**
+   * The form kept through a sign-in, taken once as the page opens at that sign-in's return, and put
+   * back only into the first form the page shows, when it is of that song; dropped otherwise.
+   */
+  let kept: { readonly songId: string; readonly form: PublishForm } | null = null;
+  let keptTaken = false;
+  /**
+   * What is typed in the form shown, with the song and the Published Song it is for: a read again of
+   * the same (the sign-in read, say) keeps it, and a read of any other never takes it.
+   */
+  let typed: {
+    readonly songId: string;
+    readonly published: string | null;
+    /** What the form started from; null to start from the read's own (publishing again). */
+    readonly start: PublishForm | null;
+    readonly form: PublishForm;
+  } | null = null;
+
+  const start = $derived(shown.kind === 'form' ? shown.start : null);
+  let form = $derived<PublishForm | null>(
+    shown.kind === 'form' ? (shown.typed ?? shown.start) : null
+  );
+  /** Publishing again: send the song as it is now, or the text alone (A15). */
+  let useSongNow = $state(true);
+  let problems = $state.raw<readonly PublishProblem[]>([]);
+  /**
+   * A refusal about the song or the person, shown above Publish, or about the credit; and the song
+   * the library already shows with these notes, with whether the person's song now remembers it.
+   */
+  let refused = $state.raw<
+    | Extract<RefusalPlace, { at: 'song' | 'credit' }>
+    | (Extract<RefusalPlace, { at: 'already' }> & { readonly remembered: boolean })
+    | null
+  >(null);
+  let sending = $state(false);
+  /** Set once published: the page is left, and nothing typed is lost. */
+  let done = $state(false);
+  /** Set while the browser leaves to sign in: what was typed is kept for its return. */
+  let leavingToSignIn = false;
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+
+  let titleInput = $state<HTMLInputElement | null>(null);
+  let artistInput = $state<HTMLInputElement | null>(null);
+  let descriptionArea = $state<HTMLTextAreaElement | null>(null);
+  let creditLine = $state<HTMLDivElement | null>(null);
+  let creditRefusal = $state<HTMLDivElement | null>(null);
+  let songMessage = $state<HTMLDivElement | null>(null);
+  let switchInput = $state<HTMLInputElement | null>(null);
+
+  const numbers = $derived(new Intl.NumberFormat(language()));
+  const dirty = $derived(start !== null && form !== null && !done && !sameForm(start, form));
+  const again = $derived(shown.kind === 'form' && shown.published !== null);
+  /** The facts the library will show: of the song as it is now, or as it is published. */
+  const facts = $derived.by<PublishedFacts | null>(() => {
+    if (shown.kind !== 'form') return null;
+    if (shown.published !== null && !useSongNow) return shown.published.facts;
+    return shown.facts;
+  });
+  const descriptionLength = $derived(form === null ? 0 : form.description.trim().length);
+
+  let alive = true;
+  onMount(() => {
+    setPageVisited('publish');
+    return () => {
+      alive = false;
+    };
+  });
+
+  // What was typed is not lost without a word: leaving for another page asks first, as the profile
+  // editor does; leaving to sign in from the form keeps it instead.
+  $effect(() => {
+    if (!dirty) return;
+    return registerLeaveHandler(async (target) => {
+      if (leavingToSignIn && target === ACCOUNTS_SITE) return true;
+      return (await asyncConfirm(t('publish:leave_unsaved'), true, { safe: true })) === true;
+    });
+  });
+
+  // The song, and the Published Song it replaces, read again with each new request.
+  $effect(() => {
+    const asked = {
+      request,
+      songId: untrack(() => songId),
+      account: untrack(() => account),
+      asNew: untrack(() => publishAsNew),
+      service: untrack(() => music.service),
+      ready: untrack(() => music.ready),
+    };
+    untrack(() => void read(asked));
+  });
+
+  async function read(asked: {
+    request: number;
+    songId: string | null;
+    account: string | null;
+    asNew: boolean;
+    service: typeof music.service;
+    ready: boolean;
+  }) {
+    if (asked.service === null || !asked.ready || asked.songId === null) return;
+    const service = asked.service;
+    const forSong = asked.songId;
+    if (!keptTaken) {
+      keptTaken = true;
+      const form = takeKeptForm(forSong, accountStore.takeMarkedReturn);
+      kept = form === null ? null : { songId: forSong, form };
+    }
+    let next: Shown;
+    try {
+      next = await prepare(service, forSong, asked.account, asked.asNew);
+    } catch (error) {
+      console.error('library: the song to publish was not read', error);
+      next = { kind: 'failed', error: { code: 'NO_ANSWER' } };
+    }
+    if (!alive || asked.request !== request) return;
+    // The form kept through a sign-in goes back into this read's form when it is of that song,
+    // and is dropped otherwise. Read again for the same song and the same Published Song (the
+    // sign-in ended, say), the form keeps what was typed.
+    const fromSignIn = kept;
+    kept = null;
+    if (next.kind === 'form') {
+      const published = next.published?.id ?? null;
+      if (fromSignIn !== null && fromSignIn.songId === forSong)
+        next = { ...next, typed: fromSignIn.form };
+      else if (typed !== null && typed.songId === forSong && typed.published === published)
+        next = { ...next, start: typed.start ?? next.start, typed: typed.form };
+      typed = {
+        songId: forSong,
+        published,
+        start: next.start,
+        form: next.typed ?? next.start,
+      };
+    }
+    answer = { request: asked.request, shown: next };
+    problems = [];
+    refused = null;
+    useSongNow = true;
+  }
+
+  async function prepare(
+    service: NonNullable<typeof music.service>,
+    forSong: string,
+    signedIn: string | null,
+    publishAsNew: boolean
+  ): Promise<Shown> {
+    const song = await songService.getSongById(forSong);
+    if (song === null) return { kind: 'missing' };
+    if (!publishable(song.type)) return { kind: 'chart' };
+    const facts = workedOutFacts(song);
+    const remembered = readSongLibrary(song.library);
+    const publishedAs = publishAsNew ? undefined : remembered?.publishedAs;
+    if (publishedAs === undefined) {
+      const from = remembered?.downloadedFrom?.id ?? null;
+      const credit = from === null ? null : await creditOf(service, from);
+      // A credit to a song no longer in the library would be refused (REMIX_NOT_FOUND): none.
+      const start = firstForm(song, credit === null ? null : credit.id);
+      return {
+        kind: 'form',
+        song,
+        facts,
+        published: null,
+        credit,
+        figures: null,
+        start,
+        typed: null,
+      };
+    }
+    if (signedIn === null) return { kind: 'again-signed-out', song };
+    const got = await service.library.getOwn({ id: publishedAs.id });
+    if (!got.ok) {
+      if (got.error.code === 'PUBLISHED_SONG_NOT_FOUND') return { kind: 'gone', song };
+      return { kind: 'failed', error: got.error };
+    }
+    const published = got.value;
+    const [credit, shownNow] = await Promise.all([
+      published.remixOf === null ? null : creditOf(service, published.remixOf),
+      creditOf(service, published.id),
+    ]);
+    return {
+      kind: 'form',
+      song,
+      facts,
+      published,
+      credit,
+      figures: shownNow?.song ?? null,
+      start: againForm(published),
+      typed: null,
+    };
+  }
+
+  /**
+   * The song a credit names, as the library shows it: null when it is not in the library any more,
+   * and the credit with no song when the library did not answer, which the service checks itself.
+   */
+  async function creditOf(
+    service: NonNullable<typeof music.service>,
+    from: string
+  ): Promise<Credit | null> {
+    try {
+      const got = await service.public.songs.get({ id: from });
+      if (got.ok) return { id: from, song: got.value.song };
+      return got.error.code === 'PUBLISHED_SONG_NOT_FOUND' ? null : { id: from, song: null };
+    } catch (error) {
+      console.warn('library: the original was not read', error);
+      return { id: from, song: null };
+    }
+  }
+
+  function problemOf(field: PublishField): PublishProblem | undefined {
+    return problems.find((problem) => problem.field === field);
+  }
+
+  /** Changes the form; what was said of the field changed goes, as it no longer holds. */
+  function change(next: Partial<PublishForm>, field: PublishField | 'credit' | null) {
+    // While sending, the fields are read-only: what is sent is what stays on screen.
+    if (form === null || sending) return;
+    form = { ...form, ...next };
+    if (typed !== null) typed = { ...typed, form };
+    if (field !== null && field !== 'credit')
+      problems = problems.filter((problem) => problem.field !== field);
+    if (field === 'credit' && refused?.at === 'credit') refused = null;
+  }
+
+  async function focusOn(problem: PublishProblem | undefined) {
+    if (problem === undefined) return;
+    await tick();
+    const target =
+      problem.field === 'title'
+        ? titleInput
+        : problem.field === 'artist'
+          ? artistInput
+          : descriptionArea;
+    target?.focus();
+  }
+
+  /** Signs in from the form, keeping what was typed for the sign-in's return. */
+  async function signInFromForm() {
+    const typed = form;
+    if (songId === null || typed === null || sending) return;
+    leavingToSignIn = true;
+    const leaving = await signInToPublish(songId, typed);
+    if (!leaving) leavingToSignIn = false;
+  }
+
+  /** Publishes, or publishes again; `withoutCredit` takes the credit away first. */
+  async function publish(withoutCredit = false) {
+    if (shown.kind !== 'form' || form === null || sending || !online || songId === null) return;
+    if (account === null) {
+      await signInFromForm();
+      return;
+    }
+    if (withoutCredit) change({ remixOf: null }, 'credit');
+    const sent = form;
+    const found = formProblems(sent);
+    refused = null;
+    if (found.length > 0) {
+      problems = found;
+      await focusOn(found[0]);
+      return;
+    }
+    problems = [];
+    const service = music.service;
+    if (service === null) return;
+    const asked = {
+      request,
+      account,
+      songId,
+      name: shown.song.name,
+      published: shown.published,
+    };
+    /** Whether the page is still for what was asked: the same address, read and Account. */
+    const still = () =>
+      alive && asked.request === request && account === asked.account && songId === asked.songId;
+    const withFile = asked.published === null || useSongNow;
+    // Busy from here until the person's song remembers what it was published as.
+    sending = true;
+    let got: Awaited<ReturnType<typeof service.library.publishAgain>>;
+    try {
+      // A song changed on another device is published once the person has picked its version.
+      if (mustPickFirst(asked.songId) && !(await pickFirst(asked.songId, asked.name))) {
+        if (alive) sending = false;
+        return;
+      }
+      // The song as it is stored now, read as it is sent: the person's song is not touched.
+      const now = withFile ? await songService.getSongById(asked.songId) : null;
+      // Looked at again just before sending: nothing is sent for a page, read or Account left.
+      if (!still()) {
+        if (alive) sending = false;
+        return;
+      }
+      if (withFile && now === null) {
+        sending = false;
+        answer = { request: asked.request, shown: { kind: 'missing' } };
+        return;
+      }
+      const file = now === null ? undefined : publishFileOf(now);
+      const text = textOf(sent);
+      if (asked.published === null) {
+        got =
+          file === undefined
+            ? { ok: false, error: { code: 'NO_ANSWER' } }
+            : await service.library.publish({ ...text, file });
+      } else {
+        got = await service.library.publishAgain({
+          ...text,
+          id: asked.published.id,
+          ...(file !== undefined && { file }),
+        });
+      }
+    } catch (error) {
+      console.error('library: the song was not published', error);
+      got = { ok: false, error: { code: 'NO_ANSWER' } };
+    }
+    if (got.ok) {
+      // The person's song remembers what it was published as, page left or not, while the
+      // Account it was published from is still the one signed in.
+      if (account !== asked.account) {
+        console.warn('library: published from an Account no longer signed in');
+        if (alive) sending = false;
+        return;
+      }
+      await rememberPublished(asked.songId, asked.name, got.value.song.id);
+      if (!alive) return;
+      if (asked.request !== request) {
+        sending = false;
+        return;
+      }
+      done = true;
+      logger.success(
+        t(asked.published === null ? 'publish:published' : 'publish:published_again', {
+          title: got.value.song.title,
+        })
+      );
+      const path = resolve('/[library=library]/song', { library: 'library' });
+      const published = got.value.song.id;
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
+      await goto(`${path}?id=${encodeURIComponent(published)}`, {
+        state: { justPublished: { id: published } },
+      });
+      return;
+    }
+    // The person's own song with these notes, published from here before (an answer lost on the
+    // way, say): their song remembers it, as after publishing, before the form is free again. Not
+    // when publishing again, which is about another Published Song.
+    const { error } = got;
+    const remembered =
+      still() &&
+      error.code === 'ALREADY_IN_LIBRARY' &&
+      error.own &&
+      asked.published === null &&
+      (await rememberPublished(asked.songId, asked.name, error.song));
+    if (alive) sending = false;
+    if (!still()) return;
+    await sayRefusal(error, remembered);
+  }
+
+  /** Says `error`, where it belongs; `remembered`: the person's song now remembers the song named. */
+  async function sayRefusal(error: MusicError, remembered: boolean) {
+    const place = refusalPlace(error);
+    switch (place.at) {
+      case 'fields': {
+        problems = place.fields.map((field) => ({ field, kind: 'refused' }));
+        await focusOn(problems[0]);
+        return;
+      }
+      case 'credit':
+        refused = place;
+        await tick();
+        creditRefusal?.querySelector<HTMLElement>('.publish-without')?.focus();
+        return;
+      case 'song':
+        refused = place;
+        await tick();
+        songMessage?.focus();
+        return;
+      case 'already':
+        refused = { ...place, remembered };
+        await tick();
+        songMessage?.focus();
+        return;
+      case 'signed-out':
+        // The sign-in ended meanwhile: the form stays, and its button now signs in.
+        logger.warn(musicText({ key: 'signed_out' }));
+        return;
+      case 'gone':
+        reads += 1;
+        return;
+      case 'toast':
+        logger.error(errorText(error));
+        return;
+      case 'fault':
+        console.error('library: the service refused what the App sent', error.code);
+        logger.error(t('logs:error_with_the_app'));
+        return;
+    }
+  }
+
+  /**
+   * "Publish again" for the song the library already has as the person's own, which their song now
+   * remembers: the page reads it again as publishing again, keeping what was typed.
+   */
+  function publishAgainInstead(published: string) {
+    // What was typed goes with it; a form left as it started starts from the library's text.
+    if (typed !== null)
+      typed = sameForm(typed.start ?? typed.form, typed.form)
+        ? null
+        : { ...typed, published, start: null };
+    refused = null;
+    reads += 1;
+  }
+
+  /** Opens the page of the Published Song `published`. */
+  async function openSongPage(published: string) {
+    const path = resolve('/[library=library]/song', { library: 'library' });
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
+    await goto(`${path}?id=${encodeURIComponent(published)}`);
+  }
+
+  /** Publishing again, the song as it is now or its text alone; the facts shown follow it. */
+  function chooseSongNow(now: boolean) {
+    if (sending) return;
+    useSongNow = now;
+    if (refused?.at === 'song' && refused.help === 'text-only') refused = null;
+  }
+
+  async function textOnly() {
+    chooseSongNow(false);
+    await tick();
+    switchInput?.focus();
+  }
+
+  /** The library's row as it will look (A11): the form's text, the facts, and the person as author. */
+  const preview = $derived.by<LibrarySong | null>(() => {
+    if (shown.kind !== 'form' || form === null || facts === null) return null;
+    const own = accountStore.ownProfile;
+    const signed = accountStore.state.kind === 'signed-out' ? null : accountStore.state.profile;
+    const now = new Date();
+    return {
+      id: shown.published?.id ?? 'preview',
+      version: shown.published?.version ?? 1,
+      title: form.title.trim() || shown.song.name,
+      artist: form.artist.trim() || null,
+      author: {
+        id: own?.id ?? 'preview',
+        handle: own?.handle ?? t('publish:preview_handle'),
+        displayName: own?.name ?? own?.accountName ?? signed?.displayName ?? null,
+        picture: own?.picture ?? null,
+      },
+      facts,
+      downloads: shown.figures?.downloads ?? 0,
+      reviews: shown.figures?.reviews ?? {
+        count: 0,
+        overall: null,
+        accuracy: null,
+        playability: null,
+      },
+      publishedAt: shown.published?.publishedAt ?? now,
+      updatedAt: now,
+    };
+  });
+
+  const problemId = (field: string) => `${id}-${field}-problem`;
+</script>
+
+<svelte:window
+  ononline={() => (online = true)}
+  onoffline={() => (online = false)}
+  onbeforeunload={(event) => {
+    if (!dirty || leavingToSignIn) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }}
+/>
+
+{#snippet problemLine(problem: PublishProblem | undefined, field: string)}
+  {#if problem !== undefined}
+    <div class="publish-problem" id={problemId(field)} role="alert">
+      {problemText(problem)}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet stateBox(text: string, buttons: Snippet | null)}
+  <div class="publish-state" role="status">
+    <div>{text}</div>
+    {#if buttons !== null}
+      <div class="publish-state-buttons">{@render buttons()}</div>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="publish-page">
+  {#if shown.kind === 'loading'}
+    <div aria-busy="true"><AccountPlaceholder /></div>
+  {:else if shown.kind === 'missing'}
+    {@render stateBox(t('publish:song_missing'), null)}
+  {:else if shown.kind === 'chart'}
+    {@render stateBox(musicText({ key: 'chart_not_accepted' }), null)}
+  {:else if shown.kind === 'failed'}
+    {#snippet tryAgain()}
+      <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+    {/snippet}
+    {@render stateBox(errorText(shown.error), tryAgain)}
+  {:else if shown.kind === 'again-signed-out'}
+    <h2 class="publish-title">{t('publish:title_again', { title: shown.song.name })}</h2>
+    {#snippet signInButton()}
+      <AppButton cssVar="accent" onclick={() => void signIn()}>
+        {t('publish:sign_in_to_publish')}
+      </AppButton>
+    {/snippet}
+    {@render stateBox(t('publish:sign_in_to_publish_again'), signInButton)}
+  {:else if shown.kind === 'gone'}
+    <h2 class="publish-title">{t('publish:title_again', { title: shown.song.name })}</h2>
+    {#snippet asNewButton()}
+      <AppButton
+        cssVar="accent"
+        onclick={() => {
+          if (songId !== null) asNew = { songId, account };
+        }}
+      >
+        {t('publish:publish_as_new')}
+      </AppButton>
+    {/snippet}
+    {@render stateBox(t('publish:gone', { title: shown.song.name }), asNewButton)}
+  {:else if form !== null}
+    {@const published = shown.published}
+    {@const credit = shown.credit}
+    <h2 class="publish-title">
+      {published === null
+        ? t('publish:title_first', { title: shown.song.name })
+        : t('publish:title_again', { title: published.title })}
+    </h2>
+    <p class="publish-line">
+      {published === null
+        ? t('publish:copy_line')
+        : t('publish:replaces_line', { title: published.title })}
+    </p>
+    {#if published !== null && published.state === 'hidden'}
+      <div class="publish-warning">{t('publish:stays_hidden')}</div>
+    {/if}
+
+    <div class="publish-fields">
+      <label class="publish-label" for="{id}-title">{t('publish:title')}</label>
+      <div class="publish-field">
+        <input
+          bind:this={titleInput}
+          id="{id}-title"
+          class="publish-input"
+          type="text"
+          maxlength={limitOf('title')}
+          autocomplete="off"
+          placeholder={t('publish:title')}
+          readonly={sending}
+          value={form.title}
+          aria-invalid={problemOf('title') !== undefined}
+          aria-describedby={problemOf('title') !== undefined ? problemId('title') : undefined}
+          oninput={(event) => change({ title: event.currentTarget.value }, 'title')}
+        />
+        {@render problemLine(problemOf('title'), 'title')}
+      </div>
+
+      <label class="publish-label" for="{id}-artist">{t('publish:artist')}</label>
+      <div class="publish-field">
+        <input
+          bind:this={artistInput}
+          id="{id}-artist"
+          class="publish-input"
+          type="text"
+          maxlength={limitOf('artist')}
+          autocomplete="off"
+          placeholder={t('publish:artist_placeholder')}
+          readonly={sending}
+          value={form.artist}
+          aria-invalid={problemOf('artist') !== undefined}
+          aria-describedby={problemOf('artist') !== undefined ? problemId('artist') : undefined}
+          oninput={(event) => change({ artist: event.currentTarget.value }, 'artist')}
+        />
+        {@render problemLine(problemOf('artist'), 'artist')}
+      </div>
+
+      <label class="publish-label" for="{id}-description">{t('publish:description')}</label>
+      <div class="publish-field">
+        <textarea
+          bind:this={descriptionArea}
+          id="{id}-description"
+          class="publish-input publish-textarea"
+          rows="3"
+          placeholder={t('publish:description_placeholder')}
+          readonly={sending}
+          value={form.description}
+          aria-invalid={problemOf('description') !== undefined}
+          aria-describedby="{id}-count{problemOf('description') !== undefined
+            ? ` ${problemId('description')}`
+            : ''}"
+          oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
+        ></textarea>
+        <div
+          class={[
+            'publish-count',
+            { 'publish-over': descriptionLength > PUBLISHED_DESCRIPTION_MAX },
+          ]}
+          id="{id}-count"
+        >
+          {t('publish:count', {
+            written: numbers.format(descriptionLength),
+            max: numbers.format(PUBLISHED_DESCRIPTION_MAX),
+          })}
+        </div>
+        {@render problemLine(problemOf('description'), 'description')}
+      </div>
+
+      <span class="publish-label" id="{id}-categories">{t('library:categories')}</span>
+      <div class="publish-field">
+        <div class="publish-chips" role="group" aria-labelledby="{id}-categories">
+          {#each SONG_CATEGORIES as category (category)}
+            {@const on = form.categories.includes(category)}
+            <Chip
+              {on}
+              disabled={sending || (!on && form.categories.length >= SONG_CATEGORIES_MAX)}
+              title={!on && form.categories.length >= SONG_CATEGORIES_MAX
+                ? t('publish:categories_max', { max: numbers.format(SONG_CATEGORIES_MAX) })
+                : undefined}
+              onclick={() =>
+                change({ categories: toggledCategory(form?.categories ?? [], category) }, null)}
+            >
+              {t(`library:category.${category}`)}
+            </Chip>
+          {/each}
+        </div>
+        <div class="publish-muted">
+          {t('publish:categories_max', { max: numbers.format(SONG_CATEGORIES_MAX) })}
+        </div>
+      </div>
+    </div>
+
+    {#if published !== null}
+      <label class="publish-switch">
+        <input
+          bind:this={switchInput}
+          type="checkbox"
+          role="switch"
+          checked={useSongNow}
+          disabled={sending}
+          onchange={(event) => chooseSongNow(event.currentTarget.checked)}
+        />
+        <span class="publish-switch-track" aria-hidden="true"></span>
+        <span class="publish-switch-words">
+          <span>{t('publish:use_song_now')}</span>
+          <span class="publish-muted">
+            {useSongNow ? t('publish:use_song_now_on') : t('publish:use_song_now_off')}
+          </span>
+        </span>
+      </label>
+    {/if}
+
+    <section class="publish-facts" aria-labelledby="{id}-facts">
+      <h3 class="publish-facts-title" id="{id}-facts">
+        {again && !useSongNow ? t('publish:facts_published') : t('publish:facts_worked_out')}
+      </h3>
+      {#if facts === null}
+        <div class="publish-muted">{t('publish:facts_unknown')}</div>
+      {:else}
+        <div class="publish-facts-line">
+          <span>{APP_NAMES[facts.game]}</span>
+          <span>{t(`library:kind_${facts.kind}`)}</span>
+          {#if facts.instruments.length > 0}
+            <span>{[...new Set(facts.instruments)].map(tInstrument).join(', ')}</span>
+          {/if}
+          <span
+            aria-label={t('library:length_of', {
+              time: songTime(facts.lengthMs / 1000, language()),
+            })}>{songTime(facts.lengthMs / 1000, language())}</span
+          >
+          <span
+            >{t('publish:notes', {
+              count: facts.noteCount,
+              number: numbers.format(facts.noteCount),
+            })}</span
+          >
+          <span class="publish-complexity">
+            <ComplexityMark level={facts.complexity} tooltip={false} />
+            {t('library:complexity_of', {
+              level: t(`library:complexity_level.${COMPLEXITY_WORDS[facts.complexity]}`),
+            })}
+          </span>
+        </div>
+        {#if facts.game !== appGame}
+          <div class="publish-muted">
+            {musicText({ key: 'wrong_game', values: { app: APP_NAMES[facts.game] } })}
+          </div>
+        {/if}
+      {/if}
+    </section>
+
+    {#if credit !== null || refused?.at === 'credit'}
+      <div class="publish-credit" bind:this={creditLine}>
+        {#if credit === null}
+          <!-- A credit the form still names, to a song the page could not find: the refusal alone. -->
+        {:else if form.remixOf === credit.id}
+          <div class="publish-credit-line">
+            <span class="publish-credit-words">
+              {t('library_song:edited_from')}
+              {#if credit.song !== null}
+                <AppLink href={songPageOf(credit.song.id)}>{credit.song.title}</AppLink>
+                · {t('publish:by', { name: authorName(credit.song.author) })}
+              {:else}
+                {t('publish:credit_unknown')}
+              {/if}
+            </span>
+            <AppButton
+              style="min-width:unset"
+              disabled={sending}
+              onclick={() => change({ remixOf: null }, 'credit')}
+            >
+              {t('common:remove')}
+            </AppButton>
+          </div>
+          <div class="publish-muted">{t('publish:credit_helps')}</div>
+        {:else}
+          <div class="publish-credit-line">
+            <span class="publish-muted">
+              {credit.song !== null
+                ? t('publish:credit_removed', { title: credit.song.title })
+                : t('publish:credit_removed_unknown')}
+            </span>
+            <AppButton
+              style="min-width:unset"
+              disabled={sending}
+              onclick={() => change({ remixOf: credit.id }, 'credit')}
+            >
+              {t('publish:credit_put_back')}
+            </AppButton>
+          </div>
+        {/if}
+        {#if refused?.at === 'credit'}
+          <!-- Drawn from what was sent, found in the library or not. -->
+          <div class="publish-problem" role="alert" bind:this={creditRefusal}>
+            <span>{musicText(refused.message)}</span>
+            {#if form.remixOf !== null}
+              <AppButton
+                class="publish-without"
+                style="min-width:unset"
+                disabled={sending || !online}
+                onclick={() => void publish(true)}
+              >
+                {t('publish:publish_without_credit')}
+              </AppButton>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    {#if preview !== null}
+      <section class="publish-preview" aria-labelledby="{id}-preview">
+        <h3 class="publish-facts-title" id="{id}-preview">{t('publish:preview')}</h3>
+        <!-- As the library will show it, and not pressed: a picture of the row, for the eye only. -->
+        <div class="publish-preview-row" inert aria-hidden="true">
+          <LibrarySongRow
+            song={preview}
+            game={appGame}
+            downloaded={null}
+            downloading={false}
+            onDownload={() => {}}
+            onOpen={() => {}}
+          />
+        </div>
+      </section>
+    {/if}
+
+    {#if refused?.at === 'song'}
+      <div class="publish-song-message" role="alert" tabindex="-1" bind:this={songMessage}>
+        <div>{musicText(refused.message)}</div>
+        {#if refused.help === 'text-only' && useSongNow}
+          <div>
+            <AppButton cssVar="secondary" style="min-width:unset" onclick={() => void textOnly()}>
+              {t('publish:text_only')}
+            </AppButton>
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    {#if refused?.at === 'already'}
+      {@const there = refused.song}
+      <div class="publish-song-message" role="alert" tabindex="-1" bind:this={songMessage}>
+        <div>{refused.own ? t('publish:already_yours') : t('publish:already_theirs')}</div>
+        <div class="publish-song-message-buttons">
+          <AppButton
+            class="publish-open"
+            cssVar="secondary"
+            style="min-width:unset"
+            onclick={() => void openSongPage(there)}
+          >
+            {#snippet icon()}<IconArrowUpRightFromSquare />{/snippet}
+            {t('publish:open_it')}
+          </AppButton>
+          {#if refused.remembered}
+            <AppButton
+              cssVar="secondary"
+              style="min-width:unset"
+              onclick={() => publishAgainInstead(there)}
+            >
+              {#snippet icon()}<IconRotate />{/snippet}
+              {t('publish:publish_again')}
+            </AppButton>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    <!-- Said to a screen reader while sending, when the fields are read-only. -->
+    <div class="publish-hidden-status" role="status">
+      {sending ? t('publish:sending') : ''}
+    </div>
+    <div class="publish-end">
+      {#if !online}
+        <span class="publish-offline"><IconWifi />{t('publish:offline')}</span>
+      {/if}
+      <button
+        class={['app-button', 'app-button-with-icon', 'publish-button']}
+        disabled={sending || !online}
+        aria-busy={sending}
+        onclick={() => void publish()}
+      >
+        {#if sending}
+          <IconSpinner class="publish-spinner" />
+        {:else}
+          <IconGlobe />
+        {/if}
+        {account === null
+          ? t('publish:sign_in_to_publish')
+          : published === null
+            ? t('publish:publish')
+            : t('publish:publish_again')}
+      </button>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .publish-page {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    padding-bottom: 1rem;
+  }
+
+  .publish-title {
+    margin: 0;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .publish-line {
+    margin: 0;
+    opacity: 0.9;
+  }
+
+  .publish-muted {
+    font-size: 0.9rem;
+    opacity: 0.8;
+  }
+
+  /* The fields with their names beside them where there is room, above them where there is not. */
+  .publish-fields {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    gap: 0.6rem 1rem;
+  }
+
+  .publish-label {
+    padding-top: 0.45rem;
+    font-weight: bold;
+  }
+
+  .publish-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .publish-input {
+    min-width: 0;
+    height: 2.3rem;
+    padding: 0 0.8rem;
+    border: none;
+    border-radius: 0.4rem;
+    outline: solid 0.15rem transparent;
+    outline-offset: -0.15rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-size: 1rem;
+    user-select: text;
+  }
+
+  .publish-input:focus {
+    outline-color: var(--accent);
+  }
+
+  .publish-input[aria-invalid='true'] {
+    outline-color: var(--red);
+  }
+
+  .publish-input[readonly] {
+    opacity: 0.7;
+  }
+
+  .publish-input::placeholder {
+    color: var(--primary-text);
+    opacity: 0.55;
+  }
+
+  .publish-textarea {
+    height: auto;
+    min-height: 4.5rem;
+    padding: 0.5rem 0.8rem;
+    line-height: 1.4;
+    resize: vertical;
+    font-family: inherit;
+  }
+
+  .publish-count {
+    align-self: flex-end;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+  }
+
+  .publish-over {
+    color: var(--red);
+    opacity: 1;
+  }
+
+  .publish-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .publish-problem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 0.8rem;
+    padding: 0.3rem 0.6rem;
+    border-left: 0.25rem solid var(--red);
+    border-radius: 0.3rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-size: 0.95rem;
+  }
+
+  .publish-warning,
+  .publish-song-message {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.5rem 0.7rem;
+    border-left: 0.25rem solid var(--orange);
+    border-radius: 0.3rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+  }
+
+  .publish-song-message {
+    border-left-color: var(--red);
+  }
+
+  .publish-song-message-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  .publish-song-message:focus-visible {
+    outline: solid 2px var(--accent);
+    outline-offset: 2px;
+  }
+
+  .publish-facts,
+  .publish-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.6rem 0.8rem;
+    border: solid 0.1rem var(--secondary);
+    border-radius: 0.5rem;
+  }
+
+  .publish-facts-title {
+    margin: 0;
+    font-size: 0.95rem;
+    opacity: 0.85;
+  }
+
+  .publish-facts-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0;
+  }
+
+  /* The facts as one line, a dot between each, which wraps between them. */
+  .publish-facts-line > span:not(:last-child)::after {
+    content: '·';
+    margin: 0 0.45rem;
+    opacity: 0.7;
+  }
+
+  .publish-complexity {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .publish-preview-row {
+    display: flex;
+    min-width: 0;
+  }
+
+  .publish-credit {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .publish-credit-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 0.8rem;
+  }
+
+  .publish-credit-words {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .publish-credit-words :global(a) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .publish-switch {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    cursor: pointer;
+  }
+
+  /* The checkbox itself is not drawn: its track is, and takes its clicks through the label. */
+  .publish-switch input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+
+  .publish-switch-track {
+    position: relative;
+    flex-shrink: 0;
+    width: 2.4rem;
+    height: 1.4rem;
+    border-radius: 1rem;
+    background-color: var(--primary);
+  }
+
+  .publish-switch-track::after {
+    content: '';
+    position: absolute;
+    top: 0.2rem;
+    left: 0.2rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background-color: var(--primary-text);
+    opacity: 0.6;
+    transition: transform 0.2s;
+  }
+
+  .publish-switch input:checked + .publish-switch-track {
+    background-color: var(--accent);
+  }
+
+  .publish-switch input:checked + .publish-switch-track::after {
+    background-color: var(--accent-text);
+    opacity: 1;
+    transform: translateX(1rem);
+  }
+
+  .publish-switch input:focus-visible + .publish-switch-track {
+    outline: solid 2px var(--accent);
+    outline-offset: 2px;
+  }
+
+  .publish-switch input:disabled + .publish-switch-track {
+    opacity: 0.5;
+  }
+
+  .publish-switch-words {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .publish-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem 1rem;
+  }
+
+  .publish-offline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.95rem;
+  }
+
+  .publish-button {
+    background-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .publish-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1rem;
+    padding: 0.8rem;
+    border: solid 2px var(--secondary);
+    border-radius: 0.5rem;
+  }
+
+  .publish-state-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  .publish-hidden-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :global(.publish-spinner) {
+    animation: publish-spinner-turn 1.2s linear infinite;
+  }
+
+  @keyframes publish-spinner-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.publish-spinner) {
+      animation: none;
+    }
+
+    .publish-switch-track::after {
+      transition: none;
+    }
+  }
+
+  /* A phone held upright: each field's name above it. */
+  @media screen and (max-width: 600px) {
+    .publish-fields {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.3rem;
+    }
+
+    .publish-label {
+      padding-top: 0.4rem;
+    }
+
+    .publish-title {
+      font-size: 1.3rem;
+    }
+  }
+</style>

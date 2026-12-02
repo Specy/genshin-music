@@ -34,17 +34,12 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
-  import { openInPlayer } from '$stores/PlayerSongRoute';
   import { LIBRARY_SEARCH_MAX, type LibrarySong, type MusicError } from '$lib/music/contract';
   import { musicGameOf } from '$lib/music/accountView';
   import { messageOf, musicText } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
-  import { sayWithPlace } from '$lib/music/songPlaces.svelte';
-  import {
-    downloadedSongs,
-    downloadPublishedSong,
-    downloadsUnderWay,
-  } from '$lib/music/library/download';
+  import { downloadsUnderWay } from '$lib/music/library/download';
+  import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import {
     filtersChosen,
     libraryAddress,
@@ -114,9 +109,8 @@
 
   /** Every song this page listed, by its listen's key: what the mini player offers for it. */
   const seen = new SvelteMap<string, LibrarySong>();
-  /** The person's songs Downloaded from each Published Song, read from their songs. */
-  let downloads: ReadonlyMap<string, string> = $state.raw(new Map());
-  let downloadReads = 0;
+  /** The rows' Download and Open, and the person's songs Downloaded from each Published Song. */
+  const rows = new RowDownloads(() => alive);
 
   /** Whether there is a connection, as the browser last said: not only what the page shows. */
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
@@ -177,7 +171,7 @@
   // Which songs the person has from the library, read again whenever their songs change.
   $effect(() => {
     void songsStore.songs.map((song) => song.id).join();
-    untrack(() => void readDownloads());
+    untrack(() => void rows.read());
   });
 
   async function readFirst(asked: {
@@ -272,19 +266,6 @@
     return message === null ? t('library:no_answer') : musicText(message);
   }
 
-  async function readDownloads(): Promise<ReadonlyMap<string, string> | null> {
-    const read = ++downloadReads;
-    try {
-      const found = await downloadedSongs();
-      if (!alive || read !== downloadReads) return null;
-      downloads = found;
-      return found;
-    } catch (error) {
-      console.error('library: the songs Downloaded were not read', error);
-      return null;
-    }
-  }
-
   /**
    * Shows `next` in the place of the view: in the address, which Back restores. The address is
    * replaced rather than added to, so that Back leaves the page rather than undo each filter.
@@ -345,44 +326,6 @@
     await tick();
     const chips = list?.parentElement?.querySelectorAll<HTMLElement>('.library-chosen-chips .chip');
     (chips?.item(index) ?? chips?.item(index - 1) ?? filtersButton)?.focus();
-  }
-
-  async function download(song: LibrarySong) {
-    const service = music.service;
-    if (service === null || downloadsUnderWay.has(song.id) || downloads.has(song.id)) return;
-    try {
-      const outcome = await downloadPublishedSong(service, song);
-      if (!outcome.ok) {
-        logger.error(
-          outcome.error === null
-            ? t('library:not_a_song', { song_name: song.title })
-            : errorText(outcome.error)
-        );
-        return;
-      }
-      if (!outcome.already) {
-        sayWithPlace(
-          t('library:downloaded', { song_name: song.title }),
-          (text) => logger.success(text, 4000),
-          [outcome.songId]
-        );
-        if (outcome.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
-      }
-      await readDownloads();
-    } catch (error) {
-      console.error('library: the Download failed', error);
-      logger.error(t('library:not_a_song', { song_name: song.title }));
-    }
-  }
-
-  /**
-   * Opens the person's song from `song` in the Player, once their songs are looked at again: one
-   * deleted since they were read is no longer offered, and the button is Download again.
-   */
-  async function openSong(song: LibrarySong) {
-    const found = await readDownloads();
-    const id = found?.get(song.id);
-    if (id !== undefined) await openInPlayer(id);
   }
 
   /** The chosen filters, a chip for each group that has any, each taking its group away. */
@@ -446,7 +389,7 @@
 {#snippet miniActions(listenKey: string)}
   {@const song = seen.get(listenKey)}
   {#if song !== undefined}
-    {@const has = downloads.get(song.id) ?? null}
+    {@const has = rows.downloads.get(song.id) ?? null}
     <AppLink
       class={['library-mini-button', hasTooltip(true)]}
       href={songPageOf(song.id)}
@@ -463,7 +406,7 @@
           ? t('library:downloading', { song_name: song.title })
           : t('library:download_song', { song_name: song.title })}
       aria-busy={downloadsUnderWay.has(song.id)}
-      onclick={() => void (has !== null ? openSong(song) : download(song))}
+      onclick={() => void (has !== null ? rows.open(song) : rows.download(song))}
     >
       {#if has !== null}
         <IconCheck />
@@ -614,10 +557,10 @@
               <LibrarySongRow
                 {song}
                 game={appGame ?? 'genshin'}
-                downloaded={downloads.get(song.id) ?? null}
+                downloaded={rows.downloads.get(song.id) ?? null}
                 downloading={downloadsUnderWay.has(song.id)}
-                onDownload={(chosenSong) => void download(chosenSong)}
-                onOpen={(chosenSong) => void openSong(chosenSong)}
+                onDownload={(chosenSong) => void rows.download(chosenSong)}
+                onOpen={(chosenSong) => void rows.open(chosenSong)}
               />
             </div>
           {/each}

@@ -47,6 +47,7 @@ import {openAt, testPage, visits} from './libraryAddress.svelte'
 import AuthorPage from '../src/lib/components/music/profile/AuthorPage.svelte'
 import ProfileEditor from '../src/lib/components/music/profile/ProfileEditor.svelte'
 import AccountPage from '../src/lib/components/music/AccountPage.svelte'
+import ReportNote from '../src/lib/components/music/ReportNote.svelte'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
 import {canLeave, navigationGuard} from '../src/lib/stores/navigationGuard.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
@@ -300,11 +301,37 @@ describe('another author\'s profile', () => {
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         const menu = field('.author-actions .floating-dropdown')
-        expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share'])
+        expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share', 'Report'])
         button('Share').click()
         await vi.waitFor(() => expect(toasts()).toEqual(['The link to this profile was copied.']))
         expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/author?id=${MIRA.id}`)
         Reflect.deleteProperty(navigator, 'clipboard')
+    })
+
+    it('reports the profile from "⋯", with a reason and a note, and gives the focus back to "⋯"', async () => {
+        harness = await startHarness({signedIn: false})
+        await seedMira(harness)
+        openAt(`/library/author?id=${MIRA.id}`)
+        show(AuthorPage)
+        const note = mount(ReportNote, {target})
+        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        const opener = field<HTMLButtonElement>('.author-menu .song-button')
+        opener?.click()
+        flushSync()
+        const row = [...target.querySelectorAll<HTMLButtonElement>('.author-menu .floating-dropdown-children button')].find(one => text(one) === 'Report')
+        row?.click()
+        await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
+        expect(asyncPromptStore.selectState.question).toBe('Why are you reporting Mira Lune?')
+        asyncPromptStore.answerSelect('impersonation')
+        await vi.waitFor(() => expect(target.querySelector('.report-note')).not.toBeNull())
+        type(field<HTMLTextAreaElement>('.report-note textarea'), 'Not the real Mira.')
+        button('Send report').click()
+        await vi.waitFor(() => expect(harness?.standIn.reports).toEqual([
+            {about: 'profile', id: MIRA.id, reason: 'impersonation', note: 'Not the real Mira.'},
+        ]))
+        await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
+        await vi.waitFor(() => expect(document.activeElement).toBe(opener))
+        unmount(note)
     })
 
     it('says when it does not exist or is not public, for an address that names none too', async () => {
@@ -367,6 +394,9 @@ describe('one\'s own profile', () => {
         openAt(`/library/author?id=${ANA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
+        // Nobody reports their own profile: "⋯" holds Share alone.
+        const menu = field('.author-actions .floating-dropdown')
+        expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share'])
         button('Edit').click()
         expect(goto).toHaveBeenCalledWith('/account/profile')
     })
