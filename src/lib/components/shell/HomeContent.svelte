@@ -48,6 +48,7 @@
   import Row from '../layout/Row.svelte';
   import LanguageSelector from '../i18n/LanguageSelector.svelte';
   import PromotionCard from '../PromotionCard.svelte';
+  import MusicPart from '../music/MusicPart.svelte';
   import IconMobileScreenButton from '~icons/fa6-solid/mobile-screen-button';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import IconHardDrive from '~icons/fa6-solid/hard-drive';
@@ -469,6 +470,12 @@
       </div>
     </AppLink>
   </div>
+  <!-- The Song Library's card, wide and short under the two big ones, only while the music switch
+       is on. -->
+  <MusicPart
+    load={() => import('../music/library/LibraryHomeCard.svelte')}
+    props={{ onNavigate }}
+  />
   <div class="row space-around middle-size-pages-wrapper">
     {@render middleSizePage(
       '/vsrg-composer',

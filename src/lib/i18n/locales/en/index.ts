@@ -1638,6 +1638,122 @@ export const i18n_en = {
     // Every part of the song is muted, or it has no notes.
     nothing_to_play: 'This song has no notes to play.',
   },
+  // The Song Library's page: songs other people published, searched, filtered, listened to and
+  // downloaded into the person's own songs. A "Download" is taking such a song into one's own songs.
+  library: {
+    // The page's name: on Home, as the page's title and in its address bar.
+    title: 'Song Library',
+    // The page's description for search engines; app is the app's name, such as "Sky Music".
+    page_description:
+      'Songs made by people who play {{app}}: search them, listen to them and download them.',
+    // Home's card for the page.
+    home_text: 'Find songs other people made, listen to them and download them.',
+    // The search box. It matches the title, the original artist and the person who published it.
+    search_placeholder: 'Search songs, artists, authors',
+    search_label: 'Search the Song Library',
+    clear_search: 'Clear the search',
+    // The order of the songs: the best first, or the newest first.
+    sort_label: 'Order of the songs',
+    sort_best: 'Best',
+    sort_newest: 'Newest',
+    // The button that shows and hides the filters, and the filters it shows.
+    filters: 'Filters',
+    filters_label: 'Filters of the songs',
+    // Takes away every filter chosen.
+    clear: 'Clear',
+    clear_filters: 'Clear filters',
+    // A chosen filter, shown as a small button that takes it away; filter is what it filters by,
+    // such as "Lyre or Zither". For screen readers.
+    remove_filter: 'Remove the filter: {{filter}}',
+    game: 'Game',
+    // The songs of every game the apps are made for, not only this app's.
+    all_games: 'All games',
+    kind: 'Kind',
+    // A song written note by note in the composer, or played and recorded on the keyboard.
+    kind_composed: 'Composed',
+    kind_recorded: 'Recorded',
+    // How hard a song is to learn and play, from 1 to 5, worked out from its notes.
+    complexity: 'Complexity',
+    complexity_level: {
+      very_easy: 'Very easy',
+      easy: 'Easy',
+      medium: 'Medium',
+      hard: 'Hard',
+      very_hard: 'Very hard',
+    },
+    // level is one of the five words above.
+    complexity_of: 'Complexity: {{level}}',
+    // How long a song lasts.
+    length: 'Length',
+    length_range: {
+      'under-1-min': 'Under 1 min',
+      '1-to-3-min': '1–3 min',
+      '3-to-5-min': '3–5 min',
+      'over-5-min': 'Over 5 min',
+    },
+    // time is a length such as "2:31", for screen readers.
+    length_of: 'Length: {{time}}',
+    instruments: 'Instruments',
+    // Shown on an instrument that cannot be chosen; max is a number.
+    instruments_max: 'Up to {{max}} instruments can be chosen.',
+    // Shows every instrument; number is how many there are. And shows only the first few again.
+    instruments_all: 'All instruments ({{number}})',
+    instruments_fewer: 'Fewer instruments',
+    categories: 'Categories',
+    category: {
+      game: 'Game music',
+      anime: 'Anime',
+      'film-tv': 'Film and TV',
+      pop: 'Pop',
+      rock: 'Rock',
+      electronic: 'Electronic',
+      classical: 'Classical',
+      jazz: 'Jazz',
+      folk: 'Folk',
+      holiday: 'Holidays',
+      meme: 'Memes',
+      original: 'Original music',
+    },
+    // A song made for the other app. app is that app's name, such as "Sky Music".
+    other_game: 'Made for {{app}}. Converted when played or downloaded.',
+    // The average of a song's reviews, from 1 to 5 stars; number is how many reviews, written, and
+    // the form is chosen by it (i18next's plural forms: +one, +few, +many, +other).
+    'average_of+one': 'Average of {{number}} review',
+    'average_of+other': 'Average of {{number}} reviews',
+    // Before a song has enough reviews to show their average.
+    few_reviews: 'Not enough reviews yet',
+    // How many times a song was downloaded; number is written short, such as "1.2K", and the form
+    // is chosen by the count, as above.
+    'downloads+one': '{{number}} download',
+    'downloads+other': '{{number}} downloads',
+    // The button that downloads a song, for screen readers. song_name is the song's title.
+    download_song: 'Download "{{song_name}}"',
+    downloading: 'Downloading "{{song_name}}"…',
+    downloaded: '"{{song_name}}" is in your songs now.',
+    // A song already downloaded: the tooltip of its button, and the button's name for screen
+    // readers, which opens the song in the Player.
+    in_your_songs: 'In your songs',
+    open_in_player: 'In your songs. Open "{{song_name}}" in the Player',
+    not_a_song: '"{{song_name}}" could not be read as a song.',
+    // The button of the small player that opens the song's own page.
+    open_song: 'Open the page of "{{song_name}}"',
+    // The person who published a song, for screen readers; name is their name.
+    songs_by: 'Songs by {{name}}',
+    songs_label: 'Songs',
+    show_more: 'Show more',
+    loading_more: 'Loading more songs…',
+    // For screen readers, said each time the list changes; number is how many songs it shows,
+    // written after the words, so that no language needs a plural for it.
+    shown_count: 'Songs shown: {{number}}',
+    no_results: 'No songs match.',
+    show_all_games: 'Show songs from all games',
+    empty: 'There are no songs in the Song Library yet.',
+    offline:
+      'You are offline. The Song Library needs a connection. Your own songs are all on this device.',
+    open_player: 'Open the Player',
+    no_answer: 'The Song Library did not answer.',
+    try_again: 'Try again',
+  },
   // Where each of a person's songs is kept: in their account, or only on this device.
   places: {
     // The marks before a song's name in the list of songs, while signed in: their tooltips, and

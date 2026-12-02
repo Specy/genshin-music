@@ -91,7 +91,7 @@ const CARRY_MS = 1500;
  * Library's and the account's. A listen goes on only to one of these; on the way to any other page
  * it stops as the navigation begins, so that no page that plays can start while it still sounds.
  */
-const MINI_PLAYER_PAGES = ['/library', '/[account=account]'];
+const MINI_PLAYER_PAGES = ['/[library=library]', '/[account=account]'];
 
 export function showsMiniPlayer(route: string | null): boolean {
   return (

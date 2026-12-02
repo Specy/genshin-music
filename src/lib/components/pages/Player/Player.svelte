@@ -1,6 +1,8 @@
 <script lang="ts">
   import { documentTitle } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
+  import { on } from 'svelte/events';
+  import { page } from '$app/state';
   import { game } from '$game';
   import { SPEED_CHANGERS } from '$core/legacyConfig';
   import { t } from '$i18n/binding.svelte';
@@ -18,6 +20,7 @@
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { askSongName, sayWithPlace } from '$lib/music/songPlaces.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import type { ChosenPlace } from '$lib/sync/engine';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -142,7 +145,35 @@
     // before any await, or Svelte throws effect_orphan. Fire-and-forget is safe here since
     // playerStore.state.song is always null this early - nothing can call play/practice/
     // approaching before the user interacts with the now-visible page.
-    init(settings);
+    const ready = init(settings);
+    // A song the Song Library handed to this navigation (src/lib/stores/PlayerSongRoute.ts), only
+    // while the music switch is on and never in the Theme page's preview: with the switch off,
+    // nothing of it is loaded. Anything the person does here first keeps it from playing.
+    const handedSong = music.on && !inPreview ? (page.state.handedSong ?? null) : null;
+    if (handedSong !== null) {
+      let touched = false;
+      const touch = () => (touched = true);
+      cleanup.push(
+        on(window, 'pointerdown', touch, { capture: true }),
+        on(window, 'keydown', touch, { capture: true })
+      );
+      import('$stores/PlayerSongRoute')
+        .then(({ playHandedSong }) =>
+          playHandedSong(handedSong, {
+            ready,
+            untouched: () =>
+              mounted &&
+              !touched &&
+              !isRecording &&
+              !isRecordingAudio &&
+              playerStore.eventType === 'stop',
+            play: (song) => playerStore.play(song, 0),
+          })
+        )
+        .catch((error: unknown) =>
+          console.error('player: the song handed over did not open', error)
+        );
+    }
 
     $effect(() => {
       // Read (and discard) key/playId so this effect reruns on every play/practice/

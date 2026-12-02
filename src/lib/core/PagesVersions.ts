@@ -17,6 +17,8 @@ export const PAGES_VERSIONS = {
     donate: makePageVersion('donate', 0),
     error: makePageVersion('error', 0),
     keybinds: makePageVersion('keybinds', 1, ['Fixed bug not allowing MIDI connection']),
+    // Version 1 with nothing to tell: Home marks the Song Library "New!" until it is first opened.
+    library: makePageVersion('library', 1),
     player: makePageVersion('player', 9, [
         "Hold a note to sustain it, on the instruments that support it",
         ...(APP_NAME === "Sky"

@@ -1,0 +1,175 @@
+/**
+ * What the Song Library's page shows (the interface study, 3.4): its search, its order and its
+ * filters, kept in the page's address (A3) so that Back restores them and a filtered list can be
+ * shared. The address is read with the Contract's own limits, and what does not fit them is dropped,
+ * never sent: a search too long, an order or a filter the Contract does not know, an instrument's
+ * name too long, more instruments than a query may name.
+ */
+import {
+  COMPLEXITY_LEVELS,
+  INSTRUMENT_NAME_MAX,
+  LENGTH_RANGES,
+  LIBRARY_INSTRUMENTS_MAX,
+  LIBRARY_ORDERS,
+  LIBRARY_PAGE_DEFAULT,
+  LIBRARY_SEARCH_MAX,
+  PUBLISHED_KINDS,
+  SONG_CATEGORIES,
+  type Complexity,
+  type Game,
+  type LengthRange,
+  type LibraryOrder,
+  type LibraryQuery,
+  type PublishedKind,
+  type SongCategory,
+} from '../contract';
+
+export interface LibraryView {
+  /** Trimmed; '' for none. */
+  readonly search: string;
+  readonly order: LibraryOrder;
+  /** The other games' songs too, not only this App's game's. */
+  readonly allGames: boolean;
+  readonly kinds: readonly PublishedKind[];
+  readonly complexity: readonly Complexity[];
+  readonly lengths: readonly LengthRange[];
+  readonly instruments: readonly string[];
+  readonly categories: readonly SongCategory[];
+}
+
+export const EMPTY_VIEW: LibraryView = {
+  search: '',
+  order: 'best',
+  allGames: false,
+  kinds: [],
+  complexity: [],
+  lengths: [],
+  instruments: [],
+  categories: [],
+};
+
+/** The address's names, short so that a shared address stays readable. */
+export const ADDRESS_NAMES = {
+  search: 'q',
+  order: 'sort',
+  games: 'games',
+  kinds: 'kind',
+  complexity: 'complexity',
+  lengths: 'length',
+  instruments: 'instrument',
+  categories: 'category',
+} as const;
+
+/** The filters a person chooses values of, each a list in which none chosen means all. */
+export type ListFilter = 'kinds' | 'complexity' | 'lengths' | 'instruments' | 'categories';
+
+/**
+ * A search as the Contract takes one: one line, trimmed, of 1 to LIBRARY_SEARCH_MAX characters;
+ * '' for none, and for one the Contract would refuse.
+ */
+export function readSearch(value: string | null): string {
+  const trimmed = value?.trim() ?? '';
+  if (trimmed.length > LIBRARY_SEARCH_MAX || /[\r\n]/.test(trimmed)) return '';
+  return trimmed;
+}
+
+/** The values of `known` the address names, each once, in `known`'s order. */
+function knownOf<T>(given: readonly string[], known: readonly T[]): T[] {
+  return known.filter((value) => given.includes(String(value)));
+}
+
+/** Instruments' names as a query may name them: each once, in the address's order, at most the limit. */
+function instrumentsOf(given: readonly string[]): string[] {
+  const kept: string[] = [];
+  for (const name of given) {
+    if (name.length < 1 || name.length > INSTRUMENT_NAME_MAX || kept.includes(name)) continue;
+    if (kept.length === LIBRARY_INSTRUMENTS_MAX) break;
+    kept.push(name);
+  }
+  return kept;
+}
+
+export function readLibraryAddress(params: URLSearchParams): LibraryView {
+  const order = LIBRARY_ORDERS.find((known) => known === params.get(ADDRESS_NAMES.order));
+  return {
+    search: readSearch(params.get(ADDRESS_NAMES.search)),
+    order: order ?? EMPTY_VIEW.order,
+    allGames: params.get(ADDRESS_NAMES.games) === 'all',
+    kinds: knownOf(params.getAll(ADDRESS_NAMES.kinds), PUBLISHED_KINDS),
+    complexity: knownOf(params.getAll(ADDRESS_NAMES.complexity), COMPLEXITY_LEVELS),
+    lengths: knownOf(params.getAll(ADDRESS_NAMES.lengths), LENGTH_RANGES),
+    instruments: instrumentsOf(params.getAll(ADDRESS_NAMES.instruments)),
+    categories: knownOf(params.getAll(ADDRESS_NAMES.categories), SONG_CATEGORIES),
+  };
+}
+
+/** The address's query for `view`: only what differs from showing everything, the best first. */
+export function libraryAddress(view: LibraryView): URLSearchParams {
+  const params = new URLSearchParams();
+  if (view.search !== '') params.set(ADDRESS_NAMES.search, view.search);
+  if (view.order !== EMPTY_VIEW.order) params.set(ADDRESS_NAMES.order, view.order);
+  if (view.allGames) params.set(ADDRESS_NAMES.games, 'all');
+  for (const kind of view.kinds) params.append(ADDRESS_NAMES.kinds, kind);
+  for (const level of view.complexity) params.append(ADDRESS_NAMES.complexity, String(level));
+  for (const range of view.lengths) params.append(ADDRESS_NAMES.lengths, range);
+  for (const name of view.instruments) params.append(ADDRESS_NAMES.instruments, name);
+  for (const category of view.categories) params.append(ADDRESS_NAMES.categories, category);
+  return params;
+}
+
+/** The Contract's query for a page of `view`, for the App's `game`: a filter with none chosen is left out. */
+export function queryOf(view: LibraryView, game: Game, cursor?: string): LibraryQuery {
+  return {
+    game,
+    order: view.order,
+    limit: LIBRARY_PAGE_DEFAULT,
+    ...(cursor !== undefined && { cursor }),
+    ...(view.allGames && { otherGames: true }),
+    ...(view.search !== '' && { search: view.search }),
+    ...(view.kinds.length > 0 && { kinds: view.kinds }),
+    ...(view.complexity.length > 0 && { complexity: view.complexity }),
+    ...(view.lengths.length > 0 && { lengths: view.lengths }),
+    ...(view.instruments.length > 0 && { instruments: view.instruments }),
+    ...(view.categories.length > 0 && { categories: view.categories }),
+  };
+}
+
+/** Names the songs a view asks for: two views with the same key ask for the same songs. */
+export function viewKey(view: LibraryView): string {
+  return libraryAddress(view).toString();
+}
+
+/** Whether a filter or a search narrows the songs shown: then an empty answer is "no songs match". */
+export function narrowed(view: LibraryView): boolean {
+  return view.search !== '' || filtersChosen(view) > 0;
+}
+
+/** How many filters are chosen, each value once, and "all games" as one. */
+export function filtersChosen(view: LibraryView): number {
+  return (
+    (view.allGames ? 1 : 0) +
+    view.kinds.length +
+    view.complexity.length +
+    view.lengths.length +
+    view.instruments.length +
+    view.categories.length
+  );
+}
+
+/** `view` with every filter cleared; the search and the order stay. */
+export function withoutFilters(view: LibraryView): LibraryView {
+  return { ...EMPTY_VIEW, search: view.search, order: view.order };
+}
+
+/** Puts `value` in a list filter, or takes it out when it is there. */
+export function toggled<T>(list: readonly T[], value: T, known: readonly T[]): T[] {
+  return list.includes(value)
+    ? list.filter((chosen) => chosen !== value)
+    : known.filter((one) => one === value || list.includes(one));
+}
+
+/** Puts an instrument in the filter, after the others, or takes it out; never past the limit. */
+export function toggledInstrument(list: readonly string[], name: string): string[] {
+  if (list.includes(name)) return list.filter((chosen) => chosen !== name);
+  return list.length >= LIBRARY_INSTRUMENTS_MAX ? [...list] : [...list, name];
+}

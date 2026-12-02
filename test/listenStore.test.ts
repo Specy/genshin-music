@@ -324,7 +324,7 @@ describe('leaving the page', () => {
     it('stops the listen, unless a mini player shows it', async () => {
         const releaseButton = h.store.holdButton('a')
         await h.store.listen(requestOf('a'))
-        h.store.leavePage(leavingTo('/library').leaving)
+        h.store.leavePage(leavingTo('/[library=library]').leaving)
         expect(h.store.current).toBeNull()
         expect(h.counts.released).toBe(1)
         releaseButton()
@@ -334,7 +334,7 @@ describe('leaving the page', () => {
         const releaseMini = h.store.holdMini()
         const releaseButton = h.store.holdButton('a')
         await h.store.listen(requestOf('a'))
-        const next = leavingTo('/library/song')
+        const next = leavingTo('/[library=library]/song')
         h.store.leavePage(next.leaving)
         releaseButton()
         releaseMini()
@@ -351,7 +351,7 @@ describe('leaving the page', () => {
     it('stops it when the next page shows no mini player in its time, counted from when it shows', async () => {
         const releaseMini = h.store.holdMini()
         await h.store.listen(requestOf('a'))
-        const next = leavingTo('/library')
+        const next = leavingTo('/[library=library]')
         h.store.leavePage(next.leaving)
         releaseMini()
         h.runAfter(0)
@@ -370,7 +370,7 @@ describe('leaving the page', () => {
     it('each hand-over waits on its own: the first page\'s wait does not end the second', async () => {
         const first = h.store.holdMini()
         await h.store.listen(requestOf('a'))
-        const toSecond = leavingTo('/library/song')
+        const toSecond = leavingTo('/[library=library]/song')
         h.store.leavePage(toSecond.leaving)
         first()
         h.runAfter(0)
@@ -379,7 +379,7 @@ describe('leaving the page', () => {
         h.runAfter(700)
         const second = h.store.holdMini()
         h.runAfter(100)
-        const toThird = leavingTo('/library/author')
+        const toThird = leavingTo('/[library=library]/author')
         h.store.leavePage(toThird.leaving)
         second()
         h.runAfter(0)
@@ -396,7 +396,7 @@ describe('leaving the page', () => {
     it('goes on where it was when the navigation does not happen', async () => {
         h.store.holdMini()
         await h.store.listen(requestOf('a'))
-        const next = leavingTo('/library/song')
+        const next = leavingTo('/[library=library]/song')
         h.store.leavePage(next.leaving)
         await next.fail()
         h.runAfter(5000)
@@ -412,11 +412,12 @@ describe('leaving the page', () => {
         }
         // The pages that show a mini player, and those under them.
         await h.store.listen(requestOf('a'))
-        for (const page of ['/library', '/library/song', '/[account=account]']) {
+        for (const page of ['/[library=library]', '/[library=library]/song', '/[account=account]']) {
             h.store.leavePage(leavingTo(page).leaving)
             expect(h.store.current?.phase, page).toBe('playing')
         }
         expect(showsMiniPlayer('/library-of-mine')).toBe(false)
+        expect(showsMiniPlayer('/[library=library]-of-mine')).toBe(false)
     })
 
     it('stops it once nothing shows it: the buttons of a closed dialog', async () => {

@@ -6,9 +6,11 @@
    * and clear of the rail, and while one is mounted the listen goes on from page to page.
    *
    * A page mounts it as the last thing in its scrolling content: while it shows, it leaves room
-   * there as tall as itself, so that the end of the page is never under it.
+   * there as tall as itself, so that the end of the page is never under it. A page may give it
+   * buttons of its own for the song, before the cross (`actions`, given the listen's key): the
+   * Song Library's are "Open" and Download.
    */
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
@@ -22,6 +24,8 @@
 
   /** How far an arrow key moves the song, in seconds. */
   const STEP_S = 5;
+
+  let { actions }: { actions?: Snippet<[string]> } = $props();
 
   onMount(() => listenStore.holdMini());
 
@@ -185,6 +189,7 @@
         {position} / {duration}
       </span>
     </div>
+    {@render actions?.(current.key)}
     <button
       class={['mini-player-close', hasTooltip(true)]}
       aria-label={t('listen:close_player')}

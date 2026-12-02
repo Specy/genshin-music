@@ -21,7 +21,13 @@ declare global {
     // interface Error {}
     // interface Locals {}
     // interface PageData {}
-    // interface PageState {}
+    interface PageState {
+      /**
+       * The person's song the Player opens when this navigation arrives, handed to it by the Song
+       * Library (src/lib/stores/PlayerSongRoute.ts); in no other entry.
+       */
+      handedSong?: string;
+    }
     // interface Platform {}
   }
 }

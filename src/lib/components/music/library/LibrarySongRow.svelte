@@ -1,0 +1,427 @@
+<script module lang="ts">
+  import type { LibrarySong } from '$lib/music/contract';
+
+  /** Names a Published Song's listen: every Listen button and the mini player share it. */
+  export function listenKeyOf(song: Pick<LibrarySong, 'id' | 'version'>): string {
+    return `library:${song.id}:${song.version}`;
+  }
+
+  /** The address of a Published Song's own page. */
+  export function songPageOf(id: string): string {
+    return `/library/song?id=${encodeURIComponent(id)}`;
+  }
+
+  /** The address of an author's profile. */
+  export function authorPageOf(id: string): string {
+    return `/library/author?id=${encodeURIComponent(id)}`;
+  }
+
+  /**
+   * The count a written short number agrees with: "1.3K" is a count of thousands, which the words
+   * after it agree with as a round number does, not as 1282 would.
+   */
+  export function shownCount(count: number): number {
+    return count < 1000 ? count : Number(count.toPrecision(2));
+  }
+
+  /** The name an author is shown by: the one their profile gives, else their handle. */
+  export function authorName(author: LibrarySong['author']): string {
+    return author.displayName ?? `@${author.handle}`;
+  }
+</script>
+
+<script lang="ts">
+  /**
+   * A song of the Song Library as its list shows it (the interface study, 3.4), built from the
+   * App's song-row classes, in two lines. The first: the Listen button, the title (to the song's
+   * page) and the original artist, a mark when the song was made for the other game, and on the
+   * right, at fixed widths so that the rows line up, the Complexity, the length, the average of
+   * the Reviews and Download. The second: who published it (to their profile), its first two
+   * instruments, and its Downloads. A song the person already has from it shows a check in the
+   * place of Download, which opens their song in the Player.
+   */
+  import IconDownload from '~icons/fa6-solid/download';
+  import IconCheck from '~icons/fa6-solid/check';
+  import IconSpinner from '~icons/fa6-solid/spinner';
+  import AppLink from '../../AppLink.svelte';
+  import Tooltip from '../../utility/Tooltip.svelte';
+  import { hasTooltip } from '../../utility/tooltip';
+  import ListenButton from '../ListenButton.svelte';
+  import ComplexityMark from './ComplexityMark.svelte';
+  import { REVIEW_AVERAGE_MIN, type Game } from '$lib/music/contract';
+  import { APP_NAMES } from '$lib/music/messages';
+  import { music } from '$lib/music/switch.svelte';
+  import { publishedSongFile } from '$lib/music/library/download';
+  import { songTime } from '$lib/music/listen/time';
+  import type { ListenRequest } from '$stores/ListenStore.svelte';
+  import { language, t, tInstrument } from '$i18n/binding.svelte';
+
+  /** The games' marks, their own names in every language. */
+  const GAME_MARKS = { sky: 'Sky', genshin: 'Genshin' } as const satisfies Readonly<
+    Record<Game, string>
+  >;
+  /** How many instruments the second line names before it counts the rest. */
+  const INSTRUMENTS_SHOWN = 2;
+
+  let {
+    song,
+    game,
+    downloaded,
+    downloading,
+    onDownload,
+    onOpen,
+  }: {
+    song: LibrarySong;
+    /** The App's own game. */
+    game: Game;
+    /** The ID of the person's song Downloaded from it, or null when they have none. */
+    downloaded: string | null;
+    /** Whether a Download of it is under way. */
+    downloading: boolean;
+    onDownload: (song: LibrarySong) => void;
+    /** Opens the person's song Downloaded from `song` in the Player. */
+    onOpen: (song: LibrarySong) => void;
+  } = $props();
+
+  const otherGame = $derived(song.facts.game !== game);
+  const author = $derived(authorName(song.author));
+  const average = $derived(
+    song.reviews.count >= REVIEW_AVERAGE_MIN && song.reviews.overall !== null
+      ? song.reviews.overall
+      : null
+  );
+  const numbers = $derived({
+    average: new Intl.NumberFormat(language(), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }),
+    whole: new Intl.NumberFormat(language()),
+    short: new Intl.NumberFormat(language(), { notation: 'compact', maximumFractionDigits: 1 }),
+  });
+  const length = $derived(songTime(song.facts.lengthMs / 1000, language()));
+  const instruments = $derived.by(() => {
+    const names = [...new Set(song.facts.instruments)];
+    const shown = names.slice(0, INSTRUMENTS_SHOWN).map(tInstrument).join(', ');
+    const rest = names.length - INSTRUMENTS_SHOWN;
+    return rest > 0 ? `${shown} +${numbers.whole.format(rest)}` : shown;
+  });
+
+  const request: ListenRequest = $derived({
+    key: listenKeyOf(song),
+    name: song.title,
+    author,
+    song: async () => {
+      const service = music.service;
+      if (service === null) throw new Error('the Song Library is off');
+      const file = await publishedSongFile(service, song);
+      if (!file.ok) throw new Error(`the file did not come: ${file.error?.code ?? 'no song'}`);
+      return file.song;
+    },
+  });
+
+  function press() {
+    if (downloaded !== null) onOpen(song);
+    else if (!downloading) onDownload(song);
+  }
+</script>
+
+<div class={['song-row', 'library-row']} data-library-song={song.id}>
+  <ListenButton song={request} class="library-row-listen" />
+  <div class="library-row-main">
+    <div class="library-row-first">
+      <AppLink class="library-row-title" href={songPageOf(song.id)}>{song.title}</AppLink>
+      {#if song.artist !== null}
+        <span class="library-row-artist">{song.artist}</span>
+      {/if}
+      {#if otherGame}
+        <span
+          class={['library-row-game', hasTooltip(true)]}
+          role="note"
+          aria-label={t('library:other_game', { app: APP_NAMES[song.facts.game] })}
+        >
+          {GAME_MARKS[song.facts.game]}
+          <Tooltip style="left:0;width:max-content;max-width:14rem">
+            {t('library:other_game', { app: APP_NAMES[song.facts.game] })}
+          </Tooltip>
+        </span>
+      {/if}
+    </div>
+    <div class="library-row-second">
+      <AppLink
+        class="library-row-author"
+        href={authorPageOf(song.author.id)}
+        aria-label={t('library:songs_by', { name: author })}
+      >
+        {#if song.author.displayName !== null}
+          <span class="library-row-author-name">{song.author.displayName}</span>
+        {/if}
+        <span
+          class={[
+            'library-row-handle',
+            { 'library-row-handle-named': song.author.displayName !== null },
+          ]}>@{song.author.handle}</span
+        >
+      </AppLink>
+      {#if instruments !== ''}
+        <span class="library-row-instruments">{instruments}</span>
+      {/if}
+      <span class="library-row-downloads">
+        <span class="library-row-downloads-words">
+          {t('library:downloads', {
+            count: shownCount(song.downloads),
+            number: numbers.short.format(song.downloads),
+          })}
+        </span>
+        <span class="library-row-downloads-short" aria-hidden="true">
+          <IconDownload />{numbers.short.format(song.downloads)}
+        </span>
+      </span>
+    </div>
+  </div>
+  <div class="library-row-facts">
+    <ComplexityMark level={song.facts.complexity} />
+    <span class="library-row-length" aria-label={t('library:length_of', { time: length })}>
+      {length}
+    </span>
+    <span
+      class={[
+        'library-row-average',
+        hasTooltip(true),
+        { 'library-row-no-average': average === null },
+      ]}
+      role="note"
+      aria-label={average === null
+        ? t('library:few_reviews')
+        : `★ ${numbers.average.format(average)}. ${t('library:average_of', { count: song.reviews.count, number: numbers.whole.format(song.reviews.count) })}`}
+    >
+      ★ {average === null ? '–' : numbers.average.format(average)}
+      <Tooltip style="right:0;width:max-content;max-width:12rem">
+        {average === null
+          ? t('library:few_reviews')
+          : t('library:average_of', {
+              count: song.reviews.count,
+              number: numbers.whole.format(song.reviews.count),
+            })}
+      </Tooltip>
+    </span>
+  </div>
+  <button
+    class={[
+      'song-button',
+      'library-row-download',
+      hasTooltip(true),
+      { 'library-row-has': downloaded !== null },
+    ]}
+    aria-label={downloaded !== null
+      ? t('library:open_in_player', { song_name: song.title })
+      : downloading
+        ? t('library:downloading', { song_name: song.title })
+        : t('library:download_song', { song_name: song.title })}
+    aria-busy={downloading}
+    onclick={press}
+  >
+    {#if downloaded !== null}
+      <IconCheck />
+    {:else if downloading}
+      <IconSpinner class="listen-spinner" />
+    {:else}
+      <IconDownload />
+    {/if}
+    <Tooltip style="right:0;white-space:nowrap">
+      {downloaded !== null ? t('library:in_your_songs') : t('common:download')}
+    </Tooltip>
+  </button>
+</div>
+
+<style>
+  .library-row {
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 3.2rem;
+  }
+
+  .library-row :global(.library-row-listen) {
+    flex-shrink: 0;
+    margin-right: 0;
+  }
+
+  .library-row-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .library-row-first,
+  .library-row-second {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .library-row-first :global(.library-row-title) {
+    flex-shrink: 1;
+    min-width: 2rem;
+    overflow: hidden;
+    color: inherit;
+    font-size: 1rem;
+    text-decoration: none;
+    text-overflow: ellipsis;
+  }
+
+  .library-row-artist {
+    flex-shrink: 3;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.9rem;
+    opacity: 0.7;
+    text-overflow: ellipsis;
+  }
+
+  .library-row-game {
+    flex-shrink: 0;
+    align-self: center;
+    padding: 0 0.4rem;
+    border-radius: 3rem;
+    background-color: var(--secondary);
+    color: var(--secondary-text);
+    font-size: 0.7rem;
+    line-height: 1.3rem;
+  }
+
+  .library-row-second {
+    font-size: 0.8rem;
+    opacity: 0.8;
+  }
+
+  .library-row-second > :global(*) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .library-row-second > :global(* + *)::before {
+    content: '·';
+    margin-right: 0.45rem;
+  }
+
+  .library-row-second :global(.library-row-author) {
+    flex-shrink: 1;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .library-row-instruments {
+    flex-shrink: 2;
+  }
+
+  .library-row-downloads {
+    flex-shrink: 0;
+  }
+
+  .library-row-downloads-short {
+    display: none;
+  }
+
+  .library-row-author-name {
+    margin-right: 0.3rem;
+  }
+
+  .library-row-handle {
+    opacity: 0.85;
+  }
+
+  .library-row-first :global(.library-row-title:focus-visible),
+  .library-row-second :global(.library-row-author:focus-visible) {
+    outline: solid 2px var(--accent);
+    outline-offset: 1px;
+    border-radius: 0.2rem;
+  }
+
+  @media (hover: hover) {
+    .library-row-first :global(.library-row-title:hover),
+    .library-row-second :global(.library-row-author:hover) {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+  }
+
+  /* Fixed widths, so that the facts of every row stand in columns. */
+  .library-row-facts {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .library-row-length {
+    width: 2.4rem;
+    text-align: right;
+  }
+
+  .library-row-average {
+    width: 2.6rem;
+    white-space: nowrap;
+  }
+
+  .library-row-no-average {
+    opacity: 0.6;
+  }
+
+  .library-row-download {
+    flex-shrink: 0;
+    margin-right: 0;
+    background-color: var(--primary-layer-15);
+  }
+
+  .library-row-has {
+    background-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  /* A phone held upright: the length and the instruments give their place to the title and the
+     Downloads, which need it more; the song's page has them. */
+  @media screen and (max-width: 480px) {
+    .library-row-length,
+    .library-row-instruments,
+    .library-row-artist,
+    .library-row-handle-named {
+      display: none;
+    }
+
+    .library-row-second :global(.library-row-author) {
+      flex-shrink: 1;
+    }
+
+    .library-row-downloads {
+      flex-shrink: 0;
+    }
+
+    /* The Downloads as the number beside the download icon, the words still their name for
+       screen readers: nothing on the line is cut in the middle of a word. */
+    .library-row-downloads-words {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .library-row-downloads-short {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .library-row-downloads-short :global(svg) {
+      font-size: 0.7rem;
+    }
+  }
+</style>
