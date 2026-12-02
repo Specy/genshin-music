@@ -16,10 +16,11 @@
   // is drawn in the App's dialog frame (DialogFrame), which bounds its height
   // and keeps its decoration; how each looks is the question's options.
   //
-  // Uses its own <svelte:window onkeydown> (below) rather than routing
-  // through KeyboardProvider.register(...) like other global shortcuts -
-  // simpler than standing up more register/unregister pairs in a component
-  // that already runs its own overlay-click and blur effects.
+  // Each question's keys are heard through its frame's `keys` (below), on the
+  // window after the page's own handlers, rather than routing through
+  // KeyboardProvider.register(...) like other global shortcuts; the frame
+  // passes them on only while that question is the topmost of the App's
+  // dialogs, so that a key answers the question drawn on top and no other.
   //
   // `ignore_click_outside` (on every dialog, set by DialogFrame) is read by
   // other components' `use:clickOutside` actions (see clickOutside.ts's
@@ -36,20 +37,23 @@
   const confirmState = asyncPromptStore.confirmState;
   const selectState = asyncPromptStore.selectState;
 
-  // The answers' colours, all the theme's: a layer off the dialog's background with the text that
-  // reads on it, the accent for the answer a question emphasises, and a confirm's No in the
-  // secondary colour, as its two answers always had two colours.
+  // The answers' colours, all the theme's, by one rule for every question: the answer a question
+  // emphasises in the accent, every other one plain, a layer off the dialog's background with the
+  // text that reads on it. A confirm emphasises Yes, or No where it is asked with a safe answer.
   const layer = $derived(ThemeProvider.layer('primary', 0.1));
   const plain = $derived(
     `background-color:${layer.toString()};color:${ThemeProvider.getTextColorFromBackground(layer).toString()}`
   );
   const accent = 'background-color:var(--accent);color:var(--accent-text)';
-  const secondary = 'background-color:var(--secondary);color:var(--secondary-text)';
 
-  /** The colours of a question's main (Ok, Yes) or safe (Cancel, No) answer, as its look asks. */
-  function answerStyle(look: AnswersLook, answer: 'main' | 'safe', otherwise: string): string {
-    return look.emphasis === answer ? accent : otherwise;
+  /** The colours of a question's main (Ok, Yes) or safe (Cancel, No) answer. */
+  function answerStyle(emphasis: AnswersLook['emphasis'], answer: 'main' | 'safe'): string {
+    return emphasis === answer ? accent : plain;
   }
+  const confirmEmphasis = $derived(confirmState.safe ? 'safe' : 'main');
+
+  const uid = $props.id();
+  const promptQuestionId = `${uid}-prompt-question`;
 
   // A question that asks for focus (a confirm marked `safe`, a select given `focus`) gives it
   // back when it ends to what had it before, unless the person or another dialog moved it since
@@ -173,22 +177,18 @@
     if (e.key === 'Escape' && promptState.cancellable) asyncPromptStore.answerPrompt(null);
   }
 
-  // `<svelte:window>` can only appear once per component and must be
-  // top-level, so a single listener stays attached for this component's
-  // whole lifetime; each handler below guards itself on its own dialog's
-  // `deferred` state instead of being conditionally mounted.
-  function handleWindowKeydown(e: KeyboardEvent) {
-    // Global guard: bails whenever ANY <input> anywhere is focused, not
-    // just this dialog's own - handlePromptInputKeydown above is what
-    // still handles Enter/Escape while the prompt's own input has focus.
-    if (document.activeElement?.tagName === 'INPUT') return;
-    handleConfirmKeydown(e);
-    handlePromptKeydown(e);
-    handleSelectKeydown(e);
+  /**
+   * A question's keys, heard only while it is the topmost (DialogFrame's `keys`), and never while
+   * an <input> anywhere has focus: handlePromptInputKeydown above is what still handles
+   * Enter/Escape while the prompt's own input has it.
+   */
+  function unlessTyping(handle: (e: KeyboardEvent) => void) {
+    return (e: KeyboardEvent) => {
+      if (document.activeElement?.tagName === 'INPUT') return;
+      handle(e);
+    };
   }
 </script>
-
-<svelte:window onkeydown={handleWindowKeydown} />
 
 <!-- A press beside a question that can be closed unanswered closes it, as it always did. -->
 <DialogFrame
@@ -200,6 +200,8 @@
     onclose: () => asyncPromptStore.answerConfirm(null),
     backdrop: confirmState.cancellable,
   }}
+  keys={unlessTyping(handleConfirmKeydown)}
+  turn={confirmState.deferred}
   mounted={confirmIsMounted}
   shown={confirmState.deferred !== null}
 >
@@ -207,14 +209,14 @@
     <button
       bind:this={confirmNo}
       class="prompt-button"
-      style={confirmState.look.emphasis === 'safe' ? accent : secondary}
+      style={answerStyle(confirmEmphasis, 'safe')}
       onclick={() => asyncPromptStore.answerConfirm(false)}
     >
       {t('common:no')}
     </button>
     <button
       class="prompt-button"
-      style={confirmState.look.emphasis === 'safe' ? secondary : accent}
+      style={answerStyle(confirmEmphasis, 'main')}
       onclick={() => asyncPromptStore.answerConfirm(true)}
     >
       {t('common:yes')}
@@ -224,16 +226,25 @@
 
 <DialogFrame
   head={{ question: promptState.question }}
+  headId={promptQuestionId}
   look={{ width: promptState.look.width, actions: promptState.look.actions }}
   footer={promptState.look.footer}
   close={{
     onclose: () => asyncPromptStore.answerPrompt(null),
     backdrop: promptState.cancellable,
   }}
+  keys={unlessTyping(handlePromptKeydown)}
+  turn={promptState.deferred}
   mounted={promptIsMounted}
   shown={promptState.deferred !== null}
 >
-  <input bind:this={inputEl} class="prompt-input" bind:value onkeydown={handlePromptInputKeydown} />
+  <input
+    bind:this={inputEl}
+    class="prompt-input"
+    aria-labelledby={promptQuestionId}
+    bind:value
+    onkeydown={handlePromptInputKeydown}
+  />
   {#if promptState.place !== null}
     <!-- Where a new song is kept, while signed in: loaded behind the switch, as MusicPart says. -->
     <MusicPart
@@ -248,7 +259,7 @@
   {#snippet actions()}
     <button
       class="prompt-button"
-      style={answerStyle(promptState.look, 'safe', plain)}
+      style={answerStyle(promptState.look.emphasis, 'safe')}
       onclick={() => asyncPromptStore.answerPrompt(null)}
     >
       {t('common:cancel')}
@@ -256,7 +267,7 @@
     <button
       class={['prompt-button', !value && 'disabled']}
       disabled={!value}
-      style={answerStyle(promptState.look, 'main', plain)}
+      style={answerStyle(promptState.look.emphasis, 'main')}
       onclick={() => asyncPromptStore.answerPrompt(value)}
     >
       {t('common:ok')}
@@ -273,6 +284,8 @@
     onclose: () => asyncPromptStore.answerSelect(null),
     backdrop: selectState.cancellable,
   }}
+  keys={unlessTyping(handleSelectKeydown)}
+  turn={selectState.deferred}
   mounted={selectIsMounted}
   shown={selectState.deferred !== null}
 >
@@ -308,6 +321,7 @@
     cursor: pointer;
   }
 
+  /* In the theme's colours, as the report's note has them. */
   .prompt-input {
     box-sizing: border-box;
     width: 100%;
@@ -316,6 +330,8 @@
     border: none;
     cursor: text;
     padding: 0.3rem;
+    background-color: var(--primary-layer-10);
+    color: var(--primary-text);
   }
 
   .prompt-select-options {

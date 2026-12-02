@@ -203,16 +203,22 @@ export function offerFirstSignIn(dialogs: NoticeDialogs, profile: ProfileId): vo
         const asked = await ask(
           t('places:offer_question', { count, number }),
           [
+            // The main answer is the one that can be given: "Move all" where they all fit, and
+            // "Choose songs…" where they do not, as "Move all" is then disabled.
             {
               value: 'all',
               text: t('places:offer_move_all', { count, number }),
-              tone: 'main',
+              tone: offer.allFit ? 'main' : undefined,
               disabled: !offer.allFit,
               description: offer.allFit
                 ? undefined
                 : t('places:offer_room', { room: numbers.format(offer.room) }),
             },
-            { value: 'choose', text: t('places:offer_choose') },
+            {
+              value: 'choose',
+              text: t('places:offer_choose'),
+              tone: offer.allFit ? undefined : 'main',
+            },
             {
               value: 'later',
               text: t('places:offer_later'),

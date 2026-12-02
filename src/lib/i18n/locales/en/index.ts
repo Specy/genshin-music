@@ -2483,7 +2483,7 @@ export const i18n_en = {
   },
   // Reporting a song or a profile, in one dialog of two steps: the reason, then an optional note.
   report: {
-    // Beside the buttons of the first step. at and of are numbers, already written.
+    // Beside the buttons of each step. at and of are numbers, already written.
     step: 'Step {{at}} of {{of}}',
     // Goes on from the reason chosen to the note.
     continue: 'Continue',

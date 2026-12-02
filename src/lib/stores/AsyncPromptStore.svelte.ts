@@ -11,12 +11,14 @@
  *   actions: 'end'              prompt, promptSong and confirm: both answers on the right, the main
  *                               one last; left out, the first sits on the left and the last on the
  *                               right, as they always did
- *   emphasis: 'main' | 'safe'   prompt, promptSong and confirm: which answer wears the accent
- *                               colour, the main one (Ok, Yes) or the safe one (Cancel, No); a
- *                               confirm's Yes wears it unless asked otherwise
- * A select has no answers of its own to place or emphasise: its options each take a tone instead,
- * 'main' in the accent colour or 'quiet', only an outline. Its options object also takes focus (the
- * option focused as it opens); a confirm's takes safe and signal (each says what it does below).
+ *   emphasis: 'main' | 'safe'   prompt and promptSong: which answer wears the accent colour, the
+ *                               main one (Ok) or the safe one (Cancel); left out, neither does
+ * One rule for every question: the answer emphasised wears the accent, every other answer is plain,
+ * a layer off the dialog's background. A confirm emphasises Yes, and No where it is asked with a safe
+ * answer (`safe`), which also has the focus: its emphasis is not asked apart. A select has no
+ * answers of its own to place or emphasise: its options each take a tone instead, 'main' in the
+ * accent colour or 'quiet', only an outline. Its options object also takes focus (the option
+ * focused as it opens); a confirm's takes safe and signal (each says what it does below).
  * Whether a question can be closed unanswered (Escape, a press beside it) is its cancellable
  * argument, as it always was.
  *
@@ -40,8 +42,12 @@ export interface QuestionLook {
 }
 
 /** How a question with answers of its own (prompt, promptSong, confirm) looks, and places them. */
-export interface AnswersLook extends QuestionLook {
+export interface PlacedLook extends QuestionLook {
   readonly actions?: 'apart' | 'end';
+}
+
+/** How a prompt looks, places its answers, and which it emphasises. */
+export interface AnswersLook extends PlacedLook {
   readonly emphasis?: 'main' | 'safe';
 }
 
@@ -64,7 +70,7 @@ export type AsyncConfirmState = {
    * button that has focus rather than answering Yes, and focus goes back where it was at the end.
    */
   safe: boolean;
-  look: AnswersLook;
+  look: PlacedLook;
   deferred: ((value: boolean | null) => void) | null;
 };
 /** The answer to a prompt for a new song's name: the name, and the place chosen, if one was asked. */
@@ -74,7 +80,8 @@ export type AsyncSongAnswer = {
 };
 /** A prompt's options (prompt and promptSong): only how it looks. */
 export type AsyncPromptOptions = AnswersLook;
-export type AsyncConfirmOptions = AnswersLook & {
+export type AsyncConfirmOptions = PlacedLook & {
+  /** Also what a confirm emphasises: No where it is safe, and Yes otherwise. */
   safe?: boolean;
   /**
    * Closes the question unanswered (null) when it aborts, as a question that holds only for the
@@ -121,12 +128,20 @@ function questionLook(options: QuestionLook): QuestionLook {
   };
 }
 
-/** The parts of an AnswersLook alone, out of options that carry other choices too. */
-function answersLook(options: AnswersLook): AnswersLook {
-  const { actions, emphasis } = options;
+/** The parts of a PlacedLook alone, out of options that carry other choices too. */
+function placedLook(options: PlacedLook): PlacedLook {
+  const { actions } = options;
   return {
     ...questionLook(options),
     ...(actions !== undefined && { actions }),
+  };
+}
+
+/** The parts of an AnswersLook alone, out of options that carry other choices too. */
+function answersLook(options: AnswersLook): AnswersLook {
+  const { emphasis } = options;
+  return {
+    ...placedLook(options),
     ...(emphasis !== undefined && { emphasis }),
   };
 }
@@ -208,7 +223,7 @@ class AsyncPromptStore {
         question,
         cancellable,
         safe: options.safe ?? false,
-        look: answersLook(options),
+        look: placedLook(options),
         deferred,
       });
       signal?.addEventListener(

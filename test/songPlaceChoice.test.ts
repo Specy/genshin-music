@@ -83,7 +83,7 @@ const text = (of: Element = target) => of.textContent?.replace(/\s+/g, ' ').trim
  * The markup, without the empty comments Svelte leaves where a block shows nothing, and with the ids
  * the dialog frame makes for each mount written alike.
  */
-const markup = () => target.innerHTML.replace(/<!--[^>]*-->/g, '').replace(/ id="[^"]*"/g, ' id=""')
+const markup = () => target.innerHTML.replace(/<!--[^>]*-->/g, '').replace(/ (id|aria-labelledby|aria-describedby)="[^"]*"/g, ' $1=""')
 const toasts = () => logger.toasts.map(toast => toast.text)
 /** The choice of the place in the prompt that is open now (an answered one stays drawn as it fades). */
 const choice = () => asyncPromptStore.promptState.deferred === null ? null : target.querySelector<HTMLElement>('.place-choice')
@@ -525,6 +525,9 @@ describe('the offer at the first sign-in on a device with songs', () => {
         await asking()
         expect(options()[0]).toEqual({text: 'Move all (3)', description: 'Not enough room. Room left in your account: 2', disabled: true})
         expect(selectOption('Move all (3)').disabled).toBe(true)
+        // The answer that can be given is the main one, in the accent colour: "Choose songs…".
+        expect(selectOption('Choose songs…').style.backgroundColor).toBe('var(--accent)')
+        expect(selectOption('Move all (3)').style.backgroundColor).not.toBe('var(--accent)')
 
         // "Choose songs…" opens the list with as many as fit chosen, newest first.
         selectOption('Choose songs…').click()
@@ -754,6 +757,22 @@ describe('the list for choosing songs', () => {
         expect(await escaped).toBeNull()
         flushSync()
         expect(dialog()).toBeNull()
+    })
+
+    it('keeps the App\'s keys from the Player or the Composer behind it', async () => {
+        const heard = vi.fn()
+        document.addEventListener('keydown', heard)
+        try {
+            const answer = open(2)
+            // A note's key aimed at the page, and one pressed inside the list.
+            document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'q', bubbles: true}))
+            boxes()[0]?.dispatchEvent(new KeyboardEvent('keydown', {key: 'q', bubbles: true}))
+            expect(heard).not.toHaveBeenCalled()
+            button('Cancel').click()
+            expect(await answer).toBeNull()
+        } finally {
+            document.removeEventListener('keydown', heard)
+        }
     })
 
     it('is modal: Tab stays in it, focus goes back as it closes, and Escape closes only the topmost', async () => {

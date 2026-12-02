@@ -7,8 +7,10 @@
    * and Continue; then the reason chosen, an optional note of at most the Contract's
    * REPORT_NOTE_MAX with its counter, the line that says who reads it (which describes the field),
    * "Change reason" back to the reasons, Cancel and Send. Drawn in the App's dialog frame
-   * (DialogFrame), which holds it modal: Tab stays in it, focus goes back as it closes, and Escape
-   * closes it only while it is the topmost of the App's dialogs. Placed once in MusicShell.
+   * (DialogFrame), which holds it modal: Tab stays in it, focus goes back as it closes, the App's
+   * keys do not reach the page behind it, and Escape closes it only while it is the topmost of the
+   * App's dialogs. The step it is at shows beside the buttons on both steps. Placed once in
+   * MusicShell.
    */
   import { tick } from 'svelte';
   import { REPORT_NOTE_MAX } from '$lib/music/contract';
@@ -85,9 +87,10 @@
       }}
       close={{ onclose: () => open.close(null) }}
       modal={{ returnFocus: open.returnFocus }}
-      footer={step === 'reason'
-        ? t('report:step', { at: numbers.format(1), of: numbers.format(2) })
-        : undefined}
+      footer={t('report:step', {
+        at: numbers.format(step === 'reason' ? 1 : 2),
+        of: numbers.format(2),
+      })}
       back={step === 'note'
         ? { text: t('report:change_reason'), onclick: changeReason }
         : undefined}
@@ -104,10 +107,13 @@
               onclick={() => (chosen = one.value)}
               onkeydown={(event) => onReasonKey(event, index)}
             >
-              <span>{one.text}</span>
-              {#if one.description}
-                <span class="report-reason-text">{one.description}</span>
-              {/if}
+              <span class="report-reason-mark" aria-hidden="true"></span>
+              <span class="report-reason-words">
+                <span>{one.text}</span>
+                {#if one.description}
+                  <span class="report-reason-text">{one.description}</span>
+                {/if}
+              </span>
             </button>
           {/each}
         </div>
@@ -172,9 +178,8 @@
 
   .report-reason {
     display: flex;
-    flex-direction: column;
     align-items: flex-start;
-    gap: 0.1rem;
+    gap: 0.6rem;
     width: 100%;
     min-height: 2.75rem;
     padding: 0.4rem 0.7rem;
@@ -191,6 +196,39 @@
   .report-reason-chosen {
     border-color: var(--accent);
     background-color: var(--primary-layer-20);
+  }
+
+  /* A radio's mark, so that the reason chosen is told by more than the colour of its border. */
+  .report-reason-mark {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0.1rem;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    opacity: 0.8;
+  }
+
+  .report-reason-chosen .report-reason-mark {
+    border-color: var(--accent);
+    opacity: 1;
+  }
+
+  .report-reason-chosen .report-reason-mark::after {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background-color: var(--accent);
+  }
+
+  .report-reason-words {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
   }
 
   .report-reason-text {

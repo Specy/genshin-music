@@ -31,15 +31,17 @@ export interface DialogClose {
 
 /**
  * What makes a dialog with a body of its own modal, as the frame holds it: focus goes into it as it
- * opens (to `focus`, or the dialog itself) and back to `returnFocus` as it closes, Tab stays in
+ * is shown (to `focus`, or the dialog itself) and back to `returnFocus` as it closes, Tab stays in
  * it, focus that leaves it for the page comes back, and Escape closes it; all only while it is the
- * topmost of the frames open. With `keysStayInside`, no key pressed in it, or aimed at the page
- * behind it, reaches the App's keys either. The frame is mounted once for each dialog opened: a
- * caller that opens one in the place of another keys it anew.
+ * topmost of the frames open. No key pressed in it, or aimed at the page behind it, reaches the
+ * App's keys either (the Player's and the Composer's notes, their shortcuts), unless
+ * `keysStayInside` is false. The frame is mounted once for each dialog opened: a caller that opens
+ * one in the place of another keys it anew.
  */
 export interface DialogModal {
   readonly returnFocus: Element | null;
   readonly focus?: () => HTMLElement | null | undefined;
+  /** True unless said otherwise. */
   readonly keysStayInside?: boolean;
 }
 

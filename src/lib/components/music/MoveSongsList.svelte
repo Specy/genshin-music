@@ -11,7 +11,8 @@
    * they fit. While open it follows the songs and the room (OpenList): a song deleted meanwhile
    * leaves it and is no longer chosen, and room that shrank shows in the counter and the rows.
    * Drawn in the App's dialog frame (DialogFrame), wide, which holds it modal: Tab stays in it,
-   * focus goes back to where it was as it closes, and Escape closes it only while it is the topmost
+   * focus goes back to where it was as it closes, the App's keys (the notes of the Player or the
+   * Composer behind it) do not reach the page, and Escape closes it only while it is the topmost
    * of the App's dialogs; while open it holds the App's other dialogs back. Opened by chooseSongs (src/lib/music/moveSongs.svelte.ts), and placed
    * once in MusicShell, loaded only while someone is signed in.
    */

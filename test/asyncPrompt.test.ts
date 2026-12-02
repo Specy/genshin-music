@@ -218,8 +218,8 @@ describe('every question, in the App\'s dialog frame', () => {
         expect(frame.querySelector('.prompt-head')?.textContent?.trim()).toBe('Which one?')
         expect(frame.querySelectorAll('.prompt-body .prompt-select-option')).toHaveLength(40)
         expect(frame.querySelector('.prompt-row .prompt-footer')?.textContent).toBe('Forty to choose from')
-        // With a body under it, the question is never the part that scrolls.
-        expect(frame.querySelector('.prompt-head')?.classList.contains('prompt-head-alone')).toBe(false)
+        // With a body under it, the question and the body share the room between them.
+        expect(dialog?.classList.contains('prompt-frame-body')).toBe(true)
 
         // A confirm's and a prompt's answers sit in the footer, outside the body, too.
         asyncPromptStore.answerSelect(null)
@@ -239,17 +239,24 @@ describe('every question, in the App\'s dialog frame', () => {
         expect(frame.querySelector('.prompt-head svg, .prompt-body svg')).toBeNull()
     })
 
-    it('a question with nothing under it takes the room it needs: the question scrolls only as the whole frame', async () => {
-        // A confirm has no body: its question may scroll, only once the frame is full. A prompt and a
-        // select have one, which scrolls in its place, so that nothing in the head is ever cut.
+    it('a question with nothing under it has the room alone; one with a body shares it with the body', async () => {
+        // How they share it is a layout, which jsdom does not do: the pictures of a long question,
+        // alone and over a long list, are where it is seen. Here: which frames share.
         void asyncPromptStore.confirm('Delete the folder?')
         await settle()
-        expect(shown().querySelector('.prompt-head')?.classList.contains('prompt-head-alone')).toBe(true)
+        expect(shown().querySelector('.prompt-frame')?.classList.contains('prompt-frame-body')).toBe(false)
         expect(shown().querySelector('.prompt-body')).toBeNull()
         asyncPromptStore.answerConfirm(null)
         void asyncPromptStore.prompt('Name the folder')
         await settle()
-        expect(shown().querySelector('.prompt-head')?.classList.contains('prompt-head-alone')).toBe(false)
+        expect(shown().querySelector('.prompt-frame')?.classList.contains('prompt-frame-body')).toBe(true)
+    })
+
+    it('the text field is named by the question for a screen reader', async () => {
+        void asyncPromptStore.prompt('Name the folder')
+        await settle()
+        const input = shown().querySelector<HTMLInputElement>('.prompt-input')
+        expect(document.getElementById(input?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Name the folder')
     })
 
     it('a press beside a question closes it only where it can be closed unanswered, as it always did', async () => {
@@ -266,20 +273,23 @@ describe('every question, in the App\'s dialog frame', () => {
         expect(await kept).toBe('Festival')
     })
 
-    it('takes every colour from the theme: no fixed white, red or teal', async () => {
+    it('takes every colour from the theme: no fixed white, red or teal; a confirm\'s Yes in the accent and No plain', async () => {
         const layer = ThemeProvider.layer('primary', 0.1)
         const onLayer = ThemeProvider.getTextColorFromBackground(layer).toString()
+        const written = document.createElement('div')
+        written.style.backgroundColor = layer.toString()
         void asyncPromptStore.confirm('Delete the folder?')
         await settle()
         const [no, yes] = [...shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')]
-        expect([no.style.backgroundColor, no.style.color]).toEqual(['var(--secondary)', 'var(--secondary-text)'])
+        // Plain, as every answer that is not emphasised: never the secondary colour, which is the
+        // accent itself in some themes and louder than it in others.
+        expect(no.style.backgroundColor).toBe(written.style.backgroundColor)
+        expect(no.getAttribute('style')).toContain(onLayer)
         expect([yes.style.backgroundColor, yes.style.color]).toEqual(['var(--accent)', 'var(--accent-text)'])
         asyncPromptStore.answerConfirm(null)
         void asyncPromptStore.prompt('Name the folder')
         await settle()
         for (const button of shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')) {
-            const written = document.createElement('div')
-            written.style.backgroundColor = layer.toString()
             expect(button.style.backgroundColor).toBe(written.style.backgroundColor)
             expect(button.getAttribute('style')).toContain(onLayer)
         }
@@ -319,12 +329,13 @@ describe('every question, in the App\'s dialog frame', () => {
         expect(cancel.style.backgroundColor).toBe('var(--accent)')
         expect(ok.style.backgroundColor).not.toBe('var(--accent)')
         asyncPromptStore.answerPrompt(null)
-        void asyncPromptStore.confirm('Sign out of this App?', true, {safe: true, emphasis: 'safe'})
+        // A confirm asked with a safe answer emphasises it, the one that has the focus.
+        void asyncPromptStore.confirm('Sign out of this App?', true, {safe: true})
         await settle()
         const [no, yes] = [...shown().querySelectorAll<HTMLButtonElement>('.prompt-row button')]
         expect(no.style.backgroundColor).toBe('var(--accent)')
-        expect(yes.style.backgroundColor).toBe('var(--secondary)')
-        // What else it did stays: No has focus.
+        expect(yes.style.backgroundColor).not.toBe('var(--accent)')
+        expect(yes.getAttribute('style')).not.toContain('secondary')
         expect(document.activeElement).toBe(no)
         asyncPromptStore.answerConfirm(null)
     })

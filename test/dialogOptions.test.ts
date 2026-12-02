@@ -14,7 +14,8 @@ import {asyncPromptStore, asyncPrompt, asyncConfirm, asyncSelect} from '$stores/
 import type {DialogHead, DialogLook} from '$cmp/shell/dialogFrame'
 void asyncPrompt('Name?', true, {width: 'wide', actions: 'end', emphasis: 'main', footer: 'A hint'})
 void asyncPromptStore.promptSong('Name?', null, {actions: 'end', emphasis: 'main'})
-void asyncConfirm('Sure?', true, {safe: true, emphasis: 'safe', footer: 'A hint'})
+void asyncConfirm('Sure?', true, {safe: true, actions: 'end', footer: 'A hint'})
+void asyncConfirm('Sure?', true, {emphasis: 'main'}) // WRONG: a confirm's emphasis follows safe
 void asyncSelect('Which?', [{value: 1, text: 'One', tone: 'main'}], true, {width: 'wide', footer: 'A hint', focus: 1})
 void asyncSelect('Which?', [{value: 1, text: 'One'}], true, {actions: 'end'}) // WRONG: a select has no answers to place
 void asyncSelect('Which?', [{value: 1, text: 'One'}], true, {emphasis: 'main'}) // WRONG: nor to emphasise
@@ -48,7 +49,7 @@ describe('the options of the App\'s questions and of its dialog frame', () => {
             source.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line))
         const lines = calls.split('\n')
         const wrong = lines.flatMap((line, at) => (line.includes('// WRONG') ? [at] : []))
-        expect(wrong).toHaveLength(7)
+        expect(wrong).toHaveLength(8)
         expect([...refused].sort((a, b) => a - b)).toEqual(wrong)
     }, 60_000)
 })

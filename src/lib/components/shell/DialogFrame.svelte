@@ -1,18 +1,40 @@
 <script module lang="ts">
   /**
-   * The frames open now, in the order they opened. The App's questions sit over the dialogs with a
-   * body of their own, so the topmost is the last question opened, or else the last dialog: only it
-   * holds the focus and answers the keyboard. Read as a key is pressed or focus moves, never shown.
+   * The frames open now, in the order they are drawn, from the bottom: the dialogs with a body of
+   * their own in the order they opened, then the App's questions in the order they opened, as the
+   * questions sit over those dialogs. The topmost, the last, is the one drawn on top and the only one
+   * that holds the focus and answers the keyboard, whatever the order in which the frames were
+   * mounted. Each frame's place in it is its z-index.
    */
   interface OpenFrame {
     readonly frame: object;
     readonly question: boolean;
   }
-  const openFrames: OpenFrame[] = [];
+  let openFrames: readonly OpenFrame[] = $state.raw([]);
+
+  function open(entry: OpenFrame): void {
+    const dialogs = openFrames.filter((one) => !one.question);
+    const questions = openFrames.filter((one) => one.question);
+    openFrames = entry.question
+      ? [...dialogs, ...questions, entry]
+      : [...dialogs, entry, ...questions];
+  }
+
+  function shut(entry: OpenFrame): void {
+    openFrames = openFrames.filter((one) => one !== entry);
+  }
 
   function topmostIs(frame: object): boolean {
-    const top = openFrames.findLast((one) => one.question) ?? openFrames.at(-1);
-    return top?.frame === frame;
+    return openFrames.at(-1)?.frame === frame;
+  }
+
+  /**
+   * The frame's z-index: the dialogs from 999 and the questions from 1000, the z-indexes each had
+   * when only one was ever open, each one above every frame under it.
+   */
+  function layerOf(frame: object, question: boolean): number {
+    const at = openFrames.findIndex((one) => one.frame === frame);
+    return (question ? 1000 : 999) + Math.max(0, at);
   }
 </script>
 
@@ -21,10 +43,12 @@
    * The App's dialog frame: the card with the App's decoration at its corners, over the page, with
    * a head (the question, or a title and a line, an icon before them, a control after them and a
    * close button in the corner), a body, and a footer (a way back, a line, the answers). Its height
-   * is bounded by the screen: the body scrolls while the head and the footer stay in view.
+   * is bounded by the room the screen leaves, an on-screen keyboard's included: the footer stays in
+   * view, and the head and the body share the rest, each scrolling once it has less than it needs.
    * AsyncPrompt draws the App's questions in it; a dialog with a body of its own passes `modal` and
-   * sits under those questions. Every colour is the theme's. The options are typed in ./dialogFrame.ts
-   * and said at the top of AsyncPromptStore.svelte.ts.
+   * sits under those questions. Either is a dialog for a screen reader and holds Tab while it is the
+   * topmost. Every colour is the theme's. The options are typed in ./dialogFrame.ts and said at the
+   * top of AsyncPromptStore.svelte.ts.
    */
   import { untrack, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
@@ -55,6 +79,9 @@
     actions,
     close,
     modal,
+    keys,
+    turn,
+    headId,
     shown = true,
     mounted = true,
     overlay = $bindable(),
@@ -72,6 +99,15 @@
     actions?: Snippet;
     close?: DialogClose;
     modal?: DialogModal;
+    /** A question's own keys (AsyncPrompt's): heard after the page's, only while it is the topmost. */
+    keys?: (event: KeyboardEvent) => void;
+    /**
+     * Which asking of a question it shows (AsyncPrompt's): a question asked anew in the same frame
+     * while it was open opens again, on top, as one asked after the others.
+     */
+    turn?: unknown;
+    /** The id the head's words take, for a field in the body that they name. */
+    headId?: string;
     /** False while it fades out (AsyncPrompt keeps its questions mounted). */
     shown?: boolean;
     /** False once it has faded out: it is kept, hidden. */
@@ -82,7 +118,7 @@
   } = $props();
 
   const uid = $props.id();
-  const titleId = `${uid}-title`;
+  const titleId = $derived(headId ?? `${uid}-title`);
   const textId = `${uid}-text`;
   const described = $derived(head.text !== undefined);
 
@@ -90,46 +126,74 @@
   /** This frame, in the list of the frames open. */
   const me = {};
 
+  const question = untrack(() => modal === undefined);
+  const isOpen = $derived(shown && mounted);
+  const dialog = $derived(!question || isOpen);
+  const layer = $derived(layerOf(me, question));
+  /** Whether keys stay inside this dialog of the caller's own: unless it says otherwise. */
+  const keysHeld = $derived(modal !== undefined && modal.keysStayInside !== false);
+
   // Open while it is shown: in the list of the frames open, before focus is given below.
   $effect(() => {
-    if (!shown || !mounted) return;
-    const entry: OpenFrame = { frame: me, question: untrack(() => modal === undefined) };
-    openFrames.push(entry);
-    return () => {
-      const at = openFrames.indexOf(entry);
-      if (at !== -1) openFrames.splice(at, 1);
-    };
+    void turn;
+    if (!isOpen) return;
+    const entry: OpenFrame = { frame: me, question };
+    untrack(() => open(entry));
+    return () => untrack(() => shut(entry));
   });
 
-  // Focus goes into a dialog of the caller's own as it opens, when it is the topmost, and back to
+  // Focus goes into a dialog of the caller's own as it is shown, when it is the topmost, and back to
   // what had it as it closes.
   $effect(() => {
     const at = frame;
     const held = untrack(() => modal);
-    if (at === undefined || held === undefined) return;
-    if (topmostIs(me)) untrack(() => (held.focus?.() ?? at).focus());
+    if (at === undefined || held === undefined || !isOpen) return;
+    if (untrack(() => topmostIs(me))) untrack(() => (held.focus?.() ?? at).focus());
     return () => giveFocusBack(held.returnFocus, at);
   });
 
-  // In the capture phase, before AsyncPrompt's own keys and the App's shortcuts.
+  // In the capture phase, before AsyncPrompt's own keys and the App's shortcuts: Tab stays inside
+  // the topmost frame, and a dialog of the caller's own answers Escape and keeps keys from the page.
   function onWindowKeydown(event: KeyboardEvent) {
-    if (modal === undefined || !topmostIs(me)) return;
+    if (!isOpen || frame === undefined || !topmostIs(me)) return;
+    if (event.key === 'Tab') keepTabInside(event, frame);
+    if (modal === undefined) return;
     if (event.key === 'Escape') {
-      if (modal.keysStayInside) event.stopPropagation();
+      if (keysHeld) event.stopPropagation();
       if (close !== undefined && !close.disabled) close.onclose();
       return;
     }
-    if (!modal.keysStayInside) return;
-    if (frame !== undefined && event.target instanceof Node && frame.contains(event.target)) return;
+    if (!keysHeld) return;
+    if (event.target instanceof Node && frame.contains(event.target)) return;
     event.stopPropagation();
+    if (event.key === 'Tab') return;
     event.preventDefault();
-    frame?.focus();
+    frame.focus();
+  }
+
+  function onWindowKeydownAfter(event: KeyboardEvent) {
+    if (keys !== undefined && isOpen && topmostIs(me)) keys(event);
   }
 
   // Focus that leaves the topmost dialog for the page behind it comes back.
   function onFocusIn(event: FocusEvent) {
-    if (modal === undefined || frame === undefined || !topmostIs(me)) return;
+    if (modal === undefined || frame === undefined || !isOpen || !topmostIs(me)) return;
     if (event.target instanceof Node && !frame.contains(event.target)) frame.focus();
+  }
+
+  /**
+   * A field that has the focus stays in view as the frame grows shorter, as it does when an
+   * on-screen keyboard opens over the page.
+   */
+  function keepFieldInView(node: HTMLElement) {
+    if (typeof ResizeObserver === 'undefined') return;
+    const watching = new ResizeObserver(() => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+      if (node.contains(field)) field.scrollIntoView({ block: 'nearest' });
+    });
+    watching.observe(node);
+    return () => watching.disconnect();
   }
 
   function onBackdrop(event: MouseEvent) {
@@ -137,16 +201,15 @@
     close.onclose();
   }
 
-  /** Tab stays inside a dialog of the caller's own, and with keysStayInside every key does. */
+  /** No key pressed inside a dialog whose keys stay inside reaches the page behind it. */
   function heldKeys(node: HTMLElement) {
     return on(node, 'keydown', (event) => {
-      keepTabInside(event, node);
-      if (modal?.keysStayInside) event.stopPropagation();
+      if (keysHeld) event.stopPropagation();
     });
   }
 </script>
 
-<svelte:window onkeydowncapture={onWindowKeydown} />
+<svelte:window onkeydowncapture={onWindowKeydown} onkeydown={onWindowKeydownAfter} />
 <svelte:document onfocusin={onFocusIn} />
 
 <!--
@@ -158,14 +221,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={overlay}
-  style={mounted ? '' : 'display:none'}
+  style={mounted ? `z-index:${layer}` : 'display:none'}
   onclick={onBackdrop}
-  class={[
-    'prompt-overlay',
-    'ignore_click_outside',
-    modal !== undefined && 'prompt-overlay-under',
-    !shown && 'prompt-overlay-hidden',
-  ]}
+  class={['prompt-overlay', 'ignore_click_outside', !shown && 'prompt-overlay-hidden']}
 >
   <DecoratedCard
     class={[
@@ -177,21 +235,27 @@
     isRelative={false}
     size="1.1rem"
   >
-    <!-- role, aria-modal and tabindex come together, only with `modal`: a dialog of the caller's own
-         takes focus as it opens. The checker sees the role as possibly missing alongside the tabindex,
-         which never happens at runtime. -->
+    <!-- Every frame is a dialog for a screen reader, named by its head (a question of the App's while
+         it is asked, as it stays drawn, hidden, in between); only a dialog of the caller's own takes
+         focus as it opens, and so a tabindex. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       bind:this={frame}
-      class={['prompt-frame', modal !== undefined && 'prompt-frame-own', cls]}
-      role={modal === undefined ? undefined : 'dialog'}
-      aria-modal={modal === undefined ? undefined : 'true'}
-      aria-labelledby={modal === undefined ? undefined : titleId}
-      aria-describedby={modal === undefined || !described ? undefined : textId}
+      class={[
+        'prompt-frame',
+        modal !== undefined && 'prompt-frame-own',
+        children !== undefined && 'prompt-frame-body',
+        cls,
+      ]}
+      role={dialog ? 'dialog' : undefined}
+      aria-modal={dialog ? 'true' : undefined}
+      aria-labelledby={dialog ? titleId : undefined}
+      aria-describedby={dialog && described ? textId : undefined}
       tabindex={modal === undefined ? undefined : -1}
       {@attach modal !== undefined && heldKeys}
+      {@attach keepFieldInView}
     >
-      <div class={['prompt-head', children === undefined && 'prompt-head-alone']}>
+      <div class="prompt-head">
         <div class="prompt-head-main">
           {@render icon?.()}
           <div class="prompt-head-words">
@@ -254,14 +318,8 @@
     position: fixed;
     top: 0;
     left: 0;
-    z-index: 1000;
     transition: all 0.2s;
     animation: overlay-show 0.2s linear;
-  }
-
-  /* A dialog of the caller's own sits under the App's questions, which may open over it. */
-  .prompt-overlay-under {
-    z-index: 999;
   }
 
   @keyframes overlay-show {
@@ -278,9 +336,11 @@
     opacity: 0;
   }
 
-  /* Bounded by the screen, a rem from its top and its bottom: the body scrolls between the head
-     and the footer, so that nothing is cut off on a phone held sideways. The card itself does not
-     scroll, which keeps the decoration at its corners outside it. */
+  /* Bounded by the screen, a rem from its top and its bottom, and by an on-screen keyboard that the
+     App lets cover the page (AppInit's virtualKeyboard.overlaysContent), whose height the browser
+     gives as keyboard-inset-height: nothing is cut off on a phone held sideways, nor hidden under
+     its keyboard. The card itself does not scroll, which keeps the decoration at its corners
+     outside it. */
   :global(.floating-prompt) {
     position: absolute;
     margin-right: auto;
@@ -292,7 +352,7 @@
     right: 0;
     width: 45vw;
     max-width: 22rem;
-    max-height: calc(100% - 2rem);
+    max-height: calc(100% - 2rem - env(keyboard-inset-height, 0px));
     padding: 0.6rem;
     background-color: var(--primary);
     color: var(--primary-text);
@@ -331,34 +391,51 @@
     pointer-events: none;
   }
 
+  /* The head, the body and the footer, one under the other. The footer always has the room it
+     needs. The head and the body (each a track from nothing up to all it needs) share what is left
+     as a grid shares it: equally, while each needs more, and what one does not need goes to the
+     other. So a short question over a long list keeps the whole question, a long question over a
+     short body keeps the whole body, and each of two long ones has half the room and scrolls in
+     it: neither leaves the other nothing. */
   .prompt-frame {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: minmax(0, auto);
+    grid-auto-rows: auto;
     flex: 1 1 auto;
     min-height: 0;
     outline: none;
+  }
+
+  .prompt-frame-body {
+    grid-template-rows: minmax(0, auto) minmax(0, auto);
   }
 
   .prompt-frame-own {
     gap: 0.5rem;
   }
 
-  /* The head takes the room it needs: with a body under it, the body is what scrolls. The close
-     button keeps the corner; a dialog's own controls wrap under the words, on the right, where
-     there is no room beside them. */
+  /* The close button keeps the corner; a dialog's own controls wrap under the words, on the right,
+     where there is no room beside them. */
   .prompt-head {
     display: flex;
-    flex-shrink: 0;
     align-items: flex-start;
     gap: 0.5rem;
-  }
-
-  /* With nothing under it, a question longer than the whole frame is what scrolls, and only then. */
-  .prompt-head-alone {
-    flex: 0 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  /* The parts that scroll show it, thin, in the theme's accent, which stands out from the card
+     where the App's own scrollbar has the card's colour. */
+  .prompt-head,
+  .prompt-body {
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
+
+  .prompt-head::-webkit-scrollbar-thumb,
+  .prompt-body::-webkit-scrollbar-thumb {
+    background: var(--accent);
   }
 
   .prompt-head-main {
@@ -394,21 +471,36 @@
     opacity: 0.85;
   }
 
-  /* The part that scrolls, as tall as it needs while there is room, and never less than a least
-     height of its own (below the App's text field and its margin, so that a prompt keeps its look). */
   .prompt-body {
-    flex: 0 1 auto;
-    min-height: 2rem;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  /* Every button, field and choice in the frame draws its focus ring inside itself, in its own text
+  /* Everything in the frame that takes the focus draws its ring inside itself, in its own text
      colour, which is chosen to stand out from its own background: a ring outside would be cut off
-     where the body scrolls, and one in the accent colour would vanish on an answer that wears it. */
-  .prompt-frame :global(:is(button, input, textarea, select):focus-visible) {
+     where the body scrolls, and one in the accent colour would vanish on an answer that wears it.
+     The App takes every outline away (App.css), so each is given back here. */
+  .prompt-frame
+    :global(
+      :is(
+        a[href],
+        button,
+        input,
+        textarea,
+        select,
+        summary,
+        [tabindex],
+        [contenteditable]
+      ):focus-visible
+    ) {
     outline: 2px solid currentColor;
     outline-offset: -4px;
+  }
+
+  /* A field to type in has its ring just inside its own edge. */
+  .prompt-frame :global(:is(textarea, input:not([type='checkbox'], [type='radio'])):focus-visible) {
+    outline-offset: -2px;
   }
 
   /* A box to tick is too small to hold a ring: it is drawn round it, in the row's text colour, inside

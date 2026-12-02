@@ -1034,10 +1034,10 @@ describe('Remixes and the author', () => {
 describe('reporting', () => {
     // One dialog of two steps (ReportNote.svelte): the reasons, then the note.
     const dialog = () => target.querySelector<HTMLElement>('.report-note')
-    const reasons = () => [...target.querySelectorAll('.report-reason')].map(one => [text(one.querySelector('span')), one.querySelector('.report-reason-text') === null ? undefined : text(one.querySelector('.report-reason-text'))])
+    const reasons = () => [...target.querySelectorAll('.report-reason')].map(one => [text(one.querySelector('.report-reason-words > span')), one.querySelector('.report-reason-text') === null ? undefined : text(one.querySelector('.report-reason-text'))])
     /** Presses the reason that reads `name`, then Continue. */
     function chooseReason(name: string) {
-        const found = [...target.querySelectorAll<HTMLButtonElement>('.report-reason')].find(one => text(one.querySelector('span')) === name)
+        const found = [...target.querySelectorAll<HTMLButtonElement>('.report-reason')].find(one => text(one.querySelector('.report-reason-words > span')) === name)
         if (found === undefined) throw new Error(`no reason "${name}" in: ${text()}`)
         found.click()
         flushSync()
@@ -1081,7 +1081,7 @@ describe('reporting', () => {
         button('Change reason').click()
         flushSync()
         expect(target.querySelector('.report-note-text')).toBeNull()
-        expect(text(target.querySelector('.report-reason[aria-checked="true"] span'))).toBe('Spam or misleading')
+        expect(text(target.querySelector('.report-reason[aria-checked="true"] .report-reason-words > span'))).toBe('Spam or misleading')
         chooseReason('Not made from the song it names')
         expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Report: Not made from the song it names')
         // Read with the note's field, by a screen reader too.

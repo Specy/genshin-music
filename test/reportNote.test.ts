@@ -97,6 +97,21 @@ describe('the reasons of a report', () => {
         expect(checked()).toEqual(['false', 'false', 'true'])
     })
 
+    it('the reason chosen shows by a radio\'s mark, not by a colour alone, and the step shows on both steps', () => {
+        open()
+        const marks = () => radios().map(one => one.querySelector('.report-reason-mark'))
+        expect(marks().every(mark => mark !== null && mark.getAttribute('aria-hidden') === 'true')).toBe(true)
+        expect(target.querySelector('.prompt-footer')?.textContent?.trim()).toBe('Step 1 of 2')
+        radios()[1].click()
+        flushSync()
+        // The mark is drawn filled for the radio chosen, which alone carries the class that fills it.
+        expect(radios().map(one => one.classList.contains('report-reason-chosen'))).toEqual([false, true, false])
+        const go = [...target.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent?.trim() === 'Continue')
+        go?.click()
+        flushSync()
+        expect(target.querySelector('.prompt-footer')?.textContent?.trim()).toBe('Step 2 of 2')
+    })
+
     it('the note\'s field is described by who reads it, and the report is sent with the reason chosen by the keys', () => {
         open()
         radios()[0].focus()
