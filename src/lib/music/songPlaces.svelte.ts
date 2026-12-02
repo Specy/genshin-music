@@ -91,6 +91,39 @@ export function sayNotKept(added: Promise<AddedSong | null>): void {
     .catch((error: unknown) => console.error('music: where a new song went', error));
 }
 
+/**
+ * Says that the song `name` was not deleted, as songsStore.removeAsked found under sync's lock: it
+ * was written, or changed on another device, while the person was asked.
+ */
+export function sayNotRemoved(name: string): void {
+  import('./places').then(
+    (places) => places.sayNotRemoved(name),
+    (error: unknown) => console.error('music: a song not deleted', error)
+  );
+}
+
+/**
+ * Says that the folder `folderName` was not deleted: `songNames`, songs in it, changed while the
+ * person was asked, and stay in it.
+ */
+export function sayFolderNotRemoved(folderName: string, songNames: readonly string[]): void {
+  import('./places').then(
+    (places) => places.sayFolderNotRemoved(folderName, songNames),
+    (error: unknown) => console.error('music: a folder not deleted', error)
+  );
+}
+
+/**
+ * Says that the chart `name` a generation made was written or changed elsewhere since, so that a
+ * new roll was kept as a chart of its own rather than written over it.
+ */
+export function sayRollKeptApart(name: string): void {
+  import('./places').then(
+    (places) => places.sayRollKeptApart(name),
+    (error: unknown) => console.error('music: a roll kept apart', error)
+  );
+}
+
 /** Resolves once the start of the switch has ended, having turned it on or not. */
 function startEnded(): Promise<void> {
   return new Promise((resolve) => {

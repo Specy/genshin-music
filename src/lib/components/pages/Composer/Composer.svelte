@@ -15,7 +15,8 @@
 <script lang="ts">
   import { documentTitle } from '$lib/seo';
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { goto, replaceState } from '$app/navigation';
+  import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
   import { APP_NAME } from '$core/legacyConfig';
@@ -69,7 +70,11 @@
   import { fileService } from '$core/Services/FileService';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { EditorSession, addressNaming } from '$lib/music/editorSession.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { music } from '$lib/music/switch.svelte';
   import type { ChosenPlace } from '$lib/sync/engine';
+  import type { OpenedVersion } from '$lib/sync/rules';
   import {
     createKeyboardListener,
     createReleaseGuard,
@@ -206,6 +211,24 @@
    * song.
    */
   const songIsDirty = $derived(history.isDirty || midiPreviewLoaded);
+  /**
+   * The song open here as sync knows it, while the switch is on (decision 0037 of specy-services):
+   * the version it was opened at, which each save says it was made from, so that a save never
+   * replaces unseen a version sync took meanwhile; and, with no unsaved work, a newer version that
+   * comes is opened in its place. With the switch off the Composer saves as it always did.
+   */
+  const editing = new EditorSession({
+    songId: () => song.id,
+    clean: () => !songIsDirty && !songLocked,
+    reload: (serialized, opened) => void loadSong(serialized, { opened }),
+    // A save went to a new song, which the Composer goes on with: its address names that one, so
+    // that a reload opens it rather than the song it was made from.
+    moved: (from, to) => {
+      const next = addressNaming(new URL(window.location.href), from, to);
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, with only its song changed
+      if (next !== null) replaceState(next, page.state);
+    },
+  });
   // The file MidiParser parses on mount. Seeded from the pending slot only when this page was
   // opened by a hand-off (?showMidi=true, ComposerImportRoute's navigation): that is the one moment
   // the slot is valid. Later, a file handed over on this page arrives through openImporterWith, and
@@ -487,6 +510,7 @@
     });
     try {
       if (!songId) return;
+      if (music.on) return await openStoredSong(songId, () => song === initialSong);
       const loadedSong = await songService.getSongById(songId);
       if (!loadedSong || song !== initialSong) return;
       loadSong(loadedSong);
@@ -1979,6 +2003,16 @@
       changes = 0;
       songToSave.history?.markSavepoint();
       await addSong(songToSave, answer.place);
+      editing.added(songToSave);
+      midiPreviewLoaded = false;
+      return true;
+    }
+    //with the switch on, the save says which version it was made from (editing, above): it never
+    //writes over what anyone wrote meanwhile, and is never dropped. It marks the savepoint itself,
+    //at the history's position as the save began, which is what it writes: an edit made while it
+    //is under way stays unsaved
+    if (editing.tracks(songToSave.id) && (await editing.save(songToSave, songToSave.history))) {
+      changes = 0;
       midiPreviewLoaded = false;
       return true;
     }
@@ -1998,6 +2032,7 @@
         if (answer === null) return false;
         songToSave.name = answer.name;
         await addSong(songToSave, answer.place);
+        editing.added(songToSave);
         changes = 0;
         songToSave.history?.markSavepoint();
         midiPreviewLoaded = false;
@@ -2049,6 +2084,7 @@
     //same reason as loadSong's guard: creating replaces the song under a running transport
     if (playbackActive || transport.isRunning) void togglePlay(false);
     song = added;
+    editing.added(added);
     layer = 0;
     // The roster above drives the controls, but notes sound through the separate loaded
     // Instrument array. Rebuild it when the song is replaced just as loadSong does; otherwise a
@@ -2063,9 +2099,10 @@
     Analytics.songEvent({ type: 'create' });
   }
 
+  /** `opened`: the version a stored song was opened at, read through sync with it (editing). */
   async function loadSong(
     songToLoad: SerializedSong | ComposedSong,
-    { preview = false }: { preview?: boolean } = {}
+    { preview = false, opened }: { preview?: boolean; opened?: OpenedVersion } = {}
   ) {
     //loading replaces the song under a running transport, and the committed window, the
     //sounding position and the play-run promise all belong to the song being replaced — playing
@@ -2114,6 +2151,7 @@
       console.log('song loaded');
       layer = 0;
       song = parsed;
+      editing.hold(opened ?? null, songToLoad instanceof ComposedSong ? null : songToLoad);
       midiPreviewLoaded = preview;
       selectedColumns = [];
       // A HISTORY BELONGS TO ONE SONG (ADR-0013): its deltas hold notes and columns of the song
@@ -2133,8 +2171,31 @@
 
   /** Song-menu loads close the importer explicitly; mount-time loads deliberately do not. */
   async function loadSongFromMenu(songToLoad: SerializedSong) {
+    const { id } = songToLoad;
+    if (music.on && id !== null) {
+      if (mustPickFirst(id) && !(await pickFirst(id, songToLoad.name))) return;
+      if (isMidiVisible) await changeMidiVisibility(false);
+      return openStoredSong(id, () => true, songToLoad);
+    }
     if (isMidiVisible) await changeMidiVisibility(false);
     await loadSong(songToLoad);
+  }
+
+  /**
+   * Opens the stored song `id` while the switch is on: one changed on another device once the person
+   * picked a version (src/lib/music/songGuard.ts), and read with the version it is opened at.
+   * `still` says whether it is still wanted once read; `read` is the song as the menu read it, for
+   * when sync is not running.
+   */
+  async function openStoredSong(id: string, still: () => boolean, read?: SerializedSong) {
+    if (mustPickFirst(id)) {
+      const name = read?.name ?? (await songService.getSongById(id))?.name ?? '';
+      if (!(await pickFirst(id, name))) return;
+    }
+    const opened = await editing.open(id);
+    const loaded = opened?.song ?? read ?? (await songService.getSongById(id));
+    if (loaded === null || !still() || !mounted) return;
+    await loadSong(loaded, { opened: opened?.opened });
   }
 
   // In both functions the funnel (and its resync) runs BEFORE the selection move, not after.
@@ -2295,14 +2356,21 @@
     // installed preview clean - `songIsDirty` carries the preview flag for exactly that reason, and
     // route navigation can unmount the composer without ever taking the importer's close path.
     if (!songIsDirty) return true;
-    if (settings.autosave.value) return updateSong(song);
-    const shouldSave = await asyncConfirm(
-      t('question:unsaved_song_save', { song_name: song.name }),
-      true
-    );
-    if (shouldSave === null) return false;
-    if (!shouldSave) return true;
-    return updateSong(song);
+    // Looked at again after each save: with the switch on a save marks only what it wrote, so an
+    // edit made while it was under way is still unsaved when it ends, and is saved too; the
+    // question comes back only should edits keep coming.
+    for (let saves = 0; songIsDirty; saves++) {
+      if ((saves === 0 && !settings.autosave.value) || saves >= 3) {
+        const shouldSave = await asyncConfirm(
+          t('question:unsaved_song_save', { song_name: song.name }),
+          true
+        );
+        if (shouldSave === null) return false;
+        if (!shouldSave) return true;
+      }
+      if (!(await updateSong(song))) return false;
+    }
+    return true;
   }
 
   async function changePage(pageName: string) {

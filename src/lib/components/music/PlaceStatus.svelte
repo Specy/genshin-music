@@ -2,8 +2,8 @@
   /**
    * The status line at the top of a Songs panel (the interface study, 3.3): in words what the
    * marks on the rows say one by one. Signed in: all saved, with the Allowance; changes waiting, the
-   * same when offline; songs changed on another device, as a link to the first of them this panel
-   * lists, and words alone when it lists none of them. Signed out,
+   * same when offline; songs changed on another device, as a link that opens the choice of a version
+   * for the first of them, the first this panel lists when it lists one, which it shows. Signed out,
    * once the person has songs: the one line that they are on this device only, with "Sign in", which
    * a cross hides for good on this device.
    */
@@ -17,6 +17,7 @@
   import { music } from '$lib/music/switch.svelte';
   import { signIn } from '$lib/music/account';
   import { statusLines, statusText } from '$lib/music/places';
+  import { pickFirst } from '$lib/music/songGuard';
   import { t } from '$i18n/binding.svelte';
 
   /** `shows` says whether the panel lists a song, and `reveal` shows that song's row. */
@@ -35,9 +36,18 @@
 {#if lines.length > 0}
   <div class="place-status">
     {#each lines as line (line.kind)}
-      {#if line.kind === 'changed' && line.shown !== null}
+      {#if line.kind === 'changed'}
         {@const shown = line.shown}
-        <button class="place-status-line place-status-changed" onclick={() => reveal(shown)}>
+        {@const first = shown ?? line.songs[0]}
+        <button
+          class="place-status-line place-status-changed"
+          aria-haspopup="dialog"
+          onclick={() => {
+            if (shown !== null) reveal(shown);
+            const name = songsStore.songs.find((song) => song.id === first)?.name ?? '';
+            void pickFirst(first, name);
+          }}
+        >
           <IconCodeCompare class="place-status-icon" />
           <span>{statusText(line)}</span>
         </button>

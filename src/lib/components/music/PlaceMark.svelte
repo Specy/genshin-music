@@ -19,8 +19,8 @@
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip, type TooltipPosition } from '../utility/tooltip';
-  import { logger } from '$stores/LoggerStore.svelte';
   import { markText } from '$lib/music/places';
+  import { pickFirst } from '$lib/music/songGuard';
   import { followPlaces, placeMarkOf } from '$lib/music/placeMarks.svelte';
 
   let {
@@ -39,15 +39,15 @@
 </script>
 
 {#if kind === 'changed-elsewhere'}
-  <!-- The choice between the two versions opens from here; until it does, pressing says what
-       the mark means, which a touch screen shows no tooltip for. -->
+  <!-- The choice between the two versions opens from here. -->
   <button
     class={['place-mark', 'place-mark-changed', hasTooltip(true)]}
     data-place-mark={id}
     aria-label={text}
+    aria-haspopup="dialog"
     onclick={(event) => {
       event.stopPropagation();
-      logger.warn(text, 6000);
+      if (id !== null) void pickFirst(id, name);
     }}
   >
     <IconCodeCompare />

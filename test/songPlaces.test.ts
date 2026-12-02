@@ -29,6 +29,7 @@ import {placeMarkOf} from '../src/lib/music/placeMarks.svelte'
 import {listenToLibrary, syncHooks} from '../src/lib/sync/hooks'
 import {observeSignal, flushEffects} from './signals.svelte'
 import {remindToBackUp, sayWithPlace} from '../src/lib/music/songPlaces.svelte'
+import {chooseVersion} from '../src/lib/music/versions.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
@@ -161,11 +162,15 @@ describe('the mark on each kind of song row', () => {
             expect(changed.tagName).toBe('BUTTON')
             expect(changed.classList.contains('place-mark-changed')).toBe(true)
             expect(changed.getAttribute('aria-label')).toBe('Changed on another device. Choose which version to keep.')
-            // A button of its own, inside no other: a press says what the mark means, and does not
+            // A button of its own, inside no other: a press opens the choice of a version (test/
+            // versionChoice.test.ts), which this state, with no engine, has none of; it does not
             // open or play the song.
             expect(changed.parentElement?.closest('button, [role="button"]')).toBeNull()
+            expect(changed.getAttribute('aria-haspopup')).toBe('dialog')
             changed.click()
-            expect(toasts()).toEqual(['Changed on another device. Choose which version to keep.'])
+            // The choice it asked for ends with nothing to show: waited for as a second ask joins it.
+            expect(await chooseVersion('song-1', 'Starfall Overture')).toBe('gone')
+            expect(toasts()).toEqual([])
 
             switchOn(SIGNED_OUT_STATE)
             kind.render(song)
@@ -276,12 +281,18 @@ describe('the status line', () => {
         expect(reveal.mock.calls.map(call => call[0])).toEqual(['song-2'])
     })
 
-    it('is no link when the panel lists none of the songs changed on another device', async () => {
+    it('is a link still when the panel lists none of the songs changed on another device, and shows no row', async () => {
         reveal.mockClear()
         const said = await status(signedIn({changedElsewhere: ['song-9'], songs: new Map([['song-9', CHANGED]])}))
         expect(said).toBe('Songs changed on another device: 1')
-        expect(target.querySelector('button.place-status-changed')).toBeNull()
-        expect(target.querySelector('button')).toBeNull()
+        const link = target.querySelector<HTMLButtonElement>('button.place-status-changed')
+        expect(link?.getAttribute('aria-haspopup')).toBe('dialog')
+        link?.click()
+        expect(reveal).not.toHaveBeenCalled()
+        // Opens the choice for that song (test/versionChoice.test.ts); this state has no engine, so
+        // it ends with nothing to show: waited for as a second ask joins it.
+        expect(await chooseVersion('song-9', '')).toBe('gone')
+        expect(toasts()).toEqual([])
     })
 
     it('says a full account with its numbers, and does not count its refused songs as waiting', async () => {
@@ -345,7 +356,7 @@ describe('moving a song', () => {
         expect(menu('song-1', 'Starfall Overture')).toBe('Keep only on this device')
         press()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('Keep "Starfall Overture" only on this device?\n\nIt leaves your account. Your other devices keep their own copy, only on those devices.')
+        expect(asyncPromptStore.confirmState.question).toBe('Keep "Starfall Overture" only on this device?\n\nIt leaves your account. Your other devices each keep the copy they have, but changes no longer pass between them.')
         expect(asyncPromptStore.confirmState.safe).toBe(true)
         // No leaves it where it is.
         asyncPromptStore.answerConfirm(false)
@@ -431,9 +442,21 @@ describe('moving a song', () => {
         harness = await startHarness()
         await onDevice(harness, 'song-1', 'Starfall Overture')
         await harness.engine.moveToAccount(['song-1'])
+        // Marked as the interface reads it, with nothing for the engine to choose between: the
+        // choice says so, and the move does not go on (the choice itself: test/versionChoice.test.ts).
         switchOn(signedIn({songs: new Map([['song-1', CHANGED]]), changedElsewhere: ['song-1']}))
         testSync.engine = harness.engine
-        vi.spyOn(harness.engine, 'askToDevice').mockResolvedValue({kind: 'choose-first', songs: ['song-1']})
+        const ask = vi.spyOn(harness.engine, 'askToDevice')
+        menu('song-1', 'Starfall Overture')
+        press()
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" no longer has two versions to choose from.'))
+        expect(ask).not.toHaveBeenCalled()
+        expect(asyncPromptStore.confirmState.deferred).toBeNull()
+
+        // Not marked, and the engine still says to pick first: it is said, and nothing is asked.
+        testSync.state = signedIn({songs: new Map([['song-1', UP_TO_DATE]])})
+        logger.clearToasts()
+        ask.mockResolvedValue({kind: 'choose-first', songs: ['song-1']})
         menu('song-1', 'Starfall Overture')
         press()
         await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" was changed on another device. Choose which version to keep first.'))

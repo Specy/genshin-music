@@ -6,8 +6,9 @@
    * side, until pressed or closed; the notice, once, that the Account is refused; and each unread
    * notice of the service, once, as a dialog, after the App's own welcome and update prompts; and
    * at the first sign-in on a device that has songs, the offer to move them to the Account, with
-   * the list for choosing songs, which the account page opens too (the study, 3.3). The offer and
-   * the list are loaded only once someone is signed in.
+   * the list for choosing songs, which the account page opens too (the study, 3.3); and the choice
+   * between the two versions of a song changed on another device. The offer, the list and the
+   * choice are loaded only once someone is signed in.
    */
   import { onDestroy, untrack } from 'svelte';
   import { APP_NAME } from '$core/legacyConfig';
@@ -143,3 +144,4 @@
 </script>
 
 <MusicPart signedIn load={() => import('./MoveSongsList.svelte')} props={{}} />
+<MusicPart signedIn load={() => import('./VersionChoice.svelte')} props={{}} />

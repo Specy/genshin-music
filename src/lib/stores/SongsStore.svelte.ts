@@ -7,8 +7,8 @@ import {
   type SongStorable,
 } from '$core/Songs/Song.svelte';
 import { syncHooks } from '$lib/sync/hooks';
-import type { ChosenPlace } from '$lib/sync/engine';
-import { sayNotKept } from '$lib/music/songPlaces.svelte';
+import type { ChosenPlace, SongSeen } from '$lib/sync/engine';
+import { sayNotKept, sayNotRemoved } from '$lib/music/songPlaces.svelte';
 
 class SongsStore {
   songs: SongStorable[] = $state([]);
@@ -22,13 +22,22 @@ class SongsStore {
     });
   };
   _DANGEROUS_CLEAR_ALL_SONGS = async () => {
-    await songService._clearAll();
+    // While sync runs, as one step with its writes of songs (syncHooks.clearing).
+    await syncHooks.clearing(() => songService._clearAll());
     this.sync();
   };
-  removeSong = async (id: string) => {
-    await songService.removeSong(id);
-    syncHooks.songRemoved(id);
+  /**
+   * Removes the song `id`, named `name`, once `ask` answers yes, and answers whether it did. While
+   * sync runs, only if the song was not written since the person was asked, nor changed on another
+   * device: otherwise it stays, and the person is told.
+   */
+  removeAsked = async (id: string, name: string, ask: () => Promise<boolean>) => {
+    const seen = await syncHooks.seen(id);
+    if (!(await ask())) return false;
+    const removed = await syncHooks.removing(id, seen, () => songService.removeSong(id));
+    if (removed === 'changed') sayNotRemoved(name);
     this.sync();
+    return removed === 'removed';
   };
   /**
    * `place` is where a prompt asked the song to go (askSongName), said again when sync could not
@@ -42,8 +51,7 @@ class SongsStore {
     return result;
   };
   renameSong = async (id: string, name: string) => {
-    await songService.renameSong(id, name);
-    syncHooks.songSaved(id);
+    await syncHooks.written(id, () => songService.renameSong(id, name), 'details');
     this.sync();
   };
   updateSong = async (song: Song) => {
@@ -52,9 +60,31 @@ class SongsStore {
         while also possible to store the song in the current memory, but could cause issues of the song being out of sync with the db
         */
     const serialized = song.serialize();
-    await songService.updateSong(song.id!, serialized);
-    if (song.id !== null) syncHooks.songSaved(song.id);
-    const index = this.songs.findIndex((s) => s.id === song.id);
+    const { id } = song;
+    if (id !== null)
+      await syncHooks.written(id, () => songService.updateSong(id, serialized), 'content');
+    else await songService.updateSong(song.id!, serialized);
+    this.showSaved(serialized);
+  };
+  /** The song `id` as it is now, for a change the person is about to be asked about. */
+  seen = (id: string) => syncHooks.seen(id);
+  /**
+   * Writes `song` over the stored song of its ID only while that song is as it was `seen`
+   * (this.seen): `written` false, writing nothing, when it was written since or changed on another
+   * device; `seen`, the song as it is once written. With sync not running, or nothing seen, it is
+   * updateSong.
+   */
+  replaceSong = async (song: Song, seen: SongSeen | null) => {
+    const { id } = song;
+    if (id === null) return { written: false, seen: null };
+    const serialized = song.serialize();
+    const done = await syncHooks.replacing(id, seen, () => songService.updateSong(id, serialized));
+    if (done.written) this.showSaved(serialized);
+    return done;
+  };
+  /** Shows a song just saved in its row, or reads every song again for one it has no row for. */
+  showSaved = (serialized: SerializedSong) => {
+    const index = this.songs.findIndex((s) => s.id === serialized.id);
     if (index !== -1) {
       this.songs[index] = extractStorable(serialized);
     } else {
@@ -65,21 +95,27 @@ class SongsStore {
     if (id === null) return null;
     return await songService.getSongById(id);
   };
+  /**
+   * Puts the song in the folder `folderId` (null: in none). Only its folder is written, on the song
+   * as it is stored when it is written, so that a version written meanwhile is not written over.
+   */
   addSongToFolder = async (song: SerializedSong, folderId: string | null) => {
     song.folderId = folderId;
-    await songService.updateSong(song.id!, song);
-    if (song.id !== null) syncHooks.songSaved(song.id);
+    const { id } = song;
+    if (id !== null)
+      await syncHooks.written(id, () => songService.setSongFolder(id, folderId), 'details');
     this.sync();
   };
+  /** Takes every song still in the folder `folderId` out of it, writing only their folder. */
   clearSongsInFolder = async (folderId: string) => {
     const storedSongs = this.songs.filter((song) => song.folderId === folderId);
-    const songs = await songService.getManySerializedFromStorable(storedSongs);
-    for (const song of songs) {
-      if (song != null) {
-        song.folderId = null;
-        await songService.updateSong(song.id!, song);
-        if (song.id !== null) syncHooks.songSaved(song.id);
-      }
+    for (const { id } of storedSongs) {
+      if (id === null) continue;
+      await syncHooks.written(
+        id,
+        () => songService.setSongFolder(id, null, (now) => now.folderId === folderId),
+        'details'
+      );
     }
     this.sync();
   };

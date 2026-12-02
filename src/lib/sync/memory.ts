@@ -30,10 +30,28 @@ export type SongPlace = (typeof SONG_PLACES)[number];
 export const SONG_INTENTS = ['synced', 'local', 'deleted'] as const;
 export type SongIntent = (typeof SONG_INTENTS)[number];
 
+/** A song's name and folder: what a rename or a move to a folder changes, and nothing else. */
+export interface SongDetails {
+  readonly name: string;
+  readonly folderId: string | null;
+}
+
 /** The Account's version of a song changed on another device, held beside the device's own. */
 export interface HeldVersion {
   readonly version: SongVersion;
+  /** The song exactly as the Account holds it at `version`. */
   readonly song: SerializedSong;
+  /**
+   * The name and folder this device gave the song since it took that version (a folder removed
+   * meanwhile, say), when they differ from the Account's: kept on the song if the person keeps the
+   * Account's version, so that they are not lost. null when there are none.
+   */
+  readonly local: SongDetails | null;
+  /**
+   * When the service wrote that version, by the service's clock, in milliseconds: only ever shown,
+   * never compared with a time of the device's. null when it is not known.
+   */
+  readonly changedAt: number | null;
 }
 
 /** Why the service will not take a song as it is now; it stays waiting. */
@@ -67,6 +85,33 @@ export interface SongRecord {
   /** The Account's version, when the song was changed on another device as well as here. */
   readonly other: HeldVersion | null;
   readonly refusal: SongRefusal | null;
+  /**
+   * When the service wrote the version `version`, by its clock, as HeldVersion's changedAt: known
+   * when the device fetched that version, null otherwise (one it sent itself, or an older build).
+   */
+  readonly versionChangedAt: number | null;
+}
+
+/**
+ * What the device notes of the writes of one song on it while sync runs, whoever writes it: sync,
+ * an editor, a rename, a move to a folder, another tab. `mark` is new at every write; `content` is
+ * the mark of the last write that changed more than the song's name and folder, which an editor
+ * checks its save against, so that a rename or a move made meanwhile is no conflict
+ * (SyncEngine.saveEdited). A song with none has not been written since sync began noting. The mark
+ * is noted before the song is written, so that a write that fails half way leaves a mark newer than
+ * any editor's, and its save is kept apart rather than written over it.
+ */
+export interface SongWrites {
+  readonly id: SongId;
+  readonly mark: string;
+  /** null while no write of the content was noted. */
+  readonly content: string | null;
+  /**
+   * When that write was sync's, of a version taken from the Account: the name and folder the
+   * Account last gave the song, so that the Account's version is known exactly even once this
+   * device renamed it or moved it to another folder. null when the write was this device's own.
+   */
+  readonly account: SongDetails | null;
 }
 
 /** What the device remembers beside a folder of an Account. */
@@ -121,7 +166,16 @@ export interface DeviceRecord {
   readonly session: Session;
   /** The person signed out while the service could not be told; it is told first next time. */
   readonly endOwed: boolean;
+  /**
+   * The songs sync took off this device, or kept as Local Songs, because they were deleted on
+   * another device, the latest last: an editor that still holds one says so as it saves it
+   * (SyncEngine.saveEdited). At most DELETED_ELSEWHERE_KEPT.
+   */
+  readonly deletedElsewhere: readonly SongId[];
 }
+
+/** How many of the songs deleted on another device the device remembers (deletedElsewhere). */
+export const DELETED_ELSEWHERE_KEPT = 100;
 
 export function newAccountRecord(profile: ProfileId): AccountRecord {
   return {
@@ -136,7 +190,11 @@ export function newAccountRecord(profile: ProfileId): AccountRecord {
   };
 }
 
-export const NEW_DEVICE_RECORD: DeviceRecord = { session: { kind: 'signed-out' }, endOwed: false };
+export const NEW_DEVICE_RECORD: DeviceRecord = {
+  session: { kind: 'signed-out' },
+  endOwed: false,
+  deletedElsewhere: [],
+};
 
 /** A change to one record, made at once: given what is stored, what to store (undefined: none). */
 export type RecordChange<T> = (stored: T | undefined) => T | undefined;
@@ -149,6 +207,8 @@ export interface SyncMemory {
   song(id: SongId): Promise<SongRecord | undefined>;
   songs(): Promise<SongRecord[]>;
   changeSong(id: SongId, change: RecordChange<SongRecord>): Promise<SongRecord | undefined>;
+  writes(id: SongId): Promise<SongWrites | undefined>;
+  changeWrites(id: SongId, change: RecordChange<SongWrites>): Promise<SongWrites | undefined>;
   folder(id: FolderId): Promise<FolderRecord | undefined>;
   folders(): Promise<FolderRecord[]>;
   changeFolder(id: FolderId, change: RecordChange<FolderRecord>): Promise<FolderRecord | undefined>;
@@ -164,6 +224,7 @@ export interface SyncMemory {
 /** The memory held in this tab only: the tests' memory, shared by the engines that stand for tabs. */
 export function inMemorySyncMemory(): SyncMemory {
   const songs = new Map<SongId, SongRecord>();
+  const writes = new Map<SongId, SongWrites>();
   const folders = new Map<FolderId, FolderRecord>();
   const accounts = new Map<ProfileId, AccountRecord>();
   let device = NEW_DEVICE_RECORD;
@@ -177,6 +238,8 @@ export function inMemorySyncMemory(): SyncMemory {
     song: async (id) => songs.get(id),
     songs: async () => [...songs.values()],
     changeSong: async (id, change) => changeIn(songs, id, change),
+    writes: async (id) => writes.get(id),
+    changeWrites: async (id, change) => changeIn(writes, id, change),
     folder: async (id) => folders.get(id),
     folders: async () => [...folders.values()],
     changeFolder: async (id, change) => changeIn(folders, id, change),
@@ -242,11 +305,30 @@ function parseRefusal(value: unknown): SongRefusal | null | undefined {
   return undefined;
 }
 
+/** A time of the service's, or null when none is known: a record from an older build has none. */
+function parseTime(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function parseDetails(value: unknown): SongDetails | null | undefined {
+  if (value === null) return null;
+  if (!isObject(value) || typeof value.name !== 'string') return undefined;
+  const { folderId } = value;
+  if (folderId !== null && typeof folderId !== 'string') return undefined;
+  return { name: value.name, folderId };
+}
+
 function parseHeld(value: unknown): HeldVersion | null | undefined {
   if (value === null) return null;
   if (!isObject(value) || !isCount(value.version) || !isSerializedSong(value.song))
     return undefined;
-  return { version: value.version, song: value.song };
+  return {
+    version: value.version,
+    song: value.song,
+    changedAt: parseTime(value.changedAt),
+    // A record from an older build has none: nothing of this device's own was kept beside it.
+    local: parseDetails(value.local) ?? null,
+  };
 }
 
 export function parseSongRecord(value: unknown): SongRecord | undefined {
@@ -267,7 +349,33 @@ export function parseSongRecord(value: unknown): SongRecord | undefined {
     refusal === undefined
   )
     return undefined;
-  return { id, account, intent, version, changed, edit, editedAt, other, refusal };
+  return {
+    id,
+    account,
+    intent,
+    version,
+    changed,
+    edit,
+    editedAt,
+    other,
+    refusal,
+    // A record from an older build has none: the time is not known.
+    versionChangedAt: parseTime(value.versionChangedAt),
+  };
+}
+
+export function parseSongWrites(value: unknown): SongWrites | undefined {
+  if (!isObject(value)) return undefined;
+  const { id, mark, content } = value;
+  const account = parseDetails(value.account);
+  if (
+    typeof id !== 'string' ||
+    typeof mark !== 'string' ||
+    (content !== null && typeof content !== 'string') ||
+    account === undefined
+  )
+    return undefined;
+  return { id, mark, content, account };
 }
 
 export function parseFolderRecord(value: unknown): FolderRecord | undefined {
@@ -313,5 +421,7 @@ function parseSession(value: unknown): Session | undefined {
 export function parseDeviceRecord(value: unknown): DeviceRecord | undefined {
   if (!isObject(value) || typeof value.endOwed !== 'boolean') return undefined;
   const session = parseSession(value.session);
-  return session === undefined ? undefined : { session, endOwed: value.endOwed };
+  // A record from an older build has no list: nothing was deleted elsewhere since.
+  const deletedElsewhere = isIdList(value.deletedElsewhere) ? value.deletedElsewhere : [];
+  return session === undefined ? undefined : { session, endOwed: value.endOwed, deletedElsewhere };
 }

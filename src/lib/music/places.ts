@@ -112,7 +112,8 @@ export type StatusLine =
   | { readonly kind: 'offline-saved' }
   /**
    * `songs`: the songs changed on another device, the first to be shown first; `shown`, the
-   * first of them the panel lists, which the line is a link to, or null when it lists none.
+   * first of them the panel lists, or null when it lists none. The line opens the choice of a
+   * version for `shown`, or for the first of `songs` when it is null.
    */
   | { readonly kind: 'changed'; readonly songs: readonly string[]; readonly shown: string | null }
   | { readonly kind: 'full'; readonly allowance: Allowance }
@@ -242,6 +243,30 @@ export function sayNotKept(notKept: NotKept): void {
       : t('places:new_song_no_room', { reason: noRoomText(notKept) }),
     8000
   );
+}
+
+/**
+ * The name of this device's version of the song `name` kept as a separate song, as keeping both
+ * names it and an editor's save kept apart: "Name (this device)", one string in each language.
+ */
+export function copyName(name: string): string {
+  return t('places:kept_both_name', { song_name: name });
+}
+
+/** The song `name` was not deleted: it changed while the person was asked (songsStore.removeAsked). */
+export function sayNotRemoved(name: string): void {
+  logger.warn(t('places:not_removed_changed', { song_name: name }), 8000);
+}
+
+/** The folder `folderName` was not deleted: `songNames`, in it, changed while the person was asked. */
+export function sayFolderNotRemoved(folderName: string, songNames: readonly string[]): void {
+  const songs = new Intl.ListFormat(language(), { type: 'conjunction' }).format(songNames);
+  logger.warn(t('places:folder_not_removed', { folder_name: folderName, songs }), 12000);
+}
+
+/** A new roll of the chart `name` was kept apart from it: the chart changed since it was made. */
+export function sayRollKeptApart(name: string): void {
+  logger.warn(t('places:roll_kept_apart', { song_name: name }), 8000);
 }
 
 /** The filter of the Songs panel by place; while signed out it keeps every song. */

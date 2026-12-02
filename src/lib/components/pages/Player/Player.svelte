@@ -663,12 +663,12 @@
   }
 
   async function removeSong(name: string, id: string) {
-    const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
-    if (!mounted) return;
-    if (result) {
-      await songsStore.removeSong(id);
-      Analytics.userSongs('delete', { page: 'player' });
-    }
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    const removed = await songsStore.removeAsked(id, name, async () => {
+      const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
+      return mounted && result === true;
+    });
+    if (removed) Analytics.userSongs('delete', { page: 'player' });
   }
 
   async function renameSong(newName: string, id: string) {

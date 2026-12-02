@@ -12,6 +12,7 @@
   import { floatingDropdown } from '../utility/floatingDropdown';
   import { syncStore } from '$stores/SyncStore.svelte';
   import { keepOnDevice, moveToAccount, moving } from '$lib/music/places';
+  import { guarded } from '$lib/music/songGuard';
   import { t } from '$i18n/binding.svelte';
 
   let { id, name }: { id: string | null; name: string } = $props();
@@ -20,9 +21,10 @@
   const signedIn = $derived(syncStore.state.session.kind === 'signed-in');
   const inAccount = $derived(id !== null && syncStore.state.songs.has(id));
 
+  /** A song changed on another device is moved once the person has picked a version. */
   function press(song: string, move: (id: string, name: string) => Promise<void>) {
     menu?.close();
-    void move(song, name);
+    guarded(song, name, () => void move(song, name));
   }
 </script>
 

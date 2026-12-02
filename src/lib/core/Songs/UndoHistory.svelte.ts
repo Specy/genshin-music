@@ -57,6 +57,9 @@ const STRANDED = Symbol('undo-history-stranded')
 
 type Position<D> = UndoStep<D> | typeof BOTTOM | typeof STRANDED
 
+/** Where a history stands, as markSavepoint takes it (UndoHistory.position). */
+export type HistoryPosition<D> = Position<D>
+
 export class UndoHistory<D> {
     #undo: UndoStep<D>[] = []
     #redo: UndoStep<D>[] = []
@@ -179,8 +182,24 @@ export class UndoHistory<D> {
         this.#bump()
     }
 
-    /** Called on a real save. The song is clean exactly while it sits here. */
-    markSavepoint(): void {
+    /**
+     * Where the history stands now, which a save begun now writes: given to markSavepoint once that
+     * save has landed, an edit made while it was under way leaves the song dirty, as it is.
+     */
+    get position(): HistoryPosition<D> {
+        return this.#hasOpenDeltas ? STRANDED : (this.#undo.at(-1) ?? BOTTOM)
+    }
+
+    /**
+     * Called on a real save, with the position the save wrote (`at`, read as it began) when it was
+     * not written at once. The song is clean exactly while it sits there.
+     */
+    markSavepoint(at?: HistoryPosition<D>): void {
+        if (at !== undefined) {
+            this.#savepoint = at
+            this.#bump()
+            return
+        }
         //Deliberately does NOT settle: an autosave landing mid Duration Hold must not split the
         //gesture into two Steps.
         //

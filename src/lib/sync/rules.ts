@@ -7,9 +7,11 @@ import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type {
   CatchUp,
   HeldVersion,
+  SongDetails,
   SongPlace,
   SongRecord,
   SongRefusal,
+  SongWrites,
   FolderRecord,
 } from './memory';
 import {
@@ -23,7 +25,7 @@ import {
   type SongChange,
   type SongVersion,
 } from './service';
-import { sameSong } from './songFile';
+import { sameContent, sameSong } from './songFile';
 
 /**
  * How long an edit is held back before it is sent, so that the composer's automatic saves, a few
@@ -88,6 +90,7 @@ export function newSongRecord(id: string, account: ProfileId, editedAt: number):
     editedAt,
     other: null,
     refusal: null,
+    versionChangedAt: null,
   };
 }
 
@@ -260,6 +263,8 @@ export function afterPut(record: SongRecord, version: SongVersion, sentEdit: num
   return {
     ...record,
     version: Math.max(record.version, version),
+    // The service answers a put with no time.
+    versionChangedAt: version > record.version ? null : record.versionChangedAt,
     changed: record.edit !== sentEdit,
     refusal: null,
   };
@@ -269,9 +274,30 @@ export const CONFLICT_CHOICES = ['device', 'account', 'both'] as const;
 export type ConflictChoice = (typeof CONFLICT_CHOICES)[number];
 
 /**
+ * The song that keeping the Account's version (or both) writes over the device's: the Account's,
+ * with the name and folder this device gave it since it took that version (HeldVersion.local).
+ */
+export function takenVersion(id: string, other: HeldVersion): SerializedSong {
+  return other.local === null
+    ? { ...other.song, id }
+    : { ...other.song, id, name: other.local.name, folderId: other.local.folderId };
+}
+
+/** Whether keeping the Account's version keeps a name or folder of this device's own, to send. */
+function keepsLocalDetails(other: HeldVersion): boolean {
+  return (
+    other.local !== null &&
+    (other.local.name !== other.song.name || other.local.folderId !== other.song.folderId)
+  );
+}
+
+/**
  * The record once the person picked between this device's version and the Account's [0037].
  * Keeping this device's sends it from the Account's version, so that it replaces it; keeping the
- * Account's, or both, agrees with the Account's, the device's own going to a copy with keepBoth.
+ * Account's, or both, agrees with the Account's, which sync has written over the device's song,
+ * the device's own going to a copy with keepBoth, and sends only the name and folder this device
+ * gave the song since (takenVersion), when it gave any. The held version is only ever a version
+ * the Account holds, so nothing else of this device's own is in it to send.
  */
 export function resolved(
   record: SongRecord,
@@ -282,21 +308,160 @@ export function resolved(
     return {
       ...record,
       version: other.version,
+      versionChangedAt: other.changedAt,
       changed: true,
       edit: record.edit + 1,
       editedAt: 0,
       other: null,
       refusal: null,
     };
-  return { ...record, version: other.version, changed: false, other: null, refusal: null };
+  const local = keepsLocalDetails(other);
+  return {
+    ...record,
+    version: other.version,
+    versionChangedAt: other.changedAt,
+    changed: local,
+    edit: local ? record.edit + 1 : record.edit,
+    editedAt: local ? 0 : record.editedAt,
+    other: null,
+    refusal: null,
+  };
 }
 
 /**
- * The name of this device's version kept as a separate Local Song, as the owner chose: "Name
- * (this device)". `suffix` is "this device" in the person's language, given by the interface.
+ * What an editor (the Composer, the VSRG Composer) holds of the song it opened, which each of its
+ * saves says it was made from: the mark of the last write of the song's content then (SongWrites),
+ * and its name and folder then, which a save leaves as the device has them unless the editor
+ * changed them itself.
  */
-export function keptBothName(name: string, suffix: string): string {
-  return `${name} (${suffix})`;
+export interface OpenedVersion {
+  readonly id: string;
+  /** null when no write of the song's content had been noted. */
+  readonly content: string | null;
+  readonly name: string;
+  readonly folderId: string | null;
+  /**
+   * The song as it was opened, while no write of its content had been noted (`content` null): with
+   * no mark to compare, a save compares it with what the device holds (contentSince). null otherwise.
+   */
+  readonly base: SerializedSong | null;
+}
+
+export function openedVersion(
+  id: string,
+  song: SerializedSong,
+  writes: SongWrites | undefined
+): OpenedVersion {
+  const content = writes?.content ?? null;
+  return {
+    id,
+    content,
+    name: song.name,
+    folderId: song.folderId,
+    base: content === null ? song : null,
+  };
+}
+
+/**
+ * Whether the song's content was written since an editor opened it at `opened`, by anyone: its
+ * mark moved; or, with no write noted then nor since, the device holds (`deviceSong`) another
+ * content than the editor opened, written by what notes no mark.
+ */
+export function contentSince(
+  opened: OpenedVersion,
+  writes: SongWrites | undefined,
+  deviceSong: SerializedSong | null
+): boolean {
+  const now = writes?.content ?? null;
+  if (now !== opened.content) return true;
+  if (now !== null || deviceSong === null) return false;
+  return opened.base === null || !sameContent(opened.base, deviceSong);
+}
+
+/**
+ * The song an editor's save writes over the device's (`deviceSong`): what the editor holds, with
+ * the name and the folder the device has now, unless the editor changed them itself since it
+ * opened the song: a rename or a move made meanwhile elsewhere is kept ("no folder" is a folder).
+ */
+export function mergedSave(
+  edited: SerializedSong,
+  opened: OpenedVersion,
+  deviceSong: SerializedSong
+): SerializedSong {
+  return {
+    ...edited,
+    id: opened.id,
+    name: edited.name === opened.name ? deviceSong.name : edited.name,
+    folderId: edited.folderId === opened.folderId ? deviceSong.folderId : edited.folderId,
+  };
+}
+
+/** Why an editor's save went to a separate Local Song rather than over the song it opened. */
+export type CopyReason =
+  /** The song's content was written since the editor opened it: what the device holds stays. */
+  | 'changed'
+  /** The device no longer holds the song: sync took it off because it was deleted elsewhere. */
+  | 'deleted-elsewhere'
+  /** The device no longer holds the song: deleted here, or taken off at a sign-out. */
+  | 'gone';
+
+/** What an editor's save does to the device and to the song's record (SyncEngine.saveEdited). */
+export type EditorSaveEffect =
+  /** Write it, with mergedSave: nothing but a name or a folder was written since it was opened. */
+  | { readonly kind: 'write' }
+  /**
+   * Write it, and hold what the device holds now beside it as the Account's version: sync took
+   * that version from the Account since the editor opened the song, and nothing was written over
+   * it since, so it is what the Account holds; the person picks [0037].
+   */
+  | { readonly kind: 'hold'; readonly other: HeldVersion }
+  /** Write it as a separate Local Song, under a new ID, and leave what the device holds as it is. */
+  | { readonly kind: 'copy'; readonly why: CopyReason };
+
+/**
+ * What an editor's save of `edited`, made from `opened`, does: nothing anyone wrote meanwhile is
+ * written over [0037]. A save made from what the device holds is written; one made from an older
+ * content is written beside the newer one: as this device's version against the Account's, when the
+ * newer one is exactly a version sync took from the Account, and as a separate Local Song
+ * otherwise; and a song no longer on the device is kept as a new Local Song. `deletedElsewhere`:
+ * whether sync took the song off this device, or kept it as a Local Song, because it was deleted
+ * on another device.
+ */
+export function editorSaveEffect(
+  opened: OpenedVersion,
+  edited: SerializedSong,
+  record: SongRecord | undefined,
+  deviceSong: SerializedSong | null,
+  writes: SongWrites | undefined,
+  deletedElsewhere: boolean
+): EditorSaveEffect {
+  if (deviceSong === null)
+    return { kind: 'copy', why: deletedElsewhere ? 'deleted-elsewhere' : 'gone' };
+  if (!contentSince(opened, writes, deviceSong) || sameContent(edited, deviceSong))
+    return { kind: 'write' };
+  const account = writes?.account ?? null;
+  if (
+    account !== null &&
+    record?.intent === 'synced' &&
+    record.version > 0 &&
+    !record.changed &&
+    record.other === null
+  ) {
+    // Only the name and folder can have been written since the version was taken: the Account's
+    // version is the device's song with the Account's name and folder.
+    const local: SongDetails = { name: deviceSong.name, folderId: deviceSong.folderId };
+    const same = local.name === account.name && local.folderId === account.folderId;
+    return {
+      kind: 'hold',
+      other: {
+        version: record.version,
+        song: { ...deviceSong, name: account.name, folderId: account.folderId },
+        changedAt: record.versionChangedAt,
+        local: same ? null : local,
+      },
+    };
+  }
+  return { kind: 'copy', why: 'changed' };
 }
 
 /** Whether a song's own content is not in the Account yet: it would be lost by removing it. */

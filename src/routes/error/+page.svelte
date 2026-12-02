@@ -11,6 +11,7 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { fileService } from '$core/Services/FileService';
   import { songService } from '$core/Services/SongService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
@@ -22,10 +23,15 @@
     setPageVisited('error');
   });
 
+  // A song changed on another device is deleted only once the person picked a version, and with
+  // sync running, only as it was when they were asked (songGuard.ts, songsStore.removeAsked).
   const deleteSong = async (name: string, id: string) => {
-    if (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) {
-      await songsStore.removeSong(id);
-    }
+    if (mustPickFirst(id) && !(await pickFirst(id, name))) return;
+    await songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+    );
   };
 
   const deleteAllSongs = async () => {

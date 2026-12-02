@@ -3,16 +3,20 @@ import {
     SEND_HOLD_MS,
     afterPut,
     catchUpAfter,
+    contentSince,
+    editorSaveEffect,
     fetchedEffect,
     firstSignInOffer,
     folderChangeEffect,
     folderNameForService,
-    keptBothName,
+    mergedSave,
     movingTogether,
     newSongRecord,
+    openedVersion,
     placeForNewSong,
     resolved,
     signOutPlan,
+    takenVersion,
     songChangeEffect,
     songMark,
     unnamedFolderEffect,
@@ -20,7 +24,7 @@ import {
     waitAfterNoAnswer,
     whatToSend,
 } from '../src/lib/sync/rules'
-import type {SongRecord} from '../src/lib/sync/memory'
+import type {SongRecord, SongWrites} from '../src/lib/sync/memory'
 import {buildComposedSong} from './builders'
 
 // The rules of sync (src/lib/sync/rules.ts) as plain functions. A song file is game-dependent,
@@ -163,21 +167,25 @@ describe('what the device sends', () => {
 })
 
 describe('the three answers to "changed on another device"', () => {
-    const other = {version: 7, song: song('theirs')}
+    const other = {version: 7, song: song('theirs'), changedAt: 123, local: null}
     const conflicted = record({changed: true, other})
 
     it('keeping this device\'s replaces the Account\'s, sent from its version at once', () => {
         expect(resolved(conflicted, other, 'device'))
-            .toMatchObject({version: 7, changed: true, other: null, editedAt: 0})
+            .toMatchObject({version: 7, versionChangedAt: 123, changed: true, other: null, editedAt: 0})
     })
 
-    it('keeping the Account\'s, or both, agrees with the Account\'s version', () => {
+    it('keeping the Account\'s, or both, agrees with the Account\'s version, which holds nothing of this device\'s own', () => {
         for (const choice of ['account', 'both'] as const)
-            expect(resolved(conflicted, other, choice)).toMatchObject({version: 7, changed: false, other: null})
+            expect(resolved(conflicted, other, choice)).toMatchObject({version: 7, versionChangedAt: 123, changed: false, other: null})
     })
 
-    it('names the copy as the owner chose, with words the interface gives', () => {
-        expect(keptBothName('Starfall Overture', 'this device')).toBe('Starfall Overture (this device)')
+    it('keeping the Account\'s keeps the name and folder this device gave the song since, and sends them', () => {
+        const local = {...other, song: {...song('theirs'), folderId: 'f1'}, local: {name: 'theirs', folderId: null}}
+        expect(takenVersion('s1', local)).toMatchObject({id: 's1', name: 'theirs', folderId: null})
+        expect(takenVersion('s1', other)).toEqual({...other.song, id: 's1'})
+        for (const choice of ['account', 'both'] as const)
+            expect(resolved({...conflicted, edit: 3}, local, choice)).toMatchObject({version: 7, changed: true, edit: 4, other: null})
     })
 })
 
@@ -290,5 +298,69 @@ describe('a read of the whole collection after the service forgot the place', ()
         expect(unnamedFolderEffect({...folder, pending: null})).toBe('remove')
         expect(unnamedFolderEffect({...folder, pending: 'put'})).toBe('nothing')
         expect(unnamedFolderEffect({...folder, pending: 'remove'})).toBe('nothing')
+    })
+})
+
+describe('an editor that holds a song open', () => {
+    const writes = (patch: Partial<SongWrites> = {}): SongWrites => ({id: 's1', mark: 'm1', content: 'm1', account: null, ...patch})
+    const opened = openedVersion('s1', song('Song'), writes())
+    const edited = (name = 'Song') => ({...song(name), bpm: 999})
+
+    it('knows whether anyone wrote the song\'s content since it opened it, by the mark it opened it under', () => {
+        expect(opened).toEqual({id: 's1', content: 'm1', name: 'Song', folderId: null, base: null})
+        expect(contentSince(opened, writes(), song())).toBe(false)
+        // A rename or a move to a folder is a write with a new mark, but not of the content.
+        expect(contentSince(opened, writes({mark: 'm2'}), song())).toBe(false)
+        expect(contentSince(opened, writes({mark: 'm2', content: 'm2'}), song())).toBe(true)
+        // A song with no write noted, opened as such, until one is noted: what it opened is compared
+        // with what the device holds, apart from its name and folder.
+        const unnoted = openedVersion('s1', song(), undefined)
+        expect(unnoted.base).toEqual(song())
+        expect(contentSince(unnoted, undefined, {...song('Renamed'), folderId: 'f1'})).toBe(false)
+        expect(contentSince(unnoted, writes({content: null}), song())).toBe(false)
+        expect(contentSince(unnoted, undefined, {...song(), bpm: 199})).toBe(true)
+        expect(contentSince(unnoted, writes(), song())).toBe(true)
+    })
+
+    it('writes a save made from what the device holds, keeping a name and a folder given meanwhile', () => {
+        const now = {...song('Renamed elsewhere'), folderId: null}
+        expect(editorSaveEffect(opened, edited(), record(), now, writes({mark: 'm3'}), false)).toEqual({kind: 'write'})
+        expect(mergedSave(edited(), opened, now)).toMatchObject({name: 'Renamed elsewhere', folderId: null, bpm: 999})
+        // Taken out of every folder elsewhere: "no folder" is kept too.
+        const inFolder = openedVersion('s1', {...song(), folderId: 'f1'}, writes())
+        expect(mergedSave({...edited(), folderId: 'f1'}, inFolder, {...song(), folderId: null}).folderId).toBeNull()
+        // What the editor changed itself is its own.
+        expect(mergedSave({...edited('Mine'), folderId: 'f2'}, opened, now)).toMatchObject({name: 'Mine', folderId: 'f2'})
+    })
+
+    it('holds a version sync took from the Account since beside the save, only while it is exactly the Account\'s', () => {
+        const taken = writes({mark: 'm2', content: 'm2', account: {name: 'Theirs', folderId: null}})
+        const theirs = song('Theirs')
+        expect(editorSaveEffect(opened, edited(), record({versionChangedAt: 123, version: 5}), theirs, taken, false)).toEqual({
+            kind: 'hold',
+            other: {version: 5, song: theirs, changedAt: 123, local: null},
+        })
+        // Taken out of its folder since (a folder removed elsewhere): the held version is still the
+        // Account's, and the folder this device gave it is kept beside it.
+        const inFolder = writes({mark: 'm3', content: 'm2', account: {name: 'Theirs', folderId: 'f1'}})
+        expect(editorSaveEffect(opened, edited(), record({version: 5}), theirs, inFolder, false)).toEqual({
+            kind: 'hold',
+            other: {version: 5, song: {...theirs, folderId: 'f1'}, changedAt: null, local: {name: 'Theirs', folderId: null}},
+        })
+        // With a change of this device's own on it (a rename not sent), or marked already, or
+        // leaving the Account, or written by another tab: kept as a separate song.
+        for (const now of [record({changed: true}), record({other: {version: 6, song: song('Held'), changedAt: null, local: null}}), record({intent: 'local'})])
+            expect(editorSaveEffect(opened, edited(), now, theirs, taken, false)).toEqual({kind: 'copy', why: 'changed'})
+        expect(editorSaveEffect(opened, edited(), record(), theirs, writes({mark: 'm2', content: 'm2'}), false)).toEqual({kind: 'copy', why: 'changed'})
+        expect(editorSaveEffect(opened, edited(), undefined, theirs, writes({mark: 'm2', content: 'm2'}), false)).toEqual({kind: 'copy', why: 'changed'})
+        // Written since with the very content the editor saves: nothing to keep apart.
+        expect(editorSaveEffect(opened, edited(), record(), {...edited(), name: 'Other'}, writes({mark: 'm2', content: 'm2'}), false)).toEqual({kind: 'write'})
+    })
+
+    it('keeps a song no longer on the device as a new Local Song, saying why', () => {
+        expect(editorSaveEffect(opened, edited(), undefined, null, undefined, true)).toEqual({kind: 'copy', why: 'deleted-elsewhere'})
+        expect(editorSaveEffect(opened, edited(), record({intent: 'deleted'}), null, undefined, false)).toEqual({kind: 'copy', why: 'gone'})
+        // Deleted elsewhere and kept here as a Local Song: written as any save of it.
+        expect(editorSaveEffect(opened, edited(), undefined, song(), writes(), true)).toEqual({kind: 'write'})
     })
 })

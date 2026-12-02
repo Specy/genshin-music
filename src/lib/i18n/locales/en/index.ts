@@ -1668,7 +1668,8 @@ export const i18n_en = {
     // Songs the account would not take, for a reason other than being full. number is a number of
     // songs.
     not_taken_count: 'Songs your account did not take, kept on this device: {{number}}',
-    // A link to the first such song. number is a number of songs.
+    // A link that opens the choice between the two versions of the first such song. number is a
+    // number of songs.
     changed_count: 'Songs changed on another device: {{number}}',
     // Shown signed out, with a "Sign in" button beside it.
     signed_out_line: 'Your songs are saved on this device only.',
@@ -1683,9 +1684,11 @@ export const i18n_en = {
     // In the "⋯" menu of a song.
     move_to_account: 'Move to my account',
     keep_on_device: 'Keep only on this device',
-    // A question with the answers No and Yes. song_name is the name of a song.
+    // A question with the answers No and Yes. song_name is the name of a song. Each other device
+    // that has the song keeps it as it is, as a song of that device's own, and edits made on one
+    // of them no longer reach the others.
     keep_on_device_question:
-      'Keep "{{song_name}}" only on this device?\n\nIt leaves your account. Your other devices keep their own copy, only on those devices.',
+      'Keep "{{song_name}}" only on this device?\n\nIt leaves your account. Your other devices each keep the copy they have, but changes no longer pass between them.',
     moved_to_account: '"{{song_name}}" is in your account now.',
     kept_on_device: '"{{song_name}}" is only on this device now.',
     // Said when a move could not reach the account yet; it goes on by itself later.
@@ -1767,6 +1770,90 @@ export const i18n_en = {
     // The person chose "In my account" for a new song, and the account had no room for it when it
     // was saved. reason says why, with the numbers, on a line of its own.
     new_song_no_room: 'The new song was saved on this device only.\n{{reason}}',
+    // The choice between two versions of a song changed both on this device and on another one.
+    // song_name is the name of a song.
+    versions_title: '"{{song_name}}" was changed on another device.',
+    versions_text: 'Choose which version to keep.',
+    // The titles of the two versions, side by side.
+    version_device: 'On this device',
+    version_account: 'In your account',
+    // date is a date and a time, already written in the language of the page.
+    version_changed: 'Changed: {{date}}',
+    version_saved: 'Saved: {{date}}',
+    // In place of the line above, for a version whose time of change is not known.
+    version_time_unknown: 'Not known when it was changed',
+    // A version's length, notes and tracks on one line: length is a time such as 2:31, notes and
+    // tracks are the two lines below. Change the separator only where it reads wrong.
+    version_details: '{{length}} · {{notes}} · {{tracks}}',
+    // number is a number, written; the form is chosen by that number, as for offer_question.
+    'notes_count+one': '{{number}} note',
+    'notes_count+other': '{{number}} notes',
+    'tracks_count+one': '{{number}} track',
+    'tracks_count+other': '{{number}} tracks',
+    // The three answers.
+    keep_both: 'Keep both',
+    keep_device: "Keep this device's",
+    keep_account: "Keep the account's",
+    keep_both_text: "Keeping both makes this device's a separate song, only on this device.",
+    // The name of the copy of this device's version, a separate song only on this device, made when
+    // both are kept or when a save could not go over the song. song_name is the song's name.
+    kept_both_name: '{{song_name}} (this device)',
+    // A version's name, for its Listen button, for screen readers and in the player while it plays.
+    // song_name is the song's name.
+    version_name_device: '{{song_name}}, on this device',
+    version_name_account: '{{song_name}}, in your account',
+    // Shown in the choice when one of the versions changed while it was open.
+    versions_changed: 'One of the versions changed while this was open. Look again, then choose.',
+    // The versions were chosen in another tab, or the song was deleted, while the person was asked.
+    versions_gone: '"{{song_name}}" no longer has two versions to choose from.',
+    versions_account_changed: 'Nothing was changed: another account is signed in now.',
+    versions_failed: 'Something went wrong, and nothing was changed. Try again.',
+    // The same, when the copy of this device's version was made before it went wrong. copy_name is
+    // the copy's name.
+    versions_failed_copied:
+      'Something went wrong. This device\'s version is kept as a separate song, "{{copy_name}}", and "{{song_name}}" still has two versions to choose from. Try again.',
+    // The same, when the song already holds the version in the account.
+    versions_failed_replaced:
+      '"{{song_name}}" now holds the version in your account, but something went wrong before the choice was done. Choose again.',
+    // Said once the person chose. copy_name is the name of the copy, such as "Name (this device)".
+    kept_device: 'Kept this device\'s version of "{{song_name}}".',
+    kept_account: 'Kept the version of "{{song_name}}" in your account.',
+    kept_both:
+      'Kept both. "{{song_name}}" is the version in your account, and "{{copy_name}}" is this device\'s, only on this device.',
+    // Said by the Composer when it saves a song that another device changed while it was open.
+    edit_kept_apart:
+      '"{{song_name}}" was changed on another device while you were editing it. Your changes are saved on this device. Choose which version to keep.',
+    // Said by the Composer when it saves a song that another device deleted while it was open.
+    edit_kept_local:
+      '"{{song_name}}" was deleted from your account on another device. Your changes are saved on this device only.',
+    // Said by the Composer when it saves a song that was changed meanwhile (in another tab, or here
+    // and on another device): the song stays as it is, and the save becomes a separate song, which
+    // the Composer shows from then on. copy_name is that song's name.
+    edit_copied:
+      '"{{song_name}}" changed while you were editing it. Nothing was replaced: your version is saved as a separate song, only on this device, "{{copy_name}}", and that is the one open now.',
+    // The same, for a song deleted from the account on another device meanwhile.
+    edit_deleted_elsewhere:
+      '"{{song_name}}" was deleted from your account on another device. Your version is saved as a song only on this device, and that is the one open now.',
+    // The same, for a song no longer on this device: deleted in another tab, or taken off this
+    // device at a sign-out.
+    edit_gone:
+      '"{{song_name}}" is no longer on this device. Your version is saved as a new song, only on this device, and that is the one open now.',
+    // Said by the Composer when, with no unsaved changes, it opens the newer version of its song.
+    edit_reloaded:
+      '"{{song_name}}" was changed in another tab or on another device. That version is open now.',
+    // The person was asked whether to delete a song, and it was changed before they answered.
+    not_removed_changed:
+      '"{{song_name}}" changed while you were asked, so it was not deleted. Look at it, then delete it again if you still want to.',
+    // The rhythm chart generator made a chart, and a new roll would have replaced it, but the chart
+    // had been changed since (in another tab, or on another device). song_name is the chart's name.
+    roll_kept_apart:
+      '"{{song_name}}" was changed since it was made, so it stays as it is, and this roll is a separate chart.',
+    // The person was asked whether to delete a folder (its songs are not deleted, only taken out of
+    // it), and some of its songs were changed before they answered: those stay in it, and the
+    // folder is not deleted. folder_name is the folder's name; songs is a list of the songs' names,
+    // already joined in the language of the page.
+    folder_not_removed:
+      'The folder "{{folder_name}}" was not deleted, because songs in it changed while you were asked: {{songs}}. They stay in it. Look at them, then delete the folder again if you still want to.',
   },
 } as const;
 

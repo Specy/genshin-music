@@ -22,6 +22,28 @@ export const SETTLE_MS = 5000;
 /** How often an open question is looked at again. */
 const LOOK_AGAIN_MS = 500;
 
+/**
+ * The App's own dialogs that are not its shared questions but take their turn with them: the choice
+ * of a version (versions.svelte.ts). While one is open, it counts as a question open, so that no
+ * dialog of the queue opens over it, and one showing steps aside until it closes.
+ */
+class OwnDialogs {
+  open = $state(0);
+}
+
+const ownDialogs = new OwnDialogs();
+
+/** Takes a turn for one of the App's own dialogs as it opens; the answer gives it back as it closes. */
+export function holdDialogs(): () => void {
+  ownDialogs.open += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    ownDialogs.open -= 1;
+  };
+}
+
 /** How a dialog ended: the person closed it, or it stepped aside before they did. */
 export type DialogEnd = 'closed' | 'withdrawn';
 
@@ -68,7 +90,8 @@ const askWithSelect: DialogAsk = (question, options, gone, choices = {}) => {
     $effect(() => {
       const other =
         asyncPromptStore.confirmState.deferred !== null ||
-        asyncPromptStore.promptState.deferred !== null;
+        asyncPromptStore.promptState.deferred !== null ||
+        ownDialogs.open > 0;
       if (!(other || gone()) || asyncPromptStore.selectState.deferred !== ours) return;
       withdrawn = true;
       asyncPromptStore.answerSelect(null);
@@ -91,7 +114,8 @@ export const BROWSER_DIALOGS: DialogParts = {
   questionOpen: () =>
     asyncPromptStore.confirmState.deferred !== null ||
     asyncPromptStore.promptState.deferred !== null ||
-    asyncPromptStore.selectState.deferred !== null,
+    asyncPromptStore.selectState.deferred !== null ||
+    ownDialogs.open > 0,
   async show(text, gone) {
     const answer = await askWithSelect(text, [{ value: 'ok', text: t('common:ok') }], gone, {
       focus: 'ok',

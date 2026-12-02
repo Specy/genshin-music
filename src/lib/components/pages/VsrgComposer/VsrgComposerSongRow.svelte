@@ -16,6 +16,7 @@
   import MusicPart from '$cmp/music/MusicPart.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
 
   let {
     data,
@@ -41,8 +42,11 @@
   //the null guard matters: an unsaved song's id is null, and so is a storable row's in theory
   const isCurrent = $derived(currentSongId !== null && data.id === currentSongId);
 
+  /** Opens the chart to edit it: one changed on another device once the person picked a version. */
   async function openSong() {
     if (isRenaming) return;
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name)))
+      return;
     const song = await songService.fromStorableSong(data);
     if (!song) return logger.error('Could not find song');
     functions.onClick(song as VsrgSong);
@@ -58,16 +62,25 @@
     openSong();
   }
 
+  // A chart changed on another device is renamed, moved or deleted only once the person has picked a
+  // version (src/lib/music/songGuard.ts); any other, at once, as before.
   function toggleRename() {
-    const wasRenaming = isRenaming;
-    if (wasRenaming) {
-      songsStore.renameSong(data.id!, songName);
-    }
-    isRenaming = !wasRenaming;
+    guarded(data.id, data.name, () => {
+      const wasRenaming = isRenaming;
+      if (wasRenaming) {
+        songsStore.renameSong(data.id!, songName);
+      }
+      isRenaming = !wasRenaming;
+    });
   }
 
   async function changeFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const id = e.currentTarget.value;
+    const select = e.currentTarget;
+    const id = select.value;
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name))) {
+      select.value = data.folderId || '_None';
+      return;
+    }
     const song = await songService.getOneSerializedFromStorable(data);
     if (!song) return logger.error('Could not find song');
     songsStore.addSongToFolder(song, id !== '_None' ? id : null);
@@ -80,9 +93,16 @@
   }
 
   async function deleteSong() {
-    const confirm = await asyncConfirm('Are you sure you want to delete this song?');
-    if (!confirm) return;
-    songsStore.removeSong(data.id!);
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name)))
+      return;
+    const { id, name } = data;
+    if (id === null) return;
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    void songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm('Are you sure you want to delete this song?')) === true
+    );
   }
 </script>
 

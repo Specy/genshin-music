@@ -155,6 +155,17 @@ class SongService {
         return this.updateSong(id, song)
     }
 
+    /**
+     * Puts the stored song `id` in the folder `folderId`, read as it is stored now so that nothing
+     * but its folder changes; `when` may say, of the song as it is now, that it is to stay as it is.
+     */
+    async setSongFolder(id: string, folderId: string | null, when: (song: SerializedSong) => boolean = () => true) {
+        const song = await this.getSongById(id)
+        if (song === null || !when(song)) return
+        song.folderId = folderId
+        return this.updateSong(id, song)
+    }
+
     async addSong(song: SerializedSong) {
         const id = DbInstance.generateId()
         song.id = id

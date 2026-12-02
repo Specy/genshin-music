@@ -35,6 +35,9 @@
   import type { KeyboardEventData } from '$lib/providers/KeyboardProvider';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { EditorSession } from '$lib/music/editorSession.svelte';
+  import { backgroundCounts, chartHistory } from '$cmp/pages/VsrgComposer/chartChanges';
+  import { music } from '$lib/music/switch.svelte';
   import { createShortcutListener, type ShortcutListener } from '$stores/KeybindsStore.svelte';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import { settingsService } from '$core/Services/SettingsService';
@@ -142,6 +145,30 @@
 
   let lastTimestamp = 0;
   let mounted = false;
+  /**
+   * The chart open here as sync knows it, while the switch is on (decision 0037 of
+   * specy-services): the version it was opened at, which each save says it was made from, so that
+   * a save never replaces unseen a version sync took meanwhile; with no unsaved work, a newer
+   * version that comes is opened in its place. With the switch off the page saves as it always did.
+   */
+  const editing = new EditorSession({
+    songId: () => vsrg.id,
+    // Not while the generation dialog is open: its rolls write the chart open here themselves.
+    clean: () => changes === 0 && !isGenerateVisible,
+    reload: (serialized, opened) => {
+      const parsed = songService.parseSong(serialized);
+      if (!(parsed instanceof VsrgSong)) return;
+      editing.hold(opened);
+      changes = 0;
+      // Loading its background song is no edit of the chart (adoptSong), which stays clean.
+      void adoptSong(parsed);
+    },
+  });
+  /** The count of changes as a save marks what it wrote (editing.save): those it counted then. */
+  const edits = chartHistory(
+    () => changes,
+    (left) => (changes = left)
+  );
   const heldKeys: (boolean | undefined)[] = [];
   const pressedDownHitObjects: (VsrgHitObject | undefined)[] = [];
   const cleanup: (() => void)[] = [];
@@ -532,8 +559,19 @@
     selectedTrack = newSelectedTrack;
   }
 
-  function setAudioSong(song: SerializedSong | null) {
-    changes++;
+  /**
+   * `loading`: the background song of a chart being opened, which with the switch on counts as an
+   * edit only where it changes the chart (its length, or a song no longer there), so that an editor
+   * with no unsaved change takes a newer version of its chart (editing, above). With the switch off
+   * it counts as one, as it always did.
+   */
+  function setAudioSong(song: SerializedSong | null, loading = false) {
+    const before = { audioSongId: vsrg.audioSongId, duration: vsrg.duration };
+    applyAudioSong(song);
+    if (backgroundCounts(before, vsrg, loading, music.on && music.signedIn)) changes++;
+  }
+
+  function applyAudioSong(song: SerializedSong | null) {
     if (song === null) {
       vsrg.setAudioSong(null);
       audioSong = null;
@@ -592,6 +630,7 @@
       const id = await songsStore.addSong(newVsrg, answer.place);
       newVsrg.set({ id });
       vsrg = newVsrg;
+      editing.added(newVsrg);
       //the references below point into the song being replaced
       forgetHitObjectsOfPreviousSong();
       renderableNotes = [];
@@ -792,8 +831,15 @@
         if ((await saveSong()) === null) return false;
       }
     }
-    changes++;
-    await adoptSong(song);
+    // Signed in, opening a chart is no edit of it, and it is read again with the version it is
+    // opened at; signed out, as with the switch off, it counts as one, as it always did.
+    if (music.on && music.signedIn) changes = 0;
+    else changes++;
+    const opened = music.on && song.id !== null ? await editing.open(song.id) : null;
+    const read = opened === null ? null : songService.parseSong(opened.song);
+    await adoptSong(read instanceof VsrgSong ? read : song);
+    if (read instanceof VsrgSong) editing.hold(opened?.opened ?? null);
+    else editing.hold(null, song.id === null ? null : song.serialize());
     return true;
   }
 
@@ -817,7 +863,7 @@
     forgetHitObjectsOfPreviousSong();
     syncInstruments();
     const loadedAudioSong = await songsStore.getSongById(song.audioSongId);
-    setAudioSong(loadedAudioSong);
+    setAudioSong(loadedAudioSong, true);
     calculateSnapPoints();
   }
 
@@ -835,6 +881,8 @@
     } else {
       await adoptSong(song);
     }
+    // Written whole by the generator just now: the version the device holds is this one.
+    editing.added(song);
     //what is on screen came straight back out of the library, so there is nothing unsaved about it
     changes = 0;
   }
@@ -868,10 +916,15 @@
     if (vsrg.id === null) {
       const id = await songsStore.addSong(vsrg, answer.place);
       vsrg.set({ id });
-    } else {
+      editing.added(vsrg);
+      changes = 0;
+    } else if (!editing.tracks(vsrg.id) || !(await editing.save(vsrg, edits))) {
       songsStore.updateSong(vsrg);
+      changes = 0;
     }
-    changes = 0;
+    //with the switch on, the save says which version it was made from (editing, above), never
+    //writes over what anyone wrote meanwhile, is never dropped, and takes off the count only the
+    //edits it wrote (edits, above): one made while it is under way stays unsaved
     return vsrg;
   }
 

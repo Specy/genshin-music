@@ -8,6 +8,8 @@
   import { fileService } from '$core/Services/FileService';
   import { songService } from '$core/Services/SongService';
   import { folderStore } from '$stores/FoldersStore.svelte';
+  import { songsStore } from '$stores/SongsStore.svelte';
+  import { pickAllFirst } from '$lib/music/songGuard';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { t } from '$i18n/binding.svelte';
   import FloatingDropdown from './utility/FloatingDropdown.svelte';
@@ -82,11 +84,15 @@
   }
 
   async function deleteFolder() {
-    const confirmed = await asyncConfirm(
-      t('menu:confirm_delete_folder', { folder_name: data.name })
+    // Its songs leave it: one changed on another device only once the person picked a version.
+    const songs = songsStore.songs.filter((song) => song.folderId === data.id);
+    if (!(await pickAllFirst(songs))) return;
+    // While sync runs, each song leaves it only as it was when the person was asked.
+    await folderStore.removeFolderAsked(
+      data,
+      async () =>
+        (await asyncConfirm(t('menu:confirm_delete_folder', { folder_name: data.name }))) === true
     );
-    if (!confirmed) return;
-    folderStore.removeFolder(data);
   }
 
   function toggleRename() {

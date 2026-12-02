@@ -12,29 +12,36 @@
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type { DeviceLibrary } from './device';
-import type {
-  AccountRecord,
-  Session,
-  SongPlace,
-  SongRecord,
-  SongRefusal,
-  SyncMemory,
+import {
+  DELETED_ELSEWHERE_KEPT,
+  type AccountRecord,
+  type HeldVersion,
+  type Session,
+  type SongPlace,
+  type SongDetails,
+  type SongRecord,
+  type SongRefusal,
+  type SongWrites,
+  type SyncMemory,
 } from './memory';
 import {
   READ_EVERY_MS,
   agreed,
   anythingWaiting,
   catchUpAfter,
+  contentSince,
   contentWaiting,
+  editorSaveEffect,
   fetchedEffect,
   firstSignInOffer,
   folderChangeEffect,
   folderNameForService,
   folderSortOrder,
   holding,
-  keptBothName,
+  mergedSave,
   movingTogether,
   newSongRecord,
+  openedVersion,
   placeForNewSong,
   refusalHolds,
   resolved,
@@ -42,14 +49,17 @@ import {
   signOutPlan,
   songChangeEffect,
   songMark,
+  takenVersion,
   unnamedFolderEffect,
   unnamedSongEffect,
   waitAfterNoAnswer,
   whatToSend,
   afterPut,
   type ConflictChoice,
+  type CopyReason,
   type FirstSignInOffer,
   type NewSongPlace,
+  type OpenedVersion,
   type SongEffect,
   type SongMark,
 } from './rules';
@@ -68,9 +78,10 @@ import {
   type ServiceErrorCode,
   type SongVersion,
 } from './service';
-import { decodeSongFile, encodeSongFile } from './songFile';
+import { decodeSongFile, encodeSongFile, sameContent, sameSong } from './songFile';
 import { serializedCopy } from '$core/Songs/songLibrary';
-import type { SyncLock, TabChannel } from './tabs';
+import { inTabLock, type SyncLock, type TabChannel } from './tabs';
+import { MemoryReplaced } from './replaced';
 
 export interface SyncClock {
   now(): number;
@@ -91,6 +102,13 @@ export interface SyncEngineParts {
   readonly memory: SyncMemory;
   readonly device: DeviceLibrary;
   readonly lock: SyncLock;
+  /**
+   * The lock around each write of a song on the device and of its record, held for no more than
+   * that, which every tab shares: sync's writes, an editor's saves and the App's own writes of a
+   * song (syncHooks.written) take turns, so that none writes over another unseen. Taken inside
+   * `lock` and never the other way round. One of this engine's own when left out.
+   */
+  readonly songLock?: SyncLock;
   readonly clock?: SyncClock;
   readonly tabs?: TabChannel;
 }
@@ -193,6 +211,99 @@ export type MoveOutcome =
   /** These songs changed after the person was asked about them: none moved. */
   | { readonly kind: 'song-changed'; readonly songs: readonly string[] };
 
+/** A song changed on another device, as the person is shown it to pick a version [0037]. */
+export interface HeldVersions {
+  /** The Account the song is synced for. */
+  readonly account: ProfileId;
+  /** This device's version, and when it was last changed here by the device's clock, if known. */
+  readonly device: { readonly song: SerializedSong; readonly changedAt: number | null };
+  /** The Account's version, held beside it. */
+  readonly held: HeldVersion;
+  /** The device's edit counter as it is shown: the pick holds for this edit alone. */
+  readonly edit: number;
+}
+
+/** The versions the person was shown as they picked one (resolveConflict). */
+export interface ConflictQuestion {
+  readonly account: ProfileId;
+  /** The Account's version shown. */
+  readonly held: SongVersion;
+  /** The device's edit counter as shown. */
+  readonly edit: number;
+}
+
+export type ConflictOutcome =
+  | { readonly kind: 'resolved' }
+  /** The song is no longer changed on another device: picked in another tab, or deleted. */
+  | { readonly kind: 'not-marked' }
+  /** One of the two versions changed since the person was shown them: nothing was done. */
+  | { readonly kind: 'changed' }
+  /** Another Account is signed in than the one the person was shown the song of. */
+  | { readonly kind: 'account-changed' };
+
+/** A song an editor opened, as it was on the device, with the version it was opened at. */
+export interface OpenedSong {
+  readonly song: SerializedSong;
+  readonly opened: OpenedVersion;
+}
+
+/**
+ * What became of an editor's save (saveEdited), and the version the editor holds from now on:
+ * always somewhere on the device, never dropped.
+ */
+export type EditedSave =
+  | { readonly kind: 'saved'; readonly opened: OpenedVersion }
+  /**
+   * Sync took a version from the Account since the editor opened the song: the save is this
+   * device's version, the Account's is held beside it, and the song is marked changed on another
+   * device.
+   */
+  | { readonly kind: 'kept-apart'; readonly opened: OpenedVersion }
+  /**
+   * Deleted on another device while the editor held it, and kept here as a Local Song because it
+   * had a change not sent: the save is written to it, a Local Song.
+   */
+  | { readonly kind: 'kept-local'; readonly opened: OpenedVersion }
+  /**
+   * The save went to a separate Local Song, `copy` named `name`, which the editor holds from now
+   * on (`opened`), as it was written (`song`: a copy remembers less of the Song Library than the
+   * song it was made from); the song it opened stays as the device has it, or as it went.
+   */
+  | {
+      readonly kind: 'copied';
+      readonly why: CopyReason;
+      readonly copy: string;
+      readonly name: string;
+      readonly song: SerializedSong;
+      readonly opened: OpenedVersion;
+    };
+
+/** Names the copy of a song that keeping both makes, in the person's language: "Name (this device)". */
+export type CopyName = (name: string) => string;
+
+/**
+ * A song as it was when the person was asked about it (seen): a change acted on after the answer
+ * goes on only while the song was not written since, nor marked changed on another device.
+ */
+export interface SongSeen {
+  /** SongWrites' mark then, or null when no write was noted. */
+  readonly mark: string | null;
+}
+
+/**
+ * A pick that failed half way (resolveConflict): what it had done by then. `copy` names the copy of
+ * this device's version it made; `replaced` says whether the song holds the Account's version now.
+ */
+export class PickFailed extends Error {
+  constructor(
+    readonly copy: string | null,
+    readonly replaced: boolean,
+    cause: unknown
+  ) {
+    super('the pick of a version failed', { cause });
+  }
+}
+
 /**
  * A move back to this device as the person is asked about it: the Account, and each Synced Song
  * that moves with the edit it has then. The answer holds for these alone (moveToDevice).
@@ -267,6 +378,11 @@ function need<T, C extends ServiceErrorCode>(answer: Answer<T, C>): T {
   throw new PassStopped(answer.error);
 }
 
+/** A song's name and folder. */
+function detailsOf(song: SerializedSong): SongDetails {
+  return { name: song.name, folderId: song.folderId };
+}
+
 /** Whether a song is on its way to `profile`'s Account: the service has never held it. */
 function onItsWay(record: SongRecord, profile: ProfileId): boolean {
   return record.account === profile && record.intent === 'synced' && record.version === 0;
@@ -277,6 +393,7 @@ export class SyncEngine {
   private readonly memory: SyncMemory;
   private readonly device: DeviceLibrary;
   private readonly lock: SyncLock;
+  private readonly songLock: SyncLock;
   private readonly clock: SyncClock;
   private readonly tabs: TabChannel | undefined;
   private current: SyncState = SIGNED_OUT_STATE;
@@ -297,6 +414,7 @@ export class SyncEngine {
     this.memory = parts.memory;
     this.device = parts.device;
     this.lock = parts.lock;
+    this.songLock = parts.songLock ?? inTabLock();
     this.clock = parts.clock ?? REAL_CLOCK;
     this.tabs = parts.tabs;
   }
@@ -331,6 +449,11 @@ export class SyncEngine {
     this.stopListening = null;
   }
 
+  /** Whether the state has been read from the device's memory once: who is signed in is known. */
+  get stateRead(): boolean {
+    return this.current !== SIGNED_OUT_STATE;
+  }
+
   // What an interface asks.
 
   /** The place to preselect where a prompt asks a new song's name, or that one with none gets. */
@@ -352,6 +475,248 @@ export class SyncEngine {
   /** The Account's version held beside the device's, to listen to before picking. */
   async heldVersion(id: string): Promise<SerializedSong | null> {
     return (await this.memory.song(id))?.other?.song ?? null;
+  }
+
+  /**
+   * The two versions of a song changed on another device, as the person is shown them to pick
+   * one, or null when it is not marked (any more). Read as one, so that the two belong together.
+   */
+  versions(id: string): Promise<HeldVersions | null> {
+    return this.songLock.run(async () => {
+      const record = await this.memory.song(id);
+      if (record?.intent !== 'synced' || record.other === null) return null;
+      const song = await this.device.song(id);
+      if (song === null) return null;
+      return {
+        account: record.account,
+        device: { song, changedAt: record.editedAt > 0 ? record.editedAt : null },
+        held: record.other,
+        edit: record.edit,
+      };
+    });
+  }
+
+  /**
+   * A song as an editor opens it, with the version it opens (OpenedVersion), read as one; null
+   * when the device has no such song. An editor that opens a song knows of it what it reads now:
+   * a deletion elsewhere it was told of before is not said again as it saves; not `fresh`, the song
+   * is only read for an editor that opened it earlier, which has not been told.
+   */
+  openSong(id: string, fresh = true): Promise<OpenedSong | null> {
+    return this.songLock.run(async () => {
+      const song = await this.device.song(id);
+      if (song === null) return null;
+      if (fresh) await this.forgetDeletedElsewhere(id);
+      return { song, opened: openedVersion(id, song, await this.memory.writes(id)) };
+    });
+  }
+
+  /** Whether the device holds the song `id`. */
+  async onDevice(id: string): Promise<boolean> {
+    return (await this.device.song(id)) !== null;
+  }
+
+  /** Whether the song's content was written since an editor opened it at `opened`, by anyone. */
+  async changedSince(opened: OpenedVersion): Promise<boolean> {
+    const writes = await this.memory.writes(opened.id);
+    return contentSince(opened, writes, await this.device.song(opened.id));
+  }
+
+  /**
+   * An editor's save of `song`, made from the version it opened (`opened`). Nothing anyone wrote
+   * meanwhile is written over, and the save is never dropped (editorSaveEffect): it is written,
+   * keeping a name and a folder given to the song meanwhile; or, made from an older content, it is
+   * kept as this device's version beside the Account's, or as a separate Local Song named with
+   * `nameCopy`, which the editor holds from then on; and a song no longer on the device is kept as
+   * a new Local Song.
+   */
+  async saveEdited(
+    song: SerializedSong,
+    opened: OpenedVersion,
+    nameCopy: CopyName
+  ): Promise<EditedSave> {
+    const { id } = opened;
+    // The list of songs is told only of a song added (a copy): the editor shows its own save in
+    // its row, as it did before sync.
+    let refresh = false;
+    const saved = await this.songLock.run(async (): Promise<EditedSave> => {
+      const record = await this.memory.song(id);
+      const deviceSong = await this.device.song(id);
+      const writes = await this.memory.writes(id);
+      const deletedElsewhere = (await this.memory.device()).deletedElsewhere.includes(id);
+      const effect = editorSaveEffect(opened, song, record, deviceSong, writes, deletedElsewhere);
+      if (effect.kind === 'copy' || deviceSong === null) {
+        const why = effect.kind === 'copy' ? effect.why : 'gone';
+        const kept = deviceSong === null ? song : mergedSave(song, opened, deviceSong);
+        const name = why === 'changed' ? nameCopy(kept.name) : kept.name;
+        // A copy (songLibrary.ts): what the song was published as stays with the song it was.
+        const made = serializedCopy({ ...kept, id: null, name });
+        const copy = await this.device.copySong(made);
+        const copyWrites = await this.noteWrite(copy, true, null);
+        if (deviceSong === null) await this.forgetDeletedElsewhere(id);
+        refresh = true;
+        const copied = { ...made, id: copy };
+        return {
+          kind: 'copied',
+          why,
+          copy,
+          name,
+          song: copied,
+          opened: openedVersion(copy, copied, copyWrites),
+        };
+      }
+      const written = mergedSave(song, opened, deviceSong);
+      // The mark first, then the song: a write that fails between the two leaves a mark newer than
+      // any editor's, so that an older save is kept apart rather than written over this one.
+      const next = openedVersion(id, written, await this.noteWrite(id, true, null));
+      await this.device.writeSong(written);
+      const now = this.clock.now();
+      await this.memory.changeSong(id, (stored) => {
+        if (stored === undefined) return undefined;
+        const edited =
+          stored.intent === 'synced'
+            ? { ...stored, changed: true, edit: stored.edit + 1, editedAt: now }
+            : stored;
+        return effect.kind === 'hold' ? { ...edited, other: effect.other, refusal: null } : edited;
+      });
+      if (effect.kind === 'hold') return { kind: 'kept-apart', opened: next };
+      if (deletedElsewhere && record === undefined) {
+        await this.forgetDeletedElsewhere(id);
+        return { kind: 'kept-local', opened: next };
+      }
+      return { kind: 'saved', opened: next };
+    });
+    if (refresh) this.device.refreshed();
+    await this.publish();
+    return saved;
+  }
+
+  /**
+   * Runs `write`, the App's own write of the song `id` on this device (an edit, a rename, a move
+   * to a folder), which reads the song again itself, and records it as songSaved does, as one step
+   * that sync's writes of songs and an editor's saves wait for: none writes over another unseen.
+   * `content`: whether more than the song's name and folder may change.
+   */
+  async songWritten(id: string, write: () => Promise<unknown>, content: boolean): Promise<void> {
+    const changed = await this.songLock.run(async () => {
+      // Read first: once the memory was taken over by a newer build, nothing is written.
+      const prior = await this.memory.writes(id);
+      const before = await this.device.song(id);
+      // A write of a song no longer on the device writes nothing.
+      if (before === null) {
+        await write();
+        return undefined;
+      }
+      // The mark first, then the song, as an editor's save does (saveEdited).
+      await this.noteWrite(id, content, null);
+      await write();
+      try {
+        const after = await this.device.song(id);
+        if (after !== null && sameSong(before, after)) {
+          // Nothing changed (the same name, the same folder): no new mark, which a question asked
+          // meanwhile (seen) would read as a change.
+          await this.memory.changeWrites(id, () => prior);
+          return undefined;
+        }
+        return await this.recordSaved(id);
+      } catch (error) {
+        // The song is written, and its mark is new: what sync could not note of it is found again
+        // by the next save.
+        console.error('sync', error);
+        return undefined;
+      }
+    });
+    if (changed !== undefined) await this.publish();
+  }
+
+  /**
+   * The song `id` as it is now, for a change the person is about to be asked about. A song with no
+   * mark yet is given its first, so that the answer is checked against a write (replaceUnchanged,
+   * songRemoving): a song added a moment ago, say, as the chart generator adds one.
+   */
+  seen(id: string): Promise<SongSeen> {
+    return this.songLock.run(async () => {
+      const writes = await this.memory.writes(id);
+      if (writes !== undefined || (await this.device.song(id)) === null)
+        return { mark: writes?.mark ?? null };
+      return { mark: (await this.noteWrite(id, false, null))?.mark ?? null };
+    });
+  }
+
+  /**
+   * Runs `write`, which writes the song `id` whole, only while the song is as it was `seen` and not
+   * marked changed on another device: the song as it is once written, or null, writing nothing,
+   * otherwise. `content` false: `write` changes only the song's name or folder.
+   */
+  async replaceUnchanged(
+    id: string,
+    seen: SongSeen,
+    write: () => Promise<unknown>,
+    content = true
+  ): Promise<SongSeen | null> {
+    const done = await this.songLock.run(async (): Promise<SongSeen | null> => {
+      if (!(await this.unchangedSince(id, seen))) return null;
+      // A song deleted since (in another tab, say) is not made again by its replacement.
+      if ((await this.device.song(id)) === null) return null;
+      const writes = await this.noteWrite(id, content, null);
+      await write();
+      await this.recordSaved(id);
+      return { mark: writes?.mark ?? null };
+    });
+    if (done !== null) await this.publish();
+    return done;
+  }
+
+  /**
+   * The person deleted the song `id` on this device: `remove` removes it, and sync records it, as
+   * one step with every other write of songs. With `seen`, the song as it was when they were
+   * asked, nothing is removed once it was written since or marked changed on another device:
+   * 'changed' then. Told to the other tabs even for a Local Song, which sync holds no record of: a
+   * list of songs open in one of them follows it.
+   */
+  async songRemoving(
+    id: string,
+    remove: () => Promise<unknown>,
+    seen?: SongSeen
+  ): Promise<'removed' | 'changed'> {
+    const removed = await this.songLock.run(async () => {
+      // Read first: once the memory was taken over by a newer build, nothing is removed.
+      await this.memory.writes(id);
+      if (seen !== undefined && !(await this.unchangedSince(id, seen))) return false;
+      await remove();
+      await this.recordRemoved(id);
+      return true;
+    });
+    await this.publish();
+    return removed ? 'removed' : 'changed';
+  }
+
+  /**
+   * The person deleted every song on this device ("Delete all songs"): `clear` removes them, as one
+   * step with every other write of songs, and their marks go with them. Their records stay: a
+   * Synced Song comes back from the Account, as any song missing from the device does (whatToSend),
+   * and an editor that still holds one keeps its save as a new song only on this device.
+   */
+  async songsCleared(clear: () => Promise<unknown>): Promise<void> {
+    await this.lock.run(() =>
+      this.songLock.run(async () => {
+        const ids = (await this.device.songs()).flatMap((song) =>
+          song.id === null ? [] : [song.id]
+        );
+        // The marks first: a clear that stops half way leaves songs with no mark, which an editor's
+        // save compares with what it opened rather than writing over them.
+        for (const id of ids) await this.memory.changeWrites(id, () => undefined);
+        await clear();
+      })
+    );
+    this.device.refreshed();
+    await this.publish();
+  }
+
+  /** Under the song lock: whether the song is as it was `seen`, and not marked. */
+  private async unchangedSince(id: string, seen: SongSeen): Promise<boolean> {
+    if ((await this.memory.song(id))?.other != null) return false;
+    return ((await this.memory.writes(id))?.mark ?? null) === seen.mark;
   }
 
   /** Who is signed in, as the service says now: called at start and when a sign-in returns. */
@@ -443,25 +808,35 @@ export class SyncEngine {
 
   /** A song was saved on this device: an edit, a rename, a move to another folder. */
   async songSaved(id: string): Promise<void> {
+    const record = await this.songLock.run(async () => {
+      await this.noteWrite(id, true, null);
+      return this.recordSaved(id);
+    });
+    if (record !== undefined) await this.publish();
+  }
+
+  private recordSaved(id: string): Promise<SongRecord | undefined> {
     const now = this.clock.now();
-    const record = await this.memory.changeSong(id, (stored) =>
+    return this.memory.changeSong(id, (stored) =>
       stored?.intent === 'synced'
         ? { ...stored, changed: true, edit: stored.edit + 1, editedAt: now }
         : stored
     );
-    if (record !== undefined) await this.publish();
   }
 
-  /**
-   * A song was deleted on this device. Told to the other tabs even for a Local Song, which sync
-   * holds no record of: a list of songs open in one of them follows it.
-   */
+  /** A song was deleted on this device, as songRemoving records it. */
   async songRemoved(id: string): Promise<void> {
+    await this.songLock.run(() => this.recordRemoved(id));
+    await this.publish();
+  }
+
+  /** Under the song lock: the person deleted the song `id` on this device. */
+  private async recordRemoved(id: string): Promise<void> {
     await this.memory.changeSong(
       id,
       (stored) => stored && { ...stored, intent: 'deleted', other: null }
     );
-    await this.publish();
+    await this.memory.changeWrites(id, () => undefined);
   }
 
   /** A folder was made, renamed or given another sort order on this device. */
@@ -563,33 +938,72 @@ export class SyncEngine {
   }
 
   /**
-   * The person's pick for a song changed on another device [0037]. `thisDevice` is the words
-   * "this device" in the person's language, which name the copy that keeping both makes.
+   * The person's pick for a song changed on another device [0037]. `nameCopy` names the copy that
+   * keeping both makes, in the person's language. With `question`, the versions the person was
+   * shown, nothing is done unless the same Account is signed in and both versions are still the
+   * ones shown. A pick that fails half way throws PickFailed, which says what it had done.
    */
-  async resolveConflict(id: string, choice: ConflictChoice, thisDevice: string): Promise<void> {
-    await this.lock.run(async () => {
-      const record = await this.memory.song(id);
-      if (record?.other == null) return;
-      const deviceSong = await this.device.song(id);
-      // The copy is made before the device's song is written over, so a stop between the two
-      // leaves two songs and never none. It is a copy (songLibrary.ts): what the song was
-      // published as stays with the song that keeps its ID.
-      if (choice === 'both' && deviceSong !== null)
-        await this.device.copySong(
-          serializedCopy({
-            ...deviceSong,
-            id: null,
-            name: keptBothName(deviceSong.name, thisDevice),
-          })
-        );
-      if (choice !== 'device') await this.device.writeSong({ ...record.other.song, id });
-      await this.memory.changeSong(id, (stored) =>
-        stored?.other == null ? stored : resolved(stored, stored.other, choice)
-      );
-    });
-    this.device.refreshed();
-    await this.publish();
-    void this.pass(false);
+  async resolveConflict(
+    id: string,
+    choice: ConflictChoice,
+    nameCopy: CopyName,
+    question?: ConflictQuestion
+  ): Promise<ConflictOutcome> {
+    const outcome = await this.lock.run(() =>
+      this.songLock.run(async (): Promise<ConflictOutcome> => {
+        const record = await this.memory.song(id);
+        if (record?.other == null) return { kind: 'not-marked' };
+        if (question !== undefined) {
+          const profile = await this.signedInProfile();
+          if (profile !== question.account || record.account !== question.account)
+            return { kind: 'account-changed' };
+          if (record.other.version !== question.held || record.edit !== question.edit)
+            return { kind: 'changed' };
+        }
+        const deviceSong = await this.device.song(id);
+        let copy: string | null = null;
+        let replaced = false;
+        try {
+          // The copy is made before the device's song is written over, so a stop between the two
+          // leaves two songs and never none. It is a copy (songLibrary.ts): what the song was
+          // published as stays with the song that keeps its ID.
+          if (choice === 'both' && deviceSong !== null) {
+            const name = nameCopy(deviceSong.name);
+            await this.device.copySong(serializedCopy({ ...deviceSong, id: null, name }));
+            copy = name;
+          }
+          if (choice !== 'device') {
+            const taken = takenVersion(id, record.other);
+            // The mark first, then the song, as everywhere (saveEdited).
+            await this.noteWrite(
+              id,
+              deviceSong === null || !sameContent(deviceSong, taken),
+              detailsOf(record.other.song)
+            );
+            await this.device.writeSong(taken);
+            replaced = true;
+          }
+          await this.memory.changeSong(id, (stored) =>
+            stored?.other == null ? stored : resolved(stored, stored.other, choice)
+          );
+        } catch (error) {
+          if (copy !== null || replaced) this.device.refreshed();
+          throw new PickFailed(copy, replaced, error);
+        }
+        return { kind: 'resolved' };
+      })
+    );
+    if (outcome.kind !== 'resolved') return outcome;
+    // The pick is done: a step after it that fails (telling the lists of songs) does not undo it,
+    // nor make it look undone.
+    try {
+      this.device.refreshed();
+      await this.publish();
+    } catch (error) {
+      console.error('sync: after a pick', error);
+    }
+    void this.pass(false).catch((error: unknown) => console.error('sync', error));
+    return outcome;
   }
 
   /**
@@ -771,6 +1185,9 @@ export class SyncEngine {
         await this.settleOffer(profile);
         this.offline = false;
       } catch (error) {
+        // A newer build took the memory over: nothing more is noted, and the person is asked to
+        // reload (SyncStore).
+        if (error instanceof MemoryReplaced) return;
         await this.stoppedBy(profile, error);
       } finally {
         this.busy = false;
@@ -888,11 +1305,12 @@ export class SyncEngine {
   private async finishCatchUp(profile: ProfileId): Promise<void> {
     const { catchUp } = await this.memory.account(profile);
     if (catchUp === null) return;
-    for (const id of catchUp.songs) {
-      const record = await this.memory.song(id);
-      if (record !== undefined && record.account === profile)
-        await this.takeSongEffect(id, unnamedSongEffect(record));
-    }
+    for (const id of catchUp.songs)
+      await this.songLock.run(async () => {
+        const record = await this.memory.song(id);
+        if (record !== undefined && record.account === profile)
+          await this.takeSongEffect(id, unnamedSongEffect(record));
+      });
     for (const id of catchUp.folders) {
       const record = await this.memory.folder(id);
       if (
@@ -909,13 +1327,19 @@ export class SyncEngine {
     if (change.kind === 'folder-put' || change.kind === 'folder-removed')
       return this.applyFolderChange(profile, change);
     const { id } = change;
-    const record = await this.memory.song(id);
-    if (record !== undefined && record.account !== profile) return;
-    const effect = songChangeEffect(record, change);
-    if (effect.kind === 'fetch') return this.fetchAccountVersion(profile, id);
-    await this.takeSongEffect(id, effect);
+    // Decided and done as one with the record as it is then, so that an edit saved meanwhile is
+    // never removed with the song: it turns the removal into keeping the song as a Local Song.
+    const effect = await this.songLock.run(async () => {
+      const record = await this.memory.song(id);
+      if (record !== undefined && record.account !== profile) return null;
+      const decided = songChangeEffect(record, change);
+      if (decided.kind !== 'fetch') await this.takeSongEffect(id, decided);
+      return decided;
+    });
+    if (effect?.kind === 'fetch') await this.fetchAccountVersion(profile, id);
   }
 
+  /** Under the song lock: what a change, or a catch-up, does to a song and its record. */
   private async takeSongEffect(
     id: string,
     effect: Exclude<SongEffect, { readonly kind: 'fetch' }>
@@ -931,17 +1355,68 @@ export class SyncEngine {
         return;
       case 'keep-as-local':
         this.keptAsLocal = [...this.keptAsLocal, id];
+        await this.rememberDeletedElsewhere(id);
         await this.memory.changeSong(id, () => undefined);
         return;
       case 'forget':
         await this.memory.changeSong(id, () => undefined);
         return;
       case 'remove':
+        await this.rememberDeletedElsewhere(id);
         await this.device.removeSong(id);
         this.touched = true;
         await this.memory.changeSong(id, () => undefined);
+        await this.memory.changeWrites(id, () => undefined);
         return;
     }
+  }
+
+  /** A mark of a write of a song (SongWrites), unlike any other. */
+  private newMark(): string {
+    return `${this.clock.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  /**
+   * Under the song lock, before the song is written: notes a write of the song `id` on the device,
+   * whoever makes it. `content`: whether more than its name and folder may change; `account`: when
+   * it is sync's, of a version taken from the Account, that version's name and folder.
+   */
+  private noteWrite(
+    id: string,
+    content: boolean,
+    account: SongDetails | null
+  ): Promise<SongWrites | undefined> {
+    const mark = this.newMark();
+    return this.memory.changeWrites(id, (stored) => {
+      if (content) return { id, mark, content: mark, account };
+      // Only the name or the folder: the content's mark stays, and so does whose it was; a version
+      // from the Account that changes only them gives the Account's name and folder anew.
+      const before = stored?.account ?? null;
+      return {
+        id,
+        mark,
+        content: stored?.content ?? null,
+        account: before !== null && account !== null ? account : before,
+      };
+    });
+  }
+
+  /** Notes a song deleted on another device, for an editor that still holds it (saveEdited). */
+  private async rememberDeletedElsewhere(id: string): Promise<void> {
+    await this.memory.changeDevice((stored) => ({
+      ...stored,
+      deletedElsewhere: [...stored.deletedElsewhere.filter((other) => other !== id), id].slice(
+        -DELETED_ELSEWHERE_KEPT
+      ),
+    }));
+  }
+
+  private async forgetDeletedElsewhere(id: string): Promise<void> {
+    if (!(await this.memory.device()).deletedElsewhere.includes(id)) return;
+    await this.memory.changeDevice((stored) => ({
+      ...stored,
+      deletedElsewhere: stored.deletedElsewhere.filter((other) => other !== id),
+    }));
   }
 
   private async applyFolderChange(profile: ProfileId, change: FolderChange): Promise<void> {
@@ -964,9 +1439,18 @@ export class SyncEngine {
     }));
   }
 
+  /**
+   * Removes a folder from the device, as one step with every other write of songs: the songs in it
+   * are taken out of it, and only their folder changes.
+   */
   private async removeFolder(id: string): Promise<void> {
     this.touched = true;
-    await this.device.removeFolder(id);
+    await this.songLock.run(async () => {
+      const inIt = (await this.device.songs()).filter((song) => song.folderId === id);
+      // The marks first, then the songs, as everywhere (saveEdited).
+      for (const song of inIt) if (song.id !== null) await this.noteWrite(song.id, false, null);
+      await this.device.removeFolder(id);
+    });
     await this.memory.changeFolder(id, () => undefined);
   }
 
@@ -983,36 +1467,51 @@ export class SyncEngine {
       console.error('sync: the Account holds a file that is no song', id);
       return;
     }
-    await this.receive(profile, id, got.value.version, song);
+    await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
   }
 
-  private async receive(
+  /**
+   * The Account's version of a song, fetched: decided and written as one step that the App's own
+   * writes of songs and an editor's saves wait for, so that neither is written over unseen.
+   * `changedAt` is when the service wrote it, by its clock.
+   */
+  private receive(
     profile: ProfileId,
     id: string,
     version: SongVersion,
-    song: SerializedSong
+    song: SerializedSong,
+    changedAt: number | null
   ): Promise<void> {
-    const record = await this.memory.song(id);
-    const seenEdit = record?.edit ?? 0;
-    const effect = fetchedEffect(record, await this.device.song(id), song);
-    const hold = (stored: SongRecord | undefined) =>
-      holding(stored, profile, id, { version, song });
-    if (effect.kind === 'adopt') {
-      await this.memory.changeSong(id, (stored) => agreed(stored, profile, id, version, seenEdit));
-      return;
-    }
-    // An edit made here since the decision turns taking into holding: it is never written over.
-    if (effect.kind === 'hold' || ((await this.memory.song(id))?.edit ?? 0) !== seenEdit) {
-      await this.memory.changeSong(id, hold);
-      return;
-    }
-    await this.device.writeSong(song);
-    this.touched = true;
-    await this.memory.changeSong(id, (stored) =>
-      (stored?.edit ?? 0) === seenEdit
-        ? agreed(stored, profile, id, version, seenEdit)
-        : hold(stored)
-    );
+    return this.songLock.run(async () => {
+      const record = await this.memory.song(id);
+      const seenEdit = record?.edit ?? 0;
+      const effect = fetchedEffect(record, await this.device.song(id), song);
+      const hold = (stored: SongRecord | undefined) =>
+        holding(stored, profile, id, { version, song, changedAt, local: null });
+      if (effect.kind === 'adopt') {
+        await this.memory.changeSong(id, (stored) => ({
+          ...agreed(stored, profile, id, version, seenEdit),
+          versionChangedAt: changedAt,
+        }));
+        return;
+      }
+      // An edit made here since the decision turns taking into holding: it is never written over.
+      if (effect.kind === 'hold' || ((await this.memory.song(id))?.edit ?? 0) !== seenEdit) {
+        await this.memory.changeSong(id, hold);
+        return;
+      }
+      const before = await this.device.song(id);
+      // A version that changes only the song's name or folder makes no editor's save stale. The
+      // mark first, then the song, as everywhere (saveEdited).
+      await this.noteWrite(id, before === null || !sameContent(before, song), detailsOf(song));
+      await this.device.writeSong(song);
+      this.touched = true;
+      await this.memory.changeSong(id, (stored) =>
+        (stored?.edit ?? 0) === seenEdit
+          ? { ...agreed(stored, profile, id, version, seenEdit), versionChangedAt: changedAt }
+          : hold(stored)
+      );
+    });
   }
 
   private async sendFolders(profile: ProfileId): Promise<void> {
@@ -1215,7 +1714,7 @@ export class SyncEngine {
       ? decodeSongFile(new Uint8Array(await got.value.file.arrayBuffer()), id)
       : null;
     if (got.ok && song !== null) {
-      await this.receive(profile, id, got.value.version, song);
+      await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
       return;
     }
     if (!got.ok && got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
@@ -1349,7 +1848,11 @@ export class SyncEngine {
       }
       const kept = await this.leaveAccount(account, remove ? asked : new Map(), asked);
       // A sign-in the service could not be told of ending is ended first next time.
-      await this.memory.changeDevice(() => ({ session: { kind: 'signed-out' }, endOwed: !ended }));
+      await this.memory.changeDevice((stored) => ({
+        ...stored,
+        session: { kind: 'signed-out' },
+        endOwed: !ended,
+      }));
       return { kind: 'signed-out', kept };
     });
     this.signOutWaiting = null;
@@ -1371,19 +1874,25 @@ export class SyncEngine {
     removable: ReadonlyMap<string, number>,
     asked: ReadonlyMap<string, number> = removable
   ): Promise<string[]> {
-    const records = (await this.memory.songs()).filter((record) => record.account === profile);
-    const plan = signOutPlan(records, removable);
-    for (const id of plan.remove) await this.device.removeSong(id);
-    for (const record of records) await this.memory.changeSong(record.id, () => undefined);
-    // The Account's folders leave with its songs when none of the device's songs is left in them
-    // (chosen), so that the next person does not find their names either.
-    const left = await this.device.songs();
-    for (const record of await this.memory.folders()) {
-      if (record.account !== profile) continue;
-      if (!left.some((song) => song.folderId === record.id))
-        await this.device.removeFolder(record.id);
-      await this.memory.changeFolder(record.id, () => undefined);
-    }
+    // As one step with the App's writes of songs: an edit saved meanwhile is in the plan.
+    const { records, plan, folders } = await this.songLock.run(async () => {
+      const records = (await this.memory.songs()).filter((record) => record.account === profile);
+      const plan = signOutPlan(records, removable);
+      for (const id of plan.remove) {
+        await this.device.removeSong(id);
+        await this.memory.changeWrites(id, () => undefined);
+      }
+      for (const record of records) await this.memory.changeSong(record.id, () => undefined);
+      // The Account's folders leave with its songs when none of the device's songs is left in
+      // them (chosen), so that the next person does not find their names either.
+      const left = await this.device.songs();
+      const folders = (await this.memory.folders()).filter((record) => record.account === profile);
+      for (const record of folders)
+        if (!left.some((song) => song.folderId === record.id))
+          await this.device.removeFolder(record.id);
+      return { records, plan, folders };
+    });
+    for (const record of folders) await this.memory.changeFolder(record.id, () => undefined);
     await this.memory.changeAccount(profile, (stored) => ({
       ...stored,
       position: 0,

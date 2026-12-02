@@ -27,6 +27,9 @@
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
   import AppLink from '$cmp/AppLink.svelte';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
 
   let {
     data,
@@ -87,14 +90,23 @@
     functions.toggleMenu(false);
   }
 
+  // A song changed on another device is renamed, moved, edited or deleted only once the person has
+  // picked a version (src/lib/music/songGuard.ts); any other, at once, as before.
   function toggleRename() {
-    const wasRenaming = isRenaming;
-    if (wasRenaming) functions.renameSong(songName, data.id!);
-    isRenaming = !wasRenaming;
+    guarded(data.id, data.name, () => {
+      const wasRenaming = isRenaming;
+      if (wasRenaming) functions.renameSong(songName, data.id!);
+      isRenaming = !wasRenaming;
+    });
   }
 
   async function changeFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const id = e.currentTarget.value;
+    const select = e.currentTarget;
+    const id = select.value;
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name))) {
+      select.value = data.folderId || '_None';
+      return;
+    }
     const song = await songService.getOneSerializedFromStorable(data);
     if (!song) return logger.error(t('logs:could_not_find_song'));
     songsStore.addSongToFolder(song, id !== '_None' ? id : null);
@@ -103,6 +115,17 @@
   function onEditClick() {
     if (data?.type === 'recorded')
       logger.warn(t('logs:converting_recorded_to_composed_warning'), 5000);
+  }
+
+  /** "Edit song" opens the Composer on the song once the person picked, when they must first. */
+  function onEditLink(event: MouseEvent) {
+    const { id, name } = data;
+    if (id === null || !mustPickFirst(id)) return;
+    event.preventDefault();
+    void pickFirst(id, name).then((go) => {
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s; only the song's ID is added after it, as the link's own href does
+      if (go) void goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+    });
   }
 
   async function downloadSheet() {
@@ -290,7 +313,11 @@
           load={() => import('$cmp/music/PlaceMenuRow.svelte')}
           props={{ id: data.id, name: data.name }}
         />
-        <AppLink href={'/composer?songId=' + encodeURIComponent(data.id ?? '')} style="width:100%">
+        <AppLink
+          href={'/composer?songId=' + encodeURIComponent(data.id ?? '')}
+          style="width:100%"
+          onclick={onEditLink}
+        >
           <FloatingDropdownRow style="width:100%" onclick={onEditClick}>
             {@render faEditIcon()}
             <FloatingDropdownText text={t('common:edit_song')} />
@@ -308,7 +335,10 @@
           {@render faDownloadIcon()}
           <FloatingDropdownText text={t('menu:export_as_audio')} />
         </FloatingDropdownRow>
-        <FloatingDropdownRow onclick={() => functions.removeSong(data.name, data.id!)}>
+        <FloatingDropdownRow
+          onclick={() =>
+            guarded(data.id, data.name, () => functions.removeSong(data.name, data.id!))}
+        >
           {@render faTrashIcon()}
           <FloatingDropdownText text={t('common:delete')} />
         </FloatingDropdownRow>

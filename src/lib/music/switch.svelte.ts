@@ -61,6 +61,16 @@ class MusicSwitch {
    * person has are loaded and shown only then, so that a page asks it without loading sync.
    */
   signedIn = $state(false);
+  /**
+   * The songs changed on another device, which the person picks a version of before any change
+   * (SyncStore says, as for signedIn): asked by ./songGuard.ts without loading sync.
+   */
+  changedElsewhere: ReadonlySet<string> = $state.raw(new Set());
+  /**
+   * Whether sync has read who is signed in on this device (SyncStore says): until then an editor
+   * waits before it opens or saves a song, so that no save goes round sync (editorSession.svelte.ts).
+   */
+  sessionRead = $state(false);
 
   get on(): boolean {
     return this.service !== null;
@@ -121,4 +131,7 @@ export function stopMusic(): void {
   music.ready = false;
   music.failed = false;
   music.signedIn = false;
+  music.sessionRead = false;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed in place
+  music.changedElsewhere = new Set();
 }

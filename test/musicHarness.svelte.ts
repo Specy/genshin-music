@@ -12,6 +12,7 @@ import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
 import {inTabLock, type SyncLock, type TabChannel} from '../src/lib/sync/tabs'
 import type {SignInReturn} from '../src/lib/music/contract'
 import {music} from '../src/lib/music/switch.svelte'
+import {changedElsewhereOf} from '../src/lib/music/songGuard'
 import {game as currentGame} from '$game'
 
 export const ANA = {id: 'profile-ana-00000001', displayName: 'Ana'}
@@ -24,10 +25,12 @@ class TestSync {
         return this.#state
     }
 
-    /** As SyncStore does, the switch hears whether someone is signed in. */
+    /** As SyncStore does, the switch hears whether someone is signed in, and which songs are marked. */
     set state(state: SyncState) {
         this.#state = state
         music.signedIn = state.session.kind === 'signed-in'
+        music.sessionRead = state !== SIGNED_OUT_STATE
+        music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere)
     }
 }
 
@@ -69,10 +72,11 @@ export async function startHarness(options: {
     const device = inMemoryDevice()
     const memory = inMemorySyncMemory()
     const lock = inTabLock()
-    const engine = new SyncEngine({service: standIn.service, memory, device, lock, clock, tabs: options.tabs})
+    const songLock = inTabLock()
+    const engine = new SyncEngine({service: standIn.service, memory, device, lock, songLock, clock, tabs: options.tabs})
     const others: SyncEngine[] = []
     const anotherTab = (tabs: TabChannel) => {
-        const other = new SyncEngine({service: standIn.service, memory, device, lock, clock, tabs})
+        const other = new SyncEngine({service: standIn.service, memory, device, lock, songLock, clock, tabs})
         others.push(other)
         return other
     }

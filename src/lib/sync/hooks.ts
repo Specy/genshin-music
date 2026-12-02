@@ -2,14 +2,35 @@
  * What the app tells sync when a person changes a song or a folder. Inert until sync starts:
  * with no service configured, nothing listens and every song stays as it is.
  */
-import type { AddedSong, ChosenPlace } from './engine';
+import type { AddedSong, ChosenPlace, SongSeen } from './engine';
 import type { SongPlace } from './memory';
 
 export interface SyncListener {
   /** Answers where the song went, or null when nobody is signed in. */
   songAdded(id: string, place?: ChosenPlace): Promise<AddedSong | null>;
   songSaved(id: string): Promise<void>;
-  songRemoved(id: string): Promise<void>;
+  /** Runs `write`, a write of the song `id`, and notes it as songSaved, as one step with sync's. */
+  songWritten(id: string, write: () => Promise<unknown>, content: boolean): Promise<void>;
+  /** The song as it is now, for a change the person is about to be asked about. */
+  seen(id: string): Promise<SongSeen>;
+  /**
+   * Runs `write` only while the song is as it was `seen`: null, writing nothing, otherwise.
+   * `content` false: `write` changes only the song's name or folder.
+   */
+  replaceUnchanged(
+    id: string,
+    seen: SongSeen,
+    write: () => Promise<unknown>,
+    content?: boolean
+  ): Promise<SongSeen | null>;
+  /** Runs `remove` and records it, unless the song changed since it was `seen`. */
+  songRemoving(
+    id: string,
+    remove: () => Promise<unknown>,
+    seen?: SongSeen
+  ): Promise<'removed' | 'changed'>;
+  /** Runs `clear`, which deletes every song on the device, and records it. */
+  songsCleared(clear: () => Promise<unknown>): Promise<void>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -64,7 +85,82 @@ export const syncHooks = {
     return (await answer)?.place ?? null;
   },
   songSaved: (id: string) => tell((to) => to.songSaved(id)),
-  songRemoved: (id: string) => tell((to) => to.songRemoved(id)),
+  /**
+   * Runs `write`, the App's write of an edit (`content`), a rename or a folder (`details`) of the
+   * song `id`, which reads the song again itself, and tells sync it was saved, as one step that
+   * sync's own writes of songs wait for, so that neither writes over the other unseen. With
+   * nothing listening, it is only `write`, as before sync.
+   */
+  written: async (
+    id: string,
+    write: () => Promise<unknown>,
+    what: 'content' | 'details'
+  ): Promise<void> => {
+    if (listener === null) {
+      await write();
+      return;
+    }
+    await listener.songWritten(id, write, what === 'content');
+  },
+  /**
+   * The song `id` as it is now, before the person is asked about a change to it (removing,
+   * replacing): null with nothing listening.
+   */
+  seen: async (id: string): Promise<SongSeen | null> => {
+    if (listener === null) return null;
+    try {
+      return await listener.seen(id);
+    } catch (error) {
+      console.error('sync', error);
+      return null;
+    }
+  },
+  /**
+   * Runs `write`, which writes the song `id` whole (`what`: 'details', only its name or folder),
+   * only while it is as it was `seen` and not changed on another device: `written` false, writing
+   * nothing, otherwise; `seen` is the song as it is once written. With nothing listening, or
+   * nothing seen, it is only `write`, as before sync.
+   */
+  replacing: async (
+    id: string,
+    seen: SongSeen | null,
+    write: () => Promise<unknown>,
+    what: 'content' | 'details' = 'content'
+  ): Promise<{ readonly written: boolean; readonly seen: SongSeen | null }> => {
+    if (listener === null || seen === null) {
+      await write();
+      return { written: true, seen: null };
+    }
+    const now = await listener.replaceUnchanged(id, seen, write, what === 'content');
+    return { written: now !== null, seen: now };
+  },
+  /**
+   * Runs `remove`, the person's deletion of the song `id`, and tells sync, as one step with its
+   * writes of songs: with `seen`, the song as it was when the person was asked, nothing is removed
+   * once it changed since ('changed'). With nothing listening, it is only `remove`, as before sync.
+   */
+  removing: async (
+    id: string,
+    seen: SongSeen | null,
+    remove: () => Promise<unknown>
+  ): Promise<'removed' | 'changed'> => {
+    if (listener === null) {
+      await remove();
+      return 'removed';
+    }
+    return listener.songRemoving(id, remove, seen ?? undefined);
+  },
+  /**
+   * Runs `clear`, the person's deletion of every song on the device, as one step with sync's writes
+   * of songs, and tells sync. With nothing listening, it is only `clear`, as before sync.
+   */
+  clearing: async (clear: () => Promise<unknown>): Promise<void> => {
+    if (listener === null) {
+      await clear();
+      return;
+    }
+    await listener.songsCleared(clear);
+  },
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),
 };

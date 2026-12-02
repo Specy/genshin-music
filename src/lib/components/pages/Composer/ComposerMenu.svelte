@@ -166,11 +166,13 @@
   }
 
   async function removeSong(name: string, id: string) {
-    const confirm = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
-    if (confirm) {
-      await songsStore.removeSong(id);
-      Analytics.userSongs('delete', { page: 'composer' });
-    }
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    const removed = await songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+    );
+    if (removed) Analytics.userSongs('delete', { page: 'composer' });
   }
 
   async function createFolder() {
