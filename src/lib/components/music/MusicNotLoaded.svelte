@@ -2,9 +2,9 @@
 
 <script module lang="ts">
   /**
-   * Whether the App has gone from page to page since it opened, as MusicShell hears it while the
-   * switch is on: then the page before is the App's own, loaded already, and Back is the way back
-   * from a page that could not be loaded; otherwise the way back is the Home page.
+   * Whether the App has gone from page to page since it opened, as the root layout hears it: then
+   * the page before is the App's own, loaded already, and Back is the way back from a page that
+   * could not be loaded; otherwise the way back is the Home page.
    */
   let moved = false;
 
@@ -23,6 +23,7 @@
    * loaded, and when the reason is no connection, with a way back, and the page loads again by
    * itself once the connection is back.
    */
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import AppButton from '../inputs/AppButton.svelte';
@@ -33,6 +34,8 @@
     retried,
     reload = () => window.location.reload(),
     whole = false,
+    home = false,
+    failedOffline = false,
   }: {
     /** Loads the part again. */
     retry: () => void;
@@ -41,9 +44,41 @@
     reload?: () => void;
     /** Whether the part is the whole page. */
     whole?: boolean;
+    /**
+     * Whether a whole page offers Home beside the way back, as the App's own error page does: then
+     * Back shows only when there is a page of the App's own to go back to.
+     */
+    home?: boolean;
+    /**
+     * Whether the page failed with no connection, as the client's handleError saw it (the error's
+     * notLoaded mark): the framework mounts this page a little after, and a connection back in
+     * between is a change from offline that this page could not see.
+     */
+    failedOffline?: boolean;
   } = $props();
 
+  /** Whether there is a page of the App's own before this one, as it opened. */
+  const pageBefore = moved;
+
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  /**
+   * Whether this page saw the connection gone, as it opened or since: a whole page loads again by
+   * itself only on a change from offline to online that it saw, and once.
+   */
+  let sawOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+
+  /** A whole page that saw the connection gone loads again once it is back: once, never a loop. */
+  function mendOnce() {
+    if (!whole || !sawOffline || !navigator.onLine) return;
+    sawOffline = false;
+    reload();
+  }
+
+  onMount(() => {
+    // Failed offline and mounted with the connection back already: it loads again, as on an online.
+    if (failedOffline) sawOffline = true;
+    mendOnce();
+  });
 
   function back() {
     // The page before is the App's own, loaded already; else the Home page.
@@ -54,11 +89,15 @@
 
 <svelte:window
   ononline={() => {
-    online = true;
+    // Chromium also tells an online, with navigator.onLine still false, as a page is left.
+    online = navigator.onLine;
     // A page that could not be loaded with no connection mends itself once it is back.
-    if (whole) reload();
+    mendOnce();
   }}
-  onoffline={() => (online = false)}
+  onoffline={() => {
+    online = false;
+    sawOffline = true;
+  }}
 />
 
 <div class={['music-not-loaded', { 'music-not-loaded-page': whole }]} role="status">
@@ -71,7 +110,12 @@
   </span>
   <div class="music-not-loaded-buttons">
     {#if whole}
-      <AppButton onclick={back}>{t('account:go_back')}</AppButton>
+      {#if !home || pageBefore}
+        <AppButton onclick={back}>{t('account:go_back')}</AppButton>
+      {/if}
+      {#if home}
+        <AppButton onclick={() => void goto(resolve('/'))}>{t('account:go_home')}</AppButton>
+      {/if}
     {/if}
     <AppButton
       onclick={() => {

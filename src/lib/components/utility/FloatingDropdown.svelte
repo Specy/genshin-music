@@ -35,6 +35,7 @@
   import type { ClassValue } from 'svelte/elements';
   import SongActionButton from '../inputs/SongActionButton.svelte';
   import { provideFloatingDropdown } from './floatingDropdown';
+  import { t } from '$i18n/binding.svelte';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. `.dropdown-select` - the dropdown some callers put inside a
@@ -62,6 +63,7 @@
     ignoreClickOutside = false,
   }: {
     children: Snippet;
+    /** What the toggle says on hover, and its name; "More options" where none is given. */
     tooltip?: string;
     Icon: Component;
     class?: ClassValue;
@@ -198,7 +200,8 @@
       ? 'background-color:var(--accent);color:var(--accent-text);'
       : ''}"
     onclick={toggle}
-    ariaLabel={isActive ? 'Close' : 'Open'}
+    ariaLabel={tooltip ?? t('settings:more_options')}
+    expanded={isActive}
     {tooltip}
   >
     {#if isActive}

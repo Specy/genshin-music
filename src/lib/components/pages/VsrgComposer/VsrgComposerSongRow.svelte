@@ -17,6 +17,7 @@
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
   import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { t } from '$i18n/binding.svelte';
 
   let {
     data,
@@ -218,17 +219,22 @@
         Icon={FaEllipsisH}
         style={buttonStyle}
         ignoreClickOutside={isRenaming}
-        tooltip="More options"
+        tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}
       >
         <FloatingDropdownRow onclick={toggleRename}>
           {@render faPenIcon()}
-          <FloatingDropdownText text={isRenaming ? 'Save' : 'Rename'} />
+          <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
         </FloatingDropdownRow>
         <FloatingDropdownRow style="padding:0 0.4rem">
           {@render faFolderIcon()}
-          <select class="dropdown-select" value={data.folderId || '_None'} onchange={changeFolder}>
-            <option value="_None"> None </option>
+          <select
+            class="dropdown-select"
+            aria-label={t('menu:song_folder')}
+            value={data.folderId || '_None'}
+            onchange={changeFolder}
+          >
+            <option value="_None">{t('common:none')}</option>
             {#each folders as folder (folder.id)}
               <option value={folder.id}>{folder.name}</option>
             {/each}
@@ -241,11 +247,11 @@
         />
         <FloatingDropdownRow onclick={downloadSong}>
           {@render faDownloadIcon()}
-          <FloatingDropdownText text="Download" />
+          <FloatingDropdownText text={t('common:download')} />
         </FloatingDropdownRow>
         <FloatingDropdownRow onclick={deleteSong}>
           {@render faTrashIcon()}
-          <FloatingDropdownText text="Delete" />
+          <FloatingDropdownText text={t('common:delete')} />
         </FloatingDropdownRow>
       </FloatingDropdown>
     </div>

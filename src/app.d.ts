@@ -18,7 +18,16 @@
 
 declare global {
   namespace App {
-    // interface Error {}
+    interface Error {
+      message: string;
+      /**
+       * Set by the client's handleError (src/hooks.client.ts) on an error that is the page's code
+       * not fetched with no connection, and only then: the root error page says the page could not
+       * be loaded, and loads it again once the connection is back, also when it is back already as
+       * the page mounts.
+       */
+      notLoaded?: true;
+    }
     // interface Locals {}
     // interface PageData {}
     interface PageState {

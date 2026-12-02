@@ -1,7 +1,7 @@
 <script lang="ts">
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { beforeNavigate, goto, onNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
@@ -11,6 +11,7 @@
   import AppInit from '$lib/components/shell/AppInit.svelte';
   import Home from '$lib/components/shell/Home.svelte';
   import MusicOnly from '$lib/components/music/MusicOnly.svelte';
+  import { heardNavigation } from '$lib/components/music/MusicNotLoaded.svelte';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
   import { composerImporter } from '$stores/ComposerImportRoute';
@@ -23,6 +24,11 @@
   // DORMANT popup variant (never auto-opened since the '/' home page took over — see the revert
   // note in HomeContent.svelte); it stays mounted only so the popup path keeps compiling.
   let { children } = $props();
+
+  // Whether the page before is the App's own, for the way back from a page that could not be
+  // loaded (PageNotLoaded): heard on every navigation, whether the music switch is on or off, and
+  // before the page it arrives at is drawn, an error page included.
+  onNavigate((navigation) => heardNavigation(navigation.from));
 
   // AppLink leave-guard, wired at the shell level. SvelteKit's beforeNavigate fires for a
   // navigation that has ALREADY started and must decide SYNCHRONOUSLY whether to cancel it -

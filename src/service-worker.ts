@@ -32,6 +32,7 @@ import { PUBLIC_SW_VERSION } from '$env/static/public';
 import { CacheFirst, NetworkFirst, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
 import { isMusicServiceAddress } from '$lib/sync/config';
+import { answersWithOfflinePage, offlinePage } from '$lib/offlinePage';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -87,6 +88,16 @@ const serwist = new Serwist({
       handler: new CacheFirst({ cacheName: RUNTIME_CACHE }),
     },
   ],
+});
+
+// Only once a route above has failed, from the network and from its cache: a top-level navigation
+// of the App is answered with the page this worker carries, which says that the page could not be
+// loaded with no connection ($lib/offlinePage). Anything else fails as it did, a network error.
+serwist.setCatchHandler(async ({ request }) => {
+  const scope = self.registration.scope;
+  if (!answersWithOfflinePage(request, { scope, script: self.location.href }))
+    throw new Error(`No answer for ${request.url}`);
+  return offlinePage({ scope, storageId: APP_NAME });
 });
 
 serwist.addEventListeners();

@@ -11,7 +11,7 @@
    * choice are loaded only once someone is signed in; the dialog of a report, for anyone.
    */
   import { onDestroy, untrack } from 'svelte';
-  import { afterNavigate, preloadData } from '$app/navigation';
+  import { preloadData } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import { accountStore } from '$stores/AccountStore.svelte';
@@ -23,7 +23,6 @@
   import { signIn } from '$lib/music/account';
   import { syncStore } from '$stores/SyncStore.svelte';
   import MusicPart from './MusicPart.svelte';
-  import { heardNavigation } from './MusicNotLoaded.svelte';
   import { t } from '$i18n/binding.svelte';
   import type { RefusalReason } from '$lib/sync/service';
 
@@ -32,9 +31,6 @@
 
   const dialogs = new NoticeDialogs();
   onDestroy(() => dialogs.stop());
-
-  // Whether the page before is the App's own, for the way back from a page that did not load.
-  afterNavigate((navigation) => heardNavigation(navigation.from));
 
   // The error pages of the routes of these features are loaded ahead, once the switch is on, as a
   // navigation to a page under them loads them: a page not opened before that cannot be loaded

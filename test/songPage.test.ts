@@ -65,6 +65,7 @@ import {encodeSongFile} from '../src/lib/sync/songFile'
 import {REMIXES_SHOWN, type ReviewScore} from '../src/lib/music/contract'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
 import {buildComposedSong, buildRecordedSong} from './builders'
+import {accessibleName} from './accessibleName'
 
 const OTHER_APP_NAME = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
@@ -376,6 +377,23 @@ describe('the page in each state', () => {
         await first
         flushSync()
         expect(text(title())).toBe('River Song')
+    })
+})
+
+describe('the page\'s "⋯"', () => {
+    it('is named "More options", and each of its rows by its words, as a screen reader says them', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Starfall Overture'}])
+        await openSong(ids['Starfall Overture'])
+        const more = target.querySelector<HTMLButtonElement>('.song-more .song-button')
+        if (more === null) throw new Error('no "⋯"')
+        expect(accessibleName(more)).toBe('More options')
+        expect(more.getAttribute('aria-expanded')).toBe('false')
+        more.click()
+        flushSync()
+        expect(more.getAttribute('aria-expanded')).toBe('true')
+        const rows = [...target.querySelectorAll('.song-more .floating-dropdown-children button')].map(accessibleName)
+        expect(rows).toEqual(['Share', 'Report'])
     })
 })
 

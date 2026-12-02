@@ -325,6 +325,10 @@ export const i18n_en = {
             The songs won't be deleted`,
     filter_alphabetical: 'Alphabetical',
     'filter_date-created': 'Date created',
+    // The name of the list in a song's "⋯" menu that picks the folder the song is in.
+    song_folder: 'Folder',
+    // The name of the list in a folder's "⋯" menu that picks how its songs are ordered.
+    folder_sort: 'Order of the songs',
     open_in_composer: 'Open in composer',
     recorded: 'Recorded', //recorded songs
     composed: 'Composed', //composed songs
@@ -1583,6 +1587,8 @@ export const i18n_en = {
       'This page could not be loaded with no connection. It loads by itself once you are back online.',
     // Under it: goes back to the page before, or to the Home page when there is none in the app.
     go_back: 'Go back',
+    // Beside it on a page of the app's own that could not be loaded: opens the app's Home page.
+    go_home: 'Home',
     try_again: 'Try again',
     offline: 'You are offline. This is what this device knew when it was last online.',
     notices_title: 'Notices',

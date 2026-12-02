@@ -21,10 +21,13 @@
     value,
     onChange,
     Icon,
+    label,
   }: {
     items: { value: T; label: string; key?: string }[];
     value: T;
     Icon: Snippet;
+    /** The name of the toggle, which shows only an icon, in the person's language. */
+    label: string;
     onChange: (val: T) => void;
   } = $props();
 
@@ -45,6 +48,7 @@
     onclick={() => (open = !open)}
     style="z-index:2;border-radius:1rem;border:solid 0.1rem var(--secondary)"
     toggled={open}
+    ariaLabel={label}
   >
     {@render Icon()}
   </IconButton>

@@ -223,7 +223,12 @@
         </FloatingDropdownRow>
         <FloatingDropdownRow style="padding:0 0.4rem">
           {@render faFolderIcon()}
-          <select class="dropdown-select" value={data.folderId || '_None'} onchange={changeFolder}>
+          <select
+            class="dropdown-select"
+            aria-label={t('menu:song_folder')}
+            value={data.folderId || '_None'}
+            onchange={changeFolder}
+          >
             <option value="_None">
               {t('common:none')}
             </option>

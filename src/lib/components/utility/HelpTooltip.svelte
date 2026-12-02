@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '$i18n/binding.svelte';
 
   let {
     children,
@@ -24,7 +25,7 @@
   <button
     class="help-tooltip-button"
     style={buttonStyle}
-    aria-label="Help"
+    aria-label={t('common:help')}
     onclick={(e) => e.currentTarget.focus()}
   >
     <svg

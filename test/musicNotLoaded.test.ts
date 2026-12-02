@@ -132,6 +132,34 @@ describe('a part that could not be loaded', () => {
         }
     })
 
+    it('a whole page mounted online loads again by itself only when it failed offline, and once', () => {
+        const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+        try {
+            const reload = vi.fn()
+            // Not known to have failed offline: no change from offline that it saw, no load.
+            mounted = mount(MusicNotLoaded, {target, props: {retry: vi.fn(), retried: false, reload, whole: true}})
+            flushSync()
+            window.dispatchEvent(new Event('online'))
+            flushSync()
+            expect(reload).not.toHaveBeenCalled()
+            unmount(mounted)
+            // Failed offline, the connection back before it mounted: once, as on an online it saw.
+            mounted = mount(MusicNotLoaded, {target, props: {retry: vi.fn(), retried: false, reload, whole: true, failedOffline: true}})
+            flushSync()
+            expect(reload).toHaveBeenCalledTimes(1)
+            window.dispatchEvent(new Event('online'))
+            flushSync()
+            expect(reload).toHaveBeenCalledTimes(1)
+            unmount(mounted)
+            // A part, not a whole page, never loads the page by itself.
+            mounted = mount(MusicNotLoaded, {target, props: {retry: vi.fn(), retried: false, reload, failedOffline: true}})
+            flushSync()
+            expect(reload).toHaveBeenCalledTimes(1)
+        } finally {
+            onLine.mockRestore()
+        }
+    })
+
     it("the error page of these features' routes says so in the App's page, not as a bare error", () => {
         const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         try {
