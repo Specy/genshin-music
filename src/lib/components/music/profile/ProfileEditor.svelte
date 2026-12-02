@@ -2,8 +2,9 @@
 
 <script lang="ts">
   /**
-   * Editing one's own profile (the interface study, 3.11, 3.14 and 3.16): one card for each part,
-   * the name, the handle, the picture, the description and the links, and Save on the right. The App
+   * Editing one's own profile (the interface study, 3.11, 3.14 and 3.16): two cards, the name, the
+   * handle and the picture in one, the description and the links in the other, and a foot that
+   * stays in view with View and Save on the right. The App
    * checks what it can before sending; the service answers the rest when it is saved, and each
    * refusal goes under its field, which keeps what was typed and takes the focus. Signed out, the
    * address goes to the account page. Loaded only while the music switch is on (MusicOnly, in
@@ -21,7 +22,6 @@
   import IconPlus from '~icons/fa6-solid/plus';
   import IconSpinner from '~icons/fa6-solid/spinner';
   import Card from '../../layout/Card.svelte';
-  import Header from '../../header/Header.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
@@ -111,6 +111,8 @@
   let linksCard = $state<HTMLDivElement | null>(null);
   let addButton = $state<HTMLButtonElement | null>(null);
   let saveButton = $state<HTMLButtonElement | null>(null);
+  /** The height of the bar that stays in view, which what is scrolled into view keeps clear of. */
+  let barHeight = $state(0);
 
   const numbers = $derived(new Intl.NumberFormat(language()));
   /** The description as it will be saved, which the count and the preview read too. */
@@ -252,6 +254,19 @@
                   ?.querySelector('input')
               : saveButton;
     target?.focus();
+    // The refusal under its field brought into view, however many lines it takes: a browser scrolls
+    // what takes the focus only to the nearest edge, which the bar covers. A refusal of the save
+    // itself is in the bar, in view already.
+    const line =
+      problem.field === 'link'
+        ? (form?.links[problem.index]?.key ?? null)
+        : problem.field === 'save'
+          ? null
+          : problem.field;
+    if (line !== null)
+      document
+        .getElementById(problemId(typeof line === 'number' ? `link-${line}` : line))
+        ?.scrollIntoView({ block: 'nearest' });
   }
 
   async function save() {
@@ -334,7 +349,7 @@
     </Card>
   </div>
 {:else}
-  <div class="profile-editor">
+  <div class="profile-editor" style:--profile-bar={barHeight > 0 ? `${barHeight}px` : undefined}>
     {#if !online}
       <div class="profile-offline">{t('profile:offline')}</div>
     {/if}
@@ -346,260 +361,285 @@
       </div>
     {/if}
 
-    <Card background="none" border="secondary" gap="0.6rem">
-      <Header type="h2"><label for="{id}-name">{t('profile:name')}</label></Header>
-      <input
-        bind:this={nameInput}
-        id="{id}-name"
-        class="profile-input"
-        type="text"
-        maxlength={PROFILE_NAME_MAX}
-        autocomplete="nickname"
-        placeholder={own.accountName ?? ''}
-        readonly={saving}
-        value={form.name}
-        aria-invalid={problemOf('name') !== undefined}
-        aria-describedby={problemOf('name') !== undefined ? problemId('name') : undefined}
-        oninput={(event) => change({ name: event.currentTarget.value }, 'name')}
-      />
-      {@render problemLine(problemOf('name'), 'name')}
-      {#if form.name.trim() === ''}
-        <div class="profile-muted">{t('profile:name_follows_account')}</div>
-      {:else if own.name !== null}
-        <div>
-          <button
-            class="profile-text-button"
-            disabled={saving}
-            onclick={() => change({ name: '' }, 'name')}
-          >
-            {t('profile:use_account_name')}
-          </button>
-        </div>
-      {/if}
-    </Card>
-
-    <Card background="none" border="secondary" gap="0.6rem">
-      <Header type="h2"><label for="{id}-handle">{t('profile:handle')}</label></Header>
-      <div class="profile-input profile-handle">
-        <span aria-hidden="true">@</span>
-        <input
-          bind:this={handleInput}
-          id="{id}-handle"
-          type="text"
-          maxlength={HANDLE_MAX + 1}
-          autocomplete="off"
-          autocapitalize="none"
-          spellcheck="false"
-          readonly={saving}
-          value={form.handle}
-          aria-invalid={problemOf('handle') !== undefined}
-          aria-describedby="{id}-handle-rules{problemOf('handle') !== undefined
-            ? ` ${problemId('handle')}`
-            : ''}"
-          oninput={(event) => change({ handle: event.currentTarget.value }, 'handle')}
-        />
-      </div>
-      {@render problemLine(problemOf('handle'), 'handle')}
-      <div class="profile-muted" id="{id}-handle-rules">
-        {musicText(HANDLE_RULES_MESSAGE)}
-        {#if own.handle === null}
-          {t('profile:handle_made_for_you')}
-        {/if}
-      </div>
-    </Card>
-
-    <Card background="none" border="secondary" gap="0.6rem">
-      <Header type="h2"><span id="{id}-picture">{t('profile:picture')}</span></Header>
-      <div class="profile-pictures" role="radiogroup" aria-labelledby="{id}-picture">
-        {#each [null, ...PROFILE_PICTURES] as picture (picture ?? 'none')}
-          {@const label = picture === null ? t('profile:picture_none') : pictureName(picture)}
-          <label
-            class={[
-              'profile-picture-choice',
-              hasTooltip(true),
-              { chosen: form.picture === picture },
-            ]}
-          >
-            <input
-              class="profile-picture-input"
-              type="radio"
-              name="{id}-picture"
-              value={picture ?? 'none'}
-              checked={form.picture === picture}
-              disabled={saving}
-              aria-label={label}
-              onchange={() => change({ picture }, null)}
-            />
-            <ProfilePicture {picture} name={shownName} size="2.6rem" />
-            <Tooltip style="left:50%;transform:translateX(-50%);white-space:nowrap">
-              {label}
-            </Tooltip>
-          </label>
-        {/each}
-      </div>
-    </Card>
-
-    <Card background="none" border="secondary" gap="0.6rem">
-      <Header type="h2"><label for="{id}-description">{t('profile:description')}</label></Header>
-      <div class="profile-marks">
-        <div class="profile-marks-buttons" role="group" aria-label={t('profile:marks')}>
-          {#each MARKS as { mark, Icon } (mark)}
-            <button
-              class={['profile-mark', hasTooltip(true)]}
-              aria-label={t(`profile:mark.${mark}`)}
-              disabled={preview || saving}
-              onclick={() => void insert(mark)}
-            >
-              <Icon />
-              <Tooltip style="left:0;white-space:nowrap">{t(`profile:mark.${mark}`)}</Tooltip>
-            </button>
-          {/each}
-        </div>
-        <AppButton
-          toggled={preview}
-          style="padding:0.35rem 0.8rem;min-width:unset"
-          onclick={() => (preview = !preview)}
-        >
-          {t('profile:preview')}
-        </AppButton>
-      </div>
-      {#if preview}
-        <div class="profile-preview">
-          <!-- The text as it will be saved; one over the limit is not read for marks at all. -->
-          {#if left < 0}
-            <div class="profile-muted">
-              {t('profile:description_too_long', {
-                max: numbers.format(PROFILE_DESCRIPTION_MAX),
-              })}
+    <Card class="profile-card" background="none" border="secondary" gap="0.8rem">
+      <div class="profile-pair">
+        <div class="profile-field">
+          <label class="profile-label" for="{id}-name">{t('profile:name')}</label>
+          <input
+            bind:this={nameInput}
+            id="{id}-name"
+            class="profile-input"
+            type="text"
+            maxlength={PROFILE_NAME_MAX}
+            autocomplete="nickname"
+            placeholder={own.accountName ?? t('profile:name')}
+            readonly={saving}
+            value={form.name}
+            aria-invalid={problemOf('name') !== undefined}
+            aria-describedby={problemOf('name') !== undefined ? problemId('name') : undefined}
+            oninput={(event) => change({ name: event.currentTarget.value }, 'name')}
+          />
+          {@render problemLine(problemOf('name'), 'name')}
+          {#if form.name.trim() === ''}
+            <div class="profile-muted profile-hint">{t('profile:name_follows_account')}</div>
+          {:else if own.name !== null}
+            <div>
+              <button
+                class="profile-text-button"
+                disabled={saving}
+                onclick={() => change({ name: '' }, 'name')}
+              >
+                {t('profile:use_account_name')}
+              </button>
             </div>
-          {:else if description !== ''}
-            <ProfileDescription source={description} full />
           {/if}
         </div>
-      {:else}
-        <textarea
-          bind:this={descriptionArea}
-          id="{id}-description"
-          class="profile-input profile-textarea"
-          rows="5"
-          placeholder={t('profile:description_placeholder')}
-          readonly={saving}
-          value={form.description}
-          aria-invalid={problemOf('description') !== undefined}
-          aria-describedby="{id}-left{problemOf('description') !== undefined
-            ? ` ${problemId('description')}`
-            : ''}"
-          oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
-        ></textarea>
-      {/if}
-      {@render problemLine(problemOf('description'), 'description')}
-      <div class={['profile-muted', 'profile-left', { 'profile-over': left < 0 }]} id="{id}-left">
-        {left >= 0
-          ? t('profile:characters_left', { count: left, number: numbers.format(left) })
-          : t('profile:description_too_long', { max: numbers.format(PROFILE_DESCRIPTION_MAX) })}
-      </div>
-    </Card>
 
-    <Card background="none" border="secondary" gap="0.6rem">
-      <Header type="h2">{t('profile:links')}</Header>
-      <div class="profile-links" bind:this={linksCard}>
-        {#each form.links as link, index (link.key)}
-          {@const problem = linkProblem(index)}
-          <div class="profile-link-row">
-            <span class="profile-link-icon" aria-hidden="true"
-              ><LinkServiceIcon service={link.service} /></span
-            >
-            <select
-              class="profile-link-service"
-              aria-label={t('profile:link_service')}
-              disabled={saving}
-              value={link.service}
-              onchange={(event) => {
-                const value = event.currentTarget.value;
-                const service = LINK_SERVICES.find((known) => known === value);
-                if (service !== undefined) setLink(index, { service });
-              }}
-            >
-              {#each LINK_SERVICES.filter((service) => service === link.service || !form?.links.some((other) => other.service === service)) as service (service)}
-                <option value={service}>{serviceName(service)}</option>
-              {/each}
-            </select>
-            <div class="profile-input profile-link-name">
-              <span class="profile-link-prefix" aria-hidden="true"
-                >{LINK_SITES[link.service].prefix}</span
-              >
-              <input
-                type="text"
-                autocomplete="off"
-                autocapitalize="none"
-                spellcheck="false"
-                placeholder={t(`profile:link_kind.${LINK_SITES[link.service].kind}`)}
-                readonly={saving}
-                aria-label={t('profile:link_name', { service: serviceName(link.service) })}
-                value={link.name}
-                aria-invalid={problem !== undefined}
-                aria-describedby={problem !== undefined ? problemId(`link-${link.key}`) : undefined}
-                oninput={(event) => setLink(index, { name: event.currentTarget.value })}
-              />
-            </div>
-            <button
-              class={['profile-link-remove', hasTooltip(true)]}
-              aria-label={t('profile:remove_link', { service: serviceName(link.service) })}
-              disabled={saving}
-              onclick={() => void removeLink(index)}
-            >
-              <IconXmark />
-              <Tooltip style="right:0;white-space:nowrap">{t('common:remove')}</Tooltip>
-            </button>
+        <div class="profile-field">
+          <label class="profile-label" for="{id}-handle">{t('profile:handle')}</label>
+          <div class="profile-input profile-handle">
+            <span aria-hidden="true">@</span>
+            <input
+              bind:this={handleInput}
+              id="{id}-handle"
+              type="text"
+              maxlength={HANDLE_MAX + 1}
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder={t('profile:handle')}
+              readonly={saving}
+              value={form.handle}
+              aria-invalid={problemOf('handle') !== undefined}
+              aria-describedby="{id}-handle-rules{problemOf('handle') !== undefined
+                ? ` ${problemId('handle')}`
+                : ''}"
+              oninput={(event) => change({ handle: event.currentTarget.value }, 'handle')}
+            />
           </div>
-          {@render problemLine(problem, `link-${link.key}`)}
-        {/each}
-      </div>
-      <div class="profile-line">
-        <div class="profile-muted">
-          {t('profile:links_max', {
-            count: PROFILE_LINKS_MAX,
-            max: numbers.format(PROFILE_LINKS_MAX),
-          })}
+          {@render problemLine(problemOf('handle'), 'handle')}
+          <div class="profile-muted profile-hint" id="{id}-handle-rules">
+            {musicText(HANDLE_RULES_MESSAGE)}
+            {#if own.handle === null}
+              {t('profile:handle_made_for_you')}
+            {/if}
+          </div>
         </div>
-        <button
-          bind:this={addButton}
-          class="app-button app-button-with-icon profile-add"
-          disabled={saving || !canAddLink(form)}
-          onclick={() => void addLink()}
-        >
-          <IconPlus />{t('profile:add_link')}
-        </button>
+      </div>
+
+      <div class="profile-field">
+        <span class="profile-label" id="{id}-picture">{t('profile:picture')}</span>
+        <div class="profile-pictures" role="radiogroup" aria-labelledby="{id}-picture">
+          {#each [null, ...PROFILE_PICTURES] as picture (picture ?? 'none')}
+            {@const label = picture === null ? t('profile:picture_none') : pictureName(picture)}
+            <label
+              class={[
+                'profile-picture-choice',
+                hasTooltip(true),
+                { chosen: form.picture === picture },
+              ]}
+            >
+              <input
+                class="profile-picture-input"
+                type="radio"
+                name="{id}-picture"
+                value={picture ?? 'none'}
+                checked={form.picture === picture}
+                disabled={saving}
+                aria-label={label}
+                onchange={() => change({ picture }, null)}
+              />
+              <ProfilePicture {picture} name={shownName} size="2.3rem" />
+              <Tooltip style="left:50%;transform:translateX(-50%);white-space:nowrap">
+                {label}
+              </Tooltip>
+            </label>
+          {/each}
+        </div>
       </div>
     </Card>
 
-    {@render problemLine(problemOf('save'), 'save')}
-    {#if !own.public}
-      <div class="profile-muted profile-end-line">{t('profile:becomes_public')}</div>
-    {/if}
+    <Card class="profile-card" background="none" border="secondary" gap="0.8rem">
+      <div class="profile-field">
+        <div class="profile-marks">
+          <label class="profile-label" for="{id}-description">{t('profile:description')}</label>
+          <div class="profile-marks-end">
+            <div class="profile-marks-buttons" role="group" aria-label={t('profile:marks')}>
+              {#each MARKS as { mark, Icon } (mark)}
+                <button
+                  class={['profile-mark', hasTooltip(true)]}
+                  aria-label={t(`profile:mark.${mark}`)}
+                  disabled={preview || saving}
+                  onclick={() => void insert(mark)}
+                >
+                  <Icon />
+                  <Tooltip style="right:0;white-space:nowrap">{t(`profile:mark.${mark}`)}</Tooltip>
+                </button>
+              {/each}
+            </div>
+            <AppButton
+              toggled={preview}
+              style="padding:0.35rem 0.8rem;min-width:unset"
+              onclick={() => (preview = !preview)}
+            >
+              {t('profile:preview')}
+            </AppButton>
+          </div>
+        </div>
+        {#if preview}
+          <div class="profile-preview">
+            <!-- The text as it will be saved; one over the limit is not read for marks at all. -->
+            {#if left < 0}
+              <div class="profile-muted">
+                {t('profile:description_too_long', {
+                  max: numbers.format(PROFILE_DESCRIPTION_MAX),
+                })}
+              </div>
+            {:else if description !== ''}
+              <ProfileDescription source={description} full />
+            {/if}
+          </div>
+        {:else}
+          <textarea
+            bind:this={descriptionArea}
+            id="{id}-description"
+            class="profile-input profile-textarea"
+            rows="4"
+            placeholder={t('profile:description_placeholder')}
+            readonly={saving}
+            value={form.description}
+            aria-invalid={problemOf('description') !== undefined}
+            aria-describedby="{id}-left{problemOf('description') !== undefined
+              ? ` ${problemId('description')}`
+              : ''}"
+            oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
+          ></textarea>
+        {/if}
+        {@render problemLine(problemOf('description'), 'description')}
+        <div class={['profile-muted', 'profile-left', { 'profile-over': left < 0 }]} id="{id}-left">
+          {left >= 0
+            ? t('profile:characters_left', { count: left, number: numbers.format(left) })
+            : t('profile:description_too_long', { max: numbers.format(PROFILE_DESCRIPTION_MAX) })}
+        </div>
+      </div>
+
+      <div class="profile-field profile-links-part">
+        <span class="profile-label" id="{id}-links">{t('profile:links')}</span>
+        <div class="profile-links" role="group" aria-labelledby="{id}-links" bind:this={linksCard}>
+          {#each form.links as link, index (link.key)}
+            {@const problem = linkProblem(index)}
+            <div class="profile-link-row">
+              <span class="profile-link-icon" aria-hidden="true"
+                ><LinkServiceIcon service={link.service} /></span
+              >
+              <select
+                class="profile-link-service"
+                aria-label={t('profile:link_service')}
+                disabled={saving}
+                value={link.service}
+                onchange={(event) => {
+                  const value = event.currentTarget.value;
+                  const service = LINK_SERVICES.find((known) => known === value);
+                  if (service !== undefined) setLink(index, { service });
+                }}
+              >
+                {#each LINK_SERVICES.filter((service) => service === link.service || !form?.links.some((other) => other.service === service)) as service (service)}
+                  <option value={service}>{serviceName(service)}</option>
+                {/each}
+              </select>
+              <div class="profile-input profile-link-name">
+                <span class="profile-link-prefix" aria-hidden="true"
+                  >{LINK_SITES[link.service].prefix}</span
+                >
+                <input
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder={t(`profile:link_kind.${LINK_SITES[link.service].kind}`)}
+                  readonly={saving}
+                  aria-label={t('profile:link_name', { service: serviceName(link.service) })}
+                  value={link.name}
+                  aria-invalid={problem !== undefined}
+                  aria-describedby={problem !== undefined
+                    ? problemId(`link-${link.key}`)
+                    : undefined}
+                  oninput={(event) => setLink(index, { name: event.currentTarget.value })}
+                />
+              </div>
+              <button
+                class={['profile-link-remove', hasTooltip(true)]}
+                aria-label={t('profile:remove_link', { service: serviceName(link.service) })}
+                disabled={saving}
+                onclick={() => void removeLink(index)}
+              >
+                <IconXmark />
+                <Tooltip style="right:0;white-space:nowrap">{t('common:remove')}</Tooltip>
+              </button>
+            </div>
+            {@render problemLine(problem, `link-${link.key}`)}
+          {/each}
+        </div>
+        <div class="profile-line">
+          <div class="profile-muted">
+            {t('profile:links_max', {
+              count: PROFILE_LINKS_MAX,
+              max: numbers.format(PROFILE_LINKS_MAX),
+            })}
+          </div>
+          <button
+            bind:this={addButton}
+            class="app-button app-button-with-icon profile-add"
+            disabled={saving || !canAddLink(form)}
+            onclick={() => void addLink()}
+          >
+            <IconPlus />{t('profile:add_link')}
+          </button>
+        </div>
+      </div>
+    </Card>
+
     <!-- Said to a screen reader while a save is under way, when the fields are read-only. -->
     <div class="profile-hidden-status" role="status">
       {saving ? t('profile:saving') : ''}
     </div>
-    <div class="profile-save">
-      {#if own.public && own.handle !== null}
-        {@const ownId = own.id}
-        <AppButton onclick={() => view(ownId)}>{t('profile:view')}</AppButton>
-      {/if}
-      <button
-        bind:this={saveButton}
-        class={['app-button', { 'app-button-with-icon': saving }]}
-        style="background-color:var(--accent);color:var(--accent-text)"
-        disabled={saving || !online || !canSave}
-        aria-busy={saving}
-        aria-describedby={problemOf('save') !== undefined ? problemId('save') : undefined}
-        onclick={() => void save()}
-      >
-        {#if saving}
-          <IconSpinner class="profile-spinner" />
-        {/if}
-        {t('common:save')}
-      </button>
+    <!-- The foot that stays in view while the page scrolls: what a save would do, then View and
+         Save on the right, last in the order of the keyboard's focus. -->
+    <div class="profile-bar" bind:offsetHeight={barHeight}>
+      {@render problemLine(problemOf('save'), 'save')}
+      <div class="profile-bar-line">
+        <div class="profile-muted profile-bar-state">
+          {!own.public
+            ? t('profile:becomes_public')
+            : dirty
+              ? t('profile:unsaved_changes')
+              : own.hiddenFor !== null
+                ? t('profile:state_hidden')
+                : t('profile:state_public')}
+        </div>
+        <div class="profile-save">
+          {#if own.public && own.handle !== null}
+            {@const ownId = own.id}
+            <AppButton style="min-width:unset" onclick={() => view(ownId)}
+              >{t('profile:view')}</AppButton
+            >
+          {/if}
+          <button
+            bind:this={saveButton}
+            class={['app-button', { 'app-button-with-icon': saving }]}
+            style="background-color:var(--accent);color:var(--accent-text)"
+            disabled={saving || !online || !canSave}
+            aria-busy={saving}
+            aria-describedby={problemOf('save') !== undefined ? problemId('save') : undefined}
+            onclick={() => void save()}
+          >
+            {#if saving}
+              <IconSpinner class="profile-spinner" />
+            {/if}
+            {t('common:save')}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 {/if}
@@ -608,8 +648,53 @@
   .profile-editor {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    padding-bottom: 1rem;
+    gap: 0.8rem;
+  }
+
+  /* The room kept clear of the bar that stays in view, as high as the bar is (measured; in portrait,
+     with the rail's bar under it): what takes the keyboard's focus, in this page or in a component
+     of it, and each refusal brought into view, scroll clear of it. The bar's own controls are in
+     view already, and keep none, so that taking the focus does not scroll the page. */
+  .profile-editor {
+    --profile-room: calc(var(--profile-bar, 4.5rem) + 0.8rem);
+  }
+
+  .profile-editor
+    :global(
+      :is(input, textarea, select, button, a[href], [tabindex], .profile-problem):not(
+        .profile-bar *
+      )
+    ) {
+    scroll-margin-bottom: var(--profile-room);
+  }
+
+  /* The name and the handle side by side while each has room, one above the other otherwise. The
+     room decides, not the window's width. */
+  .profile-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.8rem 1rem;
+  }
+
+  .profile-pair > .profile-field {
+    flex: 1 1 16rem;
+  }
+
+  .profile-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .profile-label {
+    font-size: 1.05rem;
+    font-weight: bold;
+  }
+
+  .profile-hint {
+    font-size: 0.9rem;
   }
 
   .profile-line {
@@ -751,12 +836,27 @@
     cursor: not-allowed;
   }
 
+  /* The description's name on the left, its marks and Preview on the right, also when they wrap. */
   .profile-marks {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+  }
+
+  .profile-marks-end {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  .profile-links-part {
+    padding-top: 0.8rem;
+    border-top: solid 0.1rem var(--secondary);
   }
 
   .profile-marks-buttons {
@@ -860,8 +960,39 @@
     opacity: 0.65;
   }
 
+  /* On the right, also when it wraps under the line beside it. */
   .profile-add {
     min-width: unset;
+    margin-left: auto;
+  }
+
+  /* The foot that stays in view at the bottom of the window while the page scrolls, over the page's
+     own background; in portrait, above the rail's bar along the bottom. */
+  .profile-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.6rem 0;
+    border-top: solid 0.15rem var(--secondary);
+    background-color: var(--html-background);
+    color: var(--background-text);
+  }
+
+  .profile-bar-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem 1rem;
+  }
+
+  .profile-bar-state {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-size: 0.9rem;
   }
 
   .profile-save {
@@ -869,10 +1000,46 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.5rem;
+    margin-left: auto;
   }
 
-  .profile-end-line {
-    text-align: right;
+  /* A phone held sideways: height runs out first, so the names, the hints under the fields and the
+     description's box take less of it, and more of the form is on the first screen. */
+  @media screen and (max-height: 500px) {
+    .profile-editor {
+      gap: 0.6rem;
+    }
+
+    .profile-field {
+      gap: 0.3rem;
+    }
+
+    .profile-label {
+      font-size: 0.95rem;
+    }
+
+    .profile-hint {
+      font-size: 0.8rem;
+      line-height: 1.3;
+    }
+
+    .profile-textarea {
+      min-height: 4.6rem;
+    }
+
+    .profile-bar {
+      padding: 0.45rem 0;
+    }
+  }
+
+  @media screen and (orientation: portrait) {
+    .profile-bar {
+      bottom: var(--menu-size);
+    }
+
+    .profile-editor {
+      --profile-room: calc(var(--profile-bar, 4.5rem) + var(--menu-size) + 0.8rem);
+    }
   }
 
   .profile-offline {

@@ -28,6 +28,11 @@ vi.mock('../src/lib/music/versions.svelte', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/lib/music/versions.svelte')>()),
     chooseVersion: vi.fn(async () => 'closed'),
 }))
+// What the page works out from the song, as it does; a test can have it work out nothing.
+vi.mock('../src/lib/music/library/publishFacts', async importOriginal => {
+    const real = await importOriginal<typeof import('../src/lib/music/library/publishFacts')>()
+    return {...real, workedOutFacts: vi.fn(real.workedOutFacts)}
+})
 // Listening with the audio stood in for: the instruments load at once and nothing sounds.
 vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
     const real = await importOriginal<typeof import('../src/lib/stores/ListenStore.svelte')>()
@@ -50,7 +55,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
 })
 
 import {ANA, startHarness, visited, type Harness} from './musicHarness.svelte'
-import {openAt, testPage} from './libraryAddress.svelte'
+import {goTo, openAt, testPage} from './libraryAddress.svelte'
 import PublishPage from '../src/lib/components/music/library/PublishPage.svelte'
 import SongPage from '../src/lib/components/music/library/SongPage.svelte'
 import SongMenu from '../src/lib/components/SongMenu.svelte'
@@ -69,6 +74,7 @@ import {encodeSongFile} from '../src/lib/sync/songFile'
 import {readSignInMark} from '../src/lib/music/signInReturn'
 import {
     forgetPublished,
+    openPublishPage,
     publishedBySong,
     publishedCopyOf,
     readPublishedSongs,
@@ -80,7 +86,11 @@ import {chooseVersion} from '../src/lib/music/versions.svelte'
 import {music} from '../src/lib/music/switch.svelte'
 import {changesOf} from '../src/lib/music/library/publishedChanges.svelte'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
+import {browserHistoryStore} from '../src/lib/stores/BrowserHistoryStore'
 import {readSongLibrary} from '../src/lib/core/Songs/songLibrary'
+import {workedOutFacts} from '../src/lib/music/library/publishFacts'
+import {i18n} from '../src/lib/i18n/i18n'
+import {readFileSync} from 'node:fs'
 import {gunzipSync, strFromU8} from 'fflate'
 import type {MusicError, PublishAgainInput, PublishInput} from '../src/lib/music/contract'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
@@ -196,6 +206,8 @@ beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
     Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
+    // jsdom has no layout, and no scrollIntoView, which the page calls to bring a refusal into view.
+    Element.prototype.scrollIntoView = () => {}
 })
 
 afterEach(async () => {
@@ -209,6 +221,9 @@ afterEach(async () => {
     songsStore.songs.splice(0, songsStore.songs.length)
     vi.restoreAllMocks()
     vi.mocked(goto).mockClear()
+    vi.mocked(goto).mockImplementation(goTo)
+    browserHistoryStore.pages.splice(0)
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     Reflect.deleteProperty(navigator, 'onLine')
 })
 
@@ -925,7 +940,7 @@ describe('publishing again', () => {
         await vi.waitFor(() => expect(text()).toContain('Your song "Starfall Overture" is now published as another song in the Song Library, not the one you chose. You can publish that one again.'))
         expect(titleField()).toBeNull()
         button('Publish again').click()
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}&as=${publishedId}`, {replaceState: true}))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}&as=${publishedId}`, {replaceState: true, state: {}}))
         await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture (published)" again'))
         closePage()
         // Remembering none any more: says so, and offers to publish it as a new song.
@@ -934,7 +949,7 @@ describe('publishing again', () => {
         show(PublishPage, {})
         await vi.waitFor(() => expect(text()).toContain('Your song "Starfall Overture" no longer remembers the song you chose in the Song Library. You can publish it as a new song.'))
         button('Publish as a new song').click()
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}`, {replaceState: true}))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}`, {replaceState: true, state: {}}))
         await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture"'))
     })
 
@@ -1152,7 +1167,7 @@ describe('the rows\' "⋯"', () => {
             await vi.waitFor(() => expect(menuOf('Published Once').map(one => text(one))).toContain('Publish again'))
             expect(menuOf('Never Published').map(one => text(one))).toContain('Publish to the Song Library')
             menuOf('Never Published').find(one => text(one) === 'Publish to the Song Library')?.click()
-            await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${first}`))
+            await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${first}`, {replaceState: false, state: {publishOpenedInApp: true}}))
             closePage()
             harness.stop()
             harness = null
@@ -1170,9 +1185,350 @@ describe('the rows\' "⋯"', () => {
         show(PublishOpenSong, {id: first})
         await vi.waitFor(() => expect(text()).toBe('Publish to the Song Library'))
         button('Publish to the Song Library').click()
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${first}`))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${first}`, {replaceState: false, state: {publishOpenedInApp: true}}))
         closePage()
         show(PublishOpenSong, {id: again})
         await vi.waitFor(() => expect(text()).toBe('Publish again'))
+    })
+})
+
+
+describe('the form\'s layout: the categories\' count, one card for the preview, and its foot', () => {
+    it('says in the categories\' heading how many are chosen of how many, and names the chips by both', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        const chosen = () => text(field('.publish-chosen'))
+        expect(chosen()).toBe('0 of 3 chosen')
+        const group = field('.publish-chips')
+        const names = (group?.getAttribute('aria-labelledby') ?? '').split(' ').map(one => text(document.getElementById(one)))
+        expect(names).toEqual(['Categories', '0 of 3 chosen'])
+        chip('Classical').click()
+        chip('Game music').click()
+        flushSync()
+        expect(chosen()).toBe('2 of 3 chosen')
+        chip('Folk').click()
+        flushSync()
+        expect(chosen()).toBe('3 of 3 chosen')
+        // The most are chosen: the others cannot be, and say why.
+        expect(chip('Rock').disabled).toBe(true)
+        expect(chip('Rock').title).toBe('Choose up to 3.')
+        chip('Folk').click()
+        flushSync()
+        expect(chosen()).toBe('2 of 3 chosen')
+        expect(chip('Rock').disabled).toBe(false)
+    })
+
+    it('puts the title and the original artist in one pair, and the description\'s count beside its name', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        const pair = field('.publish-pair')
+        expect(pair?.contains(titleField())).toBe(true)
+        expect(pair?.contains(artistField())).toBe(true)
+        expect(field('.publish-count')?.parentElement?.classList.contains('publish-label-line')).toBe(true)
+    })
+
+    it('shows the row as it will look and what it is worked out from in one card', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        expect(target.querySelectorAll('.publish-preview')).toHaveLength(1)
+        expect(target.querySelectorAll('.publish-facts')).toHaveLength(1)
+        const card = field('.publish-preview')
+        expect(card?.contains(field('.publish-preview-row'))).toBe(true)
+        expect(card?.contains(field('.publish-facts'))).toBe(true)
+        expect(text(document.getElementById(card?.getAttribute('aria-labelledby') ?? ''))).toBe('How it will look in the Song Library')
+        expect(text(document.getElementById(field('.publish-facts')?.getAttribute('aria-labelledby') ?? ''))).toBe('Worked out from your song')
+    })
+
+    it('keeps Cancel and Publish in a foot that stays in view, Publish last in the order of the focus', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        const page = field('.publish-page')
+        const foot = field('.publish-end')
+        if (page === null || foot === null) throw new Error('no foot')
+        expect(page.lastElementChild).toBe(foot)
+        expect(getComputedStyle(foot).position).toBe('sticky')
+        const focusable = [...page.querySelectorAll<HTMLElement>('button, input, textarea, a[href]')]
+        expect(focusable.slice(-2).map(element => text(element))).toEqual(['Cancel', 'Publish'])
+        expect(focusable.slice(-2).every(element => foot.contains(element))).toBe(true)
+    })
+
+    it('keeps "Remove" on the credit\'s line, on the right', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const original = await harness.standIn.addSong({author: BEN.id, title: 'Moonlit Path', file: fileOf(longSong('Moonlit Path', 30))})
+        const id = await ownSong(longSong('Moonlit Path (remix)'), {downloadedFrom: {id: original, version: 1}})
+        await openForm(id)
+        await vi.waitFor(() => expect(field('.publish-credit')).not.toBeNull())
+        const remove = button('Remove')
+        expect(remove.classList.contains('publish-credit-button')).toBe(true)
+        expect(remove.parentElement?.classList.contains('publish-credit-line')).toBe(true)
+        expect(remove.parentElement?.lastElementChild).toBe(remove)
+    })
+})
+
+
+describe('Cancel on the form', () => {
+    /**
+     * The browser's history as the App moves in it, standing in for the router and the App's layout:
+     * goto pushes an entry or replaces this one, with its state; Back goes to the entry before, or out
+     * of the App when there is none; and each asks the leave guard first (+layout.svelte) and is
+     * counted in browserHistoryStore once it lands (AppInit.svelte).
+     */
+    function browserHistory(first: string) {
+        const entries: {url: string; state: App.PageState}[] = [{url: first, state: {}}]
+        let at = 0
+        let left = false
+        const land = () => {
+            const entry = entries[at]
+            testPage.url = new URL(entry.url, 'http://localhost')
+            testPage.state = entry.state
+            browserHistoryStore.addPage(entry.url)
+        }
+        openAt(first)
+        vi.mocked(goto).mockImplementation(async (to, options = {}) => {
+            const url = String(to)
+            if (!(await canLeave(url))) return
+            const entry = {url, state: options.state ?? {}}
+            if (options.replaceState === true) entries[at] = entry
+            else {
+                entries.splice(at + 1, entries.length, entry)
+                at += 1
+            }
+            land()
+        })
+        vi.spyOn(window.history, 'back').mockImplementation(() => {
+            void (async () => {
+                if (!(await canLeave('__back__'))) return
+                if (at === 0) left = true
+                else {
+                    at -= 1
+                    land()
+                }
+            })()
+        })
+        return {
+            /** The address of the entry the browser is at. */
+            get address() { return entries[at].url },
+            /** Whether Back went out of the App, to whatever was before it. */
+            get left() { return left },
+        }
+    }
+
+    const cancel = () => {
+        const found = [...(field('.publish-end')?.querySelectorAll('button') ?? [])].find(one => text(one) === 'Cancel')
+        if (found === undefined) throw new Error('no Cancel')
+        return found
+    }
+
+    async function publishedSong(h: Harness, song: SerializedSong) {
+        const answer = await h.standIn.service.library.publish({title: `${song.name} (published)`, categories: ['pop'], file: fileOf(song)})
+        if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
+        const id = await ownSong(song, {publishedAs: {id: answer.value.song.id}})
+        return {id, publishedId: answer.value.song.id}
+    }
+
+    it('goes back to the page of the App that opened the form', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        const browser = browserHistory('/library/song?id=published-1')
+        show(PublishPage, {})
+        await openPublishPage(id)
+        await vi.waitFor(() => expect(publishButton()).not.toBeNull())
+        cancel().click()
+        await vi.waitFor(() => expect(browser.address).toBe('/library/song?id=published-1'))
+        expect(browser.left).toBe(false)
+    })
+
+    it('opened by its address, goes to the library, also after a link was followed and Back pressed', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const original = await harness.standIn.addSong({author: BEN.id, title: 'Moonlit Path', file: fileOf(longSong('Moonlit Path', 30))})
+        const id = await ownSong(longSong('Moonlit Path (remix)'), {downloadedFrom: {id: original, version: 1}})
+        // A reload, or a new tab: the entry before the form is not the App's.
+        const browser = browserHistory(`/library/publish?song=${id}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(field('.publish-credit a')).not.toBeNull())
+        // "Edited from", followed, and the browser's Back.
+        await goto(field('.publish-credit a')?.getAttribute('href') ?? '')
+        expect(browser.address).toBe(`/library/song?id=${original}`)
+        window.history.back()
+        await vi.waitFor(() => expect(publishButton()).not.toBeNull())
+        expect(browser.address).toBe(`/library/publish?song=${id}`)
+        cancel().click()
+        await vi.waitFor(() => expect(browser.address).toBe('/library'))
+        expect(browser.left).toBe(false)
+    })
+
+    it('keeps how the form was opened when its button opens it again in the place of its address', async () => {
+        harness = await startHarness()
+        const {id, publishedId} = await publishedSong(harness, longSong('Starfall Overture'))
+        // Opened by its address, for a Published Song the person's song no longer remembers.
+        let browser = browserHistory(`/library/publish?song=${id}&as=published-song-chosen-1`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(hasButton('Publish again')).toBe(true))
+        button('Publish again').click()
+        await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        expect(browser.address).toBe(`/library/publish?song=${id}&as=${publishedId}`)
+        cancel().click()
+        await vi.waitFor(() => expect(browser.address).toBe('/library'))
+        expect(browser.left).toBe(false)
+        closePage()
+
+        // Opened by the App: back to the page that opened it.
+        browser = browserHistory('/account/songs')
+        show(PublishPage, {})
+        await openPublishPage(id, 'published-song-chosen-1')
+        await vi.waitFor(() => expect(hasButton('Publish again')).toBe(true))
+        button('Publish again').click()
+        await vi.waitFor(() => expect(text(field('.publish-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        cancel().click()
+        await vi.waitFor(() => expect(browser.address).toBe('/account/songs'))
+        expect(browser.left).toBe(false)
+    })
+
+    it('with text typed, asks before leaving, and stays when the answer is no', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        // Opened by the App: Cancel goes back.
+        let browser = browserHistory('/library')
+        show(PublishPage, {})
+        await openPublishPage(id)
+        await vi.waitFor(() => expect(publishButton()).not.toBeNull())
+        type(artistField(), 'Someone')
+        cancel().click()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        expect(asyncPromptStore.confirmState.question).toBe('Leave without publishing? What you typed will be lost.')
+        asyncPromptStore.answerConfirm(false)
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).toBeNull())
+        expect(browser.address).toBe(`/library/publish?song=${id}`)
+        expect(artistField()?.value).toBe('Someone')
+        cancel().click()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        asyncPromptStore.answerConfirm(true)
+        await vi.waitFor(() => expect(browser.address).toBe('/library'))
+        closePage()
+
+        // Opened by its address: Cancel goes to the library, and asks the same.
+        browser = browserHistory(`/library/publish?song=${id}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(publishButton()).not.toBeNull())
+        type(descriptionField(), 'Some words.')
+        cancel().click()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        asyncPromptStore.answerConfirm(false)
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).toBeNull())
+        expect(browser.address).toBe(`/library/publish?song=${id}`)
+        cancel().click()
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        asyncPromptStore.answerConfirm(true)
+        await vi.waitFor(() => expect(browser.address).toBe('/library'))
+    })
+})
+
+
+describe('the refusals in view, clear of the foot', () => {
+    /** Each element scrollIntoView is called on, in order. */
+    function scrolledInto(): Element[] {
+        const scrolled: Element[] = []
+        Element.prototype.scrollIntoView = function (this: Element) {
+            scrolled.push(this)
+        }
+        return scrolled
+    }
+
+    it('brings a field\'s refusal into view after its field takes the focus', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        const scrolled = scrolledInto()
+        type(titleField(), '   ')
+        publishButton()?.click()
+        await vi.waitFor(() => expect(problems()).toEqual(['Give the song a title.']))
+        expect(document.activeElement).toBe(titleField())
+        const line = document.getElementById(titleField()?.getAttribute('aria-describedby') ?? '')
+        expect(line).not.toBeNull()
+        await vi.waitFor(() => expect(scrolled.at(-1)).toBe(line))
+    })
+
+    it('brings the refusal about the song into view after it takes the focus', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        await harness.standIn.addSong({author: BEN.id, title: 'Someone Else', file: fileOf(longSong('Anything', 25))})
+        const copy = await ownSong(longSong('My Copy', 25))
+        await openForm(copy)
+        const scrolled = scrolledInto()
+        publishButton()?.click()
+        await vi.waitFor(() => expect(songMessage()).not.toBeNull())
+        expect(document.activeElement).toBe(songMessage())
+        expect(scrolled.at(-1)).toBe(songMessage())
+    })
+
+    it('keeps room clear of the foot on what is brought into view, and none on the foot\'s own buttons', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id)
+        const room = (element: Element | null) => (element === null ? 'none' : getComputedStyle(element).scrollMarginBottom)
+        type(titleField(), '   ')
+        publishButton()?.click()
+        await vi.waitFor(() => expect(problems()).toHaveLength(1))
+        for (const kept of [titleField(), descriptionField(), field('.publish-fields .publish-problem'), chip('Pop')])
+            expect(room(kept)).toBe('var(--publish-room)')
+        for (const own of field('.publish-end')?.querySelectorAll('button') ?? []) expect(room(own)).toBe('0')
+        closePage()
+
+        // The box about the song, which takes the focus itself.
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        await harness.standIn.addSong({author: BEN.id, title: 'Someone Else', file: fileOf(longSong('Anything', 25))})
+        const copy = await ownSong(longSong('My Copy', 25))
+        await openForm(copy)
+        publishButton()?.click()
+        await vi.waitFor(() => expect(songMessage()).not.toBeNull())
+        expect(room(songMessage())).toBe('var(--publish-room)')
+    })
+})
+
+
+describe('the preview and the categories\' count, in each language', () => {
+    it('heads the card with how the row will look only when there is a row', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        const real = await vi.importActual<typeof import('../src/lib/music/library/publishFacts')>('../src/lib/music/library/publishFacts')
+        vi.mocked(workedOutFacts).mockReturnValue(null)
+        try {
+            await openForm(id)
+            const card = field('.publish-preview')
+            expect(card?.querySelector('.publish-preview-row')).toBeNull()
+            expect(field('.publish-preview-title')).toBeNull()
+            expect(text(card)).toBe('Worked out from your song This could not be worked out from your song.')
+            expect(text(document.getElementById(card?.getAttribute('aria-labelledby') ?? ''))).toBe('Worked out from your song')
+        } finally {
+            vi.mocked(workedOutFacts).mockImplementation(real.workedOutFacts)
+        }
+    })
+
+    it('says how many categories are chosen in the plural form the language takes for the number', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Starfall Overture'))
+        const {publish} = JSON.parse(readFileSync('static/locales/ru.json', 'utf8'))
+        i18n.addResourceBundle('ru', 'publish', publish, true, true)
+        await i18n.changeLanguage('ru')
+        try {
+            await openForm(id)
+            const chosen = () => text(field('.publish-chosen'))
+            const chips = [...target.querySelectorAll<HTMLButtonElement>('.publish-chips .chip')]
+            expect(chosen()).toBe('Выбрано 0 из 3')
+            chips[0].click()
+            flushSync()
+            expect(chosen()).toBe('Выбрана 1 из 3')
+            chips[1].click()
+            flushSync()
+            expect(chosen()).toBe('Выбрано 2 из 3')
+        } finally {
+            await i18n.changeLanguage('en')
+        }
     })
 })

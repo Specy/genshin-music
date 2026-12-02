@@ -5,8 +5,9 @@
    * Publishing one of the person's songs in the Song Library, first or again (the interface study,
    * 3.9, 3.14 and 3.16; the additions A11 and A15; the owner's choices 8, 12 and 13): the line that
    * a copy goes in the library and the song stays theirs, the title, original artist, description
-   * and categories, what is worked out from the song, the credit of the song it was edited from, a
-   * preview of the library's row, and Publish on the right. The App checks lengths before sending;
+   * and categories, the credit of the song it was edited from, one card with a preview of the
+   * library's row and what is worked out from the song, and a foot that stays in view with Cancel and
+   * Publish on the right. The App checks lengths before sending;
    * each refusal of the service goes under its field, which keeps what was typed and takes the
    * focus, or above Publish when it is about the song. Signed out, the button signs in and what was
    * typed comes back after. Loaded only while the music switch is on (MusicOnly, in
@@ -204,6 +205,8 @@
   let creditRefusal = $state<HTMLDivElement | null>(null);
   let songMessage = $state<HTMLDivElement | null>(null);
   let switchInput = $state<HTMLInputElement | null>(null);
+  /** The height of the foot that stays in view, which what is scrolled into view keeps clear of. */
+  let footHeight = $state(0);
 
   const numbers = $derived(new Intl.NumberFormat(language()));
   const dirty = $derived(start !== null && form !== null && !done && !sameForm(start, form));
@@ -396,6 +399,30 @@
           ? artistInput
           : descriptionArea;
     target?.focus();
+    bringIntoView(document.getElementById(problemId(problem.field)));
+  }
+
+  /**
+   * Brings a refusal into view once the focus has moved, however many lines it takes: a browser
+   * scrolls what takes the focus only to the nearest edge, which the foot covers. The room each
+   * refusal keeps clear of the foot is its scroll margin (below).
+   */
+  function bringIntoView(refusal: Element | null) {
+    refusal?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * Leaves the form: back to the App's page that opened it, when its entry in the history says so
+   * (openPublishPage marks it), or to the library when it was opened by its address (a reload, a new
+   * tab, back from signing in). What was typed is asked about first, as any leaving.
+   */
+  async function cancel() {
+    if (sending) return;
+    if (page.state.publishOpenedInApp === true) {
+      history.back();
+      return;
+    }
+    await goto(resolve('/[library=library]', { library: 'library' }));
   }
 
   /** Signs in from the form, keeping what was typed for the sign-in's return. */
@@ -531,16 +558,19 @@
         refused = place;
         await tick();
         creditRefusal?.querySelector<HTMLElement>('.publish-without')?.focus();
+        bringIntoView(creditRefusal);
         return;
       case 'song':
         refused = place;
         await tick();
         songMessage?.focus();
+        bringIntoView(songMessage);
         return;
       case 'already':
         refused = { ...place, remembered };
         await tick();
         songMessage?.focus();
+        bringIntoView(songMessage);
         return;
       case 'signed-out':
         // The sign-in ended meanwhile: the form stays, and its button now signs in.
@@ -653,7 +683,7 @@
   </div>
 {/snippet}
 
-<div class="publish-page">
+<div class="publish-page" style:--publish-foot={footHeight > 0 ? `${footHeight}px` : undefined}>
   {#if shown.kind === 'loading'}
     <div aria-busy="true"><AccountPlaceholder /></div>
   {:else if shown.kind === 'missing' || shown.kind === 'chart'}
@@ -702,7 +732,10 @@
       <AppButton
         cssVar="accent"
         onclick={() => {
-          if (songId !== null) void openPublishPage(songId, now, { replaceState: true });
+          if (songId !== null)
+            void openPublishPage(songId, now, {
+              replacing: { openedInApp: page.state.publishOpenedInApp === true },
+            });
         }}
       >
         {now === null ? t('publish:publish_as_new') : t('publish:publish_again')}
@@ -732,51 +765,68 @@
     {/if}
 
     <div class="publish-fields">
-      <label class="publish-label" for="{id}-title">{t('publish:title')}</label>
-      <div class="publish-field">
-        <input
-          bind:this={titleInput}
-          id="{id}-title"
-          class="publish-input"
-          type="text"
-          maxlength={limitOf('title')}
-          autocomplete="off"
-          placeholder={t('publish:title')}
-          readonly={sending}
-          value={form.title}
-          aria-invalid={problemOf('title') !== undefined}
-          aria-describedby={problemOf('title') !== undefined ? problemId('title') : undefined}
-          oninput={(event) => change({ title: event.currentTarget.value }, 'title')}
-        />
-        {@render problemLine(problemOf('title'), 'title')}
+      <!-- The title and the original artist side by side where there is room. -->
+      <div class="publish-pair">
+        <div class="publish-field">
+          <label class="publish-label" for="{id}-title">{t('publish:title')}</label>
+          <input
+            bind:this={titleInput}
+            id="{id}-title"
+            class="publish-input"
+            type="text"
+            maxlength={limitOf('title')}
+            autocomplete="off"
+            placeholder={t('publish:title')}
+            readonly={sending}
+            value={form.title}
+            aria-invalid={problemOf('title') !== undefined}
+            aria-describedby={problemOf('title') !== undefined ? problemId('title') : undefined}
+            oninput={(event) => change({ title: event.currentTarget.value }, 'title')}
+          />
+          {@render problemLine(problemOf('title'), 'title')}
+        </div>
+
+        <div class="publish-field">
+          <label class="publish-label" for="{id}-artist">{t('publish:artist')}</label>
+          <input
+            bind:this={artistInput}
+            id="{id}-artist"
+            class="publish-input"
+            type="text"
+            maxlength={limitOf('artist')}
+            autocomplete="off"
+            placeholder={t('publish:artist_placeholder')}
+            readonly={sending}
+            value={form.artist}
+            aria-invalid={problemOf('artist') !== undefined}
+            aria-describedby={problemOf('artist') !== undefined ? problemId('artist') : undefined}
+            oninput={(event) => change({ artist: event.currentTarget.value }, 'artist')}
+          />
+          {@render problemLine(problemOf('artist'), 'artist')}
+        </div>
       </div>
 
-      <label class="publish-label" for="{id}-artist">{t('publish:artist')}</label>
       <div class="publish-field">
-        <input
-          bind:this={artistInput}
-          id="{id}-artist"
-          class="publish-input"
-          type="text"
-          maxlength={limitOf('artist')}
-          autocomplete="off"
-          placeholder={t('publish:artist_placeholder')}
-          readonly={sending}
-          value={form.artist}
-          aria-invalid={problemOf('artist') !== undefined}
-          aria-describedby={problemOf('artist') !== undefined ? problemId('artist') : undefined}
-          oninput={(event) => change({ artist: event.currentTarget.value }, 'artist')}
-        />
-        {@render problemLine(problemOf('artist'), 'artist')}
-      </div>
-
-      <label class="publish-label" for="{id}-description">{t('publish:description')}</label>
-      <div class="publish-field">
+        <div class="publish-label-line">
+          <label class="publish-label" for="{id}-description">{t('publish:description')}</label>
+          <span
+            class={[
+              'publish-count',
+              { 'publish-over': descriptionLength > PUBLISHED_DESCRIPTION_MAX },
+            ]}
+            id="{id}-count"
+          >
+            {t('publish:count', {
+              written: numbers.format(descriptionLength),
+              max: numbers.format(PUBLISHED_DESCRIPTION_MAX),
+            })}
+          </span>
+        </div>
         <textarea
           bind:this={descriptionArea}
           id="{id}-description"
           class="publish-input publish-textarea"
-          rows="3"
+          rows="2"
           placeholder={t('publish:description_placeholder')}
           readonly={sending}
           value={form.description}
@@ -786,24 +836,22 @@
             : ''}"
           oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
         ></textarea>
-        <div
-          class={[
-            'publish-count',
-            { 'publish-over': descriptionLength > PUBLISHED_DESCRIPTION_MAX },
-          ]}
-          id="{id}-count"
-        >
-          {t('publish:count', {
-            written: numbers.format(descriptionLength),
-            max: numbers.format(PUBLISHED_DESCRIPTION_MAX),
-          })}
-        </div>
         {@render problemLine(problemOf('description'), 'description')}
       </div>
 
-      <span class="publish-label" id="{id}-categories">{t('library:categories')}</span>
       <div class="publish-field">
-        <div class="publish-chips" role="group" aria-labelledby="{id}-categories">
+        <!-- How many are chosen of the most there may be, beside the name, before the chips. -->
+        <div class="publish-label-line">
+          <span class="publish-label" id="{id}-categories">{t('library:categories')}</span>
+          <span class="publish-chosen" id="{id}-chosen">
+            {t('publish:categories_chosen', {
+              count: form.categories.length,
+              number: numbers.format(form.categories.length),
+              max: numbers.format(SONG_CATEGORIES_MAX),
+            })}
+          </span>
+        </div>
+        <div class="publish-chips" role="group" aria-labelledby="{id}-categories {id}-chosen">
           {#each SONG_CATEGORIES as category (category)}
             {@const on = form.categories.includes(category)}
             <Chip
@@ -818,9 +866,6 @@
               {t(`library:category.${category}`)}
             </Chip>
           {/each}
-        </div>
-        <div class="publish-muted">
-          {t('publish:categories_max', { max: numbers.format(SONG_CATEGORIES_MAX) })}
         </div>
       </div>
     </div>
@@ -845,45 +890,6 @@
       </label>
     {/if}
 
-    <section class="publish-facts" aria-labelledby="{id}-facts">
-      <h3 class="publish-facts-title" id="{id}-facts">
-        {again && !useSongNow ? t('publish:facts_published') : t('publish:facts_worked_out')}
-      </h3>
-      {#if facts === null}
-        <div class="publish-muted">{t('publish:facts_unknown')}</div>
-      {:else}
-        <div class="publish-facts-line">
-          <span>{APP_NAMES[facts.game]}</span>
-          <span>{t(`library:kind_${facts.kind}`)}</span>
-          {#if facts.instruments.length > 0}
-            <span>{[...new Set(facts.instruments)].map(tInstrument).join(', ')}</span>
-          {/if}
-          <span
-            aria-label={t('library:length_of', {
-              time: songTime(facts.lengthMs / 1000, language()),
-            })}>{songTime(facts.lengthMs / 1000, language())}</span
-          >
-          <span
-            >{t('publish:notes', {
-              count: facts.noteCount,
-              number: numbers.format(facts.noteCount),
-            })}</span
-          >
-          <span class="publish-complexity">
-            <ComplexityMark level={facts.complexity} tooltip={false} />
-            {t('library:complexity_of', {
-              level: t(`library:complexity_level.${COMPLEXITY_WORDS[facts.complexity]}`),
-            })}
-          </span>
-        </div>
-        {#if facts.game !== appGame}
-          <div class="publish-muted">
-            {musicText({ key: 'wrong_game', values: { app: APP_NAMES[facts.game] } })}
-          </div>
-        {/if}
-      {/if}
-    </section>
-
     {#if credit !== null || refused?.at === 'credit'}
       <div class="publish-credit" bind:this={creditLine}>
         {#if credit === null}
@@ -900,6 +906,7 @@
               {/if}
             </span>
             <AppButton
+              class="publish-credit-button"
               style="min-width:unset"
               disabled={sending}
               onclick={() => change({ remixOf: null }, 'credit')}
@@ -916,6 +923,7 @@
                 : t('publish:credit_removed_unknown')}
             </span>
             <AppButton
+              class="publish-credit-button"
               style="min-width:unset"
               disabled={sending}
               onclick={() => change({ remixOf: credit.id }, 'credit')}
@@ -943,9 +951,14 @@
       </div>
     {/if}
 
-    {#if preview !== null}
-      <section class="publish-preview" aria-labelledby="{id}-preview">
-        <h3 class="publish-facts-title" id="{id}-preview">{t('publish:preview')}</h3>
+    <!-- One card: the library's row as it will look, under its heading, and under it what the row is
+         worked out from; with no row (the facts could not be worked out), the facts alone. -->
+    <section
+      class="publish-preview"
+      aria-labelledby={preview !== null ? `${id}-preview` : `${id}-facts`}
+    >
+      {#if preview !== null}
+        <h3 class="publish-preview-title" id="{id}-preview">{t('publish:preview')}</h3>
         <!-- As the library will show it, and not pressed: a picture of the row, for the eye only,
              that a screen reader hears as one sentence instead of its controls. -->
         <p class="publish-preview-said">
@@ -961,8 +974,46 @@
             onOpen={() => {}}
           />
         </div>
-      </section>
-    {/if}
+      {/if}
+      <div class="publish-facts" role="group" aria-labelledby="{id}-facts">
+        <span class="publish-facts-title" id="{id}-facts">
+          {again && !useSongNow ? t('publish:facts_published') : t('publish:facts_worked_out')}
+        </span>
+        {#if facts === null}
+          <span class="publish-muted">{t('publish:facts_unknown')}</span>
+        {:else}
+          <span class="publish-facts-line">
+            <span>{APP_NAMES[facts.game]}</span>
+            <span>{t(`library:kind_${facts.kind}`)}</span>
+            {#if facts.instruments.length > 0}
+              <span>{[...new Set(facts.instruments)].map(tInstrument).join(', ')}</span>
+            {/if}
+            <span
+              aria-label={t('library:length_of', {
+                time: songTime(facts.lengthMs / 1000, language()),
+              })}>{songTime(facts.lengthMs / 1000, language())}</span
+            >
+            <span
+              >{t('publish:notes', {
+                count: facts.noteCount,
+                number: numbers.format(facts.noteCount),
+              })}</span
+            >
+            <span class="publish-complexity">
+              <ComplexityMark level={facts.complexity} tooltip={false} />
+              {t('library:complexity_of', {
+                level: t(`library:complexity_level.${COMPLEXITY_WORDS[facts.complexity]}`),
+              })}
+            </span>
+          </span>
+        {/if}
+      </div>
+      {#if facts !== null && facts.game !== appGame}
+        <div class="publish-muted">
+          {musicText({ key: 'wrong_game', values: { app: APP_NAMES[facts.game] } })}
+        </div>
+      {/if}
+    </section>
 
     {#if refused?.at === 'song'}
       <div class="publish-song-message" role="alert" tabindex="-1" bind:this={songMessage}>
@@ -1009,27 +1060,36 @@
     <div class="publish-hidden-status" role="status">
       {sending ? t('publish:sending') : ''}
     </div>
-    <div class="publish-end">
+    <!-- The foot that stays in view while the page scrolls: Cancel, and Publish on the right, last
+         in the order of the keyboard's focus. -->
+    <div class="publish-end" bind:offsetHeight={footHeight}>
       {#if !online}
         <span class="publish-offline"><IconWifi />{t('publish:offline')}</span>
       {/if}
-      <button
-        class={['app-button', 'app-button-with-icon', 'publish-button']}
-        disabled={sending || !online}
-        aria-busy={sending}
-        onclick={() => void publish()}
-      >
-        {#if sending}
-          <IconSpinner class="publish-spinner" />
-        {:else}
-          <IconGlobe />
-        {/if}
-        {account === null
-          ? t('publish:sign_in_to_publish')
-          : published === null
-            ? t('publish:publish')
-            : t('publish:publish_again')}
-      </button>
+      <div class="publish-end-buttons">
+        <AppButton style="min-width:unset" disabled={sending} onclick={() => void cancel()}>
+          {t('common:cancel')}
+        </AppButton>
+        <button
+          class={['app-button', 'app-button-with-icon', 'publish-button']}
+          disabled={sending || !online}
+          aria-busy={sending}
+          onclick={() => void publish()}
+        >
+          {#if sending}
+            <IconSpinner class="publish-spinner" />
+          {:else if published === null}
+            <IconGlobe />
+          {:else}
+            <IconRotate />
+          {/if}
+          {account === null
+            ? t('publish:sign_in_to_publish')
+            : published === null
+              ? t('publish:publish')
+              : t('publish:publish_again')}
+        </button>
+      </div>
     </div>
   {/if}
 </div>
@@ -1039,7 +1099,21 @@
     display: flex;
     flex-direction: column;
     gap: 0.8rem;
-    padding-bottom: 1rem;
+  }
+
+  /* The room kept clear of the foot that stays in view, as high as the foot is (measured; in
+     portrait, with the rail's bar under it): what takes the keyboard's focus, in this page or in a
+     component of it, and each refusal brought into view, scroll clear of it. The foot's own controls
+     are in view already, and keep none, so that taking the focus does not scroll the page. */
+  .publish-page {
+    --publish-room: calc(var(--publish-foot, 4rem) + 0.8rem);
+  }
+
+  .publish-page
+    :global(
+      :is(input, textarea, button, a[href], [tabindex], .publish-problem):not(.publish-end *)
+    ) {
+    scroll-margin-bottom: var(--publish-room);
   }
 
   .publish-title {
@@ -1059,16 +1133,28 @@
     opacity: 0.8;
   }
 
-  /* The fields with their names beside them where there is room, above them where there is not. */
+  /* Each field's name above it, and the title and the original artist side by side where there is
+     room (below, a phone held upright has them one above the other). */
   .publish-fields {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: start;
-    gap: 0.6rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  /* Side by side while each has room for its name and its placeholder, which a long language needs
+     more of; one under the other otherwise. The room decides, not the window's width. */
+  .publish-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.7rem 1rem;
+  }
+
+  .publish-pair > .publish-field {
+    flex: 1 1 19rem;
   }
 
   .publish-label {
-    padding-top: 0.45rem;
     font-weight: bold;
   }
 
@@ -1077,6 +1163,22 @@
     flex-direction: column;
     gap: 0.35rem;
     min-width: 0;
+  }
+
+  /* A field's name, and on the right what is counted of it. */
+  .publish-label-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.2rem 0.8rem;
+  }
+
+  .publish-chosen {
+    margin-left: auto;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
   }
 
   .publish-input {
@@ -1112,7 +1214,7 @@
 
   .publish-textarea {
     height: auto;
-    min-height: 4.5rem;
+    min-height: 3.6rem;
     padding: 0.5rem 0.8rem;
     line-height: 1.4;
     resize: vertical;
@@ -1120,7 +1222,7 @@
   }
 
   .publish-count {
-    align-self: flex-end;
+    margin-left: auto;
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
@@ -1135,6 +1237,33 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+
+  /* The focus rings inside the chips, so that a line that scrolls does not cut them; on a chip
+     chosen, in its own text colour over the accent. */
+  .publish-chips :global(.chip:focus-visible) {
+    outline-offset: -2px;
+  }
+
+  .publish-chips :global(.chip-on:focus-visible) {
+    outline-color: var(--accent-text);
+  }
+
+  /* A phone held sideways: height runs out first, so the categories keep to one line, which
+     scrolls sideways, in the accent's thin bar; the heading says how many are chosen. */
+  @media screen and (max-height: 500px) {
+    .publish-chips {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 0.15rem;
+      scrollbar-width: thin;
+      scrollbar-color: var(--accent) transparent;
+    }
+
+    .publish-chips :global(.chip) {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
   }
 
   .publish-problem {
@@ -1179,19 +1308,35 @@
     outline-offset: 2px;
   }
 
-  .publish-facts,
+  /* One card: the row as the library will show it, and what it is worked out from under it. */
   .publish-preview {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.45rem;
     padding: 0.6rem 0.8rem;
     border: solid 0.1rem var(--secondary);
     border-radius: 0.5rem;
   }
 
-  .publish-facts-title {
+  .publish-preview-title {
     margin: 0;
     font-size: 0.95rem;
+    opacity: 0.85;
+  }
+
+  /* The facts' name, then the facts, on one line that wraps between them. */
+  .publish-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.7rem;
+    padding-top: 0.45rem;
+    border-top: dashed 0.1rem var(--secondary);
+    font-size: 0.9rem;
+  }
+
+  .publish-facts-title {
+    font-weight: bold;
     opacity: 0.85;
   }
 
@@ -1200,6 +1345,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.2rem 0;
+    opacity: 0.9;
   }
 
   /* The facts as one line, a dot between each, which wraps between them. */
@@ -1226,12 +1372,17 @@
     gap: 0.35rem;
   }
 
+  /* The credit on the left and its button on the right, also when the button wraps under it. */
   .publish-credit-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem 0.8rem;
+  }
+
+  .publish-credit-line :global(.publish-credit-button) {
+    margin-left: auto;
   }
 
   .publish-credit-words {
@@ -1308,12 +1459,39 @@
     gap: 0.1rem;
   }
 
+  /* The foot that stays in view at the bottom of the window while the page scrolls, over the page's
+     own background; in portrait, above the rail's bar along the bottom. */
   .publish-end {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 0.5rem 1rem;
+    padding: 0.6rem 0;
+    border-top: solid 0.15rem var(--secondary);
+    background-color: var(--html-background);
+    color: var(--background-text);
+  }
+
+  .publish-end-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  @media screen and (orientation: portrait) {
+    .publish-end {
+      bottom: var(--menu-size);
+    }
+
+    .publish-page {
+      --publish-room: calc(var(--publish-foot, 4rem) + var(--menu-size) + 0.8rem);
+    }
   }
 
   .publish-offline {
@@ -1378,17 +1556,48 @@
     }
   }
 
-  /* A phone held upright: each field's name above it. */
-  @media screen and (max-width: 600px) {
+  /* A phone held sideways: height runs out first, so the head is brought down to the size of the
+     form's own lines (the heading, the line under it, on one line where the language allows, the
+     fields' names and the description's box), and the categories' chips are on the first screen. */
+  @media screen and (max-height: 500px) {
+    .publish-page {
+      gap: 0.55rem;
+    }
+
+    .publish-title {
+      font-size: 1.15rem;
+    }
+
+    .publish-line {
+      font-size: 0.8rem;
+      line-height: 1.3;
+    }
+
     .publish-fields {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.3rem;
+      gap: 0.5rem;
     }
 
-    .publish-label {
-      padding-top: 0.4rem;
+    .publish-field {
+      gap: 0.25rem;
     }
 
+    .publish-label,
+    .publish-label-line {
+      font-size: 0.95rem;
+    }
+
+    .publish-textarea {
+      min-height: 2.6rem;
+      height: 2.6rem;
+    }
+
+    .publish-end {
+      padding: 0.45rem 0;
+    }
+  }
+
+  /* A phone held upright: a smaller heading. */
+  @media screen and (max-width: 600px) {
     .publish-title {
       font-size: 1.3rem;
     }

@@ -355,7 +355,9 @@
   {#if author !== null}
     {@const name = author.displayName ?? `@${author.handle}`}
     <div class="author-header">
-      <ProfilePicture picture={author.picture} name={author.displayName} size="4rem" />
+      <div class="author-picture">
+        <ProfilePicture picture={author.picture} name={author.displayName} size="4rem" />
+      </div>
       <div class="author-who">
         <div class="author-name-line">
           <h2 class="author-name">{name}</h2>
@@ -373,31 +375,33 @@
             number: numbers.short.format(author.downloads),
           })}
         </div>
-        {#if author.links.length > 0}
-          <div class="author-links" role="list" aria-label={t('profile:links_label')}>
-            {#each author.links as link (link.service)}
-              {#if linkAddress(link) !== null}
-                <div role="listitem">
-                  <button
-                    class={['author-link', hasTooltip(true)]}
-                    aria-label={t('profile:link_label', {
-                      name: link.name,
-                      service: serviceName(link.service),
-                    })}
-                    onclick={() => void leaveFor(link)}
-                  >
-                    <span class="author-link-icon" aria-hidden="true">
-                      <LinkServiceIcon service={link.service} />
-                    </span>
-                    <span class="author-link-name" aria-hidden="true">{link.name}</span>
-                    <Tooltip style="left:0;white-space:nowrap">{serviceName(link.service)}</Tooltip>
-                  </button>
-                </div>
-              {/if}
-            {/each}
-          </div>
-        {/if}
       </div>
+      {#if author.links.length > 0}
+        <!-- Under the name and the buttons, as wide as they are together; in portrait, as wide as
+             the page, under the picture too. -->
+        <div class="author-links" role="list" aria-label={t('profile:links_label')}>
+          {#each author.links as link (link.service)}
+            {#if linkAddress(link) !== null}
+              <div role="listitem">
+                <button
+                  class={['author-link', hasTooltip(true)]}
+                  aria-label={t('profile:link_label', {
+                    name: link.name,
+                    service: serviceName(link.service),
+                  })}
+                  onclick={() => void leaveFor(link)}
+                >
+                  <span class="author-link-icon" aria-hidden="true">
+                    <LinkServiceIcon service={link.service} />
+                  </span>
+                  <span class="author-link-name" aria-hidden="true">{link.name}</span>
+                  <Tooltip style="left:0;white-space:nowrap">{serviceName(link.service)}</Tooltip>
+                </button>
+              </div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
       <div class="author-actions" bind:this={actions}>
         {#if mine}
           <AppButton
@@ -449,7 +453,10 @@
     {/if}
 
     <div class="author-songs-head">
-      <h3 class="author-songs-title">{t('library:songs_label')}</h3>
+      <h3 class="author-songs-title">
+        {t('library:songs_label')}
+        <span class="author-songs-count">{numbers.whole.format(author.songs)}</span>
+      </h3>
       <MultipleOptionSlider
         label={t('library:sort_label')}
         style="min-height:2.3rem;--slider-option-padding:0 0.8rem"
@@ -471,6 +478,7 @@
               <div role="listitem">
                 <LibrarySongRow
                   {song}
+                  withAuthor={false}
                   game={appGame ?? 'genshin'}
                   downloaded={rows.downloads.get(song.id) ?? null}
                   downloading={downloadsUnderWay.has(song.id)}
@@ -551,15 +559,26 @@
     padding-bottom: 1rem;
   }
 
+  /* The picture, the name and the buttons on the first row, and the links under the name and the
+     buttons together. */
   .author-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'picture who actions'
+      'picture links links';
+    align-items: start;
+    column-gap: 0.9rem;
+  }
+
+  .author-picture {
+    grid-area: picture;
     display: flex;
-    align-items: flex-start;
-    gap: 0.9rem;
   }
 
   .author-who {
+    grid-area: who;
     display: flex;
-    flex: 1;
     flex-direction: column;
     gap: 0.25rem;
     min-width: 0;
@@ -592,10 +611,17 @@
   }
 
   .author-links {
+    grid-area: links;
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-    margin-top: 0.2rem;
+    min-width: 0;
+    margin-top: 0.45rem;
+  }
+
+  .author-links > div {
+    display: flex;
+    min-width: 0;
   }
 
   .author-link {
@@ -626,6 +652,7 @@
   }
 
   .author-actions {
+    grid-area: actions;
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -643,8 +670,18 @@
   }
 
   .author-songs-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
     margin: 0;
     font-size: 1.25rem;
+  }
+
+  .author-songs-count {
+    font-size: 0.95rem;
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
   }
 
   .author-rows {
@@ -741,11 +778,17 @@
     }
   }
 
-  /* A phone held upright: Edit keeps its icon, and the links' names give way first, so that the
-     name has the room. */
+  /* A phone held upright: Edit keeps its icon, so that the name has the room, and the links take
+     the whole width, under the picture too. */
   @media screen and (max-width: 480px) {
+    .author-header {
+      grid-template-areas:
+        'picture who actions'
+        'links links links';
+    }
+
     .author-link {
-      max-width: 8rem;
+      max-width: 100%;
     }
 
     .author-edit-word {

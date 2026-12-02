@@ -248,7 +248,7 @@ describe('the account page\'s card', () => {
         expect(text(menuRow(starfallRow, 'Publish again'))).toBe('Publish again · Not among your songs on this device')
         menuRow(boatsRow, 'Publish again').click()
         // The form is told which Published Song the row is about, and checks the song still remembers it.
-        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`))
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replaceState: false, state: {publishOpenedInApp: true}}))
         menuRow(starfallRow, 'Open').click()
         expect(goto).toHaveBeenCalledWith(`/library/song?id=${starfall}`)
 

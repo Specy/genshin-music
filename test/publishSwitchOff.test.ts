@@ -73,7 +73,7 @@ describe('publishing, with the switch off', () => {
     it('/library/publish on the development server with the demo off is the App\'s "page not found", and marks no page visited', () => {
         show(PublishRoute, {})
         expect(target.textContent).toContain('404')
-        expect(target.querySelector('.publish-page')).toBeNull()
+        expect(target.querySelector('.publish-page, .publish-end')).toBeNull()
         expect(localStorage.length).toBe(0)
         expect(loaded).toEqual(new Set())
     })

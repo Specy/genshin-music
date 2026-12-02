@@ -72,7 +72,7 @@ describe('profiles, with the switch off', () => {
         // Any import the page started has come back before what it loaded is looked for.
         await vi.dynamicImportSettled()
         expect(target.textContent).toContain('404')
-        expect(target.querySelector('.author-page, .author-placeholder, .profile-editor, .account-placeholder')).toBeNull()
+        expect(target.querySelector('.author-page, .author-placeholder, .profile-editor, .profile-bar, .account-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)
         expect(loaded).toEqual(new Set())
     })

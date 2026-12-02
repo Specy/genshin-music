@@ -80,19 +80,25 @@ export function readPublishAs(params: URLSearchParams): string | null {
 /**
  * Opens the page that publishes the person's song `songId`, first or again; `as`: the Published
  * Song the person chose to publish again, which the page checks their song still remembers.
+ *
+ * The form's own entry in the history is marked as opened by the App (`publishOpenedInApp`), so
+ * that its Cancel goes back only to a page of the App's; the form opened by its address (a reload,
+ * a new tab, back from signing in) has no mark. `replacing`: the form replaces its own address,
+ * keeping the mark it had.
  */
 export async function openPublishPage(
   songId: string,
   as: string | null = null,
-  options: { readonly replaceState?: boolean } = {}
+  options: { readonly replacing?: { readonly openedInApp: boolean } } = {}
 ): Promise<void> {
   const path = resolve('/[library=library]/publish', { library: 'library' });
   const chosen = as === null ? '' : `&${PUBLISH_ADDRESS_AS}=${encodeURIComponent(as)}`;
   const address = `${path}?${PUBLISH_ADDRESS_SONG}=${encodeURIComponent(songId)}${chosen}`;
+  const replacing = options.replacing;
+  const state: App.PageState =
+    replacing === undefined || replacing.openedInApp ? { publishOpenedInApp: true } : {};
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the IDs after it
-  if (options.replaceState === true) await goto(address, { replaceState: true });
-  // eslint-disable-next-line svelte/no-navigation-without-resolve -- as above
-  else await goto(address);
+  await goto(address, { replaceState: replacing !== undefined, state });
 }
 
 /** The kinds of song the Song Library takes: a chart is refused (CHART_NOT_ACCEPTED). */

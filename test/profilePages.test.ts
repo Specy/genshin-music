@@ -125,6 +125,8 @@ beforeEach(() => {
     logger.hidePill()
     localStorage.clear()
     openAt('/library/author')
+    // jsdom has no layout, and no scrollIntoView, which the editor calls to bring a refusal into view.
+    Element.prototype.scrollIntoView = () => {}
 })
 
 afterEach(async () => {
@@ -138,6 +140,7 @@ afterEach(async () => {
     await songService._clearAll()
     songsStore.songs.splice(0, songsStore.songs.length)
     vi.restoreAllMocks()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     vi.mocked(goto).mockClear()
 })
 
@@ -821,5 +824,136 @@ describe('the account page\'s card', () => {
         harness = await startHarness({before: standIn => standIn.signInAs(NEW)})
         show(AccountPage)
         await vi.waitFor(() => expect(text()).toContain('Not public yet'))
+    })
+})
+
+
+describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
+    async function openEditor() {
+        harness = await startHarness()
+        openAt('/account/profile')
+        show(ProfileEditor)
+        await vi.waitFor(() => expect(field('.profile-editor')).not.toBeNull())
+        return harness
+    }
+
+    it('brings the editor together in two cards, the handle with its name as its placeholder', async () => {
+        await openEditor()
+        const editor = field('.profile-editor')
+        expect(editor?.querySelectorAll(':scope > .profile-card')).toHaveLength(2)
+        const [identity, about] = [...(editor?.querySelectorAll(':scope > .profile-card') ?? [])]
+        expect(identity?.contains(field('input[autocomplete="nickname"]'))).toBe(true)
+        expect(identity?.contains(field('.profile-handle input'))).toBe(true)
+        expect(identity?.contains(field('[role="radiogroup"]'))).toBe(true)
+        expect(about?.contains(field('.profile-textarea'))).toBe(true)
+        expect(about?.contains(button('Add a link'))).toBe(true)
+        expect(field<HTMLInputElement>('.profile-handle input')?.placeholder).toBe('Handle')
+        // The links are a group named by their heading.
+        const links = field('.profile-links')
+        expect(text(document.getElementById(links?.getAttribute('aria-labelledby') ?? ''))).toBe('Links')
+    })
+
+    it('keeps View and Save in a foot that stays in view, last in the order of the focus, with what a save would do', async () => {
+        await openEditor()
+        const editor = field('.profile-editor')
+        const bar = field('.profile-bar')
+        if (editor === null || bar === null) throw new Error('no foot')
+        expect(editor.lastElementChild).toBe(bar)
+        expect(getComputedStyle(bar).position).toBe('sticky')
+        const focusable = [...editor.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href]')]
+        expect(focusable.slice(-2).map(element => text(element))).toEqual(['View', 'Save'])
+        expect(focusable.slice(-2).every(element => bar.contains(element))).toBe(true)
+        expect(text(bar.querySelector('.profile-bar-state'))).toBe('Public in the Song Library')
+        type(field<HTMLInputElement>('input[autocomplete="nickname"]'), 'Ana K.')
+        expect(text(bar.querySelector('.profile-bar-state'))).toBe('Unsaved changes')
+    })
+
+    it('says in the foot, before the first save, that saving makes the profile public', async () => {
+        harness = await startHarness({before: standIn => standIn.signInAs(NEW)})
+        openAt('/account/profile')
+        show(ProfileEditor)
+        await vi.waitFor(() => expect(field('.profile-bar')).not.toBeNull())
+        expect(text(field('.profile-bar .profile-bar-state'))).toBe(
+            'Saving makes your profile public: anyone can see it in the Song Library, with your songs.'
+        )
+        // Not public yet: nothing to view, and Save alone.
+        expect([...(field('.profile-bar')?.querySelectorAll('button') ?? [])].map(element => text(element))).toEqual(['Save'])
+    })
+
+    it('shows an author\'s rows without their name, and the links as wide as the header', async () => {
+        harness = await startHarness()
+        await seedMira(harness)
+        openAt(`/library/author?id=${MIRA.id}`)
+        show(AuthorPage)
+        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        for (const row of rows()) {
+            expect(row.querySelector('.library-row-author')).toBeNull()
+            expect(row.classList.contains('library-row-no-author')).toBe(true)
+            expect(text(row.querySelector('.library-row-second'))).not.toContain('Mira')
+        }
+        expect(text(rows()[0].querySelector('.library-row-downloads-words'))).toBe('600 downloads')
+        // The links are the header's own row, under the name and the buttons, not a part of the name.
+        expect(field('.author-links')?.parentElement?.classList.contains('author-header')).toBe(true)
+        expect(field('.author-who .author-links')).toBeNull()
+        // How many songs, beside the list's heading.
+        expect(text(field('.author-songs-title'))).toBe('Songs 2')
+    })
+})
+
+
+describe('the editor\'s refusals in view, clear of its bar', () => {
+    async function openEditor() {
+        harness = await startHarness()
+        openAt('/account/profile')
+        show(ProfileEditor)
+        await vi.waitFor(() => expect(field('.profile-editor')).not.toBeNull())
+        return harness
+    }
+
+    /** Each element scrollIntoView is called on, in order. */
+    function scrolledInto(): Element[] {
+        const scrolled: Element[] = []
+        Element.prototype.scrollIntoView = function (this: Element) {
+            scrolled.push(this)
+        }
+        return scrolled
+    }
+
+    const room = (element: Element | null) => (element === null ? 'none' : getComputedStyle(element).scrollMarginBottom)
+    const kept = 'var(--profile-room)'
+
+    it('brings a field\'s refusal into view after its field takes the focus, and a link\'s', async () => {
+        await openEditor()
+        const scrolled = scrolledInto()
+        const handle = field<HTMLInputElement>('.profile-handle input')
+        type(handle, '9lives')
+        button('Save').click()
+        await vi.waitFor(() => expect(problems()).toHaveLength(1))
+        expect(document.activeElement).toBe(handle)
+        await vi.waitFor(() => expect(scrolled.at(-1)).toBe(field('.profile-problem')))
+        type(handle, 'lives9')
+
+        button('Add a link').click()
+        const link = () => field<HTMLInputElement>('.profile-link-row input')
+        await vi.waitFor(() => expect(document.activeElement).toBe(link()))
+        type(link(), 'not a name/at all')
+        button('Save').click()
+        await vi.waitFor(() => expect(problems()).toHaveLength(1))
+        expect(document.activeElement).toBe(link())
+        const line = document.getElementById(link()?.getAttribute('aria-describedby') ?? '')
+        expect(line).not.toBeNull()
+        await vi.waitFor(() => expect(scrolled.at(-1)).toBe(line))
+    })
+
+    it('keeps room clear of the bar on what is brought into view, and none on the bar\'s own buttons', async () => {
+        await openEditor()
+        type(field<HTMLInputElement>('.profile-handle input'), '9lives')
+        button('Save').click()
+        await vi.waitFor(() => expect(problems()).toHaveLength(1))
+        for (const one of [field('.profile-handle input'), field('.profile-textarea'), field('.profile-problem'), button('Add a link'), button('Preview')])
+            expect(room(one)).toBe(kept)
+        const bar = field('.profile-bar')
+        expect(bar?.querySelectorAll('button')).toHaveLength(2)
+        for (const own of bar?.querySelectorAll('button') ?? []) expect(room(own)).toBe('0')
     })
 })

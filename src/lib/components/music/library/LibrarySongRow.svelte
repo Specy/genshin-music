@@ -84,6 +84,7 @@
     onPlay,
     playing = false,
     unavailable = null,
+    withAuthor = true,
   }: {
     song: LibrarySong;
     /** The App's own game. */
@@ -106,6 +107,8 @@
     playing?: boolean;
     /** Why Download cannot be pressed now, such as no connection; null when it can. */
     unavailable?: string | null;
+    /** False on the author's own page, where every row's author is the page's. */
+    withAuthor?: boolean;
   } = $props();
 
   const otherGame = $derived(song.facts.game !== game);
@@ -154,7 +157,10 @@
   }
 </script>
 
-<div class={['song-row', 'library-row']} data-library-song={song.id}>
+<div
+  class={['song-row', 'library-row', { 'library-row-no-author': !withAuthor }]}
+  data-library-song={song.id}
+>
   {#if onPlay !== undefined}
     <SongActionButton
       class="library-row-listen"
@@ -196,21 +202,23 @@
       {/if}
     </div>
     <div class="library-row-second">
-      <AppLink
-        class="library-row-author"
-        href={authorPageOf(song.author.id)}
-        aria-label={t('library:songs_by', { name: author })}
-      >
-        {#if song.author.displayName !== null}
-          <span class="library-row-author-name">{song.author.displayName}</span>
-        {/if}
-        <span
-          class={[
-            'library-row-handle',
-            { 'library-row-handle-named': song.author.displayName !== null },
-          ]}>@{song.author.handle}</span
+      {#if withAuthor}
+        <AppLink
+          class="library-row-author"
+          href={authorPageOf(song.author.id)}
+          aria-label={t('library:songs_by', { name: author })}
         >
-      </AppLink>
+          {#if song.author.displayName !== null}
+            <span class="library-row-author-name">{song.author.displayName}</span>
+          {/if}
+          <span
+            class={[
+              'library-row-handle',
+              { 'library-row-handle-named': song.author.displayName !== null },
+            ]}>@{song.author.handle}</span
+          >
+        </AppLink>
+      {/if}
       {#if instruments !== ''}
         <span class="library-row-instruments">{instruments}</span>
       {/if}
@@ -536,6 +544,11 @@
 
     .library-row-second :global(.library-row-author) {
       flex-shrink: 1;
+    }
+
+    /* With no author to name, the instruments have the room. */
+    .library-row-no-author .library-row-instruments {
+      display: inline;
     }
 
     .library-row-downloads {

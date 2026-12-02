@@ -1711,6 +1711,8 @@ export const i18n_en = {
     state_hidden: 'Hidden from the Song Library',
     // Opens one's own profile as others see it.
     view: 'View',
+    // Beside Save, at the foot of the editing page, while the form holds changes not saved yet.
+    unsaved_changes: 'Unsaved changes',
     // The editing page's parts. The name is what the profile shows; the handle is the unique @name.
     name: 'Name',
     // A button that clears the name set here, so that the profile shows the account's name again.
@@ -2146,6 +2148,11 @@ export const i18n_en = {
     count: '{{written}} / {{max}}',
     // max is a number of categories.
     categories_max: 'Choose up to {{max}}.',
+    // Beside the name of the categories: number is how many are chosen, max the most there may be;
+    // both are written numbers, and the form is chosen by number (i18next's plural forms: +one,
+    // +few, +many, +other).
+    'categories_chosen+one': '{{number}} of {{max}} chosen',
+    'categories_chosen+other': '{{number}} of {{max}} chosen',
     title_empty: 'Give the song a title.',
     // max is a number of characters.
     too_long: 'Use at most {{max}} characters.',

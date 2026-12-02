@@ -36,6 +36,12 @@ declare global {
        * `again`, and offers Share at once.
        */
       justPublished?: { readonly id: string; readonly again: boolean };
+      /**
+       * On the publish form's own entry when a page of the App opened it (openPublishPage, in
+       * src/lib/music/library/publish.svelte.ts), and kept when the form replaces its own address:
+       * its Cancel goes back in the history only then, and to the library otherwise.
+       */
+      publishOpenedInApp?: true;
     }
     // interface Platform {}
   }
