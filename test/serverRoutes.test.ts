@@ -26,9 +26,11 @@ describe('the routes rendered on the server', () => {
         expect(readFileSync(join(ROUTES, '+layout.ts'), 'utf8')).toMatch(/export const prerender = true;/)
         const notPrerendered = loads.filter(path => /export const prerender = false/.test(readFileSync(path, 'utf8'))).map(routeOf).sort()
         expect(notPrerendered).toEqual(['[library=library]', '[library=library]/author/[id]/[[slug]]', '[library=library]/song/[id]/[[slug]]'])
-        // None turns server rendering off or reads on the server only: the pages' data comes from universal loads.
+        // None turns server rendering off. The pages' data comes from universal loads; the one load on
+        // the server only is the root layout's, which hands on the language the page is rendered in.
         for (const path of loads) expect(readFileSync(path, 'utf8')).not.toMatch(/export const ssr = false/)
-        expect(loads.filter(path => path.includes('.server.')).map(routeOf)).toEqual([])
+        expect(loads.filter(path => path.includes('.server.')).map(routeOf)).toEqual([''])
+        expect(readFileSync(join(ROUTES, '+layout.server.ts'), 'utf8')).toMatch(/\(\{ locals \}\) => \(\{ lang: locals\.lang \}\)/)
     })
 
     it('exist in no build with no music service: their address matches nothing there', () => {

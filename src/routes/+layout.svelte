@@ -1,7 +1,7 @@
 <script lang="ts">
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { beforeNavigate, goto, onNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
@@ -20,12 +20,18 @@
   import { appPathname } from '$lib/utils/appPathname';
   import { t } from '$i18n/binding.svelte';
   import { markAppStarted } from '$lib/appStarted';
+  import { browser } from '$app/environment';
+  import { renderIn } from '$i18n/renderLanguage';
 
   // BodyDropper is a leaf primitive with no children slot of its own, so it and the rest of the
   // provider stack sit as siblings inside ThemeVars rather than nested further. Home here is the
   // DORMANT popup variant (never auto-opened since the '/' home page took over — see the revert
   // note in HomeContent.svelte); it stays mounted only so the popup path keeps compiling.
-  let { children } = $props();
+  let { children, data } = $props();
+
+  // On the server, the page is rendered in the language the request chose ($i18n/renderLanguage.ts).
+  // Read once: the server renders the page once, in one language.
+  if (!browser) renderIn(untrack(() => data.lang));
 
   // The first page is drawn: what comes after it reads the music service from the browser
   // ($lib/appStarted.ts).

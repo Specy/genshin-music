@@ -36,6 +36,7 @@
     UPDATE_MESSAGE,
   } from '$core/legacyConfig';
   import { AVAILABLE_LANGUAGES, i18n, setI18nLanguage, type AppLanguage } from '$i18n/i18n';
+  import { cookieLanguage } from '$i18n/languageChoice';
   import { t } from '$i18n/binding.svelte';
   import rotateImg from '$lib/assets/images/rotate.svg';
   import { applyAppScale, readStoredAppScale } from './appScale';
@@ -251,10 +252,13 @@
     };
   });
 
-  // Stored preference -> navigator -> exact-then-root match -> 'en'.
+  // Stored preference -> the cookie the server rendered the page in ($i18n/languageChoice) ->
+  // navigator -> exact-then-root match -> 'en'. setI18nLanguage writes the cookie, so the next page
+  // the server renders is in this language.
   onMount(() => {
     try {
       const lang = (localStorage.getItem(LANG_PREFERENCE_KEY_NAME) ??
+        cookieLanguage(document.cookie) ??
         navigator.language ??
         'en') as string | string[];
       const langName = Array.isArray(lang) ? lang[0] : lang;

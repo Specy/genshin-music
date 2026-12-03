@@ -28,7 +28,10 @@ declare global {
        */
       notLoaded?: true;
     }
-    // interface Locals {}
+    interface Locals {
+      /** The language the page is rendered in (src/hooks.server.ts). */
+      lang: import('$i18n/i18n').AppLanguage;
+    }
     // interface PageData {}
     interface PageState {
       /**
