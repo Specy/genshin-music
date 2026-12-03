@@ -281,9 +281,12 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
   addSong(song: SeededSong): Promise<string>;
   /**
    * The caller moves to another network address, as a phone between Wi-Fi and mobile data: a
-   * Reader Pass given to the old one counts as none from the new one.
+   * Reader Pass given to the old one counts as none from the new one. With `withoutPassUsed`, the
+   * new address has opened today as many songs as a read with no pass may, earlier than the last
+   * hour, as one shared by many readers has: a read there with no pass, or with the old one, is
+   * PASS_NEEDED.
    */
-  changeNetwork(): void;
+  changeNetwork(options?: { readonly withoutPassUsed?: boolean }): void;
   /** Every read of a song's file, its pass included, in order. */
   readonly fileReads: readonly LibraryFileInput[];
   addReview(
@@ -1534,8 +1537,14 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     service,
     reports,
     fileReads,
-    changeNetwork() {
+    changeNetwork(options) {
       network += 1;
+      if (options?.withoutPassUsed !== true) return;
+      const now = clock.now();
+      const songs = new Map<string, number>();
+      for (let n = 0; n < listening.callerWithoutPass.day; n++)
+        songs.set(`opened-elsewhere-${n}`, now - HOUR_MS - 1);
+      opened.set(`network:${network}`, { day: new Date(now).toISOString().slice(0, 10), songs });
     },
     signInAs(next) {
       sync.signInAs(next);

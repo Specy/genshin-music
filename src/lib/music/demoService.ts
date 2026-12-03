@@ -52,9 +52,10 @@ export const DEMO_LISTENING: StandInListening = {
 };
 
 /**
- * `?music-demo-network=moving`: the demo's reader moves to another network address before every
- * third read of a file, as a phone between Wi-Fi and mobile data does, so that the pass it holds is
- * refused (PASS_NEEDED) and the App gets another and reads once more.
+ * `?music-demo-network=moving`: the demo's reader moves to another network address before the
+ * second read of a file, as a phone between Wi-Fi and mobile data does, once: to an address that has
+ * used up what a read with no pass may open today, so that the pass it holds, given to the old one,
+ * is refused (PASS_NEEDED), and the App gets another and reads once more.
  */
 const DEMO_NETWORK = 'music-demo-network';
 
@@ -347,7 +348,7 @@ export async function openDemoService(): Promise<MusicAppService> {
         ...standIn.service.public.songs,
         async file(input) {
           fileReads += 1;
-          if (moving && fileReads % 3 === 0) standIn.changeNetwork();
+          if (moving && fileReads === 2) standIn.changeNetwork({ withoutPassUsed: true });
           return standIn.service.public.songs.file(input);
         },
       },
