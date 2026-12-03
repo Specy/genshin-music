@@ -31,8 +31,13 @@ import { GAME_IDENTITY } from '$game/identity';
 import { PUBLIC_SW_VERSION } from '$env/static/public';
 import { CacheFirst, NetworkFirst, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
-import { isMusicServiceAddress } from '$lib/sync/config';
-import { answersWithOfflinePage, offlinePage } from '$lib/offlinePage';
+import { isMusicServiceAddress, MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
+import {
+  answersWithLibraryShell,
+  answersWithOfflinePage,
+  LIBRARY_SHELL,
+  offlinePage,
+} from '$lib/offlinePage';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -90,13 +95,34 @@ const serwist = new Serwist({
   ],
 });
 
-// Only once a route above has failed, from the network and from its cache: a top-level navigation
-// of the App is answered with the page this worker carries, which says that the page could not be
-// loaded with no connection ($lib/offlinePage). Anything else fails as it did, a network error.
+// The Song Library's shell, kept as the worker installs where the library is (a build with a music
+// service): its three pages are rendered on the server for each request, so no file of them is kept
+// but the one of each address visited ($lib/offlinePage, answersWithLibraryShell).
+const libraryShell = (): string => new URL(LIBRARY_SHELL, self.registration.scope).href;
+async function keepLibraryShell(): Promise<void> {
+  if (MUSIC_SERVICE_ORIGIN === '') return;
+  try {
+    // Beside the pages the catch-all keeps, which visiting the shell refreshes; not in the precache,
+    // whose entries serwist clears to its own list (empty) as it activates.
+    const cache = await caches.open(RUNTIME_CACHE);
+    await cache.add(new Request(libraryShell(), { cache: 'reload' }));
+  } catch (error) {
+    console.error('[ServiceWorker] the library shell was not kept', error);
+  }
+}
+
+// Only once a route above has failed, from the network and from its cache: a page of the Song
+// Library is answered with its shell, which the App draws the page in from what it kept; any other
+// top-level navigation of the App with the page this worker carries, which says that the page could
+// not be loaded with no connection ($lib/offlinePage). Anything else fails as it did, a network error.
 serwist.setCatchHandler(async ({ request }) => {
   const scope = self.registration.scope;
-  if (!answersWithOfflinePage(request, { scope, script: self.location.href }))
-    throw new Error(`No answer for ${request.url}`);
+  const place = { scope, script: self.location.href };
+  if (answersWithLibraryShell(request, place)) {
+    const shell = await caches.match(libraryShell(), { cacheName: RUNTIME_CACHE });
+    if (shell !== undefined) return shell;
+  }
+  if (!answersWithOfflinePage(request, place)) throw new Error(`No answer for ${request.url}`);
   return offlinePage({ scope, storageId: APP_NAME });
 });
 
@@ -142,6 +168,7 @@ let refreshClientsOnActivate = false;
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      await keepLibraryShell();
       const cacheKeys = await caches.keys();
       if (!cacheKeys.length) return console.log('Fresh install');
       const appKeys = cacheKeys.filter((e) => e.includes(APP_NAME));

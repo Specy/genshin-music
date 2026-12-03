@@ -9,7 +9,8 @@ import {
 } from '../src/lib/i18n/languageChoice'
 import {i18n, isLanguageLoaded, setI18nLanguage} from '../src/lib/i18n/i18n'
 import {loadServerLanguage} from '../src/lib/server/serverLanguage'
-import {renderIn} from '../src/lib/i18n/renderLanguage'
+import {renderInRequestLanguage, renderLanguageFrom} from '../src/lib/i18n/renderLanguage'
+import type {AppLanguage} from '../src/lib/i18n/i18n'
 
 // The language a page is rendered in, chosen on the server (src/lib/i18n/languageChoice.ts,
 // src/hooks.server.ts): the cookie, else Accept-Language, else English; and the cookie the App
@@ -89,9 +90,12 @@ describe('the strings on the server', () => {
         expect(await loadServerLanguage(fetch, 'it')).toBe(true)
         expect(await loadServerLanguage(fetch, 'it')).toBe(true)
         expect(asked).toEqual(['/locales/it.json'])
-        renderIn('it')
+        let request: AppLanguage = 'it'
+        renderLanguageFrom(() => request)
+        renderInRequestLanguage()
         expect(i18n.t('library:title')).toBe('Libreria dei brani')
-        renderIn('en')
+        request = 'en'
+        renderInRequestLanguage()
         expect(i18n.language).toBe('en')
     })
 

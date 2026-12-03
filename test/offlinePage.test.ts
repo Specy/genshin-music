@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {JSDOM, VirtualConsole} from 'jsdom'
 import {describe, expect, it} from 'vitest'
-import {OFFLINE_PAGE_WORDS, answersWithOfflinePage, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
+import {LIBRARY_SHELL, OFFLINE_PAGE_WORDS, answersWithLibraryShell, answersWithOfflinePage, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
 import {AVAILABLE_LANGUAGES} from '../src/lib/i18n/i18n'
 import {i18n_en} from '../src/lib/i18n/locales/en/index'
 
@@ -188,5 +188,24 @@ describe("the worker's own page, as it opens", () => {
         expect(page.text('line')).toBe(OFFLINE_PAGE_WORDS.en.offline)
         page.set(true)
         expect(page.reloads()).toBe(1)
+    })
+})
+
+describe("the Song Library's shell, in place of the worker's own page", () => {
+    const MUSIC = 'https://music.example'
+
+    it('answers a page of the library that failed, where there is a library: the App draws it from what it kept', () => {
+        for (const path of ['library', 'library?q=moon', 'library/song/song00000000000001/moonlit-path', 'library/author/profile-ana-00000001', 'library/publish'])
+            expect(answersWithLibraryShell(request(SCOPE + path), PLACE, MUSIC), path).toBe(true)
+        expect(new URL(LIBRARY_SHELL, SCOPE).pathname).toBe('/skyMusic/library/shell')
+    })
+
+    it('answers no other page, not the shell itself, nothing the worker\'s own page would not, and nothing with no music service', () => {
+        expect(answersWithLibraryShell(request(SCOPE + 'composer'), PLACE, MUSIC)).toBe(false)
+        expect(answersWithLibraryShell(request(SCOPE + 'libraryx'), PLACE, MUSIC)).toBe(false)
+        expect(answersWithLibraryShell(request(SCOPE + 'library/shell'), PLACE, MUSIC)).toBe(false)
+        expect(answersWithLibraryShell(request(SCOPE + 'library/song/x', {destination: 'iframe'}), PLACE, MUSIC)).toBe(false)
+        expect(answersWithLibraryShell(request('https://elsewhere.example/skyMusic/library'), PLACE, MUSIC)).toBe(false)
+        expect(answersWithLibraryShell(request(SCOPE + 'library'), PLACE, '')).toBe(false)
     })
 })

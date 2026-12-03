@@ -1,9 +1,15 @@
 import type { Handle, HandleFetch } from '@sveltejs/kit';
+import { getRequestEvent } from '$app/server';
 import { answerPagesReadOf, isMusicPagesRead } from '$lib/server/musicPages';
 import { loadServerLanguage } from '$lib/server/serverLanguage';
 import { chooseLanguage, LANGUAGE_COOKIE } from '$i18n/languageChoice';
+import { renderLanguageFrom } from '$i18n/renderLanguage';
 import { APP_NAME } from '$core/legacyConfig';
 import { themeCopyKey } from '$lib/components/theme/themeCopy';
+
+// The root layout renders the page in the request's language ($i18n/renderLanguage.ts): SvelteKit
+// renders within the request, so the request's own is read as the render starts.
+renderLanguageFrom(() => getRequestEvent().locals.lang);
 
 /** The key app.html's first-paint script reads the theme's copy under: the App's own. */
 const THEME_KEY = themeCopyKey(APP_NAME);

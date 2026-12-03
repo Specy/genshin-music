@@ -20,13 +20,17 @@ export function canonicalUrl(path: string): string {
 }
 
 /**
- * `text` as a description: its marks and lines flattened to one line, and cut after a whole word,
+ * `text` as a description: its lines flattened to one, the marks a description is written with
+ * (headings, quotes, lists, bold, code) taken out, and cut after a whole word,
  * with an ellipsis, when it is longer than DESCRIPTION_MAX characters. '' for none.
  */
 export function shortDescription(text: string | null): string {
   if (text === null) return '';
   const flat = text
-    .replace(/[*_`#>]+/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:#{1,6}|>+|[-*+]|\d+[.)])\s+/, ''))
+    .join(' ')
+    .replace(/\*\*|__|`/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   const characters = Array.from(flat);

@@ -161,6 +161,31 @@ export function answersWithOfflinePage(
   return !isMusicServiceAddress(url, musicOrigin);
 }
 
+/** The Song Library's shell (src/routes/[library=library]/shell), from the worker's scope. */
+export const LIBRARY_SHELL = 'library/shell';
+
+/**
+ * Whether a page that failed, from the network and from the cache, is answered with the Song
+ * Library's shell instead of this page: a page of the library (its home, a song's page, an author's
+ * profile, the publish form), which the App draws from what it kept with no answer from the service.
+ * The library's three pages are rendered on the server for each request, so there is no file of
+ * them to keep but the one of each address visited; the shell stands for the rest. Only where the
+ * library is: a build with a music service.
+ */
+export function answersWithLibraryShell(
+  request: PageRequest,
+  place: WorkerPlace,
+  musicOrigin: string = MUSIC_SERVICE_ORIGIN
+): boolean {
+  if (musicOrigin === '' || !answersWithOfflinePage(request, place, musicOrigin)) return false;
+  const path = new URL(request.url).pathname;
+  const library = new URL('library', place.scope).pathname;
+  return (
+    (path === library || path.startsWith(`${library}/`)) &&
+    path !== new URL(LIBRARY_SHELL, place.scope).pathname
+  );
+}
+
 /** The App's default theme (ThemeSettings in $core/BaseSettings): background, buttons, edge, text. */
 const COLOURS = {
   background: '#394248',
