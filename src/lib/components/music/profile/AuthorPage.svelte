@@ -35,6 +35,7 @@
   import ProfilePicture from '../ProfilePicture.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
   import SongCard from '../library/SongCard.svelte';
+  import ReaderCheck from '../library/ReaderCheck.svelte';
   import { authorName, listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
   import BannerArt from '../../theme/BannerArt.svelte';
   import LinkServiceIcon from './LinkServiceIcon.svelte';
@@ -614,6 +615,9 @@
   {/if}
   <MiniPlayer actions={miniActions} />
 </div>
+
+<!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
+<ReaderCheck />
 
 <style>
   .author-page {

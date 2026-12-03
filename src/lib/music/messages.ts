@@ -105,6 +105,13 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
     case 'NOTICE_NOT_FOUND':
     case 'CURSOR_NOT_VALID':
       return null;
+    // The Listening Limit's refusals [0042] are said by a question of their own, which offers signing
+    // in (library/listeningPrompts.ts), never by a toast.
+    case 'CHECK_NEEDED':
+    case 'CHECK_FAILED':
+    case 'PASS_NEEDED':
+    case 'LISTENING_LIMIT_REACHED':
+      return null;
     // A file to publish that still remembers the Song Library: a fault of the App, which the page
     // that publishes says in the App's general words, never a message of its own.
     case 'FILE_REMEMBERS_LIBRARY':

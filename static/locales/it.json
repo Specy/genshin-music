@@ -1323,7 +1323,12 @@
     "position_of_duration": "{{position}} di {{duration}}",
     "close_player": "Ferma e chiudi",
     "cannot_play": "Impossibile riprodurre questo brano.",
-    "nothing_to_play": "Questo brano non ha note da riprodurre."
+    "nothing_to_play": "Questo brano non ha note da riprodurre.",
+    "limit_sign_in": "Accedi per continuare ad ascoltare i brani della Libreria dei brani.",
+    "limit_signed_out": "Hai ascoltato molti brani della Libreria dei brani. Accedi per continuare ad ascoltare, oppure riprova tra circa {{time}}.",
+    "limit_signed_in": "Hai raggiunto il limite di oggi: {{limit}} brani diversi della Libreria dei brani. Potrai aprirne altri da: {{time}}. I brani che hai già aperto oggi si possono ancora ascoltare.",
+    "limit_wait": "Hai ascoltato molti brani della Libreria dei brani. Riprova tra circa {{time}}.",
+    "not_now": "Non ora"
   },
   "profile": {
     "page_title": "Profilo",

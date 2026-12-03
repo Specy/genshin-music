@@ -29,6 +29,8 @@ jobs:
         env:
           CI: false
           PUBLIC_IS_BETA: true
+          # The music Apps' Turnstile site key for Beta (src/lib/sync/config.ts).
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.MUSIC_TURNSTILE_SITE_KEY_BETA }}
       - name: Publish Genshin/Sky Music Nightly Beta as single domain
         uses: cloudflare/wrangler-action@v3
         with:

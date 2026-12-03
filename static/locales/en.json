@@ -1323,7 +1323,12 @@
     "position_of_duration": "{{position}} of {{duration}}",
     "close_player": "Stop and close",
     "cannot_play": "This song could not be played.",
-    "nothing_to_play": "This song has no notes to play."
+    "nothing_to_play": "This song has no notes to play.",
+    "limit_sign_in": "Sign in to keep listening to songs from the library.",
+    "limit_signed_out": "You've listened to a lot of songs from the library. Sign in to keep listening, or try again in about {{time}}.",
+    "limit_signed_in": "You've reached today's limit of {{limit}} different songs from the library. You can open more from {{time}}. Songs you've already opened today still play.",
+    "limit_wait": "You've listened to a lot of songs from the library. Try again in about {{time}}.",
+    "not_now": "Not now"
   },
   "profile": {
     "page_title": "Profile",

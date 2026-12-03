@@ -35,6 +35,7 @@
   import { music } from '$lib/music/switch.svelte';
   import { downloadedSongs, downloadsUnderWay } from '$lib/music/library/download';
   import { readSongFile } from '$lib/music/library/kept';
+  import { isListeningRefusal } from '$lib/music/library/readerPass';
   import { downloadAndSay, errorText, songOfFile } from '$lib/music/library/songActions';
   import { EMPTY_VIEW, libraryAddress, queryOf, readSearch } from '$lib/music/library/view';
   import { language, t } from '$i18n/binding.svelte';
@@ -223,6 +224,8 @@
       const read = await readSongFile(service, song);
       const opened = read.ok ? songOfFile(song, read.song) : null;
       if (opened === null) {
+        // A refusal of the Listening Limit is said by its own question.
+        if (!read.ok && isListeningRefusal(read.error)) return null;
         logger.error(
           read.ok || read.error === null
             ? t('library:not_a_song', { song_name: song.title })

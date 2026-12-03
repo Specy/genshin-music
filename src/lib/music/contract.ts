@@ -563,6 +563,38 @@ export interface LibrarySongInput {
 export interface LibraryFileInput {
   readonly id: string;
   readonly version: number;
+  /**
+   * The Reader Pass (`library.readerPass`) the read carries [0042], inside its `data` like the rest
+   * of its input, so that the read stays a plain GET; the edge keeps the file under `{ id, version }`
+   * only. Left out, the read counts as one with no pass.
+   */
+  readonly pass?: string;
+}
+
+// ---- the Listening Limit and the Reader Pass [0042] (contract.ts, library.readerPass and
+// public.songs.file) ----
+
+/** The longest Reader Pass the service gives, and how long one lasts. */
+export const READER_PASS_MAX_LENGTH = 512;
+export const READER_PASS_SECONDS = 60 * 60;
+/** The longest token of the check (Turnstile) a signed-out `readerPass` carries. */
+export const CHECK_TOKEN_MAX_LENGTH = 2048;
+/** The action the check's widget is given, which the service checks the token for. */
+export const READER_PASS_CHECK_ACTION = 'library-files';
+
+/** What a Listening Limit is counted over: a rolling hour, or the UTC day. */
+export const LISTENING_PERIODS = ['hour', 'day'] as const;
+export type ListeningPeriod = (typeof LISTENING_PERIODS)[number];
+
+/** What `library.readerPass` asks for: the check's token, signed out; a signed-in call ignores it. */
+export interface ReaderPassInput {
+  readonly check?: string;
+}
+
+/** A Reader Pass: a short-lived signed value the App never reads, and when it runs out. */
+export interface ReaderPass {
+  readonly pass: string;
+  readonly expiresAt: Date;
 }
 
 export interface PublishedFile {
@@ -635,7 +667,27 @@ export type MusicError =
   | { readonly code: 'HANDLE_TAKEN' }
   | { readonly code: 'HANDLE_RESERVED' }
   | { readonly code: 'HANDLE_CHANGED_RECENTLY'; readonly changeAfter: Date }
-  | { readonly code: 'CURSOR_NOT_VALID' };
+  | { readonly code: 'CURSOR_NOT_VALID' }
+  /** A signed-out `readerPass` carried no check token: run the check, and ask again with its token. */
+  | { readonly code: 'CHECK_NEEDED' }
+  /** The check's token did not pass. */
+  | { readonly code: 'CHECK_FAILED' }
+  /**
+   * A read of a song's file with no pass, or one that ran out, is not the service's or was given to
+   * another network address, past the songs a day that need none: get a pass, and read once more.
+   */
+  | { readonly code: 'PASS_NEEDED' }
+  /**
+   * A new song past the reader's Listening Limit, signed in or not, over the hour or the day; a new
+   * song may be read after `retryAfterSeconds`. Songs already opened that day still play.
+   */
+  | {
+      readonly code: 'LISTENING_LIMIT_REACHED';
+      readonly signedIn: boolean;
+      readonly per: ListeningPeriod;
+      readonly limit: number;
+      readonly retryAfterSeconds: number;
+    };
 
 export type MusicErrorCode = MusicError['code'];
 

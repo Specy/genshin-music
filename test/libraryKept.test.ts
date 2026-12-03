@@ -392,15 +392,17 @@ describe("a song's file", () => {
         return {standIn, song: {id, version: 1}}
     }
 
-    it('is kept once read, and read from the device when the service does not answer', async () => {
+    it('is kept once read, and read from the device first after that: the service is asked nothing, answering or not', async () => {
         const {standIn, song} = await published()
         const first = await readSongFile(standIn.service, song, keeper)
         expect(first.ok).toBe(true)
         await vi.waitFor(async () => expect(await keeper.file(null, song)).not.toBeNull())
         standIn.setOffline(true)
+        // A file of one version never changes: the copy kept is that version, with nothing to mark.
         const again = await readSongFile(standIn.service, song, keeper)
-        expect(again).toEqual(first.ok ? {...first, seen: 1_000_000} : null)
+        expect(again).toEqual(first)
         expect(first.ok && first.seen).toBe(null)
+        expect(standIn.fileReads.map(read => read.id)).toEqual([song.id])
         expect(await readSongFile(standIn.service, {...song, version: 2}, keeper)).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
     })
 

@@ -1323,7 +1323,12 @@
         "position_of_duration": "{{position}} / {{duration}}",
         "close_player": "停止して閉じる",
         "cannot_play": "この曲を再生できませんでした。",
-        "nothing_to_play": "この曲には再生する音符がありません。"
+        "nothing_to_play": "この曲には再生する音符がありません。",
+        "limit_sign_in": "ソングライブラリの曲を聴き続けるには、サインインしてください。",
+        "limit_signed_out": "ソングライブラリの曲をたくさん聴きました。聴き続けるにはサインインするか、約{{time}}後にもう一度お試しください。",
+        "limit_signed_in": "今日の上限（ソングライブラリの異なる曲{{limit}}曲）に達しました。新しい曲は{{time}}から開けます。今日すでに開いた曲は引き続き再生できます。",
+        "limit_wait": "ソングライブラリの曲をたくさん聴きました。約{{time}}後にもう一度お試しください。",
+        "not_now": "後で"
     },
     "profile": {
         "page_title": "プロフィール",

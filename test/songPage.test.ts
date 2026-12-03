@@ -407,6 +407,20 @@ describe('the actions', () => {
         await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
     })
 
+    it('reads the song\'s file with the Reader Pass, got with the check as the page opened', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        // The sheet reads the file; the pass was asked for, the check run (the stand-in, with no site
+        // key), and asked for again with its token.
+        await vi.waitFor(() => expect(harness?.standIn.fileReads.length).toBeGreaterThan(0))
+        const reads = harness.standIn.fileReads
+        expect(reads.every(read => read.pass?.startsWith('stand-in-pass-'))).toBe(true)
+        expect(harness.standIn.calls.filter(call => call === 'library.readerPass')).toHaveLength(2)
+        expect(target.querySelector('.reader-check')).not.toBeNull()
+        expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()
+    })
+
     it('Play opens the song in the Player without keeping it, converted when it is the other game\'s', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path', other: true}])
@@ -655,7 +669,8 @@ describe('an action that waits', () => {
 
     it('Play and "Edit a copy" go nowhere once the page was left', async () => {
         harness = await startHarness({signedIn: false})
-        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        // Two songs: the file Play read is kept, and read from the device at once the next time.
+        const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'River Song'}])
         const held = holdFiles(harness)
         const parse = vi.spyOn(songService, 'parseSong')
         await openSong(ids['Moonlit Path'])
@@ -669,13 +684,13 @@ describe('an action that waits', () => {
 
         held.file.mockRestore()
         const again = holdFiles(harness)
-        await openSong(ids['Moonlit Path'])
+        await openSong(ids['River Song'])
         action('Edit a copy').click()
         await vi.waitFor(() => expect(button('Download').disabled).toBe(true))
         closePage()
         again.release()
-        await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.'))
-        expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
+        await vi.waitFor(() => expect(toasts()).toContain('"River Song" is in your songs now.'))
+        expect(await copiesOf(ids['River Song'])).toHaveLength(1)
         expect(goto).not.toHaveBeenCalled()
     })
 

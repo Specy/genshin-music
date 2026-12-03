@@ -1662,6 +1662,22 @@ export const i18n_en = {
     cannot_play: 'This song could not be played.',
     // Every part of the song is muted, or it has no notes.
     nothing_to_play: 'This song has no notes to play.',
+    // The Listening Limit: a song of the Song Library could not be opened for the person. Each is a
+    // question with "Sign in" as its main answer, and not_now beside it. A reader with no sign-in
+    // who could not be checked, or did not pass the check:
+    limit_sign_in: 'Sign in to keep listening to songs from the library.',
+    // With no sign-in, too many different songs in an hour or a day; time is a wait such as
+    // "20 minutes" or "5 hours".
+    limit_signed_out:
+      "You've listened to a lot of songs from the library. Sign in to keep listening, or try again in about {{time}}.",
+    // Signed in, the different songs an account may open in a day; limit is how many, and time
+    // when more may be opened, in the person's time zone, such as "09:00" or "Monday 09:00".
+    limit_signed_in:
+      "You've reached today's limit of {{limit}} different songs from the library. You can open more from {{time}}. Songs you've already opened today still play.",
+    // Signed in, a limit over an hour, which only the owner gives an account; time as above.
+    limit_wait: "You've listened to a lot of songs from the library. Try again in about {{time}}.",
+    // The answer that closes the question.
+    not_now: 'Not now',
   },
   // An author's profile in the Song Library, and the page where a person edits their own. A profile
   // is named by its name and its handle, the unique @name of a profile. A "Download" is taking a

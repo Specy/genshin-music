@@ -17,6 +17,7 @@ import { readSongLibrary } from '$core/Songs/songLibrary';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
+import { isListeningRefusal } from './readerPass';
 import { openInPlayer, playUnsavedInPlayer, type HandedMode } from '$stores/PlayerSongRoute';
 import { t } from '$i18n/binding.svelte';
 import type { LibrarySong, MusicError } from '../contract';
@@ -38,6 +39,8 @@ export function errorText(error: MusicError): string {
 
 /** Why a Download made nothing, said as a toast. */
 function sayNotDownloaded(song: LibrarySong, error: MusicError | null): void {
+  // The Listening Limit's refusals are said by their own question, as the read met them.
+  if (isListeningRefusal(error)) return;
   logger.error(
     error === null ? t('library:not_a_song', { song_name: song.title }) : errorText(error)
   );

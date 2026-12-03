@@ -1323,7 +1323,12 @@
     "position_of_duration": "{{position}} de {{duration}}",
     "close_player": "Detener y cerrar",
     "cannot_play": "No se pudo reproducir esta canción.",
-    "nothing_to_play": "Esta canción no tiene notas que reproducir."
+    "nothing_to_play": "Esta canción no tiene notas que reproducir.",
+    "limit_sign_in": "Inicia sesión para seguir escuchando canciones de la Biblioteca de canciones.",
+    "limit_signed_out": "Has escuchado muchas canciones de la Biblioteca de canciones. Inicia sesión para seguir escuchando o vuelve a intentarlo dentro de unos {{time}}.",
+    "limit_signed_in": "Has llegado al límite de hoy: {{limit}} canciones distintas de la Biblioteca de canciones. Podrás abrir más desde: {{time}}. Las canciones que ya abriste hoy se siguen reproduciendo.",
+    "limit_wait": "Has escuchado muchas canciones de la Biblioteca de canciones. Vuelve a intentarlo dentro de unos {{time}}.",
+    "not_now": "Ahora no"
   },
   "profile": {
     "page_title": "Perfil",

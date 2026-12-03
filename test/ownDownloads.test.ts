@@ -36,6 +36,7 @@ import {encodeSongFile} from '../src/lib/sync/songFile'
 import {goto} from '$app/navigation'
 import {askVersions, versionsShown} from '../src/lib/music/library/ownDownloads.svelte'
 import {uneditedDownload} from '../src/lib/music/library/unedited.svelte'
+import {readSongFile} from '../src/lib/music/library/kept'
 import {buildComposedSong} from './builders'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
@@ -388,9 +389,13 @@ describe('"Publish to the Song Library" in the "⋯" of a Download', () => {
         const songs = await ownSongs([{name: 'Old Starfall', from: {id: second, version: 1}}, {name: 'My Own Tune'}])
         const id = songs[0].id
         if (id === null) throw new Error('no id')
+        // The file of the version, kept as a Download keeps it: the panel reads only that.
+        expect((await readSongFile(harness.standIn.service, {id: second, version: 1})).ok).toBe(true)
+        const reads = harness.standIn.fileReads.length
         await listed()
         showPanel(songs)
         await vi.waitFor(() => expect(uneditedDownload(id)).toBe(true))
+        expect(harness.standIn.fileReads).toHaveLength(reads)
         await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Open in the Song Library'))
         expect(menuOf('Old Starfall')).not.toContain('Publish to the Song Library')
         // The person's own song offers it.
@@ -405,6 +410,20 @@ describe('"Publish to the Song Library" in the "⋯" of a Download', () => {
         await listed()
         await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Publish to the Song Library'))
         expect(uneditedDownload(id)).toBe(false)
+    })
+
+    it('is offered for a Download whose file is not kept on the device: the panel fetches no file under the Listening Limit', async () => {
+        harness = await startHarness({signedIn: false})
+        const {first} = await library(harness)
+        // Starfall's newer version, which nothing read here: its file is on no device.
+        const songs = await ownSongs([{name: 'Old Moonlit', from: {id: first, version: 2}}])
+        const id = songs[0].id
+        if (id === null) throw new Error('no id')
+        await listed()
+        showPanel(songs)
+        await vi.waitFor(() => expect(uneditedDownload(id)).toBe(false))
+        await vi.waitFor(() => expect(menuOf('Old Moonlit')).toContain('Publish to the Song Library'))
+        expect(harness.standIn.fileReads).toEqual([])
     })
 
     it('is offered for a Download whose version cannot be read, as for an edited one', async () => {

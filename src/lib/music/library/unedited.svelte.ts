@@ -15,7 +15,7 @@ import { songService } from '$core/Services/SongService';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { readSongLibrary, type PublishedSongSource } from '$core/Songs/songLibrary';
 import type { MusicAppService } from '../service';
-import { readSongFile } from './kept';
+import { readKeptSongFile } from './kept';
 import { publishedCopyOf } from './publish.svelte';
 
 /** Each song asked about, by its ID: whether it is an unedited Download, and the song it was asked of. */
@@ -67,7 +67,9 @@ function notesOfSource(service: MusicAppService, source: PublishedSongSource) {
   const key = `${source.id}:${source.version}`;
   let notes = sourceNotes.get(key);
   if (notes === undefined) {
-    notes = readSongFile(service, source).then((read) => (read.ok ? notesOf(read.song) : null));
+    // Only the copy kept, as a Download keeps it: the panel lists Downloads, and a list never
+    // fetches files under the Listening Limit [0042]. With none, the Download keeps its row.
+    notes = readKeptSongFile(source).then((read) => (read === null ? null : notesOf(read.song)));
     sourceNotes.set(key, notes);
     // Not read (no answer, nothing kept): asked again next time.
     void notes.then(

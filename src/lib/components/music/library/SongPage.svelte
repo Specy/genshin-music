@@ -61,6 +61,9 @@
   import SongMenuRow from './SongMenuRow.svelte';
   import SongPlaceholder from './SongPlaceholder.svelte';
   import SongSheet from './SongSheet.svelte';
+  import ReaderCheck from './ReaderCheck.svelte';
+  import { isListeningRefusal } from '$lib/music/library/readerPass';
+  import { SaidRefusal } from '$lib/music/library/saidRefusal';
   import YourReview from './YourReview.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -559,7 +562,10 @@
       song: async () => {
         const got = song !== null && song.id === of.id ? await readFile(of) : null;
         const read = got ?? (await publishedFileOf(of));
-        if (!read.ok) throw new Error(`the file did not come: ${read.error?.code ?? 'no song'}`);
+        if (!read.ok)
+          throw isListeningRefusal(read.error)
+            ? new SaidRefusal(read.error.code)
+            : new Error(`the file did not come: ${read.error?.code ?? 'no song'}`);
         return read.song;
       },
     };
@@ -1130,6 +1136,9 @@
   {/if}
   <MiniPlayer />
 </div>
+
+<!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
+<ReaderCheck />
 
 <style>
   .song-page {

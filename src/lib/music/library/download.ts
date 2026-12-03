@@ -13,7 +13,7 @@ import { RecordedSong } from '$core/Songs/RecordedSong';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { libraryOfDownload, readSongLibrary } from '$core/Songs/songLibrary';
 import { songsStore } from '$stores/SongsStore.svelte';
-import { decodeSongFile } from '$lib/sync/songFile';
+import { readSongFile } from './kept';
 import type { LibrarySong, MusicError } from '../contract';
 import type { MusicAppService } from '../service';
 
@@ -22,15 +22,17 @@ export type FileAnswer =
   | { readonly ok: true; readonly song: SerializedSong }
   | { readonly ok: false; readonly error: MusicError | null };
 
-/** The song a Published Song's file holds, as it was published, of whichever game it was made for. */
+/**
+ * The song a Published Song's file holds, as it was published, of whichever game it was made for:
+ * read as a listen reads it (readSongFile, ./kept.ts), the copy kept first, the Reader Pass carried,
+ * and kept once read.
+ */
 export async function publishedSongFile(
   service: MusicAppService,
   song: Pick<LibrarySong, 'id' | 'version'>
 ): Promise<FileAnswer> {
-  const answer = await service.public.songs.file({ id: song.id, version: song.version });
-  if (!answer.ok) return { ok: false, error: answer.error };
-  const decoded = decodeSongFile(new Uint8Array(await answer.value.file.arrayBuffer()), song.id);
-  return decoded === null ? { ok: false, error: null } : { ok: true, song: decoded };
+  const read = await readSongFile(service, song);
+  return read.ok ? { ok: true, song: read.song } : { ok: false, error: read.error };
 }
 
 export type DownloadOutcome =

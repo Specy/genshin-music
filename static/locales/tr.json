@@ -1323,7 +1323,12 @@
         "position_of_duration": "{{position}} / {{duration}}",
         "close_player": "Durdur ve kapat",
         "cannot_play": "Bu şarkı çalınamadı.",
-        "nothing_to_play": "Bu şarkıda çalınacak nota yok."
+        "nothing_to_play": "Bu şarkıda çalınacak nota yok.",
+        "limit_sign_in": "Şarkı Kütüphanesi’ndeki şarkıları dinlemeye devam etmek için giriş yapın.",
+        "limit_signed_out": "Şarkı Kütüphanesi’nden çok sayıda şarkı dinlediniz. Dinlemeye devam etmek için giriş yapın veya yaklaşık {{time}} sonra tekrar deneyin.",
+        "limit_signed_in": "Bugünkü sınıra ulaştınız: Şarkı Kütüphanesi’nden {{limit}} farklı şarkı. Yenilerini şu zamandan itibaren açabilirsiniz: {{time}}. Bugün açtığınız şarkılar çalmaya devam eder.",
+        "limit_wait": "Şarkı Kütüphanesi’nden çok sayıda şarkı dinlediniz. Yaklaşık {{time}} sonra tekrar deneyin.",
+        "not_now": "Şimdi değil"
     },
     "profile": {
         "page_title": "Profil",

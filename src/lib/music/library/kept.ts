@@ -30,6 +30,7 @@ import { storageNameOf } from '../demoChoice';
 import type { MusicAppService } from '../service';
 import { music } from '../switch.svelte';
 import type { FileAnswer } from './download';
+import { readerPasses, type ReaderPassKeeper } from './readerPass';
 import { language, t } from '$i18n/binding.svelte';
 
 /** The most lists of songs kept, the last seen first, the most songs of each, and the most bytes of them all. */
@@ -674,6 +675,20 @@ export const libraryKeeper = libraryKeeperOf({
   },
 });
 
+/**
+ * The copy kept of a Published Song's file, with no call to the service: null when none is kept
+ * for who is signed in, or it is no song. What reads files for a list's rows reads only this
+ * (./unedited.svelte.ts): a list never fetches files under the Listening Limit.
+ */
+export async function readKeptSongFile(
+  song: Pick<LibrarySong, 'id' | 'version'>,
+  keeper: LibraryKeeper = libraryKeeper
+): Promise<Extract<FileRead, { ok: true }> | null> {
+  const kept = await keeper.file(keeper.owner(), song);
+  const decoded = kept === null ? null : decodeSongFile(kept.bytes, song.id);
+  return decoded === null ? null : { ok: true, song: decoded, seen: null };
+}
+
 /** A Published Song's file as readSongFile reads it: `seen`, when it is the one kept, and when it was. */
 export type FileRead =
   | { readonly ok: true; readonly song: FileSong; readonly seen: number | null }
@@ -681,32 +696,23 @@ export type FileRead =
 type FileSong = Extract<FileAnswer, { ok: true }>['song'];
 
 /**
- * A Published Song's file, read as publishedSongFile (./download.ts) reads it, and kept once read;
- * with no answer from the service, whether or not the browser says it is offline, the file kept of
- * that version, when there is one, marked with when it was read. A file of one version never
- * changes, so the one kept is that song as it is.
+ * A Published Song's file, kept once read. A file of one version never changes, so the copy kept of
+ * that version is read first: a replay asks the service nothing, costs nothing under the Listening
+ * Limit [0042], and plays with no connection. With none kept, the service is asked, the Reader Pass
+ * carried and renewed (./readerPass.ts); with no answer from the service, whether or not the browser
+ * says it is offline, there is nothing more to read.
  */
 export async function readSongFile(
   service: MusicAppService,
   song: Pick<LibrarySong, 'id' | 'version'>,
-  keeper: LibraryKeeper = libraryKeeper
+  keeper: LibraryKeeper = libraryKeeper,
+  passes: ReaderPassKeeper = readerPasses
 ): Promise<FileRead> {
   const owner = keeper.owner();
-  let answer: Awaited<ReturnType<MusicAppService['public']['songs']['file']>>;
-  try {
-    answer = await service.public.songs.file({ id: song.id, version: song.version });
-  } catch (error) {
-    console.warn('library: the file did not come', error);
-    answer = { ok: false, error: { code: 'NO_ANSWER' } };
-  }
-  if (!answer.ok) {
-    if (answer.error.code !== 'NO_ANSWER') return { ok: false, error: answer.error };
-    const kept = await keeper.file(owner, song);
-    const decoded = kept === null ? null : decodeSongFile(kept.bytes, song.id);
-    return kept === null || decoded === null
-      ? { ok: false, error: answer.error }
-      : { ok: true, song: decoded, seen: kept.at };
-  }
+  const kept = await readKeptSongFile(song, keeper);
+  if (kept !== null) return kept;
+  const answer = await passes.readFile(service, song);
+  if (!answer.ok) return { ok: false, error: answer.error };
   const bytes = new Uint8Array(await answer.value.file.arrayBuffer());
   const decoded = decodeSongFile(bytes, song.id);
   if (decoded === null) return { ok: false, error: null };

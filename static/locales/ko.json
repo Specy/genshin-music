@@ -1323,7 +1323,12 @@
     "position_of_duration": "{{duration}} 중 {{position}}",
     "close_player": "정지하고 닫기",
     "cannot_play": "이 노래를 재생할 수 없습니다.",
-    "nothing_to_play": "이 노래에는 재생할 음표가 없습니다."
+    "nothing_to_play": "이 노래에는 재생할 음표가 없습니다.",
+    "limit_sign_in": "노래 라이브러리의 노래를 계속 들으려면 로그인하세요.",
+    "limit_signed_out": "노래 라이브러리에서 많은 노래를 들었습니다. 계속 들으려면 로그인하거나 약 {{time}} 후에 다시 시도하세요.",
+    "limit_signed_in": "오늘의 한도에 도달했습니다: 노래 라이브러리의 서로 다른 노래 {{limit}}곡. {{time}}부터 새 노래를 열 수 있습니다. 오늘 이미 연 노래는 계속 재생됩니다.",
+    "limit_wait": "노래 라이브러리에서 많은 노래를 들었습니다. 약 {{time}} 후에 다시 시도하세요.",
+    "not_now": "나중에"
   },
   "profile": {
     "page_title": "프로필",

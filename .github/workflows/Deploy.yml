@@ -24,6 +24,9 @@ jobs:
         run: npm install && npm run build:all
         env:
           CI: false
+          # The music Apps' Turnstile site key for production (src/lib/sync/config.ts), printed by
+          # specy-services' infra:apply; empty until it is set, when a stand-in check is used.
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.MUSIC_TURNSTILE_SITE_KEY }}
       - name: Publish Genshin Music Nightly
         uses: cloudflare/wrangler-action@v3
         with:

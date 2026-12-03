@@ -1323,7 +1323,12 @@
         "position_of_duration": "{{position}} / {{duration}}",
         "close_player": "停止並關閉",
         "cannot_play": "無法播放這首歌曲。",
-        "nothing_to_play": "這首歌曲沒有可播放的音符。"
+        "nothing_to_play": "這首歌曲沒有可播放的音符。",
+        "limit_sign_in": "登入後即可繼續收聽曲庫中的歌曲。",
+        "limit_signed_out": "您已收聽了曲庫中的許多歌曲。請登入以繼續收聽，或在大約 {{time}}後重試。",
+        "limit_signed_in": "您已達到今天的上限：曲庫中的 {{limit}} 首不同歌曲。可在 {{time}} 起開啟更多歌曲；今天已開啟的歌曲仍可播放。",
+        "limit_wait": "您已收聽了曲庫中的許多歌曲。請在大約 {{time}}後重試。",
+        "not_now": "以後再說"
     },
     "profile": {
         "page_title": "個人檔案",

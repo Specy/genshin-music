@@ -1323,7 +1323,12 @@
     "position_of_duration": "{{position}} de {{duration}}",
     "close_player": "Parar e fechar",
     "cannot_play": "Não foi possível tocar esta música.",
-    "nothing_to_play": "Esta música não tem notas para tocar."
+    "nothing_to_play": "Esta música não tem notas para tocar.",
+    "limit_sign_in": "Entre para continuar ouvindo músicas da Biblioteca de músicas.",
+    "limit_signed_out": "Você ouviu muitas músicas da Biblioteca de músicas. Entre para continuar ouvindo ou tente de novo em cerca de {{time}}.",
+    "limit_signed_in": "Você atingiu o limite de hoje: {{limit}} músicas diferentes da Biblioteca de músicas. Poderá abrir mais a partir de: {{time}}. As músicas que você já abriu hoje continuam tocando.",
+    "limit_wait": "Você ouviu muitas músicas da Biblioteca de músicas. Tente de novo em cerca de {{time}}.",
+    "not_now": "Agora não"
   },
   "profile": {
     "page_title": "Perfil",

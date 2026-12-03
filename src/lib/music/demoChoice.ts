@@ -43,6 +43,28 @@ function writeDemoCookie(on: boolean): void {
     : `${MUSIC_DEMO_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
+/**
+ * The demo's stand-in check of a reader with no sign-in (library/readerCheck.ts): `passed` unless
+ * `?music-demo-check=failed`, `unavailable` (the check gives the service no answer, which lets
+ * the pass through) or `cannot-load` (no check at all, as Turnstile in mainland China) asks for
+ * another, kept for the tab.
+ */
+export const MUSIC_DEMO_CHECK = 'music-demo-check';
+
+/** What the stand-in check does: give a token of a verdict, or not run at all (`cannot-load`). */
+export const STAND_IN_VERDICTS = ['passed', 'failed', 'unavailable', 'cannot-load'] as const;
+export type StandInVerdict = (typeof STAND_IN_VERDICTS)[number];
+
+export function demoCheckVerdict(
+  address: URL = new URL(window.location.href),
+  storage: FlagStorage = window.sessionStorage
+): StandInVerdict {
+  const asked = address.searchParams.get(MUSIC_DEMO_CHECK);
+  if (asked !== null) storage.setItem(MUSIC_DEMO_CHECK, asked);
+  const kept = storage.getItem(MUSIC_DEMO_CHECK);
+  return STAND_IN_VERDICTS.find((verdict) => verdict === kept) ?? 'passed';
+}
+
 let chosen: boolean | null = null;
 
 /**

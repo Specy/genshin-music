@@ -23,6 +23,7 @@ import { music } from '$lib/music/switch.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { playerStore } from '$stores/PlayerStore.svelte';
 import { t } from '$i18n/binding.svelte';
+import { SaidRefusal } from '$lib/music/library/saidRefusal';
 
 export type ListenPhase = 'loading' | 'playing' | 'paused';
 
@@ -199,6 +200,11 @@ export class ListenStore {
       else this.show('paused');
     } catch (error) {
       if (!wanted()) return;
+      // Refused by the Listening Limit, which its question has said: nothing more here.
+      if (error instanceof SaidRefusal) {
+        this.stop();
+        return;
+      }
       console.error('listen: the song did not play', error);
       this.fail(t('listen:cannot_play'));
     } finally {

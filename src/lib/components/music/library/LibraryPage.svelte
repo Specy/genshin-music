@@ -43,6 +43,7 @@
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibraryEarlier from './LibraryEarlier.svelte';
   import SongCard from './SongCard.svelte';
+  import ReaderCheck from './ReaderCheck.svelte';
   import SectionHeading from './SectionHeading.svelte';
   import { listenKeyOf } from './LibrarySongRow.svelte';
   import { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
@@ -945,6 +946,9 @@
   </div>
   <MiniPlayer actions={miniActions} />
 </div>
+
+<!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
+<ReaderCheck />
 
 <style>
   .library-page {

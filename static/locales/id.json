@@ -1323,7 +1323,12 @@
         "position_of_duration": "{{position}} dari {{duration}}",
         "close_player": "Hentikan dan tutup",
         "cannot_play": "Lagu ini tidak dapat diputar.",
-        "nothing_to_play": "Lagu ini tidak memiliki not untuk diputar."
+        "nothing_to_play": "Lagu ini tidak memiliki not untuk diputar.",
+        "limit_sign_in": "Masuk untuk terus mendengarkan lagu dari Perpustakaan Lagu.",
+        "limit_signed_out": "Anda sudah mendengarkan banyak lagu dari Perpustakaan Lagu. Masuk untuk terus mendengarkan, atau coba lagi dalam sekitar {{time}}.",
+        "limit_signed_in": "Anda sudah mencapai batas hari ini: {{limit}} lagu berbeda dari Perpustakaan Lagu. Anda bisa membuka lagu lain mulai {{time}}; lagu yang sudah Anda buka hari ini tetap bisa diputar.",
+        "limit_wait": "Anda sudah mendengarkan banyak lagu dari Perpustakaan Lagu. Coba lagi dalam sekitar {{time}}.",
+        "not_now": "Nanti saja"
     },
     "profile": {
         "page_title": "Profil",

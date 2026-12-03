@@ -6,6 +6,8 @@
   import { music } from '$lib/music/switch.svelte';
   import { readSongFile } from '$lib/music/library/kept';
   import { authorPageOf, songPageOf } from '$lib/music/library/addresses';
+  import { isListeningRefusal } from '$lib/music/library/readerPass';
+  import { SaidRefusal } from '$lib/music/library/saidRefusal';
 
   /** The games' marks, their own names in every language. */
   export const GAME_MARKS = { sky: 'Sky', genshin: 'Genshin' } as const satisfies Readonly<
@@ -42,7 +44,10 @@
         const service = music.service;
         if (service === null) throw new Error('the Song Library is off');
         const file = await readSongFile(service, song);
-        if (!file.ok) throw new Error(`the file did not come: ${file.error?.code ?? 'no song'}`);
+        if (!file.ok)
+          throw isListeningRefusal(file.error)
+            ? new SaidRefusal(file.error.code)
+            : new Error(`the file did not come: ${file.error?.code ?? 'no song'}`);
         return file.song;
       },
     };

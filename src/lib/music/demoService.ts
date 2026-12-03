@@ -29,7 +29,7 @@ import {
   type ReviewScore,
 } from './contract';
 import type { MusicAppService } from './service';
-import { musicAppStandIn, type MusicAppStandIn } from './standIn';
+import { musicAppStandIn, type MusicAppStandIn, type StandInListening } from './standIn';
 
 /** Remembers, across the page loads of the faked trip, that the demo is signed in. */
 const DEMO_SIGNED_IN = 'music-demo-signed-in';
@@ -39,6 +39,24 @@ const DEMO_SIGNED_IN = 'music-demo-signed-in';
  * call, named as the stand-in names it, for an hour of this page load; the name may be given again.
  */
 const DEMO_LIMIT = 'music-demo-limit';
+
+/**
+ * The demo's Listening Limits [0042], small so that each refusal can be met in a few listens: three
+ * songs a day with no pass, then the pass's four an hour and six a day signed out, and eight a day
+ * signed in. A page load seeds the demo again, and its counts with it.
+ */
+export const DEMO_LISTENING: StandInListening = {
+  account: { hour: null, day: 8 },
+  caller: { hour: 4, day: 6 },
+  callerWithoutPass: { hour: 4, day: 3 },
+};
+
+/**
+ * `?music-demo-network=moving`: the demo's reader moves to another network address before every
+ * third read of a file, as a phone between Wi-Fi and mobile data does, so that the pass it holds is
+ * refused (PASS_NEEDED) and the App gets another and reads once more.
+ */
+const DEMO_NETWORK = 'music-demo-network';
 
 /** The person using the demo. */
 export const DEMO_PROFILE: MusicProfile = { id: 'demo-you-0000000001', displayName: 'Demo Player' };
@@ -302,6 +320,7 @@ export async function openDemoService(): Promise<MusicAppService> {
   const standIn = musicAppStandIn({
     clock: { now: () => Date.now() },
     game,
+    listening: DEMO_LISTENING,
     authorizeUrl(returnTo) {
       const back = new URL(returnTo);
       back.searchParams.set('signin', 'signed-in');
@@ -318,8 +337,21 @@ export async function openDemoService(): Promise<MusicAppService> {
   on(window, 'online', followConnection);
   on(window, 'offline', followConnection);
   followConnection();
+  const moving = new URL(window.location.href).searchParams.get(DEMO_NETWORK) === 'moving';
+  let fileReads = 0;
   return {
     ...standIn.service,
+    public: {
+      ...standIn.service.public,
+      songs: {
+        ...standIn.service.public.songs,
+        async file(input) {
+          fileReads += 1;
+          if (moving && fileReads % 3 === 0) standIn.changeNetwork();
+          return standIn.service.public.songs.file(input);
+        },
+      },
+    },
     signIn: {
       ...standIn.service.signIn,
       async start(input) {

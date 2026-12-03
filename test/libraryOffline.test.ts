@@ -472,19 +472,17 @@ describe("a song's page with no answer from the service", () => {
         expect(file).toHaveBeenCalledTimes(2)
     })
 
-    it("a sheet from the file kept is marked as seen earlier, and put aside once the file comes", async () => {
+    it("a sheet is drawn from the file kept, the service asked nothing: a file of one version never changes", async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, ['Moonlit Path'])
         await seeSong(ids['Moonlit Path'])
         const file = notAnswering('file')
         openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
-        await vi.waitFor(() => expect(text(target.querySelector('.song-sheet-seen'))).toBe('Seen 1 minute ago'))
+        await vi.waitFor(() => expect(target.querySelector('.song-sheet-place')).not.toBeNull())
+        expect(target.querySelector('.song-sheet-seen')).toBeNull()
         expect(target.querySelector('.song-offline-line')).toBeNull()
-        file.mockRestore()
-        window.dispatchEvent(new Event('online'))
-        await vi.waitFor(() => expect(target.querySelector('.song-sheet-seen')).toBeNull())
-        expect(target.querySelector('.song-sheet-place')).not.toBeNull()
+        expect(file).not.toHaveBeenCalled()
     })
 })
 

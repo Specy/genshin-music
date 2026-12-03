@@ -31,6 +31,8 @@ import type {
   PublishAgainInput,
   PublishedFile,
   PublishInput,
+  ReaderPass,
+  ReaderPassInput,
   ReportInput,
   ReviewInput,
   SongFigures,
@@ -69,6 +71,13 @@ export type PublishingRefusal =
 export interface MusicAppService extends MusicService {
   /** The Song Library as an author sees it, and counting a Download. */
   readonly library: {
+    /**
+     * A Reader Pass [0042]: for the Account signed in, with no check; signed out, CHECK_NEEDED until
+     * it carries the check's token, CHECK_FAILED when the token did not pass.
+     */
+    readerPass(
+      input: ReaderPassInput
+    ): Promise<Answer<ReaderPass, 'ACCOUNT_REFUSED' | 'CHECK_NEEDED' | 'CHECK_FAILED'>>;
     /** A first publishing, public at once; it gives the profile a handle and makes it public. */
     publish(input: PublishInput): Promise<Answer<Published, Signed | PublishingRefusal>>;
     publishAgain(
@@ -160,7 +169,18 @@ export interface MusicAppService extends MusicService {
       list(input: LibraryQuery): Promise<Answer<LibraryPage, 'CURSOR_NOT_VALID'>>;
       get(input: LibrarySongInput): Promise<Answer<LibrarySongPage, 'PUBLISHED_SONG_NOT_FOUND'>>;
       /** The file at the version a list or page named. */
-      file(input: LibraryFileInput): Promise<Answer<PublishedFile, 'PUBLISHED_SONG_NOT_FOUND'>>;
+      /**
+       * The file at the version a list or page named, carrying the Reader Pass [0042]: read it with
+       * readerPasses.readFile (./library/readerPass.ts), which carries and renews the pass.
+       */
+      file(
+        input: LibraryFileInput
+      ): Promise<
+        Answer<
+          PublishedFile,
+          'PUBLISHED_SONG_NOT_FOUND' | 'PASS_NEEDED' | 'LISTENING_LIMIT_REACHED'
+        >
+      >;
       /** The versions of the songs asked about that are shown now. */
       versions(input: SongVersionsInput): Promise<Answer<SongVersions>>;
     };

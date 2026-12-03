@@ -11,8 +11,13 @@
  */
 import { complexity, songFacts, timedNotes, type SongFile } from '@specy/song-format';
 import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
+import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
 import { SONG_FILE_MAX_BYTES, type MusicProfile, type RefusalReason } from '../sync/service';
 import {
+  CHECK_TOKEN_MAX_LENGTH,
+  READER_PASS_MAX_LENGTH,
+  READER_PASS_SECONDS,
+  type LibraryFileInput,
   GAMES,
   HANDLE_CHANGE_DAYS,
   HANDLE_HOLD_DAYS,
@@ -79,6 +84,16 @@ import {
 } from './text';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** What a refusal under a Listening Limit says, as LISTENING_LIMIT_REACHED carries it. */
+function admittedRefusal(refused: {
+  readonly per: 'hour' | 'day';
+  readonly limit: number;
+  readonly retryAfterSeconds: number;
+}): { readonly per: 'hour' | 'day'; readonly limit: number; readonly retryAfterSeconds: number } {
+  return { per: refused.per, limit: refused.limit, retryAfterSeconds: refused.retryAfterSeconds };
+}
 
 /**
  * The server's own numbers, which its answers carry: a song needs this many notes over this long
@@ -183,8 +198,33 @@ interface HeldSong extends HeldText {
   readonly reviews: Map<string, HeldReview>;
 }
 
+/** A Listening Limit: different songs over a rolling hour (null for none) and over the UTC day. */
+export interface StandInListeningLimit {
+  readonly hour: number | null;
+  readonly day: number;
+}
+
+/** The Listening Limits the stand-in counts by (listening/rules.ts, READER_LIMITS). */
+export interface StandInListening {
+  /** A signed-in Account, across both Apps. */
+  readonly account: StandInListeningLimit;
+  /** A caller with no sign-in and a Reader Pass. */
+  readonly caller: StandInListeningLimit;
+  /** A caller with no pass, inside the same count: SONGS_WITHOUT_PASS a day. */
+  readonly callerWithoutPass: StandInListeningLimit;
+}
+
+/** The service's own numbers [0042]. */
+export const STAND_IN_LISTENING: StandInListening = {
+  account: { hour: null, day: 300 },
+  caller: { hour: 30, day: 100 },
+  callerWithoutPass: { hour: 30, day: 10 },
+};
+
 export interface MusicStandInOptions {
   readonly clock: { now(): number };
+  /** The Listening Limits; the service's own when left out. */
+  readonly listening?: StandInListening;
   /** The game of the App the calls come from, as the server knows it by the calls' address. */
   readonly game: Game;
   /** The accounts site's address that `signIn.start` answers for a return to `returnTo`. */
@@ -238,6 +278,13 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
   ): void;
   /** Puts a song in the library with its facts worked out from its file; answers its ID. */
   addSong(song: SeededSong): Promise<string>;
+  /**
+   * The caller moves to another network address, as a phone between Wi-Fi and mobile data: a
+   * Reader Pass given to the old one counts as none from the new one.
+   */
+  changeNetwork(): void;
+  /** Every read of a song's file, its pass included, in order. */
+  readonly fileReads: readonly LibraryFileInput[];
   addReview(
     songId: string,
     profileId: string,
@@ -363,8 +410,64 @@ const HANDLE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   const { clock, game } = options;
+  const listening = options.listening ?? STAND_IN_LISTENING;
   const sync = musicServiceStandIn(clock);
   const { calls } = sync;
+
+  // The Listening Limit and the Reader Pass [0042] (listening/rules.ts and admission.ts): the passes
+  // given, each for an Account or for the caller's network address of the time; the different songs
+  // each reader opened in the UTC day, with when each was first opened; the caller's address.
+  let network = 1;
+  let passesGiven = 0;
+  const passes = new Map<
+    string,
+    | { readonly kind: 'account'; readonly account: string; readonly expiresAt: number }
+    | { readonly kind: 'caller'; readonly network: number; readonly expiresAt: number }
+  >();
+  const opened = new Map<string, { readonly day: string; readonly songs: Map<string, number> }>();
+  const fileReads: LibraryFileInput[] = [];
+
+  /** Whether reader `key` may open song `id` under `limit` now, counting it when it is new. */
+  function admit(
+    key: string,
+    id: string,
+    limit: StandInListeningLimit
+  ):
+    | { readonly ok: true }
+    | {
+        readonly ok: false;
+        readonly per: 'hour' | 'day';
+        readonly limit: number;
+        readonly retryAfterSeconds: number;
+      } {
+    const now = clock.now();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const held = opened.get(key);
+    const songs = held !== undefined && held.day === today ? held.songs : new Map<string, number>();
+    opened.set(key, { day: today, songs });
+    if (songs.has(id)) return { ok: true };
+    if (songs.size >= limit.day) {
+      const dayEnds = (Math.floor(now / DAY_MS) + 1) * DAY_MS;
+      return {
+        ok: false,
+        per: 'day',
+        limit: limit.day,
+        retryAfterSeconds: Math.max(1, Math.ceil((dayEnds - now) / 1000)),
+      };
+    }
+    const inHour = [...songs.values()].filter((at) => at > now - HOUR_MS);
+    if (limit.hour !== null && inHour.length >= limit.hour) {
+      const frees = Math.min(...inHour) + HOUR_MS;
+      return {
+        ok: false,
+        per: 'hour',
+        limit: limit.hour,
+        retryAfterSeconds: Math.max(1, Math.ceil((frees - now) / 1000)),
+      };
+    }
+    songs.set(id, now);
+    return { ok: true };
+  }
 
   // What the sync stand-in keeps of who is signed in and of its switches, followed here through
   // the switches below, so that the calls of the rest of the Contract are gated alike.
@@ -899,6 +1002,27 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       },
     },
     library: {
+      async readerPass({ check }) {
+        const stop = gate('library.readerPass');
+        if (stop !== null) return { ok: false, error: stop };
+        if (check !== undefined && (check.length < 1 || check.length > CHECK_TOKEN_MAX_LENGTH))
+          return INPUT_REFUSED;
+        const refusal = refusalOfCaller();
+        if (refusal !== null) return { ok: false, error: refusal };
+        const expiresAt = (Math.floor(clock.now() / 1000) + READER_PASS_SECONDS) * 1000;
+        const pass = `stand-in-pass-${String((passesGiven += 1)).padStart(6, '0')}`;
+        // Signed in, the pass names the Account and the check is not asked for, nor read.
+        if (profile !== null) {
+          passes.set(pass, { kind: 'account', account: profile.id, expiresAt });
+          return { ok: true, value: { pass, expiresAt: new Date(expiresAt) } };
+        }
+        if (check === undefined) return { ok: false, error: { code: 'CHECK_NEEDED' } };
+        // The check giving the service no answer lets the pass through, as the service does.
+        if (check !== STAND_IN_CHECK_TOKENS.passed && check !== STAND_IN_CHECK_TOKENS.unavailable)
+          return { ok: false, error: { code: 'CHECK_FAILED' } };
+        passes.set(pass, { kind: 'caller', network, expiresAt });
+        return { ok: true, value: { pass, expiresAt: new Date(expiresAt) } };
+      },
       async publish(input) {
         const stop = gate('library.publish');
         if (stop !== null) return { ok: false, error: stop };
@@ -1293,12 +1417,50 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
             },
           };
         },
-        async file({ id, version }) {
+        async file(input) {
+          const { id, version, pass } = input;
+          fileReads.push({ ...input });
           const stop = gate('public.songs.file');
           if (stop !== null) return { ok: false, error: stop };
+          if (pass !== undefined && (pass.length < 1 || pass.length > READER_PASS_MAX_LENGTH))
+            return INPUT_REFUSED;
           const song = shownSong(id);
           if (song === null || song.version !== version)
             return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
+          // A pass that ran out, is not one given here or was given to another address is none.
+          const held = pass === undefined ? undefined : passes.get(pass);
+          const valid =
+            held !== undefined &&
+            held.expiresAt > clock.now() &&
+            (held.kind === 'account' || held.network === network)
+              ? held
+              : null;
+          if (valid?.kind === 'account') {
+            const admitted = admit(`account:${valid.account}`, id, listening.account);
+            if (!admitted.ok)
+              return {
+                ok: false,
+                error: {
+                  code: 'LISTENING_LIMIT_REACHED',
+                  signedIn: true,
+                  ...admittedRefusal(admitted),
+                },
+              };
+          } else {
+            const limit = valid === null ? listening.callerWithoutPass : listening.caller;
+            const admitted = admit(`network:${network}`, id, limit);
+            if (!admitted.ok)
+              return valid === null
+                ? { ok: false, error: { code: 'PASS_NEEDED' } }
+                : {
+                    ok: false,
+                    error: {
+                      code: 'LISTENING_LIMIT_REACHED',
+                      signedIn: false,
+                      ...admittedRefusal(admitted),
+                    },
+                  };
+          }
           const file = new File([song.bytes], `${id}.json.gz`, { type: 'application/gzip' });
           return { ok: true, value: { id, version, file } };
         },
@@ -1370,6 +1532,10 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     ...sync,
     service,
     reports,
+    fileReads,
+    changeNetwork() {
+      network += 1;
+    },
     signInAs(next) {
       sync.signInAs(next);
       profile = next;
