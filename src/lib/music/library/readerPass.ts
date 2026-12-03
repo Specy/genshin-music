@@ -7,8 +7,10 @@
  *
  * A pass is renewed with less than five minutes left, and on PASS_NEEDED from a read (one that ran
  * out, or was given to another network address, as a phone moving between Wi-Fi and mobile data
- * meets): a new pass, and that read once more, once. It is dropped whenever who is signed in changes,
- * and never stored, since a signed-in pass names the Account. With no pass to be had (no check to
+ * meets): a new pass, and that read once more, once. A renewal that fails leaves the pass in use
+ * until it runs out. It is dropped whenever who is signed in changes, and never stored, since a
+ * signed-in pass names the Account; a pass that comes for whoever was signed in before the change
+ * is never used, nor a refusal said for them: the read asks again for who is signed in now. With no pass to be had (no check to
  * run, as no library page open; one that could not load, as Turnstile in mainland China; or one that
  * did not pass) a read goes with none, which the service still answers for the songs this reader
  * opened today and a few more a day: signing in is offered only when that read is refused. A check
@@ -92,6 +94,8 @@ interface Held {
 }
 
 const NO_ANSWER = { ok: false, error: { code: 'NO_ANSWER' } } as const;
+/** How long before it runs out a pass is no longer sent: the read would reach the service after. */
+const LAST_USE_MS = 10_000;
 const NONE: PassOutcome = { kind: 'none' };
 const UNAVAILABLE: CheckRun = { kind: 'unavailable' };
 
@@ -110,13 +114,24 @@ export class ReaderPassKeeper {
     this.#place = place;
   }
 
-  /** The pass kept for this service and who is signed in, while it has time left; null otherwise. */
+  /** The pass kept for this service and who is signed in, while it is not due for renewal; null otherwise. */
   kept(service: MusicAppService): string | null {
+    return this.#heldFor(service, RENEW_BEFORE_MS);
+  }
+
+  /** The pass kept for this service and who is signed in, with more than `left` milliseconds left. */
+  #heldFor(service: MusicAppService, left: number): string | null {
     const held = this.#held;
     if (held === null || held.service !== service || held.session !== this.#place.session())
       return null;
-    if (held.pass.expiresAt.getTime() - this.#place.now() < RENEW_BEFORE_MS) return null;
+    if (held.pass.expiresAt.getTime() - this.#place.now() <= left) return null;
     return held.pass.pass;
+  }
+
+  /** With no new pass: the one kept, due for renewal but still good, or none. */
+  #lasting(service: MusicAppService): PassOutcome {
+    const pass = this.#heldFor(service, LAST_USE_MS);
+    return pass === null ? NONE : { kind: 'pass', pass };
   }
 
   /**
@@ -153,13 +168,25 @@ export class ReaderPassKeeper {
     let answer = await askPass(service, {});
     if (!answer.ok && answer.error.code === 'CHECK_NEEDED') {
       const check = this.#place.check();
-      if (check === null || this.#checkGone === session) return NONE;
-      const run = await this.#run(check, session);
-      if (run.kind === 'unavailable') return NONE;
+      if (check === null || this.#checkGone === session) return this.#lasting(service);
+      let run = await this.#run(check, session);
+      // The page whose check it was closed while it ran (the person went on to another page, its
+      // checkbox unanswered): the check of the page open now runs in its place, once.
+      const next = this.#place.check();
+      if (
+        run.kind === 'unavailable' &&
+        next !== null &&
+        next !== check &&
+        this.#checkGone !== session
+      )
+        run = await this.#run(next, session);
+      if (run.kind === 'unavailable') return this.#lasting(service);
       answer = await askPass(service, { check: run.token });
     }
-    if (!answer.ok) return NONE;
-    if (session === this.#place.session()) this.#held = { service, session, pass: answer.value };
+    // A pass for whoever was signed in before is no one's now.
+    if (session !== this.#place.session()) return NONE;
+    if (!answer.ok) return this.#lasting(service);
+    this.#held = { service, session, pass: answer.value };
     return { kind: 'pass', pass: answer.value.pass };
   }
 
@@ -206,14 +233,24 @@ export class ReaderPassKeeper {
     service: MusicAppService,
     song: Pick<LibraryFileInput, 'id' | 'version'>
   ): Promise<FileReadAnswer> {
+    let session = this.#place.session();
     let outcome = await this.passFor(service);
+    // Who is signed in changed while the pass was asked for: it is asked for again, for them.
+    if (session !== this.#place.session()) {
+      session = this.#place.session();
+      outcome = await this.passFor(service);
+      if (session !== this.#place.session()) return NO_ANSWER;
+    }
     let answer = await this.#read(service, song, outcome);
     // The service takes a pass it refuses as none: with no new pass, the read would meet the same answer.
     if (!answer.ok && answer.error.code === 'PASS_NEEDED' && outcome.kind === 'pass') {
       if (this.#held?.pass.pass === outcome.pass) this.#held = null;
       outcome = await this.passFor(service);
+      if (session !== this.#place.session()) return NO_ANSWER;
       if (outcome.kind === 'pass') answer = await this.#read(service, song, outcome);
     }
+    // A refusal for whoever was signed in before is not said to who is now.
+    if (session !== this.#place.session()) return NO_ANSWER;
     if (!answer.ok && isListeningRefusal(answer.error)) this.#place.say(answer.error);
     return answer;
   }

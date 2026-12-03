@@ -106,7 +106,8 @@ export function loadTurnstile(
 /**
  * Turnstile in `container`, a widget rendered for each run, since a token is for one use: answers
  * its token, or nothing when it cannot load, errors, takes too long or is stopped (CheckWatch.signal);
- * says when it shows its checkbox (CheckWatch.asking). `close` takes the widget away.
+ * says when it shows its checkbox (CheckWatch.asking). `close` takes the widget away, and a run under
+ * way with it answers nothing at once: a checkbox no longer there is never waited for.
  */
 export function turnstileCheck(
   container: HTMLElement,
@@ -115,9 +116,14 @@ export function turnstileCheck(
 ): HumanCheck & { close(): void } {
   let widget: string | null = null;
   let api: TurnstileApi | null = null;
+  /** Ends the run under way, answering nothing. */
+  let endRun: (() => void) | null = null;
   const close = () => {
     if (api !== null && widget !== null) api.remove(widget);
     widget = null;
+    const end = endRun;
+    endRun = null;
+    end?.();
   };
   return {
     close,
@@ -138,8 +144,11 @@ export function turnstileCheck(
           settled = true;
           clearTimeout(timer);
           watch.signal.removeEventListener('abort', stopped);
+          if (endRun === ended) endRun = null;
           resolve(run);
         };
+        const ended = () => done(UNAVAILABLE);
+        endRun = ended;
         const timer = setTimeout(() => done(UNAVAILABLE), TURNSTILE_RUN_MS);
         watch.signal.addEventListener('abort', stopped);
         try {

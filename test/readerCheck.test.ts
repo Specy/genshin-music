@@ -73,6 +73,17 @@ describe('Turnstile', () => {
         }
     })
 
+    it('answers nothing at once when closed with its checkbox shown: the page that showed it was left', async () => {
+        const turnstile = fakeTurnstile(options => { options['before-interactive-callback']() })
+        const asked: string[] = []
+        const check = turnstileCheck(document.createElement('div'), 'k', {api: () => turnstile.api, document})
+        const running = check.run(watchOf(() => asked.push('asking')).watch)
+        await vi.waitFor(() => expect(asked).toEqual(['asking']))
+        check.close()
+        expect(await running).toEqual({kind: 'unavailable'})
+        expect(turnstile.removed).toEqual(['widget-1'])
+    })
+
     it('says when it shows its checkbox, and when stopped (the budget ran out), takes its widget away and answers nothing', async () => {
         const turnstile = fakeTurnstile(options => { options['before-interactive-callback']() })
         const asked: string[] = []

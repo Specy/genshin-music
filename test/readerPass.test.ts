@@ -120,6 +120,99 @@ describe('the pass, signed in', () => {
     })
 })
 
+describe('the pass across a change of who is signed in', () => {
+    it('come for the Account just signed out is never sent: the read asks again for who is signed in now', async () => {
+        const w = await world()
+        w.standIn.signInAs(ANA)
+        const real = w.standIn.service.library.readerPass
+        let release: () => void = () => {}
+        const gate = new Promise<void>(resolve => { release = resolve })
+        let anasPass: string | null = null
+        vi.spyOn(w.standIn.service.library, 'readerPass').mockImplementationOnce(async input => {
+            const answer = await real(input)
+            if (answer.ok) anasPass = answer.value.pass
+            await gate
+            return answer
+        })
+        const reading = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.waitFor(() => expect(anasPass).not.toBeNull())
+        // Signed out in another tab while Ana's pass is on its way.
+        w.standIn.endSignIn()
+        w.newSession()
+        release()
+        expect((await reading).ok).toBe(true)
+        const sent = w.standIn.fileReads.map(read => read.pass)
+        expect(sent).toHaveLength(1)
+        expect(sent[0]).toMatch(/^stand-in-pass-/)
+        expect(sent[0]).not.toBe(anasPass)
+        expect(w.keeper.kept(w.standIn.service)).toBe(sent[0])
+    })
+
+    it('says no refusal that came for whoever was signed in before', async () => {
+        const w = await world()
+        w.standIn.signInAs(ANA)
+        await w.keeper.readFile(w.standIn.service, w.songs[0])
+        const real = w.standIn.service.public.songs.file
+        vi.spyOn(w.standIn.service.public.songs, 'file').mockImplementationOnce(async input => {
+            w.newSession()
+            await real(input)
+            return {ok: false, error: {code: 'LISTENING_LIMIT_REACHED', signedIn: true, per: 'day', limit: 3, retryAfterSeconds: 60}}
+        })
+        expect(await w.keeper.readFile(w.standIn.service, w.songs[1])).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(w.said).toEqual([])
+    })
+})
+
+describe('a renewal that fails', () => {
+    it('leaves the pass in use until it runs out, and then none is sent', async () => {
+        const w = await world(SMALL, null)
+        w.standIn.signInAs(ANA)
+        await w.keeper.readFile(w.standIn.service, w.songs[0])
+        const first = w.standIn.fileReads[0].pass
+        now += READER_PASS_SECONDS * 1000 - 4 * 60 * 1000
+        const renew = vi.spyOn(w.standIn.service.library, 'readerPass').mockResolvedValue({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
+        expect((await w.keeper.readFile(w.standIn.service, w.songs[1])).ok).toBe(true)
+        expect(renew).toHaveBeenCalledTimes(1)
+        expect(w.standIn.fileReads[1].pass).toBe(first)
+        // No answer at all leaves it in use too.
+        renew.mockResolvedValue({ok: false, error: {code: 'NO_ANSWER'}})
+        await w.keeper.readFile(w.standIn.service, w.songs[1])
+        expect(w.standIn.fileReads[2].pass).toBe(first)
+        // Run out, it is sent no more.
+        now += 4 * 60 * 1000
+        await w.keeper.readFile(w.standIn.service, w.songs[1])
+        expect(w.standIn.fileReads[3].pass).toBeUndefined()
+    })
+})
+
+describe('the check of a page left with its checkbox unanswered', () => {
+    it('answers nothing as its widget goes, and the check of the page open now runs in its place', async () => {
+        const removed: string[] = []
+        const api: TurnstileApi = {
+            render: (_container, options: TurnstileOptions) => {
+                queueMicrotask(() => options['before-interactive-callback']())
+                return 'widget-1'
+            },
+            remove: widget => { removed.push(widget) },
+        }
+        const left = turnstileCheck(document.createElement('div'), 'site-key', {api: () => api, document})
+        const next = checkOf()
+        let open: HumanCheck = left
+        const standIn = musicAppStandIn({clock: {now: () => now}, game: 'genshin', listening: SMALL})
+        const keeper = new ReaderPassKeeper({now: () => now, session: () => 0, check: () => open, say: () => {}})
+        const asking = keeper.passFor(standIn.service)
+        await vi.waitFor(() => expect(standIn.calls.filter(call => call === 'library.readerPass')).toHaveLength(1))
+        await new Promise(resolve => setTimeout(resolve, 0))
+        // The person goes on to another library page: its check is registered, the last one closed.
+        open = next
+        left.close()
+        const outcome = await asking
+        expect(removed).toEqual(['widget-1'])
+        expect(next.runs).toBe(1)
+        expect(outcome.kind).toBe('pass')
+    })
+})
+
 describe('the pass, signed out', () => {
     it('runs the check when the service asks for it, and asks again at once with its token', async () => {
         const check = checkOf()
