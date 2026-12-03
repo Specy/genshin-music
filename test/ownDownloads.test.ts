@@ -24,7 +24,7 @@ vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
     return {...real, accountStore: new real.AccountStore(testSync, url => { visited.push(url) })}
 })
 
-import {ANA, startHarness, type Harness} from './musicHarness.svelte'
+import {ANA, clearLibraryKept, startHarness, type Harness} from './musicHarness.svelte'
 import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import ComposerSongRow from '../src/lib/components/pages/Composer/ComposerSongRow.svelte'
@@ -213,6 +213,8 @@ describe('a Download among the person\'s songs', () => {
     })
 
     it('downloads the new version with a Reader Pass signed out: the check every page has runs for it', async () => {
+        // No copy kept by a test before: the file is read from the service.
+        await clearLibraryKept()
         harness = await startHarness({signedIn: false})
         const {first} = await library(harness)
         const songs = await ownSongs([{name: 'Old Starfall', from: {id: first, version: 1}}])
@@ -227,7 +229,8 @@ describe('a Download among the person\'s songs', () => {
             await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Download the new version'))
             menuRow('Old Starfall', 'Download the new version').click()
             await vi.waitFor(() => expect(toasts()).toContain('The new version of "Starfall Overture" is in your songs now.'))
-            expect(harness.standIn.fileReads.at(-1)?.pass).toMatch(/^stand-in-pass-/)
+            expect(harness.standIn.fileReads).toHaveLength(1)
+            expect(harness.standIn.fileReads[0]?.pass).toMatch(/^stand-in-pass-/)
         } finally {
             unmount(shell)
             shellPlace.remove()
