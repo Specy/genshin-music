@@ -16,6 +16,7 @@
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
   import IconSearch from '~icons/fa6-solid/magnifying-glass';
+  import IconSpinner from '~icons/fa6-solid/spinner';
   import IconXmark from '~icons/fa6-solid/xmark';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import AppButton from '../../inputs/AppButton.svelte';
@@ -83,10 +84,18 @@
   });
   /** The request last sent, so that opening the tab again does not send it twice. */
   let sent = 0;
-  let answer = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
-  const shown = $derived(answer !== null && answer.request === request ? answer.listed : null);
-  /** Whether what is typed waits to be searched: the songs shown are those of the search before. */
-  const waiting = $derived(readSearch(typed) !== search);
+  let answer = $state.raw<{
+    readonly request: number;
+    readonly search: string;
+    readonly listed: Listed;
+  } | null>(null);
+  const fetching = $derived(open && (answer === null || answer.request !== request));
+  const shown = $derived(answer !== null ? answer.listed : null);
+  const shownSearch = $derived(answer?.search ?? search);
+  /** Whether a new search is debouncing or in flight while the previous results stay shown. */
+  const waiting = $derived(
+    readSearch(typed) !== search || (answer !== null && answer.request !== request)
+  );
   /** What the words say, for one status that stays in the tab: the songs shown, or that none are. */
   const status = $derived(
     waiting || shown?.kind !== 'ready'
@@ -95,7 +104,7 @@
         ? t('library:shown_count', {
             number: new Intl.NumberFormat(language()).format(shown.songs.length),
           })
-        : search === ''
+        : shownSearch === ''
           ? t('library:empty')
           : t('library:no_results')
   );
@@ -151,7 +160,7 @@
       listed = { kind: online ? 'failed' : 'offline' };
     }
     if (!alive || asked.request !== request) return;
-    answer = { request: asked.request, listed };
+    answer = { request: asked.request, search: asked.search, listed };
   }
 
   async function readDownloads(): Promise<ReadonlyMap<string, string> | null> {
@@ -288,7 +297,13 @@
     </AppLink>
   </div>
   <div class={['library-tab-search', { 'library-tab-search-on': typed !== '' }]} role="search">
-    <span class="library-tab-search-glass" aria-hidden="true"><IconSearch /></span>
+    <span class="library-tab-search-glass" aria-hidden="true">
+      {#if fetching && shown !== null}
+        <IconSpinner class="library-tab-spinner" />
+      {:else}
+        <IconSearch />
+      {/if}
+    </span>
     <input
       type="search"
       enterkeyhint="search"
@@ -326,7 +341,7 @@
     {:else if shown.kind === 'ready'}
       {#if shown.songs.length === 0}
         <div class="library-tab-state">
-          {search === '' ? t('library:empty') : t('library:no_results')}
+          {shownSearch === '' ? t('library:empty') : t('library:no_results')}
         </div>
       {:else}
         <ul class="library-tab-rows" aria-label={t('library:songs_label')}>
@@ -431,17 +446,40 @@
   }
 
   .library-tab-search-glass {
-    display: flex;
+    display: inline-flex;
     flex-shrink: 0;
-    padding-left: 0.875rem;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    margin-left: 0.875rem;
     color: var(--icon-color);
     font-size: 0.9rem;
   }
 
-  /* The songs of the search before, while what is typed waits to be searched. */
+  .library-tab-search-glass :global(.library-tab-spinner) {
+    animation: library-tab-spin 1.2s linear infinite;
+  }
+
+  @keyframes library-tab-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* The songs of the search before, while what is typed waits to be searched or answered. */
   .library-tab-list-waiting {
     opacity: 0.55;
     transition: opacity 0.2s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .library-tab-search-glass :global(.library-tab-spinner) {
+      animation: none;
+    }
+
+    .library-tab-list-waiting {
+      transition: none;
+    }
   }
 
   .library-tab-status {

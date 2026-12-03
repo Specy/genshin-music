@@ -35,7 +35,8 @@
   import SongFolder from './SongFolder.svelte';
   import SongFolderContent from './SongFolderContent.svelte';
   import SongMenuSearch from './SongMenuSearch.svelte';
-  import MusicPart from './music/MusicPart.svelte';
+  import PlaceStatus from './music/PlaceStatus.svelte';
+  import OriginFilter from './music/library/OriginFilter.svelte';
   import { music } from '$lib/music/switch.svelte';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import type { OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
@@ -178,8 +179,8 @@
 </script>
 
 <div class={cls} {style}>
-  {#if places}
-    <MusicPart load={() => import('./music/PlaceStatus.svelte')} props={{ shows, reveal }} />
+  {#if places && music.on}
+    <PlaceStatus part="top" {shows} {reveal} />
   {/if}
   <!-- The Filters button ends the search field, and its panel opens over the list, under the
        row (the positioned element it is placed in): the panel's part of the Song Library places
@@ -193,18 +194,15 @@
       grow={places && music.on && music.signedIn}
     >
       {#snippet filters()}
-        {#if places}
-          <MusicPart
-            load={() => import('./music/library/OriginFilter.svelte')}
-            props={{
-              place: placeFilter,
-              origin: originFilter,
-              facts: factsFilter,
-              onPlace: (choice) => (placeFilter = choice),
-              onOrigin: (choice) => (originFilter = choice),
-              onFacts: (choice) => (factsFilter = choice),
-              shows,
-            }}
+        {#if places && music.on}
+          <OriginFilter
+            place={placeFilter}
+            origin={originFilter}
+            facts={factsFilter}
+            onPlace={(choice) => (placeFilter = choice)}
+            onOrigin={(choice) => (originFilter = choice)}
+            onFacts={(choice) => (factsFilter = choice)}
+            {shows}
           />
         {/if}
       {/snippet}
@@ -221,6 +219,7 @@
       isDefault={true}
       defaultOpen={baseType === 'composed'}
       openRequest={openRequestFor(noFolderComposed.songs)}
+      {places}
     >
       <SongFolderContent>
         {#each noFolderComposed.songs as song (song.id)}
@@ -242,6 +241,7 @@
       isDefault={true}
       defaultOpen={baseType === 'recorded'}
       openRequest={openRequestFor(noFolderRecorded.songs)}
+      {places}
     >
       <SongFolderContent>
         {#each noFolderRecorded.songs as song (song.id)}
@@ -267,6 +267,7 @@
       isDefault={true}
       defaultOpen={baseType === 'recorded'}
       openRequest={openRequestFor(noFolderVsrg.songs)}
+      {places}
     >
       <SongFolderContent>
         {#each noFolderVsrg.songs as song (song.id)}
@@ -289,6 +290,7 @@
       color={folderColor}
       data={folder}
       openRequest={openRequestFor(folder.songs)}
+      {places}
     >
       {#if !exclude?.includes('composed') && composed.length > 0}
         <SongFolderContent title="Composed">
@@ -345,6 +347,10 @@
       >
       {t('menu:create_folder')}
     </button>
+  {/if}
+
+  {#if places && music.on}
+    <PlaceStatus part="bottom" {shows} {reveal} />
   {/if}
 </div>
 

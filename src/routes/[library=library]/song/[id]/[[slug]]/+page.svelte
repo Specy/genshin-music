@@ -8,7 +8,7 @@
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
-  import MusicOnly from '$cmp/music/MusicOnly.svelte';
+  import SongPage from '$cmp/music/library/SongPage.svelte';
   import SongPlaceholder from '$cmp/music/library/SongPlaceholder.svelte';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
@@ -28,30 +28,26 @@
   const rendered = untrack(() => data.rendered);
 </script>
 
-{#if rendered !== null}
-  <DefaultPage>
-    <rendered.Page initial={rendered.page} />
+{#if rendered !== null || music.on}
+  <DefaultPage scroll>
+    <SongPage initial={rendered?.page ?? null} />
   </DefaultPage>
-{:else if music.on || starting}
-  <DefaultPage>
-    {#if music.on}
-      <MusicOnly whole load={() => import('$cmp/music/library/SongPage.svelte')} />
-    {:else}
-      <PageMetadata
-        text={documentTitle(t('library:title'))}
-        description={t('library_song:page_description', { app: game.display.name })}
+{:else if starting}
+  <DefaultPage scroll>
+    <PageMetadata
+      text={documentTitle(t('library:title'))}
+      description={t('library_song:page_description', { app: game.display.name })}
+    />
+    <PageHeading text={t('library:title')} />
+    <div class="song-starting">
+      <PageHeader
+        back={{
+          href: resolve('/[library=library]', { library: 'library' }),
+          label: t('library:title'),
+        }}
       />
-      <PageHeading text={t('library:title')} />
-      <div class="song-starting">
-        <PageHeader
-          back={{
-            href: resolve('/[library=library]', { library: 'library' }),
-            label: t('library:title'),
-          }}
-        />
-        <SongPlaceholder />
-      </div>
-    {/if}
+      <SongPlaceholder />
+    </div>
   </DefaultPage>
 {:else}
   <NotFound />

@@ -33,6 +33,8 @@ import {chooseVersion} from '../src/lib/music/versions.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
+import {folderStore} from '../src/lib/stores/FoldersStore.svelte'
+import {Folder} from '../src/lib/core/Folder'
 import {songService} from '../src/lib/core/Services/SongService'
 import type {SongStorable} from '../src/lib/core/Songs/Song.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
@@ -153,6 +155,7 @@ describe('the mark on each kind of song row', () => {
                 await vi.waitFor(() => expect(marks()).toHaveLength(1))
                 expect(marks()[0].dataset.place).toBe(place)
                 expect(marks()[0].getAttribute('aria-label')).toBe(label)
+                expect(marks()[0].querySelector('.place-mark-spinner') !== null).toBe(place === 'waiting')
                 // Before the song's name, beside the area that opens it rather than inside it: in
                 // the Player's and the composer's rows, in the room kept for it (the next test).
                 const name = target.querySelector('.song-name')
@@ -251,6 +254,7 @@ describe('the mark on each kind of song row', () => {
         rowKinds()[0].render(storable('song-1', 'Starfall Overture'))
         await vi.waitFor(() => expect(marks()).toHaveLength(1))
         expect(marks()[0].dataset.place).toBe('waiting')
+        expect(marks()[0].querySelector('.place-mark-spinner')).toBeNull()
         expect(marks()[0].getAttribute('aria-label')).toBe('Your account is full (50 of 50). Move or delete a song to make room.')
     })
 })
@@ -283,6 +287,43 @@ describe('the marks, many at once', () => {
         expect(first.runs()).toBe(baseline + 1)
         expect(placeMarkOf('song-1')?.kind).toBe('waiting')
         first.dispose()
+    })
+
+    it('shows a spinner on a folder while a song inside it is waiting to sync, and hides it once saved', async () => {
+        const favourites = new Folder('Favourites', 'folder-1', [])
+        folderStore.folders.push(favourites)
+        try {
+            const songs = [
+                {...storable('song-1', 'Above the Clouds'), folderId: 'folder-1'},
+                storable('song-2', 'Basement Tapes'),
+            ]
+            songsStore.songs.push(...songs)
+            switchOn(signedIn({songs: new Map([['song-1', WAITING], ['song-2', UP_TO_DATE]])}))
+            show(SongMenu, {
+                songs,
+                SongComponent: SheetVisualizerSongRow,
+                componentProps: {current: null, onClick: () => {}},
+            })
+            const folderSpinner = (name: string) =>
+                [...target.querySelectorAll('.folder-header-button')]
+                    .find(header => header.textContent?.includes(name))
+                    ?.querySelector('[data-folder-sync] .folder-sync-spinner') ?? null
+            await vi.waitFor(() => expect(folderSpinner('Favourites')).not.toBeNull())
+            expect(folderSpinner('Composed')).toBeNull()
+
+            // Once saved, the folder spinner goes away.
+            testSync.state = signedIn({songs: new Map([['song-1', UP_TO_DATE], ['song-2', UP_TO_DATE]])})
+            await vi.waitFor(() => expect(folderSpinner('Favourites')).toBeNull())
+
+            // A refused song does not spin the folder either.
+            testSync.state = signedIn({
+                songs: new Map([['song-1', {status: 'refused', refusal: {code: 'ALLOWANCE_FULL'}}], ['song-2', UP_TO_DATE]]),
+            })
+            await settle()
+            expect(folderSpinner('Favourites')).toBeNull()
+        } finally {
+            folderStore.folders.splice(0, folderStore.folders.length)
+        }
     })
 })
 
@@ -322,35 +363,32 @@ describe('the status line', () => {
         expect(await status(signedIn({activity: offline}))).toBe('You are offline. All changes are saved.')
     })
 
-    it('counts the changes waiting once they have waited a moment, and says so offline at once', () => {
+    it('leaves online waiting songs to the row and folder spinners, and says so offline at once', () => {
         vi.useFakeTimers()
         const two = new Map([['song-1', WAITING], ['song-2', WAITING]])
         expect(statusAtOnce(signedIn({waiting: 2, songs: two}))).toBe('')
-        wait(1999)
+        wait(2500)
         expect(said()).toBe('')
-        wait(1)
-        expect(said()).toBe('Songs waiting to be saved to your account: 2')
         const offline = {busy: false, offline: true, retryAt: null}
         expect(statusAtOnce(signedIn({waiting: 2, songs: two, activity: offline}))).toBe('You are offline. Songs to be saved to your account when you are back online: 2')
         expect(statusAtOnce(signedIn({activity: offline}))).toBe('You are offline. All changes are saved.')
     })
 
-    it('never shows a wait that the account ends in a moment, so that the list under it does not move', () => {
+    it('never shows a leaving wait that the account ends in a moment, so that the list under it does not move', () => {
         vi.useFakeTimers()
-        const one = (mark: SongMark) => new Map([['song-1', mark]])
-        expect(statusAtOnce(signedIn({waiting: 1, songs: one(WAITING)}))).toBe('')
+        expect(statusAtOnce(signedIn({waiting: 1, leaving: 1}))).toBe('')
         wait(1500)
-        testSync.state = signedIn({songs: one(UP_TO_DATE)})
+        testSync.state = signedIn()
         flushSync()
         wait(2000)
         expect(said()).toBe('')
         // A new wait waits its own moment.
-        testSync.state = signedIn({waiting: 1, songs: one(WAITING)})
+        testSync.state = signedIn({waiting: 1, leaving: 1})
         flushSync()
         wait(1999)
         expect(said()).toBe('')
         wait(1)
-        expect(said()).toBe('Songs waiting to be saved to your account: 1')
+        expect(said()).toBe('Songs waiting to leave your account: 1')
     })
 
     it('counts each kind for what it is: songs leaving, and songs the account did not take', () => {
@@ -840,8 +878,10 @@ describe('the Composer\'s song info', () => {
         const composer = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8')
         const info = composer.slice(composer.indexOf("<div class={['song-info'"))
         const nameDiv = info.slice(0, info.indexOf('</div>'))
-        expect(nameDiv).toMatch(/\{song\.name\}<MusicPart\s+signedIn\s+load=\{\(\) => import\('\$cmp\/music\/PlaceMark\.svelte'\)\}/)
-        expect(nameDiv).toContain("props={{ id: song.id, name: song.name, tooltipPosition: 'top' }}")
+        expect(nameDiv).toMatch(/\{song\.name\}\{#if music\.on && music\.signedIn\}<PlaceMark\b/)
+        expect(nameDiv).toContain('id={song.id}')
+        expect(nameDiv).toContain('name={song.name}')
+        expect(nameDiv).toContain('tooltipPosition="top"')
     })
 })
 
@@ -860,7 +900,7 @@ describe('the Backup page', () => {
         // Waits for the line itself, which comes in behind a dynamic import.
         await vi.waitFor(() => expect(text()).toBe('A backup holds the songs on this device. Songs in your account are also kept online.'))
         const page = readFileSync('src/routes/backup/+page.svelte', 'utf8')
-        expect(page).toContain("<MusicPart signedIn load={() => import('$cmp/music/BackupPlaceLine.svelte')} props={{}} />")
+        expect(page).toMatch(/\{#if music\.on && music\.signedIn\}[\s\S]*?<BackupPlaceLine\s*\/>/)
     })
 
     it('reminds at once with the switch off, and not a person whose songs are all in their account', async () => {

@@ -63,7 +63,11 @@
       <div class="account-row-name">{t('account:not_signed_in')}</div>
       <div class="account-row-detail">{detail}</div>
     </div>
-    <AppButton class="account-row-button" cssVar="accent" onclick={() => void signIn()}>
+    <AppButton
+      class="account-row-button"
+      cssVar="accent"
+      onclick={() => void signIn(undefined, { landOnAccount: true })}
+    >
       {t('music:sign_in')}
     </AppButton>
   {:else}

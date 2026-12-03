@@ -15,7 +15,8 @@ vi.mock('$app/paths', () => ({
             .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
-vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/player'), state: {}}}))
+const testPage = vi.hoisted(() => ({url: new URL('http://localhost/player'), state: {}}))
+vi.mock('$app/state', () => ({page: testPage}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
 vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
     const real = await importOriginal<typeof import('../src/lib/stores/AccountStore.svelte')>()
@@ -144,6 +145,13 @@ describe('signing in', () => {
         expect(visited).toHaveLength(1)
         expect(new URL(visited[0]).searchParams.get('return_to')).toBe(window.location.href)
         expect(logger.pillState).toMatchObject({visible: true, text: 'Signing in…', spinner: true})
+    })
+
+    it('can ask the accounts site to return to /account instead of the current page', async () => {
+        harness = await startHarness({signedIn: false})
+        await signIn(undefined, {landOnAccount: true})
+        expect(visited).toHaveLength(1)
+        expect(new URL(visited[0]).searchParams.get('return_to')).toBe(`${window.location.origin}/account`)
     })
 
     it('asks the open page first, as any leaving does, and stays when it says no', async () => {
@@ -280,12 +288,20 @@ describe('the account button on the rail', () => {
         show(AccountButton)
         const rail = () => target.querySelector<HTMLButtonElement>('button[aria-label="Account"]')
         expect(rail()?.querySelector('.profile-picture')).toBeNull()
-        expect(rail()?.querySelector('svg')).not.toBeNull()
+        expect(rail()?.querySelector<SVGElement>('svg')?.style.fontSize).toBe('1.3rem')
         rail()?.click()
         expect(navigation.goto).toHaveBeenCalledWith('/account')
         harness = await startHarness()
         flushSync()
         expect(rail()?.querySelector('.profile-picture')).not.toBeNull()
+        // Stays enabled on the account page itself too.
+        testPage.url = new URL('http://localhost/account')
+        try {
+            show(AccountButton)
+            expect(rail()?.disabled).toBe(false)
+        } finally {
+            testPage.url = new URL('http://localhost/player')
+        }
     })
 })
 
@@ -600,6 +616,35 @@ describe('what accounts say on every page', () => {
         show(MusicShell)
         expect(toasts()).toEqual(['Signed in as Ana'])
         expect(testAccountStore.signInReturn).toBeNull()
+        expect(navigation.goto).not.toHaveBeenCalled()
+    })
+
+    it('sends a first-time sign-in returning to /account straight to /account/profile, but keeps returning logins on /account', async () => {
+        testPage.url = new URL('http://localhost/account')
+        try {
+            harness = await startHarness({signInReturn: {kind: 'signed-in', first: true}})
+            show(MusicShell)
+            expect(navigation.goto).toHaveBeenCalledWith('/account/profile', {replaceState: true})
+            if (mounted !== null) unmount(mounted)
+            mounted = null
+            harness.stop()
+            navigation.goto.mockClear()
+
+            harness = await startHarness({signInReturn: {kind: 'signed-in'}})
+            show(MusicShell)
+            expect(navigation.goto).not.toHaveBeenCalled()
+            if (mounted !== null) unmount(mounted)
+            mounted = null
+            harness.stop()
+
+            // A first-time sign-in returning to another flow (e.g. publishing) stays where it returned.
+            testPage.url = new URL('http://localhost/library/publish?song=song-1')
+            harness = await startHarness({signInReturn: {kind: 'signed-in', first: true}})
+            show(MusicShell)
+            expect(navigation.goto).not.toHaveBeenCalled()
+        } finally {
+            testPage.url = new URL('http://localhost/player')
+        }
     })
 
     it('says why the return did not sign in, in the person\'s language', async () => {

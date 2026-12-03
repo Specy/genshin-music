@@ -33,7 +33,8 @@
   import ProfilePicture from './ProfilePicture.svelte';
   import AccountPlaceholder from './AccountPlaceholder.svelte';
   import RecentlyDeleted from './RecentlyDeleted.svelte';
-  import MusicPart from './MusicPart.svelte';
+  import OwnSongsCard from './library/OwnSongsCard.svelte';
+  import MoveSongsButton from './MoveSongsButton.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
@@ -141,7 +142,7 @@
       </div>
     </Card>
   </div>
-{:else if !music.ready}
+{:else if !music.ready || accountStore.redirectingToProfile || (accountStore.signInReturn?.kind === 'signed-in' && accountStore.signInReturn.first)}
   <AccountPlaceholder />
 {:else if account.kind === 'signed-out'}
   <div class="account-page">
@@ -158,7 +159,11 @@
           {#if account.ended}
             <AppButton onclick={() => void signOut()}>{t('account:sign_out')}</AppButton>
           {/if}
-          <AppButton cssVar="accent" class="account-main-button" onclick={() => void signIn()}>
+          <AppButton
+            cssVar="accent"
+            class="account-main-button"
+            onclick={() => void signIn(undefined, { landOnAccount: true })}
+          >
             {t('music:sign_in')}
           </AppButton>
         </div>
@@ -306,9 +311,8 @@
     {/if}
 
     <div class="account-columns">
-      {#if account.kind === 'signed-in'}
-        <!-- Loaded only while someone is signed in: it reads their figures and can take a song down. -->
-        <MusicPart signedIn load={() => import('./library/OwnSongsCard.svelte')} props={{}} />
+      {#if account.kind === 'signed-in' && music.on && music.signedIn}
+        <OwnSongsCard />
       {/if}
 
       <PanelCard title={t('account:songs_title')} divided={false} class="account-storage">
@@ -346,8 +350,9 @@
             <div class="account-device-count">
               {t('account:only_on_device', { number: numbers.format(localSongs) })}
             </div>
-            <!-- Loaded only while someone is signed in, as what it opens is. -->
-            <MusicPart signedIn load={() => import('./MoveSongsButton.svelte')} props={{}} />
+            {#if music.on && music.signedIn}
+              <MoveSongsButton />
+            {/if}
           </div>
         {/if}
         <div class="account-deleted-group">

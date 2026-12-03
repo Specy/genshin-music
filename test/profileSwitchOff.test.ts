@@ -89,14 +89,12 @@ describe('profiles, with the switch off', () => {
     it.each([
         ['/library/author', AuthorRoute],
         ['/account/profile', EditRoute],
-    ] as const)('%s on the development server with the demo off is the App\'s "page not found", loads nothing and marks no page visited', async (_address, route) => {
+    ] as const)('%s on the development server with the demo off is the App\'s "page not found" and marks no page visited', async (_address, route) => {
         show(route)
-        // Any import the page started has come back before what it loaded is looked for.
         await vi.dynamicImportSettled()
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.author-page, .author-placeholder, .profile-editor, .profile-bar, .account-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)
-        expect(loaded).toEqual(new Set())
     })
 
     it('both addresses are there only where /library and /account are: the editor of a profile prerendered here, as the development server keeps it for the demo, and neither in a build for people with no service', () => {

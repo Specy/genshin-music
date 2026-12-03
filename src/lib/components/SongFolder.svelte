@@ -16,6 +16,8 @@
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
   import FaEllipsisH from './icons/FaEllipsisH.svelte';
+  import FolderSyncMark from './music/FolderSyncMark.svelte';
+  import { music } from '$lib/music/switch.svelte';
 
   // CSS (.folder/.folder-header/.folder-header-button/.folder-name) lives in
   // this file's own style block at the bottom. `.dropdown-select` on the
@@ -44,6 +46,7 @@
     isDefault,
     defaultOpen = false,
     openRequest = null,
+    places = false,
   }: {
     children?: Snippet;
     backgroundColor: string;
@@ -55,6 +58,8 @@
     // A request to open the folder, as a list does to show a song's row in it: each new object
     // opens it once more, a folder the person closed since included. Null asks nothing.
     openRequest?: object | null;
+    // Whether this folder belongs to a Songs panel that shows sync state on its rows.
+    places?: boolean;
   } = $props();
 
   // A writable $derived: `expanded` starts equal to `defaultOpen` and tracks
@@ -155,6 +160,9 @@
         />
       {:else}
         <div class="folder-name text-ellipsis">{data.name}</div>
+      {/if}
+      {#if places && music.on && music.signedIn}
+        <FolderSyncMark songs={data.songs} />
       {/if}
     </div>
     {#if !isDefault}

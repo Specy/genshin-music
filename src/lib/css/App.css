@@ -260,7 +260,9 @@ input {
   cursor: pointer;
 }
 
+input:not([type]),
 input[type='text'],
+input[type='search'],
 input[type='number'] {
   cursor: text;
 }
@@ -539,6 +541,12 @@ a {
 /* DefaultPage's `floatingBarRoom`: the end of the page scrolls clear of a bar held over it. */
 .default-page.default-page-floating-bar {
   padding-bottom: 7.5rem;
+}
+
+/* DefaultPage's `scroll`: keep the viewport's vertical scrollbar shown so async content loading or
+   expanding never shifts the centred column sideways. */
+html:has(.default-page-scroll) {
+  overflow-y: scroll;
 }
 
 .default-content {

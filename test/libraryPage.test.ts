@@ -499,6 +499,7 @@ describe('the states of the list', () => {
         harness = await startHarness({signedIn: false})
         show(LibraryPage)
         await vi.waitFor(() => expect(text()).toContain('There are no songs in the Song Library yet.'))
+        expect(target.querySelector('.library-state .library-state-icon')).toBeNull()
         expect(target.querySelector('.library-state-buttons')).toBeNull()
     })
 
@@ -717,7 +718,9 @@ describe('a Download, once for the whole App', () => {
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         const real = harness.standIn.service.public.songs.file
         let release: () => void = () => {}
+        let readingFile = false
         vi.spyOn(harness.standIn.service.public.songs, 'file').mockImplementationOnce(async input => {
+            readingFile = true
             await new Promise<void>(resolve => { release = resolve })
             return real(input)
         })
@@ -731,6 +734,7 @@ describe('a Download, once for the whole App', () => {
         const again = cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.song-card-download')
         expect(again?.getAttribute('aria-busy')).toBe('true')
         again?.click()
+        await vi.waitFor(() => expect(readingFile).toBe(true))
         release()
         await vi.waitFor(() => expect(text(again)).toBe('In your songs'))
         expect((await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])).toHaveLength(1)

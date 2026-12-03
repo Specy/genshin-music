@@ -16,6 +16,7 @@
    */
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
+  import { browser, building } from '$app/environment';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -32,7 +33,6 @@
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
   import Chip from '../../inputs/Chip.svelte';
-  import AccountPlaceholder from '../AccountPlaceholder.svelte';
   import BannerArt from '../../theme/BannerArt.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
   import FactPill from './FactPill.svelte';
@@ -133,10 +133,16 @@
   const id = $props.id();
   const appGame = musicGameOf(game.id) ?? 'genshin';
 
-  /** The person's own song the address names. */
-  const songId = $derived(readPublishSong(page.url.searchParams));
+  /** True in the browser (and jsdom tests), false while SSR/prerendering. */
+  const inBrowser = browser || (!building && typeof window !== 'undefined');
+  /** The person's own song the address names (never read during SSR/prerender). */
+  const songId = $derived(inBrowser ? readPublishSong(page.url.searchParams) : null);
   /** The Published Song the person chose to publish again, which their song must still remember. */
-  const chosen = $derived(readPublishAs(page.url.searchParams));
+  const chosen = $derived(inBrowser ? readPublishAs(page.url.searchParams) : null);
+  /** While prerendering or waiting for the initial song list/service, show the skeleton inside the picker only. */
+  const pickerLoading = $derived(
+    !inBrowser || !music.on || (!songsStore.loaded && songsStore.songs.length === 0)
+  );
   const account = $derived(
     accountStore.state.kind === 'signed-out' ? null : accountStore.state.profile.id
   );
@@ -163,8 +169,16 @@
     return ++requests;
   });
   let answer = $state.raw<{ readonly request: number; readonly shown: Shown } | null>(null);
+  /** The song just clicked in the picker: keeps the picker mounted until `prepare` settles so
+   *  selecting a song transitions straight into the form without flashing the page skeleton. */
+  let pickingSongId = $state<string | null>(null);
+  const picking = $derived(
+    pickingSongId !== null &&
+      (songId === null || songId === pickingSongId) &&
+      (answer === null || answer.request !== request)
+  );
   const shown: Shown = $derived(
-    songId === null
+    songId === null || picking
       ? { kind: 'pick' }
       : answer !== null && answer.request === request
         ? answer.shown
@@ -234,10 +248,14 @@
 
   let alive = true;
   onMount(() => {
-    setPageVisited('publish');
+    if (inBrowser && !songsStore.loaded) void songsStore.sync();
     return () => {
       alive = false;
     };
+  });
+
+  $effect(() => {
+    if (music.on) untrack(() => setPageVisited('publish'));
   });
 
   // What was typed is not lost without a word: leaving for another page asks first, as the profile
@@ -308,6 +326,7 @@
       };
     }
     answer = { request: asked.request, shown: next };
+    if (pickingSongId === forSong) pickingSongId = null;
     problems = [];
     refused = null;
     useSongNow = true;
@@ -640,8 +659,10 @@
    */
   async function changeSong() {
     if (sending) return;
+    pickingSongId = null;
     await goto(resolve('/[library=library]/publish', { library: 'library' }), {
       replaceState: true,
+      noScroll: true,
       state: page.state.publishOpenedInApp === true ? { publishOpenedInApp: true } : {},
     });
   }
@@ -700,11 +721,18 @@
 
   /** Opens the form for the song picked, in the list's place in the history, keeping its mark. */
   function pickSong(song: { readonly id: string; readonly name: string }) {
-    guarded(song.id, song.name, () =>
-      openPublishPage(song.id, null, {
+    guarded(song.id, song.name, () => {
+      pickingSongId = song.id;
+      void openPublishPage(song.id, null, {
         replacing: { openedInApp: page.state.publishOpenedInApp === true },
       })
-    );
+        .then(() => {
+          if (alive && pickingSongId === song.id && songId !== song.id) pickingSongId = null;
+        })
+        .catch(() => {
+          if (alive && pickingSongId === song.id) pickingSongId = null;
+        });
+    });
   }
 
   const instrumentsOf = (worked: PublishedFacts) =>
@@ -806,16 +834,16 @@
       href: resolve('/[library=library]', { library: 'library' }),
       label: t('library:title'),
     }}
-    title={shown.kind === 'loading'
-      ? undefined
-      : shown.kind === 'form'
-        ? shown.published === null
-          ? t('publish:title_first', { title: shown.song.name })
-          : t('publish:title_again', { title: shown.published.title })
-        : shown.kind === 'again-signed-out' || shown.kind === 'gone' || shown.kind === 'not-that'
-          ? t('publish:title_again', { title: shown.song.name })
-          : t('publish:page_title')}
-    description={shown.kind === 'pick' || shown.kind === 'form' ? headLine : undefined}
+    title={shown.kind === 'form'
+      ? shown.published === null
+        ? t('publish:title_first', { title: shown.song.name })
+        : t('publish:title_again', { title: shown.published.title })
+      : shown.kind === 'again-signed-out' || shown.kind === 'gone' || shown.kind === 'not-that'
+        ? t('publish:title_again', { title: shown.song.name })
+        : t('publish:page_title')}
+    description={shown.kind === 'loading' || shown.kind === 'pick' || shown.kind === 'form'
+      ? headLine
+      : undefined}
   />
   {#snippet headLine()}
     {shown.kind === 'form' && shown.published !== null
@@ -823,12 +851,27 @@
       : t('publish:copy_line')}
   {/snippet}
 
-  {#if shown.kind === 'loading'}
-    <div aria-busy="true"><AccountPlaceholder /></div>
-  {:else if shown.kind === 'pick'}
-    <PanelCard title={t('publish:step_song')} level={3} badge={1} divided={false}>
-      <!-- The search and the list only once there is a song to pick. -->
-      {#if pickable.length === 0}
+  {#if shown.kind === 'loading' || shown.kind === 'pick'}
+    <PanelCard title={t('publish:step_song')} level={3} badge={1} class="publish-picker-panel">
+      <!-- While prerendering or waiting for songs/preparation, keep the page chrome intact and show
+           a skeleton inside the song picker body only. -->
+      {#if shown.kind === 'loading' || pickerLoading}
+        <div class="publish-pick-skeleton" aria-busy="true" aria-hidden="true">
+          {#each [0, 1, 2] as row (row)}
+            <div class="publish-pick-skeleton-row">
+              <div class="publish-pick-skeleton-lines">
+                <span class="publish-pick-skeleton-bar" style="width:{48 + ((row * 19) % 28)}%"
+                ></span>
+                <span
+                  class="publish-pick-skeleton-bar publish-pick-skeleton-thin"
+                  style="width:{34 + ((row * 17) % 24)}%"
+                ></span>
+              </div>
+              <span class="publish-pick-skeleton-pill"></span>
+            </div>
+          {/each}
+        </div>
+      {:else if pickable.length === 0}
         <p class="publish-quiet">{t('publish:no_songs_to_pick')}</p>
       {:else}
         <label class="publish-search">
@@ -891,6 +934,8 @@
                 <button
                   type="button"
                   class="publish-pick-button"
+                  disabled={pickingSongId !== null}
+                  aria-busy={pickingSongId === song.id}
                   aria-label={t('publish:pick_song', { name: song.name })}
                   onclick={() => pickSong(song)}
                 >
@@ -1328,9 +1373,79 @@
     outline-offset: 2px;
   }
 
+  /* Cap the song-picker panel at 60vh so Step 2 stays visible; header and search stay pinned
+     above while only the song list scrolls. */
+  .publish-page :global(.publish-picker-panel) {
+    max-height: 60vh;
+    overflow: hidden;
+  }
+
+  .publish-page :global(.publish-picker-panel .panel-card-head) {
+    flex-shrink: 0;
+  }
+
+  .publish-page :global(.publish-picker-panel .panel-card-body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .publish-pick-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .publish-pick-skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.75rem 0.75rem 0.75rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 10%, transparent);
+    border-radius: 0.75rem;
+    background-color: var(--inner-tile);
+    opacity: 0.65;
+    animation: publish-skeleton-pulse 1.4s ease-in-out infinite;
+  }
+
+  .publish-pick-skeleton-lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .publish-pick-skeleton-bar {
+    height: 0.95rem;
+    border-radius: 0.25rem;
+    background-color: var(--primary-text);
+    opacity: 0.18;
+  }
+
+  .publish-pick-skeleton-thin {
+    height: 0.7rem;
+  }
+
+  .publish-pick-skeleton-pill {
+    flex-shrink: 0;
+    width: 3.75rem;
+    height: 2.25rem;
+    border-radius: 999px;
+    background-color: var(--primary-text);
+    opacity: 0.14;
+  }
+
+  @keyframes publish-skeleton-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
   /* Panel 1 with no song: the search, and the person's songs, one row each. */
   .publish-search {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.75rem;
     box-sizing: border-box;
@@ -1374,10 +1489,14 @@
 
   .publish-pick-list {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 0.5rem;
+    min-height: 0;
     margin: 0;
-    padding: 0;
+    padding: 0.125rem 0.25rem 0.125rem 0.125rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     list-style: none;
   }
 
@@ -1494,9 +1613,20 @@
     font-size: 1rem;
   }
 
-  /* Panel 1 with a song: a banner from edge to edge under the header's line. */
+  /* Panel 1 with a song: a banner from edge to edge under the header's line. Keep the header
+     height identical to the picker state so the "Change song" button never shifts the separator. */
   .publish-page :global(.publish-song-panel) {
     --panel-card-body-padding: 0;
+  }
+
+  .publish-page :global(.publish-song-panel .panel-card-actions) {
+    margin-block: -0.25rem;
+  }
+
+  .publish-page :global(.publish-song-panel .panel-card-actions .publish-tile-button) {
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    font-size: 0.9375rem;
   }
 
   .publish-hero {
@@ -1930,7 +2060,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :global(.publish-spinner) {
+    :global(.publish-spinner),
+    .publish-pick-skeleton-row {
       animation: none;
     }
 
@@ -1944,6 +2075,16 @@
     .publish-page {
       --publish-room: calc(var(--publish-foot, 2.875rem) + 0.25rem + 0.8rem);
       gap: 0.75rem;
+    }
+
+    .publish-page :global(.publish-song-panel .panel-card-actions) {
+      margin-block: -0.1875rem;
+    }
+
+    .publish-page :global(.publish-song-panel .panel-card-actions .publish-tile-button) {
+      min-height: 2.125rem;
+      padding: 0 0.75rem;
+      font-size: 0.875rem;
     }
 
     .publish-hero {

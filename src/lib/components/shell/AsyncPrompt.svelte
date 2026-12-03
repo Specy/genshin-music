@@ -5,7 +5,8 @@
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import type { SongPlace } from '$lib/sync/memory';
-  import MusicPart from '../music/MusicPart.svelte';
+  import PlaceChoice from '../music/PlaceChoice.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import { giveFocusBack } from '../utility/focus';
   import DialogFrame from './DialogFrame.svelte';
 
@@ -245,15 +246,10 @@
     bind:value
     onkeydown={handlePromptInputKeydown}
   />
-  {#if promptState.place !== null}
-    <!-- Where a new song is kept, while signed in: loaded behind the switch, as MusicPart says. -->
-    <MusicPart
-      signedIn
-      load={() => import('../music/PlaceChoice.svelte')}
-      props={{
-        place: promptState.place,
-        onChange: (place: SongPlace) => (promptState.place = place),
-      }}
+  {#if promptState.place !== null && music.on && music.signedIn}
+    <PlaceChoice
+      place={promptState.place}
+      onChange={(place: SongPlace) => (promptState.place = place)}
     />
   {/if}
   {#snippet actions()}

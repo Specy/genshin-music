@@ -27,13 +27,11 @@ import { syncHooks } from '$lib/sync/hooks';
 import { encodeSongFile } from '$lib/sync/songFile';
 import { language, t } from '$i18n/binding.svelte';
 import {
-  CHECKED_TEXT_FIELDS,
   PUBLISHED_ARTIST_MAX,
   PUBLISHED_DESCRIPTION_MAX,
   PUBLISHED_TITLE_MAX,
   SONG_CATEGORIES,
   SONG_CATEGORIES_MAX,
-  type CheckedTextField,
   type MusicError,
   type OwnPublishedSong,
   type PublishedText,
@@ -98,7 +96,11 @@ export async function openPublishPage(
   const state: App.PageState =
     replacing === undefined || replacing.openedInApp ? { publishOpenedInApp: true } : {};
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the IDs after it
-  await goto(address, { replaceState: replacing !== undefined, state });
+  await goto(address, {
+    replaceState: replacing !== undefined,
+    ...(replacing !== undefined ? { noScroll: true } : {}),
+    state,
+  });
 }
 
 /** The kinds of song the Song Library takes: a chart is refused (CHART_NOT_ACCEPTED). */
@@ -168,8 +170,9 @@ export function toggledCategory(
   return SONG_CATEGORIES.filter((one) => chosen.includes(one));
 }
 
-/** The fields a problem is said under. */
-export type PublishField = CheckedTextField;
+/** The form fields a problem is said under. */
+const PUBLISH_FIELDS = ['title', 'artist', 'description'] as const;
+export type PublishField = (typeof PUBLISH_FIELDS)[number];
 
 /**
  * What is wrong with a field: what the App checks itself, by the Contract's rules of text (TextFault),
@@ -206,7 +209,7 @@ export function formProblems(form: PublishForm): PublishProblem[] {
         ? null
         : descriptionFault(form.description, LIMITS.description),
   } as const satisfies Readonly<Record<PublishField, TextFault | null>>;
-  return CHECKED_TEXT_FIELDS.flatMap((field) => {
+  return PUBLISH_FIELDS.flatMap((field) => {
     const kind = faults[field];
     return kind === null ? [] : [{ field, kind }];
   });
@@ -282,10 +285,13 @@ export type RefusalPlace =
 export function refusalPlace(error: MusicError): RefusalPlace {
   switch (error.code) {
     case 'TEXT_REFUSED': {
-      const fields = CHECKED_TEXT_FIELDS.filter((field) =>
+      const fields = PUBLISH_FIELDS.filter((field) =>
         error.fields.some((refused) => refused === field)
       );
-      return fields.length > 0 ? { at: 'fields', fields } : { at: 'fault' };
+      if (fields.length > 0) return { at: 'fields', fields };
+      if (error.fields.some((refused) => (refused as string) === 'file'))
+        return { at: 'song', message: { key: 'text_refused' }, help: null };
+      return { at: 'fault' };
     }
     case 'REMIX_NOT_FOUND':
     case 'REMIX_OF_ITSELF':

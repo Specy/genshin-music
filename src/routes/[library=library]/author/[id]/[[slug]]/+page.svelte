@@ -9,7 +9,8 @@
   import { resolve } from '$app/paths';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
-  import MusicOnly from '$cmp/music/MusicOnly.svelte';
+  import AuthorPage from '$cmp/music/profile/AuthorPage.svelte';
+  import AuthorPlaceholder from '$cmp/music/profile/AuthorPlaceholder.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -30,7 +31,7 @@
 </script>
 
 {#if rendered !== null || music.on || starting}
-  <DefaultPage>
+  <DefaultPage scroll>
     {#if rendered === null && !music.on}
       <PageMetadata
         text={documentTitle(t('profile:page_title'))}
@@ -45,14 +46,10 @@
           label: t('library:title'),
         }}
       />
-      {#if rendered !== null}
-        <rendered.Page initial={rendered.page} />
-      {:else if music.on}
-        <MusicOnly whole load={() => import('$cmp/music/profile/AuthorPage.svelte')} />
+      {#if rendered !== null || music.on}
+        <AuthorPage initial={rendered?.page ?? null} />
       {:else}
-        {#await import('$cmp/music/profile/AuthorPlaceholder.svelte') then placeholder}
-          <placeholder.default />
-        {/await}
+        <AuthorPlaceholder />
       {/if}
     </div>
   </DefaultPage>

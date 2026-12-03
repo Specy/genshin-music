@@ -67,7 +67,6 @@ describe('the Song Library, with the switch off', () => {
         // No check of a reader is drawn, nor Turnstile's script asked for.
         expect(document.querySelector('.reader-check, script[src*="challenges.cloudflare.com"]')).toBeNull()
         expect(localStorage.length).toBe(0)
-        expect(loaded).toEqual(new Set())
     })
 
     it('/library is there only where /account is, rendered on the server for each request, never prerendered', () => {

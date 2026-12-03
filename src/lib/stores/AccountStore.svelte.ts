@@ -59,6 +59,8 @@ function isWebAddress(address: string): boolean {
 export class AccountStore {
   /** What the return from the accounts site said when the App opened, for a page to say once. */
   signInReturn: SignInReturn | null = $state.raw(null);
+  /** True while a first sign-in returning to /account is redirecting to /account/profile. */
+  redirectingToProfile = $state(false);
   /**
    * The same return, for the part of the App that started that sign-in with a mark of its own
    * (signInReturn.ts): taken once, by that mark only.
@@ -130,6 +132,7 @@ export class AccountStore {
     this.run += 1;
     this.service = service;
     this.signInReturn = signInReturn;
+    this.redirectingToProfile = false;
     this.markedReturn =
       signInReturn !== null && mark !== null ? { mark, said: signInReturn } : null;
     this.loaded = null;
@@ -158,6 +161,7 @@ export class AccountStore {
     this.run += 1;
     this.service = null;
     this.signInReturn = null;
+    this.redirectingToProfile = false;
     this.markedReturn = null;
     this.loaded = null;
     this.markedRead.clear();

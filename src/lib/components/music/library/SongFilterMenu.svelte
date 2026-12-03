@@ -15,13 +15,13 @@
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import type { TransitionConfig } from 'svelte/transition';
-  import IconFilter from '~icons/lucide/list-filter';
+  import IconFilter from '~icons/lucide/funnel';
   import IconPenNib from '~icons/fa6-solid/pen-nib';
   import IconDownload from '~icons/fa6-solid/download';
   import Chip from '../../inputs/Chip.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
-  import MusicPart from '../MusicPart.svelte';
+  import SongFilters from '../SongFilters.svelte';
   import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -186,7 +186,9 @@
     transition:move
     {@attach fitRoom}
   >
-    <MusicPart signedIn load={() => import('../SongFilters.svelte')} props={{ place, onPlace }} />
+    {#if music.on && music.signedIn}
+      <SongFilters {place} {onPlace} />
+    {/if}
     {#if downloads || origin !== null}
       <div class="song-filter-group" role="group" aria-labelledby="{id}-origin">
         <span class="song-filter-name" id="{id}-origin">{t('library_song:filter_origin')}</span>
@@ -256,45 +258,49 @@
 {/if}
 
 <style>
-  /* At the end of the search field, set off from what is typed by a thin rule. */
+  /* At the end of the search field, set off from what is typed by a full-height rule and flush
+     with the field's top, bottom and right edges. */
   .song-filters-at {
     display: flex;
     flex-shrink: 0;
-    align-items: center;
-    padding-left: 0.5rem;
+    align-self: stretch;
+    align-items: stretch;
+    padding-left: 0;
     border-left: solid 1px color-mix(in srgb, currentColor 25%, transparent);
   }
 
-  /* Drawn smaller than the field, in its colours until a filter is on; its reach past the field
-     makes it a finger's 2.75rem to press. */
+  /* Edge-to-edge part of the search field, in its colours until a filter is on; its reach past the
+     field vertically keeps a comfortable finger target. */
   .song-filters-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.3rem;
     box-sizing: border-box;
-    min-width: 2.25rem;
-    height: 1.75rem;
-    padding: 0 0.45rem;
+    min-width: 2.35rem;
+    height: 100%;
+    padding: 0 0.6rem;
     border: none;
-    border-radius: 999px;
+    border-radius: 0 0.4rem 0.4rem 0;
     background-color: transparent;
     color: inherit;
     font-size: 1rem;
     cursor: pointer;
     transition:
       background-color 0.15s,
-      color 0.15s;
+      color 0.15s,
+      filter 0.15s;
   }
 
   .song-filters-button::before {
     content: '';
     position: absolute;
-    inset: -0.5rem -0.25rem;
+    inset: -0.25rem 0;
   }
 
-  /* Open, ringed in the field's own text colour. */
+  /* Open, shaded and ringed in the field's own text colour. */
   .song-filters-button-open {
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
     box-shadow: inset 0 0 0 0.125rem currentColor;
   }
 
@@ -346,7 +352,7 @@
     right: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.55rem;
     box-sizing: border-box;
     max-height: max(12rem, var(--song-filter-menu-room, 100vh));
     margin-top: 0.375rem;
@@ -369,42 +375,41 @@
     display: grid;
     grid-template-columns: 4.75rem minmax(0, 1fr);
     align-items: start;
-    gap: 0.75rem 0.5rem;
+    gap: 0.5rem 0.5rem;
     min-width: 0;
   }
 
   .song-filter-menu :global(.song-filter-name) {
-    padding-top: 0.5rem;
+    padding-top: 0.3125rem;
     color: var(--text-quiet);
     font-size: 0.75rem;
     font-weight: 700;
     line-height: 1.1;
   }
 
-  /* The chips run 0.75rem apart from line to line, the room their reach takes. */
+  /* The chips run 0.4rem apart from line to line, the room their reach takes. */
   .song-filter-menu :global(.song-filter-chips) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem 0.375rem;
+    gap: 0.4rem 0.375rem;
     min-width: 0;
   }
 
-  /* The Song Library's chips, drawn smaller here: 2rem tall, pressed over a finger's 2.75rem, which
-     reaches into the room between the lines. */
+  /* Compact pills inside the menu popover. */
   .song-filter-menu :global(.song-filter-chips .chip) {
-    gap: 0.375rem;
-    min-height: 2rem;
-    padding: 0 0.625rem;
+    gap: 0.35rem;
+    min-height: 1.625rem;
+    padding: 0 0.55rem;
     font-size: 0.8125rem;
   }
 
   .song-filter-menu :global(.song-filter-chips .chip::before) {
-    inset: -0.375rem 0;
+    inset: -0.2rem 0;
   }
 
   .song-filter-menu :global(.song-filter-chips .chip-text) {
-    gap: 0.375rem;
+    gap: 0.35rem;
   }
 
   /* The foot: the songs still being worked out, then "Clear all" and "Done" on the right. It stays
@@ -474,6 +479,7 @@
       background-color: color-mix(in srgb, currentColor 14%, transparent);
     }
 
+    .song-filters-button-on:hover,
     .song-filter-clear:hover,
     .song-filter-done:hover {
       filter: brightness(1.1);
@@ -492,8 +498,8 @@
     .song-filter-menu :global(.song-filter-chips) {
       flex-wrap: nowrap;
       overflow-x: auto;
-      margin: -0.375rem 0;
-      padding: 0.375rem 0.125rem;
+      margin: -0.2rem 0;
+      padding: 0.2rem 0.125rem;
       scrollbar-width: thin;
       scrollbar-color: var(--accent) transparent;
     }

@@ -45,7 +45,12 @@
 </script>
 
 <section
-  class={['panel-card', blur ? 'glass' : 'glass-plain', { 'panel-card-divided': divided }, cls]}
+  class={[
+    'panel-card',
+    blur ? 'glass' : 'glass-plain',
+    { 'panel-card-divided': divided, 'panel-card-badged': badge !== undefined },
+    cls,
+  ]}
   aria-labelledby={headingId}
 >
   <div class="panel-card-head">
@@ -71,7 +76,8 @@
   /* The padding a page may change, as for a body that is a banner from edge to edge:
      --panel-card-body-padding. */
   .panel-card {
-    --panel-card-head-pad: 1rem 1.5rem;
+    --panel-card-head-y: 1rem;
+    --panel-card-head-x: 1.5rem;
     --panel-card-body-pad: var(--panel-card-body-padding, 1.25rem 1.5rem 1.375rem);
     --panel-card-whole-pad: 1.25rem 1.375rem 1.375rem;
     display: flex;
@@ -82,7 +88,8 @@
 
   @media only screen and (max-width: 920px) {
     .panel-card {
-      --panel-card-head-pad: 0.625rem 1rem;
+      --panel-card-head-y: 0.625rem;
+      --panel-card-head-x: 1rem;
       --panel-card-body-pad: var(--panel-card-body-padding, 0.75rem 1rem 0.875rem);
       --panel-card-whole-pad: 1rem;
       border-radius: 0.875rem;
@@ -144,7 +151,11 @@
   }
 
   .panel-card-divided .panel-card-head {
-    padding: var(--panel-card-head-pad);
+    padding: var(--panel-card-head-y) var(--panel-card-head-x);
+  }
+
+  .panel-card-divided.panel-card-badged .panel-card-head {
+    padding-left: var(--panel-card-head-y);
   }
 
   .panel-card-divided .panel-card-body {

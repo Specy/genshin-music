@@ -13,7 +13,8 @@
   import Header from '$cmp/header/Header.svelte';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import MultipleOptionSlider from '$cmp/MultipleOptionSlider.svelte';
-  import MusicPart from '$cmp/music/MusicPart.svelte';
+  import BackupPlaceLine from '$cmp/music/BackupPlaceLine.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import { songService } from '$core/Services/SongService';
   import { _themeService } from '$core/Services/ThemeService';
   import { _folderService } from '$core/Services/FolderService';
@@ -312,7 +313,9 @@
         <div>
           {t('backup:backup_advice')}
         </div>
-        <MusicPart signedIn load={() => import('$cmp/music/BackupPlaceLine.svelte')} props={{}} />
+        {#if music.on && music.signedIn}
+          <BackupPlaceLine />
+        {/if}
         <Row class="backup-actions">
           <AppButton
             tooltip={t('backup:download_all_backup_tooltip')}

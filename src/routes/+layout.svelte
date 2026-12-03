@@ -15,6 +15,7 @@
   import { heardNavigation } from '$lib/components/music/MusicNotLoaded.svelte';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { composerImporter } from '$stores/ComposerImportRoute';
   import { canLeave, navigationGuard, type NavigationTarget } from '$stores/navigationGuard.svelte';
   import { appPathname } from '$lib/utils/appPathname';
@@ -37,9 +38,13 @@
   onMount(markAppStarted);
 
   // Whether the page before is the App's own, for the way back from a page that could not be
-  // loaded (PageNotLoaded): heard on every navigation, whether the music switch is on or off, and
-  // before the page it arrives at is drawn, an error page included.
-  onNavigate((navigation) => heardNavigation(navigation.from));
+  // loaded (PageNotLoaded), and whether the outgoing page already painted the dimmed reading
+  // background overlay (so HomePage skips re-fading its backdrop over a theme image): heard on
+  // every navigation, before the outgoing page unmounts and before the incoming page is drawn.
+  onNavigate((navigation) => {
+    heardNavigation(navigation.from);
+    browserHistoryStore.snapshotDimmedBackground();
+  });
 
   // AppLink leave-guard, wired at the shell level. SvelteKit's beforeNavigate fires for a
   // navigation that has ALREADY started and must decide SYNCHRONOUSLY whether to cancel it -

@@ -3,10 +3,9 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {readdirSync, readFileSync} from 'node:fs'
 import {join, relative} from 'node:path'
 
-// With the switch off (src/lib/music/switch.svelte.ts) nothing of where songs are kept is loaded:
-// not the marks, the status line, the filter or the menu rows, and not the logic behind them
-// (src/lib/music/places.ts), which reads sync. The rows and panels that place them import no more
-// than the switch. With it on and nobody signed in, only the status line's one line is.
+// With the switch off (src/lib/music/switch.svelte.ts) nothing of where songs are kept renders or
+// runs: no marks, status line, filter, menu rows, or place choice. With it on and nobody signed in,
+// only the signed-out status notice shows, and the song-moving dialog stays lazy in MusicShell.
 
 const {loaded, track} = vi.hoisted(() => {
     const loaded = new Set<string>()
@@ -17,6 +16,7 @@ const {loaded, track} = vi.hoisted(() => {
     return {loaded, track}
 })
 vi.mock('../src/lib/components/music/PlaceMark.svelte', track('PlaceMark'))
+vi.mock('../src/lib/components/music/FolderSyncMark.svelte', track('FolderSyncMark'))
 vi.mock('../src/lib/components/music/PlaceStatus.svelte', track('PlaceStatus'))
 vi.mock('../src/lib/components/music/SongFilters.svelte', track('SongFilters'))
 vi.mock('../src/lib/components/music/PlaceIcon.svelte', track('PlaceIcon'))
@@ -37,6 +37,7 @@ vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/'), state: {
 import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
+import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {sayWithPlace, remindToBackUp, askSongName} from '../src/lib/music/songPlaces.svelte'
 import AsyncPrompt from '../src/lib/components/shell/AsyncPrompt.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
@@ -73,7 +74,7 @@ function sources(dir: string): string[] {
 }
 
 describe('where songs are kept, with the switch off', () => {
-    it('a Songs panel full of rows loads nothing of it', async () => {
+    it('a Songs panel full of rows renders nothing of it', async () => {
         const noop = () => {}
         show(SongMenu, {
             songs: [{id: 'song-1', folderId: null, name: 'Starfall Overture', type: 'composed', _thisIsNotASerializedSong: null}],
@@ -83,7 +84,8 @@ describe('where songs are kept, with the switch off', () => {
         })
         await settle()
         expect(target.textContent).toContain('Starfall Overture')
-        expect(loaded).toEqual(new Set())
+        expect(target.querySelector('[data-place-mark], [data-folder-sync], .place-status')).toBeNull()
+        expect(loaded.has('MoveSongsList')).toBe(false)
         // No chips, the search as narrow as it was, and its "⋯" as it was: no row set apart, no bound
         // on its height.
         expect(target.querySelector('.song-filters')).toBeNull()
@@ -97,15 +99,15 @@ describe('where songs are kept, with the switch off', () => {
         expect(menu?.style.maxHeight).toBe('')
     })
 
-    it('says a song added as it did, and reminds to back up, at once and loading nothing', () => {
+    it('says a song added as it did, and reminds to back up, at once', () => {
         const said: string[] = []
         sayWithPlace('Imported 7 songs', text => said.push(text), ['song-1'])
         remindToBackUp(() => said.push('Back up'))
         expect(said).toEqual(['Imported 7 songs', 'Back up'])
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('MoveSongsList')).toBe(false)
     })
 
-    it('the question of a new song\'s name asks the name alone, loading nothing', async () => {
+    it('the question of a new song\'s name asks the name alone', async () => {
         show(AsyncPrompt, {})
         const answer = askSongName("Write the song's name")
         await vi.waitFor(() => expect(asyncPromptStore.promptState.deferred).not.toBeNull())
@@ -119,47 +121,41 @@ describe('where songs are kept, with the switch off', () => {
         flushSync()
         input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))
         expect(await answer).toEqual({name: 'Starfall Overture', place: undefined})
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('MoveSongsList')).toBe(false)
     })
 
-    it('is imported only by the parts that are shown behind the switch', () => {
+    it('keeps the song-moving dialog lazy in the root shell and gates place UI behind the switch', () => {
         const root = join(__dirname, '..', 'src')
-        const staticImport = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/places|music\/placeMarks\.svelte|music\/moveSongs\.svelte|music\/songChoice|(Place(Mark|Status|MenuRow|Choice|Icon)|SongFilters)\.svelte|MoveSongs(List|Button)\.svelte|BackupPlaceLine\.svelte)['"]/m
-        const importers = sources(root)
-            .map(path => relative(root, path).replaceAll('\\', '/'))
-            .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
-            .sort()
-        expect(importers.length).toBeGreaterThan(0)
-        for (const importer of importers)
-            expect(importer.startsWith('lib/components/music/'), importer).toBe(true)
-        // Moving songs is a signed-in person's alone: what is shown signed out loads it lazily.
-        const moving = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/moveSongs\.svelte|MoveSongs(List|Button)\.svelte)['"]/m
-        for (const shown of ['lib/components/music/MusicShell.svelte', 'lib/components/music/AccountPage.svelte'])
-            expect(moving.test(readFileSync(join(root, shown), 'utf8')), shown).toBe(false)
+        // Moving songs dialog stays behind MusicPart in MusicShell.
+        const moving = /^\s*import\s[^;]*?from\s+['"][^'"]*(music\/moveSongs\.svelte|MoveSongsList\.svelte)['"]/m
+        expect(moving.test(readFileSync(join(root, 'lib/components/music/MusicShell.svelte'), 'utf8'))).toBe(false)
+        // SongMenu and SongFolder gate place UI behind music.on / music.signedIn.
+        expect(readFileSync(join(root, 'lib/components/SongFolder.svelte'), 'utf8')).toContain('music.on && music.signedIn')
+        expect(readFileSync(join(root, 'lib/components/SongMenu.svelte'), 'utf8')).toContain('places && music.on')
     })
 })
 
 describe('where songs are kept, with the switch on and nobody signed in', () => {
-    it('a Songs panel full of rows loads only the status line, for its one line', async () => {
-        loaded.clear()
+    it('a Songs panel full of rows shows only the signed-out status notice, no marks or filters', async () => {
         const {musicAppStandIn} = await import('../src/lib/music/standIn')
+        const song = {id: 'song-1', folderId: null, name: 'Starfall Overture', type: 'composed', _thisIsNotASerializedSong: null} as const
         music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
         music.ready = true
         music.signedIn = false
+        songsStore.songs.splice(0, songsStore.songs.length, song)
         try {
             const noop = () => {}
             show(SongMenu, {
-                songs: [{id: 'song-1', folderId: null, name: 'Starfall Overture', type: 'composed', _thisIsNotASerializedSong: null}],
+                songs: [song],
                 SongComponent: PlayerSongRow,
                 componentProps: {folders: [], currentSongId: null, functions: {removeSong: noop, renameSong: noop, toggleMenu: noop, downloadSong: noop, exportSongAudio: noop}},
                 baseType: 'composed',
             })
             await settle()
             expect(target.textContent).toContain('Starfall Overture')
-            expect(loaded.has('PlaceStatus')).toBe(true)
-            for (const part of ['PlaceMark', 'PlaceIcon', 'SongFilters', 'PlaceMenuRow', 'placeMarks', 'BackupPlaceLine', 'PlaceChoice', 'moveSongs'])
-                expect(loaded.has(part), part).toBe(false)
-            expect(target.querySelector('[data-place-mark], .song-filters')).toBeNull()
+            expect(target.querySelector('.place-status')).not.toBeNull()
+            expect(loaded.has('MoveSongsList')).toBe(false)
+            expect(target.querySelector('[data-place-mark], [data-folder-sync], .song-filters')).toBeNull()
 
             // Nor does the question of a new song's name, which asks the name alone.
             unmount(mounted)
@@ -170,7 +166,7 @@ describe('where songs are kept, with the switch on and nobody signed in', () => 
             flushSync()
             expect(target.querySelector('.prompt-input')).not.toBeNull()
             expect(target.querySelector('.place-choice')).toBeNull()
-            expect(loaded.has('PlaceChoice')).toBe(false)
+            expect(loaded.has('MoveSongsList')).toBe(false)
             const input = target.querySelector<HTMLInputElement>('.prompt-input')
             if (input === null) throw new Error('no prompt')
             input.value = 'Moonlit Path'
@@ -192,12 +188,13 @@ describe('where songs are kept, with the switch on and nobody signed in', () => 
             try {
                 flushSync()
                 await vi.waitFor(() => expect(target.textContent).toContain('Everything else in'))
-                for (const part of ['moveSongs', 'MoveSongsList', 'MoveSongsButton', 'songChoice'])
-                    expect(loaded.has(part), part).toBe(false)
+                expect(loaded.has('MoveSongsList')).toBe(false)
+                expect(target.querySelector('.move-songs-list')).toBeNull()
             } finally {
                 unmount(page)
             }
         } finally {
+            songsStore.songs.splice(0, songsStore.songs.length)
             music.service = null
             music.ready = false
         }

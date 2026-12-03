@@ -6,7 +6,7 @@
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
-  import MusicOnly from '$cmp/music/MusicOnly.svelte';
+  import PublishPage from '$cmp/music/library/PublishPage.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -19,19 +19,13 @@
 </script>
 
 {#if music.on || starting}
-  <DefaultPage narrow>
+  <DefaultPage narrow scroll>
     <PageMetadata
       text={documentTitle(t('publish:page_title'))}
       description={t('publish:page_description', { app: game.display.name })}
     />
     <PageHeading text={t('publish:page_title')} />
-    {#if music.on}
-      <MusicOnly whole load={() => import('$cmp/music/library/PublishPage.svelte')} />
-    {:else}
-      {#await import('$cmp/music/AccountPlaceholder.svelte') then placeholder}
-        <placeholder.default />
-      {/await}
-    {/if}
+    <PublishPage />
   </DefaultPage>
 {:else}
   <NotFound />

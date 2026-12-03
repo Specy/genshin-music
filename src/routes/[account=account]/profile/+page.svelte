@@ -5,7 +5,8 @@
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
-  import MusicOnly from '$cmp/music/MusicOnly.svelte';
+  import ProfileEditor from '$cmp/music/profile/ProfileEditor.svelte';
+  import AccountPlaceholder from '$cmp/music/AccountPlaceholder.svelte';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -20,7 +21,7 @@
 </script>
 
 {#if music.on || starting}
-  <DefaultPage narrow>
+  <DefaultPage narrow scroll>
     <PageMetadata
       text={documentTitle(t('profile:edit_title'))}
       description={t('profile:edit_description', { app: game.display.name })}
@@ -32,11 +33,9 @@
         title={t('profile:edit_title')}
       />
       {#if music.on}
-        <MusicOnly whole load={() => import('$cmp/music/profile/ProfileEditor.svelte')} />
+        <ProfileEditor />
       {:else}
-        {#await import('$cmp/music/AccountPlaceholder.svelte') then placeholder}
-          <placeholder.default />
-        {/await}
+        <AccountPlaceholder />
       {/if}
     </div>
   </DefaultPage>

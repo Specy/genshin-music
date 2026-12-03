@@ -5,6 +5,7 @@
  * a deleted song. Each asks and says what it must through the App's own prompts, pill and toasts.
  */
 import { on } from 'svelte/events';
+import { resolve } from '$app/paths';
 import { game } from '$game';
 import { language, t } from '$i18n/binding.svelte';
 import { asyncConfirm, asyncSelect } from '$stores/AsyncPromptStore.svelte';
@@ -35,14 +36,20 @@ function appName(): string {
  * browser is leaving. Where signing in cannot work (a local run against Beta's service,
  * MUSIC_SIGN_IN_HERE), the toast says so, and nothing else happens.
  */
-export async function signIn(mark?: string): Promise<boolean> {
+export async function signIn(
+  mark?: string,
+  options: { readonly landOnAccount?: boolean } = {}
+): Promise<boolean> {
   if (!MUSIC_SIGN_IN_HERE) {
     logger.warn(t('account:sign_in_needs_local'), 12000);
     return false;
   }
   if (!(await canLeave(ACCOUNTS_SITE))) return false;
   logger.showPill(t('account:signing_in'), { spinner: true });
-  const refusal = await accountStore.signIn(window.location.href, mark);
+  const returnTo = options.landOnAccount
+    ? new URL(resolve('/[account=account]', { account: 'account' }), window.location.origin).href
+    : window.location.href;
+  const refusal = await accountStore.signIn(returnTo, mark);
   if (refusal === null) {
     // The browser is leaving. Brought back by its back button from its page cache, the App is
     // as it was, pill included: it goes then.

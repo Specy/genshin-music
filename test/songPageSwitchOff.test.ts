@@ -100,7 +100,7 @@ describe('a Published Song\'s page, with the switch off', () => {
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.song-page, .song-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('ReportNote')).toBe(false)
     })
 
     it('/library/song/<id> is there only where /library is, and rendered for each request, never prerendered: there is one for each song', () => {
@@ -127,7 +127,7 @@ describe('a Published Song\'s page, with the switch off', () => {
         })
         expect(target.textContent).toContain('Starfall Overture')
         expect(target.textContent).not.toContain('Open in the Song Library')
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('ReportNote')).toBe(false)
     })
 
     it('hands no song to the Player, to play or to practise', async () => {
@@ -136,22 +136,17 @@ describe('a Published Song\'s page, with the switch off', () => {
         expect(goto).not.toHaveBeenCalled()
     })
 
-    it('is imported only by the parts that are shown behind the switch', () => {
+    it('gates Song Library row parts behind the switch and keeps ReportNote lazy in MusicShell', () => {
         const root = join(__dirname, '..', 'src')
-        // A type alone is erased from the build, so `import type` loads nothing.
-        const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(music\/report\.svelte|library\/review\.svelte|library\/songActions|library\/ownDownloads\.svelte|library\/songFacts\.svelte|SongPage\.svelte|SongSheet\.svelte|SongCard\.svelte|ReviewsSummary\.svelte|YourReview\.svelte|ScoreInput\.svelte|FactPill\.svelte|OriginFilter\.svelte|SongFilterMenu\.svelte|DownloadMark\.svelte|DownloadMenuRows\.svelte|ReportNote\.svelte)['"]/m
-        const importers = sources(root)
-            .map(path => relative(root, path).replaceAll('\\', '/'))
-            .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
-            .sort()
-        expect(importers.length).toBeGreaterThan(0)
-        for (const importer of importers)
-            expect(importer.startsWith('lib/components/music/') || importer.startsWith('lib/music/'), importer).toBe(true)
-        // The rows and the panel place them as parts loaded behind the switch, never by import.
-        for (const shown of ['lib/components/SongMenu.svelte', 'lib/components/pages/Player/PlayerSongRow.svelte', 'lib/components/pages/Composer/ComposerSongRow.svelte']) {
+        for (const [shown, part] of [
+            ['lib/components/SongMenu.svelte', 'OriginFilter'],
+            ['lib/components/pages/Player/PlayerSongRow.svelte', 'DownloadMark'],
+            ['lib/components/pages/Composer/ComposerSongRow.svelte', 'DownloadMark'],
+        ] as const) {
             const source = readFileSync(join(root, shown), 'utf8')
-            expect(staticImport.test(source), shown).toBe(false)
-            expect(placesAsPart(source, '(?:OriginFilter|DownloadMark)'), shown).toBe(true)
+            expect(source, shown).toMatch(new RegExp(`\\{#if[^}]*\\bmusic\\.on\\b[^}]*\\}[\\s\\S]*?<${part}\\b`))
         }
+        const shell = readFileSync(join(root, 'lib/components/music/MusicShell.svelte'), 'utf8')
+        expect(shell).toMatch(/<MusicPart\s+load=\{\(\) => import\('\.\/ReportNote\.svelte'\)\}/)
     })
 })

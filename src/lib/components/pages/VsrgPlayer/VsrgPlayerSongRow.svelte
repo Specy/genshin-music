@@ -1,11 +1,5 @@
 <script module lang="ts">
   export type VsrgSongSelectType = 'play';
-
-  // The parts of the Song Library and of sync a row places (MusicPart), each loader named once
-  // here rather than in the markup, so that it is the same function for every row and a part
-  // loaded once renders with the row from its first frame (MusicPart's `loaded`).
-  const loadPlaceMark = () => import('$cmp/music/PlaceMark.svelte');
-  const loadPlaceMenuRow = () => import('$cmp/music/PlaceMenuRow.svelte');
 </script>
 
 <script lang="ts">
@@ -24,7 +18,9 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
-  import MusicPart from '$cmp/music/MusicPart.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
+  import PlaceMenuRow from '$cmp/music/PlaceMenuRow.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
   import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
@@ -185,7 +181,9 @@
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
     <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
-    <MusicPart signedIn load={loadPlaceMark} props={{ id: data.id, name: data.name }} />
+    {#if music.on && music.signedIn}
+      <PlaceMark id={data.id} name={data.name} />
+    {/if}
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openSong}
@@ -239,7 +237,9 @@
             {/each}
           </select>
         </FloatingDropdownRow>
-        <MusicPart signedIn load={loadPlaceMenuRow} props={{ id: data.id, name: data.name }} />
+        {#if music.on && music.signedIn}
+          <PlaceMenuRow id={data.id} name={data.name} />
+        {/if}
         <FloatingDropdownRow onclick={downloadSong}>
           {@render faDownloadIcon()}
           <FloatingDropdownText text={t('common:download')} />

@@ -52,16 +52,16 @@
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
     box-sizing: border-box;
     max-width: 100%;
-    min-height: 2.5rem;
-    padding: 0.2rem 0.875rem;
+    min-height: 1.875rem;
+    padding: 0.125rem 0.75rem;
     border: solid 1px color-mix(in srgb, var(--primary-text) 22%, transparent);
     border-radius: 999px;
     background-color: color-mix(in srgb, var(--inner-tile) 90%, transparent);
     color: var(--primary-text);
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 700;
     line-height: 1.2;
     cursor: pointer;
@@ -71,17 +71,17 @@
       filter 0.15s;
   }
 
-  /* 2.5rem drawn, a finger's 2.75rem to press: the target reaches over the gap round it. */
+  /* 1.875rem drawn, pressed over a taller target that reaches into the gap round it. */
   .chip::before {
     content: '';
     position: absolute;
-    inset: -0.125rem 0;
+    inset: -0.25rem 0;
   }
 
   .chip-text {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -95,7 +95,7 @@
   }
 
   .chip-removable {
-    padding-right: 0.625rem;
+    padding-right: 0.5rem;
     border-color: var(--icon-color);
   }
 

@@ -10,6 +10,7 @@
    */
   import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
+  import IconSpinner from '~icons/fa6-solid/spinner';
   import PlaceIcon from './PlaceIcon.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip, type TooltipPosition } from '../utility/tooltip';
@@ -56,7 +57,11 @@
     {#if kind === 'in-account'}
       <PlaceIcon place="account" />
     {:else if kind === 'waiting'}
-      <IconCloudArrowUp />
+      {#if view?.refusal === null}
+        <IconSpinner class="place-mark-spinner" />
+      {:else}
+        <IconCloudArrowUp />
+      {/if}
     {:else}
       <PlaceIcon place="device" />
     {/if}
@@ -103,5 +108,21 @@
   .place-mark-changed:focus-visible {
     outline: solid 2px var(--icon-color);
     outline-offset: 2px;
+  }
+
+  .place-mark :global(.place-mark-spinner) {
+    animation: place-mark-spin 1.2s linear infinite;
+  }
+
+  @keyframes place-mark-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .place-mark :global(.place-mark-spinner) {
+      animation: none;
+    }
   }
 </style>

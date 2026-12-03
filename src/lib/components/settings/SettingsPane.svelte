@@ -1,6 +1,7 @@
 <script lang="ts">
   import SettingsRow from './SettingsRow.svelte';
-  import MusicOnly from '../music/MusicOnly.svelte';
+  import AccountRow from '../music/AccountRow.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
   import type {
     SettingInstrumentSettingsUpdate,
@@ -54,7 +55,9 @@
 
 <!-- At the top of every Settings panel: the pages it is in have no room on their rail for the
      account button. -->
-<MusicOnly load={() => import('../music/AccountRow.svelte')} />
+{#if music.on}
+  <AccountRow />
+{/if}
 {#each groups as group (group.category)}
   <div class="column">
     <h2 class="settings-group-title">

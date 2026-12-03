@@ -25,7 +25,7 @@
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconSearch from '~icons/lucide/search';
   import IconXmark from '~icons/lucide/x';
-  import IconFilter from '~icons/lucide/list-filter';
+  import IconFilter from '~icons/lucide/funnel';
   import IconGlobe from '~icons/lucide/globe';
   import IconChevronLeft from '~icons/lucide/chevron-left';
   import IconDownload from '~icons/lucide/arrow-down-to-line';
@@ -65,6 +65,7 @@
   import { libraryKeeper, type Owner } from '$lib/music/library/kept';
   import { keepOnceKnown } from '$lib/music/library/keepOnceKnown.svelte';
   import { EarlierLists, earlierFor } from '$lib/music/library/earlierLists.svelte';
+  import { cachedLibraryView, rememberLibraryView } from '$lib/music/library/libraryCache';
   import {
     filtersChosen,
     libraryAddress,
@@ -145,15 +146,23 @@
     return ++requests;
   });
   /** The answer to a first-page request, and the pages "Show more" added to it. */
-  let answer = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
-  const fromServer = $derived(initial !== null && initial.key === key ? initial : null);
+  let answer = $state.raw<{
+    readonly request: number;
+    readonly view: LibraryView;
+    readonly listed: Listed;
+  } | null>(null);
+  const seed = $derived(initial !== null && initial.key === key ? initial : cachedLibraryView(key));
+  /** True while a newer view's request is in flight and the previous answer stays on screen. */
+  const fetching = $derived(answer !== null && answer.request !== request);
   const shown: Shown = $derived(
-    answer !== null && answer.request === request
+    answer !== null
       ? answer.listed
-      : fromServer !== null && answer === null
-        ? { kind: 'ready', songs: fromServer.first.songs, next: fromServer.first.next }
+      : seed !== null
+        ? { kind: 'ready', songs: seed.first.songs, next: seed.first.next }
         : { kind: 'loading' }
   );
+  const shownView = $derived(answer !== null ? answer.view : view);
+  const shownKey = $derived(viewKey(shownView));
   /** A "Show more" under way, or failed, for the first page it continues. */
   let more = $state.raw<{ readonly request: number; readonly failed: boolean } | null>(null);
   const moreLoading = $derived(more !== null && more.request === request && !more.failed);
@@ -163,22 +172,30 @@
    * changes. Not in the address, as the order it shows is the library's own.
    */
   let allOf = $state<string | null>(null);
-  /** Whether the page shows its two sections: nothing narrows the view, in the library's own order. */
+  /** Whether the requested view shows its two sections (drives reading Newest). */
   const sections = $derived(!narrowed(view) && view.order === 'best' && allOf !== key);
+  /** Whether the currently displayed answer is in the two-section layout. */
+  const shownSections = $derived(
+    !narrowed(shownView) && shownView.order === 'best' && allOf !== shownKey
+  );
   /**
    * Whether the one list is one of the two sections shown whole: Best rated's, or only the newest
    * order. Its heading then has the way back to the sections.
    */
-  const sectionShownWhole = $derived(allOf === key || (!narrowed(view) && view.order === 'newest'));
+  const shownSectionWhole = $derived(
+    allOf === shownKey || (!narrowed(shownView) && shownView.order === 'newest')
+  );
   /** Set by the way back from the newest order's list, until the sections it goes back to come. */
   let focusNewest = false;
+  /** Set by "See all" of Newest, until the Results list replaces the two sections. */
+  let focusResults = false;
   /** The newest songs, read beside the first page of the view while the sections show. */
   let newest = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
   const newestShown: Shown = $derived(
-    newest !== null && newest.request === request
+    newest !== null
       ? newest.listed
-      : fromServer?.newest != null && newest === null
-        ? { kind: 'ready', songs: fromServer.newest.songs, next: fromServer.newest.next }
+      : seed?.newest != null
+        ? { kind: 'ready', songs: seed.newest.songs, next: seed.newest.next }
         : { kind: 'loading' }
   );
   /** How wide the list is, measured: Best rated shows as many cards as two of its rows hold. */
@@ -221,6 +238,7 @@
   /** What is typed in the search while it is the person's: dropped when the address changes from outside. */
   let draft = $state<string | null>(null);
   const typed = $derived(draft ?? view.search);
+  const waiting = $derived(readSearch(typed) !== view.search || fetching);
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
@@ -228,13 +246,15 @@
    * The two sections show some of the first page and the newest songs besides: those are counted.
    */
   const status = $derived(
-    shown.kind !== 'ready'
+    waiting || shown.kind !== 'ready'
       ? ''
       : shown.songs.length > 0
         ? t('library:shown_count', {
-            number: counts.format(sections ? best.length + newestSongs.length : shown.songs.length),
+            number: counts.format(
+              shownSections ? best.length + newestSongs.length : shown.songs.length
+            ),
           })
-        : narrowed(view)
+        : narrowed(shownView)
           ? t('library:no_results')
           : t('library:empty')
   );
@@ -250,7 +270,7 @@
    * load, that they do; with no answer, that it is not known, or how many songs seen earlier show.
    */
   const matching = $derived(
-    shown.kind === 'loading'
+    shown.kind === 'loading' || fetching
       ? t('library:matching_loading')
       : shown.kind === 'ready'
         ? shown.songs.length === 0
@@ -334,13 +354,24 @@
     return untrack(() => earlier.read(asked.owner, asked.request));
   });
 
+  // "See all" of Newest fetches a view of its own while keeping the sections on screen: once the
+  // Results list replaces them, move focus to its heading unless the person moved it elsewhere.
+  $effect(() => {
+    if (shown.kind === 'loading' || fetching || !focusResults) return;
+    focusResults = false;
+    if (shownSections || resultsHead === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    resultsHead.focus();
+  });
+
   // Back from the newest order's list, the focus, lost with the way back, goes to Newest's "See
   // all" once the sections have come (Best rated's when Newest has none to show), unless the
   // person has put it somewhere since.
   $effect(() => {
-    if (shown.kind === 'loading' || !focusNewest) return;
+    if (shown.kind === 'loading' || fetching || !focusNewest) return;
     focusNewest = false;
-    if (!sections || list === null) return;
+    if (!shownSections || list === null) return;
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
     (
@@ -384,8 +415,10 @@
     if (!firstTaken && initial !== null && initial.key === viewKey(asked.view)) {
       firstTaken = true;
       remember(initial.first.songs);
+      rememberLibraryView(initial);
       answer = {
         request: asked.request,
+        view: asked.view,
         listed: { kind: 'ready', songs: initial.first.songs, next: initial.first.next },
       };
       keepList(asked.owner, initial.key, initial.first.songs);
@@ -394,8 +427,20 @@
     const listed = await firstPage(asked.service, asked.view, appGame);
     // Only the newest request's answer is shown, and none once the page is left.
     if (!alive || asked.request !== request) return;
-    answer = { request: asked.request, listed };
-    if (listed.kind === 'ready') keepList(asked.owner, viewKey(asked.view), listed.songs);
+    answer = { request: asked.request, view: asked.view, listed };
+    if (listed.kind === 'ready') {
+      const listKey = viewKey(asked.view);
+      keepList(asked.owner, listKey, listed.songs);
+      const newestData =
+        newest !== null && newest.request === asked.request && newest.listed.kind === 'ready'
+          ? { songs: newest.listed.songs, next: newest.listed.next }
+          : null;
+      rememberLibraryView({
+        key: listKey,
+        first: { songs: listed.songs, next: listed.next },
+        newest: newestData,
+      });
+    }
   }
 
   /** The Newest section's songs: the first page of the view in the newest order, kept as that list. */
@@ -416,15 +461,28 @@
     const listed = await firstPage(asked.service, of, appGame);
     if (!alive || asked.request !== request) return;
     newest = { request: asked.request, listed };
-    if (listed.kind === 'ready') keepList(asked.owner, viewKey(of), listed.songs);
+    if (listed.kind === 'ready') {
+      keepList(asked.owner, viewKey(of), listed.songs);
+      if (answer !== null && answer.request === asked.request && answer.listed.kind === 'ready') {
+        rememberLibraryView({
+          key: viewKey(asked.view),
+          first: { songs: answer.listed.songs, next: answer.listed.next },
+          newest: { songs: listed.songs, next: listed.next },
+        });
+      }
+    }
   }
 
   /** "See all" of a section: the one list of its order, with the focus on its heading. */
   async function seeAll(order: LibraryView['order']) {
-    if (order === view.order) allOf = key;
-    else show({ ...view, order });
-    await tick();
-    resultsHead?.focus();
+    if (order === view.order) {
+      allOf = key;
+      await tick();
+      resultsHead?.focus();
+      return;
+    }
+    show({ ...view, order });
+    focusResults = true;
   }
 
   /**
@@ -439,16 +497,23 @@
       list?.querySelector<HTMLElement>('.section-heading-more')?.focus();
       return;
     }
-    focusNewest = true;
     show({ ...view, order: 'best' });
+    focusNewest = true;
   }
 
   async function showMore() {
     const service = music.service;
-    if (service === null || appGame === null || shown.kind !== 'ready' || moreLoading) return;
+    if (service === null || appGame === null || fetching || shown.kind !== 'ready' || moreLoading)
+      return;
     if (shown.next === null) return;
-    const asked = { request, listed: shown, view: key, owner: libraryKeeper.owner() };
-    const query = queryOf(view, appGame, shown.next);
+    const asked = {
+      request,
+      view: shownView,
+      listed: shown,
+      viewKey: key,
+      owner: libraryKeeper.owner(),
+    };
+    const query = queryOf(shownView, appGame, shown.next);
     more = { request: asked.request, failed: false };
     // It belongs to the first page it continues: dropped once another is asked or the page is left.
     const still = () => alive && asked.request === request && answer?.listed === asked.listed;
@@ -477,8 +542,12 @@
     const known = new Set(asked.listed.songs.map((song) => song.id));
     const added = got.value.songs.filter((song) => !known.has(song.id));
     const songs = [...asked.listed.songs, ...added];
-    answer = { request: asked.request, listed: { kind: 'ready', songs, next: got.value.next } };
-    keepList(asked.owner, asked.view, songs);
+    answer = {
+      request: asked.request,
+      view: asked.view,
+      listed: { kind: 'ready', songs, next: got.value.next },
+    };
+    keepList(asked.owner, asked.viewKey, songs);
     more = null;
     // The button that had the focus is gone: it goes to the first song added, or to the button.
     await tick();
@@ -513,6 +582,8 @@
    * replaced rather than added to, so that Back leaves the page rather than undo each filter.
    */
   function show(next: LibraryView) {
+    focusResults = false;
+    focusNewest = false;
     const query = libraryAddress(next).toString();
     const path = resolve('/[library=library]', { library: 'library' });
     if (query !== key) allOf = null;
@@ -714,6 +785,35 @@
   <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
 {/snippet}
 
+{#snippet emptyState()}
+  <div class="library-state">
+    <div class="library-state-words">
+      {#if narrowed(shownView)}
+        <IconSearch class="library-state-icon" aria-hidden="true" />
+      {/if}
+      <span>
+        {narrowed(shownView)
+          ? `${t('library:no_results')} ${t('library:try_another_search')}`
+          : t('library:empty')}
+      </span>
+    </div>
+    {#if narrowed(shownView)}
+      <div class="library-state-buttons">
+        {#if filtersChosen(shownView) > 0}
+          <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
+            {t('library:clear_filters')}
+          </AppButton>
+        {/if}
+        {#if !shownView.allGames}
+          <AppButton cssVar="accent" onclick={() => void showFromGone({ ...view, allGames: true })}>
+            {t('library:show_all_games')}
+          </AppButton>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <div class="library-page">
   <!-- The header, the search and Filters; the filters' panel floats under them, over the songs. -->
   <div class="library-top">
@@ -734,7 +834,13 @@
     </div>
     <div class="library-toolbar">
       <div class={['library-search', 'glass', { 'library-search-on': typed !== '' }]} role="search">
-        <IconSearch class="library-search-glass" aria-hidden="true" />
+        <span class="library-search-glass" aria-hidden="true">
+          {#if fetching}
+            <IconSpinner class="library-search-spinner" />
+          {:else}
+            <IconSearch />
+          {/if}
+        </span>
         <input
           type="search"
           enterkeyhint="search"
@@ -818,8 +924,8 @@
 
   <div class="library-status" role="status">{status}</div>
   <div
-    class="library-list"
-    aria-busy={shown.kind === 'loading'}
+    class={['library-list', { 'library-list-waiting': waiting && shown.kind !== 'loading' }]}
+    aria-busy={shown.kind === 'loading' || waiting}
     bind:this={list}
     bind:clientWidth={listWidth}
   >
@@ -853,35 +959,9 @@
         </div>
         <div class="library-state-buttons">{@render tryAgain()}</div>
       </div>
-    {:else if shown.kind === 'ready' && shown.songs.length === 0}
-      <div class="library-state">
-        <div class="library-state-words">
-          <IconSearch class="library-state-icon" aria-hidden="true" />
-          <span>
-            {narrowed(view)
-              ? `${t('library:no_results')} ${t('library:try_another_search')}`
-              : t('library:empty')}
-          </span>
-        </div>
-        {#if narrowed(view)}
-          <div class="library-state-buttons">
-            {#if chosen > 0}
-              <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
-                {t('library:clear_filters')}
-              </AppButton>
-            {/if}
-            {#if !view.allGames}
-              <AppButton
-                cssVar="accent"
-                onclick={() => void showFromGone({ ...view, allGames: true })}
-              >
-                {t('library:show_all_games')}
-              </AppButton>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    {:else if sections}
+    {:else if shownSections && shown.kind === 'ready' && shown.songs.length === 0}
+      {@render emptyState()}
+    {:else if shownSections}
       <section class="library-section" aria-labelledby="library-best">
         <SectionHeading
           id="library-best"
@@ -929,10 +1009,12 @@
           <SectionHeading
             id="library-results"
             title={t('library:results')}
-            aside={sectionShownWhole ? backAside : undefined}
+            aside={shownSectionWhole ? backAside : undefined}
           />
         </div>
-        {#if shown.kind === 'ready'}
+        {#if shown.kind === 'ready' && shown.songs.length === 0}
+          {@render emptyState()}
+        {:else if shown.kind === 'ready'}
           {@render cardList(shown.songs, 'library-results')}
           {#if shown.next !== null}
             <div class="library-more">
@@ -1080,10 +1162,25 @@
     outline-offset: 2px;
   }
 
-  .library-search :global(.library-search-glass) {
+  .library-search-glass {
+    display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.375rem;
+    height: 1.375rem;
     color: var(--icon-color);
     font-size: 1.375rem;
+  }
+
+  .library-search-glass :global(.library-search-spinner) {
+    animation: library-search-spin 1.2s linear infinite;
+  }
+
+  @keyframes library-search-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .library-search input {
@@ -1238,6 +1335,21 @@
     min-width: 0;
   }
 
+  .library-list-waiting {
+    opacity: 0.55;
+    transition: opacity 0.2s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .library-search-glass :global(.library-search-spinner) {
+      animation: none;
+    }
+
+    .library-list-waiting {
+      transition: none;
+    }
+  }
+
   .library-section {
     display: flex;
     flex-direction: column;
@@ -1312,7 +1424,6 @@
     font-weight: 500;
   }
 
-  .library-section:first-child > .library-state,
   .library-list > .library-state:first-child {
     margin-top: 0.625rem;
   }

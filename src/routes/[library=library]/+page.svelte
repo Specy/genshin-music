@@ -8,7 +8,7 @@
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
-  import MusicOnly from '$cmp/music/MusicOnly.svelte';
+  import LibraryPage from '$cmp/music/library/LibraryPage.svelte';
   import LibraryPlaceholder from '$cmp/music/library/LibraryPlaceholder.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -32,17 +32,15 @@
 </script>
 
 {#if rendered !== null || music.on || starting}
-  <DefaultPage>
+  <DefaultPage scroll>
     <PageMetadata text={documentTitle(t('library:title'))} {description}>
       <!-- Machine-generated from the page's title and description; jsonLdScriptTag escapes < > &. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html structuredData}
     </PageMetadata>
     <PageHeading text={t('library:title')} />
-    {#if rendered !== null}
-      <rendered.Page initial={rendered.initial} />
-    {:else if music.on}
-      <MusicOnly whole load={() => import('$cmp/music/library/LibraryPage.svelte')} />
+    {#if rendered !== null || music.on}
+      <LibraryPage initial={rendered?.initial ?? null} />
     {:else}
       <LibraryPlaceholder head />
     {/if}

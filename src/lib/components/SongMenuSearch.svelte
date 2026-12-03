@@ -100,6 +100,10 @@
     padding-right: 0.5rem;
   }
 
+  .search:has(:global(.song-filters-at)) {
+    padding-right: 0;
+  }
+
   .search input {
     padding: 0.5rem 1rem;
     border: none;

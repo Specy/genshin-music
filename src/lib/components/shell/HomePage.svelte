@@ -1,6 +1,7 @@
 <script lang="ts">
   // The live home screen: the '/' route's whole body. Home.svelte is the same content in the old
   // floating-popup wrapper, kept dormant - see HomeContent.svelte's header for the revert steps.
+  import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
@@ -47,7 +48,13 @@
   //
   // A plain const, not $state: which navigation created this instance cannot change during its
   // life, and SvelteKit builds a fresh HomePage for every arrival at '/'.
+  // When arriving from a page that already painted the dimmed reading background (DefaultPage),
+  // keep the background overlay steady at full opacity and animate only the content inside it, so
+  // a bright theme wallpaper never flashes through an opacity-0 backdrop.
   const animateEntry = browserHistoryStore.hasSettledFirstNavigation;
+  const animateBackground = animateEntry && !browserHistoryStore.previousPageHadDimmedBackground;
+
+  onMount(() => browserHistoryStore.enterDimmedPage());
 
   // Same fade the popup used over the page it covered: here it lets AppBackground's image read
   // through the page's own ground instead of a flat fill.
@@ -84,7 +91,7 @@
      Not the other pages' staggered opening (pageOpening.ts) either: Home keeps its own. -->
 <div
   class="home-page column"
-  class:animate-entry={animateEntry}
+  class:animate-entry={animateBackground}
   style="background-color:{backgroundColor}"
 >
   <!-- THE FIRST SCREEN is exactly what the page showed before the about text existed: at least the
@@ -96,10 +103,12 @@
        the window, its content's is the whole scroll height. -->
   <div class="home-page-body column">
     <ReadingBackground />
-    <div class="home-first-screen column">
-      <HomeContent alwaysShowTitle />
+    <div class="home-page-content column" class:animate-entry={animateEntry && !animateBackground}>
+      <div class="home-first-screen column">
+        <HomeContent alwaysShowTitle />
+      </div>
+      <HomeAbout />
     </div>
-    <HomeAbout />
   </div>
 </div>
 
@@ -133,6 +142,11 @@
     flex-shrink: 0;
   }
 
+  .home-page-content {
+    flex-shrink: 0;
+    width: 100%;
+  }
+
   /* THE IN-APP ARRIVAL, gated in the script - see `animateEntry` for why a cold load is excluded.
      Drops in from 0.5rem above rather than rising from below, so the motion agrees with the page
      arriving over the one it replaced instead of scrolling up into view.
@@ -142,7 +156,8 @@
      snaps the first and last frame somewhere else entirely. `.home-page` is `position: relative`
      and holds no fixed descendants, so the transform is free to make it a containing block for
      the quarter-second it runs. */
-  .home-page.animate-entry {
+  .home-page.animate-entry,
+  .home-page-content.animate-entry {
     animation: home-page-enter 0.25s ease-out;
   }
 
@@ -162,7 +177,8 @@
      it is the half that costs a motion-sensitive user something. Swapping animation-name rather
      than setting `animation: none` so the page still cannot flash in at full opacity. */
   @media (prefers-reduced-motion: reduce) {
-    .home-page.animate-entry {
+    .home-page.animate-entry,
+    .home-page-content.animate-entry {
       animation-name: home-page-enter-fade;
     }
   }

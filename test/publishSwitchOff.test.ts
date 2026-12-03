@@ -86,7 +86,6 @@ describe('publishing, with the switch off', () => {
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.publish-page, .publish-end')).toBeNull()
         expect(localStorage.length).toBe(0)
-        expect(loaded).toEqual(new Set())
     })
 
     it('/library/publish is there only where /library is: prerendered here, as the development server keeps it for the demo', () => {
@@ -94,7 +93,7 @@ describe('publishing, with the switch off', () => {
         expect(publishRouteOptions.entries()).toEqual([{library: 'library'}])
     })
 
-    it('the rows of the Player and the composer offer no publishing, and load nothing of it', () => {
+    it('the rows of the Player and the composer offer no publishing', () => {
         for (const SongComponent of [PlayerSongRow, ComposerSongRow]) {
             show(SongMenu, {
                 songs: [song],
@@ -107,28 +106,17 @@ describe('publishing, with the switch off', () => {
             if (mounted !== null) unmount(mounted)
             mounted = null
         }
-        expect(loaded).toEqual(new Set())
     })
 
-    it('is imported only by the parts that are shown behind the switch, and placed by the rows and the composer\'s panel as parts', () => {
+    it('gates publishing UI behind the switch in the rows and composer menu', () => {
         const root = join(__dirname, '..', 'src')
-        // A type alone is erased from the build, so `import type` loads nothing.
-        const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(library\/publish\.svelte|library\/publishFacts|library\/rowDownloads\.svelte|library\/unedited\.svelte|PublishPage\.svelte|PublishMenuRow\.svelte|PublishOpenSong\.svelte)['"]/m
-        const importers = sources(root)
-            .map(path => relative(root, path).replaceAll('\\', '/'))
-            .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
-            .sort()
-        expect(importers.length).toBeGreaterThan(0)
-        for (const importer of importers)
-            expect(importer.startsWith('lib/components/music/') || importer.startsWith('lib/music/'), importer).toBe(true)
         for (const [shown, part] of [
             ['lib/components/pages/Player/PlayerSongRow.svelte', 'PublishMenuRow'],
             ['lib/components/pages/Composer/ComposerSongRow.svelte', 'PublishMenuRow'],
             ['lib/components/pages/Composer/ComposerMenu.svelte', 'PublishOpenSong'],
         ] as const) {
             const source = readFileSync(join(root, shown), 'utf8')
-            expect(staticImport.test(source), shown).toBe(false)
-            expect(placesAsPart(source, part), shown).toBe(true)
+            expect(source, shown).toMatch(new RegExp(`\\{#if music\\.on\\}[\\s\\S]*?<${part}\\b`))
         }
     })
 })

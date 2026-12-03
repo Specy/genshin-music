@@ -69,14 +69,12 @@ afterEach(() => {
 })
 
 describe('one\'s published songs and their figures, with the switch off', () => {
-    it('/account/songs on the development server with the demo off is the App\'s "page not found", loads nothing and marks no page visited', async () => {
+    it('/account/songs on the development server with the demo off is the App\'s "page not found" and marks no page visited', async () => {
         show(SongsRoute)
-        // Any import the page started has come back before what it loaded is looked for.
         await vi.dynamicImportSettled()
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.own-figures, .own-figures-placeholder, .own-figures-more, .downloads-chart, .account-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)
-        expect(loaded).toEqual(new Set())
     })
 
     it('in a release build with no music service, nothing matches the address and nothing of it is prerendered or listed', async () => {
@@ -104,7 +102,7 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         expect(hasVisitedPage('ownSongs')).toBe(true)
     })
 
-    it('is imported only by the parts shown behind the switch, and the account page places its card as a part for who is signed in', () => {
+    it('is imported only by music components and its route, gated behind the switch and sign-in', () => {
         const root = join(__dirname, '..', 'src')
         // A type alone is erased from the build, so `import type` loads nothing.
         const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(library\/figures\.svelte|OwnSongsPage\.svelte|OwnSongsCard\.svelte|OwnSongMenu\.svelte|DownloadsChart\.svelte)['"]/m
@@ -113,12 +111,14 @@ describe('one\'s published songs and their figures, with the switch off', () => 
             .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
             .sort()
         expect(importers.length).toBeGreaterThan(0)
-        for (const importer of importers) expect(importer.startsWith('lib/components/music/'), importer).toBe(true)
+        for (const importer of importers)
+            expect(
+                importer.startsWith('lib/components/music/') || importer === 'routes/[account=account]/songs/+page.svelte',
+                importer
+            ).toBe(true)
         const accountPage = readFileSync(join(root, 'lib/components/music/AccountPage.svelte'), 'utf8')
-        expect(staticImport.test(accountPage)).toBe(false)
-        expect(accountPage).toMatch(/<MusicPart signedIn load=\{\(\) => import\('\.\/library\/OwnSongsCard\.svelte'\)\}/)
+        expect(accountPage).toMatch(/\{#if[^}]*music\.on && music\.signedIn\}[\s\S]*?<OwnSongsCard\s*\/>/)
         const route = readFileSync(join(root, 'routes/[account=account]/songs/+page.svelte'), 'utf8')
-        expect(staticImport.test(route)).toBe(false)
-        expect(route).toMatch(/<MusicOnly whole load=\{\(\) => import\('\$cmp\/music\/library\/OwnSongsPage\.svelte'\)\}/)
+        expect(route).toMatch(/\{#if music\.on\}[\s\S]*?<OwnSongsPage\s*\/>/)
     })
 })

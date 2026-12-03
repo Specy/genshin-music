@@ -3,15 +3,6 @@
   import { RecordedSong } from '$core/Songs/RecordedSong';
 
   export type RecordedOrComposed = RecordedSong | ComposedSong;
-
-  // The parts of the Song Library and of sync a row places (MusicPart), each loader named once
-  // here rather than in the markup, so that it is the same function for every row and a part
-  // loaded once renders with the row from its first frame (MusicPart's `loaded`).
-  const loadPlaceMark = () => import('$cmp/music/PlaceMark.svelte');
-  const loadDownloadMark = () => import('$cmp/music/library/DownloadMark.svelte');
-  const loadPlaceMenuRow = () => import('$cmp/music/PlaceMenuRow.svelte');
-  const loadDownloadMenuRows = () => import('$cmp/music/library/DownloadMenuRows.svelte');
-  const loadPublishMenuRow = () => import('$cmp/music/library/PublishMenuRow.svelte');
 </script>
 
 <script lang="ts">
@@ -29,7 +20,11 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
-  import MusicPart from '$cmp/music/MusicPart.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
+  import PlaceMenuRow from '$cmp/music/PlaceMenuRow.svelte';
+  import DownloadMark from '$cmp/music/library/DownloadMark.svelte';
+  import DownloadMenuRows from '$cmp/music/library/DownloadMenuRows.svelte';
+  import PublishMenuRow from '$cmp/music/library/PublishMenuRow.svelte';
   import { music } from '$lib/music/switch.svelte';
   import IconMusic from '~icons/fa6-solid/music';
   import IconCrosshairs from '~icons/fa6-solid/crosshairs';
@@ -242,7 +237,7 @@
       <span
         style="display:inline-flex;flex-shrink:0;align-self:center;align-items:center;justify-content:center;width:1.8rem"
       >
-        <MusicPart signedIn load={loadPlaceMark} props={{ id: data.id, name: data.name }} />
+        <PlaceMark id={data.id} name={data.name} />
       </span>
     {/if}
     <div
@@ -270,7 +265,9 @@
         {isRenaming ? t('menu:song_name') : t('menu:play_song')}
       </Tooltip>
     </div>
-    <MusicPart load={loadDownloadMark} props={{ id: data.id }} />
+    {#if music.on}
+      <DownloadMark id={data.id} />
+    {/if}
     <div class="song-buttons-wrapper">
       <!-- ONE BUTTON PER MODE, play included: clicking the song's name starts it in play mode and
            always has, but that is a target nothing marks as a button next to two that are - so the
@@ -328,12 +325,15 @@
             {/each}
           </select>
         </FloatingDropdownRow>
-        <MusicPart signedIn load={loadPlaceMenuRow} props={{ id: data.id, name: data.name }} />
-        <MusicPart load={loadDownloadMenuRows} props={{ id: data.id }} />
-        <MusicPart
-          load={loadPublishMenuRow}
-          props={{ id: data.id, name: data.name, type: data.type }}
-        />
+        {#if music.on && music.signedIn}
+          <PlaceMenuRow id={data.id} name={data.name} />
+        {/if}
+        {#if music.on}
+          <DownloadMenuRows id={data.id} />
+        {/if}
+        {#if music.on}
+          <PublishMenuRow id={data.id} name={data.name} type={data.type} />
+        {/if}
         <AppLink
           href={'/composer?songId=' + encodeURIComponent(data.id ?? '')}
           style="width:100%"

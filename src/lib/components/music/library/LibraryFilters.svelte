@@ -61,9 +61,9 @@
 
   /** How many instruments show before "All instruments": a game has dozens. */
   const INSTRUMENTS_FOLDED = 10;
-  /** The order and the game as the panel's pill of two: 2.5rem tall, ringed in the accent. */
+  /** The order and the game as the panel's pill of two, ringed in the accent. */
   const SEGMENTED =
-    'height:2.5rem;border-width:2px;background-color:color-mix(in srgb,var(--background) 70%,transparent);font-size:0.9375rem;font-weight:700;--slider-option-padding:0 1rem';
+    'height:1.875rem;border-width:2px;background-color:color-mix(in srgb,var(--background) 70%,transparent);font-size:0.875rem;font-weight:700;--slider-option-padding:0 0.875rem';
 
   /** The window where the panel is a sheet along the bottom: the style's own phone query. */
   const SHEET = 'only screen and (max-width: 920px)';
@@ -389,7 +389,7 @@
     right: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.625rem;
+    gap: 0.5rem;
     box-sizing: border-box;
     margin-top: 0.5rem;
     padding: 1rem 1.125rem 0.875rem;
@@ -441,7 +441,7 @@
   }
 
   .library-filter .library-filter-name {
-    padding-top: 0.5625rem;
+    padding-top: 0.3125rem;
     white-space: normal;
   }
 
@@ -449,9 +449,9 @@
     flex: 0 0 6.75rem;
   }
 
-  /* The pill's own buttons take the page's size of a control's words. */
+  /* The pill's own buttons take the panel's size of a control's words. */
   .library-filters :global(.multiple-option-slider button) {
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 700;
   }
 
@@ -459,19 +459,19 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem 0.45rem;
     min-width: 0;
   }
 
   .library-filter-more {
     flex-shrink: 0;
-    min-height: 2.75rem;
+    min-height: 1.875rem;
     padding: 0 0.375rem;
     border: none;
     border-radius: 0.375rem;
     background-color: transparent;
     color: inherit;
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 0.15em;

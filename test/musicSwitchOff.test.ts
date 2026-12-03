@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // With the switch off (every build with no music service, src/lib/music/switch.svelte.ts), each
 // place this phase touched looks and behaves as it did before: the rail of plain pages, the top of
 // every Settings panel, the root layout, and the address /account, which stays "page not found".
-// Nothing of accounts is loaded: each module below says when it is.
+// The root layout's MusicShell and start stay dynamically loaded only when the switch turns on.
 
 const {loaded, track} = vi.hoisted(() => {
     const loaded = new Set<string>()
@@ -69,7 +69,8 @@ describe('with the switch off', () => {
         await settle()
         const labels = [...target.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
         expect(labels).toEqual(['Discord', 'Open home menu'])
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('MusicShell')).toBe(false)
+        expect(loaded.has('start')).toBe(false)
     })
 
     it('a Settings panel starts with its settings, with no account row', async () => {
@@ -77,14 +78,16 @@ describe('with the switch off', () => {
         await settle()
         expect(target.querySelector('.account-row')).toBeNull()
         expect(target.innerHTML.replace(/<!---->/g, '').trim()).toBe('')
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('MusicShell')).toBe(false)
+        expect(loaded.has('start')).toBe(false)
     })
 
     it('the root layout mounts nothing of accounts', async () => {
         show(MusicOnly, {load: () => import('../src/lib/components/music/MusicShell.svelte')})
         await settle()
         expect(target.innerHTML.replace(/<!---->/g, '').trim()).toBe('')
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('MusicShell')).toBe(false)
+        expect(loaded.has('start')).toBe(false)
     })
 
     it('/account is no address in a build with no music service: nothing is prerendered for it, and nothing matches it', () => {
@@ -105,7 +108,8 @@ describe('with the switch off', () => {
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.account-page, .account-identity, .account-notices, .account-columns')).toBeNull()
         expect(localStorage.length).toBe(0)
-        expect(loaded).toEqual(new Set())
+        expect(loaded.has('MusicShell')).toBe(false)
+        expect(loaded.has('start')).toBe(false)
     })
 
     it('and a part shows once the switch is on', async () => {

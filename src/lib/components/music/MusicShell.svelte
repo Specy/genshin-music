@@ -11,8 +11,10 @@
    * choice are loaded only once someone is signed in; the dialog of a report, for anyone.
    */
   import { onDestroy, untrack } from 'svelte';
-  import { preloadData } from '$app/navigation';
+  import { goto, preloadData } from '$app/navigation';
+  import { page } from '$app/state';
   import { resolve } from '$app/paths';
+  import { appPathname } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -65,8 +67,23 @@
       ret,
       shownName(accountStore.state, accountStore.ownProfile)
     );
-    if (ret.kind === 'signed-in') logger.success(musicText(message));
-    else logger.error(musicText(message), 8000);
+    if (ret.kind === 'signed-in') {
+      logger.success(musicText(message));
+      if (
+        ret.first &&
+        accountStore.state.kind === 'signed-in' &&
+        appPathname(page.url.pathname) === '/account'
+      ) {
+        accountStore.redirectingToProfile = true;
+        void goto(resolve('/[account=account]/profile', { account: 'account' }), {
+          replaceState: true,
+        }).finally(() => {
+          accountStore.redirectingToProfile = false;
+        });
+      }
+    } else {
+      logger.error(musicText(message), 8000);
+    }
   }
 
   function showSignedOutPill() {

@@ -12,6 +12,8 @@ import { sayNotKept, sayNotRemoved } from '$lib/music/songPlaces.svelte';
 
 class SongsStore {
   songs: SongStorable[] = $state([]);
+  /** True once the initial read of stored songs has finished in the browser. */
+  loaded = $state(false);
   debouncer = createDebouncer(10);
 
   sync = async () => {
@@ -19,6 +21,7 @@ class SongsStore {
     this.debouncer(async () => {
       const songs = await songService.getStorableSongs();
       this.songs.splice(0, this.songs.length, ...songs);
+      this.loaded = true;
     });
   };
   _DANGEROUS_CLEAR_ALL_SONGS = async () => {

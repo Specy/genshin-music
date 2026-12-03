@@ -8,7 +8,7 @@
   //
   // The page opens (pageOpening.ts) when it is reached from another page of the App; on a cold load
   // its column only fades in, as it was drawn from the prerendered HTML before any script ran.
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import SimpleMenu from './SimpleMenu.svelte';
   import ReadingBackground from '../theme/ReadingBackground.svelte';
@@ -25,6 +25,7 @@
     cropped = true,
     narrow = false,
     floatingBarRoom = false,
+    scroll = false,
   }: {
     excludeMenu?: boolean;
     children?: Snippet;
@@ -41,6 +42,8 @@
      * the last of the content can scroll clear of it.
      */
     floatingBarRoom?: boolean;
+    /** Always show the document's vertical scrollbar so the column never shifts as content loads. */
+    scroll?: boolean;
   } = $props();
 
   const hasMenu = $derived(Boolean(menu) || !excludeMenu);
@@ -50,10 +53,17 @@
   // Read at init, as HomePage's `animateEntry` is: while a page is created the flag still
   // describes the navigation before it, false for the session's first page.
   const arrivedInApp = browserHistoryStore.hasSettledFirstNavigation;
+
+  onMount(() => browserHistoryStore.enterDimmedPage());
 </script>
 
 <div
-  class={['default-page', floatingBarRoom && 'default-page-floating-bar', cls]}
+  class={[
+    'default-page',
+    floatingBarRoom && 'default-page-floating-bar',
+    scroll && 'default-page-scroll',
+    cls,
+  ]}
   style="--page-rail:{hasMenu ? 'var(--menu-size)' : '0rem'};{pageStyle}"
 >
   <ReadingBackground image />

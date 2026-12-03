@@ -43,6 +43,7 @@ const original = {
     getBoundingClientRect: Element.prototype.getBoundingClientRect,
     matchMedia: window.matchMedia,
     arrivedInApp: browserHistoryStore.hasSettledFirstNavigation,
+    dimmedBackground: browserHistoryStore.previousPageHadDimmedBackground,
 }
 
 function stubWebAnimations() {
@@ -104,6 +105,7 @@ afterEach(() => {
     Element.prototype.getBoundingClientRect = original.getBoundingClientRect
     window.matchMedia = original.matchMedia
     browserHistoryStore.hasSettledFirstNavigation = original.arrivedInApp
+    browserHistoryStore.previousPageHadDimmedBackground = original.dimmedBackground
     music.service = null
 })
 
@@ -296,14 +298,40 @@ describe('where the page opening is played', () => {
         ['reached from another page of the App, with its own entry transition', true],
     ])('Home does not play the opening, %s', async (_, arrivedInApp) => {
         browserHistoryStore.hasSettledFirstNavigation = arrivedInApp
+        browserHistoryStore.previousPageHadDimmedBackground = false
         show(HomePage, {})
         await mutationsDelivered()
         expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(arrivedInApp)
+        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(false)
         const firstScreen = target.querySelector<HTMLElement>('.home-first-screen')!
         expect(firstScreen.querySelector('.home-content')).not.toBeNull()
         expect(played).toEqual([])
         // Its blocks are drawn: the opening, were it attached, would have played on them.
         open(firstScreen)
         expect(played.length).toBeGreaterThan(0)
+    })
+
+    it('Home skips transitioning its background overlay when arriving from a page that already has one, and transitions it when coming from a page without one', () => {
+        browserHistoryStore.hasSettledFirstNavigation = true
+
+        // Leaving a DefaultPage (dimmed reading background): snapshot before unmount -> background stays steady, content animates.
+        const reading = mount(DefaultPage, {target, props: {children: snippet('<p>Library</p>')}})
+        flushSync()
+        browserHistoryStore.snapshotDimmedBackground()
+        unmount(reading)
+        target.innerHTML = ''
+
+        const fromDimmed = mount(HomePage, {target, props: {}})
+        flushSync()
+        expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(false)
+        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(true)
+        unmount(fromDimmed)
+        target.innerHTML = ''
+
+        // Leaving an un-dimmed page (e.g. Player/Composer, no DefaultPage mounted): background transitions in too.
+        browserHistoryStore.snapshotDimmedBackground()
+        show(HomePage, {})
+        expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(true)
+        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(false)
     })
 })

@@ -27,10 +27,18 @@
 
   /**
    * `shows` says whether the panel lists a song, and `reveal` shows that song's row (SongMenu):
-   * then the line moves to its mark.
+   * then the line moves to its mark. `part` splits the signed-out banner to the bottom of the menu
+   * so it never shifts the search row and folders when it appears or is dismissed.
    */
-  let { shows, reveal }: { shows: (id: string) => boolean; reveal: (id: string) => void } =
-    $props();
+  let {
+    shows,
+    reveal,
+    part = 'all',
+  }: {
+    shows: (id: string) => boolean;
+    reveal: (id: string) => void;
+    part?: 'all' | 'top' | 'bottom';
+  } = $props();
 
   /** How long songs on their way to or from the Account wait before the line says so. */
   const HOLD_MS = 2000;
@@ -42,17 +50,16 @@
   const all = $derived(
     music.ready
       ? statusLines(syncStore.state, songsStore.songs.length, hidden, shows).filter(
-          (line) => line.kind !== 'saved'
+          (line) => line.kind !== 'saved' && !(line.kind === 'waiting' && !line.offline)
         )
       : []
   );
   /**
-   * Songs on their way to or from the Account while online: a move or a save that the service
-   * takes in a moment would make the line come and go, moving the whole list under it, so it shows
-   * only once it has lasted HOLD_MS.
+   * Songs on their way from the Account while online: a move or a delete that the service takes in
+   * a moment would make the line come and go, moving the whole list under it, so it shows only once
+   * it has lasted HOLD_MS.
    */
-  const passing = (line: StatusLine) =>
-    (line.kind === 'waiting' || line.kind === 'leaving') && !line.offline;
+  const passing = (line: StatusLine) => line.kind === 'leaving' && !line.offline;
   const anyPassing = $derived(all.some(passing));
   let held = $state(false);
   $effect(() => {
@@ -63,7 +70,14 @@
     const timer = setTimeout(() => (held = true), HOLD_MS);
     return () => clearTimeout(timer);
   });
-  const lines = $derived(all.filter((line) => held || !passing(line)));
+  const lines = $derived(
+    all.filter((line) => {
+      if (!held && passing(line)) return false;
+      if (part === 'top') return line.kind !== 'signed-out';
+      if (part === 'bottom') return line.kind === 'signed-out';
+      return true;
+    })
+  );
 
   /**
    * Moves to the mark of the song whose row was just shown, in the panel this line is at the top
@@ -85,7 +99,7 @@
 </script>
 
 {#if lines.length > 0}
-  <div class="place-status" bind:this={status}>
+  <div class={['place-status', { 'place-status-bottom': part === 'bottom' }]} bind:this={status}>
     {#each lines as line (line.kind)}
       {#if line.kind === 'changed'}
         {@const shown = line.shown}
@@ -110,18 +124,18 @@
           <span class="place-status-words">{statusText(line)}</span>
           <AppButton
             cssVar="accent"
-            style="min-height:2.75rem;padding:0.3rem 0.875rem;border-radius:0.625rem"
-            onclick={() => void signIn()}
+            style="min-width:auto;padding:0.25rem 0.65rem;border-radius:0.35rem;font-size:0.8rem;line-height:1.2"
+            onclick={() => void signIn(undefined, { landOnAccount: true })}
           >
             {t('music:sign_in')}
           </AppButton>
           {#if line.kind === 'signed-out'}
             <IconButton
-              size="2.75rem"
+              size="1.5rem"
               ariaLabel={t('places:hide_line')}
               tooltip={t('places:hide_line')}
               tooltipPosition="left"
-              style="background-color:transparent;color:inherit"
+              style="background-color:transparent;color:inherit;font-size:0.8rem"
               onclick={() => {
                 localStorage.setItem(HIDDEN, 'yes');
                 hidden = true;
@@ -150,6 +164,11 @@
     margin-bottom: 0.5rem;
     font-size: 0.9rem;
     color: var(--menu-background-text);
+  }
+
+  .place-status-bottom {
+    margin-top: 0.45rem;
+    margin-bottom: 0;
   }
 
   .place-status-line {
@@ -191,14 +210,16 @@
     color: var(--orange);
   }
 
-  /* The Song Library's notice, fitted to the panel: a rounded line ringed in the secondary colour. */
+  /* Compact signed-out notice fitted below the song list so it takes little space. */
   .place-status-signed-out {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
-    border-radius: var(--radius-card);
+    gap: 0.4rem;
+    padding: 0.3rem 0.3rem 0.3rem 0.6rem;
+    border-radius: 0.4rem;
     border: solid 1px var(--secondary);
+    font-size: 0.8rem;
+    line-height: 1.25;
     font-weight: 600;
     opacity: 1;
   }
