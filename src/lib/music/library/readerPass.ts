@@ -159,7 +159,7 @@ export class ReaderPassKeeper {
     return outcome;
   }
 
-  /** Asks for a pass ahead of the first read, as a library page opens. */
+  /** Asks for a pass ahead of the first read, as a page shows a song the person could play. */
   prepare(service: MusicAppService): void {
     void this.passFor(service);
   }

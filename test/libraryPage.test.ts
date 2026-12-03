@@ -68,6 +68,8 @@ import {isNewSong, NEW_SONG_DAYS} from '../src/lib/music/library/newSong'
 import {tInstrument} from '../src/lib/i18n/binding.svelte'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
 import {buildComposedSong} from './builders'
+import {readerPasses} from '../src/lib/music/library/readerPass'
+import {music} from '../src/lib/music/switch.svelte'
 import {game as currentGame} from '$game'
 
 const GAME = currentGame.id === 'sky' ? 'sky' : 'genshin'
@@ -876,6 +878,52 @@ describe('for the keyboard and screen readers', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(filters))
         await vi.waitFor(() => expect(target.querySelector('.library-chosen')).toBeNull())
         expect(text(target.querySelector('.library-status'))).toBe('There are no songs in the Song Library yet.')
+    })
+})
+
+describe('the Reader Pass, signed out', () => {
+    const passes = () => harness?.standIn.calls.filter(call => call === 'library.readerPass').length ?? 0
+
+    it('is asked for once a song shows, its check run then, so that it is ready by the first listen', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path'}])
+        show(LibraryPage)
+        await vi.waitFor(() => expect(cards()).toHaveLength(1))
+        // CHECK_NEEDED, the check (the stand-in, with no site key), and the pass asked for with its token.
+        await vi.waitFor(() => expect(passes()).toBe(2))
+        cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.listen-button')?.click()
+        await vi.waitFor(() => expect(harness?.standIn.fileReads).toHaveLength(1))
+        expect(harness.standIn.fileReads[0]?.pass).toMatch(/^stand-in-pass-/)
+        expect(passes()).toBe(2)
+    })
+
+    it('is not asked for while the library shows no song, and the check runs only when a file is first read', async () => {
+        harness = await startHarness({signedIn: false})
+        show(LibraryPage)
+        await vi.waitFor(() => expect(text()).toContain('There are no songs in the Song Library yet.'))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
+        expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()
+
+        // A file read with the page still showing none (as a Download of a newer version in the
+        // person's own songs reads one): the page's check runs then, and the read carries the pass.
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        const service = music.service
+        if (service === null) throw new Error('no service')
+        const read = await readerPasses.readFile(service, {id: ids['Moonlit Path'], version: 1})
+        expect(read.ok).toBe(true)
+        expect(passes()).toBe(2)
+        expect(harness.standIn.fileReads[0]?.pass).toMatch(/^stand-in-pass-/)
+    })
+
+    it('is not asked for when the filters find no song', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, [{title: 'Moonlit Path', other: true}])
+        openAt('/library?kind=recorded')
+        show(LibraryPage)
+        await vi.waitFor(() => expect(text()).toContain('No songs match.'))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
     })
 })
 

@@ -1155,7 +1155,8 @@
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
-<ReaderCheck />
+<!-- The pass asked for once the song shows, to be ready by its first listen. -->
+<ReaderCheck prepare={song !== null} />
 
 <style>
   .song-page {

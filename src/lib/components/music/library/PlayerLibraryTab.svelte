@@ -360,7 +360,9 @@
 </div>
 
 <!-- The check of a reader with no sign-in, as on the library's pages: the tab reads files too. -->
-<ReaderCheck />
+<!-- The pass asked for once the open tab shows a song, to be ready by the first one played: the tab
+     is there, closed, on every opening of the Player. -->
+<ReaderCheck prepare={open && shown?.kind === 'ready' && shown.songs.length > 0} />
 
 <style>
   .library-tab {

@@ -3,14 +3,17 @@
    * The check of a reader with no sign-in, on the library's pages (the library's home, a song's page,
    * an author's profile), where a Reader Pass is first needed [0042]: Turnstile, its script loaded
    * only here and only while the music switch is on, in a build with a site key; else a stand-in
-   * (library/readerCheck.ts). As the page opens, once the start has read who is signed in, the pass
-   * is asked for, so that it is ready by the first listen; signed out that runs the check, which most
-   * people never see. Drawn in the page's corner, where a doubtful reader's checkbox shows.
+   * (library/readerCheck.ts). Once the page shows a song the person could play, and the start has
+   * read who is signed in, the pass is asked for, so that it is ready by the first listen; signed out
+   * that runs the check, which most people never see. Drawn in the page's corner, where a doubtful
+   * reader's checkbox shows.
    *
-   * MusicShell places one on every page with `prepare` off: it asks for nothing as the page opens,
-   * and runs only when a file is read there with no pass to read it with, as the Download of a newer
-   * version in the person's own songs does; a library page's or the Player's Library tab's own takes
-   * its place while it is open.
+   * A page that shows no song (an empty library, a search with no results, the Player's tab while it
+   * is closed) passes `prepare` off: it asks for nothing, and loads nothing of Turnstile, until a file
+   * is first read there with no pass to read it with, when its check runs. MusicShell places one on
+   * every page with `prepare` off for the same, as the Download of a newer version in the person's own
+   * songs reads a file; a library page's or the Player's Library tab's own takes its place while it is
+   * open.
    */
   import { untrack } from 'svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -19,7 +22,8 @@
   import { readerPasses, useReaderCheck } from '$lib/music/library/readerPass';
   import { standInCheck, turnstileCheck } from '$lib/music/library/readerCheck';
 
-  let { prepare = true }: { prepare?: boolean } = $props();
+  /** Whether to ask for the pass now: the page shows at least one song the person could play. */
+  let { prepare }: { prepare: boolean } = $props();
 
   let container = $state<HTMLDivElement | null>(null);
 

@@ -617,7 +617,8 @@
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
-<ReaderCheck />
+<!-- The pass asked for once one of the author's songs shows, to be ready by the first listen. -->
+<ReaderCheck prepare={shown.kind === 'ready' && shown.songs.length > 0} />
 
 <style>
   .author-page {

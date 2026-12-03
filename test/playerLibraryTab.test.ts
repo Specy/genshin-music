@@ -280,6 +280,19 @@ describe("the Player's Library tab, with the switch on", () => {
         expect(harness?.standIn.fileReads[0]?.pass).toMatch(/^stand-in-pass-/)
     })
 
+    it('asks for no pass on opening the Player, its tab closed, nor in the open tab while it shows no song', async () => {
+        harness = await startHarness({signedIn: false})
+        const passes = () => harness?.standIn.calls.filter(call => call === 'library.readerPass').length ?? 0
+        showMenu()
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
+        openTab()
+        await vi.waitFor(() => expect(text(tab())).toContain('There are no songs in the Song Library yet.'))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
+        expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()
+    })
+
     it("a row has one way to play: its play button plays on the Player's keyboard, as its title does, and starts no listen", async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, ['Moonlit Path'])
