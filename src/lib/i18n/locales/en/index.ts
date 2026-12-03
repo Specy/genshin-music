@@ -1512,9 +1512,9 @@ export const i18n_en = {
     // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".
     text_claims:
       "A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.",
-    text_check_unavailable: 'Publishing is not available right now. Try again in a few minutes.',
-    profile_check_unavailable:
-      'Your profile cannot be changed right now. Try again in a few minutes.',
+    // The check of a text did not answer; it can stay so until the next day, so these promise no time.
+    text_check_unavailable: 'Publishing is not available right now. Try again later.',
+    profile_check_unavailable: 'Your profile cannot be changed right now. Try again later.',
     // wait is as in rate_limited: the limit counts the songs published in one day from the first.
     publishing_limit_reached:
       'You have published as many songs as you can in one day. You can publish again {{wait}}.',

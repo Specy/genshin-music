@@ -443,7 +443,7 @@ describe('publishing a song', () => {
         const later = await ownSong(longSong('Later', 26))
         await openForm(later)
         publishButton()?.click()
-        await vi.waitFor(() => expect(text(songMessage())).toBe('Publishing is not available right now. Try again in a few minutes.'))
+        await vi.waitFor(() => expect(text(songMessage())).toBe('Publishing is not available right now. Try again later.'))
     })
 
     it('says each refusal about the song in its words: the day\'s limit with its wait, a song for the other game, notes the owner hid, a suspended account', async () => {

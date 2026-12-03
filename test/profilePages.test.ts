@@ -684,7 +684,7 @@ describe('editing one\'s profile', () => {
         h.standIn.setTextCheck(false)
         type(nameInput(), 'Ana')
         save().click()
-        await vi.waitFor(() => expect(problems()).toEqual(['Your profile cannot be changed right now. Try again in a few minutes.']))
+        await vi.waitFor(() => expect(problems()).toEqual(['Your profile cannot be changed right now. Try again later.']))
         expect(nameInput()?.value).toBe('Ana')
     })
 

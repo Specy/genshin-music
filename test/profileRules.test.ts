@@ -172,7 +172,7 @@ describe('the change sent', () => {
         expect(problemText({field: 'handle', kind: 'rules'})).toBe('Use 3 to 20 lowercase letters (a–z), numbers or _, starting with a letter.')
         expect(problemText({field: 'handle', kind: 'changed-recently', changeAfter}, 'en')).toBe('You can change your handle again on December 12, 2026.')
         expect(problemText({field: 'name', kind: 'refused'})).toBe("This can't be shown as written. Change the wording and try again.")
-        expect(problemText({field: 'save', kind: 'check-unavailable'})).toBe('Your profile cannot be changed right now. Try again in a few minutes.')
+        expect(problemText({field: 'save', kind: 'check-unavailable'})).toBe('Your profile cannot be changed right now. Try again later.')
         expect(problemText({field: 'link', index: 0, kind: 'shape'})).toContain('Type only what comes after the address')
     })
 })
