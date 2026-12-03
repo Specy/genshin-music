@@ -31,6 +31,8 @@
     "build:genshin-no-root": "node ./scripts/buildApp.js Genshin false",
     "build:all": "node ./scripts/buildApp.js All",
     "build:all-no-root": "node ./scripts/buildApp.js All false",
+    "build:experiment": "node ./scripts/deployExperiment.js --build-only",
+    "deploy:experiment": "node ./scripts/deployExperiment.js",
     "dev:sky": "node ./scripts/startApp.js Sky",
     "dev:genshin": "node ./scripts/startApp.js Genshin",
     "test": "npm run test:genshin && npm run test:sky && npm run test:song-format",

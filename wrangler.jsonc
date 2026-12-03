@@ -8,8 +8,8 @@
 // development server (`npm run dev:*`) and `wrangler dev` with no --env run it. scripts/buildApp.js
 // then moves each game's build to build/<game> and its Worker to build/workers/<game>, which the
 // environments below deploy: one Worker for each game and environment, and the single-domain beta,
-// which serves both Apps under /skyMusic and /genshinMusic from one Worker. Always deploy with
-// --env.
+// which serves both Apps under /skyMusic and /genshinMusic from one Worker, and each game's Worker
+// for the experiment environment. Always deploy with --env.
 //
 // MUSIC is the music App Service's AppPages entrypoint (specy-services, services/music/src/
 // app-pages.ts): the public reads of the Song Library, through a service binding, for the pages
@@ -90,6 +90,31 @@
           "entrypoint": "AppPages",
           "remote": true,
         },
+      ],
+    },
+    // The experiment environment (scripts/experiment.js; specy-services' README, "The experiment
+    // environment"): each App's Worker on the owner's separate experiment account, which has no
+    // domain, at its workers.dev address only (https://<name>.local-579.workers.dev), bound to the
+    // experiment music Worker. Built and deployed from the owner's terminal with
+    // `npm run deploy:experiment`, never by a workflow.
+    "sky-experiment": {
+      "name": "sky-music-experiment",
+      "main": "build/workers/skyMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
+      "workers_dev": true,
+      "preview_urls": false,
+      "services": [
+        { "binding": "MUSIC", "service": "specy-music-experiment", "entrypoint": "AppPages" },
+      ],
+    },
+    "genshin-experiment": {
+      "name": "genshin-music-experiment",
+      "main": "build/workers/genshinMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
+      "workers_dev": true,
+      "preview_urls": false,
+      "services": [
+        { "binding": "MUSIC", "service": "specy-music-experiment", "entrypoint": "AppPages" },
       ],
     },
     // build:all-no-root: both Apps under their base paths, from build/ as it is.

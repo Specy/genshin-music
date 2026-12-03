@@ -71,6 +71,17 @@ A build has no music service unless it is given one: the deploy workflows set `P
 npm run build:sky -- --music=local && npm run preview:sky      # or --music=beta for both
 ```
 
+### The experiment environment
+
+The experiment environment (specy-services' README, "The experiment environment") runs the whole system on the owner's separate experiment Cloudflare account, so that the setup and the deploy are tried for real before Beta. That account has no domain, so every Worker answers at its workers.dev address on the account's subdomain, `local-579`. Each App has its own experiment Worker there, `env.sky-experiment` and `env.genshin-experiment` in `wrangler.jsonc`, at <https://sky-music-experiment.local-579.workers.dev> and <https://genshin-music-experiment.local-579.workers.dev>, the addresses the experiment music service accepts its Apps at, with its `MUSIC` binding on the experiment music Worker (`specy-music-experiment`). The App and the service are then on one site, `local-579.workers.dev`, so the browser sends the service's sign-in cookie with the App's calls. The single-domain beta has no experiment copy, and no workflow deploys experiment: the owner does, from a checkout of this branch, after specy-services' servers are deployed there (the App's Worker binds to the music Worker, which has to exist first).
+
+```sh
+PUBLIC_TURNSTILE_SITE_KEY=<site key> npm run deploy:experiment    # in the owner's terminal, with the experiment profile loaded
+PUBLIC_TURNSTILE_SITE_KEY=<site key> npm run build:experiment     # the build alone, needing no token
+```
+
+The site key is the music Apps' Turnstile widget's for experiment, which specy-services' `pnpm infra:plan --env experiment` prints ("the site key of specy-music-experiment, for the Apps' pages"). `scripts/deployExperiment.js` builds both Apps as `npm run build:all` does, against <https://specy-music-experiment.local-579.workers.dev>, with that key and `PUBLIC_IS_BETA`, which keeps the pages out of search engines as a beta's are, then runs `wrangler deploy --env sky-experiment` and `--env genshin-experiment`. It refuses to deploy unless the experiment profile's token is loaded (`CLOUDFLARE_PROFILE` is `experiment`, as in the owner's new terminals, or with `cf-exec experiment npm run deploy:experiment`), so that the Apps never go to another account with `wrangler login`'s token or Beta's. Then open an App's address and sign in: the code is not emailed there, and is read from the experiment Platform's output (specy-services' README, "The experiment environment").
+
 # How to build
 
 You can use the scripts `npm run build:genshin` and `npm run build:sky` which will build the correct app, or `npm run build:all` to build both. These build for hosting each app at the root of its own domain.
