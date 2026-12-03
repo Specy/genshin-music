@@ -37,6 +37,23 @@ export type PublicRead<T> =
   | { readonly kind: 'unavailable' }
   | { readonly kind: 'off' };
 
+/**
+ * The headers of an answer that the Contract's client reads by name (oRPC's fetch adapter): the
+ * server's page keeps only these of each read (src/hooks.server.ts), and SvelteKit's fetch in a load
+ * throws when any other is read by name, so the client must never need another one, such as the
+ * Retry-After of a limit: the error's own data says how long to wait (readPublic).
+ */
+const CLIENT_READS: ReadonlySet<string> = new Set([
+  'content-type',
+  'content-length',
+  'content-disposition',
+]);
+
+/** Whether the page keeps `name` of a read's answer (src/hooks.server.ts, filterSerializedResponseHeaders). */
+export function clientReadsHeader(name: string): boolean {
+  return CLIENT_READS.has(name.toLowerCase());
+}
+
 /** The public reads, as the pages' loads read them with `fetch` (SvelteKit's, in a load). */
 export function pagesReader(fetch: typeof globalThis.fetch) {
   return createMusicClient({ origin: MUSIC_PAGES_ORIGIN, fetch: (url, init) => fetch(url, init) })

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {MUSIC_OFF, pagesReader, readPublic} from '../src/lib/music/publicReads'
+import {clientReadsHeader, MUSIC_OFF, pagesReader, readPublic} from '../src/lib/music/publicReads'
 import {encodeRpc} from '../src/lib/music/demoPages'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {encodeSongFile} from '../src/lib/sync/songFile'
@@ -92,6 +92,34 @@ describe('a public read', () => {
         expect(await read(() => new Response('<html>', {status: 502}))).toEqual({kind: 'unavailable'})
         const offline = pagesReader(async () => { throw new TypeError('offline') })
         expect(await readPublic(offline.songs.get({id: 'song00000000000001'}))).toEqual({kind: 'unavailable'})
+    })
+})
+
+describe('a public read through SvelteKit\'s fetch in a load', () => {
+    /**
+     * The answer as SvelteKit's fetch in a load gives it on the server: reading by name a header the
+     * page does not keep (src/hooks.server.ts, filterSerializedResponseHeaders) throws.
+     */
+    function guarded(answer: Response): Response {
+        const get = answer.headers.get.bind(answer.headers)
+        answer.headers.get = (name: string) => {
+            const value = get(name)
+            if (value !== null && !clientReadsHeader(name)) throw new Error(`Failed to get response header "${name.toLowerCase()}"`)
+            return value
+        }
+        return answer
+    }
+
+    it('reads a limit with its Retry-After and other headers present, from the error\'s data alone', async () => {
+        const headers = {'retry-after': '30', 'cache-control': 'no-store', 'x-request-id': 'req-1', 'ratelimit-reset': '30'}
+        const read = (answer: () => Response) =>
+            readPublic(pagesReader(fetchAnswering(() => guarded(answer())).fetch).songs.get({id: 'song00000000000001'}))
+        expect(await read(() => json(429, error(429, 'RATE_LIMITED', {retryAfterSeconds: 30}), headers))).toEqual({kind: 'limited', retryAfterSeconds: 30})
+        expect(await read(() => json(404, error(404, 'PUBLISHED_SONG_NOT_FOUND'), headers))).toEqual({kind: 'not-found'})
+        const {world, id} = await standIn()
+        const song = await world.service.public.songs.get({id})
+        if (!song.ok) throw new Error('the stand-in did not answer')
+        expect(await read(() => json(200, encodeRpc(song.value), headers))).toEqual({kind: 'found', value: song.value})
     })
 })
 

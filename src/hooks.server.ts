@@ -6,17 +6,11 @@ import { chooseLanguage, LANGUAGE_COOKIE } from '$i18n/languageChoice';
 import { renderLanguageFrom } from '$i18n/renderLanguage';
 import { APP_NAME } from '$core/legacyConfig';
 import { themeCopyKey } from '$lib/components/theme/themeCopy';
+import { clientReadsHeader } from '$lib/music/publicReads';
 
 // The root layout renders the page in the request's language ($i18n/renderLanguage.ts): SvelteKit
 // renders within the request, so the request's own is read as the render starts.
 renderLanguageFrom(() => getRequestEvent().locals.lang);
-
-/** The headers of an answer that the Contract's client reads (oRPC's fetch adapter). */
-const CLIENT_READS: ReadonlySet<string> = new Set([
-  'content-type',
-  'content-length',
-  'content-disposition',
-]);
 
 /** The key app.html's first-paint script reads the theme's copy under: the App's own. */
 const THEME_KEY = themeCopyKey(APP_NAME);
@@ -36,7 +30,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     // The Song Library's pages read the music service with the Contract's client, in their loads
     // (src/lib/music/publicReads.ts), which reads an answer by these headers: on the server, and
     // in the browser from the answer the server read and kept in the page.
-    filterSerializedResponseHeaders: (name) => CLIENT_READS.has(name),
+    filterSerializedResponseHeaders: clientReadsHeader,
     transformPageChunk: ({ html }) =>
       html.replace('%app.lang%', lang).replace('%app.theme_key%', THEME_KEY),
   });
