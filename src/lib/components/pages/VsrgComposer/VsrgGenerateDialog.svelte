@@ -296,10 +296,13 @@
               <span class="text-ellipsis">{part.alias}</span>
               <span class="generate-part-detail">
                 {t('vsrg_composer:generate.part_notes', { notes: part.noteCount })}
-                {#if part.proposed && part.reason !== ''}
-                  · {t('vsrg_composer:generate.part_proposed', { reasons: part.reason })}
-                {/if}
               </span>
+              {#if part.proposed && part.reason !== ''}
+                <!-- Why it was proposed, on a line of its own under the count. -->
+                <span class="generate-part-detail">
+                  {t('vsrg_composer:generate.part_proposed', { reasons: part.reason })}
+                </span>
+              {/if}
             </Column>
             {#if part.noteCount > 0 && !part.performable}
               <span class="generate-part-doubled">

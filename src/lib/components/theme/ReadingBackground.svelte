@@ -1,0 +1,131 @@
+<script lang="ts">
+  // The reading pages' own background (DefaultPage, Home): a soft glow of the accent at the top
+  // and the "Starsong" tiles of staff lines and notes, faint, behind the content. The page it sits
+  // in has to be its containing block (`position: relative`) over the page's full scroll height,
+  // so the pattern scrolls with the content and starts at the same point on every page.
+  //
+  // The tiles are a layer of their own, apart from the content's: drawing a stretch of them costs
+  // far more than drawing the text and cards over it (their curves are drawn again for every
+  // stretch), so on a fast scroll the content no longer waits for them, and a change to the
+  // content (a button pressed, a card hovered) does not draw them again.
+  //
+  // A theme that sets its own background image for the page wins over the glow and the tiles. With
+  // `image` (DefaultPage) that image is drawn instead, the way Home draws it (AppBackground under
+  // HomePage's veil of the page's colour): covering the window and staying put while the page
+  // scrolls. Without it (Home, which draws the image itself) nothing is drawn then.
+  import { ThemeProvider as theme, type BackgroundProps } from '$core/theme/ThemeProvider.svelte';
+  import linesTile from '$lib/assets/images/background/tile-starsong-lines.svg';
+  import notesTile from '$lib/assets/images/background/tile-starsong-notes.svg';
+
+  let { page = 'Main', image = false }: { page?: BackgroundProps; image?: boolean } = $props();
+
+  const themeImage = $derived(theme.getOther(`backgroundImage${page}`));
+  // HomePage's veil, word for word: the image reads through the page's colour, faintly.
+  const veil = $derived(theme.get('background').fade(0.1).toString());
+</script>
+
+{#if !themeImage}
+  <div class="reading-background" aria-hidden="true">
+    <div class="reading-background-glow"></div>
+    <div class="reading-background-tiles">
+      <!-- The lines tile is one colour, so it is a mask over the page's text colour and follows
+           the theme; the notes tile keeps its own two colours. -->
+      <div
+        class="reading-background-tile reading-background-lines"
+        style="-webkit-mask-image:url({linesTile});mask-image:url({linesTile})"
+      ></div>
+      <div
+        class="reading-background-tile reading-background-notes"
+        style="background-image:url({notesTile})"
+      ></div>
+    </div>
+  </div>
+{:else if image}
+  <div
+    class="reading-background-image"
+    aria-hidden="true"
+    style:background-image="linear-gradient({veil}, {veil}), url({JSON.stringify(themeImage)})"
+  ></div>
+{/if}
+
+<style>
+  /* z-index -1: it paints under everything of the page that is in flow, without making the page a
+     stacking context that would trap the rail and the page's popups under the shell's floating
+     parts. In landscape it starts after the rail (`--page-rail`, set by DefaultPage), so the
+     pattern is centred on the content area. */
+  .reading-background {
+    position: absolute;
+    inset: 0;
+    left: var(--page-rail, 0rem);
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .reading-background-glow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 35rem;
+    background: radial-gradient(70% 100% at 50% 0%, rgba(var(--accent-rgb), 0.13), transparent);
+  }
+
+  /* Its own layer (see the header), which the compositor scrolls as it is. */
+  .reading-background-tiles {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+  }
+
+  /* The theme's image covers the whole window, under the rail too, as on Home. */
+  .reading-background-image {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  @media (orientation: portrait) {
+    .reading-background {
+      left: 0;
+    }
+  }
+
+  /* One size and position for both tiles, so they stay aligned with each other; rem so the app's
+     scale setting scales the pattern with everything else. */
+  .reading-background-tile {
+    position: absolute;
+    inset: 0;
+    opacity: 0.25;
+  }
+
+  .reading-background-lines {
+    background-color: var(--background-text);
+    -webkit-mask-repeat: repeat;
+    mask-repeat: repeat;
+    -webkit-mask-position: center top;
+    mask-position: center top;
+    -webkit-mask-size: 100rem 75rem;
+    mask-size: 100rem 75rem;
+  }
+
+  .reading-background-notes {
+    background-repeat: repeat;
+    background-position: center top;
+    background-size: 100rem 75rem;
+  }
+
+  @media print {
+    .reading-background,
+    .reading-background-image {
+      display: none;
+    }
+  }
+</style>

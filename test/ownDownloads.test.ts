@@ -32,6 +32,7 @@ import type {SongStorable} from '../src/lib/core/Songs/Song.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {goto} from '$app/navigation'
 import {askVersions, versionsShown} from '../src/lib/music/library/ownDownloads.svelte'
+import {uneditedDownload} from '../src/lib/music/library/unedited.svelte'
 import {buildComposedSong} from './builders'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
@@ -62,6 +63,29 @@ const menuOf = (name: string) => [...rowOf(name).querySelectorAll('.floating-dro
 const menuRow = (name: string, words: string) => {
     const found = [...rowOf(name).querySelectorAll<HTMLButtonElement>('.floating-dropdown-children button')].find(row => text(row) === words)
     if (found === undefined) throw new Error(`no "${words}" in the menu of "${name}"`)
+    return found
+}
+
+/** Opens the Filters at the end of the panel's search. */
+async function openFilters() {
+    // The panel's part of the Song Library comes in behind the switch, the first time of the file
+    // as the test runner first reads it.
+    await vi.waitFor(() => expect(target.querySelector('.song-filters-button')).not.toBeNull(), {timeout: 10000})
+    if (target.querySelector('.song-filter-menu') === null) target.querySelector<HTMLButtonElement>('.song-filters-button')?.click()
+    flushSync()
+}
+/** The names of the Filters' groups, as a screen reader hears each group named. */
+const groupNames = () => [...target.querySelectorAll('.song-filter-menu .song-filter-group')]
+    .map(group => text(document.getElementById(group.getAttribute('aria-labelledby') ?? '')))
+/** The chips of the Filters' group `name`. */
+const chipsOf = (name: string) => {
+    const group = [...target.querySelectorAll('.song-filter-menu .song-filter-group')]
+        .find(one => text(document.getElementById(one.getAttribute('aria-labelledby') ?? '')) === name)
+    return [...(group?.querySelectorAll<HTMLButtonElement>('.chip') ?? [])]
+}
+const chipOf = (name: string, words: string) => {
+    const found = chipsOf(name).find(one => text(one) === words)
+    if (found === undefined) throw new Error(`no chip "${words}" in "${name}": ${text()}`)
     return found
 }
 
@@ -143,7 +167,9 @@ describe('a Download among the person\'s songs', () => {
         ])
         const versions = vi.spyOn(harness.standIn.service.public.songs, 'versions')
         showPanel(songs)
-        await vi.waitFor(() => expect(rowOf('Old Starfall').querySelector('[data-newer-version]')).not.toBeNull())
+        // The panel's part of the Song Library comes in behind the switch, the first time of the
+        // file as the test runner first reads it.
+        await vi.waitFor(() => expect(rowOf('Old Starfall').querySelector('[data-newer-version]')).not.toBeNull(), {timeout: 10000})
         expect(versions).toHaveBeenCalledTimes(1)
         expect(versions.mock.calls[0][0].ids).toEqual(expect.arrayContaining([first, second]))
         expect(versions.mock.calls[0][0].ids).toHaveLength(2)
@@ -189,7 +215,8 @@ describe('a Download among the person\'s songs', () => {
         showPanel(songs)
         await vi.waitFor(() => expect(rowNames()).toEqual(['My Own Tune']))
         await vi.waitFor(() => expect(menuOf('My Own Tune')).toContain('Rename'))
-        expect(target.querySelector('.origin-filter')).toBeNull()
+        await openFilters()
+        expect(groupNames()).toEqual(['Complexity', 'Length'])
         expect(versions).not.toHaveBeenCalled()
     })
 
@@ -202,20 +229,21 @@ describe('a Download among the person\'s songs', () => {
             {name: 'My Own Tune'},
         ])
         showPanel(songs)
-        await vi.waitFor(() => expect(target.querySelector('.origin-filter')).not.toBeNull())
-        const option = (name: string) => {
-            const found = target.querySelector<HTMLButtonElement>(`.origin-filter button[aria-label="${name}"]`)
-            if (found === null) throw new Error(`no option "${name}"`)
-            return found
-        }
-        expect(target.querySelector('.origin-filter [role="radiogroup"], .origin-filter [aria-label="Show songs by where they came from"]')).not.toBeNull()
-        option('Downloaded from the Song Library').click()
+        await openFilters()
+        // A group of the Filters, named "Origin", while the panel lists a Download; each chip says
+        // whether it is pressed, and with none pressed every song shows.
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Origin', 'Complexity', 'Length']))
+        expect(chipsOf('Origin').map(one => text(one))).toEqual(['Yours', 'Downloads'])
+        expect(chipsOf('Origin').map(one => one.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
+        chipOf('Origin', 'Downloads').click()
         flushSync()
         expect(rowNames().sort()).toEqual(['My Moonlit Path', 'Old Starfall'])
-        option('Songs you made').click()
+        chipOf('Origin', 'Yours').click()
         flushSync()
         expect(rowNames()).toEqual(['My Own Tune'])
-        option('All songs').click()
+        expect(chipsOf('Origin').map(one => one.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+        // Pressed again, a chip lets its filter go.
+        chipOf('Origin', 'Yours').click()
         flushSync()
         expect(rowNames()).toHaveLength(3)
     })
@@ -237,15 +265,14 @@ describe('a Download among the person\'s songs', () => {
         await harness.device.writeSong({...buildComposedSong().serialize(), id: kept, name: 'My Own Tune', folderId: null})
         await harness.engine.moveToAccount([kept])
         showPanel(songs)
-        const chip = (value: string) => {
-            const found = target.querySelector<HTMLButtonElement>(`.song-filters button[data-value="${value}"]`)
-            if (found === null) throw new Error(`no chip "${value}" in: ${text()}`)
-            return found
-        }
-        await vi.waitFor(() => expect(chip('downloads').textContent?.trim()).toBe('Downloads'))
-        expect([...target.querySelectorAll('.song-filters button')].map(one => text(one))).toEqual(['All', 'Account', 'Device', 'Yours', 'Downloads'])
-        // The slider of before is not shown signed in.
-        expect(target.querySelector('.origin-filter')).toBeNull()
+        await openFilters()
+        // Both in the one panel of Filters, each a group of chips.
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Origin', 'Complexity', 'Length']), {timeout: 10000})
+        expect(chipsOf('Saved in').map(one => text(one))).toEqual(['Account', 'Device'])
+        expect(chipsOf('Origin').map(one => text(one))).toEqual(['Yours', 'Downloads'])
+        const chip = (value: string) => value === 'account' || value === 'device'
+            ? chipOf('Saved in', value === 'account' ? 'Account' : 'Device')
+            : chipOf('Origin', value === 'mine' ? 'Yours' : 'Downloads')
         const press = (value: string) => {
             chip(value).click()
             flushSync()
@@ -254,15 +281,17 @@ describe('a Download among the person\'s songs', () => {
         expect(rowNames().sort()).toEqual(['Another Tune', 'My Own Tune'])
         press('device')
         expect(rowNames()).toEqual(['Another Tune'])
-        expect(['all', 'account', 'device', 'mine', 'downloads'].map(value => chip(value).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'true', 'false'])
+        expect(['account', 'device', 'mine', 'downloads'].map(value => chip(value).getAttribute('aria-pressed'))).toEqual(['false', 'true', 'true', 'false'])
         press('downloads')
         expect(rowNames()).toEqual(['Old Starfall'])
         press('account')
         expect(rowNames()).toEqual([])
         press('downloads')
         expect(rowNames()).toEqual(['My Own Tune'])
-        press('all')
+        // Pressed again, the place lets its filter go too: every song shows.
+        press('account')
         expect(rowNames()).toHaveLength(3)
+        expect(['account', 'device', 'mine', 'downloads'].map(value => chip(value).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'false'])
         // One request for the versions of the panel's Downloads, as before.
         await vi.waitFor(() => expect(rowOf('Old Starfall').querySelector('[data-newer-version]')).not.toBeNull())
         expect(versions).toHaveBeenCalledTimes(1)
@@ -275,8 +304,10 @@ describe('a Download among the person\'s songs', () => {
         await signInAna(harness)
         const songs = await ownSongs([{name: 'My Own Tune'}])
         showPanel(songs)
-        await vi.waitFor(() => expect(target.querySelector('.song-filters')).not.toBeNull())
-        expect([...target.querySelectorAll('.song-filters button')].map(one => text(one))).toEqual(['All', 'Account', 'Device'])
+        await openFilters()
+        await vi.waitFor(() => expect(target.querySelector('.song-filters')).not.toBeNull(), {timeout: 10000})
+        expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length'])
+        expect(chipsOf('Saved in').map(one => text(one))).toEqual(['Account', 'Device'])
     })
 
     it('asks only about the Downloads the panel lists', async () => {
@@ -327,15 +358,68 @@ describe('a Download among the person\'s songs', () => {
         const {first} = await library(harness)
         const songs = await ownSongs([{name: 'Old Starfall', from: {id: first, version: 1}}, {name: 'My Own Tune'}])
         showPanel(songs)
-        await vi.waitFor(() => expect(target.querySelector('.origin-filter')).not.toBeNull())
-        target.querySelector<HTMLButtonElement>('.origin-filter button[aria-label="Songs you made"]')?.click()
+        await openFilters()
+        await vi.waitFor(() => expect(groupNames()).toContain('Origin'))
+        chipOf('Origin', 'Yours').click()
         flushSync()
         expect(rowNames()).toEqual(['My Own Tune'])
         harness.stop()
         harness = null
         flushSync()
         await vi.waitFor(() => expect(rowNames().sort()).toEqual(['My Own Tune', 'Old Starfall']))
-        expect(target.querySelector('.origin-filter')).toBeNull()
+        expect(target.querySelector('.song-filters-button, .song-filter-menu')).toBeNull()
+    })
+})
+
+describe('"Publish to the Song Library" in the "⋯" of a Download', () => {
+    /** Lists the person's songs as the store does, which the panel finds its Downloads among. */
+    async function listed() {
+        songsStore.songs.splice(0, songsStore.songs.length, ...(await songService.getStorableSongs()))
+    }
+
+    it('is not offered for a Download as it was Downloaded, and is once it is edited', async () => {
+        harness = await startHarness({signedIn: false})
+        const {second} = await library(harness)
+        // The notes of the version it came from, as it was Downloaded (Moonlit Path's only version:
+        // the stand-in keeps no file of a version since published again, which the next test is).
+        const songs = await ownSongs([{name: 'Old Starfall', from: {id: second, version: 1}}, {name: 'My Own Tune'}])
+        const id = songs[0].id
+        if (id === null) throw new Error('no id')
+        await listed()
+        showPanel(songs)
+        await vi.waitFor(() => expect(uneditedDownload(id)).toBe(true))
+        await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Open in the Song Library'))
+        expect(menuOf('Old Starfall')).not.toContain('Publish to the Song Library')
+        // The person's own song offers it.
+        expect(menuOf('My Own Tune')).toContain('Publish to the Song Library')
+
+        // A column of notes more: it is the person's song now, and the row comes.
+        const stored = await songService.getSongById(id)
+        if (stored === null) throw new Error('not stored')
+        const edited = buildComposedSong()
+        edited.columns[5] = edited.columns[0].clone()
+        await songService.updateSong(id, {...edited.serialize(), id, name: 'Old Starfall', library: stored.library})
+        await listed()
+        await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Publish to the Song Library'))
+        expect(uneditedDownload(id)).toBe(false)
+    })
+
+    it('is offered for a Download whose version cannot be read, as for an edited one', async () => {
+        harness = await startHarness({signedIn: false})
+        const {first} = await library(harness)
+        // A Published Song that is gone, and a version the stand-in no longer has the file of.
+        const songs = await ownSongs([
+            {name: 'Long Gone', from: {id: 'gone-song-0000000001', version: 1}},
+            {name: 'Old Starfall', from: {id: first, version: 1}},
+        ])
+        await listed()
+        showPanel(songs)
+        for (const song of songs) {
+            const id = song.id
+            if (id === null) throw new Error('no id')
+            await vi.waitFor(() => expect(uneditedDownload(id)).toBe(false))
+            await vi.waitFor(() => expect(menuOf(song.name)).toContain('Publish to the Song Library'))
+        }
     })
 })
 

@@ -191,16 +191,24 @@ describe('the account page\'s card', () => {
         expect(field('.own-songs-placeholder')?.getAttribute('aria-busy')).toBe('true')
         release()
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
-        // No average before a Review: only the Downloads, quiet at none.
+        // Their number beside the heading, once they are read.
+        expect(text(field('h2'))).toBe('Your published songs 3')
+        // No average before a Review: says so, then the Downloads, quiet at none.
         expect(all('.own-songs-row').map(row => `${text(row.querySelector('.own-songs-main'))} ${text(row.querySelector('.own-songs-figures'))}`)).toEqual([
-            'Paper Boats Public 0',
-            'Old Tune Hidden. Its title or description does not match the song. 0',
+            'Paper Boats Public No reviews yet 0',
+            'Old Tune Hidden No reviews yet 0',
             'Starfall Overture Public 4.0 1.2K',
         ])
         expect(all('.own-songs-row')[0].querySelectorAll('[role="img"]')).toHaveLength(1)
-        // A hidden song's row is marked, with a sign before its state.
+        // A hidden song's row is marked, with a sign before its state, and a strip under it says why.
         expect(all('.own-songs-row').map(row => row.classList.contains('own-songs-row-hidden'))).toEqual([false, true, false])
         expect(all('.own-songs-row')[1].querySelector('.own-songs-state svg')).not.toBeNull()
+        expect(all('.own-songs-row').map(row => row.querySelector('.own-songs-why') !== null)).toEqual([false, true, false])
+        expect(text(all('.own-songs-row')[1].querySelector('.own-songs-why'))).toBe(
+            'Why it is hidden: Its title or description does not match the song. Only you can see it, until the people who look after the Song Library show it again.'
+        )
+        // Not from this device's song: the strip has no "Publish again", the "⋯" says why.
+        expect(all('button', all('.own-songs-row')[1].querySelector('.own-songs-why') ?? target)).toHaveLength(0)
         const starfall = all('.own-songs-row')[2]
         expect(all('[role="img"]', starfall).map(figure => figure.getAttribute('aria-label'))).toEqual([
             'Average: 4.0 out of 5 stars, from 4 reviews',
@@ -209,8 +217,9 @@ describe('the account page\'s card', () => {
         // A hidden song has no page to open.
         expect(starfall.querySelector('a')?.getAttribute('href')).toMatch(/^\/library\/song\?id=/)
         expect(all('.own-songs-row')[1].querySelector('a')).toBeNull()
-        // The way to the figures is beside the heading.
+        // The way to the figures is beside the heading, and so is the way to publish another song.
         expect(field('.own-songs-head')?.contains(button('See figures'))).toBe(true)
+        expect(all('.own-songs-head a').map(link => [text(link), link.getAttribute('href')])).toEqual([['Publish a song', '/library/publish']])
         button('See figures').click()
         expect(goto).toHaveBeenCalledWith('/account/songs')
     })
@@ -221,6 +230,9 @@ describe('the account page\'s card', () => {
         await vi.waitFor(() => expect(text()).toContain('You have not published a song yet.'))
         expect(text()).toContain('To publish one, open the "⋯" menu of one of your songs in the Player or the Composer and choose "Publish to the Song Library".')
         expect(all('button')).toHaveLength(0)
+        // No number beside the heading; the way to publish one stays.
+        expect(text(field('h2'))).toBe('Your published songs')
+        expect(all('.own-songs-head a').map(link => text(link))).toEqual(['Publish a song'])
     })
 
     it('lists the five newest, and says how many more the page has', async () => {
@@ -263,7 +275,8 @@ describe('the account page\'s card', () => {
         expect(all('.floating-dropdown-children button', oldRow).map(row => text(row))).not.toContain('Open')
         await vi.waitFor(() => expect(menuRow(boatsRow, 'Publish again').disabled).toBe(false))
         expect(menuRow(starfallRow, 'Publish again').disabled).toBe(true)
-        expect(text(menuRow(starfallRow, 'Publish again'))).toBe('Publish again · Not among your songs on this device')
+        expect(text(menuRow(starfallRow, 'Publish again'))).toBe('Publish again Not among your songs on this device')
+        expect(text(menuRow(starfallRow, 'Publish again').querySelector('.song-menu-reason'))).toBe('Not among your songs on this device')
         menuRow(boatsRow, 'Publish again').click()
         // The form is told which Published Song the row is about, and checks the song still remembers it.
         await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replaceState: false, state: {publishOpenedInApp: true}}))
@@ -287,16 +300,37 @@ describe('the account page\'s card', () => {
         await vi.waitFor(() => expect(all('.own-songs-row').map(row => text(row.querySelector('.own-songs-title')))).toEqual(['Paper Boats', 'Old Tune']))
     })
 
-    it('is on the account page while someone is signed in, after the songs in the account', async () => {
+    it('a hidden song\'s strip offers "Publish again" while the person\'s song it was published from is on this device, as its "⋯" does', async () => {
+        harness = await startHarness()
+        const {old} = await seedAna(harness)
+        const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Old Tune', library: {publishedAs: {id: old}}})
+        await songsStore.sync()
+        show(OwnSongsCard)
+        await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
+        const strip = () => all('.own-songs-row')[1].querySelector('.own-songs-why') ?? target
+        // Named for the song it publishes again, for a screen reader that reaches it among the rows.
+        await vi.waitFor(() => expect(all('button', strip())).toHaveLength(1))
+        const again = all('button', strip())[0]
+        expect(text(again)).toBe('Publish again')
+        expect(again.getAttribute('aria-label')).toBe('Publish "Old Tune" again')
+        // Only the hidden song has a strip.
+        expect(all('.own-songs-why')).toHaveLength(1)
+        ;(again as HTMLButtonElement).click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${old}`, {replaceState: false, state: {publishOpenedInApp: true}}))
+    })
+
+    it('is on the account page while someone is signed in, before the songs in the account', async () => {
         harness = await startHarness()
         await seedAna(harness)
         openAt('/account')
         show(AccountPage)
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
         const titles = all('h2').map(title => text(title))
-        expect(titles.indexOf('Your published songs')).toBe(titles.indexOf('Songs in your account') + 1)
+        // First, as the design has it: on the left where there is room for two, above on a phone.
+        expect(titles.indexOf('Songs in your account')).toBe(titles.indexOf('Your published songs 3') + 1)
         // Side by side where there is room for two: the two cards share one grid.
         expect(field('.own-songs-card')?.parentElement?.classList.contains('account-columns')).toBe(true)
+        expect(field('.own-songs-card')?.nextElementSibling?.classList.contains('account-storage')).toBe(true)
     })
 
     it('is not on the account page while nobody is signed in, and reads nothing', async () => {
@@ -324,11 +358,13 @@ describe('the page of one\'s figures', () => {
         // The total as one counted sentence, its number drawn big.
         expect(text(card.querySelector('.own-figures-total-said'))).toBe('1,208 downloads')
         expect(text(card.querySelector('.own-figures-big'))).toBe('1,208')
-        // The split in one short line, each part counted in the form its number asks for, and free to
-        // wrap as a whole: no part kept from wrapping, and no dot of its own left to start a line.
+        // The split as small pills, each part counted in the form its number asks for; the row of them
+        // wraps, a whole pill to the next line, and no dot of its own is left between them.
         const parts = all('.own-figures-split-part', card)
         expect(parts.map(part => text(part))).toEqual(['3 signed in', '1,205 not signed in'])
-        expect(parts.map(part => getComputedStyle(part).whiteSpace)).not.toContain('nowrap')
+        const split = card.querySelector('.own-figures-split')
+        if (split === null) throw new Error('no split')
+        expect(getComputedStyle(split).flexWrap).toBe('wrap')
         expect(all('.own-figures-split *', card).filter(one => text(one) === '·')).toEqual([])
         expect(text(card.querySelector('.own-figures-total'))).toBe('1,208 downloads 3 signed in 1,205 not signed in')
         // The Reviews: the average with the count, the scores with enough of their own, the spread.
@@ -421,7 +457,9 @@ describe('the page of one\'s figures', () => {
         const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         show(OwnSongsPage)
         await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('You are offline. The figures of your songs need a connection.'))
-        expect(text(field('.own-figures-heading'))).toBe('Your published songs')
+        // The way back to the account, then the title.
+        expect(text(field('.own-figures-heading h2'))).toBe('Your published songs')
+        expect(all('.own-figures-heading a').map(link => [text(link), link.getAttribute('href')])).toEqual([['Your account', '/account']])
         expect(all('.own-figures button')).toHaveLength(0)
         // Back online, it reads again by itself.
         onLine.mockReturnValue(true)
@@ -621,8 +659,11 @@ describe('the page of one\'s figures', () => {
         window.dispatchEvent(new Event('offline'))
         flushSync()
         expect(menuRow(row, 'Publish again').disabled).toBe(true)
-        expect(text(menuRow(row, 'Publish again'))).toBe('Publish again · You are offline.')
-        expect(text(menuRow(row, 'Take down'))).toBe('Take down · You are offline.')
+        // The reason on a quiet line of its own under the row's words, and in the row's name after them.
+        expect(text(menuRow(row, 'Publish again'))).toBe('Publish again You are offline.')
+        expect(text(menuRow(row, 'Publish again').querySelector('.song-menu-reason'))).toBe('You are offline.')
+        expect(text(menuRow(row, 'Take down'))).toBe('Take down You are offline.')
+        expect(text(menuRow(row, 'Take down').querySelector('.song-menu-reason'))).toBe('You are offline.')
     })
 })
 

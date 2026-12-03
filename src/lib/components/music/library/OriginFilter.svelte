@@ -2,44 +2,47 @@
 
 <script lang="ts">
   /**
-   * The Songs panel's filter by where a song came from (the interface study, the addition A17):
-   * all songs, those the person made, or their Downloads, shown while the panel lists any Download.
-   * It is the panel's own part of the Song Library: it reads which songs are Downloads as they
-   * change, and asks the service once for the panel which versions it shows of those it lists (A6),
-   * for the rows' marks, signed in or not, as a Download needs no sign-in. Signed in, its choice is
-   * one of the panel's chips (SongFilters.svelte) and it shows nothing of its own. MusicPart places
-   * it only while the music switch is on, and the panel keeps no song by its choice once the switch
+   * The Songs panel's part of the Song Library (the interface study, additions A6 and A17): it
+   * reads which of the person's songs are Downloads as they change, and asks the service once for
+   * the panel which versions it shows of those it lists (A6), for the rows' marks, signed in or not,
+   * as a Download needs no sign-in; whether each Download it lists is still as it was Downloaded,
+   * for the "Publish" row of its menu (unedited.svelte.ts); and it places the panel's Filters (SongFilterMenu.svelte), which
+   * offer the filter by where a song came from while the panel lists any Download. MusicPart places
+   * it only while the music switch is on, and the panel keeps no song by its filters once the switch
    * is off.
    */
   import { untrack } from 'svelte';
-  import IconLayerGroup from '~icons/fa6-solid/layer-group';
-  import IconPenNib from '~icons/fa6-solid/pen-nib';
-  import IconDownload from '~icons/fa6-solid/download';
-  import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
+  import SongFilterMenu from './SongFilterMenu.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { music } from '$lib/music/switch.svelte';
   import {
     askVersions,
     downloadsBySong,
-    originFilter,
     readOwnDownloads,
     type OriginFilterChoice,
   } from '$lib/music/library/ownDownloads.svelte';
-  import { t } from '$i18n/binding.svelte';
+  import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
+  import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
 
   let {
-    selected,
-    onChange,
+    place,
+    origin,
+    facts,
+    onPlace,
+    onOrigin,
+    onFacts,
     shows,
   }: {
-    selected: OriginFilterChoice | null;
-    onChange: (choice: OriginFilterChoice | null) => void;
+    place: PlaceFilterChoice | null;
+    origin: OriginFilterChoice | null;
+    facts: FactsFilterChoice | null;
+    onPlace: (choice: PlaceFilterChoice | null) => void;
+    onOrigin: (choice: OriginFilterChoice | null) => void;
+    onFacts: (choice: FactsFilterChoice | null) => void;
     /** Whether the panel lists the song, whatever its search and filters. */
     shows: (id: string) => boolean;
   } = $props();
 
-  const color = $derived(ThemeProvider.getValue('accent').toString());
   const any = $derived([...downloadsBySong.keys()].some((id) => shows(id)));
 
   // Which songs are Downloads, read again whenever the person's songs change.
@@ -80,43 +83,30 @@
       );
     });
   });
+
+  // Whether each Download listed is as it was Downloaded, one after another, before its "⋯" menu
+  // is opened; each answer is kept until the song changes. What finds it out is loaded only once
+  // the panel lists a Download.
+  $effect(() => {
+    const listed = songsStore.songs.flatMap((song) =>
+      song.id !== null && downloadsBySong.has(song.id) && shows(song.id) ? [song.id] : []
+    );
+    const service = music.service;
+    let stopped = false;
+    untrack(() => {
+      if (listed.length === 0) return;
+      void (async () => {
+        const { askUnedited } = await import('$lib/music/library/unedited.svelte');
+        for (const id of listed) {
+          if (stopped) return;
+          await askUnedited(service, id);
+        }
+      })();
+    });
+    return () => {
+      stopped = true;
+    };
+  });
 </script>
 
-{#snippet all()}<IconLayerGroup />{/snippet}
-{#snippet mine()}<IconPenNib />{/snippet}
-{#snippet downloads()}<IconDownload />{/snippet}
-
-{#if !music.signedIn && (any || selected !== null)}
-  <div class="origin-filter">
-    <MultipleOptionSlider
-      label={t('library_song:origin_label')}
-      options={[
-        { value: 'all', text: t('library_song:origin_all'), color, icon: all },
-        { value: 'mine', text: t('library_song:origin_mine'), color, icon: mine },
-        { value: 'downloads', text: t('library_song:origin_downloads'), color, icon: downloads },
-      ]}
-      selected={selected?.value ?? 'all'}
-      onChange={(value) => onChange(value === 'all' ? null : originFilter(value))}
-    />
-  </div>
-{/if}
-
-<style>
-  .origin-filter {
-    display: flex;
-    flex-shrink: 0;
-    align-self: stretch;
-    min-height: 2.2rem;
-  }
-
-  /* The Songs panel's search row, while this is in it: it wraps where it no longer fits, its last
-     control, the page's import, staying on the right. With no filter it lays out as it always did,
-     as this is loaded only with the filter. */
-  :global(.row:has(> .origin-filter)) {
-    flex-wrap: wrap;
-  }
-
-  :global(.row:has(> .origin-filter) > :last-child) {
-    margin-left: auto;
-  }
-</style>
+<SongFilterMenu {place} {origin} {facts} {onPlace} {onOrigin} {onFacts} {shows} downloads={any} />

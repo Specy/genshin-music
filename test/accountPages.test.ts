@@ -389,7 +389,7 @@ describe('the account page', () => {
         await vi.waitFor(() => expect(text()).toContain('Recently deleted (0)'))
     })
 
-    it('signed in: one card says who the person is, with their profile, and the account\'s buttons in its foot, Sign out the quiet one', async () => {
+    it('signed in: one card says who the person is, with their profile, the account\'s buttons after the profile\'s, Sign out the quiet one, and its facts in one line across its foot', async () => {
         harness = await startHarness()
         show(AccountPage)
         await vi.waitFor(() => expect(text()).toContain('Public in the Song Library'))
@@ -401,7 +401,10 @@ describe('the account page', () => {
         expect(text().match(/@ana_plays/g)).toHaveLength(1)
         expect(card.querySelector('.profile-picture')).not.toBeNull()
         expect(inCard('.account-name-line')).toEqual(['Ana @ana_plays'])
-        expect(inCard('.account-facts')).toEqual([`Signed in to ${APP} Public in the Song Library`])
+        // One line of facts, the last that the two apps are signed in separately.
+        expect(inCard('.account-facts')).toHaveLength(1)
+        expect(inCard('.account-fact')).toEqual([`Signed in to ${APP}`, 'Public in the Song Library', expect.stringContaining('are signed in separately.')])
+        expect(card.lastElementChild?.classList.contains('account-facts')).toBe(true)
         expect(inCard('.account-identity-top button')).toEqual(['View profile', 'Edit profile'])
         expect(inCard('.account-identity-foot button')).toEqual(['Account settings', 'Sign out'])
         expect(inCard('.account-separately')[0]).toContain('are signed in separately.')
@@ -431,10 +434,14 @@ describe('the account page', () => {
         expect(notices.compareDocumentPosition(songs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         expect(target.querySelector('.account-identity')?.compareDocumentPosition(notices)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
         const shownNotices = () => [...target.querySelectorAll('.account-notice')].map(notice => notice.textContent?.replace(/\s+/g, ' ').trim())
-        // Each with its date, the newest first, as the store has them.
-        const said = testAccountStore.notices.map(notice => `· ${noticeText(notice)}`)
+        // Each with its date on a line of its own over what it says, the newest first, as the store has them.
+        const dates = new Intl.DateTimeFormat('en', {dateStyle: 'medium'})
+        const said = testAccountStore.notices.map(notice => `${dates.format(notice.at)} ${noticeText(notice)}`)
         expect(said).toHaveLength(3)
-        expect(shownNotices().map((shown, at) => shown?.endsWith(said[at]))).toEqual([true, true])
+        expect(shownNotices()).toEqual(said.slice(0, 2))
+        expect([...target.querySelectorAll('.account-notice .account-notice-date')].map(date => date.textContent)).toEqual(
+            testAccountStore.notices.slice(0, 2).map(notice => dates.format(notice.at))
+        )
         // A notice that something came back is not a warning.
         expect(target.querySelectorAll('.account-notice-restored')).toHaveLength(
             testAccountStore.notices.slice(0, 2).filter(notice => notice.kind === 'profile-restored').length
@@ -444,7 +451,7 @@ describe('the account page', () => {
         earlier.click()
         flushSync()
         expect(earlier.getAttribute('aria-expanded')).toBe('true')
-        expect(shownNotices().map((shown, at) => shown?.endsWith(said[at]))).toEqual([true, true, true])
+        expect(shownNotices()).toEqual(said)
     })
 
     it('an Account whose name is not checked yet is shown by its handle, as its name, in the picture too', async () => {
@@ -565,7 +572,11 @@ describe('the account page', () => {
         flushSync()
         await vi.waitFor(() => expect(text()).toContain('This could not be loaded.'))
         harness.standIn.setOffline(false)
-        button('Try again').click()
+        // Recently deleted's own: the published songs' panel, before it, has one of its own.
+        const deleted = target.querySelector(`#${deletedLine().getAttribute('aria-controls')}`)
+        const again = [...deleted?.querySelectorAll('button') ?? []].find(found => found.textContent?.trim() === 'Try again')
+        if (again === undefined) throw new Error(`no Try again in Recently deleted: ${text()}`)
+        again.click()
         flushSync()
         await vi.waitFor(() => expect(text()).toContain('No songs were deleted from your account in the last 30 days.'))
     })

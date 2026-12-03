@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import IconButton from './inputs/IconButton.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -14,13 +15,17 @@
     backgroundColor,
     textColor,
     grow = false,
+    filters,
   }: {
     value: string;
     onInput: (value: string) => void;
     backgroundColor: string;
     textColor: string;
-    //whether it takes the free width of its row, as it does above the Songs panel's chips
+    //whether it takes the free width of its row, as it does for a person signed in to the Songs panel
     grow?: boolean;
+    //the Songs panel's Filters button, at the end of the field after its clear button, so that the
+    //list shows what matches the text and the filters at once
+    filters?: Snippet;
   } = $props();
 </script>
 
@@ -80,6 +85,7 @@
       {@render timesIcon()}
     {/if}
   </IconButton>
+  {@render filters?.()}
 </div>
 
 <style>

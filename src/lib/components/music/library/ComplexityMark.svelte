@@ -15,9 +15,14 @@
 
 <script lang="ts">
   /**
-   * A song's Complexity (CONTEXT.md) as five short bars filled to its level (the interface study,
-   * 3.4; the owner's choice 16), on a fixed scale from green to red. The fill says the level on its
-   * own, the colour only helps, and the word is in the tooltip and given to screen readers.
+   * A song's Complexity (CONTEXT.md) as five small diamonds, those up to its level filled with its
+   * level's colour and the rest faint. Never bars: the owner turned them down, as reading like a
+   * volume. The count says the level on its own, the colour only helps. `labelled` writes the
+   * level's word beside it, after the diamonds or, with `wordFirst`, before them: a song card's
+   * strip ends on the diamonds, so that they stand at the same place on every card whatever the
+   * word's length. Otherwise the word is in the tooltip.
+   * Either way a screen reader hears "Complexity: …", unless `tooltip` is off where the words
+   * around it say it already (a filter's chip, a fact pill).
    */
   import { COMPLEXITY_LEVELS } from '$lib/music/contract';
   import Tooltip from '../../utility/Tooltip.svelte';
@@ -27,25 +32,43 @@
   let {
     level,
     tooltip = true,
+    labelled = false,
+    wordFirst = false,
   }: {
     level: Complexity;
-    /** Off where the word is written beside it already, as in a filter's chip. */
+    /**
+     * Off where the words around it say the Complexity already, as in a filter's chip: then it
+     * names nothing for a screen reader, and has no tooltip. Labelled, it never has the tooltip,
+     * whose words it shows.
+     */
     tooltip?: boolean;
+    /** Writes the level's word after the diamonds. */
+    labelled?: boolean;
+    /** Labelled, writes the word before the diamonds instead. */
+    wordFirst?: boolean;
   } = $props();
 
   const word = $derived(t(`library:complexity_level.${COMPLEXITY_WORDS[level]}`));
 </script>
 
 <span
-  class={['complexity-mark', `complexity-${level}`, hasTooltip(tooltip)]}
-  role="img"
+  class={['complexity-mark', `complexity-${level}`, hasTooltip(tooltip && !labelled)]}
+  role={tooltip ? 'img' : undefined}
   aria-label={tooltip ? t('library:complexity_of', { level: word }) : undefined}
-  aria-hidden={tooltip ? undefined : 'true'}
+  aria-hidden={tooltip || labelled ? undefined : 'true'}
 >
-  {#each COMPLEXITY_LEVELS as bar (bar)}
-    <span class={['complexity-bar', { 'complexity-bar-on': bar <= level }]}></span>
-  {/each}
-  {#if tooltip}
+  {#if labelled && wordFirst}
+    <span class="complexity-word">{word}</span>
+  {/if}
+  <span class="complexity-diamonds" aria-hidden={labelled && !tooltip ? 'true' : undefined}>
+    {#each COMPLEXITY_LEVELS as diamond (diamond)}
+      <span class={['complexity-diamond', { 'complexity-diamond-on': diamond <= level }]}></span>
+    {/each}
+  </span>
+  {#if labelled && !wordFirst}
+    <span class="complexity-word">{word}</span>
+  {/if}
+  {#if tooltip && !labelled}
     <Tooltip style="right:0;white-space:nowrap"
       >{t('library:complexity_of', { level: word })}</Tooltip
     >
@@ -53,59 +76,47 @@
 </span>
 
 <style>
-  /* A fixed scale for a meaning every theme shares (the study's 1.1): the App's own green, orange
-     and red, and the halves between them. */
+  /* A fixed scale, the same in every theme, for a meaning every theme shares: green to red. */
   .complexity-mark {
-    --complexity-color: var(--green);
+    --complexity-color: #7fbf7f;
     display: inline-flex;
-    align-items: flex-end;
-    gap: 0.12rem;
-    height: 0.95rem;
-    padding: 0.1rem 0;
-    border-radius: 0.15rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
   }
 
   .complexity-2 {
-    --complexity-color: color-mix(in srgb, var(--green), var(--orange));
+    --complexity-color: #b9b455;
   }
 
   .complexity-3 {
-    --complexity-color: var(--orange);
+    --complexity-color: #e39a55;
   }
 
   .complexity-4 {
-    --complexity-color: color-mix(in srgb, var(--orange), var(--red));
+    --complexity-color: #ef7d5d;
   }
 
   .complexity-5 {
-    --complexity-color: var(--red);
+    --complexity-color: #f46474;
   }
 
-  .complexity-bar {
-    width: 0.22rem;
-    border-radius: 0.1rem;
-    background-color: currentColor;
-    opacity: 0.25;
+  .complexity-diamonds {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
   }
 
-  .complexity-bar:nth-child(1) {
-    height: 40%;
-  }
-  .complexity-bar:nth-child(2) {
-    height: 55%;
-  }
-  .complexity-bar:nth-child(3) {
-    height: 70%;
-  }
-  .complexity-bar:nth-child(4) {
-    height: 85%;
-  }
-  .complexity-bar:nth-child(5) {
-    height: 100%;
+  /* A square cut to a diamond: no transform, so its box is the space it takes. */
+  .complexity-diamond {
+    width: 0.5rem;
+    height: 0.5rem;
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    background-color: color-mix(in srgb, currentColor 22%, transparent);
   }
 
-  .complexity-bar-on {
+  .complexity-diamond-on {
     background-color: var(--complexity-color);
-    opacity: 1;
   }
 </style>

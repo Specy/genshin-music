@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
    * The account button on the rail of every plain page (SimpleMenu), above Discord: the person's
-   * picture when signed in, a user icon when not. It opens the account page.
+   * picture when signed in, a user icon when not. It opens the account page. Loaded once the switch
+   * is on; until then SimpleMenu draws the same button with the user icon in its place, so keep the
+   * two alike.
    */
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';

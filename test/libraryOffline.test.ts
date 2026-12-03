@@ -78,15 +78,23 @@ function closePage() {
 }
 
 const text = (element: Element | null = target) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-const titles = (within: Element | null = target) => [...(within ?? target).querySelectorAll('.library-row-title')].map(title => text(title))
+const titles = (within: Element | null = target) => [...(within ?? target).querySelectorAll('.song-card-title')].map(title => text(title))
 const earlier = () => target.querySelector('.library-earlier')
+/** The links to the lists kept: each one's name for a screen reader, the words it shows (its name, then a pill for its order
+ *  and its filters), where it goes, and whether it is the list shown. */
+const keptLinks = () => [...target.querySelectorAll<HTMLAnchorElement>('.library-earlier-list')].map(link => [
+    link.getAttribute('aria-label'),
+    [...link.children].map(part => text(part)),
+    link.getAttribute('href'),
+    link.getAttribute('aria-current'),
+])
 const songTitle = () => target.querySelector('.song-title')
 const action = (name: string) => {
     const found = [...target.querySelectorAll('button')].find(candidate => text(candidate) === name || text(candidate).startsWith(`${name} `))
     if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
     return found
 }
-const rowsIn = (selector: string) => [...target.querySelectorAll(`${selector} .library-row`)]
+const rowsIn = (selector: string) => [...target.querySelectorAll(`${selector} .song-card`)]
 
 function fileOf(name: string) {
     const song = buildComposedSong().serialize()
@@ -179,10 +187,15 @@ describe("the library's page with no answer from the service", () => {
         expect(text(earlier()?.querySelector('h2') ?? null)).toBe('Seen 1 minute ago')
         expect(titles(earlier())).toEqual(['Starfall Overture', 'Moonlit Path'])
         expect(target.querySelector('.library-earlier-note')).toBeNull()
-        expect(target.querySelector('.library-earlier-lists')).toBeNull()
+        // The Newest section's songs were kept beside them, as the list of their own view: a link to each,
+        // named in words, its order a pill after its name.
+        expect(keptLinks()).toEqual([
+            ['All songs, Newest', ['All songs', 'Newest'], '/library?sort=newest', null],
+            ['All songs', ['All songs'], '/library', 'true'],
+        ])
 
         const file = vi.spyOn(harness.standIn.service.public.songs, 'file')
-        const download = earlier()?.querySelector<HTMLButtonElement>('.library-row-download')
+        const download = earlier()?.querySelector<HTMLButtonElement>('.song-card-download')
         expect(download?.getAttribute('aria-disabled')).toBe('true')
         expect(download?.getAttribute('aria-label')).toBe('Download "Starfall Overture". You are offline.')
         expect(text(download?.querySelector('.tooltip') ?? null)).toBe('You are offline.')
@@ -203,10 +216,10 @@ describe("the library's page with no answer from the service", () => {
         await vi.waitFor(() => expect(earlier()).not.toBeNull())
         expect(text(target.querySelector('.library-earlier-note'))).toBe('This list was not kept on this device. Shown instead: “moon”.')
         expect(titles(earlier())).toEqual(['Moonlit Path'])
-        const links = [...target.querySelectorAll<HTMLAnchorElement>('.library-earlier-list')]
-        expect(links.map(link => [text(link), link.getAttribute('href'), link.getAttribute('aria-current')])).toEqual([
-            ['“moon”', '/library?q=moon', 'true'],
-            ['All songs', '/library', null],
+        expect(keptLinks()).toEqual([
+            ['“moon”', ['“moon”'], '/library?q=moon', 'true'],
+            ['All songs, Newest', ['All songs', 'Newest'], '/library?sort=newest', null],
+            ['All songs', ['All songs'], '/library', null],
         ])
     })
 
@@ -221,7 +234,7 @@ describe("the library's page with no answer from the service", () => {
         expect(text(target.querySelector('.library-state'))).toBe('The Song Library did not answer. Try again')
         expect(text(target)).not.toContain('You are offline.')
         expect(text(earlier()?.querySelector('h2') ?? null)).toBe('Seen 1 minute ago')
-        const download = earlier()?.querySelector<HTMLButtonElement>('.library-row-download')
+        const download = earlier()?.querySelector<HTMLButtonElement>('.song-card-download')
         expect(download?.getAttribute('aria-disabled')).toBe('true')
         expect(download?.getAttribute('aria-label')).toBe('Download "Starfall Overture". The Song Library did not answer.')
 
@@ -239,7 +252,7 @@ describe("the library's page with no answer from the service", () => {
         vi.spyOn(harness.standIn.service.public.songs, 'list').mockResolvedValue({ok: true, value: {songs: [], next: null}})
         openAt('/library')
         show(LibraryPage)
-        await vi.waitFor(async () => expect((await libraryKeeper.lists(null)).map(list => [list.view, list.songs.length])).toEqual([['', 0]]))
+        await vi.waitFor(async () => expect((await libraryKeeper.lists(null)).map(list => [list.view, list.songs.length])).toEqual([['sort=newest', 0], ['', 0]]))
     })
 
     it('back online, the songs as they are now take the place of the ones kept, even if the kept ones come last', async () => {
@@ -321,8 +334,8 @@ describe("a song's page with no answer from the service", () => {
         expect(edit.disabled).toBe(true)
         expect(edit.getAttribute('aria-label')).toContain('You are offline.')
         const remix = rowsIn('.song-made-from')[0]
-        expect(text(remix.querySelector('.library-row-title'))).toBe('Moonlit Remix')
-        expect(remix.querySelector('.library-row-download')?.getAttribute('aria-disabled')).toBe('true')
+        expect(text(remix.querySelector('.song-card-title'))).toBe('Moonlit Remix')
+        expect(remix.querySelector('.song-card-download')?.getAttribute('aria-disabled')).toBe('true')
         await vi.waitFor(() => expect(action('Listen').disabled).toBe(false))
         action('Listen').click()
         await vi.waitFor(() => expect(listenStore.current?.phase).toBe('playing'))
@@ -354,7 +367,7 @@ describe("a song's page with no answer from the service", () => {
         expect(action('Download').getAttribute('aria-label')).toBe('Download "Moonlit Path". The Song Library did not answer.')
         // "More by" came, from the author's page: its rows are not offered for Download either.
         await vi.waitFor(() => expect(rowsIn('.song-more-by')).toHaveLength(1))
-        expect(rowsIn('.song-more-by')[0].querySelector('.library-row-download')?.getAttribute('aria-disabled')).toBe('true')
+        expect(rowsIn('.song-more-by')[0].querySelector('.song-card-download')?.getAttribute('aria-disabled')).toBe('true')
     })
 
     it('"Edit a copy" with no answer opens the copy the person has, with no new one offered', async () => {
@@ -387,7 +400,7 @@ describe("a song's page with no answer from the service", () => {
         await vi.waitFor(() => expect(target.querySelector('.song-seen')).not.toBeNull())
         harness.standIn.addReview(ids['Moonlit Path'], 'profile-listener-0001', {overall: 5})
         connected(true)
-        await vi.waitFor(() => expect(text(target.querySelector('.song-figures'))).toContain('1 review'))
+        await vi.waitFor(() => expect(text(target.querySelector('.song-reviews .reviews-count'))).toContain('1 review'))
         expect(target.querySelector('.song-offline-line')).toBeNull()
         expect(target.querySelector('.song-seen')).toBeNull()
     })
@@ -440,7 +453,7 @@ describe("a song's page with no answer from the service", () => {
         await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
         await vi.waitFor(async () => expect(await libraryKeeper.song(null, ids['Moonlit Path'])).toBeNull())
         expect(await libraryKeeper.file(null, {id: ids['Moonlit Path'], version: 1})).toBeNull()
-        expect((await libraryKeeper.lists(null)).map(list => list.songs.map(song => song.title))).toEqual([['Starfall Overture']])
+        expect((await libraryKeeper.lists(null)).map(list => list.songs.map(song => song.title))).toEqual([['Starfall Overture'], ['Starfall Overture']])
     })
 
     it('a sheet that did not come is tried again at "Try again"', async () => {
@@ -483,7 +496,7 @@ describe('what a signed-in person saw', () => {
         expect(await storedIn('lists')).toEqual(expect.arrayContaining([[null, ''], [ANA.id, 'q=star']]))
         show(MusicShell)
         await accountStore.signOut()
-        await vi.waitFor(async () => expect(await storedIn('lists')).toEqual([[null, '']]))
+        await vi.waitFor(async () => expect(await storedIn('lists')).toEqual([[null, ''], [null, 'sort=newest']]))
     })
 
     it('signing out with results on screen keeps nothing of them as nobody\'s', async () => {
@@ -514,9 +527,9 @@ describe('what a signed-in person saw', () => {
         expect(target.querySelector('.library-earlier-note')).toBeNull()
         harness.standIn.endSignIn()
         await accountStore.refresh()
-        await vi.waitFor(() => expect(text(target.querySelector('.library-earlier-note'))).toBe('This list was not kept on this device. Shown instead: All songs.'))
+        await vi.waitFor(() => expect(text(target.querySelector('.library-earlier-note'))).toBe('This list was not kept on this device. Shown instead: All songs, Newest.'))
         expect(titles(earlier())).toEqual(['Starfall Overture', 'Moonlit Path'])
-        await vi.waitFor(async () => expect(await storedIn('lists')).toEqual([[null, '']]))
+        await vi.waitFor(async () => expect(await storedIn('lists')).toEqual([[null, ''], [null, 'sort=newest']]))
     })
 
     it("a song's page kept, on screen, goes when the session ends, and is read again for nobody", async () => {

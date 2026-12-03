@@ -3,25 +3,32 @@
 <script lang="ts">
   /**
    * The mini player (the interface study, 3.4 and 3.6) that the Song Library's pages mount at
-   * their foot: the song being listened to, with play and pause, a bar to drag to any point, the
-   * time, and a cross that stops it. It shows only while a song is listened to, held above the page
-   * and clear of the rail, and while one is mounted the listen goes on from page to page.
+   * their foot: a dark bar floating over the page's column (`.floating-bar`, with a fill and a blur
+   * of its own, which do not follow the theme's transparency), low and thin so that it takes little
+   * of the page's height, its buttons drawn smaller than their targets. It holds the song being
+   * listened to: play and pause, its title and author, the time played and
+   * its length on each side of a bar to drag to any point, and a cross that stops it. It shows
+   * only while a song is listened to, clear of the rail, and while one is mounted the listen goes
+   * on from page to page. It rises in when a listen starts, and sinks out the way it came when the
+   * listen ends or is closed.
    *
    * A page mounts it as the last thing in its scrolling content: while it shows, it leaves room
    * there as tall as itself, so that the end of the page is never under it. A page may give it
-   * buttons of its own for the song, before the cross (`actions`, given the listen's key): the
+   * buttons of its own for the song, before "Open song" (`actions`, given the listen's key): the
    * Song Library's is Download. A listen that carries the address of its song's page (its request's
-   * `page`) has its title and author as a link to it, with a word that says so, unless that page is
-   * the one open. While the song loads, one status region that stays says so.
+   * `page`) has "Open song ›", a link to it, unless that page is the one open. While the song
+   * loads, one status region that stays says so.
    */
   import { onMount, type Snippet } from 'svelte';
+  import { fly, slide, type TransitionConfig } from 'svelte/transition';
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
   import IconSpinner from '~icons/fa6-solid/spinner';
-  import IconXmark from '~icons/fa6-solid/xmark';
+  import IconXmark from '~icons/lucide/x';
+  import IconChevronRight from '~icons/lucide/chevron-right';
   import AppLink from '../AppLink.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip } from '../utility/tooltip';
@@ -31,6 +38,10 @@
 
   /** How far an arrow key moves the song, in seconds. */
   const STEP_S = 5;
+  /** How long the player takes to leave: as long as it takes to rise (mini-player-rise). */
+  const LEAVE_MS = 200;
+  /** Its easing, the mirror of the rise's ease-out: slow to start, quick at the end. */
+  const easeIn = (t: number) => t * t * t;
 
   let { actions }: { actions?: Snippet<[string]> } = $props();
 
@@ -128,6 +139,22 @@
     if (from?.isConnected) from.focus();
   }
 
+  /**
+   * The player's leaving, the mirror of its rise: down and out, and the room it kept under the
+   * page closing with it, so that the end of the page glides back rather than jumps. At once with
+   * less motion asked for, or where the page cannot animate (the test DOM has no Web Animations).
+   */
+  function leave(node: HTMLElement, part: 'bar' | 'room'): TransitionConfig {
+    if (
+      typeof node.animate !== 'function' ||
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    )
+      return { duration: 0 };
+    return part === 'bar'
+      ? fly(node, { y: '0.5rem', duration: LEAVE_MS, easing: easeIn })
+      : slide(node, { duration: LEAVE_MS, easing: easeIn });
+  }
+
   function step(event: KeyboardEvent) {
     if (!ready) return;
     const to =
@@ -152,15 +179,18 @@
   <div
     class="mini-player-room"
     aria-hidden="true"
-    style={height > 0 ? `height:calc(${height}px + 1.2rem)` : undefined}
+    style:--mini-player-measured={height > 0 ? `${height}px` : undefined}
+    out:leave={'room'}
   ></div>
   <div
-    class="mini-player"
+    class={['mini-player', 'floating-bar']}
     role="region"
     aria-label={t('listen:now_playing')}
     bind:offsetHeight={height}
+    out:leave={'bar'}
   >
     <button
+      type="button"
       class={['mini-player-play', hasTooltip(current.phase !== 'loading')]}
       disabled={current.phase === 'loading'}
       aria-label={current.phase === 'playing' ? t('common:pause') : t('common:play')}
@@ -174,7 +204,7 @@
       {:else if current.phase === 'playing'}
         <IconPause />
       {:else}
-        <IconPlay />
+        <IconPlay class="mini-player-play-icon" />
       {/if}
       {#if current.phase !== 'loading'}
         <Tooltip position="top" style="left:0;white-space:nowrap">
@@ -182,25 +212,19 @@
         </Tooltip>
       {/if}
     </button>
-    {#if pageOfSong !== null}
-      <AppLink class={['mini-player-song', 'mini-player-song-link']} href={pageOfSong}>
-        <span class="mini-player-name">{current.name}</span>
-        <span class={['mini-player-author', 'mini-player-author-link']}>
-          {#if current.author !== null}
-            <span class="mini-player-by">{`${current.author} · `}</span>
-          {/if}
-          <span class="mini-player-open">{t('library:open_song_page')}</span>
-        </span>
-      </AppLink>
-    {:else}
-      <div class="mini-player-song">
-        <div class="mini-player-name">{current.name}</div>
-        {#if current.author !== null}
-          <div class="mini-player-author">{current.author}</div>
-        {/if}
-      </div>
-    {/if}
+    <div class="mini-player-song">
+      <div class="mini-player-name">{current.name}</div>
+      {#if current.author !== null}
+        <div class="mini-player-author">{current.author}</div>
+      {/if}
+    </div>
     <div class="mini-player-progress">
+      {#if loading}
+        <!-- Said to a screen reader by the status region, which stays when the time comes. -->
+        <span class="mini-player-time" aria-hidden="true">{t('library:song_loading')}</span>
+      {:else}
+        <span class={['mini-player-time', { 'mini-player-waiting': !ready }]}>{position}</span>
+      {/if}
       <div
         bind:this={bar}
         class={['mini-player-bar', { 'mini-player-bar-ready': ready }]}
@@ -229,54 +253,84 @@
           <div class="mini-player-thumb" style="left:{(share * 100).toFixed(2)}%"></div>
         {/if}
       </div>
-      {#if loading}
-        <!-- Said to a screen reader by the status region, which stays when the time comes. -->
-        <span class="mini-player-time" aria-hidden="true">{t('library:song_loading')}</span>
-      {:else}
-        <span class={['mini-player-time', { 'mini-player-waiting': !ready }]}>
-          {position} / {duration}
-        </span>
+      {#if !loading}
+        <span class={['mini-player-time', 'mini-player-length', { 'mini-player-waiting': !ready }]}
+          >{duration}</span
+        >
       {/if}
     </div>
-    {@render actions?.(current.key)}
-    <button
-      class={['mini-player-close', hasTooltip(true)]}
-      aria-label={t('listen:close_player')}
-      onclick={close}
-    >
-      <IconXmark />
-      <Tooltip position="top" style="right:0;white-space:nowrap">{t('listen:close_player')}</Tooltip
+    <div class="mini-player-buttons">
+      {@render actions?.(current.key)}
+      {#if pageOfSong !== null}
+        <AppLink class="mini-player-song-link" href={pageOfSong}>
+          <span class="mini-player-open">{t('library:open_song_page')}</span>
+          <IconChevronRight aria-hidden="true" />
+        </AppLink>
+      {/if}
+      <button
+        type="button"
+        class={['mini-player-close', hasTooltip(true)]}
+        aria-label={t('listen:close_player')}
+        onclick={close}
       >
-    </button>
+        <IconXmark />
+        <Tooltip position="top" style="right:0;white-space:nowrap"
+          >{t('listen:close_player')}</Tooltip
+        >
+      </button>
+    </div>
   </div>
 {/if}
 
 <style>
   /* Keeps the end of the page's own content above the player, which is held over it: as tall as
-     the player and the space under and above it, once measured, and this until then. */
+     the player (measured, and a guess until then) and the space under it, less the page's own
+     padding at its foot (.default-page in App.css, restated here), so that the column's gap
+     before this is all that shows between the content and the player. */
   .mini-player-room {
+    --mini-player-measured: 3.375rem;
     flex-shrink: 0;
-    height: 4.2rem;
+    height: calc(var(--mini-player-measured) + 0.625rem - 2rem);
   }
 
+  /* Over the page's column (.default-content-column in App.css): 67.5rem at most, centred in the
+     room right of the rail, with the page's own gutters. */
   .mini-player {
+    /* The fill: the theme's background for its colour only (--background-rgb carries no alpha, so a
+       theme whose background is see-through does not multiply into it), a step darker, at 90%. */
+    --mini-player-fill: color-mix(
+      in srgb,
+      color-mix(in srgb, rgb(var(--background-rgb)) 80%, black) 90%,
+      transparent
+    );
+    /* How much what is under it is blurred. */
+    --mini-player-blur: 6px;
+    /* How large its buttons are drawn; their targets are 2.75rem all the same. */
+    --mini-player-button: 2.5rem;
+    /* Its padding, the same above, below and at its ends, and the room between its end buttons:
+       that room adds the bar's 1px border, so the buttons stand as far from each other as from the
+       bar's edge. */
+    --mini-player-pad: 0.375rem;
     position: fixed;
     z-index: 5;
-    left: calc(var(--menu-size) + 0.6rem);
-    right: 0.6rem;
-    bottom: 0.6rem;
-    max-width: 56rem;
+    left: calc(var(--page-rail, var(--menu-size)) + 2rem);
+    right: 2rem;
+    bottom: 0.625rem;
+    max-width: 67.5rem;
     margin: 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.4rem 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    border: solid 2px var(--secondary);
-    border-radius: 0.5rem;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+    gap: 0.5rem 1rem;
+    box-sizing: border-box;
+    padding: var(--mini-player-pad);
+    background-color: var(--mini-player-fill);
+    font-variant-numeric: lining-nums tabular-nums;
     animation: mini-player-rise 0.2s ease-out;
+    /* Its own blur of what is under it, whatever the theme (the glass's and the shared bar's are
+       dropped outside the default theme; this one bar is small enough to keep it). */
+    -webkit-backdrop-filter: blur(var(--mini-player-blur));
+    backdrop-filter: blur(var(--mini-player-blur));
   }
 
   @keyframes mini-player-rise {
@@ -288,27 +342,47 @@
 
   .mini-player-play,
   .mini-player-close {
-    display: flex;
+    display: grid;
     flex-shrink: 0;
-    justify-content: center;
-    align-items: center;
-    width: 2.4rem;
-    height: 2.4rem;
+    place-items: center;
     padding: 0;
     border: none;
-    border-radius: 0.3rem;
-    font-size: 1rem;
     cursor: pointer;
   }
 
+  /* Its own buttons and those the page gives it: drawn smaller than a finger's target, which a
+     pseudo-element grows back to 2.75rem around each. */
+  .mini-player-play,
+  .mini-player .mini-player-buttons > :global(button) {
+    position: relative;
+    width: var(--mini-player-button);
+    height: var(--mini-player-button);
+  }
+
+  .mini-player-play::after,
+  .mini-player .mini-player-buttons > :global(button)::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--mini-player-button) - 2.75rem) / 2);
+  }
+
   .mini-player-play {
+    border-radius: 50%;
     background-color: var(--accent);
     color: var(--accent-text);
+    font-size: 1rem;
+  }
+
+  /* The triangle's weight sits left of its box: moved right a little, it looks centred. */
+  .mini-player-play :global(.mini-player-play-icon) {
+    margin-left: 0.125rem;
   }
 
   .mini-player-close {
-    background-color: var(--primary-layer-15);
-    color: var(--primary-text);
+    border-radius: 0.625rem;
+    background-color: transparent;
+    color: var(--text-quiet);
+    font-size: 1.375rem;
   }
 
   /* A ring of dots that does not turn by itself, on an element of the icon component's own. */
@@ -327,19 +401,30 @@
     opacity: 0.8;
   }
 
+  .mini-player-play:focus-visible,
+  .mini-player-close:focus-visible,
+  .mini-player :global(.mini-player-song-link:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
   @media (hover: hover) {
     .mini-player-play:not(:disabled):hover,
+    .mini-player :global(.mini-player-song-link:hover) {
+      filter: brightness(1.12);
+    }
+
     .mini-player-close:hover {
-      filter: brightness(1.1);
+      background-color: var(--glass-hover);
+      color: var(--primary-text);
     }
   }
 
-  .mini-player :global(.mini-player-song) {
+  .mini-player-song {
     display: flex;
+    flex: 0 1 15.625rem;
     flex-direction: column;
-    flex: 0 1 14rem;
     min-width: 0;
-    line-height: 1.2;
   }
 
   .mini-player-name,
@@ -349,64 +434,35 @@
     white-space: nowrap;
   }
 
-  /* The title and the author as a link to the song's page: the words after the author say so. */
-  .mini-player :global(.mini-player-song-link) {
-    padding: 0.1rem 0.3rem;
-    margin: -0.1rem -0.3rem;
-    border-radius: 0.3rem;
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .mini-player :global(.mini-player-song-link:focus-visible) {
-    outline: solid 2px var(--accent);
-    outline-offset: 1px;
-  }
-
-  /* The author gives way first: the word that says the link opens the song's page stays whole. */
-  .mini-player-author-link {
-    display: flex;
-    min-width: 0;
-  }
-
-  .mini-player-by {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: pre;
-  }
-
-  .mini-player-open {
-    flex-shrink: 0;
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
-  }
-
-  @media (hover: hover) {
-    .mini-player :global(.mini-player-song-link:hover .mini-player-name) {
-      text-decoration: underline;
-      text-underline-offset: 0.15em;
-    }
+  .mini-player-name {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.25;
   }
 
   .mini-player-author {
-    font-size: 0.85rem;
-    opacity: 0.75;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
+    font-weight: 500;
   }
 
   .mini-player-progress {
     display: flex;
-    flex: 1 1 10rem;
+    flex: 1 1 13.75rem;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.625rem;
     min-width: 0;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
+    font-weight: 600;
   }
 
-  /* A track in the primary colour darkened, what has played in the accent, and a round thumb on the
-     track where the song is; the whole height of the bar takes a finger. */
+  /* A thin track, what has played in the accent, and a round thumb where the song is; the whole
+     height of the bar takes a finger. */
   .mini-player-bar {
     position: relative;
     flex: 1;
+    min-width: 3rem;
     height: 2rem;
     touch-action: none;
   }
@@ -420,19 +476,19 @@
   }
 
   .mini-player-bar:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
-    border-radius: 0.2rem;
+    border-radius: 0.25rem;
   }
 
   .mini-player-track {
     position: absolute;
-    top: calc(50% - 0.2rem);
+    top: calc(50% - 0.1875rem);
     left: 0;
     right: 0;
-    height: 0.4rem;
-    background-color: var(--primary-darken-20);
-    border-radius: 0.2rem;
+    height: 0.375rem;
+    border-radius: 0.1875rem;
+    background-color: color-mix(in srgb, var(--background-text) 20%, transparent);
     overflow: hidden;
   }
 
@@ -451,9 +507,8 @@
   .mini-player-thumb {
     position: absolute;
     top: 50%;
-    width: 0.95rem;
-    height: 0.95rem;
-    border: solid 2px var(--primary-text);
+    width: 0.75rem;
+    height: 0.75rem;
     border-radius: 50%;
     background-color: var(--accent);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
@@ -477,57 +532,140 @@
 
   .mini-player-time {
     flex-shrink: 0;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
-  /* Above the phone tier a plain page is a column with a fifth of the width on each side
-     (.default-page in App.css): the player keeps to the same column. */
-  @media screen and (min-width: 921px) {
+  .mini-player-buttons {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: calc(var(--mini-player-pad) + 1px);
+  }
+
+  .mini-player :global(.mini-player-song-link) {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: var(--mini-player-button);
+    padding: 0 0.875rem;
+    border-radius: 0.625rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .mini-player :global(.mini-player-song-link)::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--mini-player-button) - 2.75rem) / 2) 0;
+  }
+
+  /* A phone: the page's gutters, lower still, the bar's own tighter padding, and its words and
+     buttons smaller. */
+  @media only screen and (max-width: 920px) {
     .mini-player {
-      left: 20vw;
-      right: 20vw;
-      max-width: none;
+      --mini-player-button: 2.25rem;
+      --mini-player-pad: 0.25rem;
+      left: calc(var(--page-rail, var(--menu-size)) + 0.875rem);
+      right: 0.875rem;
+      bottom: 0.25rem;
+      gap: 0.25rem 0.5rem;
+      border-radius: 0.75rem;
+    }
+
+    .mini-player-room {
+      height: calc(var(--mini-player-measured) + 0.25rem - 0.875rem);
+    }
+
+    .mini-player-name {
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+
+    .mini-player-author {
+      font-size: 0.8125rem;
+    }
+
+    .mini-player {
+      flex-wrap: nowrap;
+    }
+
+    .mini-player-song {
+      flex: 0 1 11rem;
+    }
+
+    .mini-player-progress {
+      flex: 1 1 6rem;
     }
   }
 
-  /* The rail is a bar along the bottom in portrait: the player sits just above it. */
+  /* The rail is a bar along the bottom in portrait: the player sits just above it, and the page
+     keeps the rail's height and 1rem under its content. */
   @media screen and (orientation: portrait) {
     .mini-player {
-      left: 0.6rem;
-      bottom: calc(var(--menu-size) + 0.6rem);
+      left: 2rem;
+      bottom: calc(var(--menu-size) + 0.25rem);
+    }
+
+    .mini-player-room {
+      height: calc(var(--mini-player-measured) + 0.25rem - 1rem);
     }
   }
 
-  /* A narrow screen gives the bar a row of its own, along the top edge, away from the rail under
-     the player. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    .mini-player {
+      left: 0.875rem;
+    }
+  }
+
+  /* A narrow screen gives the time and its bar a row of their own, along the top edge, and "Open
+     song" shows its arrow alone, its words kept as its name. */
   @media screen and (max-width: 560px) {
     .mini-player {
       flex-wrap: wrap;
-      row-gap: 0;
-      padding-top: 0.1rem;
+      padding-top: 0;
     }
 
-    .mini-player :global(.mini-player-song) {
+    .mini-player-song {
       flex: 1 1 0;
     }
 
     .mini-player-progress {
       order: -1;
       flex-basis: 100%;
+      padding: 0 0.125rem;
     }
 
     .mini-player-bar {
-      height: 1.6rem;
+      height: 1.75rem;
     }
 
-    .mini-player-room {
-      height: 6rem;
+    .mini-player :global(.mini-player-song-link) {
+      justify-content: center;
+      width: var(--mini-player-button);
+      padding: 0;
+    }
+
+    .mini-player :global(.mini-player-song-link)::after {
+      inset: calc((var(--mini-player-button) - 2.75rem) / 2);
+    }
+
+    .mini-player-open {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 
-  /* With less motion asked for nothing moves by itself: no rise, no turning, no gliding bar. */
+  /* With less motion asked for nothing moves by itself: no rise (nor sinking, in leave()), no
+     turning, no gliding bar. */
   @media (prefers-reduced-motion: reduce) {
     .mini-player {
       animation: none;

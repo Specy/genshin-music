@@ -44,6 +44,10 @@ import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlaceStatus from '../src/lib/components/music/PlaceStatus.svelte'
 import PlaceMenuRow from '../src/lib/components/music/PlaceMenuRow.svelte'
 import MusicPart from '../src/lib/components/music/MusicPart.svelte'
+import {globalConfigStore} from '../src/lib/stores/GlobalConfigStore.svelte'
+import IconCloud from '~icons/fa6-solid/cloud'
+import IconDesktop from '~icons/fa6-solid/desktop'
+import IconMobileScreen from '~icons/fa6-solid/mobile-screen'
 import {buildComposedSong} from './builders'
 import {VsrgSong} from './imports'
 import {game as currentGame} from '$game'
@@ -130,6 +134,8 @@ afterEach(() => {
     asyncPromptStore.clearAll()
     localStorage.clear()
     vi.restoreAllMocks()
+    vi.useRealTimers()
+    globalConfigStore.setState({IS_MOBILE: false})
 })
 
 describe('the mark on each kind of song row', () => {
@@ -147,11 +153,14 @@ describe('the mark on each kind of song row', () => {
                 await vi.waitFor(() => expect(marks()).toHaveLength(1))
                 expect(marks()[0].dataset.place).toBe(place)
                 expect(marks()[0].getAttribute('aria-label')).toBe(label)
-                // Before the song's name, beside the area that opens it rather than inside it.
+                // Before the song's name, beside the area that opens it rather than inside it: in
+                // the Player's and the composer's rows, in the room kept for it (the next test).
                 const name = target.querySelector('.song-name')
                 expect(name?.textContent).toContain('Starfall Overture')
                 expect(name?.contains(marks()[0])).toBe(false)
-                expect(marks()[0].parentElement).toBe(name?.parentElement)
+                const beside = [...(name?.parentElement?.children ?? [])].find(child => child.contains(marks()[0]))
+                expect(beside).toBeDefined()
+                expect(beside?.compareDocumentPosition(name ?? marks()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
                 expect(marks()[0].compareDocumentPosition(name ?? marks()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
             }
 
@@ -202,6 +211,38 @@ describe('the mark on each kind of song row', () => {
         })
     }
 
+    for (const kind of rowKinds().slice(0, 2)) {
+        it(`${kind.name} keeps the mark's room from its first paint while signed in, and has none signed out`, async () => {
+            const song = storable('song-1', 'Starfall Overture', kind.type)
+            // The room before the name: the mark comes in behind the switch a moment after its row,
+            // and the mark of another place may be wider; neither moves the name.
+            const room = () => target.querySelector('.song-name')?.previousElementSibling ?? null
+            switchOn(signedIn({songs: new Map([['song-1', UP_TO_DATE]])}))
+            kind.render(song)
+            const first = room()
+            expect(first).not.toBeNull()
+            expect(first?.getAttribute('style')).toContain('width:1.8rem')
+            await vi.waitFor(() => expect(marks()).toHaveLength(1))
+            expect(room()).toBe(first)
+            expect(first?.contains(marks()[0])).toBe(true)
+            // The song leaves the account: another icon, in the same room.
+            testSync.state = signedIn()
+            await vi.waitFor(() => expect(marks()[0]?.dataset.place).toBe('on-device'))
+            expect(room()).toBe(first)
+            expect(first?.contains(marks()[0])).toBe(true)
+
+            // Signed out, and with the switch off, the name starts the row, as it did.
+            for (const state of [SIGNED_OUT_STATE, null]) {
+                if (state === null) switchOff()
+                else switchOn(state)
+                kind.render(song)
+                expect(room()).toBeNull()
+                await settle()
+                expect(room()).toBeNull()
+            }
+        })
+    }
+
     it('a song the full account refused says so with the numbers', async () => {
         switchOn(signedIn({
             allowance: {allowed: 50, used: 50},
@@ -249,35 +290,80 @@ describe('the status line', () => {
     const reveal = vi.fn((_id: string) => {})
     const shows = (id: string) => id === 'song-2'
 
+    /** The status line's lines as they are now, each in its words. */
+    const said = () => [...target.querySelectorAll('.place-status-line')].map(line =>
+        (line.querySelector('.place-status-words, span') ?? line).textContent?.replace(/\s+/g, ' ').trim()).join(' | ')
+
     /** The status line's lines, each in its words. */
     async function status(state: SyncState) {
         switchOn(state)
         show(PlaceStatus, {shows, reveal})
         await settle()
-        return [...target.querySelectorAll('.place-status-line')].map(line =>
-            (line.querySelector('.place-status-words, span') ?? line).textContent?.replace(/\s+/g, ' ').trim()).join(' | ')
+        return said()
     }
 
-    it('says all is saved, with the Allowance, and only that when it is not counted yet', async () => {
-        expect(await status(signedIn())).toBe('Songs in your account: 12 of 50. All changes are saved.')
-        expect(await status(signedIn({allowance: null}))).toBe('All changes are saved.')
-    })
+    /** The status line's lines as it is shown, before any time passes (the test's own clock). */
+    function statusAtOnce(state: SyncState) {
+        switchOn(state)
+        show(PlaceStatus, {shows, reveal})
+        return said()
+    }
 
-    it('counts the changes waiting, and says so offline', async () => {
-        const two = new Map([['song-1', WAITING], ['song-2', WAITING]])
-        expect(await status(signedIn({waiting: 2, songs: two}))).toBe('Songs waiting to be saved to your account: 2')
+    /** Lets `ms` go by on the test's own clock. */
+    function wait(ms: number) {
+        vi.advanceTimersByTime(ms)
+        flushSync()
+    }
+
+    it('says nothing once all is saved while online, as the Account page counts the Allowance, and that all is saved offline', async () => {
+        expect(await status(signedIn())).toBe('')
+        expect(await status(signedIn({allowance: null}))).toBe('')
         const offline = {busy: false, offline: true, retryAt: null}
-        expect(await status(signedIn({waiting: 2, songs: two, activity: offline}))).toBe('You are offline. Songs to be saved to your account when you are back online: 2')
         expect(await status(signedIn({activity: offline}))).toBe('You are offline. All changes are saved.')
     })
 
-    it('counts each kind for what it is: songs leaving, and songs the account did not take', async () => {
-        // Two songs deleted or kept on this device, whose leaving the account waits, and one the
-        // account would not take as too large: none of them waits to be saved.
-        const songs = new Map<string, SongMark>([['song-1', UP_TO_DATE], ['song-3', {status: 'refused', refusal: {code: 'FILE_TOO_LARGE', edit: 1}}]])
-        expect(await status(signedIn({waiting: 3, leaving: 2, songs}))).toBe('Songs your account did not take, kept on this device: 1 | Songs waiting to leave your account: 2')
+    it('counts the changes waiting once they have waited a moment, and says so offline at once', () => {
+        vi.useFakeTimers()
+        const two = new Map([['song-1', WAITING], ['song-2', WAITING]])
+        expect(statusAtOnce(signedIn({waiting: 2, songs: two}))).toBe('')
+        wait(1999)
+        expect(said()).toBe('')
+        wait(1)
+        expect(said()).toBe('Songs waiting to be saved to your account: 2')
         const offline = {busy: false, offline: true, retryAt: null}
-        expect(await status(signedIn({waiting: 2, leaving: 2, activity: offline}))).toBe('You are offline. Songs to leave your account when you are back online: 2')
+        expect(statusAtOnce(signedIn({waiting: 2, songs: two, activity: offline}))).toBe('You are offline. Songs to be saved to your account when you are back online: 2')
+        expect(statusAtOnce(signedIn({activity: offline}))).toBe('You are offline. All changes are saved.')
+    })
+
+    it('never shows a wait that the account ends in a moment, so that the list under it does not move', () => {
+        vi.useFakeTimers()
+        const one = (mark: SongMark) => new Map([['song-1', mark]])
+        expect(statusAtOnce(signedIn({waiting: 1, songs: one(WAITING)}))).toBe('')
+        wait(1500)
+        testSync.state = signedIn({songs: one(UP_TO_DATE)})
+        flushSync()
+        wait(2000)
+        expect(said()).toBe('')
+        // A new wait waits its own moment.
+        testSync.state = signedIn({waiting: 1, songs: one(WAITING)})
+        flushSync()
+        wait(1999)
+        expect(said()).toBe('')
+        wait(1)
+        expect(said()).toBe('Songs waiting to be saved to your account: 1')
+    })
+
+    it('counts each kind for what it is: songs leaving, and songs the account did not take', () => {
+        vi.useFakeTimers()
+        // Two songs deleted or kept on this device, whose leaving the account waits, and one the
+        // account would not take as too large: none of them waits to be saved. The songs the
+        // account did not take are said at once; the songs leaving once they have waited a moment.
+        const songs = new Map<string, SongMark>([['song-1', UP_TO_DATE], ['song-3', {status: 'refused', refusal: {code: 'FILE_TOO_LARGE', edit: 1}}]])
+        expect(statusAtOnce(signedIn({waiting: 3, leaving: 2, songs}))).toBe('Songs your account did not take, kept on this device: 1')
+        wait(2000)
+        expect(said()).toBe('Songs your account did not take, kept on this device: 1 | Songs waiting to leave your account: 2')
+        const offline = {busy: false, offline: true, retryAt: null}
+        expect(statusAtOnce(signedIn({waiting: 2, leaving: 2, activity: offline}))).toBe('You are offline. Songs to leave your account when you are back online: 2')
     })
 
     it('links the songs changed on another device to the first such row the panel lists', async () => {
@@ -575,66 +661,89 @@ describe('the filter by place, in the Songs panel search', () => {
         return copy.textContent?.trim()
     })
 
-    it('shows all, those in my account, or those on this device, as chips under the search', async () => {
+    const filtersButton = () => target.querySelector<HTMLButtonElement>('.song-filters-button')
+    /** The chips of the filter by place, in the Filters. */
+    const chips = () => [...target.querySelectorAll<HTMLButtonElement>('.song-filters .chip')]
+    const chip = (word: string) => chips().find(one => one.textContent?.trim() === word)
+    const pressed = () => chips().map(one => one.getAttribute('aria-pressed'))
+
+    it('shows those in my account, or those on this device, as chips in the Filters at the end of the search', async () => {
         switchOn(signedIn({songs: new Map([['song-a', UP_TO_DATE]])}))
         panel()
-        const chip = (value: string) => target.querySelector<HTMLButtonElement>(`.song-filters button[data-value="${value}"]`)
-        await vi.waitFor(() => expect(chip('all')).not.toBeNull())
-        // An icon and a word each; the chips are one named group, each saying whether it is pressed.
-        expect(['all', 'account', 'device'].map(value => chip(value)?.textContent?.trim())).toEqual(['All', 'Account', 'Device'])
-        expect(chip('account')?.querySelector('svg')).not.toBeNull()
-        expect(target.querySelector('.song-filters')?.getAttribute('role')).toBe('group')
-        expect(target.querySelector('.song-filters')?.getAttribute('aria-label')).toBe('Show songs by where they are kept and where they came from')
-        // Under the search row, not in it: the search takes the row's free width.
-        expect(target.querySelector('.row .song-filters')).toBeNull()
+        await vi.waitFor(() => expect(filtersButton()).not.toBeNull(), {timeout: 10000})
+        // In the search field, which takes the row's free width; the Filters are closed to begin with.
+        expect(filtersButton()?.closest('.search')).not.toBeNull()
         expect(target.querySelector('.search')?.classList.contains('search-grow')).toBe(true)
-        // With no Download listed, no chip by origin.
-        expect(chip('mine')).toBeNull()
-        expect(chip('downloads')).toBeNull()
-        expect(['all', 'account', 'device'].map(value => chip(value)?.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false'])
+        expect(target.querySelector('.song-filters')).toBeNull()
+        filtersButton()?.click()
+        flushSync()
+        // The group by place is a part of its own, which a signed-in person alone loads.
+        await vi.waitFor(() => expect(target.querySelector('.song-filters')).not.toBeNull(), {timeout: 10000})
+        // An icon and a word each; the chips are one group named by its heading, each saying whether
+        // it is pressed. With none pressed every song shows: no chip stands for all of them.
+        const group = target.querySelector('.song-filters')
+        expect(group?.getAttribute('role')).toBe('group')
+        expect(document.getElementById(group?.getAttribute('aria-labelledby') ?? '')?.textContent?.trim()).toBe('Saved in')
+        expect(chips().map(one => one.textContent?.trim())).toEqual(['Account', 'Device'])
+        expect(chip('Account')?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+        expect(pressed()).toEqual(['false', 'false'])
         expect(names()).toEqual(['Above the Clouds', 'Basement Tapes'])
-        chip('account')?.click()
+        chip('Account')?.click()
         flushSync()
         expect(names()).toEqual(['Above the Clouds'])
-        expect(['all', 'account', 'device'].map(value => chip(value)?.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false'])
-        chip('device')?.click()
+        expect(pressed()).toEqual(['true', 'false'])
+        // One place at a time: Device takes the place of Account.
+        chip('Device')?.click()
         flushSync()
         expect(names()).toEqual(['Basement Tapes'])
+        expect(pressed()).toEqual(['false', 'true'])
         // The filter follows a song as it moves.
         testSync.state = signedIn({songs: new Map([['song-a', UP_TO_DATE], ['song-b', WAITING]])})
         flushSync()
         expect(names()).toEqual([])
         // Pressed again, a chip lets its filter go.
-        chip('device')?.click()
+        chip('Device')?.click()
         flushSync()
         expect(names()).toEqual(['Above the Clouds', 'Basement Tapes'])
-        expect(chip('all')?.getAttribute('aria-pressed')).toBe('true')
-        chip('account')?.click()
-        flushSync()
-        chip('all')?.click()
-        flushSync()
-        expect(names()).toEqual(['Above the Clouds', 'Basement Tapes'])
+        expect(pressed()).toEqual(['false', 'false'])
     })
 
-    it('is not there signed out, and the panel looks as it does today, apart from the one line', async () => {
+    it('is not there signed out, and the panel looks as it does today, apart from the one line and the Filters', async () => {
         panel()
         await settle()
         const today = markup()
-        expect(target.querySelector('.song-filters, .place-status')).toBeNull()
+        expect(target.querySelector('.song-filters, .place-status, .song-filters-button')).toBeNull()
 
         switchOn(SIGNED_OUT_STATE)
         panel()
+        // The Filters by Complexity and length are for every song, signed in or not (test/
+        // songFilters.test.ts): taken out, the panel is as it was.
+        await vi.waitFor(() => expect(filtersButton()).not.toBeNull(), {timeout: 10000})
         await settle()
-        expect(markup()).toBe(today)
+        target.querySelector('.song-filters-at')?.remove()
+        // Apart from the space the field leaves before where they were.
+        const spaced = (html: string) => html.replace(/\s+/g, ' ')
+        expect(spaced(markup())).toBe(spaced(today))
         expect(target.querySelector('.search-grow')).toBeNull()
 
         songsStore.songs.push(...songs)
         panel()
+        await vi.waitFor(() => expect(filtersButton()).not.toBeNull(), {timeout: 10000})
         await settle()
+        // Their panel has no filter by place.
+        filtersButton()?.click()
+        flushSync()
+        await settle()
+        expect(target.querySelector('.song-filter-menu')).not.toBeNull()
+        expect(target.querySelector('.song-filters')).toBeNull()
+        filtersButton()?.click()
+        flushSync()
+        await vi.waitFor(() => expect(target.querySelector('.song-filter-menu')).toBeNull())
         const line = target.querySelector('.place-status')
         expect(line?.textContent).toContain('Your songs are saved on this device only.')
         line?.remove()
-        expect(markup()).toBe(today)
+        target.querySelector('.song-filters-at')?.remove()
+        expect(spaced(markup())).toBe(spaced(today))
     })
 
     it('the status line shows the first changed song\'s row, its folder opened', async () => {
@@ -675,6 +784,54 @@ describe('the filter by place, in the Songs panel search', () => {
         flushSync()
         await vi.waitFor(() => expect(target.querySelectorAll('.song-row')).toHaveLength(2))
         await vi.waitFor(() => expect(scrolled).toHaveBeenCalled())
+    })
+})
+
+describe('the icon of this device', () => {
+    /** The shape an icon draws, which tells one icon from another. */
+    const shapeOf = (icon: Element | null | undefined) => icon?.querySelector('path')?.getAttribute('d') ?? null
+    function shapeOfIcon(icon: Component) {
+        const host = document.createElement('div')
+        const drawn = mount(icon, {target: host})
+        flushSync()
+        const shape = shapeOf(host.querySelector('svg'))
+        unmount(drawn)
+        return shape
+    }
+
+    it('is a screen on a desktop and a phone on a phone, the same on the rows, in the "⋯" menu and in the Filters', async () => {
+        const screen = shapeOfIcon(IconDesktop)
+        const phone = shapeOfIcon(IconMobileScreen)
+        const cloud = shapeOfIcon(IconCloud)
+        expect(new Set([screen, phone, cloud]).size).toBe(3)
+        const songs = [storable('song-a', 'Above the Clouds'), storable('song-b', 'Basement Tapes')]
+        switchOn(signedIn({songs: new Map([['song-a', UP_TO_DATE]])}))
+        // As the App tells a phone from a desktop (GlobalConfigStore's IS_MOBILE).
+        for (const [mobile, device] of [[false, screen], [true, phone]] as const) {
+            globalConfigStore.setState({IS_MOBILE: mobile})
+            // The mark of a song only on this device.
+            rowKinds()[0].render(songs[1])
+            await vi.waitFor(() => expect(marks()).toHaveLength(1))
+            expect(marks()[0].dataset.place).toBe('on-device')
+            expect(shapeOf(marks()[0])).toBe(device)
+            // A song in the account: its mark the cloud, and its "⋯" keeps it only on this device.
+            rowKinds()[0].render(songs[0])
+            const keep = () => [...target.querySelectorAll('.floating-dropdown-children button')]
+                .find(row => row.textContent?.trim() === 'Keep only on this device')
+            await vi.waitFor(() => expect(keep()).toBeDefined())
+            await vi.waitFor(() => expect(marks()).toHaveLength(1))
+            expect(shapeOf(marks()[0])).toBe(cloud)
+            expect(shapeOf(keep())).toBe(device)
+            // The Filters' chips of the same two places.
+            show(SongMenu, {songs, SongComponent: SheetVisualizerSongRow, componentProps: {current: null, onClick: () => {}}, baseType: 'composed'})
+            await vi.waitFor(() => expect(target.querySelector('.song-filters-button')).not.toBeNull(), {timeout: 10000})
+            target.querySelector<HTMLButtonElement>('.song-filters-button')?.click()
+            flushSync()
+            const chip = (word: string) => [...target.querySelectorAll('.song-filters .chip')].find(one => one.textContent?.trim() === word)
+            await vi.waitFor(() => expect(chip('Device')).toBeDefined(), {timeout: 10000})
+            expect(shapeOf(chip('Device'))).toBe(device)
+            expect(shapeOf(chip('Account'))).toBe(cloud)
+        }
     })
 })
 

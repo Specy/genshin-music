@@ -2,13 +2,15 @@
 
 <script lang="ts">
   /**
-   * Editing one's own profile (the interface study, 3.11, 3.14 and 3.16): two cards, the name, the
-   * handle and the picture in one, the description and the links in the other, and a foot that
-   * stays in view with View and Save on the right. The App
-   * checks what it can before sending; the service answers the rest when it is saved, and each
-   * refusal goes under its field, which keeps what was typed and takes the focus. Signed out, the
-   * address goes to the account page. Loaded only while the music switch is on (MusicOnly, in
-   * src/routes/[account=account]/profile).
+   * Editing one's own profile (the interface study, 3.11, 3.14 and 3.16; drawn as the Song
+   * Library's redesign draws it): three see-through panels, the name, the handle and the picture,
+   * the description with its marks and Preview in its header, and the links with "Add a link" in
+   * theirs; then the action bar that stays in view at the foot of the column, with what a save
+   * would do on the left and View and Save on the right. The App checks what it can before
+   * sending; the service answers the rest when it is saved, and each refusal goes under its
+   * field, which keeps what was typed and takes the focus. Signed out, the address goes to the
+   * account page. The route draws the way back and the title above it. Loaded only while the music
+   * switch is on (MusicOnly, in src/routes/[account=account]/profile).
    */
   import { onMount, tick, untrack, type Component } from 'svelte';
   import { goto } from '$app/navigation';
@@ -21,8 +23,15 @@
   import IconXmark from '~icons/fa6-solid/xmark';
   import IconPlus from '~icons/fa6-solid/plus';
   import IconSpinner from '~icons/fa6-solid/spinner';
+  import IconGlobe from '~icons/lucide/globe';
+  import IconPencil from '~icons/lucide/pencil-line';
+  import IconEyeOff from '~icons/lucide/eye-off';
+  import IconWarning from '~icons/lucide/triangle-alert';
+  import IconOffline from '~icons/lucide/wifi-off';
   import Card from '../../layout/Card.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
+  import PanelCard from '../library/PanelCard.svelte';
+  import StickyActionBar from '../library/StickyActionBar.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import ProfilePicture, { pictureName } from '../ProfilePicture.svelte';
@@ -122,6 +131,18 @@
   const dirty = $derived(start !== null && form !== null && changed(start, form));
   /** Whether Save may be pressed: a change, or a profile not public yet, which a save makes public. */
   const canSave = $derived(own !== null && (dirty || !own.public));
+  /** What a save would do, or else what the profile is: beside Save, and under the title on a phone. */
+  const standing = $derived(
+    own === null
+      ? null
+      : !own.public
+        ? 'becomes_public'
+        : dirty
+          ? 'unsaved_changes'
+          : own.hiddenFor !== null
+            ? 'state_hidden'
+            : 'state_public'
+  );
   /** The name the picture's letter is taken from, as the profile will show it. */
   const shownName = $derived(
     form === null || own === null ? null : form.name.trim() || own.accountName || form.handle
@@ -306,6 +327,15 @@
     void goto(`${path}?id=${encodeURIComponent(profileId)}`);
   }
 
+  /** Measures the bar as it is drawn: its buttons wrap under its status where the column is narrow. */
+  function measureBar(node: HTMLElement) {
+    const bar = node.querySelector<HTMLElement>('.profile-bar');
+    if (bar === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => (barHeight = bar.offsetHeight));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }
+
   /** The id of a field's problem, for the field to name. */
   const problemId = (field: string) => `${id}-${field}-problem`;
 </script>
@@ -328,9 +358,20 @@
   {/if}
 {/snippet}
 
+{#snippet standingLine()}
+  {#if standing === 'unsaved_changes'}
+    <IconPencil aria-hidden="true" />
+  {:else if standing === 'state_hidden'}
+    <IconEyeOff aria-hidden="true" />
+  {:else}
+    <IconGlobe aria-hidden="true" />
+  {/if}
+  <span>{standing === null ? '' : t(`profile:${standing}`)}</span>
+{/snippet}
+
 {#if music.failed}
   <div class="profile-editor">
-    <Card background="none" border="secondary" gap="0.8rem">
+    <Card glass padding="1.25rem 1.5rem" gap="0.8rem">
       <div class="profile-line">
         <div class="profile-muted">{t('account:not_loaded')}</div>
         <AppButton onclick={() => void startMusic()}>{t('account:try_again')}</AppButton>
@@ -341,7 +382,7 @@
   <AccountPlaceholder />
 {:else if own === null || form === null}
   <div class="profile-editor">
-    <Card background="none" border="secondary" gap="0.8rem">
+    <Card glass padding="1.25rem 1.5rem" gap="0.8rem">
       <div class="profile-line">
         <div class="profile-muted">{t('account:not_loaded')}</div>
         <AppButton onclick={() => (rereads += 1)}>{t('account:try_again')}</AppButton>
@@ -349,19 +390,29 @@
     </Card>
   </div>
 {:else}
-  <div class="profile-editor" style:--profile-bar={barHeight > 0 ? `${barHeight}px` : undefined}>
+  <div
+    class="profile-editor"
+    {@attach measureBar}
+    style:--profile-bar={barHeight > 0 ? `${barHeight}px` : undefined}
+  >
+    <!-- On a phone the bar gives its status's room to its buttons: the same line shows under the
+         title instead. A screen reader hears the bar's. -->
+    <div class="profile-standing" aria-hidden="true">{@render standingLine()}</div>
     {#if !online}
-      <div class="profile-offline">{t('profile:offline')}</div>
+      <div class="profile-notice">
+        <IconOffline class="profile-notice-icon" aria-hidden="true" />{t('profile:offline')}
+      </div>
     {/if}
     {#if own.hiddenFor !== null}
-      <div class="profile-warning">
+      <div class="profile-notice profile-warning">
+        <IconWarning class="profile-notice-icon" aria-hidden="true" />
         {t('account:notice_profile_hidden', {
           reason: t(`account:profile_hidden_reason.${own.hiddenFor}`),
         })}
       </div>
     {/if}
 
-    <Card class="profile-card" background="none" border="secondary" gap="0.8rem">
+    <PanelCard class="profile-card" title={t('profile:name_and_picture')}>
       <div class="profile-pair">
         <div class="profile-field">
           <label class="profile-label" for="{id}-name">{t('profile:name')}</label>
@@ -381,7 +432,7 @@
           />
           {@render problemLine(problemOf('name'), 'name')}
           {#if form.name.trim() === ''}
-            <div class="profile-muted profile-hint">{t('profile:name_follows_account')}</div>
+            <div class="profile-hint">{t('profile:name_follows_account')}</div>
           {:else if own.name !== null}
             <div>
               <button
@@ -418,7 +469,7 @@
             />
           </div>
           {@render problemLine(problemOf('handle'), 'handle')}
-          <div class="profile-muted profile-hint" id="{id}-handle-rules">
+          <div class="profile-hint" id="{id}-handle-rules">
             {musicText(HANDLE_RULES_MESSAGE)}
             {#if own.handle === null}
               {t('profile:handle_made_for_you')}
@@ -427,7 +478,7 @@
         </div>
       </div>
 
-      <div class="profile-field">
+      <div class="profile-field profile-picture-field">
         <span class="profile-label" id="{id}-picture">{t('profile:picture')}</span>
         <div class="profile-pictures" role="radiogroup" aria-labelledby="{id}-picture">
           {#each [null, ...PROFILE_PICTURES] as picture (picture ?? 'none')}
@@ -449,7 +500,7 @@
                 aria-label={label}
                 onchange={() => change({ picture }, null)}
               />
-              <ProfilePicture {picture} name={shownName} size="2.3rem" />
+              <ProfilePicture {picture} name={shownName} size="var(--profile-choice)" />
               <!-- Centred under its picture by its margins: the tooltip's animation sets its transform. -->
               <Tooltip style="left:-6rem;right:-6rem;margin-inline:auto;white-space:nowrap">
                 {label}
@@ -458,97 +509,114 @@
           {/each}
         </div>
       </div>
-    </Card>
+    </PanelCard>
 
-    <Card class="profile-card" background="none" border="secondary" gap="0.8rem">
-      <div class="profile-field">
-        <div class="profile-marks">
-          <label class="profile-label" for="{id}-description">{t('profile:description')}</label>
-          <div class="profile-marks-end">
-            <div class="profile-marks-buttons" role="group" aria-label={t('profile:marks')}>
-              {#each MARKS as { mark, Icon } (mark)}
-                <button
-                  class={['profile-mark', hasTooltip(true)]}
-                  aria-label={t(`profile:mark.${mark}`)}
-                  disabled={preview || saving}
-                  onclick={() => void insert(mark)}
-                >
-                  <Icon />
-                  <Tooltip style="right:0;white-space:nowrap">{t(`profile:mark.${mark}`)}</Tooltip>
-                </button>
-              {/each}
-            </div>
-            <AppButton
-              toggled={preview}
-              style="padding:0.35rem 0.8rem;min-width:unset"
-              onclick={() => (preview = !preview)}
+    <PanelCard class="profile-card" title={t('profile:description')} titleId="{id}-description">
+      {#snippet actions()}
+        <div class="profile-marks" role="group" aria-label={t('profile:marks')}>
+          {#each MARKS as { mark, Icon } (mark)}
+            <button
+              class={['app-button', 'profile-tile', 'profile-mark', hasTooltip(true)]}
+              aria-label={t(`profile:mark.${mark}`)}
+              disabled={preview || saving}
+              onclick={() => void insert(mark)}
             >
-              {t('profile:preview')}
-            </AppButton>
-          </div>
+              <Icon />
+              <Tooltip style="right:0;white-space:nowrap">{t(`profile:mark.${mark}`)}</Tooltip>
+            </button>
+          {/each}
         </div>
-        {#if preview}
-          <div class="profile-preview">
-            <!-- The text as it will be saved; one over the limit is not read for marks at all. -->
-            {#if left < 0}
-              <div class="profile-muted">
-                {t('profile:description_too_long', {
-                  max: numbers.format(PROFILE_DESCRIPTION_MAX),
-                })}
-              </div>
-            {:else if description !== ''}
-              <ProfileDescription source={description} full />
-            {/if}
-          </div>
-        {:else}
-          <textarea
-            bind:this={descriptionArea}
-            id="{id}-description"
-            class="profile-input profile-textarea"
-            rows="4"
-            placeholder={t('profile:description_placeholder')}
-            readonly={saving}
-            value={form.description}
-            aria-invalid={problemOf('description') !== undefined}
-            aria-describedby="{id}-left{problemOf('description') !== undefined
-              ? ` ${problemId('description')}`
-              : ''}"
-            oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
-          ></textarea>
-        {/if}
-        {@render problemLine(problemOf('description'), 'description')}
-        <div class={['profile-muted', 'profile-left', { 'profile-over': left < 0 }]} id="{id}-left">
-          {left >= 0
-            ? t('profile:characters_left', { count: left, number: numbers.format(left) })
-            : t('profile:description_too_long', { max: numbers.format(PROFILE_DESCRIPTION_MAX) })}
+        <button
+          class={['app-button', 'profile-tile', { active: preview }]}
+          aria-pressed={preview}
+          onclick={() => (preview = !preview)}
+        >
+          {t('profile:preview')}
+        </button>
+      {/snippet}
+      {#if preview}
+        <div class="profile-preview">
+          <!-- The text as it will be saved; one over the limit is not read for marks at all. -->
+          {#if left < 0}
+            <div class="profile-muted">
+              {t('profile:description_too_long', {
+                max: numbers.format(PROFILE_DESCRIPTION_MAX),
+              })}
+            </div>
+          {:else if description !== ''}
+            <ProfileDescription source={description} full />
+          {/if}
         </div>
+      {:else}
+        <textarea
+          bind:this={descriptionArea}
+          class="profile-input profile-textarea"
+          rows="5"
+          placeholder={t('profile:description_placeholder')}
+          readonly={saving}
+          value={form.description}
+          aria-labelledby="{id}-description"
+          aria-invalid={problemOf('description') !== undefined}
+          aria-describedby="{id}-left{problemOf('description') !== undefined
+            ? ` ${problemId('description')}`
+            : ''}"
+          oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
+        ></textarea>
+      {/if}
+      {@render problemLine(problemOf('description'), 'description')}
+      <div class={['profile-left', { 'profile-over': left < 0 }]} id="{id}-left">
+        {left >= 0
+          ? t('profile:characters_left', { count: left, number: numbers.format(left) })
+          : t('profile:description_too_long', { max: numbers.format(PROFILE_DESCRIPTION_MAX) })}
       </div>
+    </PanelCard>
 
-      <div class="profile-field profile-links-part">
-        <span class="profile-label" id="{id}-links">{t('profile:links')}</span>
-        <div class="profile-links" role="group" aria-labelledby="{id}-links" bind:this={linksCard}>
-          {#each form.links as link, index (link.key)}
-            {@const problem = linkProblem(index)}
-            <div class="profile-link-row">
-              <span class="profile-link-icon" aria-hidden="true"
-                ><LinkServiceIcon service={link.service} /></span
-              >
-              <select
-                class="profile-link-service"
-                aria-label={t('profile:link_service')}
-                disabled={saving}
-                value={link.service}
-                onchange={(event) => {
-                  const value = event.currentTarget.value;
-                  const service = LINK_SERVICES.find((known) => known === value);
-                  if (service !== undefined) setLink(index, { service });
-                }}
-              >
-                {#each LINK_SERVICES.filter((service) => service === link.service || !form?.links.some((other) => other.service === service)) as service (service)}
-                  <option value={service}>{serviceName(service)}</option>
-                {/each}
-              </select>
-              <div class="profile-input profile-link-name">
+    <PanelCard
+      class="profile-card"
+      title={t('profile:links')}
+      titleId="{id}-links"
+      count={t('profile:links_count', {
+        number: numbers.format(form.links.length),
+        max: numbers.format(PROFILE_LINKS_MAX),
+      })}
+    >
+      {#snippet actions()}
+        <button
+          bind:this={addButton}
+          class="app-button profile-tile profile-add"
+          disabled={saving || form === null || !canAddLink(form)}
+          onclick={() => void addLink()}
+        >
+          <IconPlus aria-hidden="true" />{t('profile:add_link')}
+        </button>
+      {/snippet}
+      <div class="profile-links" role="group" aria-labelledby="{id}-links" bind:this={linksCard}>
+        {#each form.links as link, index (link.key)}
+          {@const problem = linkProblem(index)}
+          <div class="profile-link-row">
+            <!-- One field, as the address reads: the site, then the name typed after its address. -->
+            <div class="profile-input profile-link-field">
+              <span class="profile-link-site">
+                <span class="profile-link-icon" aria-hidden="true"
+                  ><LinkServiceIcon service={link.service} /></span
+                >
+                <select
+                  class="profile-link-service"
+                  aria-label={t('profile:link_service')}
+                  disabled={saving}
+                  value={link.service}
+                  onchange={(event) => {
+                    const value = event.currentTarget.value;
+                    const service = LINK_SERVICES.find((known) => known === value);
+                    if (service !== undefined) setLink(index, { service });
+                  }}
+                >
+                  {#each LINK_SERVICES.filter((service) => service === link.service || !form?.links.some((other) => other.service === service)) as service (service)}
+                    <option value={service}>{serviceName(service)}</option>
+                  {/each}
+                </select>
+              </span>
+              <span class="profile-link-name">
                 <span class="profile-link-prefix" aria-hidden="true"
                   >{LINK_SITES[link.service].prefix}</span
                 >
@@ -567,97 +635,83 @@
                     : undefined}
                   oninput={(event) => setLink(index, { name: event.currentTarget.value })}
                 />
-              </div>
-              <button
-                class={['profile-link-remove', hasTooltip(true)]}
-                aria-label={t('profile:remove_link', { service: serviceName(link.service) })}
-                disabled={saving}
-                onclick={() => void removeLink(index)}
-              >
-                <IconXmark />
-                <Tooltip style="right:0;white-space:nowrap">{t('common:remove')}</Tooltip>
-              </button>
+              </span>
             </div>
-            {@render problemLine(problem, `link-${link.key}`)}
-          {/each}
-        </div>
-        <div class="profile-line">
-          <div class="profile-muted">
-            {t('profile:links_max', {
-              count: PROFILE_LINKS_MAX,
-              max: numbers.format(PROFILE_LINKS_MAX),
-            })}
+            <button
+              class={['app-button', 'profile-tile', 'profile-link-remove', hasTooltip(true)]}
+              aria-label={t('profile:remove_link', { service: serviceName(link.service) })}
+              disabled={saving}
+              onclick={() => void removeLink(index)}
+            >
+              <IconXmark />
+              <Tooltip style="right:0;white-space:nowrap">{t('common:remove')}</Tooltip>
+            </button>
           </div>
-          <button
-            bind:this={addButton}
-            class="app-button app-button-with-icon profile-add"
-            disabled={saving || !canAddLink(form)}
-            onclick={() => void addLink()}
-          >
-            <IconPlus />{t('profile:add_link')}
-          </button>
-        </div>
+          {@render problemLine(problem, `link-${link.key}`)}
+        {/each}
       </div>
-    </Card>
+      <p class="profile-muted profile-links-max">
+        {t('profile:links_max', {
+          count: PROFILE_LINKS_MAX,
+          max: numbers.format(PROFILE_LINKS_MAX),
+        })}
+      </p>
+    </PanelCard>
 
     <!-- Said to a screen reader while a save is under way, when the fields are read-only. -->
     <div class="profile-hidden-status" role="status">
       {saving ? t('profile:saving') : ''}
     </div>
-    <!-- The foot that stays in view while the page scrolls: what a save would do, then View and
-         Save on the right, last in the order of the keyboard's focus. -->
-    <div class="profile-bar" bind:offsetHeight={barHeight}>
-      {@render problemLine(problemOf('save'), 'save')}
-      <div class="profile-bar-line">
-        <div class="profile-muted profile-bar-state">
-          {!own.public
-            ? t('profile:becomes_public')
-            : dirty
-              ? t('profile:unsaved_changes')
-              : own.hiddenFor !== null
-                ? t('profile:state_hidden')
-                : t('profile:state_public')}
-        </div>
-        <div class="profile-save">
-          {#if own.public && own.handle !== null}
-            {@const ownId = own.id}
-            <AppButton style="min-width:unset" onclick={() => view(ownId)}
-              >{t('profile:view')}</AppButton
-            >
-          {/if}
-          <button
-            bind:this={saveButton}
-            class={['app-button', { 'app-button-with-icon': saving }]}
-            style="background-color:var(--accent);color:var(--accent-text)"
-            disabled={saving || !online || !canSave}
-            aria-busy={saving}
-            aria-describedby={problemOf('save') !== undefined ? problemId('save') : undefined}
-            onclick={() => void save()}
-          >
-            {#if saving}
-              <IconSpinner class="profile-spinner" />
-            {/if}
-            {t('common:save')}
-          </button>
-        </div>
-      </div>
-    </div>
+    <!-- A refusal of the save itself stays in view just over the bar, as the bar does. -->
+    {#if problemOf('save') !== undefined}
+      <div class="profile-save-problem">{@render problemLine(problemOf('save'), 'save')}</div>
+    {/if}
+    <StickyActionBar class="profile-bar" label={t('common:save')}>
+      {#snippet status()}
+        <span class="profile-bar-state">{@render standingLine()}</span>
+      {/snippet}
+      {#if own.public && own.handle !== null}
+        {@const ownId = own.id}
+        <button class="app-button profile-bar-button" onclick={() => view(ownId)}>
+          {t('profile:view')}
+        </button>
+      {/if}
+      <button
+        bind:this={saveButton}
+        class="app-button profile-bar-button profile-bar-save"
+        disabled={saving || !online || !canSave}
+        aria-busy={saving}
+        aria-describedby={problemOf('save') !== undefined ? problemId('save') : undefined}
+        onclick={() => void save()}
+      >
+        {#if saving}
+          <IconSpinner class="profile-spinner" aria-hidden="true" />
+        {/if}
+        {t('common:save')}
+      </button>
+    </StickyActionBar>
   </div>
 {/if}
 
 <style>
   .profile-editor {
     display: flex;
+    /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar). */
+    flex: 1;
     flex-direction: column;
-    gap: 0.8rem;
+    gap: 1.25rem;
+    /* What the bar stands off the window's bottom edge: StickyActionBar's own offsets, restated
+       for the room below. */
+    --profile-bar-offset: 0.625rem;
+    --profile-choice: 3rem;
   }
 
-  /* The room kept clear of the bar that stays in view, as high as the bar is (measured; in portrait,
-     with the rail's bar under it): what takes the keyboard's focus, in this page or in a component
-     of it, and each refusal brought into view, scroll clear of it. The bar's own controls are in
-     view already, and keep none, so that taking the focus does not scroll the page. */
+  /* The room kept clear of the bar that stays in view, as high as the bar is (measured) and as
+     far off the bottom edge as it stands: what takes the keyboard's focus, in this page or in a
+     component of it, and each refusal brought into view, scroll clear of it. The bar's own controls
+     are in view already, and keep none, so that taking the focus does not scroll the page. */
   .profile-editor {
-    --profile-room: calc(var(--profile-bar, 4.5rem) + 0.8rem);
+    --profile-room: calc(var(--profile-bar, 3.375rem) + var(--profile-bar-offset) + 0.75rem);
   }
 
   .profile-editor
@@ -669,33 +723,59 @@
     scroll-margin-bottom: var(--profile-room);
   }
 
+  /* Only on a phone, where the bar hides its status; tucked under the route's title. */
+  .profile-standing {
+    display: none;
+  }
+
+  .profile-standing,
+  .profile-bar-state {
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .profile-bar-state {
+    display: inline-flex;
+    color: var(--text-quiet);
+  }
+
+  .profile-standing :global(svg),
+  .profile-bar-state :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .profile-bar-state span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   /* The name and the handle side by side while each has room, one above the other otherwise. The
      room decides, not the window's width. */
   .profile-pair {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.8rem 1rem;
-  }
-
-  .profile-pair > .profile-field {
-    flex: 1 1 16rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16.25rem, 100%), 1fr));
+    gap: 0.875rem 1.125rem;
+    align-items: start;
   }
 
   .profile-field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.375rem;
     min-width: 0;
   }
 
   .profile-label {
-    font-size: 1.05rem;
-    font-weight: bold;
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   .profile-hint {
-    font-size: 0.9rem;
+    color: var(--text-quiet);
+    font-size: 0.90625rem;
+    font-weight: 500;
+    line-height: 1.35;
   }
 
   .profile-line {
@@ -707,29 +787,33 @@
   }
 
   .profile-muted {
-    opacity: 0.8;
+    color: var(--text-quiet);
   }
 
+  /* A field: a dark well in the panel, as the inner tiles are. */
   .profile-input {
+    box-sizing: border-box;
     min-width: 0;
-    height: 2.3rem;
-    padding: 0 0.8rem;
-    border: none;
-    border-radius: 0.4rem;
-    outline: solid 0.15rem transparent;
-    outline-offset: -0.15rem;
-    background-color: var(--primary);
+    height: 3rem;
+    padding: 0 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    border-radius: 0.625rem;
+    background-color: color-mix(in srgb, var(--background-darken-20) 60%, transparent);
     color: var(--primary-text);
-    font-size: 1rem;
+    font-family: inherit;
+    font-size: 1.0625rem;
+    font-weight: 600;
   }
 
   .profile-input:focus-within {
-    outline-color: var(--accent);
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .profile-input[aria-invalid='true'],
   .profile-input:has(input[aria-invalid='true']) {
-    outline-color: var(--red);
+    border-color: var(--red);
+    box-shadow: inset 0 0 0 1px var(--red);
   }
 
   .profile-input input {
@@ -741,67 +825,77 @@
     outline: none;
     background-color: transparent;
     color: inherit;
-    font-size: inherit;
+    font: inherit;
     user-select: text;
   }
 
   .profile-input::placeholder,
   .profile-input input::placeholder {
     color: var(--primary-text);
+    font-weight: 500;
     opacity: 0.55;
   }
 
-  .profile-handle,
-  .profile-link-name {
+  .profile-handle {
     display: flex;
     align-items: center;
-    gap: 0.15rem;
+    gap: 0.375rem;
   }
 
   .profile-handle span {
-    opacity: 0.7;
+    color: var(--text-quiet);
   }
 
   .profile-textarea {
     height: auto;
     min-height: 7rem;
-    padding: 0.6rem 0.8rem;
+    padding: 0.75rem 0.875rem;
     line-height: 1.4;
     resize: vertical;
-    font-family: inherit;
     user-select: text;
   }
 
   .profile-problem {
-    padding: 0.3rem 0.6rem;
+    padding: 0.375rem 0.75rem;
     border-left: 0.25rem solid var(--red);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
+    border-radius: 0.375rem;
+    background-color: var(--inner-tile);
     color: var(--primary-text);
-    font-size: 0.95rem;
+    font-size: 0.9375rem;
+    line-height: 1.35;
   }
 
+  /* Text that reads as a link, with a whole finger's height to take the tap; the margins give
+     back what the height adds, so the line sits where the hint would. */
   .profile-text-button {
+    min-height: 2.75rem;
+    margin-block: -0.5rem;
     padding: 0;
     border: none;
     background-color: transparent;
     color: inherit;
-    font-size: 0.95rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 0.15em;
     cursor: pointer;
   }
 
+  .profile-picture-field {
+    gap: 0.25rem;
+  }
+
+  /* The padding keeps the chosen one's ring inside the panel. */
   .profile-pictures {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.875rem;
+    padding: 0.375rem;
   }
 
   .profile-picture-choice {
     position: relative;
     display: flex;
-    padding: 0.15rem;
     border-radius: 50%;
     cursor: pointer;
   }
@@ -816,78 +910,52 @@
     pointer-events: none;
   }
 
-  /* Chosen: a ring in the accent, close around the picture. */
+  /* Chosen: a light ring, apart from the picture by a gap in the page's colour. */
   .profile-picture-choice.chosen {
-    box-shadow: 0 0 0 0.2rem var(--accent);
+    box-shadow:
+      0 0 0 0.1875rem var(--background),
+      0 0 0 0.375rem var(--accent-lighten-20);
   }
 
-  .profile-picture-choice:not(.chosen) {
-    opacity: 0.75;
-  }
-
-  /* The keyboard's focus: a dashed ring in the text's colour, further out, so that it shows apart
-     from the chosen one, and with it. */
+  /* The keyboard's focus: outside the chosen ring, so that the two show apart, and together. */
   .profile-picture-choice:has(.profile-picture-input:focus-visible) {
-    outline: dashed 0.15rem var(--primary-text);
-    outline-offset: 0.35rem;
-    opacity: 1;
+    outline: 2px solid var(--icon-color);
+    outline-offset: 0.5rem;
   }
 
   .profile-picture-choice:has(.profile-picture-input:disabled) {
     cursor: not-allowed;
   }
 
-  /* The description's name on the left, its marks and Preview on the right, also when they wrap. */
   .profile-marks {
     display: flex;
     flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  /* The small square buttons on the panels' tiles: marks, Preview, Add a link, remove. */
+  .profile-tile {
+    display: inline-flex;
+    flex-shrink: 0;
+    justify-content: center;
     align-items: center;
-    justify-content: space-between;
     gap: 0.5rem;
-  }
-
-  .profile-marks-end {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
-  .profile-links-part {
-    padding-top: 0.8rem;
-    border-top: solid 0.1rem var(--secondary);
-  }
-
-  .profile-marks-buttons {
-    display: flex;
-    gap: 0.3rem;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+    font-size: 1rem;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .profile-mark,
   .profile-link-remove {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: center;
-    align-items: center;
-    width: 2.2rem;
-    height: 2.2rem;
+    width: 2.75rem;
     padding: 0;
-    border: none;
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    font-size: 0.9rem;
-    cursor: pointer;
-  }
-
-  .profile-mark:disabled,
-  .profile-link-remove:disabled,
-  .profile-text-button:disabled,
-  .profile-link-service:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    font-size: 1.0625rem;
   }
 
   .profile-input:has(input[readonly]),
@@ -905,171 +973,233 @@
   }
 
   .profile-preview {
-    min-height: 3rem;
-    padding: 0.6rem 0.8rem;
-    border: dashed 0.1rem var(--secondary);
-    border-radius: 0.4rem;
+    min-height: 7rem;
+    padding: 0.75rem 0.875rem;
+    border: 1px dashed var(--secondary);
+    border-radius: 0.625rem;
   }
 
   .profile-left {
     align-self: flex-end;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
+    margin-top: -0.5rem;
+    color: var(--text-quiet);
+    font-size: 0.90625rem;
+    font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .profile-over {
     color: var(--red);
-    opacity: 1;
   }
 
   .profile-links {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.625rem;
+    container-type: inline-size;
+  }
+
+  .profile-links:empty {
+    display: none;
+  }
+
+  .profile-links-max {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
   }
 
   .profile-link-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.5rem;
+  }
+
+  .profile-link-field {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    padding: 0;
+  }
+
+  .profile-link-site {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    height: 100%;
+    padding-left: 0.875rem;
+    border-right: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
   }
 
   .profile-link-icon {
     display: flex;
     justify-content: center;
-    width: 1.4rem;
-    font-size: 1.1rem;
+    width: 1.25rem;
+    color: var(--icon-color);
   }
 
   .profile-link-service {
-    height: 2.3rem;
-    padding: 0 0.4rem;
+    height: 100%;
+    padding: 0 0.5rem 0 0.25rem;
     border: none;
-    border-radius: 0.4rem;
+    outline: none;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .profile-link-service option {
     background-color: var(--primary);
     color: var(--primary-text);
   }
 
+  .profile-link-service:disabled {
+    cursor: not-allowed;
+  }
+
   .profile-link-name {
-    flex: 1 1 12rem;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.125rem;
+    min-width: 0;
+    height: 100%;
+    padding: 0 0.875rem 0 0.625rem;
   }
 
   .profile-link-prefix {
     flex-shrink: 0;
-    font-size: 0.85rem;
-    opacity: 0.65;
+    color: var(--text-quiet);
+    font-size: 0.9375rem;
+    font-weight: 500;
   }
 
-  /* On the right, also when it wraps under the line beside it. */
-  .profile-add {
+  /* Too narrow for the site, its address and a name on one line: the site above, the address
+     under it, still one field. */
+  @container (max-width: 28rem) {
+    .profile-link-field {
+      flex-direction: column;
+      align-items: stretch;
+      height: auto;
+    }
+
+    .profile-link-site,
+    .profile-link-name {
+      height: 2.75rem;
+    }
+
+    .profile-link-site {
+      border-right: none;
+      border-bottom: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    }
+
+    .profile-link-service {
+      flex: 1;
+    }
+
+    /* Its own height, not a share of the column's: flex: 1 would read as a basis of 0 here. */
+    .profile-link-name {
+      flex: none;
+      padding-left: 0.875rem;
+    }
+  }
+
+  .profile-bar-button {
     min-width: unset;
-    margin-left: auto;
+    padding: 0 1.125rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-size: 1rem;
+    font-weight: 700;
   }
 
-  /* The foot that stays in view at the bottom of the window while the page scrolls, over the page's
-     own background; in portrait, above the rail's bar along the bottom. */
-  .profile-bar {
-    position: sticky;
-    bottom: 0;
-    z-index: 3;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.6rem 0;
-    border-top: solid 0.15rem var(--secondary);
-    background-color: var(--html-background);
-    color: var(--background-text);
-  }
-
-  .profile-bar-line {
-    display: flex;
-    flex-wrap: wrap;
+  .profile-bar-save {
+    display: inline-flex;
+    justify-content: center;
     align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem 1rem;
-  }
-
-  .profile-bar-state {
-    flex: 1 1 14rem;
-    min-width: 0;
-    font-size: 0.9rem;
-  }
-
-  .profile-save {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 0.5rem;
-    margin-left: auto;
+    padding: 0 1.5rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 1.0625rem;
+    font-weight: 800;
   }
 
-  /* A phone held sideways: height runs out first, so the names, the hints under the fields and the
-     description's box take less of it, and more of the form is on the first screen. */
-  @media screen and (max-height: 500px) {
+  /* Just over the bar, wherever the page is scrolled. */
+  .profile-save-problem {
+    position: sticky;
+    z-index: 4;
+    bottom: calc(var(--profile-bar, 3.375rem) + var(--profile-bar-offset) + 0.5rem);
+    margin-bottom: -0.5rem;
+  }
+
+  .profile-notice {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--secondary);
+    border-radius: var(--radius-card);
+    background-color: var(--floating-bar);
+    color: var(--background-text);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .profile-warning {
+    border-color: var(--orange);
+  }
+
+  .profile-notice :global(.profile-notice-icon) {
+    flex-shrink: 0;
+    font-size: 1.25rem;
+    color: var(--icon-color);
+  }
+
+  .profile-warning :global(.profile-notice-icon) {
+    color: var(--orange);
+  }
+
+  .profile-tile:focus-visible,
+  .profile-text-button:focus-visible,
+  .profile-bar-button:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  /* A phone: the panels' tighter padding, smaller pictures, and the bar's status under the title. */
+  @media only screen and (max-width: 920px) {
     .profile-editor {
-      gap: 0.6rem;
+      gap: 0.75rem;
+      --profile-bar-offset: 0.25rem;
+      --profile-choice: 2.75rem;
     }
 
-    .profile-field {
-      gap: 0.3rem;
+    /* The route's title sits a column gap above: this pulls the line up close under it. */
+    .profile-standing {
+      display: flex;
+      margin-top: -0.5rem;
+      color: var(--text-quiet);
+      font-size: 0.90625rem;
+      font-weight: 600;
     }
 
-    .profile-label {
-      font-size: 0.95rem;
+    .profile-bar-button {
+      padding: 0 0.875rem;
+      font-size: 0.9375rem;
     }
 
-    .profile-hint {
-      font-size: 0.8rem;
-      line-height: 1.3;
-    }
-
-    .profile-textarea {
-      min-height: 4.6rem;
-    }
-
-    .profile-bar {
-      padding: 0.45rem 0;
+    .profile-bar-save {
+      padding: 0 0.875rem;
+      font-size: 1rem;
     }
   }
 
   @media screen and (orientation: portrait) {
-    .profile-bar {
-      bottom: var(--menu-size);
-    }
-
     .profile-editor {
-      --profile-room: calc(var(--profile-bar, 4.5rem) + var(--menu-size) + 0.8rem);
-    }
-  }
-
-  .profile-offline {
-    padding: 0.5rem 0.7rem;
-    border-radius: 0.3rem;
-    background-color: var(--secondary);
-    color: var(--secondary-text);
-  }
-
-  .profile-warning {
-    padding: 0.5rem 0.7rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-  }
-
-  .profile-mark:focus-visible,
-  .profile-link-remove:focus-visible,
-  .profile-text-button:focus-visible {
-    outline: solid 2px var(--accent);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) {
-    .profile-mark:not(:disabled):hover,
-    .profile-link-remove:not(:disabled):hover,
-    .profile-picture-choice:hover {
-      filter: brightness(1.1);
+      --profile-bar-offset: calc(var(--menu-size) + 0.25rem);
     }
   }
 

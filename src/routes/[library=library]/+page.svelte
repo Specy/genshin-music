@@ -12,9 +12,10 @@
   import { t } from '$i18n/binding.svelte';
 
   // The address exists only in a build that can turn the music switch on (src/params/library.ts).
-  // There, until the start ends the page shows the shape of its rows, and with the switch off (the
-  // development server without the demo) it is the App's "page not found". The page itself is
-  // loaded behind the switch (MusicOnly).
+  // There, until the start ends the page shows the shape of its header and cards, and with the
+  // switch off (the development server without the demo) it is the App's "page not found". The
+  // page itself is loaded behind the switch (MusicOnly). The h1 is PageHeading's, off-screen in
+  // every state: the page's visible title is only its face (LibraryPage).
   const starting = $derived(!music.on && !music.settled && browser && musicExpected());
 </script>
 
@@ -28,7 +29,7 @@
     {#if music.on}
       <MusicOnly whole load={() => import('$cmp/music/library/LibraryPage.svelte')} />
     {:else}
-      <LibraryPlaceholder />
+      <LibraryPlaceholder head />
     {/if}
   </DefaultPage>
 {:else}

@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * A chip (the interface study, 3.4 and 3.17): a small rounded toggle in the primary colour, in
-   * the accent while on, the pill shape of MultipleOptionSlider. With `removable` it is a choice
-   * already made, shown with a cross, that a press takes away.
+   * A chip (the interface study, 3.4 and 3.17): a small round toggle on the inner tiles' colour,
+   * filled in gold while on, as the Song Library's filters, the Author page and Publish choose
+   * with it. With `removable` it is a choice already made, ringed in gold and shown with a cross,
+   * that a press takes away.
    */
   import type { Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
@@ -47,18 +48,21 @@
 
 <style>
   .chip {
+    position: relative;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.5rem;
+    box-sizing: border-box;
     max-width: 100%;
-    min-height: 1.9rem;
-    padding: 0.2rem 0.75rem;
-    border: solid 0.1rem var(--primary-layer-20);
-    border-radius: 3rem;
-    background-color: var(--primary);
+    min-height: 2.5rem;
+    padding: 0.2rem 0.875rem;
+    border: solid 1px color-mix(in srgb, var(--primary-text) 22%, transparent);
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--inner-tile) 90%, transparent);
     color: var(--primary-text);
-    font-size: 0.9rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
     line-height: 1.2;
     cursor: pointer;
     transition:
@@ -67,10 +71,17 @@
       filter 0.15s;
   }
 
+  /* 2.5rem drawn, a finger's 2.75rem to press: the target reaches over the gap round it. */
+  .chip::before {
+    content: '';
+    position: absolute;
+    inset: -0.125rem 0;
+  }
+
   .chip-text {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.5rem;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -78,14 +89,14 @@
   }
 
   .chip-on {
-    border-color: var(--accent);
-    background-color: var(--accent);
-    color: var(--accent-text);
+    border-color: var(--icon-color);
+    background-color: var(--icon-color);
+    color: var(--icon-color-text);
   }
 
   .chip-removable {
-    padding-right: 0.55rem;
-    border-color: var(--accent);
+    padding-right: 0.625rem;
+    border-color: var(--icon-color);
   }
 
   .chip :global(.chip-cross) {
@@ -100,13 +111,13 @@
   }
 
   .chip:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: solid 2px var(--icon-color);
     outline-offset: 2px;
   }
 
   @media (hover: hover) {
     .chip:not(:disabled):hover {
-      filter: brightness(1.1);
+      filter: brightness(1.14);
     }
   }
 </style>

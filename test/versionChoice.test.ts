@@ -181,17 +181,22 @@ describe('the choice between the two versions', () => {
             const summary = summarize(song)
             if (summary === null) throw new Error('no summary')
             const many = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
-            return `${songTime(summary.lengthS, 'en')} · ${many(summary.notes, 'note')} · ${many(summary.tracks, 'track')}`
+            return [songTime(summary.lengthS, 'en'), many(summary.notes, 'note'), many(summary.tracks, 'track')]
         }
         const {changedAt} = versions.device
         if (changedAt === null || versions.held.changedAt === null) throw new Error('no time')
         // The device's own time and the service's, each only shown.
         expect(cards()).toEqual([
-            `On this device Changed: ${dates.format(changedAt)} ${details(versions.device.song)} Listen Keep this`,
-            `In your account Saved: ${dates.format(versions.held.changedAt)} ${details(versions.held.song)} Listen Keep this`,
+            `On this device Changed: ${dates.format(changedAt)} ${details(versions.device.song).join(' ')} Listen Keep this`,
+            `In your account Saved: ${dates.format(versions.held.changedAt)} ${details(versions.held.song).join(' ')} Listen Keep this`,
+        ])
+        // The length, notes and tracks, each a small pill of its own.
+        expect([...target.querySelectorAll('.version-card')].map(card => [...card.querySelectorAll('.version-card-fact')].map(words))).toEqual([
+            details(versions.device.song),
+            details(versions.held.song),
         ])
         // The two differ in length: worked out on the device, from each version.
-        expect(details(versions.device.song)).not.toBe(details(versions.held.song))
+        expect(details(versions.device.song)[0]).not.toBe(details(versions.held.song)[0])
         // "Keep this" in each card, and "Keep both", the safe answer, in the accent colour, its explanation beside it.
         expect(answers().map(words)).toEqual(['Keep this', 'Keep this', 'Keep both'])
         expect(answers()[2].style.backgroundColor).toBe('var(--accent)')

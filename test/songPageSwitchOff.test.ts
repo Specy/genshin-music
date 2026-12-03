@@ -19,9 +19,11 @@ const {loaded, track} = vi.hoisted(() => {
 })
 vi.mock('../src/lib/components/music/library/SongPage.svelte', track('SongPage'))
 vi.mock('../src/lib/components/music/library/SongSheet.svelte', track('SongSheet'))
+vi.mock('../src/lib/components/music/library/SongCard.svelte', track('SongCard'))
 vi.mock('../src/lib/components/music/library/ReviewsSummary.svelte', track('ReviewsSummary'))
 vi.mock('../src/lib/components/music/library/YourReview.svelte', track('YourReview'))
 vi.mock('../src/lib/components/music/library/OriginFilter.svelte', track('OriginFilter'))
+vi.mock('../src/lib/components/music/library/SongFilterMenu.svelte', track('SongFilterMenu'))
 vi.mock('../src/lib/components/music/library/DownloadMark.svelte', track('DownloadMark'))
 vi.mock('../src/lib/components/music/library/DownloadMenuRows.svelte', track('DownloadMenuRows'))
 vi.mock('../src/lib/components/music/ReportNote.svelte', track('ReportNote'))
@@ -29,6 +31,7 @@ vi.mock('../src/lib/music/report.svelte', track('report'))
 vi.mock('../src/lib/music/library/review.svelte', track('review'))
 vi.mock('../src/lib/music/library/songActions', track('songActions'))
 vi.mock('../src/lib/music/library/ownDownloads.svelte', track('ownDownloads'))
+vi.mock('../src/lib/music/library/songFacts.svelte', track('songFacts'))
 vi.mock('../src/lib/music/library/download', track('download'))
 vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
@@ -75,6 +78,16 @@ function sources(dir: string): string[] {
         if (entry.isDirectory()) return sources(path)
         return /\.(ts|svelte)$/.test(entry.name) ? [path] : []
     })
+}
+
+/**
+ * Whether `source` places the part `part` (a pattern of its file's name) through MusicPart: its
+ * loader written in the part's `load`, or named once in the file and passed to it.
+ */
+function placesAsPart(source: string, part: string): boolean {
+    if (new RegExp(`<MusicPart\\s[^>]*load=\\{\\(\\) => import\\('[^']*library/${part}\\.svelte'\\)\\}`).test(source)) return true
+    const named = new RegExp(`const (\\w+) = \\(\\) => import\\('[^']*library/${part}\\.svelte'\\)`).exec(source)
+    return named !== null && new RegExp(`<MusicPart\\s[^>]*load=\\{${named[1]}\\}`).test(source)
 }
 
 const noop = () => {}
@@ -126,7 +139,7 @@ describe('a Published Song\'s page, with the switch off', () => {
     it('is imported only by the parts that are shown behind the switch', () => {
         const root = join(__dirname, '..', 'src')
         // A type alone is erased from the build, so `import type` loads nothing.
-        const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(music\/report\.svelte|library\/review\.svelte|library\/songActions|library\/ownDownloads\.svelte|SongPage\.svelte|SongSheet\.svelte|ReviewsSummary\.svelte|YourReview\.svelte|ScoreInput\.svelte|FactPill\.svelte|OriginFilter\.svelte|DownloadMark\.svelte|DownloadMenuRows\.svelte|ReportNote\.svelte)['"]/m
+        const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(music\/report\.svelte|library\/review\.svelte|library\/songActions|library\/ownDownloads\.svelte|library\/songFacts\.svelte|SongPage\.svelte|SongSheet\.svelte|SongCard\.svelte|ReviewsSummary\.svelte|YourReview\.svelte|ScoreInput\.svelte|FactPill\.svelte|OriginFilter\.svelte|SongFilterMenu\.svelte|DownloadMark\.svelte|DownloadMenuRows\.svelte|ReportNote\.svelte)['"]/m
         const importers = sources(root)
             .map(path => relative(root, path).replaceAll('\\', '/'))
             .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
@@ -138,7 +151,7 @@ describe('a Published Song\'s page, with the switch off', () => {
         for (const shown of ['lib/components/SongMenu.svelte', 'lib/components/pages/Player/PlayerSongRow.svelte', 'lib/components/pages/Composer/ComposerSongRow.svelte']) {
             const source = readFileSync(join(root, shown), 'utf8')
             expect(staticImport.test(source), shown).toBe(false)
-            expect(source, shown).toMatch(/<MusicPart\s[^>]*load=\{\(\) => import\('[^']*library\/(OriginFilter|DownloadMark)\.svelte'\)\}/)
+            expect(placesAsPart(source, '(?:OriginFilter|DownloadMark)'), shown).toBe(true)
         }
     })
 })

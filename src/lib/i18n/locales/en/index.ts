@@ -1675,10 +1675,6 @@ export const i18n_en = {
     edit_title: 'Edit your profile',
     edit_description:
       'Your profile in the Song Library of {{app}}: your name, handle, picture, description and links.',
-    // How many songs an author has in the Song Library; number is written, and the form is chosen by
-    // the count (i18next's plural forms: +one, +few, +many, +other).
-    'songs+one': '{{number}} song',
-    'songs+other': '{{number}} songs',
     // In the profile's menu: shares the address of the profile.
     share: 'Share',
     link_copied: 'The link to this profile was copied.',
@@ -1725,6 +1721,8 @@ export const i18n_en = {
     // Beside Save, at the foot of the editing page, while the form holds changes not saved yet.
     unsaved_changes: 'Unsaved changes',
     // The editing page's parts. The name is what the profile shows; the handle is the unique @name.
+    // The title of the editing page's first panel, which holds the name, the handle and the picture.
+    name_and_picture: 'Name and picture',
     name: 'Name',
     // A button that clears the name set here, so that the profile shows the account's name again.
     use_account_name: "Use my account's name",
@@ -1773,6 +1771,9 @@ export const i18n_en = {
     'characters_left+one': '{{number}} character left',
     'characters_left+other': '{{number}} characters left',
     links: 'Links',
+    // Beside "Links" on the editing page: how many links the profile has, of the most it can have;
+    // number and max are numbers, such as "2 of 6".
+    links_count: '{{number}} of {{max}}',
     // For screen readers: the list of sites, and the name typed for one; service is the site's name.
     link_service: 'Site',
     link_name: 'Your name on {{service}}',
@@ -1829,7 +1830,7 @@ export const i18n_en = {
     seen: 'Seen {{when}}',
     seen_on: 'Seen on {{date}}',
     // With no connection, when the list asked for was not kept: list says what is shown instead, such
-    // as "All songs" or "“moon” · 2 filters".
+    // as "All songs", or what was searched with the number of filters chosen.
     not_kept: 'This list was not kept on this device. Shown instead: {{list}}.',
     // For screen readers: the links to each list kept.
     lists_label: 'Lists seen earlier',
@@ -1845,6 +1846,12 @@ export const i18n_en = {
   library: {
     // The page's name: on Home, as the page's title and in its address bar.
     title: 'Song Library',
+    // The page's title where there is room for one word only, as on a phone held sideways.
+    title_short: 'Library',
+    // The page's main button, which opens the page that publishes one of the person's songs; and
+    // its shorter words on a phone.
+    publish_song: 'Publish a song',
+    publish_short: 'Publish',
     // The page's description for search engines; app is the app's name, such as "Sky Music".
     page_description:
       'Songs made by people who play {{app}}: search them, listen to them and download them.',
@@ -1853,17 +1860,30 @@ export const i18n_en = {
     // The search box. It matches the title, the original artist and the person who published it.
     search_placeholder: 'Search songs, artists, authors',
     search_label: 'Search the Song Library',
+    // The search box's shorter hint, on a phone.
+    search_placeholder_short: 'Search songs',
     clear_search: 'Clear the search',
     // The order of the songs: the best first, or the newest first.
     sort_label: 'Order of the songs',
     sort_best: 'Best',
     sort_newest: 'Newest',
+    // The name of the order's choice in the filters.
+    sort_by: 'Sort by',
+    // The headings of the page's sections: the songs best rated, the newest songs, and, once a
+    // search, a filter or an order is chosen, the one list of songs that match.
+    best_rated: 'Best rated',
+    newest: 'Newest',
+    results: 'Results',
+    // Beside the heading of the whole list of the best rated songs: shows the two sections again.
+    best_and_newest: 'Best rated and Newest',
     // The button that shows and hides the filters, and the filters it shows.
     filters: 'Filters',
     filters_label: 'Filters of the songs',
     // Takes away every filter chosen.
     clear: 'Clear',
     clear_filters: 'Clear filters',
+    // In the filters: takes away every filter, the game chosen and the order.
+    clear_all: 'Clear all',
     // A chosen filter, shown as a small button that takes it away; filter is what it filters by,
     // such as "Lyre or Zither". For screen readers.
     remove_filter: 'Remove the filter: {{filter}}',
@@ -1901,6 +1921,8 @@ export const i18n_en = {
     // Shows every instrument; number is how many there are. And shows only the first few again.
     instruments_all: 'All instruments ({{number}})',
     instruments_fewer: 'Fewer instruments',
+    // Before a song's instruments, for screen readers; names is a list such as "Lyre, Zither".
+    instruments_of: 'Instruments: {{names}}',
     categories: 'Categories',
     category: {
       game: 'Game music',
@@ -1953,6 +1975,8 @@ export const i18n_en = {
     songs_by: 'Songs by {{name}}',
     songs_label: 'Songs',
     show_more: 'Show more',
+    // Beside the heading of a section of songs: shows all of the section's songs.
+    see_all: 'See all',
     loading_more: 'Loading more songs…',
     // For screen readers, said each time the list changes; number is how many songs it shows,
     // written after the words, so that no language needs a plural for it.
@@ -1970,6 +1994,8 @@ export const i18n_en = {
     // is how many, written after the words, so that no language needs a plural for it.
     matching_kept: 'Showing songs seen earlier: {{number}}',
     no_results: 'No songs match.',
+    // After "No songs match." where the list shows.
+    try_another_search: 'Try another search.',
     show_all_games: 'Show songs from all games',
     empty: 'There are no songs in the Song Library yet.',
     offline:
@@ -1995,9 +2021,6 @@ export const i18n_en = {
     // plural forms: +one, +few, +many, +other).
     'reviews_count+one': '{{number}} review',
     'reviews_count+other': '{{number}} reviews',
-    // date is a date, already written in the language of the page.
-    published_on: 'Published {{date}}',
-    more_details: 'More details',
     tempo: 'Tempo',
     // bpm is a number of beats per minute.
     tempo_value: '{{bpm}} BPM',
@@ -2013,11 +2036,17 @@ export const i18n_en = {
     approach: 'Approach',
     practice_song: 'Practice "{{song_name}}" in the Player',
     approach_song: 'Play "{{song_name}}" in Approach mode',
+    // The heading over the ways to open the song (Play, Practice, Approach, Edit a copy), and the
+    // short line under each of them.
+    open_in: 'Open this song in',
+    play_hint: 'Free play on the keyboard',
+    practice_hint: 'The song waits for each note',
+    approach_hint: 'Hit notes as the circles close',
+    edit_copy_hint: 'Rearrange it in the composer',
     // Said of Practice and Approach while the person does not have the song yet: one press
     // downloads it, then opens it in the Player.
     adds_to_your_songs: 'Adds it to your songs first',
     // A quiet line under the buttons, shown while the person does not have the song yet.
-    practice_downloads_first: 'Practice and Approach download the song into your songs first.',
     download_again: 'Download again',
     download_again_song: 'Download "{{song_name}}" again, as a second copy',
     downloaded_again: 'A second copy of "{{song_name}}" is in your songs now.',
@@ -2041,6 +2070,8 @@ export const i18n_en = {
     view_in_my_songs: 'View in my songs',
     // Before the title and the author of the song this one was made from.
     edited_from: 'Edited from:',
+    // The heading over the card of the song this one was made from.
+    edited_from_heading: 'Edited from',
     // The song's reviews.
     reviews: 'Reviews',
     // average is a number from 1 to 5, already written; for screen readers.
@@ -2126,7 +2157,6 @@ export const i18n_en = {
     report_title: 'Report: {{reason}}',
     note_label: 'A note (optional)',
     note_placeholder: 'Anything that helps us understand',
-    note_who: 'Only the people who look after the Song Library read this note.',
     // written and max are numbers: the characters written, and the most there may be.
     note_count: '{{written}} / {{max}}',
     send_report: 'Send report',
@@ -2138,12 +2168,15 @@ export const i18n_en = {
     download_new_version: 'Download the new version',
     new_version_downloaded: 'The new version of "{{song_name}}" is in your songs now.',
     new_version_already: 'The new version of "{{song_name}}" is already in your songs.',
-    // The filter of the list of songs by where each song came from; shown as icons with these
-    // names. origin_label names the three together, for screen readers.
-    origin_label: 'Show songs by where they came from',
-    origin_all: 'All songs',
-    origin_mine: 'Songs you made',
-    origin_downloads: 'Downloaded from the Song Library',
+    // The Filters of the list of songs: filter_origin names the group of chips "Yours" and
+    // "Downloads" (the songs the person made, and those downloaded from the Song Library).
+    // filters_in_use names the Filters button for screen readers while some are on; number is how
+    // many. filters_working_out is said while the Complexity and length of the person's songs are
+    // worked out, which can take a moment; number is how many songs are left.
+    filter_origin: 'Origin',
+    filters_in_use: 'Filters, {{number}} on',
+    filters_working_out:
+      'Working out the Complexity and length of your songs. Songs left: {{number}}',
   },
   // Publishing one of the person's songs in the Song Library, publishing it again, and taking it
   // down. What is published is a copy: the person's own song stays theirs. "Song Library" is the name
@@ -2165,6 +2198,21 @@ export const i18n_en = {
       'A copy goes in the Song Library. Your song stays yours, and the library changes only when you publish again.',
     // When publishing again; title is the song's title in the Song Library.
     replaces_line: 'This replaces "{{title}}" in the Song Library. Its reviews and downloads stay.',
+    // The page's two numbered panels: the song to publish, and what the Song Library shows with it.
+    step_song: 'Song',
+    step_details: 'Details',
+    // Opened with no song: a search box over the person's songs, each with a button that picks it
+    // (pick_song says it for screen readers; name is the song's name).
+    search_songs: 'Search your songs',
+    pick: 'Pick',
+    pick_song: 'Pick "{{name}}"',
+    // In the place of the list when the person has no song the Song Library takes.
+    no_songs_to_pick: 'You have no recorded or composed songs on this device.',
+    // In the second panel, and in the bar at the bottom, before a song is picked.
+    pick_first: 'Pick a song first.',
+    no_song_picked: 'No song picked yet',
+    // A button that goes back to the list of songs, to pick another.
+    change_song: 'Change song',
     // A song the Song Library's moderators hid.
     stays_hidden:
       'This song is hidden from the Song Library. Publishing it again keeps it hidden until it is restored.',
@@ -2210,13 +2258,6 @@ export const i18n_en = {
     credit_put_back: 'Put it back',
     // A button shown with the message that the original song is not in the library any more.
     publish_without_credit: 'Publish without it',
-    // The library's row, as the song will show in it.
-    preview: 'How it will look in the Song Library',
-    // Said to a screen reader in the place of the preview, which it does not read: title is the
-    // song's title as typed, name the person's name as the library will show it.
-    preview_said: '"{{title}}" by {{name}}, as the Song Library will show it.',
-    // Shown in the preview after an @, in the place of a handle the person does not have yet.
-    preview_handle: 'you',
     // When the Song Library already shows a song with the same notes: the person's own, or another
     // person's. A button that opens that song's page follows, and, for the person's own, "Publish
     // again".
@@ -2305,13 +2346,13 @@ export const i18n_en = {
     signed_out_line: 'Your songs are saved on this device only.',
     // The cross that hides the line above for good, for screen readers and as its tooltip.
     hide_line: 'Do not show this again',
-    // The filters of the list of songs, while signed in: one row of short words, each on a button
-    // with an icon, that may be pressed together. chips_label names them together, for screen
-    // readers. "All" shows every song; "Account" the songs kept in the account, "Device" those only
-    // on this device; "Yours" the songs the person made, "Downloads" those downloaded from the Song
-    // Library. Keep each as short as the language allows.
-    chips_label: 'Show songs by where they are kept and where they came from',
-    chip_all: 'All',
+    // The Filters of the list of songs, each a chip with an icon and one of these short words, that
+    // may be pressed together; with none pressed, every song shows. filter_place names the group of
+    // "Account" (the songs kept in the account) and "Device" (those only on this device), shown
+    // while signed in; "Yours" (the songs the person made) and "Downloads" (those downloaded from
+    // the Song Library) are the group by where a song came from. Keep each as short as the language
+    // allows.
+    filter_place: 'Saved in',
     chip_account: 'Account',
     chip_device: 'Device',
     chip_mine: 'Yours',
@@ -2423,9 +2464,7 @@ export const i18n_en = {
     version_saved: 'Saved: {{date}}',
     // In place of the line above, for a version whose time of change is not known.
     version_time_unknown: 'Not known when it was changed',
-    // A version's length, notes and tracks on one line: length is a time such as 2:31, notes and
-    // tracks are the two lines below. Change the separator only where it reads wrong.
-    version_details: '{{length}} · {{notes}} · {{tracks}}',
+    // A version's notes and tracks, each a small pill beside its length (a time such as 2:31).
     // number is a number, written; the form is chosen by that number, as for offer_question.
     'notes_count+one': '{{number}} note',
     'notes_count+other': '{{number}} notes',
@@ -2532,6 +2571,13 @@ export const i18n_en = {
     // Under the reason, on the page of the figures.
     hidden_what_to_do:
       'Only you can see it now. You can change it and publish it again, or take it down. It stays hidden until the people who look after the Song Library show it again.',
+    // On the account page, the strip under a hidden song: this, in bold, then the sentence that says
+    // why, such as "It has offensive content.", then hidden_until.
+    why_hidden: 'Why it is hidden:',
+    hidden_until:
+      'Only you can see it, until the people who look after the Song Library show it again.',
+    // The name for screen readers of "Publish again" in that strip; title is the song's title.
+    publish_again_named: 'Publish "{{title}}" again',
     no_reviews: 'No reviews yet',
     // number is how many more songs the page shows.
     'more_songs+one': '{{number}} more song on the page of your figures',
@@ -2574,9 +2620,9 @@ export const i18n_en = {
     'totals_newest+other': 'These totals are of your newest {{number}} songs.',
     // A song's figures.
     downloads: 'Downloads',
-    // One short line beside a song's number of downloads, "3 signed in · 1,205 not signed in": number
-    // is how many of those downloads were by people signed in to an account, and by people who were
-    // not. Keep each part short: the line has little room.
+    // Two small pills beside a song's number of downloads, "3 signed in" and "1,205 not signed in":
+    // number is how many of those downloads were by people signed in to an account, and by people who
+    // were not. Keep each part short: the line has little room.
     'signed_in_count+one': '{{number}} signed in',
     'signed_in_count+other': '{{number}} signed in',
     'not_signed_in_count+one': '{{number}} not signed in',

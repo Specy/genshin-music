@@ -5,11 +5,11 @@
    * The Player's Library tab while the music switch is on (the interface study, 3.4; the owner's
    * choice 5; the addition A2): a compact head with its title and "Full library", the way to the
    * library's page, always in reach; a quick search of the Song Library; and its first songs as the
-   * library's own rows. A row has one way to play: its play button and its title, marked with a
-   * note, both play the song on the Player's keyboard at once, without keeping it, as the old tab
-   * did, where the Player's own controls stop it; nothing here starts a listen, which the Player's
-   * page has no mini player to stop. Download takes it into the person's songs. A song plays once
-   * loaded only if the person still wants it (playLoaded).
+   * library's song cards, fitted to the panel (LibrarySongRow). A card has one way to play: its play
+   * button and its title, marked with a note, both play the song on the Player's keyboard at once,
+   * without keeping it, as the old tab did, where the Player's own controls stop it; nothing here
+   * starts a listen, which the Player's page has no mini player to stop. Download takes it into the
+   * person's songs. A song plays once loaded only if the person still wants it (playLoaded).
    * The library is read only once the tab is open. Placed behind the switch (MusicPart, in
    * PlayerMenu.svelte), which shows the old tab while it is off.
    */
@@ -283,6 +283,7 @@
     </AppLink>
   </div>
   <div class={['library-tab-search', { 'library-tab-search-on': typed !== '' }]} role="search">
+    <span class="library-tab-search-glass" aria-hidden="true"><IconSearch /></span>
     <input
       type="search"
       enterkeyhint="search"
@@ -307,8 +308,6 @@
         <IconXmark />
         <Tooltip style="right:0;white-space:nowrap">{t('library:clear_search')}</Tooltip>
       </button>
-    {:else}
-      <span class="library-tab-search-icon" aria-hidden="true"><IconSearch /></span>
     {/if}
   </div>
 
@@ -318,16 +317,16 @@
     aria-busy={shown === null || waiting}
   >
     {#if shown === null}
-      <LibraryPlaceholder rows={3} />
+      <LibraryPlaceholder rows={3} list />
     {:else if shown.kind === 'ready'}
       {#if shown.songs.length === 0}
         <div class="library-tab-state">
           {search === '' ? t('library:empty') : t('library:no_results')}
         </div>
       {:else}
-        <div class="library-tab-rows" role="list" aria-label={t('library:songs_label')}>
+        <ul class="library-tab-rows" aria-label={t('library:songs_label')}>
           {#each shown.songs as song (song.id)}
-            <div role="listitem" aria-busy={playing === song.id}>
+            <li aria-busy={playing === song.id}>
               <LibrarySongRow
                 {song}
                 game={appGame ?? 'genshin'}
@@ -340,9 +339,9 @@
                 onDownload={(chosen) => void download(chosen)}
                 onOpen={(chosen) => void playLoaded(chosen, () => downloadedSong(chosen))}
               />
-            </div>
+            </li>
           {/each}
-        </div>
+        </ul>
       {/if}
     {:else if shown.kind === 'offline'}
       <div class="library-tab-state">{t('library:offline')}</div>
@@ -359,7 +358,7 @@
   .library-tab {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.625rem;
     width: 100%;
   }
 
@@ -372,44 +371,61 @@
     gap: 0.4rem 0.8rem;
   }
 
+  /* A panel's heading, as the Song Library's pages size one. */
   .library-tab-title {
     margin: 0;
-    font-size: 1.25rem;
-    font-weight: normal;
+    font-size: 1.375rem;
+    font-weight: 700;
+    line-height: 1.2;
   }
 
   .library-tab-head :global(.library-tab-open) {
     min-width: unset;
+    min-height: 2.75rem;
     margin-left: auto;
-    padding-top: 0.4rem;
-    padding-bottom: 0.4rem;
+    padding: 0.4rem 0.875rem;
+    border-radius: 0.625rem;
+    font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
   }
 
   .library-tab-head :global(.library-tab-open:focus-visible) {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
   }
 
-  /* The library page's search box: rounded, the accent outline while it holds a search, and a
-     cross that clears it. */
+  /* The library page's search field, fitted to the panel: a magnifier before the words, the
+     accent outline while it holds a search, and a cross that clears it. */
   .library-tab-search {
     display: flex;
     align-items: center;
     min-width: 0;
-    height: 2.3rem;
-    padding-right: 0.3rem;
-    border-radius: 0.4rem;
-    outline: solid 0.2rem transparent;
-    outline-offset: -0.2rem;
+    height: 2.75rem;
+    border-radius: 0.75rem;
+    outline: solid 2px transparent;
+    outline-offset: -2px;
     background-color: var(--primary);
     color: var(--primary-text);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
   }
 
-  .library-tab-search-on,
-  .library-tab-search:has(input:focus-visible) {
+  .library-tab-search-on {
     outline-color: var(--accent);
+  }
+
+  .library-tab-search:has(input:focus-visible) {
+    outline-color: var(--icon-color);
+  }
+
+  .library-tab-search-glass {
+    display: flex;
+    flex-shrink: 0;
+    padding-left: 0.875rem;
+    color: var(--icon-color);
+    font-size: 0.9rem;
   }
 
   /* The songs of the search before, while what is typed waits to be searched. */
@@ -431,12 +447,14 @@
     flex: 1;
     min-width: 0;
     height: 100%;
-    padding: 0 0.8rem;
+    padding: 0 0.875rem 0 0.625rem;
     border: none;
     outline: none;
     background-color: transparent;
     color: inherit;
-    font-size: 0.95rem;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 500;
     text-overflow: ellipsis;
   }
 
@@ -454,38 +472,40 @@
     flex-shrink: 0;
     justify-content: center;
     align-items: center;
-    width: 1.8rem;
-    height: 1.8rem;
+    width: 2.75rem;
+    height: 2.75rem;
     padding: 0;
     border: none;
-    border-radius: 0.3rem;
+    border-radius: 0.75rem;
     background-color: transparent;
     color: inherit;
-    font-size: 0.9rem;
-  }
-
-  button.library-tab-search-icon {
+    font-size: 0.95rem;
     cursor: pointer;
   }
 
-  button.library-tab-search-icon:focus-visible {
-    outline: solid 2px var(--accent);
-    outline-offset: 2px;
+  .library-tab-search-icon:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: -2px;
   }
 
   @media (hover: hover) {
-    button.library-tab-search-icon:hover {
+    .library-tab-search-icon:hover {
       filter: brightness(1.1);
     }
   }
 
+  /* One card under the other, the panel's width. The list clips nothing: a card's "New" tag
+     stands over its corner. */
   .library-tab-rows {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0 0.375rem 0 0;
+    list-style: none;
   }
 
-  .library-tab-rows > div {
+  .library-tab-rows > li {
     display: flex;
     min-width: 0;
   }
@@ -496,8 +516,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.6rem;
-    border: solid 2px var(--secondary);
-    border-radius: 0.4rem;
+    padding: 0.75rem 0.875rem;
+    border: solid 1px var(--secondary);
+    border-radius: var(--radius-card);
+    font-weight: 500;
   }
 </style>

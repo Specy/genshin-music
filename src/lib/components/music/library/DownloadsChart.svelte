@@ -255,7 +255,7 @@
     margin-left: auto;
     padding-top: 0.2rem;
     font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .downloads-chart-mark {
@@ -263,7 +263,7 @@
     max-width: 100%;
     padding: 0.1rem 0.6rem;
     border-radius: 1rem;
-    background-color: var(--primary);
+    background-color: var(--inner-tile);
     box-shadow: inset 0 0 0 0.1rem var(--accent);
     color: var(--primary-text);
     overflow: hidden;
@@ -308,7 +308,7 @@
     align-self: start;
     font-size: 0.7rem;
     line-height: 1;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     opacity: 0.75;
     transform: translateY(-40%);
   }
@@ -364,8 +364,8 @@
   }
 
   .downloads-chart-toggle {
-    min-height: 1.8rem;
-    padding: 0.2rem 0.3rem;
+    min-height: 2.75rem;
+    padding: 0.2rem 0.5rem;
     border: none;
     background: none;
     color: inherit;
@@ -375,16 +375,16 @@
   }
 
   .downloads-chart-toggle:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
-    border-radius: 0.2rem;
+    border-radius: 0.25rem;
   }
 
   .downloads-chart-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .downloads-chart-table caption {

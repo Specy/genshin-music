@@ -6,7 +6,7 @@
    * until the move it started has settled.
    */
   import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';
-  import IconMobileScreen from '~icons/fa6-solid/mobile-screen';
+  import PlaceIcon from './PlaceIcon.svelte';
   import FloatingDropdownRow from '../utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '../utility/FloatingDropdownText.svelte';
   import { floatingDropdown } from '../utility/floatingDropdown';
@@ -35,7 +35,7 @@
       disabled={moving.has(id)}
       onclick={() => press(id, keepOnDevice)}
     >
-      <IconMobileScreen class="place-menu-icon" style="margin-right:0.4rem" />
+      <PlaceIcon place="device" class="place-menu-icon" style="margin-right:0.4rem" />
       <FloatingDropdownText text={t('places:keep_on_device')} />
     </FloatingDropdownRow>
   {:else}

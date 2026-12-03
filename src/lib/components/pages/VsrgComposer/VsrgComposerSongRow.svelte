@@ -1,3 +1,11 @@
+<script module lang="ts">
+  // The parts of the Song Library and of sync a row places (MusicPart), each loader named once
+  // here rather than in the markup, so that it is the same function for every row and a part
+  // loaded once renders with the row from its first frame (MusicPart's `loaded`).
+  const loadPlaceMark = () => import('$cmp/music/PlaceMark.svelte');
+  const loadPlaceMenuRow = () => import('$cmp/music/PlaceMenuRow.svelte');
+</script>
+
 <script lang="ts">
   import type { Folder } from '$core/Folder';
   import type { SongStorable } from '$core/Songs/Song.svelte';
@@ -182,11 +190,7 @@
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
     <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
-    <MusicPart
-      signedIn
-      load={() => import('$cmp/music/PlaceMark.svelte')}
-      props={{ id: data.id, name: data.name }}
-    />
+    <MusicPart signedIn load={loadPlaceMark} props={{ id: data.id, name: data.name }} />
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openSong}
@@ -240,11 +244,7 @@
             {/each}
           </select>
         </FloatingDropdownRow>
-        <MusicPart
-          signedIn
-          load={() => import('$cmp/music/PlaceMenuRow.svelte')}
-          props={{ id: data.id, name: data.name }}
-        />
+        <MusicPart signedIn load={loadPlaceMenuRow} props={{ id: data.id, name: data.name }} />
         <FloatingDropdownRow onclick={downloadSong}>
           {@render faDownloadIcon()}
           <FloatingDropdownText text={t('common:download')} />

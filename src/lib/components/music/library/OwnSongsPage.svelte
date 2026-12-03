@@ -9,20 +9,22 @@
    * averages and spread, and the Remixes made from it as a link to the library showing them. A hidden song says why and what the person
    * can do. Signed out, the address goes to the account page. Nothing of it is kept on the device:
    * with no answer the page says it is offline, or that the service did not answer, with "Try
-   * again". Loaded only while the music switch is on (MusicOnly, in
+   * again". Drawn as the account page is: the way back to it above the title, the totals as glass
+   * tiles and each song a glass panel. Loaded only while the music switch is on (MusicOnly, in
    * src/routes/[account=account]/songs).
    */
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import IconStar from '~icons/fa6-solid/star';
-  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
+  import IconTriangleAlert from '~icons/lucide/triangle-alert';
   import IconWifi from '~icons/fa6-solid/wifi';
   import Card from '../../layout/Card.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
   import AccountPlaceholder from '../AccountPlaceholder.svelte';
   import DownloadsChart from './DownloadsChart.svelte';
+  import PageHeader from './PageHeader.svelte';
   import OwnSongMenu from './OwnSongMenu.svelte';
   import { songPageOf } from './LibrarySongRow.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
@@ -64,6 +66,7 @@
   let list = $state<HTMLUListElement | null>(null);
   const away = $derived(online ? null : t('publish:offline'));
   const libraryPath = resolve('/[library=library]', { library: 'library' });
+  const accountPath = resolve('/[account=account]', { account: 'account' });
 
   onMount(() => {
     setPageVisited('ownSongs');
@@ -164,12 +167,16 @@
 {/snippet}
 
 {#snippet heading()}
-  <h2 class="own-figures-heading">{t('own_songs:page_title')}</h2>
+  <PageHeader
+    class="own-figures-heading"
+    back={{ href: accountPath, label: t('account:page_title') }}
+    title={t('own_songs:page_title')}
+  />
 {/snippet}
 
 {#if music.failed}
   <div class="own-figures">
-    <Card background="none" border="secondary" gap="0.8rem">
+    <Card glass gap="0.8rem" padding="1.25rem 1.375rem">
       <div class="own-figures-line">
         <div class="own-figures-muted">{t('account:not_loaded')}</div>
         <AppButton onclick={() => void startMusic()}>{t('account:try_again')}</AppButton>
@@ -186,7 +193,7 @@
 {:else if shown.kind === 'offline' || shown.kind === 'failed'}
   <div class="own-figures">
     {@render heading()}
-    <Card background="none" border="secondary" gap="0.8rem">
+    <Card glass gap="0.8rem" padding="1.25rem 1.375rem">
       <div class="own-figures-line">
         <div class="own-figures-state" role="status">
           {#if shown.kind === 'offline'}
@@ -205,7 +212,7 @@
 {:else if shown.songs.length === 0}
   <div class="own-figures">
     {@render heading()}
-    <Card background="none" border="secondary" gap="0.8rem">
+    <Card glass gap="0.8rem" padding="1.25rem 1.375rem">
       <div>{t('own_songs:none', { action: t('publish:publish_to_library') })}</div>
       <div class="own-figures-buttons">
         <AppButton onclick={() => void goto(libraryPath)}>{t('own_songs:open_library')}</AppButton>
@@ -221,7 +228,7 @@
     {#if totals !== null}
       <section class="own-figures-totals" aria-label={t('own_songs:totals_title')}>
         {#each tiles as tile (tile.id)}
-          <div class={['own-figures-tile', `own-figures-tile-${tile.id}`]}>
+          <div class={['own-figures-tile', 'glass', `own-figures-tile-${tile.id}`]}>
             <span class="own-figures-tile-value">{numbers.whole.format(tile.value)}</span>
             <span class="own-figures-tile-label">{tile.label}</span>
           </div>
@@ -242,7 +249,10 @@
         {@const downloads = downloadsOf(song)}
         {@const reviews = song.reviews}
         {@const hidden = song.state === 'hidden'}
-        <li class="own-figures-song" data-own-song={song.id}>
+        <li
+          class={['own-figures-song', 'glass-plain', { 'own-figures-song-hidden': hidden }]}
+          data-own-song={song.id}
+        >
           <div class="own-figures-head">
             <div class="own-figures-title-block">
               <h2 class="own-figures-title" tabindex="-1">
@@ -256,7 +266,7 @@
               </h2>
               <span class={['own-figures-pill', { 'own-figures-pill-hidden': hidden }]}>
                 {#if hidden}
-                  <IconTriangleExclamation aria-hidden="true" />
+                  <IconTriangleAlert aria-hidden="true" />
                 {/if}
                 {hidden ? t('own_songs:state_hidden') : t('own_songs:state_public')}
               </span>
@@ -291,21 +301,19 @@
                       {/if}
                     </span>
                     {#if downloads > 0}
-                      <!-- Each part wraps as a whole; one that starts a line drops its dot. -->
+                      <!-- Each part a small pill, which wraps as a whole. -->
                       <span class="own-figures-split">
-                        <span class="own-figures-split-line">
-                          <span class="own-figures-split-part">
-                            {t('own_songs:signed_in_count', {
-                              count: song.downloads.signedIn,
-                              number: numbers.whole.format(song.downloads.signedIn),
-                            })}
-                          </span>
-                          <span class="own-figures-split-part">
-                            {t('own_songs:not_signed_in_count', {
-                              count: song.downloads.signedOut,
-                              number: numbers.whole.format(song.downloads.signedOut),
-                            })}
-                          </span>
+                        <span class="own-figures-split-part">
+                          {t('own_songs:signed_in_count', {
+                            count: song.downloads.signedIn,
+                            number: numbers.whole.format(song.downloads.signedIn),
+                          })}
+                        </span>
+                        <span class="own-figures-split-part">
+                          {t('own_songs:not_signed_in_count', {
+                            count: song.downloads.signedOut,
+                            number: numbers.whole.format(song.downloads.signedOut),
+                          })}
                         </span>
                       </span>
                     {/if}
@@ -430,8 +438,29 @@
   .own-figures {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    padding-bottom: 1rem;
+    gap: 1.25rem;
+    font-variant-numeric: lining-nums;
+  }
+
+  /* The page's buttons drawn as the account page's: a dark tile on the glass, 44px tall. Not the
+     rows of a "⋯" menu (SongMenuRow); :where keeps the rule as specific as it was. */
+  .own-figures :global(.app-button:not(:where(.floating-dropdown-children *))) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 1rem;
+    border-radius: 0.625rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .own-figures :global(.app-button:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .own-figures-line {
@@ -456,72 +485,71 @@
   }
 
   .own-figures-muted {
-    opacity: 0.8;
+    color: var(--text-quiet);
   }
 
   .own-figures-offline {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 0.7rem;
-    border-radius: 0.3rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-card);
     background-color: var(--secondary);
     color: var(--secondary-text);
-  }
-
-  .own-figures-heading {
-    margin: 0;
-    font-size: 1.3rem;
   }
 
   .own-figures-totals {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.75rem;
   }
 
   .own-figures-tile {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.125rem;
     min-width: 0;
-    padding: 0.45rem 0.8rem;
-    border-radius: 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    padding: 0.875rem 1.125rem;
+    border-radius: var(--radius-card);
   }
 
   .own-figures-tile-value {
-    font-size: 1.5rem;
-    font-weight: bold;
+    font-size: 1.75rem;
+    font-weight: 700;
     line-height: 1.1;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .own-figures-tile-label {
     overflow: hidden;
-    font-size: 0.85rem;
+    color: var(--text-quiet);
+    font-size: 0.9375rem;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
-    opacity: 0.85;
   }
 
   .own-figures-songs {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.25rem;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  /* A glass panel without the blur: twenty of them on a page. */
   .own-figures-song {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.6rem 0.9rem 0.7rem;
-    border: solid 0.1rem var(--secondary);
-    border-radius: 0.6rem;
+    gap: 0.875rem;
+    padding: 1.25rem 1.375rem 1.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-panel);
+  }
+
+  .own-figures-song-hidden {
+    border-color: color-mix(in srgb, var(--orange) 80%, transparent);
   }
 
   .own-figures-head {
@@ -542,47 +570,56 @@
   .own-figures-title {
     min-width: 0;
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.375rem;
+    font-weight: 700;
+    line-height: 1.2;
     overflow-wrap: anywhere;
   }
 
-  .own-figures-title:focus-visible {
-    outline: solid 2px var(--accent);
+  .own-figures-title:focus-visible,
+  .own-figures-title :global(.own-figures-title-link:focus-visible) {
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
-    border-radius: 0.2rem;
+    border-radius: 0.25rem;
   }
 
   .own-figures-title :global(.own-figures-title-link) {
     color: inherit;
   }
 
+  /* As on the account page: Public ringed in the accent; Hidden filled in the warning colour, with
+     its sign. */
   .own-figures-pill {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 1rem;
-    font-size: 0.8rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    gap: 0.375rem;
+    height: 1.625rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--accent) 55%, white);
+    font-size: 0.84375rem;
+    font-weight: 700;
   }
 
-  /* The theme's own pair of colours, so it reads on every theme; the ring and the sign set it apart. */
   .own-figures-pill-hidden {
-    box-shadow: inset 0 0 0 0.1rem var(--orange);
-    font-weight: bold;
+    border-color: var(--orange);
+    background-color: var(--orange);
+    color: var(--text-dark);
   }
 
   .own-figures-hidden {
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
-    padding: 0.5rem 0.7rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    padding: 0.625rem 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--orange) 55%, transparent);
+    border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--orange) 14%, transparent);
+    font-size: 0.96875rem;
+    font-weight: 600;
+    line-height: 1.35;
   }
 
   .own-figures-body {
@@ -624,7 +661,7 @@
     align-items: baseline;
     gap: 0.1rem 0.8rem;
     min-width: 0;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .own-figures-total-said {
@@ -637,32 +674,26 @@
     line-height: 1.1;
   }
 
-  /* Each part after a dot, and the line pulled left by a dot's width, which the box cuts: the part
-     that starts a line, the first or one that wrapped, shows no dot. */
+  /* Who downloaded it, each part a small pill on the inner tiles' colour, apart by the gap. */
   .own-figures-split {
-    min-width: 0;
-    overflow: hidden;
-    font-size: 0.8rem;
-    opacity: 0.85;
-  }
-
-  .own-figures-split-line {
     display: flex;
     flex-wrap: wrap;
-    margin-inline-start: -1em;
+    gap: 0.25rem;
+    min-width: 0;
+    font-size: 0.8rem;
   }
 
-  .own-figures-split-part::before {
-    content: '·' / '';
-    display: inline-block;
-    width: 1em;
-    text-align: center;
+  .own-figures-split-part {
+    padding: 0.0625rem 0.4375rem;
+    border-radius: 0.375rem;
+    background-color: var(--inner-tile);
+    white-space: nowrap;
   }
 
   .own-figures-remixes {
-    padding-top: 0.3rem;
-    border-top: 0.05rem solid var(--primary-layer-20);
-    font-size: 0.9rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    font-size: 0.9375rem;
   }
 
   .own-figures-more {
@@ -695,6 +726,11 @@
     white-space: nowrap;
   }
 
+  .own-figures-average-number :global(svg) {
+    color: var(--icon-color);
+    font-size: 0.8em;
+  }
+
   .own-figures-count {
     font-size: 0.85rem;
   }
@@ -721,7 +757,7 @@
   .own-figures-spread-stars,
   .own-figures-spread-given {
     width: 1.2rem;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     opacity: 0.8;
   }
 
@@ -735,7 +771,7 @@
     flex: 1;
     height: 0.5rem;
     border-radius: 1rem;
-    background-color: var(--primary-layer-20);
+    background-color: color-mix(in srgb, currentColor 16%, transparent);
     overflow: hidden;
   }
 
@@ -769,13 +805,23 @@
   }
 
   .own-figures-score-value {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .own-figures-line :global(.own-figures-link) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
     margin-left: auto;
     color: var(--accent);
+    font-weight: 700;
     text-decoration: underline;
+  }
+
+  .own-figures-line :global(.own-figures-link:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
   }
 
   .own-figures-placeholder {
@@ -785,8 +831,8 @@
   }
 
   .placeholder-block {
-    border-radius: 0.6rem;
-    background-color: var(--primary);
+    border-radius: var(--radius-panel);
+    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
     opacity: 0.6;
     animation: own-figures-pulse 1.4s ease-in-out infinite;
   }
@@ -808,6 +854,39 @@
   @media (prefers-reduced-motion: reduce) {
     .placeholder-block {
       animation: none;
+    }
+  }
+
+  @media only screen and (max-width: 920px) {
+    .own-figures {
+      gap: 0.75rem;
+    }
+
+    .own-figures :global(.app-button:not(:where(.floating-dropdown-children *))) {
+      padding: 0.375rem 0.875rem;
+      font-size: 0.9375rem;
+    }
+
+    .own-figures-totals,
+    .own-figures-songs {
+      gap: 0.5rem;
+    }
+
+    .own-figures-tile {
+      padding: 0.625rem 0.875rem;
+    }
+
+    .own-figures-tile-value {
+      font-size: 1.5rem;
+    }
+
+    .own-figures-song {
+      padding: 1rem;
+      border-radius: 0.875rem;
+    }
+
+    .own-figures-title {
+      font-size: 1.1875rem;
     }
   }
 

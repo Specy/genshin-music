@@ -4,7 +4,9 @@
   /**
    * The account row at the top of each Settings panel, for the pages whose rail has no room for the
    * account button: the picture, the name and @handle, how full the account is, and a button on
-   * the right, "Account", or "Sign in" when signed out (the interface study, 3.2).
+   * the right, "Account", or "Sign in" when signed out (the interface study, 3.2). It keeps the
+   * panel's colours and takes the Song Library's sizes (HANDOFF.md): the picture and the button a
+   * finger's height, the details in the quiet meta line.
    */
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -49,7 +51,9 @@
     <div class="account-row-text">
       <div class="account-row-detail">{t('account:not_loaded')}</div>
     </div>
-    <AppButton onclick={() => void startMusic()}>{t('account:try_again')}</AppButton>
+    <AppButton class="account-row-button" onclick={() => void startMusic()}>
+      {t('account:try_again')}
+    </AppButton>
   {:else if !music.ready}
     <span class="account-row-icon" aria-hidden="true"><IconUser /></span>
     <div class="account-row-text"></div>
@@ -59,9 +63,11 @@
       <div class="account-row-name">{t('account:not_signed_in')}</div>
       <div class="account-row-detail">{detail}</div>
     </div>
-    <AppButton cssVar="accent" onclick={() => void signIn()}>{t('music:sign_in')}</AppButton>
+    <AppButton class="account-row-button" cssVar="accent" onclick={() => void signIn()}>
+      {t('music:sign_in')}
+    </AppButton>
   {:else}
-    <ProfilePicture picture={own?.picture ?? null} name={shownName(account, own)} />
+    <ProfilePicture picture={own?.picture ?? null} name={shownName(account, own)} size="2.75rem" />
     <div class="account-row-text">
       <div class="account-row-name">
         <span class="account-row-shown-name">{shownName(account, own) ?? ''}</span>
@@ -71,9 +77,12 @@
       </div>
       <div class="account-row-detail">{detail}</div>
     </div>
-    <AppButton onclick={() => goto(resolve('/[account=account]', { account: 'account' }))}
-      >{t('account:account')}</AppButton
+    <AppButton
+      class="account-row-button"
+      onclick={() => goto(resolve('/[account=account]', { account: 'account' }))}
     >
+      {t('account:account')}
+    </AppButton>
   {/if}
 </div>
 
@@ -81,10 +90,10 @@
   .account-row {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    min-height: 3.4rem;
-    padding: 0.4rem 0 0.7rem;
-    margin-bottom: 0.2rem;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    padding: 0.375rem 0 0.75rem;
+    margin-bottom: 0.25rem;
     border-bottom: 1px solid var(--secondary);
   }
 
@@ -93,19 +102,19 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 2.4rem;
-    height: 2.4rem;
+    width: 2.75rem;
+    height: 2.75rem;
     border-radius: 50%;
     background-color: var(--primary);
     color: var(--icon-color);
-    font-size: 1.1rem;
+    font-size: 1.125rem;
   }
 
   .account-row-text {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.125rem;
     min-width: 0;
   }
 
@@ -114,23 +123,31 @@
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: 0.4rem;
-    font-weight: bold;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.25;
     overflow-wrap: anywhere;
   }
 
   .account-row-handle,
   .account-row-detail {
-    font-size: 0.85rem;
-    font-weight: normal;
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 0.84375rem;
+    font-weight: 500;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .account-row-detail {
     overflow-wrap: anywhere;
   }
 
-  .account-row :global(.app-button) {
+  .account-row :global(.account-row-button) {
     flex-shrink: 0;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   .account-row-loading .account-row-icon {

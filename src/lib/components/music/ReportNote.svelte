@@ -5,12 +5,13 @@
    * A report, in one dialog of two steps (src/lib/music/report.svelte.ts): first the reasons, one
    * choice among them as a radio group (the arrow keys move the choice), each with its second line,
    * and Continue; then the reason chosen, an optional note of at most the Contract's
-   * REPORT_NOTE_MAX with its counter, the line that says who reads it (which describes the field),
-   * "Change reason" back to the reasons, Cancel and Send. Drawn in the App's dialog frame
+   * REPORT_NOTE_MAX with its counter, "Change reason" back to the reasons, Cancel and Send. Drawn in the App's dialog frame
    * (DialogFrame), which holds it modal: Tab stays in it, focus goes back as it closes, the App's
    * keys do not reach the page behind it, and Escape closes it only while it is the topmost of the
    * App's dialogs. The step it is at shows beside the buttons on both steps. Placed once in
-   * MusicShell.
+   * MusicShell. Inside the frame it wears the Song Library's look (HANDOFF.md): each reason an inner
+   * tile, ringed in gold once chosen, the note a field as on Publish with its counter above it, and
+   * buttons a finger's height.
    */
   import { tick } from 'svelte';
   import { REPORT_NOTE_MAX } from '$lib/music/contract';
@@ -119,20 +120,10 @@
         </div>
       {:else}
         <div class="report-note-step">
-          <label class="report-note-label" for="{uid}-note">
-            {t('library_song:note_label')}
-          </label>
-          <textarea
-            bind:this={field}
-            id="{uid}-note"
-            class="report-note-text"
-            aria-describedby="{uid}-who"
-            maxlength={REPORT_NOTE_MAX}
-            rows="4"
-            placeholder={t('library_song:note_placeholder')}
-            bind:value={note}></textarea>
-          <div class="report-note-under">
-            <span id="{uid}-who" class="report-note-who">{t('library_song:note_who')}</span>
+          <div class="report-note-head">
+            <label class="report-note-label" for="{uid}-note">
+              {t('library_song:note_label')}
+            </label>
             <span class="report-note-count">
               {t('library_song:note_count', {
                 written: numbers.format(note.length),
@@ -140,18 +131,35 @@
               })}
             </span>
           </div>
+          <textarea
+            bind:this={field}
+            id="{uid}-note"
+            class="report-note-text"
+            maxlength={REPORT_NOTE_MAX}
+            rows="4"
+            placeholder={t('library_song:note_placeholder')}
+            bind:value={note}></textarea>
         </div>
       {/if}
       {#snippet actions()}
-        <AppButton class="report-note-cancel" onclick={() => open.close(null)}>
+        <AppButton
+          class={['report-note-button', 'report-note-cancel']}
+          onclick={() => open.close(null)}
+        >
           {t('common:cancel')}
         </AppButton>
         {#if step === 'reason'}
-          <AppButton cssVar="accent" disabled={chosen === null} onclick={() => (step = 'note')}>
+          <AppButton
+            class={['report-note-button', 'report-note-main']}
+            cssVar="accent"
+            disabled={chosen === null}
+            onclick={() => (step = 'note')}
+          >
             {t('report:continue')}
           </AppButton>
         {:else}
           <AppButton
+            class={['report-note-button', 'report-note-main']}
             cssVar="accent"
             onclick={() => chosen !== null && open.close({ reason: chosen, note })}
           >
@@ -164,38 +172,63 @@
 {/if}
 
 <style>
-  /* What is pressed or typed sits a layer off the dialog's background, in every theme. */
+  /* The Song Library's buttons (HANDOFF.md, section 4): a finger's height, the main one heavier;
+     the other on an inner tile, which stands off the dialog's card in every theme. */
+  :global(.report-note) :global(.report-note-button) {
+    min-height: 2.75rem;
+    padding: 0 1.125rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
   :global(.report-note) :global(.report-note-cancel) {
-    background-color: var(--primary-layer-10);
+    background-color: var(--inner-tile);
     color: var(--primary-text);
+  }
+
+  :global(.report-note) :global(.report-note-main) {
+    font-weight: 800;
   }
 
   .report-reasons {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.5rem;
   }
 
   .report-reason {
     display: flex;
     align-items: flex-start;
-    gap: 0.6rem;
+    gap: 0.75rem;
     width: 100%;
-    min-height: 2.75rem;
-    padding: 0.4rem 0.7rem;
-    border: 2px solid transparent;
-    border-radius: 0.4rem;
-    background-color: var(--primary-layer-10);
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 12%, transparent);
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
     color: var(--primary-text);
     font-family: inherit;
     font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.25;
     text-align: left;
     cursor: pointer;
+    transition: border-color 120ms;
   }
 
-  .report-reason-chosen {
-    border-color: var(--accent);
-    background-color: var(--primary-layer-20);
+  @media (hover: hover) {
+    .report-reason:hover {
+      border-color: color-mix(in srgb, var(--icon-color) 55%, transparent);
+    }
+  }
+
+  /* Chosen: ringed in gold, as a chosen chip is gold on the pages; a second ring inside the border
+     makes it two pixels without moving the words. */
+  .report-reason-chosen,
+  .report-reason-chosen:hover {
+    border-color: var(--icon-color);
+    box-shadow: inset 0 0 0 1px var(--icon-color);
   }
 
   /* A radio's mark, so that the reason chosen is told by more than the colour of its border. */
@@ -203,82 +236,98 @@
     flex-shrink: 0;
     display: grid;
     place-items: center;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin-top: 0.1rem;
-    border: 2px solid currentColor;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.0625rem;
+    border: 2px solid var(--text-quiet);
     border-radius: 50%;
-    opacity: 0.8;
   }
 
   .report-reason-chosen .report-reason-mark {
-    border-color: var(--accent);
-    opacity: 1;
+    border-color: var(--icon-color);
   }
 
   .report-reason-chosen .report-reason-mark::after {
     content: '';
-    width: 0.5rem;
-    height: 0.5rem;
+    width: 0.5625rem;
+    height: 0.5625rem;
     border-radius: 50%;
-    background-color: var(--accent);
+    background-color: var(--icon-color);
   }
 
   .report-reason-words {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.1875rem;
     min-width: 0;
   }
 
   .report-reason-text {
-    font-size: 0.8rem;
-    opacity: 0.85;
+    color: var(--text-quiet);
+    font-size: 0.84375rem;
+    font-weight: 500;
+    line-height: 1.35;
   }
 
   .report-note-step {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.375rem;
+  }
+
+  /* The label, and on its right the counter, as Publish's Description has them. */
+  .report-note-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
   }
 
   .report-note-label {
-    font-size: 0.9rem;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .report-note-count {
+    flex-shrink: 0;
+    color: var(--text-quiet);
+    font-size: 0.90625rem;
+    font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .report-note-text {
-    min-height: 4.5rem;
-    padding: 0.5rem;
-    border: none;
-    border-radius: 0.3rem;
-    background-color: var(--primary-layer-10);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 6rem;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    border-radius: 0.625rem;
+    background-color: color-mix(in srgb, var(--floating-bar) 64%, transparent);
     color: var(--primary-text);
     font-family: inherit;
-    font-size: 0.95rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
     resize: vertical;
   }
 
   .report-note-text::placeholder {
     color: var(--primary-text);
+    font-weight: 500;
     opacity: 0.6;
   }
 
-  .report-note-under {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.8rem;
-    font-size: 0.8rem;
-    opacity: 0.85;
-  }
-
-  .report-note-count {
-    flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
-  }
-
+  /* A phone held sideways: the reasons and the field take less of the little height there is. */
   @media only screen and (max-height: 500px) {
+    .report-reason {
+      min-height: 2.75rem;
+      padding: 0.5rem 0.875rem;
+    }
+
     .report-note-text {
-      min-height: 3rem;
+      min-height: 3.5rem;
     }
   }
 </style>

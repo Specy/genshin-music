@@ -113,6 +113,11 @@ export class VisualSong {
                 lastTempoChanger = column.tempoChanger
             }
             if (stack.length) vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch), 0)
+            //until the padding is trimmed below, every column is in exactly one chunk, in order
+            let columnIndex = 0
+            for (const chunk of vs.chunks) {
+                for (const column of chunk.columns) column.startMs = song.columnsDurationMs(0, columnIndex++)
+            }
             //remove padding from start and end
             let lastChunkWithNotes = -1
             for (let i = 0; i < vs.chunks.length; i++) {
@@ -225,6 +230,12 @@ const TEMPO_CHANGER_2 = new Map<number, string[]>([
 
 class TempoChunkColumn {
     notes: TempoChunkNote[]
+    /**
+     * When the column begins in the song, in ms (a recorded song's first note of it, a composed
+     * song's column start, offset 0): what a listen's position is matched against to mark the
+     * frame being heard. Null for the empty frames a pause is drawn as.
+     */
+    startMs: number | null = null
 
     constructor(notes: TempoChunkNote[]) {
         this.notes = notes
@@ -247,7 +258,9 @@ class TempoChunkColumn {
             seen.set(chunkNote.note, chunkNote)
             notes.push(chunkNote)
         }
-        return new TempoChunkColumn(notes)
+        const made = new TempoChunkColumn(notes)
+        if (!(column instanceof NoteColumn)) made.startMs = column[0]?.time ?? null
+        return made
     }
 
     toText(type: NoteNameType) {

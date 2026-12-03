@@ -19,7 +19,7 @@
 </script>
 
 {#if music.on || starting}
-  <DefaultPage>
+  <DefaultPage narrow>
     <PageMetadata
       text={documentTitle(t('publish:page_title'))}
       description={t('publish:page_description', { app: game.display.name })}

@@ -244,6 +244,14 @@ export class ListenStore {
     this.play();
   }
 
+  /**
+   * Where the listen is at this moment, in seconds, read off the audio clock: `current.positionS`
+   * moves only as often as the mini player's time does, too seldom for a sheet that follows it.
+   */
+  positionNow(): number {
+    return this.playback?.position() ?? this.current?.positionS ?? 0;
+  }
+
   /** Moves to `seconds` into the song, playing on from there if it was playing. */
   seek(seconds: number): void {
     if (this.playback === null || this.current === null) return;

@@ -5,7 +5,9 @@
    * The Listen button (the interface study, 3.6) that a row or a page of the Song Library places
    * for a song: ▶ to listen, a spinner while the song's file and its instruments load, ⏸ while it
    * plays. Every button given the same song's key shows the same listen, wherever it is. The small
-   * square of a song row by default; `labelled` makes it a button with its word, for a page.
+   * square of a song row by default; `labelled` makes it a button with its word, for a page;
+   * `round` the quiet circle of a song card, filled in the accent while it plays, as wide as
+   * `--listen-round-size` says (2.75rem when unset), its press area never smaller than 2.75rem.
    */
   import type { ClassValue } from 'svelte/elements';
   import { beforeNavigate } from '$app/navigation';
@@ -14,18 +16,23 @@
   import IconSpinner from '~icons/fa6-solid/spinner';
   import AppButton from '../inputs/AppButton.svelte';
   import SongActionButton from '../inputs/SongActionButton.svelte';
+  import Tooltip from '../utility/Tooltip.svelte';
+  import { hasTooltip } from '../utility/tooltip';
   import { listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let {
     song,
     labelled = false,
+    round = false,
     disabled = false,
     tooltip,
     class: cls = '',
   }: {
     song: ListenRequest;
     labelled?: boolean;
+    /** The song card's look: a quiet round button, filled in the accent while it plays. */
+    round?: boolean;
     /** Offline, for one: the song cannot come. A listen already playing can still be paused. */
     disabled?: boolean;
     /** Said under the pointer of a labelled button, as why it is disabled. */
@@ -83,6 +90,24 @@
   >
     {phase === 'playing' ? t('common:pause') : t('listen:listen')}
   </AppButton>
+{:else if round}
+  <button
+    type="button"
+    class={[
+      'listen-button',
+      'listen-round',
+      { 'listen-round-on': phase === 'playing' },
+      hasTooltip(true),
+      cls,
+    ]}
+    aria-label={name}
+    onclick={press}
+  >
+    {@render icon()}
+    <Tooltip style="left:0;white-space:nowrap"
+      >{phase === 'playing' ? t('common:pause') : t('listen:listen')}</Tooltip
+    >
+  </button>
 {:else}
   <SongActionButton
     class={['listen-button', cls]}
@@ -95,6 +120,54 @@
 {/if}
 
 <style>
+  /* A circle in the card's tile colour, as Download's square beside it, the icon in the accent;
+     filled in the accent while its song plays. 2.75rem wide, or what --listen-round-size says (a
+     phone's tighter card), its icon kept in proportion. */
+  .listen-round {
+    position: relative;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: var(--listen-round-size, 2.75rem);
+    height: var(--listen-round-size, 2.75rem);
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background-color: var(--inner-tile);
+    color: var(--accent);
+    font-size: calc(var(--listen-round-size, 2.75rem) * 4 / 11);
+    cursor: pointer;
+    transition: filter 120ms;
+  }
+
+  /* A smaller circle is still a finger's target: its press area reaches past it to 2.75rem. */
+  .listen-round::before {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((var(--listen-round-size, 2.75rem) - 2.75rem) / 2));
+  }
+
+  /* The play triangle's weight is left of its box: nudged so that it looks centred in the circle. */
+  .listen-round:not(.listen-round-on) :global(svg:not(.listen-spinner)) {
+    margin-left: 0.15rem;
+  }
+
+  .listen-round-on {
+    background-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .listen-round:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .listen-round:hover {
+      filter: brightness(1.14);
+    }
+  }
+
   /* The icon is a ring of dots that does not turn by itself (as in the old Library row), and it is
      an element of the icon component's own, hence :global on a name of this file's. */
   :global(.listen-spinner) {

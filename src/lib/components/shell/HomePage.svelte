@@ -11,6 +11,7 @@
   import SimpleMenu from './SimpleMenu.svelte';
   import HomeContent from './HomeContent.svelte';
   import HomeAbout from './HomeAbout.svelte';
+  import ReadingBackground from '../theme/ReadingBackground.svelte';
 
   // THE BACK BUTTON ONLY EXISTS WHEN THERE IS SOMETHING TO GO BACK TO. As a page, '/' is also
   // where a direct link, a bookmark and an installed PWA all land (manifest start_url is '.'), and
@@ -79,7 +80,8 @@
 
 <!-- Only the page body animates, never the rail above it: SimpleMenu is the shell every route
      shares, and the whole point of it being a sibling here is that it does NOT come and go with
-     the page under it. Fading it in on arrival would make the one fixed thing on screen blink. -->
+     the page under it. Fading it in on arrival would make the one fixed thing on screen blink.
+     Not the other pages' staggered opening (pageOpening.ts) either: Home keeps its own. -->
 <div
   class="home-page column"
   class:animate-entry={animateEntry}
@@ -90,10 +92,15 @@
        wherever the screen is - so when HomeAbout hides itself after hydration, nothing on screen
        moves - and it is part of this same scroller. It lives here and not in HomeContent because
        the dormant popup (Home.svelte) shares HomeContent and has no use for it. -->
-  <div class="home-first-screen column">
-    <HomeContent alwaysShowTitle />
+  <!-- The background covers this body, not the scroller: a scroller's own box is only as tall as
+       the window, its content's is the whole scroll height. -->
+  <div class="home-page-body column">
+    <ReadingBackground />
+    <div class="home-first-screen column">
+      <HomeContent alwaysShowTitle />
+    </div>
+    <HomeAbout />
   </div>
-  <HomeAbout />
 </div>
 
 <style>
@@ -105,10 +112,13 @@
      browser toolbar takes room from the scroll area instead of hiding the bottom bar under it. */
   /* The rail is fixed over the page, so the page keeps its own width and pays for the rail in
      padding - `--menu-size` exactly, since `.menu` is border-box and that variable IS its outer
-     width. `.default-page` does the same for every other route (`--left-mobile-padding`); this page
+     width. `.default-page` does the same for every other route (`--page-rail`); this page
      is not a `.default-page` (it owns the whole window and scrolls itself) so it states its own. */
+  /* `isolation` so ReadingBackground's z-index -1 lands above this page's own background colour
+     and not under it. The rail is a sibling of this element, so isolating it traps nothing. */
   .home-page {
     position: relative;
+    isolation: isolate;
     width: 100%;
     height: 100%;
     max-height: 100dvh;
@@ -118,12 +128,9 @@
     color: var(--background-text);
   }
 
-  /* `100dvh` and not 100%: the same reason `.home-page` caps itself with dvh above, this height has
-     no definite ancestor to be a percentage of. Never shrunk below its content either, or a short
-     window would push the cards over the about text instead of scrolling. */
-  .home-first-screen {
+  .home-page-body {
+    position: relative;
     flex-shrink: 0;
-    min-height: 100dvh;
   }
 
   /* THE IN-APP ARRIVAL, gated in the script - see `animateEntry` for why a cold load is excluded.
@@ -167,6 +174,14 @@
     to {
       opacity: 1;
     }
+  }
+
+  /* `100dvh` and not 100%: the same reason `.home-page` caps itself with dvh above, this height has
+     no definite ancestor to be a percentage of. Never shrunk below its content either, or a short
+     window would push the cards over the about text instead of scrolling. */
+  .home-first-screen {
+    flex-shrink: 0;
+    min-height: 100dvh;
   }
 
   /* The bottom bar sits at the bottom of a SHORT page and directly under the content of a tall one.

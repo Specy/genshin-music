@@ -16,6 +16,7 @@ const {loaded, track} = vi.hoisted(() => {
 })
 vi.mock('../src/lib/components/music/library/LibraryPage.svelte', track('LibraryPage'))
 vi.mock('../src/lib/components/music/library/LibrarySongRow.svelte', track('LibrarySongRow'))
+vi.mock('../src/lib/components/music/library/SongCard.svelte', track('SongCard'))
 vi.mock('../src/lib/components/music/library/LibraryFilters.svelte', track('LibraryFilters'))
 vi.mock('../src/lib/music/library/download', track('download'))
 vi.mock('../src/lib/music/library/view', track('view'))

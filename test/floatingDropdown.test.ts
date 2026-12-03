@@ -263,3 +263,76 @@ describe('FloatingDropdown bounded by the screen', () => {
     // come, is tested with the rows themselves (songPlaces.test.ts and songPlacesSwitchOff.test.ts),
     // and the line in the pictures.
 })
+
+describe('FloatingDropdown kept inside the screen (keepInside)', () => {
+    // jsdom lays nothing out: each test says where the menu's button starts (buttonLeft) and how wide
+    // the menu is. Unmoved, the menu ends `offset` (3rem, 48px here) past its button's start.
+    let buttonLeft = 0
+    const menuWidth = 240
+    let target: HTMLDivElement
+    let component: ReturnType<typeof mount> | null = null
+    const innerWidth = window.innerWidth
+
+    function open(keepInside: boolean) {
+        target = document.createElement('div')
+        document.body.append(target)
+        component = mount(FloatingDropdown, {
+            target,
+            props: {Icon: FaEllipsisH, keepInside, children: createRawSnippet(() => ({render: () => '<span>rows</span>'}))},
+        })
+        flushSync()
+        target.querySelector<HTMLElement>('button.song-button')?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        flushSync()
+    }
+
+    const transform = () => target.querySelector<HTMLElement>('.floating-dropdown-children')?.style.transform ?? ''
+
+    beforeEach(() => {
+        Object.defineProperty(window, 'innerWidth', {configurable: true, value: 390})
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return this.classList.contains('floating-dropdown') ? DOMRect.fromRect({x: buttonLeft, y: 40, width: 44, height: 0}) : DOMRect.fromRect()
+        })
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains('floating-dropdown-children') ? menuWidth : 0
+            },
+        })
+    })
+
+    afterEach(() => {
+        if (component !== null) unmount(component)
+        component = null
+        target.remove()
+        Object.defineProperty(window, 'innerWidth', {configurable: true, value: innerWidth})
+        Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth')
+        vi.restoreAllMocks()
+    })
+
+    it('without it, opens leftward from its button whatever room there is, as it always did', () => {
+        buttonLeft = 20
+        open(false)
+        expect(transform()).toBe('translateX(calc(-100% + 3rem))')
+    })
+
+    it('moves a menu that would run off the left edge right, to 8px from it', () => {
+        buttonLeft = 20
+        open(true)
+        // Unmoved it would span -172 to 68.
+        expect(transform()).toBe('translateX(calc(-100% + 3rem + 180px))')
+    })
+
+    it('moves a menu that would run off the right edge left, and leaves one that fits where it opens', () => {
+        buttonLeft = 360
+        open(true)
+        // Unmoved it would end at 408, past the 382 it may reach.
+        expect(transform()).toBe('translateX(calc(-100% + 3rem - 26px))')
+        if (component !== null) unmount(component)
+        component = null
+        target.remove()
+
+        buttonLeft = 300
+        open(true)
+        expect(transform()).toBe('translateX(calc(-100% + 3rem))')
+    })
+})

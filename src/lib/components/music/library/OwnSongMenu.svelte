@@ -1,5 +1,21 @@
 <svelte:options css="injected" />
 
+<script module lang="ts">
+  import { publishedBySong } from '$lib/music/library/publish.svelte';
+  import { songsStore } from '$stores/SongsStore.svelte';
+
+  /** The person's song on this device that remembers being published as `published`, if any. */
+  export function copyOf(published: string): string | null {
+    for (const [own, id] of publishedBySong) if (id === published) return own;
+    return null;
+  }
+
+  /** The name of the person's song `own`, or `title` while it is not on this device. */
+  export function copyNameOf(own: string | null, title: string): string {
+    return own === null ? title : (songsStore.songs.find((one) => one.id === own)?.name ?? title);
+  }
+</script>
+
 <script lang="ts">
   /**
    * The "⋯" of one of the person's own Published Songs, on the account page's card and on the page
@@ -7,7 +23,10 @@
    * a hidden song has not; Publish again, from the person's song that remembers being published as
    * it, which needs that song on this device; and Take down, after the question. Each waits for the
    * one before it to settle; with no answer from the service, what needs one is disabled with the
-   * reason. Loaded only while the music switch is on and someone is signed in.
+   * reason. The toggle is an opaque inner tile, 44px square, as the "⋯" of a song's page and of an
+   * author's page are, at the end of the row it is on; where the row wraps (a phone held upright) it
+   * follows the figures, left of the middle, and its menu moves sideways to keep inside the screen. Loaded only while the music switch is on and someone is
+   * signed in.
    */
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
@@ -18,16 +37,10 @@
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
   import SongMenuRow from './SongMenuRow.svelte';
-  import { songsStore } from '$stores/SongsStore.svelte';
   import type { PublishedSongState } from '$lib/music/contract';
   import { guarded } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
-  import {
-    openPublishPage,
-    publishedBySong,
-    readPublishedSongs,
-    takeDown,
-  } from '$lib/music/library/publish.svelte';
+  import { openPublishPage, readPublishedSongs, takeDown } from '$lib/music/library/publish.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let {
@@ -42,16 +55,8 @@
     onGone: () => void;
   } = $props();
 
-  /** The person's song on this device that remembers being published as this one, if any. */
-  const copy = $derived.by(() => {
-    for (const [own, published] of publishedBySong) if (published === song.id) return own;
-    return null;
-  });
-  const copyName = $derived(
-    copy === null
-      ? song.title
-      : (songsStore.songs.find((one) => one.id === copy)?.name ?? song.title)
-  );
+  const copy = $derived(copyOf(song.id));
+  const copyName = $derived(copyNameOf(copy, song.title));
   let pressing = $state(false);
   let alive = true;
 
@@ -79,16 +84,12 @@
       if (alive) pressing = false;
     }
   }
-
-  function withReason(text: string, reason: string | null): string {
-    return reason === null ? text : `${text} · ${reason}`;
-  }
 </script>
 
 <FloatingDropdown
   Icon={FaEllipsisH}
   class="own-song-more"
-  style="background-color:var(--primary)"
+  keepInside
   tooltip={t('settings:more_options')}
 >
   {#if song.state === 'public'}
@@ -107,10 +108,8 @@
   still remembers it. It reads the Published Song from the service, so it needs an answer. -->
   <SongMenuRow
     disabled={copy === null || unavailable !== null}
-    text={withReason(
-      t('publish:publish_again'),
-      copy === null ? t('own_songs:not_on_device') : unavailable
-    )}
+    text={t('publish:publish_again')}
+    reason={copy === null ? t('own_songs:not_on_device') : unavailable}
     onclick={() => {
       const own = copy;
       if (own === null || unavailable !== null || pressing) return;
@@ -122,7 +121,8 @@
   </SongMenuRow>
   <SongMenuRow
     disabled={unavailable !== null}
-    text={withReason(t('publish:take_down'), unavailable)}
+    text={t('publish:take_down')}
+    reason={unavailable}
     onclick={() =>
       void act(async () => {
         const service = music.service;
@@ -138,5 +138,38 @@
 <style>
   :global(.own-song-take-down-icon) {
     color: var(--red);
+  }
+
+  /* The toggle, 44px square, on the inner tile its row is also drawn on, so a hairline sets it
+     apart. Opaque whatever the theme: a theme's see-through primary makes --inner-tile see-through,
+     so the tile is laid over the primary's own opaque colour. Open, the dropdown paints it in the
+     accent itself, which the tile would cover. */
+  :global(.own-song-more > .song-button) {
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 12%, var(--inner-tile));
+    border-radius: 0.625rem;
+    background-color: rgb(var(--primary-rgb));
+    background-image: linear-gradient(var(--inner-tile), var(--inner-tile));
+    color: inherit;
+    font-size: 1.125rem;
+  }
+
+  :global(.own-song-more.floating-dropdown-active > .song-button) {
+    background-image: none;
+  }
+
+  :global(.own-song-more > .song-button:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    :global(.own-song-more:not(.floating-dropdown-active) > .song-button:hover) {
+      background-image: linear-gradient(
+        color-mix(in srgb, var(--primary-text) 10%, var(--inner-tile)),
+        color-mix(in srgb, var(--primary-text) 10%, var(--inner-tile))
+      );
+    }
   }
 </style>

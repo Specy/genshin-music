@@ -3,7 +3,7 @@
  * owner's choice 7 and the additions A2 and A7): a Download, said as the library's page says it;
  * Play, which opens the Published Song in the Player without keeping it; Practice and Approach,
  * which need the song among the person's songs, so take it there first when it is not; "Edit a
- * copy", which opens it in the composer; and Share. An action that waits for a file or a Download
+ * copy", which opens it in the composer; and Share, which copies the page's address. An action that waits for a file or a Download
  * before it goes to the Player or the composer asks `still` just before it goes: a person who has
  * opened another song or left the page meanwhile stays where they are, and a Download that ended
  * stays in their songs, said by its toast. Loaded only while the music switch is on.
@@ -219,19 +219,10 @@ export async function editCopy(
 }
 
 /**
- * Shares the page at `address`: the device's share sheet where there is one, the address copied
- * where there is not. A share sheet the person closes says nothing.
+ * Share: copies `address`, the song's page in the App, and says so; never the device's share
+ * sheet, as an author's page's Share does too.
  */
-export async function shareSong(title: string, address: string): Promise<void> {
-  if (typeof navigator.share === 'function') {
-    try {
-      await navigator.share({ title, url: address });
-      return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return;
-      console.warn('library: the share sheet failed, copying instead', error);
-    }
-  }
+export async function shareSong(address: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(address);
     logger.success(t('library_song:link_copied'));

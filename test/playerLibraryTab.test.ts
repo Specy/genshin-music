@@ -158,7 +158,9 @@ describe("the Player's Library tab, with the switch on", () => {
         await seed(harness, TWELVE)
         const list = vi.spyOn(harness.standIn.service.public.songs, 'list')
         showMenu()
-        await vi.waitFor(() => expect(tab()).not.toBeNull())
+        // The tab is loaded the first time it shows (MusicPart): in the first test of a run, with all
+        // it imports, which can take longer than a wait's usual second while other files run.
+        await vi.waitFor(() => expect(tab()).not.toBeNull(), {timeout: 10000})
         expect(target.querySelector('input.library-search-input')).toBeNull()
         // The tab asks as its effects run, at once: once they have run, it has asked nothing.
         flushSync()

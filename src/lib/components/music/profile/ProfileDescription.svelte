@@ -5,7 +5,8 @@
    * A profile's description as others see it (the interface study, 3.11): rendered by the App's
    * Markdown component held to emphasis, headings, lists and quotes (markdown.ts, `description`), and
    * cut after four lines with "Show more" when it is longer. `full` shows it whole, as the editing
-   * page's preview does.
+   * page's preview does. Its size and weight are the page's; its line height is
+   * `--profile-description-line` when the page sets one.
    */
   import Markdown from '../../utility/Markdown.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -68,7 +69,7 @@
   /* One line height for everything inside, a heading's too: given in rem, it is the same length in
      a heading's larger letters, so the four lines shown are four whole lines whatever they hold. */
   .profile-description-text {
-    --line: 1.45rem;
+    --line: var(--profile-description-line, 1.45rem);
     width: 100%;
     line-height: var(--line);
     overflow-wrap: anywhere;
@@ -108,19 +109,31 @@
     opacity: 0.9;
   }
 
+  /* A link's look, in the gold of the pages' links, on a finger's height that reaches past the
+     words without pushing the text around it apart. */
   .profile-description-more {
-    padding: 0.1rem 0;
+    min-height: 2.75rem;
+    margin: -0.625rem 0 -0.5rem;
+    padding: 0;
     border: none;
+    border-radius: 0.25rem;
     background-color: transparent;
-    color: inherit;
-    font-size: 0.9rem;
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
+    color: var(--icon-color);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 700;
     cursor: pointer;
   }
 
   .profile-description-more:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .profile-description-more:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
   }
 </style>

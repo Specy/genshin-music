@@ -60,6 +60,7 @@
     onClose,
     tooltip,
     offset = 3,
+    keepInside = false,
     ignoreClickOutside = false,
   }: {
     children: Snippet;
@@ -68,6 +69,12 @@
     Icon: Component;
     class?: ClassValue;
     offset?: number;
+    /**
+     * Moved sideways as it opens, where it would run off the screen's left or right edge, so that
+     * it stays inside it: for a button that does not sit at the end of its line. Off, the menu
+     * opens leftward from its button whatever room there is, as it always did.
+     */
+    keepInside?: boolean;
     style?: string;
     ignoreClickOutside?: boolean;
     onClose?: () => void;
@@ -81,6 +88,9 @@
   // changes its size or turns (place).
   let overflows = $state(false);
   let bound: number | null = $state(null);
+  // How far, in pixels, a menu that keeps inside the screen (keepInside) is moved sideways: 0 where
+  // it fits as it opens.
+  let shift = $state(0);
   let ref: HTMLDivElement | undefined = $state();
 
   // Own local click-outside handling below (hasFocusable + the $effect
@@ -113,6 +123,7 @@
     // Measured anew as it opens again.
     overflows = false;
     bound = null;
+    shift = 0;
     releaseIfOpen(instance);
     onClose?.();
   }
@@ -142,6 +153,7 @@
   function place() {
     const holder = ref?.parentElement;
     if (!isActive || ref === undefined || holder === null || holder === undefined) return;
+    if (keepInside) shift = sideways(holder, ref);
     // Where the menu starts below its button, before it is moved up: the button's place and the
     // menu's own offset in it, which no transform changes.
     const top = holder.getBoundingClientRect().top + ref.offsetTop;
@@ -163,6 +175,20 @@
     bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below)));
   }
 
+  /**
+   * How far the menu must move to keep MENU_MARGIN from the screen's sides, from where it opens
+   * unmoved: its right edge `offset` past its button's start. Rightward first, where it is wider
+   * than the screen.
+   */
+  function sideways(holder: HTMLElement, menu: HTMLElement): number {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const right = holder.getBoundingClientRect().left + menu.offsetLeft + offset * rem;
+    const left = right - menu.offsetWidth;
+    if (left < MENU_MARGIN) return MENU_MARGIN - left;
+    const past = right - (window.innerWidth - MENU_MARGIN);
+    return past > 0 ? -past : 0;
+  }
+
   /** Measures the menu again whenever its size changes: as it opens, and as its rows load. */
   function watchSize(node: HTMLElement) {
     if (typeof ResizeObserver === 'undefined') return;
@@ -172,7 +198,7 @@
   }
 
   const transform = $derived(
-    `translateX(calc(-100% + ${offset}rem)) ${overflows ? 'translateY(calc(-100% - 2rem))' : ''}`
+    `translateX(calc(-100% + ${offset}rem${shift === 0 ? '' : ` ${shift > 0 ? '+' : '-'} ${Math.abs(shift)}px`})) ${overflows ? 'translateY(calc(-100% - 2rem))' : ''}`
   );
 
   function toggle() {

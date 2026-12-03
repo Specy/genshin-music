@@ -82,7 +82,7 @@ const button = (name: string) => {
     if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
     return found
 }
-const rows = () => [...target.querySelectorAll('.library-row')]
+const rows = () => [...target.querySelectorAll('.song-card')]
 const toasts = () => logger.toasts.map(toast => toast.text)
 const problems = () => [...target.querySelectorAll('.profile-problem')].map(problem => text(problem))
 const type = (element: HTMLInputElement | HTMLTextAreaElement | null, value: string) => {
@@ -155,7 +155,8 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         expect(text(field('.author-name'))).toBe('Mira Lune')
         expect(text(field('.author-handle'))).toBe('@miralune')
-        expect(text(field('.author-totals'))).toBe('2 songs · 1.8K downloads')
+        expect(text(field('.author-songs-title'))).toBe('Songs 2')
+        expect(text(field('.author-downloads'))).toBe('1.8K downloads')
         expect([...target.querySelectorAll('.author-link')].map(link => link.getAttribute('aria-label'))).toEqual([
             'miralune on YouTube',
             '123456 on bilibili',
@@ -163,8 +164,8 @@ describe('another author\'s profile', () => {
         expect(field('.profile-description h4')?.textContent).toBe('Requests')
         expect(field('.profile-description strong')?.textContent).toBe('slow')
         expect(field('.profile-description blockquote')).not.toBeNull()
-        expect(rows().map(row => text(row.querySelector('.library-row-title')))).toEqual(['Moonlit Path', 'Lantern Rite'])
-        expect(rows()[1].querySelector('.library-row-game')).not.toBeNull()
+        expect(rows().map(row => text(row.querySelector('.song-card-title')))).toEqual(['Moonlit Path', 'Lantern Rite'])
+        expect(rows()[1].querySelector('.song-card-game')).not.toBeNull()
         // Another's profile: no Edit, and no line about one's own.
         expect(text()).not.toContain('Edit')
         expect(text()).not.toContain('not public')
@@ -197,7 +198,8 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         expect(text(field('.author-name'))).toBe('@kq7wn2xr9a')
         expect(field('.author-handle')).toBeNull()
-        expect(text(field('.author-totals'))).toBe('1 song · 0 downloads')
+        expect(text(field('.author-songs-title'))).toBe('Songs 1')
+        expect(text(field('.author-downloads'))).toBe('0 downloads')
         expect(field('.author-links')).toBeNull()
         expect(field('.profile-description')).toBeNull()
     })
@@ -236,7 +238,7 @@ describe('another author\'s profile', () => {
         expect(text(field('.author-name'))).toBe('Mira Lune')
         await vi.waitFor(() => expect(get.mock.calls.at(-1)?.[0]).toMatchObject({order: 'newest'}))
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
-        expect(text(rows()[0].querySelector('.library-row-title'))).toBe('Song 1')
+        expect(text(rows()[0].querySelector('.song-card-title'))).toBe('Song 1')
 
         button('Show more').click()
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT + 2))
@@ -275,7 +277,7 @@ describe('another author\'s profile', () => {
         openAt(`/library/author?id=${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
-        const download = rows()[0].querySelector<HTMLButtonElement>('.library-row-download')
+        const download = rows()[0].querySelector<HTMLButtonElement>('.song-card-download')
         download?.click()
         await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in the Player'))
         const kept = (await songService.getSongs()).find(song => song.library?.downloadedFrom?.id === id)
@@ -318,20 +320,65 @@ describe('another author\'s profile', () => {
         heights.mockRestore()
     })
 
-    it('shares its address from "⋯": a copy where the device has no way of its own', async () => {
+    it('shares from "⋯" by copying the address of the profile\'s page in the App, and says so, never by the device\'s share sheet', async () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
-        const writeText = vi.fn(async () => {})
+        const writeText = vi.fn(async (_address: string) => {})
+        const share = vi.fn(async () => {})
         Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true})
+        // A device that has a share sheet of its own: Share still only copies.
+        Object.defineProperty(navigator, 'share', {value: share, configurable: true})
+        Object.defineProperty(navigator, 'canShare', {value: () => true, configurable: true})
+        try {
+            openAt(`/library/author?id=${MIRA.id}`)
+            show(AuthorPage)
+            await vi.waitFor(() => expect(rows()).toHaveLength(2))
+            const menu = field('.author-actions .floating-dropdown')
+            expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share', 'Report'])
+            button('Share').click()
+            await vi.waitFor(() => expect(toasts()).toEqual(['The link to this profile was copied.']))
+            expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/author?id=${MIRA.id}`)
+            expect(share).not.toHaveBeenCalled()
+            // A copy that fails says so, and still opens no share sheet.
+            logger.clearToasts()
+            writeText.mockRejectedValueOnce(new Error('refused'))
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            button('Share').click()
+            await vi.waitFor(() => expect(toasts()).toEqual(['The link could not be copied.']))
+            expect(share).not.toHaveBeenCalled()
+        } finally {
+            Reflect.deleteProperty(navigator, 'clipboard')
+            Reflect.deleteProperty(navigator, 'share')
+            Reflect.deleteProperty(navigator, 'canShare')
+        }
+    })
+
+    it('says on a line of its own, under the row\'s words, why a row of "⋯" cannot be pressed with no connection', async () => {
+        harness = await startHarness({signedIn: false})
+        await seedMira(harness)
         openAt(`/library/author?id=${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
-        const menu = field('.author-actions .floating-dropdown')
-        expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share', 'Report'])
-        button('Share').click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['The link to this profile was copied.']))
-        expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/author?id=${MIRA.id}`)
-        Reflect.deleteProperty(navigator, 'clipboard')
+        const menuRows = () => [...target.querySelectorAll<HTMLButtonElement>('.author-menu .floating-dropdown-children button')]
+        const report = () => menuRows().find(one => text(one).startsWith('Report'))
+        expect(report()?.disabled).toBe(false)
+        expect(report()?.querySelector('.song-menu-reason')).toBeNull()
+        const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+        window.dispatchEvent(new Event('offline'))
+        flushSync()
+        expect(report()?.disabled).toBe(true)
+        // Its own line, apart from the row's words in its name too; Share, which needs no connection, has none.
+        const reason = report()?.querySelector('.song-menu-reason') ?? null
+        expect(text(reason)).toBe('You are offline.')
+        expect(reason === null ? '' : getComputedStyle(reason).display).toBe('block')
+        expect(text(report() ?? null)).toBe('Report You are offline.')
+        expect(menuRows().map(row => text(row))).toEqual(['Share', 'Report You are offline.'])
+        // Back online, the row can be pressed again and the line goes.
+        onLine.mockReturnValue(true)
+        window.dispatchEvent(new Event('online'))
+        flushSync()
+        expect(report()?.disabled).toBe(false)
+        expect(report()?.querySelector('.song-menu-reason')).toBeNull()
     })
 
     it('reports the profile from "⋯", with a reason and a note, and gives the focus back to "⋯"', async () => {
@@ -486,7 +533,7 @@ describe('editing one\'s profile', () => {
         return harness
     }
     const save = () => {
-        const found = [...target.querySelectorAll<HTMLButtonElement>('.profile-save button')].find(candidate => text(candidate) === 'Save')
+        const found = [...target.querySelectorAll<HTMLButtonElement>('.profile-bar button')].find(candidate => text(candidate) === 'Save')
         if (found === undefined) throw new Error('no Save')
         return found
     }
@@ -839,7 +886,12 @@ describe('the account page\'s card', () => {
         show(AccountPage)
         await vi.waitFor(() => expect(text()).toContain('Public in the Song Library'))
         const card = field('.account-identity')
-        expect(text(card?.querySelector('.account-who') ?? null)).toMatch(/^Ana @ana_plays Signed in to .+ Public in the Song Library$/)
+        expect(text(card?.querySelector('.account-who') ?? null)).toBe('Ana @ana_plays')
+        // Across the card's foot: where the person is signed in, whether the profile is public, then
+        // that the other App is signed in to apart.
+        const facts = [...(card?.querySelectorAll('.account-facts .account-fact') ?? [])].map(fact => text(fact))
+        expect(facts.slice(0, 2)).toEqual([`Signed in to ${APP_NAME} Music`, 'Public in the Song Library'])
+        expect(facts.slice(2)).toEqual([`${APP_NAME} Music and ${OTHER_APP_NAME} Music are signed in separately.`])
         expect(card?.querySelector('.profile-picture svg')).not.toBeNull()
         // No second card that says it again.
         expect(text()).not.toContain('Your profile')
@@ -866,20 +918,30 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
         return harness
     }
 
-    it('brings the editor together in two cards, the handle with its name as its placeholder', async () => {
+    it('brings the editor together in three cards, each named by its heading, the handle with its name as its placeholder', async () => {
         await openEditor()
         const editor = field('.profile-editor')
-        expect(editor?.querySelectorAll(':scope > .profile-card')).toHaveLength(2)
-        const [identity, about] = [...(editor?.querySelectorAll(':scope > .profile-card') ?? [])]
+        expect(editor?.querySelectorAll(':scope > .profile-card')).toHaveLength(3)
+        const [identity, about, linked] = [...(editor?.querySelectorAll(':scope > .profile-card') ?? [])]
+        expect([identity, about, linked].map(card => text(document.getElementById(card?.getAttribute('aria-labelledby') ?? '')))).toEqual([
+            'Name and picture',
+            'Description',
+            'Links 0 of 6',
+        ])
         expect(identity?.contains(field('input[autocomplete="nickname"]'))).toBe(true)
         expect(identity?.contains(field('.profile-handle input'))).toBe(true)
         expect(identity?.contains(field('[role="radiogroup"]'))).toBe(true)
         expect(about?.contains(field('.profile-textarea'))).toBe(true)
-        expect(about?.contains(button('Add a link'))).toBe(true)
+        expect(linked?.contains(button('Add a link'))).toBe(true)
         expect(field<HTMLInputElement>('.profile-handle input')?.placeholder).toBe('Handle')
-        // The links are a group named by their heading.
+        // The description is named by its card's heading.
+        expect(text(document.getElementById(field('.profile-textarea')?.getAttribute('aria-labelledby') ?? ''))).toBe('Description')
+        // The links are a group named by their heading, which counts them against the most.
         const links = field('.profile-links')
-        expect(text(document.getElementById(links?.getAttribute('aria-labelledby') ?? ''))).toBe('Links')
+        expect(text(document.getElementById(links?.getAttribute('aria-labelledby') ?? ''))).toBe('Links 0 of 6')
+        button('Add a link').click()
+        flushSync()
+        expect(text(document.getElementById(links?.getAttribute('aria-labelledby') ?? ''))).toBe('Links 1 of 6')
     })
 
     it('keeps View and Save in a foot that stays in view, last in the order of the focus, with what a save would do', async () => {
@@ -909,21 +971,23 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
         expect([...(field('.profile-bar')?.querySelectorAll('button') ?? [])].map(element => text(element))).toEqual(['Save'])
     })
 
-    it('shows an author\'s rows without their name, and the links as wide as the header', async () => {
+    it('shows an author\'s cards without their name, and the links in the name\'s line', async () => {
         harness = await startHarness()
         await seedMira(harness)
         openAt(`/library/author?id=${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        // The cards are a list, one item each.
+        expect(rows().every(row => row.parentElement?.tagName === 'LI' && row.parentElement.parentElement?.tagName === 'UL')).toBe(true)
         for (const row of rows()) {
-            expect(row.querySelector('.library-row-author')).toBeNull()
-            expect(row.classList.contains('library-row-no-author')).toBe(true)
-            expect(text(row.querySelector('.library-row-second'))).not.toContain('Mira')
+            expect(row.querySelector('.song-card-author')).toBeNull()
+            expect(text(row.querySelector('.song-card-meta'))).not.toContain('Mira')
         }
-        expect(text(rows()[0].querySelector('.library-row-downloads-words'))).toBe('600 downloads')
-        // The links are the header's own row, under the name and the buttons, not a part of the name.
-        expect(field('.author-links')?.parentElement?.classList.contains('author-header')).toBe(true)
-        expect(field('.author-who .author-links')).toBeNull()
+        expect(text(rows()[0].querySelector('.song-card-downloads .song-card-hidden'))).toBe('600 downloads')
+        // The links are a list of their own, after the name and the handle, as the header's chips.
+        expect(field('.author-links')?.tagName).toBe('UL')
+        expect(field('.author-links')?.parentElement?.classList.contains('author-name-line')).toBe(true)
+        expect(field('.author-name-line .author-name ~ .author-links')).not.toBeNull()
         // How many songs, beside the list's heading.
         expect(text(field('.author-songs-title'))).toBe('Songs 2')
     })

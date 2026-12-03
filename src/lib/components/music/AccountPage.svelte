@@ -3,23 +3,32 @@
 <script lang="ts">
   /**
    * The account page (the interface study, 3.2 and 3.14). Signed out: one card that says what an
-   * account adds. Signed in: one card of who the person is, with their profile and the account's
-   * own buttons; the notices under it, where they are seen; then the songs kept in the account,
-   * with "Move songs to your account" while some are only on this device and the recently deleted
-   * ones opened in place, beside the card of one's Published Songs where there is room for two.
+   * account adds. Signed in: a header card of who the person is, over the banner art, with their
+   * profile's buttons and the account's own; the notices under it, where they are seen; then one's
+   * Published Songs, and beside them where there is room (under them where there is not) the songs
+   * kept in the account, with "Move songs to your account" while some are only on this device and
+   * the recently deleted ones opened in place.
    */
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { game } from '$game';
-  import IconArrowRightFromBracket from '~icons/fa6-solid/arrow-right-from-bracket';
-  import IconChevronDown from '~icons/fa6-solid/chevron-down';
-  import IconCircleCheck from '~icons/fa6-solid/circle-check';
-  import IconPen from '~icons/fa6-solid/pen';
-  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
+  import IconChevronDown from '~icons/lucide/chevron-down';
+  import IconCircleCheck from '~icons/lucide/circle-check';
+  import IconEyeOff from '~icons/lucide/eye-off';
+  import IconGlobe from '~icons/lucide/globe';
+  import IconInfo from '~icons/lucide/info';
+  import IconLock from '~icons/lucide/lock';
+  import IconLogOut from '~icons/lucide/log-out';
+  import IconPencil from '~icons/lucide/pencil';
+  import IconSettings from '~icons/lucide/settings';
+  import IconTrash from '~icons/lucide/trash-2';
+  import IconTriangleAlert from '~icons/lucide/triangle-alert';
+  import IconUserCheck from '~icons/lucide/user-check';
   import Card from '../layout/Card.svelte';
-  import Header from '../header/Header.svelte';
   import AppButton from '../inputs/AppButton.svelte';
+  import BannerArt from '../theme/BannerArt.svelte';
+  import PanelCard from './library/PanelCard.svelte';
   import ProfilePicture from './ProfilePicture.svelte';
   import AccountPlaceholder from './AccountPlaceholder.svelte';
   import RecentlyDeleted from './RecentlyDeleted.svelte';
@@ -110,13 +119,12 @@
 
 {#snippet notice(one: (typeof notices)[number])}
   {@const restored = one.kind === 'song-restored' || one.kind === 'profile-restored'}
-  <div class={['account-notice', { 'account-notice-restored': restored }]}>
+  <div class={['account-notice', 'glass', { 'account-notice-restored': restored }]}>
     <span class="account-notice-icon" aria-hidden="true">
-      {#if restored}<IconCircleCheck />{:else}<IconTriangleExclamation />{/if}
+      {#if restored}<IconCircleCheck />{:else}<IconTriangleAlert />{/if}
     </span>
     <div class="account-notice-text">
-      <strong class="account-notice-date">{dates.format(one.at)}</strong>
-      <span class="account-notice-dot" aria-hidden="true">·</span>
+      <span class="account-notice-date">{dates.format(one.at)}</span>
       {noticeText(one)}
     </div>
   </div>
@@ -124,8 +132,8 @@
 
 {#if music.failed}
   <div class="account-page">
-    <Card background="none" border="secondary" gap="0.8rem">
-      <Header type="h2">{t('account:account')}</Header>
+    <Card glass gap="0.875rem" padding="1.25rem 1.375rem" class="account-alone">
+      <h2 class="account-alone-title">{t('account:account')}</h2>
       <div class="account-line">
         <div class="account-muted">{t('account:not_loaded')}</div>
         <div class="account-buttons">
@@ -138,19 +146,22 @@
   <AccountPlaceholder />
 {:else if account.kind === 'signed-out'}
   <div class="account-page">
-    <Card background="none" border="secondary" gap="0.8rem">
-      <Header type="h2">{t('account:account')}</Header>
+    <Card glass gap="0.875rem" padding="1.25rem 1.375rem" class="account-alone">
+      <BannerArt fade="side" />
+      <h2 class="account-alone-title">{t('account:account')}</h2>
       {#if account.ended}
         <div class="account-warning">{t('account:sign_in_ended')}</div>
       {/if}
-      <div>{t('account:signed_out_text')}</div>
+      <div class="account-alone-text">{t('account:signed_out_text')}</div>
       <div class="account-line">
         <div class="account-muted">{t('account:works_without_account', { app: names.app })}</div>
         <div class="account-buttons">
           {#if account.ended}
             <AppButton onclick={() => void signOut()}>{t('account:sign_out')}</AppButton>
           {/if}
-          <AppButton cssVar="accent" onclick={() => void signIn()}>{t('music:sign_in')}</AppButton>
+          <AppButton cssVar="accent" class="account-main-button" onclick={() => void signIn()}>
+            {t('music:sign_in')}
+          </AppButton>
         </div>
       </div>
     </Card>
@@ -160,40 +171,34 @@
     {#if offline}
       <div class="account-offline">{t('account:offline')}</div>
     {/if}
-    <Card
-      background="none"
-      border="secondary"
-      gap="0.7rem"
-      padding="0.8rem 1rem"
-      class="account-identity"
-    >
+    <div class="account-identity glass">
+      <BannerArt fade="side" />
       <h2 class="account-unseen">{t('account:account')}</h2>
-      <div class="account-identity-top">
-        <div class="account-who">
-          <!-- With no name checked yet, the handle is the person's name: in the picture too. -->
-          <ProfilePicture picture={own?.picture ?? null} name={name ?? handle} size="2.5rem" />
-          <div class="account-who-text">
-            <div class="account-name-line">
-              {#if name !== null}
-                <span class="account-name">{name}</span>
-              {/if}
-              {#if handle !== null}
-                <span class={name === null ? 'account-name' : 'account-handle'}>@{handle}</span>
-              {/if}
-            </div>
-            <!-- One line where the words allow; a fact that starts a line drops its dot. -->
-            <div class="account-facts">
-              <div class="account-facts-line">
-                <span class="account-fact">{t('account:signed_in_to', { app: names.app })}</span>
-                {#if profileState !== null}
-                  <span class="account-fact account-profile-state">{profileState}</span>
-                {/if}
-              </div>
-            </div>
+      <div class="account-who">
+        <!-- With no name checked yet, the handle is the person's name: in the picture too. -->
+        <span class="account-picture">
+          <ProfilePicture
+            picture={own?.picture ?? null}
+            name={name ?? handle}
+            size="var(--account-picture-size)"
+          />
+        </span>
+        <div class="account-who-text">
+          <div class="account-name-line">
+            {#if name !== null}
+              <span class="account-name">{name}</span>
+            {/if}
+            {#if handle !== null}
+              <span class={name === null ? 'account-name' : 'account-handle'}>@{handle}</span>
+            {/if}
           </div>
         </div>
+      </div>
+      <!-- The profile's two buttons, then the account's two: one row beside the name on a wide card,
+           under it on a narrow one, and two rows of two on a phone held upright. -->
+      <div class="account-actions">
         {#if account.kind === 'signed-in'}
-          <div class="account-buttons">
+          <div class="account-identity-top">
             {#if profile !== null}
               {@const profileId = profile.id}
               <AppButton onclick={() => viewProfile(profileId)}
@@ -202,38 +207,67 @@
             {/if}
             <AppButton
               cssVar="accent"
+              class="account-main-button"
               onclick={() =>
                 void goto(resolve('/[account=account]/profile', { account: 'account' }))}
             >
-              {#snippet icon()}<IconPen />{/snippet}
+              {#snippet icon()}<IconPencil />{/snippet}
               {t('profile:edit_profile')}
             </AppButton>
           </div>
         {/if}
-      </div>
-      {#if account.kind === 'refused'}
-        {@const refusal = messageOf({ code: 'ACCOUNT_REFUSED', reason: account.reason })}
-        {#if refusal !== null}
-          <div class="account-warning">{musicText(refusal)}</div>
-        {/if}
-      {/if}
-      <div class="account-identity-foot">
-        {#if names.otherApp !== null}
-          <div class="account-separately">
-            {t('account:signed_in_separately', { app: names.app, other_app: names.otherApp })}
-          </div>
-        {/if}
-        <div class="account-buttons">
-          <AppButton disabled={offline} onclick={() => void openAccountSettings()}>
+        <div class="account-identity-foot">
+          <AppButton
+            class="account-settings-button"
+            disabled={offline}
+            onclick={() => void openAccountSettings()}
+          >
+            {#snippet icon()}<IconSettings />{/snippet}
             {t('account:account_settings')}
           </AppButton>
           <AppButton class="account-sign-out" onclick={() => void signOut()}>
-            {#snippet icon()}<IconArrowRightFromBracket />{/snippet}
+            {#snippet icon()}<IconLogOut />{/snippet}
             {t('account:sign_out')}
           </AppButton>
         </div>
       </div>
-    </Card>
+      {#if account.kind === 'refused'}
+        {@const refusal = messageOf({ code: 'ACCOUNT_REFUSED', reason: account.reason })}
+        {#if refusal !== null}
+          <div class="account-warning account-identity-wide">{musicText(refusal)}</div>
+        {/if}
+      {/if}
+      <!-- Across the card's foot, one line where the words allow: each fact after its own icon, apart
+           by the gap. -->
+      <div class="account-facts account-identity-wide">
+        <div class="account-facts-line">
+          <span class="account-fact">
+            <IconUserCheck aria-hidden="true" />
+            <span>{t('account:signed_in_to', { app: names.app })}</span>
+          </span>
+          {#if profile !== null && profileState !== null}
+            <span class="account-fact account-profile-state">
+              {#if profile.hiddenFor !== null}
+                <IconEyeOff aria-hidden="true" />
+              {:else if profile.public}
+                <IconGlobe aria-hidden="true" />
+              {:else}
+                <IconLock aria-hidden="true" />
+              {/if}
+              <span>{profileState}</span>
+            </span>
+          {/if}
+          {#if names.otherApp !== null}
+            <span class="account-fact account-separately">
+              <IconInfo aria-hidden="true" />
+              <span>
+                {t('account:signed_in_separately', { app: names.app, other_app: names.otherApp })}
+              </span>
+            </span>
+          {/if}
+        </div>
+      </div>
+    </div>
 
     {#if notices.length > 0}
       <section class="account-notices" aria-labelledby="{id}-notices">
@@ -249,7 +283,7 @@
             aria-controls="{id}-earlier"
             onclick={() => (earlierOpenIn = earlierOpen ? null : music.session)}
           >
-            <span>
+            <span class="account-disclosure-text">
               {t('account:earlier_notices', {
                 number: numbers.format(notices.length - NOTICES_SHOWN),
               })}
@@ -273,9 +307,13 @@
     {/if}
 
     <div class="account-columns">
-      <Card background="none" border="secondary" gap="0.7rem" padding="0.8rem 1rem">
-        <div class="account-card-head">
-          <Header type="h2" textSize="1.2rem">{t('account:songs_title')}</Header>
+      {#if account.kind === 'signed-in'}
+        <!-- Loaded only while someone is signed in: it reads their figures and can take a song down. -->
+        <MusicPart signedIn load={() => import('./library/OwnSongsCard.svelte')} props={{}} />
+      {/if}
+
+      <PanelCard title={t('account:songs_title')} divided={false} class="account-storage">
+        {#snippet actions()}
           {#if sync.allowance !== null}
             <span class="allowance-numbers">
               {t('account:allowance', {
@@ -284,7 +322,7 @@
               })}
             </span>
           {/if}
-        </div>
+        {/snippet}
         {#if sync.allowance === null}
           <div class="account-muted">{t('account:allowance_unknown')}</div>
         {:else}
@@ -305,76 +343,109 @@
         <!-- Said once: the count above says what the account holds, even none; the songs only on this
              device are said only while there are some, with the way to move them. -->
         {#if localSongs > 0}
-          <div class="account-line">
-            <div>{t('account:only_on_device', { number: numbers.format(localSongs) })}</div>
-            <div class="account-buttons">
-              <!-- Loaded only while someone is signed in, as what it opens is. -->
-              <MusicPart signedIn load={() => import('./MoveSongsButton.svelte')} props={{}} />
+          <div class="account-device">
+            <div class="account-device-count">
+              {t('account:only_on_device', { number: numbers.format(localSongs) })}
             </div>
+            <!-- Loaded only while someone is signed in, as what it opens is. -->
+            <MusicPart signedIn load={() => import('./MoveSongsButton.svelte')} props={{}} />
           </div>
         {/if}
-        <button
-          type="button"
-          class="account-disclosure recently-deleted-toggle"
-          aria-expanded={deletedOpen}
-          aria-controls="{id}-deleted"
-          onclick={() => {
-            // Opening reads the list again: a song may have been deleted since the page opened.
-            if (!deletedOpen) reads += 1;
-            deletedOpenIn = deletedOpen ? null : music.session;
-          }}
-        >
-          <span>
-            {#await deleted}
-              {t('account:recently_deleted')}
-            {:then songs}
-              {songs === null
-                ? t('account:recently_deleted')
-                : t('account:recently_deleted_count', { number: numbers.format(songs.length) })}
-            {/await}
-          </span>
-          <span
-            class={['account-chevron', { 'account-chevron-open': deletedOpen }]}
-            aria-hidden="true"
+        <div class="account-deleted-group">
+          <button
+            type="button"
+            class="account-disclosure recently-deleted-toggle"
+            aria-expanded={deletedOpen}
+            aria-controls="{id}-deleted"
+            onclick={() => {
+              // Opening reads the list again: a song may have been deleted since the page opened.
+              if (!deletedOpen) reads += 1;
+              deletedOpenIn = deletedOpen ? null : music.session;
+            }}
           >
-            <IconChevronDown />
-          </span>
-        </button>
-        <div class="account-deleted" id="{id}-deleted" hidden={!deletedOpen}>
-          {#if deletedOpen}
-            {#await deleted}
-              <div class="account-muted">{t('common:loading')}…</div>
-            {:then songs}
-              {#if songs === null}
-                <div class="account-line">
-                  <div class="account-muted">{t('account:not_loaded')}</div>
-                  <div class="account-buttons">
-                    <AppButton onclick={() => (reads += 1)}>{t('account:try_again')}</AppButton>
+            <span class="account-disclosure-icon" aria-hidden="true"><IconTrash /></span>
+            <span class="account-disclosure-text">
+              {#await deleted}
+                {t('account:recently_deleted')}
+              {:then songs}
+                {songs === null
+                  ? t('account:recently_deleted')
+                  : t('account:recently_deleted_count', { number: numbers.format(songs.length) })}
+              {/await}
+            </span>
+            <span
+              class={['account-chevron', { 'account-chevron-open': deletedOpen }]}
+              aria-hidden="true"
+            >
+              <IconChevronDown />
+            </span>
+          </button>
+          <div class="account-deleted" id="{id}-deleted" hidden={!deletedOpen}>
+            {#if deletedOpen}
+              {#await deleted}
+                <div class="account-muted">{t('common:loading')}…</div>
+              {:then songs}
+                {#if songs === null}
+                  <div class="account-line">
+                    <div class="account-muted">{t('account:not_loaded')}</div>
+                    <div class="account-buttons">
+                      <AppButton onclick={() => (reads += 1)}>{t('account:try_again')}</AppButton>
+                    </div>
                   </div>
-                </div>
-              {:else}
-                <RecentlyDeleted {songs} {offline} onChanged={() => (reads += 1)} />
-              {/if}
-            {/await}
-          {/if}
+                {:else}
+                  <RecentlyDeleted {songs} {offline} onChanged={() => (reads += 1)} />
+                {/if}
+              {/await}
+            {/if}
+          </div>
         </div>
-      </Card>
-
-      {#if account.kind === 'signed-in'}
-        <!-- Loaded only while someone is signed in: it reads their figures and can take a song down. -->
-        <MusicPart signedIn load={() => import('./library/OwnSongsCard.svelte')} props={{}} />
-      {/if}
+      </PanelCard>
     </div>
   </div>
 {/if}
 
 <style>
   .account-page {
+    --account-picture-size: 5.25rem;
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
-    padding-bottom: 1rem;
+    gap: 1.25rem;
     container-type: inline-size;
+    font-variant-numeric: lining-nums;
+  }
+
+  /* Every button of the page, the published songs' card's too: a dark tile on the glass, 44px tall;
+     the main action keeps its accent from AppButton's own cssVar. Not the rows of a "⋯" menu, which
+     are drawn as the menu's (SongMenuRow); :where keeps the rule as specific as it was. */
+  .account-page :global(.app-button:not(:where(.floating-dropdown-children *))) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.375rem 1rem;
+    border-radius: 0.625rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .account-page :global(.app-button svg) {
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+  }
+
+  .account-page :global(.account-main-button) {
+    font-weight: 800;
+  }
+
+  .account-page :global(.app-button:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .account-unseen {
@@ -389,135 +460,204 @@
     border: 0;
   }
 
-  .account-identity-top {
+  /* The header card: the art behind, so all that is in it stands above (positioned). */
+  .account-identity {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
+    gap: 1rem 1.375rem;
+    padding: 1.625rem 1.75rem;
+    border-radius: var(--radius-panel);
   }
 
   .account-who {
+    position: relative;
     display: flex;
-    flex: 1 1 16rem;
+    flex: 1 1 16.25rem;
     align-items: center;
-    gap: 0.6rem;
+    gap: 1.375rem;
     min-width: 0;
+  }
+
+  /* The picture ringed in the secondary colour, a band of the page's between. */
+  .account-picture {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin: 0.25rem;
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 0.25rem var(--background),
+      0 0 0 0.375rem var(--secondary);
   }
 
   .account-who-text {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.25rem;
     min-width: 0;
   }
 
   .account-name-line {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 0.5rem;
+    flex-direction: column;
+    gap: 0.125rem;
     min-width: 0;
   }
 
   .account-name {
-    font-size: 1.2rem;
-    font-weight: bold;
+    font-size: 2.375rem;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
 
   .account-handle {
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 1.125rem;
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
 
   .account-facts {
-    overflow: hidden;
-    font-size: 0.8rem;
-    opacity: 0.85;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
+    font-weight: 500;
   }
 
-  /* Each fact after a dot, and the line pulled left by a dot's width, which the box above cuts: the
-     fact that starts a line, the first or one that wrapped, shows no dot. */
+  /* Each fact after its icon, the facts apart by the gap. */
   .account-facts-line {
     display: flex;
     flex-wrap: wrap;
-    margin-inline-start: -1em;
+    gap: 0.25rem 1.25rem;
   }
 
-  .account-fact::before {
-    content: '·' / '';
-    display: inline-block;
-    width: 1em;
-    text-align: center;
+  /* The icon a column of its own: a fact long enough to wrap wraps under its own words. */
+  .account-fact {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
   }
 
-  .account-identity-foot {
+  .account-fact :global(svg) {
+    flex-shrink: 0;
+    align-self: center;
+    color: var(--icon-color);
+  }
+
+  .account-actions {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    padding-top: 0.7rem;
-    border-top: 1px solid var(--secondary);
+    gap: 0.625rem;
   }
 
-  .account-separately {
-    flex: 1 1 14rem;
-    font-size: 0.85rem;
-    opacity: 0.8;
+  .account-identity-top,
+  .account-identity-foot {
+    display: contents;
   }
 
-  .account-identity-foot :global(.account-sign-out) {
-    background-color: transparent;
-    box-shadow: inset 0 0 0 0.1rem var(--secondary);
-    color: inherit;
+  .account-identity :global(.account-sign-out) {
+    background-color: color-mix(in srgb, var(--background) 60%, transparent);
+    box-shadow: inset 0 0 0 0.09375rem color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  .account-identity-wide {
+    position: relative;
+    flex: 1 1 100%;
+  }
+
+  /* Narrower than the four buttons and the name side by side: the buttons under the name. */
+  @container (max-width: 56rem) {
+    .account-actions {
+      flex: 1 1 100%;
+    }
+  }
+
+  /* A phone held upright: two rows of two, each button half the card. */
+  @container (max-width: 30rem) {
+    .account-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+
+    /* Its words fill half a phone: the sign would push them onto two lines. */
+    .account-actions :global(.account-settings-button svg) {
+      display: none;
+    }
   }
 
   .account-line {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem 1rem;
+    gap: 0.625rem 1rem;
   }
 
   .account-buttons {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 0.625rem;
     margin-left: auto;
   }
 
   .account-muted {
-    opacity: 0.8;
+    color: var(--text-quiet);
   }
 
   .account-warning {
-    padding: 0.5rem 0.7rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    position: relative;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--orange);
+    border-left-width: 0.25rem;
+    border-radius: 0.625rem;
+    background-color: color-mix(in srgb, var(--orange) 14%, transparent);
+    font-weight: 600;
   }
 
   .account-offline {
-    padding: 0.5rem 0.7rem;
-    border-radius: 0.3rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-card);
     background-color: var(--secondary);
     color: var(--secondary-text);
+  }
+
+  /* The card of a page with nothing else on it: signed out, or not loaded. */
+  .account-page :global(.account-alone) {
+    position: relative;
+  }
+
+  .account-alone-title {
+    position: relative;
+    margin: 0;
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .account-alone-text {
+    position: relative;
+    max-width: 42rem;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    line-height: 1.45;
   }
 
   .account-notices {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.75rem;
   }
 
   .account-earlier {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.75rem;
   }
 
   .account-earlier[hidden] {
@@ -526,111 +666,156 @@
 
   .account-notice {
     display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-    padding: 0.5rem 0.8rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-  }
-
-  .account-notice-restored {
-    border-left-color: var(--accent);
+    align-items: center;
+    gap: 0.625rem 1rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--orange);
+    border-radius: 0.875rem;
   }
 
   .account-notice-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    padding-top: 0.15rem;
+    display: grid;
+    flex: 0 0 2.5rem;
+    place-items: center;
+    height: 2.5rem;
+    border-radius: 0.625rem;
+    background-color: var(--orange);
+    color: var(--text-dark);
+    font-size: 1.25rem;
+  }
+
+  .account-notice-restored {
+    border-color: var(--accent);
+  }
+
+  .account-notice-restored .account-notice-icon {
+    background-color: var(--accent);
+    color: var(--accent-text);
   }
 
   .account-notice-text {
+    flex: 1;
     min-width: 0;
+    font-size: 1.03125rem;
+    font-weight: 600;
+    line-height: 1.35;
     overflow-wrap: anywhere;
   }
 
+  /* The date on a line of its own, over what the notice says. */
   .account-notice-date {
+    display: block;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
     white-space: nowrap;
   }
 
-  .account-notice-dot {
-    opacity: 0.7;
-  }
-
+  /* The published songs on the left and the account's songs beside them, about 370px, where both
+     have room; one under the other, in the same order, where they do not. */
   .account-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.8rem;
-    align-items: start;
-  }
-
-  /* Two columns where each still holds a song's row: a desktop's page, not a phone held sideways. */
-  /* Each column's heading as tall as the other's, which has a button: the two on one line. */
-  @container (min-width: 46rem) {
-    .account-columns {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .account-columns .account-card-head {
-      align-items: center;
-      min-height: 2rem;
-    }
-  }
-
-  .account-card-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.3rem 1rem;
+    align-items: flex-start;
+    gap: 1.25rem;
+  }
+
+  .account-columns > :global(*) {
+    flex: 999 1 32.5rem;
+    min-width: 0;
+  }
+
+  .account-columns > :global(.account-storage) {
+    flex: 1 1 23.125rem;
+  }
+
+  .allowance-numbers {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .allowance-bar {
-    height: 0.6rem;
-    border-radius: 0.3rem;
-    background-color: var(--primary);
+    height: 0.625rem;
+    border-radius: 0.3125rem;
+    background-color: color-mix(in srgb, currentColor 16%, transparent);
     overflow: hidden;
   }
 
   .allowance-fill {
     height: 100%;
-    border-radius: 0.3rem;
     background-color: var(--accent);
   }
 
-  .allowance-numbers {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
+  .account-device {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.875rem 1rem;
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
   }
 
-  /* A quiet line that opens what is under it in place: the row of a list, not a button that shouts;
-     drawn as the App's quiet buttons are (Sign out below), quieter than a button on every theme. */
+  .account-device-count {
+    font-size: 1.03125rem;
+    font-weight: 700;
+  }
+
+  .account-device :global(.move-songs-button) {
+    background-color: var(--primary);
+  }
+
+  .account-deleted-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  /* A quiet line that opens what is under it in place: the row of a list, outlined, not a button
+     that shouts. */
   .account-disclosure {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
+    gap: 0.625rem;
     width: 100%;
-    min-height: 2.5rem;
-    padding: 0.4rem 0.8rem;
-    border: none;
-    border-radius: 0.3rem;
+    min-height: 3rem;
+    padding: 0.375rem 0.75rem 0.375rem 1rem;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-radius: var(--radius-card);
     background-color: transparent;
-    box-shadow: inset 0 0 0 0.1rem var(--primary);
     color: inherit;
     font: inherit;
+    font-size: 1.03125rem;
+    font-weight: 700;
     text-align: start;
     cursor: pointer;
   }
 
+  @media (hover: hover) {
+    .account-disclosure:hover {
+      background-color: color-mix(in srgb, currentColor 6%, transparent);
+    }
+  }
+
   .account-disclosure:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
   }
 
   .account-disclosure-quiet {
-    font-size: 0.9rem;
+    min-height: 2.75rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .account-disclosure-icon {
+    display: flex;
+    color: var(--text-quiet);
+  }
+
+  .account-disclosure-text {
+    flex: 1;
+    min-width: 0;
   }
 
   .account-chevron {
@@ -652,5 +837,73 @@
 
   .account-deleted[hidden] {
     display: none;
+  }
+
+  /* A phone, either way up: the phone renders' tighter card and smaller type. */
+  @media only screen and (max-width: 920px) {
+    .account-page {
+      --account-picture-size: 3.75rem;
+      gap: 0.75rem;
+    }
+
+    .account-page :global(.app-button:not(:where(.floating-dropdown-children *))) {
+      padding: 0.375rem 0.875rem;
+      font-size: 0.9375rem;
+    }
+
+    .account-identity {
+      gap: 0.75rem 0.875rem;
+      padding: 1rem;
+      border-radius: 0.875rem;
+    }
+
+    .account-who {
+      flex-basis: 10rem;
+      gap: 0.875rem;
+    }
+
+    .account-picture {
+      box-shadow:
+        0 0 0 0.1875rem var(--background),
+        0 0 0 0.3125rem var(--secondary);
+    }
+
+    .account-name {
+      font-size: 1.75rem;
+    }
+
+    .account-handle {
+      font-size: 0.96875rem;
+    }
+
+    .account-facts {
+      font-size: 0.8125rem;
+    }
+
+    .account-alone-title {
+      font-size: 1.25rem;
+    }
+
+    .account-alone-text {
+      font-size: 0.96875rem;
+    }
+
+    .account-notice {
+      align-items: flex-start;
+      padding: 0.75rem 0.875rem;
+    }
+
+    .account-notice-text {
+      font-size: 0.9375rem;
+    }
+
+    .account-columns {
+      gap: 0.75rem;
+    }
+
+    .account-device-count,
+    .account-disclosure {
+      font-size: 0.96875rem;
+    }
   }
 </style>

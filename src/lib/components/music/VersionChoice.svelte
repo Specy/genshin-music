@@ -12,11 +12,16 @@
    * closes, the App's keys (its shortcuts, the notes of an instrument) do not reach the page behind
    * it, and Escape and the frame's close button in its corner close it, all only while it is the
    * topmost of the App's dialogs. Opened by chooseVersion (src/lib/music/versions.svelte.ts) in its
-   * turn, and placed once in MusicShell, loaded only while someone is signed in.
+   * turn, and placed once in MusicShell, loaded only while someone is signed in. Inside the frame it
+   * wears the Song Library's look (HANDOFF.md): each version an inner tile, its icon in a round
+   * badge, when it was changed in the quiet meta line, its length, notes and tracks as small pills,
+   * and buttons a finger's height.
    */
+  import IconClock from '~icons/lucide/clock';
   import IconCloud from '~icons/fa6-solid/cloud';
   import IconMobileScreen from '~icons/fa6-solid/mobile-screen';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
+  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { versionChoice, type VersionSummary } from '$lib/music/versions.svelte';
   import { songTime } from '$lib/music/listen/time';
@@ -31,8 +36,9 @@
   );
   const numbers = $derived(new Intl.NumberFormat(language()));
 
-  function details(summary: VersionSummary): string {
-    return t('places:version_details', {
+  /** A version's length, notes and tracks, each a small pill of its own. */
+  function details(summary: VersionSummary) {
+    return {
       length: songTime(summary.lengthS, language()),
       notes: t('places:notes_count', {
         count: summary.notes,
@@ -42,7 +48,7 @@
         count: summary.tracks,
         number: numbers.format(summary.tracks),
       }),
-    });
+    };
   }
 
   /** A version's name for its Listen button, the mini player and a screen reader: which one it is. */
@@ -65,13 +71,14 @@
 )}
   <section class="version-card" aria-labelledby="version-{kind}">
     <div id="version-{kind}" class="version-card-title">
-      {#if kind === 'device'}
-        <IconMobileScreen class="version-card-icon" />
-        {t('places:version_device')}
-      {:else}
-        <IconCloud class="version-card-icon" />
-        {t('places:version_account')}
-      {/if}
+      <span class="version-card-icon" aria-hidden="true">
+        {#if kind === 'device'}
+          <IconMobileScreen />
+        {:else}
+          <IconCloud />
+        {/if}
+      </span>
+      {kind === 'device' ? t('places:version_device') : t('places:version_account')}
     </div>
     {#if named}
       <!-- Only where the two versions are named apart. -->
@@ -87,20 +94,25 @@
       {/if}
     </div>
     {#if summary !== null}
-      <div class="version-card-line">{details(summary)}</div>
+      {@const facts = details(summary)}
+      <div class="version-card-facts">
+        <span class="version-card-fact"><IconClock aria-hidden="true" />{facts.length}</span>
+        <span class="version-card-fact">{facts.notes}</span>
+        <span class="version-card-fact">{facts.tracks}</span>
+      </div>
     {/if}
     <div class="version-card-answers">
       {#if summary?.listenable}
         <ListenButton
           labelled
-          class="version-listen"
+          class={['version-button', 'version-listen']}
           song={{ key, name: versionName(kind, song.name), author: null, song: async () => song }}
         />
       {/if}
       <!-- Named by which version it keeps, beginning with the words it shows, for a screen reader and
            for voice control alike. -->
       <AppButton
-        class={['version-answer', 'version-keep-' + kind]}
+        class={['version-button', 'version-answer', 'version-keep-' + kind]}
         ariaLabel={t(kind === 'device' ? 'places:keep_this_device' : 'places:keep_this_account')}
         disabled={busy}
         onclick={keep}
@@ -130,7 +142,10 @@
         <IconCodeCompare class="version-head-icon" />
       {/snippet}
       {#if open.changed}
-        <div class="version-changed" role="alert">{t('places:versions_changed')}</div>
+        <div class="version-changed" role="alert">
+          <IconTriangleExclamation class="version-changed-icon" aria-hidden="true" />
+          {t('places:versions_changed')}
+        </div>
       {/if}
       <div class="version-cards">
         {@render card(
@@ -156,7 +171,7 @@
       </div>
       {#snippet actions()}
         <AppButton
-          class="version-keep-both"
+          class={['version-button', 'version-keep-both']}
           cssVar="accent"
           disabled={open.busy}
           onclick={() => void open.pick('both')}
@@ -179,13 +194,38 @@
     color: var(--orange);
   }
 
+  /* The Song Library's buttons (HANDOFF.md, section 4): a finger's height, the main one heavier. */
+  :global(.version-dialog) :global(.version-button) {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  :global(.version-dialog) :global(.version-keep-both) {
+    font-weight: 800;
+  }
+
+  /* As a notice on the account page: an orange outline and the warning sign. */
   .version-changed {
-    margin-bottom: 0.5rem;
-    padding: 0.4rem 0.6rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary-layer-10);
-    font-size: 0.9rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    margin-bottom: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--orange);
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .version-changed :global(.version-changed-icon) {
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+    color: var(--orange);
   }
 
   /* Side by side at every width, a phone held sideways and upright included: the two are read
@@ -193,56 +233,98 @@
   .version-cards {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.625rem;
   }
 
   .version-card {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.3rem;
-    padding: 0.5rem 0.6rem;
-    border: 1px solid var(--secondary);
-    border-radius: 0.4rem;
-    background-color: var(--primary-layer-10);
-    font-size: 0.9rem;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 12%, transparent);
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
   }
 
   .version-card-title {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    font-weight: bold;
-    font-size: 1rem;
+    gap: 0.625rem;
+    margin-bottom: 0.25rem;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.2;
   }
 
-  .version-card :global(.version-card-icon) {
+  .version-card-icon {
+    display: grid;
     flex-shrink: 0;
-    opacity: 0.8;
-  }
-
-  .version-card-line {
-    opacity: 0.9;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background-color: var(--primary);
+    color: var(--icon-color);
   }
 
   .version-card-name {
+    font-size: 0.9375rem;
     font-style: italic;
+    font-weight: 600;
+  }
+
+  .version-card-line {
+    color: var(--text-quiet);
+    font-size: 0.84375rem;
+    font-weight: 500;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1.35;
+  }
+
+  /* The length, notes and tracks: small pills in the card's colour, apart by their gap. */
+  .version-card-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+  }
+
+  .version-card-fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    min-height: 1.5rem;
+    padding: 0 0.5rem;
+    border-radius: 0.375rem;
+    background-color: var(--primary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
+    white-space: nowrap;
+  }
+
+  .version-card-fact :global(svg) {
+    flex-shrink: 0;
+    color: var(--icon-color);
   }
 
   /* Listen on the left and "Keep this" on the right, under the card's lines; one under the other
-     where the card is too narrow for both. */
+     where the card is too narrow for both. On the inner tile, the buttons take the card's colour,
+     a step lighter, as on the account page's tiles. */
   .version-card-answers {
     display: flex;
     flex-wrap: wrap;
     align-self: stretch;
-    gap: 0.4rem;
+    gap: 0.5rem;
     margin-top: auto;
-    padding-top: 0.2rem;
+    padding-top: 0.625rem;
   }
 
   .version-card :global(.version-listen),
   .version-card :global(.version-answer) {
-    background-color: var(--primary-layer-20);
+    background-color: var(--primary);
     color: var(--primary-text);
   }
 
@@ -250,10 +332,29 @@
     margin-left: auto;
   }
 
+  @media only screen and (max-width: 920px) {
+    .version-card {
+      padding: 0.625rem 0.75rem 0.75rem;
+    }
+
+    .version-card-icon {
+      width: 2rem;
+      height: 2rem;
+    }
+  }
+
   @media only screen and (max-height: 500px) {
     .version-card {
-      padding: 0.4rem 0.5rem;
-      gap: 0.2rem;
+      gap: 0.125rem;
+      padding: 0.5rem 0.625rem 0.625rem;
+    }
+
+    .version-card-title {
+      margin-bottom: 0.125rem;
+    }
+
+    .version-card-answers {
+      padding-top: 0.375rem;
     }
   }
 </style>

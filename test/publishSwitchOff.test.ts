@@ -23,6 +23,7 @@ vi.mock('../src/lib/components/music/library/PublishOpenSong.svelte', track('Pub
 vi.mock('../src/lib/music/library/publish.svelte', track('publish'))
 vi.mock('../src/lib/music/library/publishFacts', track('publishFacts'))
 vi.mock('../src/lib/music/library/rowDownloads.svelte', track('rowDownloads'))
+vi.mock('../src/lib/music/library/unedited.svelte', track('unedited'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
@@ -66,6 +67,16 @@ function sources(dir: string): string[] {
     })
 }
 
+/**
+ * Whether `source` places the part `part` (a pattern of its file's name) through MusicPart: its
+ * loader written in the part's `load`, or named once in the file and passed to it.
+ */
+function placesAsPart(source: string, part: string): boolean {
+    if (new RegExp(`<MusicPart\\s[^>]*load=\\{\\(\\) => import\\('[^']*library/${part}\\.svelte'\\)\\}`).test(source)) return true
+    const named = new RegExp(`const (\\w+) = \\(\\) => import\\('[^']*library/${part}\\.svelte'\\)`).exec(source)
+    return named !== null && new RegExp(`<MusicPart\\s[^>]*load=\\{${named[1]}\\}`).test(source)
+}
+
 const noop = () => {}
 const song = {id: 'song-1', folderId: null, name: 'Starfall Overture', type: 'composed', _thisIsNotASerializedSong: null} as const
 
@@ -102,7 +113,7 @@ describe('publishing, with the switch off', () => {
     it('is imported only by the parts that are shown behind the switch, and placed by the rows and the composer\'s panel as parts', () => {
         const root = join(__dirname, '..', 'src')
         // A type alone is erased from the build, so `import type` loads nothing.
-        const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(library\/publish\.svelte|library\/publishFacts|library\/rowDownloads\.svelte|PublishPage\.svelte|PublishMenuRow\.svelte|PublishOpenSong\.svelte)['"]/m
+        const staticImport = /^\s*import\s(?!type\s)[^;]*?from\s+['"][^'"]*(library\/publish\.svelte|library\/publishFacts|library\/rowDownloads\.svelte|library\/unedited\.svelte|PublishPage\.svelte|PublishMenuRow\.svelte|PublishOpenSong\.svelte)['"]/m
         const importers = sources(root)
             .map(path => relative(root, path).replaceAll('\\', '/'))
             .filter(path => staticImport.test(readFileSync(join(root, path), 'utf8')))
@@ -117,7 +128,7 @@ describe('publishing, with the switch off', () => {
         ] as const) {
             const source = readFileSync(join(root, shown), 'utf8')
             expect(staticImport.test(source), shown).toBe(false)
-            expect(source, shown).toMatch(new RegExp(`<MusicPart\\s[^>]*load=\\{\\(\\) => import\\('[^']*library/${part}\\.svelte'\\)\\}`))
+            expect(placesAsPart(source, part), shown).toBe(true)
         }
     })
 })

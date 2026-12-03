@@ -39,6 +39,7 @@
   import { music } from '$lib/music/switch.svelte';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import type { OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
+  import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
 
   let {
     songs,
@@ -76,6 +77,9 @@
   // from their Downloads, null for every song. Its choice outlives its control, which goes with the
   // switch: with the switch off the panel keeps no song by it.
   let originFilter: OriginFilterChoice | null = $state.raw(null);
+  // The filter by Complexity and length, while the music switch is on, as the one by origin: null
+  // for every song.
+  let factsFilter: FactsFilterChoice | null = $state.raw(null);
   let revealing: { readonly id: string } | null = $state.raw(null);
 
   function isInFolder(folders: Folder[], song: SongStorable) {
@@ -87,7 +91,8 @@
       (s) =>
         !exclude?.includes(s.type) &&
         (placeFilter === null || placeFilter.keep(s.id)) &&
-        (originFilter === null || !music.on || originFilter.keep(s.id))
+        (originFilter === null || !music.on || originFilter.keep(s.id)) &&
+        (factsFilter === null || !music.on || factsFilter.keep(s.id))
     );
     if (searchValue === '') return excluded;
     const searcher = new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true });
@@ -167,6 +172,7 @@
     searchValue = '';
     placeFilter = null;
     originFilter = null;
+    factsFilter = null;
     revealing = { id };
   }
 </script>
@@ -175,36 +181,36 @@
   {#if places}
     <MusicPart load={() => import('./music/PlaceStatus.svelte')} props={{ shows, reveal }} />
   {/if}
-  <Row justify="between" gap="0.5rem">
+  <!-- The Filters button ends the search field, and its panel opens over the list, under the
+       row (the positioned element it is placed in): the panel's part of the Song Library places
+       both, while the switch is on. -->
+  <Row justify="between" gap="0.5rem" class="song-menu-search-row">
     <SongMenuSearch
       value={searchValue}
       onInput={(v) => (searchValue = v)}
       backgroundColor={unselectedColor.toString()}
       textColor={unselectedColorText}
       grow={places && music.on && music.signedIn}
-    />
-    {#if places}
-      <MusicPart
-        load={() => import('./music/library/OriginFilter.svelte')}
-        props={{ selected: originFilter, onChange: (choice) => (originFilter = choice), shows }}
-      />
-    {/if}
+    >
+      {#snippet filters()}
+        {#if places}
+          <MusicPart
+            load={() => import('./music/library/OriginFilter.svelte')}
+            props={{
+              place: placeFilter,
+              origin: originFilter,
+              facts: factsFilter,
+              onPlace: (choice) => (placeFilter = choice),
+              onOrigin: (choice) => (originFilter = choice),
+              onFacts: (choice) => (factsFilter = choice),
+              shows,
+            }}
+          />
+        {/if}
+      {/snippet}
+    </SongMenuSearch>
     {@render importButton?.()}
   </Row>
-  {#if places}
-    <!-- Signed in, the filters by place and by origin are one row of chips under the search. -->
-    <MusicPart
-      signedIn
-      load={() => import('./music/SongFilters.svelte')}
-      props={{
-        place: placeFilter,
-        origin: originFilter,
-        onPlace: (choice) => (placeFilter = choice),
-        onOrigin: (choice) => (originFilter = choice),
-        shows,
-      }}
-    />
-  {/if}
 
   {#if !exclude?.includes('composed')}
     <SongFolder
@@ -343,6 +349,11 @@
 </div>
 
 <style>
+  /* SongMenuSearch's row, a layout component's: the Filters panel opens under it, over the list. */
+  :global(.song-menu-search-row) {
+    position: relative;
+  }
+
   /* --create-folder-color is set inline to the same color the folders are
      filled with, so the outline matches them under any theme. */
   .create-folder {

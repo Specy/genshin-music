@@ -1,3 +1,10 @@
+<script module lang="ts">
+  // The parts of the Song Library and of sync a row places (MusicPart), each loader named once
+  // here rather than in the markup, so that it is the same function for every row and a part
+  // loaded once renders with the row from its first frame (MusicPart's `loaded`).
+  const loadPlaceMark = () => import('$cmp/music/PlaceMark.svelte');
+</script>
+
 <script lang="ts">
   import type { SerializedSong, SongStorable } from '$core/Songs/Song.svelte';
   import { songService } from '$core/Services/SongService';
@@ -43,11 +50,7 @@
        own: so the mark and the name that loads the song are side by side, and the row itself is
        no button. Signed out, and with the switch off, the row is as it always was. -->
   <div class="song-row" style="{selectedStyle}padding:0 0 0 0.5rem">
-    <MusicPart
-      signedIn
-      load={() => import('$cmp/music/PlaceMark.svelte')}
-      props={{ id: data.id, name: data.name }}
-    />
+    <MusicPart signedIn load={loadPlaceMark} props={{ id: data.id, name: data.name }} />
     <div
       class="song-name"
       style="padding:0.5rem 0.8rem 0.5rem 0.3rem;margin-right:0"

@@ -3,17 +3,19 @@
 <script lang="ts">
   /**
    * Publishing one of the person's songs in the Song Library, first or again (the interface study,
-   * 3.9, 3.14 and 3.16; the additions A11 and A15; the owner's choices 8, 12 and 13): the line that
-   * a copy goes in the library and the song stays theirs, the title, original artist, description
-   * and categories, the credit of the song it was edited from, one card with a preview of the
-   * library's row and what is worked out from the song, and a foot that stays in view with Cancel and
-   * Publish on the right. The App checks lengths before sending;
-   * each refusal of the service goes under its field, which keeps what was typed and takes the
-   * focus, or above Publish when it is about the song. Signed out, the button signs in and what was
-   * typed comes back after. Loaded only while the music switch is on (MusicOnly, in
-   * src/routes/[library=library]/publish).
+   * 3.9, 3.14 and 3.16; the addition A15; the owner's choices 8, 12 and 13), in one narrow column:
+   * the way back and the title, with the line that a copy goes in the library and the song stays
+   * theirs; panel 1, the song (opened with none, the person's songs the library takes, to pick
+   * one; picked, what is worked out from it, under the banner's art, and "Change song"); panel 2,
+   * the title, original artist, description and categories; the credit of the song it was edited
+   * from; and the bar that stays in sight with Cancel and Publish (HANDOFF.md, 8.4). The App checks
+   * lengths before sending; each refusal of the service goes under its field, which keeps what was
+   * typed and takes the focus, or above the bar when it is about the song. Signed out, the button
+   * signs in and what was typed comes back after. Loaded only while the music switch is on
+   * (MusicOnly, in src/routes/[library=library]/publish).
    */
   import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -23,15 +25,25 @@
   import IconGlobe from '~icons/fa6-solid/globe';
   import IconRotate from '~icons/fa6-solid/rotate';
   import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
+  import IconSearch from '~icons/lucide/search';
+  import IconClock from '~icons/lucide/clock';
+  import IconMusic from '~icons/lucide/music';
+  import IconChange from '~icons/lucide/arrow-left-right';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
   import Chip from '../../inputs/Chip.svelte';
   import AccountPlaceholder from '../AccountPlaceholder.svelte';
-  import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
-  import LibrarySongRow, { authorName, songPageOf } from './LibrarySongRow.svelte';
+  import BannerArt from '../../theme/BannerArt.svelte';
+  import ComplexityMark from './ComplexityMark.svelte';
+  import FactPill from './FactPill.svelte';
+  import PageHeader from './PageHeader.svelte';
+  import PanelCard from './PanelCard.svelte';
+  import StickyActionBar from './StickyActionBar.svelte';
+  import { authorName, songPageOf } from './LibrarySongRow.svelte';
   import { songService } from '$core/Services/SongService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { readSongLibrary } from '$core/Songs/songLibrary';
+  import { songsStore } from '$stores/SongsStore.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -50,7 +62,7 @@
   import { ACCOUNTS_SITE, signIn } from '$lib/music/account';
   import { APP_NAMES, musicText } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
-  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { errorText } from '$lib/music/library/songActions';
   import { songTime } from '$lib/music/listen/time';
   import {
@@ -88,6 +100,8 @@
 
   type Shown =
     | { readonly kind: 'loading' }
+    /** Opened with no song: the person picks one of theirs. */
+    | { readonly kind: 'pick' }
     /** Not among the person's songs on this device. */
     | { readonly kind: 'missing' }
     /** A chart, or a song of a kind the library does not take. */
@@ -109,8 +123,6 @@
         /** The Published Song it replaces, when publishing again. */
         readonly published: OwnPublishedSong | null;
         readonly credit: Credit | null;
-        /** The Published Song's Downloads and Reviews, for the preview, while the library shows it. */
-        readonly figures: Pick<LibrarySong, 'downloads' | 'reviews'> | null;
         /** What the form starts from, which leaving with changes asks about. */
         readonly start: PublishForm;
         /** What was typed before this read: kept through a sign-in, or a read again. */
@@ -152,7 +164,7 @@
   let answer = $state.raw<{ readonly request: number; readonly shown: Shown } | null>(null);
   const shown: Shown = $derived(
     songId === null
-      ? { kind: 'missing' }
+      ? { kind: 'pick' }
       : answer !== null && answer.request === request
         ? answer.shown
         : { kind: 'loading' }
@@ -205,8 +217,7 @@
   let creditRefusal = $state<HTMLDivElement | null>(null);
   let songMessage = $state<HTMLDivElement | null>(null);
   let switchInput = $state<HTMLInputElement | null>(null);
-  /** The height of the foot that stays in view, which what is scrolled into view keeps clear of. */
-  let footHeight = $state(0);
+  let pageElement = $state<HTMLDivElement | null>(null);
 
   const numbers = $derived(new Intl.NumberFormat(language()));
   const dirty = $derived(start !== null && form !== null && !done && !sameForm(start, form));
@@ -328,7 +339,6 @@
         facts,
         published: null,
         credit,
-        figures: null,
         start,
         typed: null,
       };
@@ -340,17 +350,13 @@
       return { kind: 'failed', error: got.error };
     }
     const published = got.value;
-    const [credit, shownNow] = await Promise.all([
-      published.remixOf === null ? null : creditOf(service, published.remixOf),
-      creditOf(service, published.id),
-    ]);
+    const credit = published.remixOf === null ? null : await creditOf(service, published.remixOf);
     return {
       kind: 'form',
       song,
       facts,
       published,
       credit,
-      figures: shownNow?.song ?? null,
       start: againForm(published),
       typed: null,
     };
@@ -623,34 +629,95 @@
     switchInput?.focus();
   }
 
-  /** The library's row as it will look (A11): the form's text, the facts, and the person as author. */
-  const preview = $derived.by<LibrarySong | null>(() => {
-    if (shown.kind !== 'form' || form === null || facts === null) return null;
-    const own = accountStore.ownProfile;
-    const signed = accountStore.state.kind === 'signed-out' ? null : accountStore.state.profile;
-    const now = new Date();
-    return {
-      id: shown.published?.id ?? 'preview',
-      version: shown.published?.version ?? 1,
-      title: form.title.trim() || shown.song.name,
-      artist: form.artist.trim() || null,
-      author: {
-        id: own?.id ?? 'preview',
-        handle: own?.handle ?? t('publish:preview_handle'),
-        displayName: own?.name ?? own?.accountName ?? signed?.displayName ?? null,
-        picture: own?.picture ?? null,
-      },
-      facts,
-      downloads: shown.figures?.downloads ?? 0,
-      reviews: shown.figures?.reviews ?? {
-        count: 0,
-        overall: null,
-        accuracy: null,
-        playability: null,
-      },
-      publishedAt: shown.published?.publishedAt ?? now,
-      updatedAt: now,
+  /**
+   * Back to the list of songs to pick from ("Change song"), in the form's place in the history and
+   * keeping its mark (openPublishPage), so that Cancel still goes where it went. What was typed is
+   * asked about first, as any leaving.
+   */
+  async function changeSong() {
+    if (sending) return;
+    await goto(resolve('/[library=library]/publish', { library: 'library' }), {
+      replaceState: true,
+      state: page.state.publishOpenedInApp === true ? { publishOpenedInApp: true } : {},
+    });
+  }
+
+  /** The songs offered to pick: the person's songs on this device the library takes (no chart). */
+  const pickable = $derived(
+    songsStore.songs.flatMap((song) =>
+      song.id !== null && publishable(song.type)
+        ? [{ id: song.id, name: song.name, type: song.type }]
+        : []
+    )
+  );
+  let search = $state('');
+  const picked = $derived.by(() => {
+    const words = search.trim().toLocaleLowerCase(language());
+    if (words === '') return pickable;
+    return pickable.filter((song) => song.name.toLocaleLowerCase(language()).includes(words));
+  });
+  /** What a change of the songs offered is seen by: their IDs and names. */
+  const pickableKey = $derived(pickable.map((song) => `${song.id}:${song.name}`).join('|'));
+  /** The facts of each song offered, by its ID, as publishing would work them out; null for none. */
+  const pickFacts = new SvelteMap<string, PublishedFacts | null>();
+
+  // The songs offered are read whole and their facts worked out one after the other, yielding in
+  // between, so that a long list of songs does not hold the page; read again when they change.
+  $effect(() => {
+    if (shown.kind !== 'pick') return;
+    void pickableKey;
+    let stopped = false;
+    void (async () => {
+      let songs: SerializedSong[];
+      try {
+        songs = await songService.getSongs();
+      } catch (error) {
+        console.error('library: the songs to pick from were not read', error);
+        return;
+      }
+      for (const song of songs) {
+        if (stopped) return;
+        if (song.id === null || !publishable(song.type)) continue;
+        let worked: PublishedFacts | null;
+        try {
+          worked = workedOutFacts(song);
+        } catch (error) {
+          console.warn('library: the facts of a song to pick were not worked out', error);
+          worked = null;
+        }
+        pickFacts.set(song.id, worked);
+        await new Promise((next) => setTimeout(next, 0));
+      }
+    })();
+    return () => {
+      stopped = true;
     };
+  });
+
+  /** Opens the form for the song picked, in the list's place in the history, keeping its mark. */
+  function pickSong(song: { readonly id: string; readonly name: string }) {
+    guarded(song.id, song.name, () =>
+      openPublishPage(song.id, null, {
+        replacing: { openedInApp: page.state.publishOpenedInApp === true },
+      })
+    );
+  }
+
+  const instrumentsOf = (worked: PublishedFacts) =>
+    [...new Set(worked.instruments)].map(tInstrument).join(', ');
+
+  // What is scrolled into view keeps clear of the bar that stays in sight: its height, measured
+  // as it changes (a long language wraps its buttons), is the room kept below (--publish-foot).
+  $effect(() => {
+    void shown.kind;
+    const bar = pageElement?.querySelector<HTMLElement>('.action-bar');
+    if (pageElement === null || bar === null || bar === undefined) return;
+    const holder = pageElement;
+    const observer = new ResizeObserver(() =>
+      holder.style.setProperty('--publish-foot', `${bar.offsetHeight}px`)
+    );
+    observer.observe(bar);
+    return () => observer.disconnect();
   });
 
   const problemId = (field: string) => `${id}-${field}-problem`;
@@ -675,7 +742,7 @@
 {/snippet}
 
 {#snippet stateBox(text: string, buttons: Snippet | null)}
-  <div class="publish-state" role="status">
+  <div class="publish-state glass" role="status">
     <div>{text}</div>
     {#if buttons !== null}
       <div class="publish-state-buttons">{@render buttons()}</div>
@@ -683,9 +750,158 @@
   </div>
 {/snippet}
 
-<div class="publish-page" style:--publish-foot={footHeight > 0 ? `${footHeight}px` : undefined}>
+{#snippet stat(label: string, value: string)}
+  <div class="publish-stat">
+    <dt>{label}</dt>
+    <dd>{value}</dd>
+  </div>
+{/snippet}
+
+<!-- The bar that stays in sight, last in the page's column: the song's name, Cancel, and the main
+     action, last in the order of the keyboard's focus; with no song picked yet, not pressable. -->
+{#snippet actionBar(name: string | null, published: OwnPublishedSong | null)}
+  {@const main =
+    account === null
+      ? t('publish:sign_in_to_publish')
+      : published === null
+        ? t('publish:publish')
+        : t('publish:publish_again')}
+  <StickyActionBar label={main}>
+    {#snippet status()}
+      <!-- Offline, the bar says why its Publish cannot be pressed, beside it and in sight. -->
+      {#if !online}
+        <span class="publish-offline"><IconWifi aria-hidden="true" />{t('publish:offline')}</span>
+      {:else}
+        <span class="publish-bar-name">{name ?? t('publish:no_song_picked')}</span>
+      {/if}
+    {/snippet}
+    <AppButton class="publish-cancel" disabled={sending} onclick={() => void cancel()}>
+      {t('common:cancel')}
+    </AppButton>
+    <button
+      class={['app-button', 'app-button-with-icon', 'publish-button']}
+      disabled={name === null || sending || !online}
+      aria-busy={sending}
+      onclick={() => void publish()}
+    >
+      {#if sending}
+        <IconSpinner class="publish-spinner" />
+      {:else if published === null}
+        <IconGlobe />
+      {:else}
+        <IconRotate />
+      {/if}
+      <span class="publish-button-words">{main}</span>
+    </button>
+  </StickyActionBar>
+{/snippet}
+
+<div class="publish-page" bind:this={pageElement}>
+  <PageHeader
+    back={{
+      href: resolve('/[library=library]', { library: 'library' }),
+      label: t('library:title'),
+    }}
+    title={shown.kind === 'loading'
+      ? undefined
+      : shown.kind === 'form'
+        ? shown.published === null
+          ? t('publish:title_first', { title: shown.song.name })
+          : t('publish:title_again', { title: shown.published.title })
+        : shown.kind === 'again-signed-out' || shown.kind === 'gone' || shown.kind === 'not-that'
+          ? t('publish:title_again', { title: shown.song.name })
+          : t('publish:page_title')}
+    description={shown.kind === 'pick' || shown.kind === 'form' ? headLine : undefined}
+  />
+  {#snippet headLine()}
+    {shown.kind === 'form' && shown.published !== null
+      ? t('publish:replaces_line', { title: shown.published.title })
+      : t('publish:copy_line')}
+  {/snippet}
+
   {#if shown.kind === 'loading'}
     <div aria-busy="true"><AccountPlaceholder /></div>
+  {:else if shown.kind === 'pick'}
+    <PanelCard title={t('publish:step_song')} level={3} badge={1} divided={false}>
+      <!-- The search and the list only once there is a song to pick. -->
+      {#if pickable.length === 0}
+        <p class="publish-quiet">{t('publish:no_songs_to_pick')}</p>
+      {:else}
+        <label class="publish-search">
+          <IconSearch class="publish-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            class="publish-search-input"
+            aria-label={t('publish:search_songs')}
+            placeholder={t('publish:search_songs')}
+            autocomplete="off"
+            bind:value={search}
+          />
+        </label>
+        {#if picked.length === 0}
+          <p class="publish-quiet" role="status">{t('library:no_results')}</p>
+        {:else}
+          <ul class="publish-pick-list">
+            {#each picked as song (song.id)}
+              {@const worked = pickFacts.get(song.id)}
+              <li class="publish-pick-row">
+                <span class="publish-pick-words">
+                  <span class="publish-pick-name">{song.name}</span>
+                  <!-- Its kind, its instruments together in a small pill, its length and its notes,
+                       apart by the gap; the kind alone until they are worked out. -->
+                  <span class="publish-pick-line">
+                    {#if worked === null || worked === undefined}
+                      <span>
+                        {song.type === 'recorded'
+                          ? t('library:kind_recorded')
+                          : t('library:kind_composed')}
+                      </span>
+                    {:else}
+                      {@const instruments = instrumentsOf(worked)}
+                      <span>{t(`library:kind_${worked.kind}`)}</span>
+                      {#if instruments !== ''}
+                        <span class="publish-pick-instruments">
+                          <IconMusic aria-hidden="true" />{instruments}
+                        </span>
+                      {/if}
+                      <span class="publish-pick-fact">
+                        <IconClock aria-hidden="true" />{songTime(
+                          worked.lengthMs / 1000,
+                          language()
+                        )}
+                      </span>
+                      <span>
+                        {t('publish:notes', {
+                          count: worked.noteCount,
+                          number: numbers.format(worked.noteCount),
+                        })}
+                      </span>
+                    {/if}
+                  </span>
+                </span>
+                {#if worked !== null && worked !== undefined}
+                  <span class="publish-pick-complexity">
+                    <ComplexityMark level={worked.complexity} labelled wordFirst />
+                  </span>
+                {/if}
+                <button
+                  type="button"
+                  class="publish-pick-button"
+                  aria-label={t('publish:pick_song', { name: song.name })}
+                  onclick={() => pickSong(song)}
+                >
+                  {t('publish:pick')}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </PanelCard>
+    <PanelCard title={t('publish:step_details')} level={3} badge={2}>
+      <p class="publish-quiet publish-pick-first">{t('publish:pick_first')}</p>
+    </PanelCard>
+    {@render actionBar(null, null)}
   {:else if shown.kind === 'missing' || shown.kind === 'chart'}
     <!-- Nothing to publish here: the way back, as a song's page that is not found has. -->
     {#snippet backToLibrary()}
@@ -705,7 +921,6 @@
     {/snippet}
     {@render stateBox(errorText(shown.error), tryAgain)}
   {:else if shown.kind === 'again-signed-out'}
-    <h2 class="publish-title">{t('publish:title_again', { title: shown.song.name })}</h2>
     {#snippet signInButton()}
       <AppButton cssVar="accent" onclick={() => void signIn()}>
         {t('publish:sign_in_to_publish')}
@@ -713,7 +928,6 @@
     {/snippet}
     {@render stateBox(t('publish:sign_in_to_publish_again'), signInButton)}
   {:else if shown.kind === 'gone'}
-    <h2 class="publish-title">{t('publish:title_again', { title: shown.song.name })}</h2>
     {#snippet asNewButton()}
       <AppButton
         cssVar="accent"
@@ -727,7 +941,6 @@
     {@render stateBox(t('publish:gone', { title: shown.song.name }), asNewButton)}
   {:else if shown.kind === 'not-that'}
     {@const now = shown.now}
-    <h2 class="publish-title">{t('publish:title_again', { title: shown.song.name })}</h2>
     {#snippet whatIsTrue()}
       <AppButton
         cssVar="accent"
@@ -750,22 +963,96 @@
   {:else if form !== null}
     {@const published = shown.published}
     {@const credit = shown.credit}
-    <h2 class="publish-title">
-      {published === null
-        ? t('publish:title_first', { title: shown.song.name })
-        : t('publish:title_again', { title: published.title })}
-    </h2>
-    <p class="publish-line">
-      {published === null
-        ? t('publish:copy_line')
-        : t('publish:replaces_line', { title: published.title })}
-    </p>
     {#if published !== null && published.state === 'hidden'}
-      <div class="publish-warning">{t('publish:stays_hidden')}</div>
+      <div class="publish-warning glass-plain">{t('publish:stays_hidden')}</div>
     {/if}
 
-    <div class="publish-fields">
-      <!-- The title and the original artist side by side where there is room. -->
+    <PanelCard title={t('publish:step_song')} level={3} badge={1} class="publish-song-panel">
+      {#snippet actions()}
+        <AppButton class="publish-tile-button" disabled={sending} onclick={() => void changeSong()}>
+          {#snippet icon()}<IconChange aria-hidden="true" />{/snippet}
+          {t('publish:change_song')}
+        </AppButton>
+      {/snippet}
+      <!-- What the library will show of the song, under the banner's art: its name, the facts as
+           chips, and the figures it has. -->
+      <div class="publish-hero">
+        <BannerArt />
+        <div class="publish-hero-content">
+          <div class="publish-hero-title">{shown.song.name}</div>
+          <div
+            class="publish-facts"
+            role="group"
+            aria-label={again && !useSongNow
+              ? t('publish:facts_published')
+              : t('publish:facts_worked_out')}
+          >
+            {#if facts === null}
+              <span class="publish-quiet">{t('publish:facts_unknown')}</span>
+            {:else}
+              {@const instruments = instrumentsOf(facts)}
+              {@const time = songTime(facts.lengthMs / 1000, language())}
+              <div class="publish-chips-row">
+                <FactPill>{t(`library:kind_${facts.kind}`)}</FactPill>
+                <FactPill><ComplexityMark level={facts.complexity} labelled /></FactPill>
+                <FactPill>
+                  <IconClock aria-hidden="true" />
+                  <span aria-label={t('library:length_of', { time })}>{time}</span>
+                </FactPill>
+                {#if instruments !== ''}
+                  <FactPill><IconMusic aria-hidden="true" />{instruments}</FactPill>
+                {/if}
+              </div>
+              <dl class="publish-stats">
+                {@render stat(t('library:game'), APP_NAMES[facts.game])}
+                {@render stat(t('library_song:notes'), numbers.format(facts.noteCount))}
+                {#if facts.bpm > 0}
+                  {@render stat(
+                    t('library_song:tempo'),
+                    t('library_song:tempo_value', { bpm: numbers.format(facts.bpm) })
+                  )}
+                {/if}
+                {#if published === null || useSongNow}
+                  {@render stat(t('common:pitch'), shown.song.pitch)}
+                {/if}
+              </dl>
+            {/if}
+          </div>
+        </div>
+      </div>
+      {#if published !== null || (facts !== null && facts.game !== appGame)}
+        <div class="publish-song-more">
+          {#if facts !== null && facts.game !== appGame}
+            <div class="publish-quiet">
+              {musicText({ key: 'wrong_game', values: { app: APP_NAMES[facts.game] } })}
+            </div>
+          {/if}
+          {#if published !== null}
+            <label class="publish-switch">
+              <input
+                bind:this={switchInput}
+                type="checkbox"
+                role="switch"
+                checked={useSongNow}
+                disabled={sending}
+                onchange={(event) => chooseSongNow(event.currentTarget.checked)}
+              />
+              <span class="publish-switch-track" aria-hidden="true"></span>
+              <span class="publish-switch-words">
+                <span>{t('publish:use_song_now')}</span>
+                <span class="publish-quiet">
+                  {useSongNow ? t('publish:use_song_now_on') : t('publish:use_song_now_off')}
+                </span>
+              </span>
+            </label>
+          {/if}
+        </div>
+      {/if}
+    </PanelCard>
+
+    <PanelCard title={t('publish:step_details')} level={3} badge={2}>
+      <!-- The title and the original artist side by side while each has room for its name and its
+           placeholder, which a long language needs more of; one under the other otherwise. -->
       <div class="publish-pair">
         <div class="publish-field">
           <label class="publish-label" for="{id}-title">{t('publish:title')}</label>
@@ -826,7 +1113,7 @@
           bind:this={descriptionArea}
           id="{id}-description"
           class="publish-input publish-textarea"
-          rows="2"
+          rows="3"
           placeholder={t('publish:description_placeholder')}
           readonly={sending}
           value={form.description}
@@ -839,11 +1126,11 @@
         {@render problemLine(problemOf('description'), 'description')}
       </div>
 
-      <div class="publish-field">
+      <div class="publish-field publish-categories">
         <!-- How many are chosen of the most there may be, beside the name, before the chips. -->
         <div class="publish-label-line">
           <span class="publish-label" id="{id}-categories">{t('library:categories')}</span>
-          <span class="publish-chosen" id="{id}-chosen">
+          <span class="publish-count" id="{id}-chosen">
             {t('publish:categories_chosen', {
               count: form.categories.length,
               number: numbers.format(form.categories.length),
@@ -868,63 +1155,43 @@
           {/each}
         </div>
       </div>
-    </div>
-
-    {#if published !== null}
-      <label class="publish-switch">
-        <input
-          bind:this={switchInput}
-          type="checkbox"
-          role="switch"
-          checked={useSongNow}
-          disabled={sending}
-          onchange={(event) => chooseSongNow(event.currentTarget.checked)}
-        />
-        <span class="publish-switch-track" aria-hidden="true"></span>
-        <span class="publish-switch-words">
-          <span>{t('publish:use_song_now')}</span>
-          <span class="publish-muted">
-            {useSongNow ? t('publish:use_song_now_on') : t('publish:use_song_now_off')}
-          </span>
-        </span>
-      </label>
-    {/if}
+    </PanelCard>
 
     {#if credit !== null || refused?.at === 'credit'}
-      <div class="publish-credit" bind:this={creditLine}>
+      <div class="publish-credit glass" bind:this={creditLine}>
         {#if credit === null}
           <!-- A credit the form still names, to a song the page could not find: the refusal alone. -->
         {:else if form.remixOf === credit.id}
           <div class="publish-credit-line">
-            <span class="publish-credit-words">
-              {t('library_song:edited_from')}
-              {#if credit.song !== null}
-                <AppLink href={songPageOf(credit.song.id)}>{credit.song.title}</AppLink>
-                · {t('publish:by', { name: authorName(credit.song.author) })}
-              {:else}
-                {t('publish:credit_unknown')}
-              {/if}
-            </span>
+            <div class="publish-credit-text">
+              <p class="publish-credit-words">
+                {t('library_song:edited_from')}
+                {#if credit.song !== null}
+                  <AppLink href={songPageOf(credit.song.id)}>{credit.song.title}</AppLink>
+                  {t('publish:by', { name: authorName(credit.song.author) })}
+                {:else}
+                  {t('publish:credit_unknown')}
+                {/if}
+              </p>
+              <p class="publish-quiet">{t('publish:credit_helps')}</p>
+            </div>
             <AppButton
-              class="publish-credit-button"
-              style="min-width:unset"
+              class="publish-tile-button"
               disabled={sending}
               onclick={() => change({ remixOf: null }, 'credit')}
             >
               {t('common:remove')}
             </AppButton>
           </div>
-          <div class="publish-muted">{t('publish:credit_helps')}</div>
         {:else}
           <div class="publish-credit-line">
-            <span class="publish-muted">
+            <p class="publish-credit-text publish-quiet">
               {credit.song !== null
                 ? t('publish:credit_removed', { title: credit.song.title })
                 : t('publish:credit_removed_unknown')}
-            </span>
+            </p>
             <AppButton
-              class="publish-credit-button"
-              style="min-width:unset"
+              class="publish-tile-button"
               disabled={sending}
               onclick={() => change({ remixOf: credit.id }, 'credit')}
             >
@@ -938,8 +1205,7 @@
             <span>{musicText(refused.message)}</span>
             {#if form.remixOf !== null}
               <AppButton
-                class="publish-without"
-                style="min-width:unset"
+                class="publish-without publish-tile-button"
                 disabled={sending || !online}
                 onclick={() => void publish(true)}
               >
@@ -951,76 +1217,17 @@
       </div>
     {/if}
 
-    <!-- One card: the library's row as it will look, under its heading, and under it what the row is
-         worked out from; with no row (the facts could not be worked out), the facts alone. -->
-    <section
-      class="publish-preview"
-      aria-labelledby={preview !== null ? `${id}-preview` : `${id}-facts`}
-    >
-      {#if preview !== null}
-        <h3 class="publish-preview-title" id="{id}-preview">{t('publish:preview')}</h3>
-        <!-- As the library will show it, and not pressed: a picture of the row, for the eye only,
-             that a screen reader hears as one sentence instead of its controls. -->
-        <p class="publish-preview-said">
-          {t('publish:preview_said', { title: preview.title, name: authorName(preview.author) })}
-        </p>
-        <div class="publish-preview-row" inert aria-hidden="true">
-          <LibrarySongRow
-            song={preview}
-            game={appGame}
-            downloaded={null}
-            downloading={false}
-            onDownload={() => {}}
-            onOpen={() => {}}
-          />
-        </div>
-      {/if}
-      <div class="publish-facts" role="group" aria-labelledby="{id}-facts">
-        <span class="publish-facts-title" id="{id}-facts">
-          {again && !useSongNow ? t('publish:facts_published') : t('publish:facts_worked_out')}
-        </span>
-        {#if facts === null}
-          <span class="publish-muted">{t('publish:facts_unknown')}</span>
-        {:else}
-          <span class="publish-facts-line">
-            <span>{APP_NAMES[facts.game]}</span>
-            <span>{t(`library:kind_${facts.kind}`)}</span>
-            {#if facts.instruments.length > 0}
-              <span>{[...new Set(facts.instruments)].map(tInstrument).join(', ')}</span>
-            {/if}
-            <span
-              aria-label={t('library:length_of', {
-                time: songTime(facts.lengthMs / 1000, language()),
-              })}>{songTime(facts.lengthMs / 1000, language())}</span
-            >
-            <span
-              >{t('publish:notes', {
-                count: facts.noteCount,
-                number: numbers.format(facts.noteCount),
-              })}</span
-            >
-            <span class="publish-complexity">
-              <ComplexityMark level={facts.complexity} tooltip={false} />
-              {t('library:complexity_of', {
-                level: t(`library:complexity_level.${COMPLEXITY_WORDS[facts.complexity]}`),
-              })}
-            </span>
-          </span>
-        {/if}
-      </div>
-      {#if facts !== null && facts.game !== appGame}
-        <div class="publish-muted">
-          {musicText({ key: 'wrong_game', values: { app: APP_NAMES[facts.game] } })}
-        </div>
-      {/if}
-    </section>
-
     {#if refused?.at === 'song'}
-      <div class="publish-song-message" role="alert" tabindex="-1" bind:this={songMessage}>
+      <div
+        class="publish-song-message glass-plain"
+        role="alert"
+        tabindex="-1"
+        bind:this={songMessage}
+      >
         <div>{musicText(refused.message)}</div>
         {#if refused.help === 'text-only' && useSongNow}
-          <div>
-            <AppButton cssVar="secondary" style="min-width:unset" onclick={() => void textOnly()}>
+          <div class="publish-song-message-buttons">
+            <AppButton class="publish-tile-button" onclick={() => void textOnly()}>
               {t('publish:text_only')}
             </AppButton>
           </div>
@@ -1030,24 +1237,23 @@
 
     {#if refused?.at === 'already'}
       {@const there = refused.song}
-      <div class="publish-song-message" role="alert" tabindex="-1" bind:this={songMessage}>
+      <div
+        class="publish-song-message glass-plain"
+        role="alert"
+        tabindex="-1"
+        bind:this={songMessage}
+      >
         <div>{refused.own ? t('publish:already_yours') : t('publish:already_theirs')}</div>
         <div class="publish-song-message-buttons">
           <AppButton
-            class="publish-open"
-            cssVar="secondary"
-            style="min-width:unset"
+            class="publish-open publish-tile-button"
             onclick={() => void openSongPage(there)}
           >
             {#snippet icon()}<IconArrowUpRightFromSquare />{/snippet}
             {t('publish:open_it')}
           </AppButton>
           {#if refused.remembered}
-            <AppButton
-              cssVar="secondary"
-              style="min-width:unset"
-              onclick={() => publishAgainInstead(there)}
-            >
+            <AppButton class="publish-tile-button" onclick={() => publishAgainInstead(there)}>
               {#snippet icon()}<IconRotate />{/snippet}
               {t('publish:publish_again')}
             </AppButton>
@@ -1060,109 +1266,341 @@
     <div class="publish-hidden-status" role="status">
       {sending ? t('publish:sending') : ''}
     </div>
-    <!-- The foot that stays in view while the page scrolls: Cancel, and Publish on the right, last
-         in the order of the keyboard's focus. -->
-    <div class="publish-end" bind:offsetHeight={footHeight}>
-      {#if !online}
-        <span class="publish-offline"><IconWifi />{t('publish:offline')}</span>
-      {/if}
-      <div class="publish-end-buttons">
-        <AppButton style="min-width:unset" disabled={sending} onclick={() => void cancel()}>
-          {t('common:cancel')}
-        </AppButton>
-        <button
-          class={['app-button', 'app-button-with-icon', 'publish-button']}
-          disabled={sending || !online}
-          aria-busy={sending}
-          onclick={() => void publish()}
-        >
-          {#if sending}
-            <IconSpinner class="publish-spinner" />
-          {:else if published === null}
-            <IconGlobe />
-          {:else}
-            <IconRotate />
-          {/if}
-          {account === null
-            ? t('publish:sign_in_to_publish')
-            : published === null
-              ? t('publish:publish')
-              : t('publish:publish_again')}
-        </button>
-      </div>
-    </div>
+    {@render actionBar(shown.song.name, published)}
   {/if}
 </div>
 
 <style>
+  /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar). */
   .publish-page {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 0.8rem;
+    gap: 1.25rem;
   }
 
-  /* The room kept clear of the foot that stays in view, as high as the foot is (measured; in
-     portrait, with the rail's bar under it): what takes the keyboard's focus, in this page or in a
-     component of it, and each refusal brought into view, scroll clear of it. The foot's own controls
-     are in view already, and keep none, so that taking the focus does not scroll the page. */
+  /* The room kept clear of the bar that stays in sight: its height (measured, --publish-foot), its
+     distance from the window's bottom edge and a little more. What takes the keyboard's focus, in
+     this page or in a component of it, and each refusal brought into view, scroll clear of it. The
+     bar's own controls are in view already, and keep none, so that taking the focus does not
+     scroll the page. */
   .publish-page {
-    --publish-room: calc(var(--publish-foot, 4rem) + 0.8rem);
+    --publish-room: calc(var(--publish-foot, 3.375rem) + 0.625rem + 0.8rem);
   }
 
   .publish-page
     :global(
-      :is(input, textarea, button, a[href], [tabindex], .publish-problem):not(.publish-end *)
+      :is(input, textarea, button, a[href], [tabindex], .publish-problem):not(.action-bar *)
     ) {
     scroll-margin-bottom: var(--publish-room);
   }
 
-  .publish-title {
+  .publish-quiet {
     margin: 0;
-    font-size: 1.5rem;
-    line-height: 1.2;
+    color: var(--text-quiet);
+    font-size: 0.90625rem;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  /* The buttons on the panels' inner tiles: "Change song", "Remove" and the like. */
+  .publish-page :global(.app-button.publish-tile-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: unset;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .publish-page :global(:is(.app-button, .publish-pick-button):focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  /* Panel 1 with no song: the search, and the person's songs, one row each. */
+  .publish-search {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    min-height: 3rem;
+    padding: 0 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    border-radius: 0.625rem;
+    background-color: color-mix(in srgb, var(--floating-bar) 64%, transparent);
+    color: var(--primary-text);
+  }
+
+  .publish-search:focus-within {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  .publish-search :global(.publish-search-icon) {
+    flex-shrink: 0;
+    color: var(--icon-color);
+    font-size: 1.125rem;
+  }
+
+  .publish-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 2.875rem;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .publish-search-input::placeholder {
+    color: var(--primary-text);
+    opacity: 0.85;
+  }
+
+  .publish-pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The whole row picks: the Pick button's target covers it. */
+  .publish-pick-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+    padding: 0.625rem 0.75rem 0.625rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 12%, transparent);
+    border-radius: 0.75rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+    transition: background-color 0.12s;
+  }
+
+  @media (hover: hover) {
+    .publish-pick-row:hover {
+      background-color: var(--glass-hover);
+    }
+  }
+
+  .publish-pick-words {
+    display: flex;
+    flex: 1 1 12.5rem;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .publish-pick-name {
+    overflow: hidden;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .publish-pick-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    min-height: 1.2em;
+    margin-top: 0.125rem;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
+    font-weight: 500;
+    font-variant-numeric: lining-nums;
+  }
+
+  .publish-pick-fact,
+  .publish-pick-instruments {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+  }
+
+  /* The instruments together in one small pill, a step off the row's tile. */
+  .publish-pick-instruments {
+    min-width: 0;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 0.375rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-weight: 600;
+  }
+
+  .publish-pick-line :global(svg) {
+    flex-shrink: 0;
+    color: var(--icon-color);
+  }
+
+  /* Its word, then the diamonds just left of Pick: at the same place on every row, the row that
+     wraps (a phone held upright) included. */
+  .publish-pick-complexity {
+    margin-left: auto;
+    font-size: 0.90625rem;
+    font-weight: 600;
+  }
+
+  .publish-pick-button {
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-family: inherit;
+    font-size: 0.9375rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .publish-pick-button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 0.75rem;
+  }
+
+  .publish-page .publish-pick-button:focus-visible {
+    outline: none;
+  }
+
+  .publish-pick-button:focus-visible::after {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  .publish-pick-first {
+    font-size: 1rem;
+  }
+
+  /* Panel 1 with a song: a banner from edge to edge under the header's line. */
+  .publish-page :global(.publish-song-panel) {
+    --panel-card-body-padding: 0;
+  }
+
+  .publish-hero {
+    position: relative;
+    padding: 1.25rem;
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  }
+
+  .publish-hero:not(:last-child) {
+    border-radius: 0;
+  }
+
+  .publish-hero-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .publish-hero-title {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
 
-  .publish-line {
-    margin: 0;
-    opacity: 0.9;
-  }
-
-  .publish-muted {
-    font-size: 0.9rem;
-    opacity: 0.8;
-  }
-
-  /* Each field's name above it, and the title and the original artist side by side where there is
-     room (below, a phone held upright has them one above the other). */
-  .publish-fields {
+  .publish-facts {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.75rem;
   }
 
-  /* Side by side while each has room for its name and its placeholder, which a long language needs
-     more of; one under the other otherwise. The room decides, not the window's width. */
-  .publish-pair {
+  .publish-chips-row {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.7rem 1rem;
+    gap: 0.5rem;
   }
 
-  .publish-pair > .publish-field {
-    flex: 1 1 19rem;
+  /* The figures, one cell each, as many as the song has, in a row parted by thin lines. */
+  .publish-stats {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 0 0 0 -0.875rem;
+    font-variant-numeric: lining-nums;
   }
 
-  .publish-label {
-    font-weight: bold;
+  .publish-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.0625rem;
+    min-width: 0;
+    padding: 0.5rem 0.875rem;
+  }
+
+  .publish-stat + .publish-stat {
+    border-left: 1px solid color-mix(in srgb, var(--secondary) 70%, transparent);
+  }
+
+  .publish-stat dt {
+    color: var(--text-quiet);
+    font-size: 0.78125rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .publish-stat dd {
+    margin: 0;
+    overflow: hidden;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .publish-song-more {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem 1.25rem;
+    border-top: 1px solid color-mix(in srgb, var(--secondary) 50%, transparent);
+  }
+
+  /* Panel 2: each field's name above it. */
+  .publish-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16.25rem, 100%), 1fr));
+    align-items: start;
+    gap: 1rem 0.875rem;
   }
 
   .publish-field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.375rem;
     min-width: 0;
+  }
+
+  .publish-categories {
+    gap: 0.5rem;
+  }
+
+  .publish-label {
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   /* A field's name, and on the right what is counted of it. */
@@ -1171,36 +1609,47 @@
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.2rem 0.8rem;
+    gap: 0.2rem 0.75rem;
   }
 
-  .publish-chosen {
+  .publish-count {
     margin-left: auto;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 0.90625rem;
+    font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .publish-over {
+    color: var(--red);
   }
 
   .publish-input {
+    box-sizing: border-box;
+    width: 100%;
     min-width: 0;
-    height: 2.3rem;
-    padding: 0 0.8rem;
-    border: none;
-    border-radius: 0.4rem;
-    outline: solid 0.15rem transparent;
-    outline-offset: -0.15rem;
-    background-color: var(--primary);
+    height: 3rem;
+    padding: 0 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    border-radius: 0.625rem;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    background-color: color-mix(in srgb, var(--floating-bar) 64%, transparent);
     color: var(--primary-text);
-    font-size: 1rem;
+    font-family: inherit;
+    font-size: 1.0625rem;
+    font-weight: 600;
     user-select: text;
   }
 
-  .publish-input:focus {
-    outline-color: var(--accent);
+  .publish-input:focus-visible {
+    outline-color: var(--icon-color);
   }
 
   .publish-input[aria-invalid='true'] {
+    border-color: var(--red);
     outline-color: var(--red);
+    outline-offset: -1px;
   }
 
   .publish-input[readonly] {
@@ -1214,56 +1663,16 @@
 
   .publish-textarea {
     height: auto;
-    min-height: 3.6rem;
-    padding: 0.5rem 0.8rem;
+    min-height: 5.75rem;
+    padding: 0.625rem 0.875rem;
     line-height: 1.4;
     resize: vertical;
-    font-family: inherit;
-  }
-
-  .publish-count {
-    margin-left: auto;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.8;
-  }
-
-  .publish-over {
-    color: var(--red);
-    opacity: 1;
   }
 
   .publish-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  /* The focus rings inside the chips, so that a line that scrolls does not cut them; on a chip
-     chosen, in its own text colour over the accent. */
-  .publish-chips :global(.chip:focus-visible) {
-    outline-offset: -2px;
-  }
-
-  .publish-chips :global(.chip-on:focus-visible) {
-    outline-color: var(--accent-text);
-  }
-
-  /* A phone held sideways: height runs out first, so the categories keep to one line, which
-     scrolls sideways, in the accent's thin bar; the heading says how many are chosen. */
-  @media screen and (max-height: 500px) {
-    .publish-chips {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      padding-bottom: 0.15rem;
-      scrollbar-width: thin;
-      scrollbar-color: var(--accent) transparent;
-    }
-
-    .publish-chips :global(.chip) {
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
+    gap: 0.5rem;
   }
 
   .publish-problem {
@@ -1272,104 +1681,49 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem 0.8rem;
-    padding: 0.3rem 0.6rem;
+    padding: 0.375rem 0.75rem;
     border-left: 0.25rem solid var(--red);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
+    border-radius: 0.5rem;
+    background-color: var(--inner-tile);
     color: var(--primary-text);
-    font-size: 0.95rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
   }
 
   .publish-warning,
   .publish-song-message {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.5rem 0.7rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    gap: 0.625rem;
+    padding: 0.875rem 1.25rem;
+    border: 1px solid var(--orange);
+    border-radius: var(--radius-panel);
+    font-size: 1rem;
+    font-weight: 600;
   }
 
   .publish-song-message {
-    border-left-color: var(--red);
+    border-color: var(--red);
   }
 
   .publish-song-message-buttons {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.4rem;
+    gap: 0.5rem;
   }
 
   .publish-song-message:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
-  }
-
-  /* One card: the row as the library will show it, and what it is worked out from under it. */
-  .publish-preview {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.6rem 0.8rem;
-    border: solid 0.1rem var(--secondary);
-    border-radius: 0.5rem;
-  }
-
-  .publish-preview-title {
-    margin: 0;
-    font-size: 0.95rem;
-    opacity: 0.85;
-  }
-
-  /* The facts' name, then the facts, on one line that wraps between them. */
-  .publish-facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.7rem;
-    padding-top: 0.45rem;
-    border-top: dashed 0.1rem var(--secondary);
-    font-size: 0.9rem;
-  }
-
-  .publish-facts-title {
-    font-weight: bold;
-    opacity: 0.85;
-  }
-
-  .publish-facts-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0;
-    opacity: 0.9;
-  }
-
-  /* The facts as one line, a dot between each, which wraps between them. */
-  .publish-facts-line > span:not(:last-child)::after {
-    content: '·';
-    margin: 0 0.45rem;
-    opacity: 0.7;
-  }
-
-  .publish-complexity {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-  }
-
-  .publish-preview-row {
-    display: flex;
-    min-width: 0;
   }
 
   .publish-credit {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.75rem;
+    padding: 1.125rem 1.5rem;
+    border-radius: var(--radius-panel);
   }
 
   /* The credit on the left and its button on the right, also when the button wraps under it. */
@@ -1377,29 +1731,39 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem 0.8rem;
+    gap: 0.5rem 1rem;
   }
 
-  .publish-credit-line :global(.publish-credit-button) {
-    margin-left: auto;
+  .publish-credit-text {
+    flex: 1 1 18.75rem;
+    min-width: 0;
+    margin: 0;
   }
 
   .publish-credit-words {
-    min-width: 0;
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
     overflow-wrap: anywhere;
   }
 
   .publish-credit-words :global(a) {
     color: inherit;
     text-decoration: underline;
-    text-underline-offset: 0.15em;
+    text-underline-offset: 0.2em;
+  }
+
+  .publish-credit-words :global(a:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .publish-switch {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    font-weight: 700;
     cursor: pointer;
   }
 
@@ -1418,7 +1782,7 @@
     width: 2.4rem;
     height: 1.4rem;
     border-radius: 1rem;
-    background-color: var(--primary);
+    background-color: var(--inner-tile);
   }
 
   .publish-switch-track::after {
@@ -1445,7 +1809,7 @@
   }
 
   .publish-switch input:focus-visible + .publish-switch-track {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
   }
 
@@ -1459,51 +1823,57 @@
     gap: 0.1rem;
   }
 
-  /* The foot that stays in view at the bottom of the window while the page scrolls, over the page's
-     own background; in portrait, above the rail's bar along the bottom. */
-  .publish-end {
-    position: sticky;
-    bottom: 0;
-    z-index: 3;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem 1rem;
-    padding: 0.6rem 0;
-    border-top: solid 0.15rem var(--secondary);
-    background-color: var(--html-background);
-    color: var(--background-text);
-  }
-
-  .publish-end-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
-  @media screen and (orientation: portrait) {
-    .publish-end {
-      bottom: var(--menu-size);
-    }
-
-    .publish-page {
-      --publish-room: calc(var(--publish-foot, 4rem) + var(--menu-size) + 0.8rem);
-    }
-  }
-
   .publish-offline {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 0.95rem;
+    gap: 0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  /* On a phone the bar's status gives its room to the buttons, but not the line that says why
+     Publish cannot be pressed: it takes a row of its own above them. */
+  @media only screen and (max-width: 920px) {
+    .publish-page :global(.action-bar-status:has(.publish-offline)) {
+      position: static;
+      flex-basis: 100%;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      white-space: normal;
+    }
+  }
+
+  /* The bar: Cancel on the panels' colour, the main action in the accent. */
+  .publish-bar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .publish-page :global(.app-button.publish-cancel) {
+    min-width: unset;
+    padding: 0 1rem;
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   .publish-button {
+    display: inline-flex;
+    justify-content: center;
+    gap: 0.625rem;
+    min-width: unset;
+    padding: 0 1.125rem;
     background-color: var(--accent);
     color: var(--accent-text);
+    font-family: inherit;
+    font-size: 1.0625rem;
+    font-weight: 800;
+  }
+
+  .publish-button-words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .publish-state {
@@ -1511,10 +1881,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.6rem 1rem;
-    padding: 0.8rem;
-    border: solid 2px var(--secondary);
-    border-radius: 0.5rem;
+    gap: 0.75rem 1rem;
+    padding: 1.125rem 1.5rem;
+    border-radius: var(--radius-panel);
+    font-size: 1.0625rem;
+    font-weight: 600;
   }
 
   .publish-state-buttons {
@@ -1525,8 +1896,16 @@
     margin-left: auto;
   }
 
-  .publish-hidden-status,
-  .publish-preview-said {
+  .publish-state-buttons :global(.app-button) {
+    min-width: unset;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .publish-hidden-status {
     position: absolute;
     margin: 0;
     width: 1px;
@@ -1556,50 +1935,63 @@
     }
   }
 
-  /* A phone held sideways: height runs out first, so the head is brought down to the size of the
-     form's own lines (the heading, the line under it, on one line where the language allows, the
-     fields' names and the description's box), and the categories' chips are on the first screen. */
-  @media screen and (max-height: 500px) {
+  /* A phone: the bar stands lower, the panels are tighter, and the hero's title smaller. */
+  @media only screen and (max-width: 920px) {
     .publish-page {
-      gap: 0.55rem;
+      --publish-room: calc(var(--publish-foot, 2.875rem) + 0.25rem + 0.8rem);
+      gap: 0.75rem;
     }
 
-    .publish-title {
-      font-size: 1.15rem;
+    .publish-hero {
+      padding: 0.75rem 1rem 0.875rem;
+      border-radius: 0 0 0.875rem 0.875rem;
     }
 
-    .publish-line {
-      font-size: 0.8rem;
-      line-height: 1.3;
+    .publish-hero-title {
+      font-size: 1.5rem;
     }
 
-    .publish-fields {
-      gap: 0.5rem;
+    .publish-song-more {
+      padding: 0.75rem 1rem 0.875rem;
     }
 
-    .publish-field {
-      gap: 0.25rem;
+    .publish-credit,
+    .publish-state {
+      padding: 0.875rem 1rem;
+      border-radius: 0.875rem;
     }
 
-    .publish-label,
-    .publish-label-line {
-      font-size: 0.95rem;
+    .publish-page :global(.app-button.publish-cancel) {
+      padding: 0 0.875rem;
+      font-size: 0.9375rem;
     }
 
-    .publish-textarea {
-      min-height: 2.6rem;
-      height: 2.6rem;
-    }
-
-    .publish-end {
-      padding: 0.45rem 0;
+    .publish-button {
+      font-size: 1rem;
     }
   }
 
-  /* A phone held upright: a smaller heading. */
-  @media screen and (max-width: 600px) {
-    .publish-title {
-      font-size: 1.3rem;
+  /* A phone held upright: the figures two by two, with no lines between them; and the bar over
+     the rail's bar along the bottom. */
+  @media screen and (orientation: portrait) {
+    .publish-page {
+      --publish-room: calc(var(--publish-foot, 2.875rem) + var(--menu-size) + 0.25rem + 0.8rem);
+    }
+  }
+
+  @media only screen and (max-width: 600px) {
+    .publish-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-flow: row;
+      margin-left: 0;
+    }
+
+    .publish-stat {
+      padding: 0.25rem 0.75rem 0.25rem 0;
+    }
+
+    .publish-stat + .publish-stat {
+      border-left: none;
     }
   }
 </style>

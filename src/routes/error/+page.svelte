@@ -122,9 +122,10 @@
     {#each logsStore.logs as log, i (i)}
       <div class="error-log-row column">
         <div class="error-log-meta">
-          {formatTime(log.time)} · {log.page} · {log.source}{log.count > 1
-            ? ` · ×${log.count}`
-            : ''}
+          <span>{formatTime(log.time)}</span>
+          <span>{log.page}</span>
+          <span>{log.source}</span>
+          {#if log.count > 1}<span>×{log.count}</span>{/if}
         </div>
         <pre class="error-log-message">{log.message}</pre>
       </div>
@@ -190,7 +191,11 @@
     gap: 0.4rem;
   }
 
+  /* The time, page, source and count of a log, apart by the gap. */
   .error-log-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
     font-size: 0.8rem;
     opacity: 0.7;
   }

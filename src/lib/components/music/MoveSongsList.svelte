@@ -3,9 +3,10 @@
 <script lang="ts">
   /**
    * The list for choosing songs to move to the Account (the interface study, 3.3): the person's
-   * folders and songs with a checkbox each, in the look of the Songs panels, a counter of how many
-   * are chosen out of how many there is room for in the footer's line, "Select all" and "None",
-   * and "Move" on the right. It never lets more be chosen than there is room for, counting the
+   * folders and songs with a checkbox each, under their folders' names as in the Songs panels, each
+   * row an inner tile as the Song Library's rows are (HANDOFF.md), a counter of how many are chosen
+   * out of how many there is room for in the footer's line, "Select all" and "None", and "Move" on
+   * the right. It never lets more be chosen than there is room for, counting the
    * songs that move with a chosen one: with less room than songs, "Select all" becomes "Select as
    * many as fit", which keeps those chosen and adds the others in the order they are listed while
    * they fit. While open it follows the songs and the room (OpenList): a song deleted meanwhile
@@ -17,6 +18,7 @@
    * once in MusicShell, loaded only while someone is signed in.
    */
   import { untrack } from 'svelte';
+  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import { Folder } from '$core/Folder';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -86,11 +88,8 @@
         })
   );
 
-  // On the App's question's own colours (AsyncPrompt): the folders a layer off its background.
-  const folderBackground = $derived(ThemeProvider.layer('primary', 0.1));
-  const folderHeader = $derived(
-    ThemeProvider.getTextColorFromBackground(folderBackground).toString()
-  );
+  // On the dialog's own card: the folders draw no fill of their own, only their name over their
+  // rows, so that the rows are the tiles, as a panel's rows are on the account page.
   const folderText = $derived(ThemeProvider.getText('primary').toString());
 
   function toggle(id: string) {
@@ -127,14 +126,14 @@
       {#snippet headEnd()}
         <div class="move-songs-all">
           <AppButton
-            class="move-songs-select"
+            class={['move-songs-action', 'move-songs-select']}
             disabled={all.size === ticked.size}
             onclick={() => (chosen = all)}
           >
             {roomForAll ? t('places:select_all') : t('places:select_fitting')}
           </AppButton>
           <AppButton
-            class="move-songs-select"
+            class={['move-songs-action', 'move-songs-select']}
             disabled={ticked.size === 0}
             onclick={() => (chosen = new Set())}
           >
@@ -143,13 +142,16 @@
         </div>
       {/snippet}
       {#if over}
-        <div class="move-songs-over" role="alert">{t('places:choose_over')}</div>
+        <div class="move-songs-over" role="alert">
+          <IconTriangleExclamation class="move-songs-over-icon" aria-hidden="true" />
+          {t('places:choose_over')}
+        </div>
       {/if}
       <div class="move-songs-list">
         {#each folders as group (group.key)}
           <SongFolder
-            backgroundColor={folderBackground.toString()}
-            headerColor={folderHeader}
+            backgroundColor="transparent"
+            headerColor={folderText}
             color={folderText}
             data={group.folder}
             isDefault
@@ -176,10 +178,14 @@
         <span class="move-songs-counter" aria-live="polite">{counter}</span>
       {/snippet}
       {#snippet actions()}
-        <AppButton class="move-songs-cancel" onclick={() => open.close(null)}>
+        <AppButton
+          class={['move-songs-action', 'move-songs-cancel']}
+          onclick={() => open.close(null)}
+        >
           {t('common:cancel')}
         </AppButton>
         <AppButton
+          class={['move-songs-action', 'move-songs-move']}
           cssVar="accent"
           disabled={ticked.size === 0 || over || open.checking}
           onclick={() => void open.move(ticked)}
@@ -192,11 +198,24 @@
 {/if}
 
 <style>
-  /* What is pressed sits a layer off the dialog's background, in every theme. */
+  /* The Song Library's buttons (HANDOFF.md, section 4): a finger's height, the main one heavier;
+     the others on an inner tile, which stands off the dialog's card in every theme. */
+  :global(.move-songs) :global(.move-songs-action) {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
   :global(.move-songs) :global(.move-songs-cancel),
   :global(.move-songs) :global(.move-songs-select) {
-    background-color: var(--primary-layer-10);
+    background-color: var(--inner-tile);
     color: var(--primary-text);
+  }
+
+  :global(.move-songs) :global(.move-songs-move) {
+    font-weight: 800;
   }
 
   .move-songs-all {
@@ -204,22 +223,38 @@
     flex-wrap: wrap;
     flex-shrink: 0;
     justify-content: flex-end;
-    gap: 0.4rem;
+    gap: 0.5rem;
   }
 
+  /* One row a song, as the rows of a panel on the account page: an inner tile, a finger's height,
+     the box first. */
   .move-songs-row {
     align-items: center;
     justify-content: flex-start;
-    gap: 0.5rem;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    min-height: 3rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 12%, transparent);
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.25;
     cursor: pointer;
+  }
+
+  .move-songs-row:has(input:checked) {
+    border-color: color-mix(in srgb, var(--icon-color) 60%, transparent);
   }
 
   .move-songs-row input {
     flex-shrink: 0;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin: 0 0.1rem;
-    accent-color: var(--accent);
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    accent-color: var(--icon-color);
     cursor: inherit;
   }
 
@@ -234,17 +269,37 @@
     overflow-wrap: anywhere;
   }
 
+  /* As a notice on the account page: an orange outline and the warning sign. */
   .move-songs-over {
-    margin-bottom: 0.4rem;
-    padding: 0.4rem 0.6rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary-layer-10);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    margin-bottom: 0.5rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--orange);
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
     color: var(--primary-text);
-    font-size: 0.9rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .move-songs-over :global(.move-songs-over-icon) {
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+    color: var(--orange);
   }
 
   .move-songs-counter {
-    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  @media only screen and (max-height: 500px) {
+    .move-songs-row {
+      min-height: 2.75rem;
+      padding: 0.375rem 0.875rem;
+    }
   }
 </style>

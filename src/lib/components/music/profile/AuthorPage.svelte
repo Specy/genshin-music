@@ -2,11 +2,14 @@
 
 <script lang="ts">
   /**
-   * An author's profile (the interface study, 3.11 and 3.14; the owner's choice 20): the picture, the
-   * name with the @handle always beside it, the totals, the links, the description cut after four
-   * lines, and the author's songs of every game as the library's rows, by Best or Newest, paged with
-   * "Show more". One's own profile has "Edit"; before it is public, the line that says so and "Set
-   * up my profile". Loaded only while the music switch is on (MusicOnly, in
+   * An author's profile (the interface study, 3.11 and 3.14; the owner's choice 20): a see-through
+   * header card with the banner art, holding the picture, the name with the @handle beside it, the
+   * links, the description cut after four lines and the "⋯" menu (Share, which copies the address
+   * of this page, and Report); then the author's totals beside
+   * the order (Best or Newest), and their songs of every game as the library's cards, two to a row
+   * (one on a phone held upright), paged with "Show more". One's own profile has "Edit"; before it
+   * is public, the line that says so and "Set up my profile". The way back to the Song Library is
+   * the route's. Loaded only while the music switch is on (MusicOnly, in
    * src/routes/[library=library]/author).
    */
   import { onMount, tick, untrack } from 'svelte';
@@ -21,19 +24,19 @@
   import IconPen from '~icons/fa6-solid/pen';
   import IconShare from '~icons/fa6-solid/share-nodes';
   import IconFlag from '~icons/fa6-solid/flag';
+  import IconWarning from '~icons/fa6-solid/triangle-exclamation';
   import AppButton from '../../inputs/AppButton.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
-  import FloatingDropdownRow from '../../utility/FloatingDropdownRow.svelte';
-  import FloatingDropdownText from '../../utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
   import MiniPlayer from '../MiniPlayer.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
-  import LibraryPlaceholder from '../library/LibraryPlaceholder.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
-  import LibrarySongRow, { listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
+  import SongCard from '../library/SongCard.svelte';
+  import { listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
+  import BannerArt from '../../theme/BannerArt.svelte';
   import LinkServiceIcon from './LinkServiceIcon.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
   import AuthorPlaceholder from './AuthorPlaceholder.svelte';
@@ -244,7 +247,7 @@
         ? null
         : list?.querySelector(`[data-library-song="${CSS.escape(first.id)}"]`);
     (
-      row?.querySelector<HTMLElement>('.library-row-title') ??
+      row?.querySelector<HTMLElement>('.song-card-title') ??
       list?.querySelector<HTMLElement>('.author-more button')
     )?.focus();
   }
@@ -290,28 +293,6 @@
   function editProfile() {
     void goto(resolve('/[account=account]/profile', { account: 'account' }));
   }
-
-  /** A share under way: a second press waits for it to settle. */
-  let sharing = false;
-
-  /** Shares the profile's address: the device's own way where it has one, else a copy of it. */
-  async function share(shared: Author) {
-    if (sharing) return;
-    sharing = true;
-    const address = new URL(base + profilePageOf(shared.id), window.location.origin).href;
-    try {
-      if (typeof navigator.share !== 'function') {
-        await copy(address);
-        return;
-      }
-      await navigator.share({ title: shared.displayName ?? `@${shared.handle}`, url: address });
-    } catch (error) {
-      // Closed by the person: nothing to say. Refused by the device: the address is copied instead.
-      if (!(error instanceof DOMException && error.name === 'AbortError')) await copy(address);
-    } finally {
-      sharing = false;
-    }
-  }
 </script>
 
 <svelte:window
@@ -354,54 +335,52 @@
 <div class="author-page">
   {#if author !== null}
     {@const name = author.displayName ?? `@${author.handle}`}
-    <div class="author-header">
+    <div class="author-header glass">
+      <BannerArt fade="side" />
       <div class="author-picture">
-        <ProfilePicture picture={author.picture} name={author.displayName} size="4rem" />
+        <ProfilePicture picture={author.picture} name={author.displayName} size="6.5rem" />
       </div>
+      <!-- On a phone this box steps aside (display: contents), so that the description can take
+           the whole width under the picture. -->
       <div class="author-who">
         <div class="author-name-line">
           <h2 class="author-name">{name}</h2>
           {#if author.displayName !== null}
             <span class="author-handle">@{author.handle}</span>
           {/if}
+          {#if author.links.length > 0}
+            <ul class="author-links" aria-label={t('profile:links_label')}>
+              {#each author.links as link (link.service)}
+                {#if linkAddress(link) !== null}
+                  <li>
+                    <button
+                      class={['author-link', hasTooltip(true)]}
+                      aria-label={t('profile:link_label', {
+                        name: link.name,
+                        service: serviceName(link.service),
+                      })}
+                      onclick={() => void leaveFor(link)}
+                    >
+                      <span class="author-link-icon" aria-hidden="true">
+                        <LinkServiceIcon service={link.service} />
+                      </span>
+                      <span class="author-link-name" aria-hidden="true">{link.name}</span>
+                      <Tooltip style="left:0;white-space:nowrap"
+                        >{serviceName(link.service)}</Tooltip
+                      >
+                    </button>
+                  </li>
+                {/if}
+              {/each}
+            </ul>
+          {/if}
         </div>
-        <div class="author-totals">
-          {t('profile:songs', {
-            count: author.songs,
-            number: numbers.whole.format(author.songs),
-          })}&nbsp;·
-          {t('library:downloads', {
-            count: shownCount(author.downloads),
-            number: numbers.short.format(author.downloads),
-          })}
-        </div>
+        {#if author.description !== null && author.description.trim() !== ''}
+          <div class="author-about">
+            <ProfileDescription source={author.description} />
+          </div>
+        {/if}
       </div>
-      {#if author.links.length > 0}
-        <!-- Under the name and the buttons, as wide as they are together; in portrait, as wide as
-             the page, under the picture too. -->
-        <div class="author-links" role="list" aria-label={t('profile:links_label')}>
-          {#each author.links as link (link.service)}
-            {#if linkAddress(link) !== null}
-              <div role="listitem">
-                <button
-                  class={['author-link', hasTooltip(true)]}
-                  aria-label={t('profile:link_label', {
-                    name: link.name,
-                    service: serviceName(link.service),
-                  })}
-                  onclick={() => void leaveFor(link)}
-                >
-                  <span class="author-link-icon" aria-hidden="true">
-                    <LinkServiceIcon service={link.service} />
-                  </span>
-                  <span class="author-link-name" aria-hidden="true">{link.name}</span>
-                  <Tooltip style="left:0;white-space:nowrap">{serviceName(link.service)}</Tooltip>
-                </button>
-              </div>
-            {/if}
-          {/each}
-        </div>
-      {/if}
       <div class="author-actions" bind:this={actions}>
         {#if mine}
           <AppButton
@@ -419,16 +398,19 @@
           class="author-menu"
           tooltip={t('settings:more_options')}
         >
-          <FloatingDropdownRow onclick={() => void share(author)}>
-            <IconShare style="margin-right:0.4rem" />
-            <FloatingDropdownText text={t('profile:share')} />
-          </FloatingDropdownRow>
+          <!-- Share copies the address of this page of the App, never the device's share sheet. -->
+          <SongMenuRow
+            text={t('profile:share')}
+            onclick={() =>
+              void copy(new URL(base + profilePageOf(author.id), window.location.origin).href)}
+          >
+            {#snippet icon()}<IconShare />{/snippet}
+          </SongMenuRow>
           {#if !mine}
             <SongMenuRow
               disabled={!online}
-              text={online
-                ? t('library_song:report')
-                : `${t('library_song:report')} · ${t('library_song:offline')}`}
+              text={t('library_song:report')}
+              reason={online ? null : t('library_song:offline')}
               onclick={() =>
                 void report(
                   { about: 'profile', id: author.id, name },
@@ -442,24 +424,34 @@
       </div>
     </div>
     {#if mine && own !== null && own.hiddenFor !== null}
-      <div class="author-warning">
-        {t('account:notice_profile_hidden', {
-          reason: t(`account:profile_hidden_reason.${own.hiddenFor}`),
-        })}
+      <div class="author-warning glass-plain">
+        <IconWarning class="author-warning-icon" aria-hidden="true" />
+        <span>
+          {t('account:notice_profile_hidden', {
+            reason: t(`account:profile_hidden_reason.${own.hiddenFor}`),
+          })}
+        </span>
       </div>
     {/if}
-    {#if author.description !== null && author.description.trim() !== ''}
-      <ProfileDescription source={author.description} />
-    {/if}
 
+    <!-- The author's totals, of every game; the order stands where the design draws Filters, which
+         an author's page does not have (AuthorPageInput takes paging only). -->
     <div class="author-songs-head">
-      <h3 class="author-songs-title">
-        {t('library:songs_label')}
-        <span class="author-songs-count">{numbers.whole.format(author.songs)}</span>
-      </h3>
+      <div class="author-totals">
+        <h3 class="author-songs-title">
+          {t('library:songs_label')}
+          <span class="author-songs-count">{numbers.whole.format(author.songs)}</span>
+        </h3>
+        <span class="author-downloads">
+          {t('library:downloads', {
+            count: shownCount(author.downloads),
+            number: numbers.short.format(author.downloads),
+          })}
+        </span>
+      </div>
       <MultipleOptionSlider
         label={t('library:sort_label')}
-        style="min-height:2.3rem;--slider-option-padding:0 0.8rem"
+        style="min-height:2.75rem;--slider-option-padding:var(--author-order-padding)"
         options={[
           { value: 'best', text: t('library:sort_best'), color: accent },
           { value: 'newest', text: t('library:sort_newest'), color: accent },
@@ -471,12 +463,12 @@
     <div class="author-list" aria-busy={shown.kind === 'loading'} bind:this={list}>
       {#if shown.kind === 'ready'}
         {#if shown.songs.length === 0}
-          <div class="author-muted">{t('profile:no_songs')}</div>
+          <div class="author-muted glass-plain">{t('profile:no_songs')}</div>
         {:else}
-          <div class="author-rows" role="list" aria-label={t('library:songs_label')}>
+          <ul class="author-rows" aria-label={t('library:songs_label')}>
             {#each shown.songs as song (song.id)}
-              <div role="listitem">
-                <LibrarySongRow
+              <li>
+                <SongCard
                   {song}
                   withAuthor={false}
                   game={appGame ?? 'genshin'}
@@ -484,10 +476,11 @@
                   downloading={downloadsUnderWay.has(song.id)}
                   onDownload={(chosenSong) => void rows.download(chosenSong)}
                   onOpen={(chosenSong) => void rows.open(chosenSong)}
+                  blur={shown.songs.length <= LIBRARY_PAGE_DEFAULT}
                 />
-              </div>
+              </li>
             {/each}
-          </div>
+          </ul>
           {#if shown.next !== null}
             <div class="author-more">
               {#if moreLoading}
@@ -505,13 +498,13 @@
           {/if}
         {/if}
       {:else}
-        <LibraryPlaceholder rows={3} />
+        <AuthorPlaceholder header={false} />
       {/if}
     </div>
   {:else if shown.kind === 'loading'}
     <AuthorPlaceholder />
   {:else if shown.kind === 'not-found'}
-    <div class="author-state">
+    <div class="author-state glass-plain">
       {#if mine && own !== null && own.hiddenFor !== null}
         <div>
           {t('account:notice_profile_hidden', {
@@ -535,7 +528,7 @@
       {/if}
     </div>
   {:else}
-    <div class="author-state">
+    <div class="author-state glass-plain">
       <div>
         {shown.kind === 'offline'
           ? t('profile:author_offline')
@@ -555,93 +548,127 @@
   .author-page {
     display: flex;
     flex-direction: column;
-    gap: 0.8rem;
-    padding-bottom: 1rem;
+    gap: 1.25rem;
   }
 
-  /* The picture, the name and the buttons on the first row, and the links under the name and the
-     buttons together. */
+  /* The header card: the picture, the name and links level with its top (with a description under
+     them or without one), and the buttons in the top corner. The banner art is its first child, so every other one stands on
+     it (position: relative). */
+  /* Above what follows it, so that its "⋯" menu opens over the cards (each card, like this one,
+     is a stacking context of its own, through its blur). */
   .author-header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      'picture who actions'
-      'picture links links';
-    align-items: start;
-    column-gap: 0.9rem;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1.125rem 1.625rem;
+    padding: 1.625rem 1.75rem;
+    border-radius: var(--radius-panel);
   }
 
+  .author-picture,
+  .author-name-line,
+  .author-about,
+  .author-actions {
+    position: relative;
+  }
+
+  /* A ring in the page's colour, then one in the border colour, as if cut out of the card. */
   .author-picture {
-    grid-area: picture;
     display: flex;
+    flex: 0 0 6.5rem;
+    width: 6.5rem;
+    height: 6.5rem;
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 0.25rem var(--background),
+      0 0 0 0.375rem var(--secondary);
   }
 
   .author-who {
-    grid-area: who;
     display: flex;
+    flex: 1 1 18.75rem;
     flex-direction: column;
-    gap: 0.25rem;
+    align-items: flex-start;
+    gap: 0.5rem;
     min-width: 0;
   }
 
   .author-name-line {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 0.5rem;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
     min-width: 0;
   }
 
   .author-name {
+    min-width: 0;
     margin: 0;
-    font-size: 1.5rem;
-    line-height: 1.2;
+    font-size: 2.625rem;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
     overflow-wrap: anywhere;
   }
 
   .author-handle {
-    font-size: 1rem;
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 1.0625rem;
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
 
-  .author-totals {
-    font-size: 0.95rem;
-    opacity: 0.85;
-  }
-
   .author-links {
-    grid-area: links;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0 0.5rem;
     min-width: 0;
-    margin-top: 0.45rem;
+    margin: -0.375rem 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .author-links > div {
+  .author-links > li {
     display: flex;
     min-width: 0;
   }
 
+  /* Drawn as a 2rem chip, pressed on a finger's height: the chip is the button's ::before. */
   .author-link {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    max-width: 11rem;
-    height: 2rem;
-    padding: 0 0.6rem;
+    gap: 0.4375rem;
+    max-width: 14rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
     border: none;
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    font-size: 0.9rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
     cursor: pointer;
+  }
+
+  .author-link::before {
+    content: '';
+    position: absolute;
+    inset: 0.375rem 0;
+    z-index: -1;
+    border-radius: 0.5rem;
+    background-color: var(--inner-tile);
+    transition: background-color 0.12s;
   }
 
   .author-link-icon {
     display: flex;
     flex-shrink: 0;
+    color: var(--icon-color);
     font-size: 1rem;
   }
 
@@ -651,55 +678,150 @@
     white-space: nowrap;
   }
 
-  .author-actions {
-    grid-area: actions;
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.4rem;
+  .author-link:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
   }
 
+  @media (hover: hover) {
+    .author-link:hover::before {
+      background-color: var(--glass-hover);
+    }
+  }
+
+  .author-about {
+    --profile-description-line: 1.4875rem;
+    max-width: 35rem;
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+
+  .author-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-self: flex-start;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* The "⋯" toggle (FloatingDropdown's song-button) and Edit: a finger's size, on the card's inner
+     tile. The toggle is drawn as the "⋯" of a song's page and of one's own Published Songs are:
+     opaque whatever the theme (a theme's see-through primary makes --inner-tile see-through, so the
+     tile is laid over the primary's own opaque colour). Open, the dropdown paints the toggle in the
+     accent itself, which the tile would cover. */
+  .author-actions :global(.author-menu .song-button) {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 12%, var(--inner-tile));
+    border-radius: 0.625rem;
+    background-color: rgb(var(--primary-rgb));
+    background-image: linear-gradient(var(--inner-tile), var(--inner-tile));
+    color: var(--primary-text);
+    font-size: 1.125rem;
+  }
+
+  .author-actions :global(.author-menu.floating-dropdown-active .song-button) {
+    background-image: none;
+  }
+
+  @media (hover: hover) {
+    .author-actions :global(.author-menu:not(.floating-dropdown-active) .song-button:hover) {
+      background-image: linear-gradient(
+        color-mix(in srgb, var(--primary-text) 10%, var(--inner-tile)),
+        color-mix(in srgb, var(--primary-text) 10%, var(--inner-tile))
+      );
+    }
+  }
+
+  .author-actions :global(.author-edit) {
+    min-height: 2.75rem;
+    border-radius: 0.625rem;
+  }
+
+  .author-actions :global(:is(.author-menu .song-button, .author-edit):focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  .author-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.875rem 1.125rem;
+    border: 0.0625rem solid var(--orange);
+    border-radius: var(--radius-card);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .author-warning :global(.author-warning-icon) {
+    flex-shrink: 0;
+    margin-top: 0.2em;
+    color: var(--orange);
+  }
+
+  /* "Songs 7" with the downloads beside it, and the order on the right. */
   .author-songs-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    padding-top: 0.6rem;
-    border-top: solid 0.1rem var(--secondary);
+    gap: 0.75rem;
+    margin-top: 0.625rem;
+    --author-order-padding: 0 1rem;
+  }
+
+  .author-totals {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    min-width: 0;
   }
 
   .author-songs-title {
-    display: flex;
-    align-items: baseline;
-    gap: 0.45rem;
     margin: 0;
-    font-size: 1.25rem;
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.2;
   }
 
-  .author-songs-count {
-    font-size: 0.95rem;
-    font-weight: normal;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.7;
+  .author-songs-count,
+  .author-downloads {
+    color: var(--text-quiet);
+    font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
+  .author-downloads {
+    font-size: 0.96875rem;
+  }
+
+  /* Two cards to a row in the page's column; one where a card would be narrower than 26.25rem. */
   .author-rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(26.25rem, 100%), 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .author-rows > li {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .author-rows > div {
-    display: flex;
     min-width: 0;
   }
 
   .author-more {
     display: flex;
     justify-content: center;
-    min-height: 2.6rem;
-    padding-top: 0.6rem;
+    min-height: 2.75rem;
+    padding-top: 1rem;
   }
 
   .author-more-loading {
@@ -709,7 +831,10 @@
   }
 
   .author-muted {
-    opacity: 0.8;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-card);
+    color: var(--text-quiet);
+    font-weight: 500;
   }
 
   .author-state {
@@ -717,10 +842,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.6rem 1rem;
-    padding: 0.8rem;
-    border: solid 2px var(--secondary);
-    border-radius: 0.5rem;
+    gap: 0.75rem 1rem;
+    padding: 1.25rem 1.5rem;
+    border-radius: var(--radius-panel);
+    font-size: 1.0625rem;
+    font-weight: 500;
   }
 
   .author-state-buttons {
@@ -729,25 +855,6 @@
     justify-content: flex-end;
     gap: 0.5rem;
     margin-left: auto;
-  }
-
-  .author-warning {
-    padding: 0.5rem 0.7rem;
-    border-left: 0.25rem solid var(--orange);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-  }
-
-  .author-link:focus-visible {
-    outline: solid 2px var(--accent);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) {
-    .author-link:hover {
-      filter: brightness(1.1);
-    }
   }
 
   /* The mini player's own buttons, given to it by this page: Open and Download. */
@@ -778,19 +885,111 @@
     }
   }
 
-  /* A phone held upright: Edit keeps its icon, so that the name has the room, and the links take
-     the whole width, under the picture too. */
-  @media screen and (max-width: 480px) {
+  /* A phone, either way up: a smaller header, its description under the picture across the whole
+     card; the name above the handle and the links, level with the picture's top. */
+  @media only screen and (max-width: 920px) {
+    .author-page {
+      gap: 0.75rem;
+    }
+
     .author-header {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-areas:
-        'picture who actions'
-        'links links links';
+        'picture names actions'
+        'about about about';
+      align-items: start;
+      gap: 0.625rem 0.875rem;
+      padding: 1rem;
+      border-radius: 0.875rem;
     }
 
-    .author-link {
-      max-width: 100%;
+    .author-picture {
+      grid-area: picture;
+      flex-basis: auto;
+      width: 4rem;
+      height: 4rem;
+      margin: 0.25rem;
+      box-shadow:
+        0 0 0 0.1875rem var(--background),
+        0 0 0 0.3125rem var(--secondary);
     }
 
+    .author-header .author-picture :global(.profile-picture) {
+      width: 4rem;
+      height: 4rem;
+      font-size: 1.84rem;
+    }
+
+    .author-who {
+      display: contents;
+    }
+
+    .author-name-line {
+      grid-area: names;
+      gap: 0.375rem 0.625rem;
+    }
+
+    .author-name {
+      flex-basis: 100%;
+      font-size: 1.75rem;
+    }
+
+    .author-handle {
+      font-size: 0.9375rem;
+    }
+
+    .author-actions {
+      grid-area: actions;
+    }
+
+    .author-about {
+      --profile-description-line: 1.35625rem;
+      grid-area: about;
+      max-width: none;
+      font-size: 0.96875rem;
+    }
+
+    .author-songs-head {
+      flex-wrap: nowrap;
+      gap: 0.625rem;
+      margin-top: 0.25rem;
+      --author-order-padding: 0 0.75rem;
+    }
+
+    .author-totals {
+      gap: 0.125rem 0.75rem;
+    }
+
+    .author-songs-title {
+      font-size: 1.25rem;
+    }
+
+    .author-downloads {
+      font-size: 0.90625rem;
+    }
+
+    .author-rows {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+    }
+
+    .author-state {
+      padding: 1rem;
+      font-size: 1rem;
+    }
+  }
+
+  /* A phone on its side: two cards to a row, as the room allows. */
+  @media only screen and (max-width: 920px) and (orientation: landscape) {
+    .author-rows {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem 0.625rem;
+    }
+  }
+
+  /* A phone held upright: Edit keeps its icon only, so that the name has the room. */
+  @media screen and (max-width: 480px) {
     .author-edit-word {
       position: absolute;
       width: 1px;
@@ -801,11 +1000,11 @@
     }
 
     .author-actions :global(.author-edit) {
-      padding: 0.5rem 0.6rem;
+      padding: 0.5rem 0.75rem;
     }
 
-    .author-name {
-      font-size: 1.3rem;
+    .author-link {
+      max-width: 100%;
     }
   }
 </style>

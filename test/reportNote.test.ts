@@ -5,8 +5,7 @@ import {reportDialog, type ReportAnswer, type ReportRequest} from '../src/lib/mu
 
 // The report's dialog (src/lib/components/music/ReportNote.svelte) as a screen reader and the keys
 // meet it: the reasons are one choice among several, a radio group whose arrow keys move the
-// choice; the dialog is named by its title; the note's field is described by the line that says
-// who reads it. The whole report, sent through the service: songPage.test.ts and profilePages.test.ts.
+// choice; the dialog is named by its title; the note's field is named by its label. The whole report, sent through the service: songPage.test.ts and profilePages.test.ts.
 
 let target: HTMLDivElement
 let note: ReturnType<typeof mount> | null = null
@@ -112,7 +111,7 @@ describe('the reasons of a report', () => {
         expect(target.querySelector('.prompt-footer')?.textContent?.trim()).toBe('Step 2 of 2')
     })
 
-    it('the note\'s field is described by who reads it, and the report is sent with the reason chosen by the keys', () => {
+    it('the note\'s field is named by its label, with no line of who reads it, and the report is sent with the reason chosen by the keys', () => {
         open()
         radios()[0].focus()
         key(radios()[0], 'ArrowDown')
@@ -120,8 +119,10 @@ describe('the reasons of a report', () => {
         go?.click()
         flushSync()
         const field = target.querySelector<HTMLTextAreaElement>('textarea')
-        expect(document.getElementById(field?.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Only the people who look after the Song Library read this note.')
-        expect(document.querySelector(`label[for="${field?.id}"]`)).not.toBeNull()
+        // The label alone: no line under the field says who reads the note.
+        expect(field?.hasAttribute('aria-describedby')).toBe(false)
+        expect(dialog()?.textContent).not.toContain('read this note')
+        expect(document.querySelector(`label[for="${field?.id}"]`)?.textContent?.trim()).toBe('A note (optional)')
         const send = [...target.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent?.trim() === 'Send report')
         send?.click()
         expect(answers).toEqual([{reason: 'spam', note: ''}])

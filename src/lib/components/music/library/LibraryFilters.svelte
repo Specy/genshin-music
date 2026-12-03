@@ -12,20 +12,30 @@
 
 <script lang="ts">
   /**
-   * The Song Library's filters, in the page (the owner's choice 6), as a compact tray: the game and
-   * the kind share its first line; the Complexity, the length in the Contract's four ranges, the
-   * instruments and the categories each have a line of chips, which on a phone held sideways
-   * scrolls sideways rather than wrap, so that the first songs stay in view under the open tray.
-   * Each is applied as soon as it changes. None chosen in a group means all of it. The game is one
-   * choice of two, the rest are chips. With "all games" the other game's instruments are offered
-   * too, after its name; without, those still chosen show after it, and any instrument chosen that
-   * neither game has (from an address) shows last, so that whatever is chosen is in the tray and
-   * can be taken off there. As the tray opens each line that scrolls sideways shows its first
-   * chip chosen, the focus staying where it is. The page puts its own line at the foot (`foot`).
+   * The Song Library's filters, as a panel that floats under the row that opens it, over the
+   * page's content rather than pushing it down; on a phone, a sheet at the bottom of the screen.
+   * Its first line holds the order (Best or Newest), the game (this App's or all games) and the
+   * kind; then a line of chips each for the Complexity, the length in the Contract's four ranges,
+   * the instruments and the categories, and a foot with what the page says of the songs that
+   * match, "Clear all" and "Done". Each change is applied as soon as it is made. None chosen in a
+   * group means all of it; chips are OR inside a group and AND across groups, as the Contract's
+   * query is. With "all games" the other game's instruments are offered too, after its name;
+   * without, those still chosen show after it, and any instrument chosen that neither game has
+   * (from an address) shows last, so that whatever is chosen can be taken off here. On a phone
+   * held sideways each line of chips scrolls sideways rather than wrap, and shows its first chip
+   * chosen as the panel opens.
+   *
+   * It opens and closes in a short movement with a fade, and blurs what is under it all the while
+   * it is shown; while it leaves, it takes no press and no focus.
+   *
+   * A page places it, while `open`, inside a positioned element that ends under the button that
+   * opens it (`button`): "Done", Escape and a press outside the panel and the button ask it closed
+   * (`onClose`), and the focus goes back to the button. `sort` false leaves the order out, for a
+   * page whose list has one order; `top` is the page's own line over the groups.
    */
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import type { Snippet } from 'svelte';
+  import type { TransitionConfig } from 'svelte/transition';
   import Chip from '../../inputs/Chip.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
@@ -39,26 +49,57 @@
     SONG_CATEGORIES,
   } from '$lib/music/contract';
   import { APP_NAMES } from '$lib/music/messages';
-  import { toggled, toggledInstrument, type LibraryView } from '$lib/music/library/view';
+  import {
+    EMPTY_VIEW,
+    filtersChosen,
+    toggled,
+    toggledInstrument,
+    withoutFilters,
+    type LibraryView,
+  } from '$lib/music/library/view';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
 
   /** How many instruments show before "All instruments": a game has dozens. */
   const INSTRUMENTS_FOLDED = 10;
+  /** The order and the game as the panel's pill of two: 2.5rem tall, ringed in the accent. */
+  const SEGMENTED =
+    'height:2.5rem;border-width:2px;background-color:color-mix(in srgb,var(--background) 70%,transparent);font-size:0.9375rem;font-weight:700;--slider-option-padding:0 1rem';
+
+  /** The window where the panel is a sheet along the bottom: the style's own phone query. */
+  const SHEET = 'only screen and (max-width: 920px)';
+  /** How long the panel takes to open, and to close. */
+  const MOVE_MS = 200;
+  /** How long it fades with less motion asked for, where it does not move. */
+  const FADE_MS = 120;
+  /** Its easing, quick to start and slow to settle; played backwards as it leaves. */
+  const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
   let {
     view,
     game,
     onChange,
+    onClose,
+    button = null,
+    matching,
+    sort = true,
     id,
-    foot,
+    top,
   }: {
     view: LibraryView;
     /** The App's own game. */
     game: Game;
     onChange: (view: LibraryView) => void;
+    /** Asked by "Done", Escape and a press outside: the page closes the panel. */
+    onClose: () => void;
+    /** The button that opens the panel: a press on it is not outside, and it gets the focus back. */
+    button?: HTMLElement | null;
+    /** What the foot says of the songs that match; no line when left out. */
+    matching?: string;
+    /** Whether the panel offers the order of the songs. */
+    sort?: boolean;
     id?: string;
-    /** The tray's last line: what the page says of the songs that match, and how to close it. */
-    foot?: Snippet;
+    /** The page's own line, over the groups. */
+    top?: Snippet;
   } = $props();
 
   const accent = $derived(ThemeProvider.getValue('accent').toString());
@@ -79,8 +120,12 @@
   /** Whether every instrument is offered, or only the first few and those chosen. */
   let allInstruments = $state(false);
   const hidden = $derived(own.length + (view.allGames ? others.length : 0) - INSTRUMENTS_FOLDED);
+  /** Whether "Clear all" has anything to clear: a chip, the game or the order. */
+  const clearable = $derived(filtersChosen(view) > 0 || (sort && view.order !== EMPTY_VIEW.order));
+  let panel = $state<HTMLDivElement | null>(null);
+
   /**
-   * Scrolls a line of chips that scrolls sideways to show its first chip chosen, once, as the tray
+   * Scrolls a line of chips that scrolls sideways to show its first chip chosen, once, as the panel
    * opens: the line alone moves, never the page, and the focus stays where it is.
    */
   const showFirstChosen: Attachment<HTMLElement> = (line) => {
@@ -103,7 +148,68 @@
       (name, index) => index + from < INSTRUMENTS_FOLDED || view.instruments.includes(name)
     );
   }
+
+  /**
+   * The panel's coming and going: out of the Filters button (the panel's top right) on a desktop,
+   * up from the bottom as a sheet, with a fade either way; only the fade with less motion asked
+   * for, and at once where the page cannot animate (the test DOM has no Web Animations). One
+   * transition both ways, so that Filters pressed while the panel leaves turns it back from where
+   * it is. The blur behind it is not part of the movement: it stays as it is.
+   */
+  function move(node: HTMLElement): TransitionConfig {
+    if (typeof node.animate !== 'function') return { duration: 0 };
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      return { duration: FADE_MS, css: (t) => `opacity:${t}` };
+    const sheet = globalThis.matchMedia?.(SHEET).matches ?? false;
+    return {
+      duration: MOVE_MS,
+      easing: easeOut,
+      css: (t, u) =>
+        sheet
+          ? `opacity:${t};transform:translateY(${2 * u}rem)`
+          : `opacity:${t};transform:translateY(${-0.5 * u}rem) scale(${0.96 + 0.04 * t})`,
+    };
+  }
+
+  /** Closes the panel and gives the focus back to the button that opened it. */
+  function close() {
+    onClose();
+    button?.focus();
+  }
+
+  /** Clears every chip, the game and the order; the search stays. Its button goes with them. */
+  async function clearAll() {
+    onChange({ ...withoutFilters(view), order: EMPTY_VIEW.order });
+    await tick();
+    if (panel !== null && !panel.contains(document.activeElement)) button?.focus();
+  }
+
+  function pressedOutside(event: MouseEvent) {
+    const path = event.composedPath();
+    // A panel on its way out (inert while it leaves) is closed already.
+    if (
+      panel === null ||
+      panel.inert ||
+      path.includes(panel) ||
+      (button !== null && path.includes(button))
+    )
+      return;
+    onClose();
+    // The press moved the focus to whatever it pressed; a press on nothing that takes it, or a
+    // focus left in the panel, goes back to the button.
+    const now = document.activeElement;
+    if (now === null || now === document.body || panel.contains(now)) button?.focus();
+  }
 </script>
+
+<svelte:document
+  onclick={pressedOutside}
+  onkeydown={(event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || panel?.inert) return;
+    event.preventDefault();
+    close();
+  }}
+/>
 
 {#snippet instrumentChips(names: readonly string[])}
   {#each names as name (name)}
@@ -121,31 +227,56 @@
   {/each}
 {/snippet}
 
-<div class="library-filters" {id} role="group" aria-label={t('library:filters_label')}>
-  <div class={['library-filter', 'library-filter-short']}>
-    <span class="library-filter-name">{t('library:game')}</span>
-    <MultipleOptionSlider
-      label={t('library:game')}
-      style="min-height:1.9rem;--slider-option-padding:0.2rem 0.9rem"
-      options={[
-        { value: 'this', text: APP_NAMES[game], color: accent },
-        { value: 'all', text: t('library:all_games'), color: accent },
-      ]}
-      selected={view.allGames ? 'all' : 'this'}
-      onChange={(value) => onChange({ ...view, allGames: value === 'all' })}
-    />
-  </div>
-  <div class={['library-filter', 'library-filter-short']}>
-    <span class="library-filter-name">{t('library:kind')}</span>
-    <div class="library-chips" {@attach showFirstChosen}>
-      {#each PUBLISHED_KINDS as kind (kind)}
-        <Chip
-          on={view.kinds.includes(kind)}
-          onclick={() => onChange({ ...view, kinds: toggled(view.kinds, kind, PUBLISHED_KINDS) })}
-        >
-          {t(`library:kind_${kind}`)}
-        </Chip>
-      {/each}
+<div
+  class="library-filters"
+  {id}
+  role="group"
+  aria-label={t('library:filters_label')}
+  bind:this={panel}
+  transition:move
+>
+  {@render top?.()}
+  <div class="library-filter-line">
+    {#if sort}
+      <div class={['library-filter-short', 'library-filter-first']}>
+        <span class="library-filter-name">{t('library:sort_by')}</span>
+        <MultipleOptionSlider
+          label={t('library:sort_label')}
+          style={SEGMENTED}
+          options={[
+            { value: 'best', text: t('library:sort_best'), color: accent },
+            { value: 'newest', text: t('library:sort_newest'), color: accent },
+          ]}
+          selected={view.order}
+          onChange={(order) => onChange({ ...view, order })}
+        />
+      </div>
+    {/if}
+    <div class={['library-filter-short', { 'library-filter-first': !sort }]}>
+      <span class="library-filter-name">{t('library:game')}</span>
+      <MultipleOptionSlider
+        label={t('library:game')}
+        style={SEGMENTED}
+        options={[
+          { value: 'this', text: APP_NAMES[game], color: accent },
+          { value: 'all', text: t('library:all_games'), color: accent },
+        ]}
+        selected={view.allGames ? 'all' : 'this'}
+        onChange={(value) => onChange({ ...view, allGames: value === 'all' })}
+      />
+    </div>
+    <div class="library-filter-short">
+      <span class="library-filter-name">{t('library:kind')}</span>
+      <div class="library-chips" {@attach showFirstChosen}>
+        {#each PUBLISHED_KINDS as kind (kind)}
+          <Chip
+            on={view.kinds.includes(kind)}
+            onclick={() => onChange({ ...view, kinds: toggled(view.kinds, kind, PUBLISHED_KINDS) })}
+          >
+            {t(`library:kind_${kind}`)}
+          </Chip>
+        {/each}
+      </div>
     </div>
   </div>
   <div class="library-filter">
@@ -191,6 +322,7 @@
       {@render instrumentChips(unknownChosen)}
       {#if hidden > 0}
         <button
+          type="button"
           class="library-filter-more"
           aria-expanded={allInstruments}
           onclick={() => (allInstruments = !allInstruments)}
@@ -223,145 +355,271 @@
       {/each}
     </div>
   </div>
-  {#if foot !== undefined}
-    <div class="library-filters-foot">{@render foot()}</div>
-  {/if}
+  <div class="library-filters-foot">
+    {#if matching !== undefined}
+      <span class="library-tray-matching">{matching}</span>
+    {/if}
+    <div class="library-tray-buttons">
+      {#if clearable}
+        <button type="button" class="library-clear" onclick={() => void clearAll()}>
+          {t('library:clear_all')}
+        </button>
+      {/if}
+      <button type="button" class="library-tray-done" onclick={close}>
+        {t('common:done')}
+      </button>
+    </div>
+  </div>
 </div>
 
 <style>
-  /* Lines that wrap: the game and the kind side by side where they fit, each other group a line
-     of its own, its name in a column so that the chips of every group start in line. */
+  /* Floats under the positioned element the page places it in, over what follows. It grows out
+     of its top right, where the Filters button is. Its fill takes the theme's primary for its
+     colour only (--primary-rgb carries no alpha: a theme whose primary is see-through would
+     otherwise multiply into the fill), a step darker, and is see-through by this panel's own
+     measure. The two knobs: how much of that colour the fill is, and how much what is under it is
+     blurred, from the first frame of the opening to the last of the closing, never animated. */
   .library-filters {
+    --library-filters-fill: 88%;
+    --library-filters-blur: 6px;
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    left: 0;
+    right: 0;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem 1.4rem;
-    padding: 0.55rem 0.7rem;
-    border: solid 2px var(--secondary);
-    border-radius: 0.5rem;
-    background-color: var(--primary-darken-10);
+    flex-direction: column;
+    gap: 0.625rem;
+    box-sizing: border-box;
+    margin-top: 0.5rem;
+    padding: 1rem 1.125rem 0.875rem;
+    border: 1px solid var(--secondary);
+    border-radius: 0.875rem;
+    background-color: color-mix(
+      in srgb,
+      color-mix(in srgb, rgb(var(--primary-rgb)) 90%, black) var(--library-filters-fill),
+      transparent
+    );
     color: var(--primary-text);
+    box-shadow: 0 1.625rem 3.375rem -1rem rgba(0, 0, 0, 0.85);
+    transform-origin: top right;
+    -webkit-backdrop-filter: blur(var(--library-filters-blur));
+    backdrop-filter: blur(var(--library-filters-blur));
   }
 
-  .library-filter {
-    display: grid;
-    flex: 1 1 100%;
-    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-    align-items: start;
-    gap: 0.6rem;
-    min-width: 0;
+  /* The order, the game and the kind share the first line where they fit; each other group is a
+     line of its own, its name in a column as wide as the first name, so that every group's chips
+     start in line. */
+  .library-filter-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 1.75rem;
   }
 
   .library-filter-short {
     display: flex;
-    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 0.5rem 0.875rem;
+    min-width: 0;
   }
 
-  /* In line with the first line of chips beside it, however many lines they wrap to. */
+  .library-filter {
+    display: grid;
+    grid-template-columns: 6.75rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.5rem 0.875rem;
+    min-width: 0;
+  }
+
   .library-filter-name {
-    padding-top: 0.3rem;
-    font-size: 0.9rem;
-    opacity: 0.85;
+    font-size: 0.96875rem;
+    font-weight: 700;
+    color: var(--text-quiet);
     white-space: nowrap;
   }
 
-  .library-filter-short .library-filter-name {
-    padding-top: 0;
+  .library-filter .library-filter-name {
+    padding-top: 0.5625rem;
+    white-space: normal;
+  }
+
+  .library-filter-first .library-filter-name {
+    flex: 0 0 6.75rem;
+  }
+
+  /* The pill's own buttons take the page's size of a control's words. */
+  .library-filters :global(.multiple-option-slider button) {
+    font-size: 0.9375rem;
+    font-weight: 700;
   }
 
   .library-chips {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.5rem;
     min-width: 0;
   }
 
   .library-filter-more {
     flex-shrink: 0;
-    padding: 0.2rem 0.3rem;
+    min-height: 2.75rem;
+    padding: 0 0.375rem;
     border: none;
+    border-radius: 0.375rem;
     background-color: transparent;
     color: inherit;
-    font-size: 0.85rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 0.15em;
     white-space: nowrap;
     cursor: pointer;
   }
 
-  /* The focus rings inside the chips and the buttons, so that a line that scrolls does not cut
-     them; on a chip chosen, in its own text colour over the accent. */
-  .library-filter-more:focus-visible {
-    outline: solid 2px var(--accent);
-    outline-offset: -2px;
-    border-radius: 0.3rem;
-  }
-
-  .library-chips :global(.chip:focus-visible) {
-    outline-offset: -2px;
-  }
-
-  .library-chips :global(.chip-on:focus-visible) {
-    outline-color: var(--accent-text);
-  }
-
   .library-filter-game {
     flex-shrink: 0;
     margin-left: 0.3rem;
-    font-size: 0.85rem;
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
+    font-weight: 700;
     white-space: nowrap;
   }
 
+  /* The foot: the songs that match, then "Clear all" and "Done" on the right. */
   .library-filters-foot {
-    flex: 1 1 100%;
-    min-width: 0;
-    padding-top: 0.4rem;
-    border-top: solid 1px var(--primary-layer-15);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 0.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
+  }
+
+  .library-tray-matching {
+    flex: 1 1 12.5rem;
+    color: var(--text-quiet);
+    font-size: 0.96875rem;
+    font-weight: 700;
+    font-variant-numeric: lining-nums;
+  }
+
+  .library-tray-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-left: auto;
+  }
+
+  .library-clear,
+  .library-tray-done {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: none;
+    border-radius: 0.625rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .library-tray-done {
+    padding: 0 1.5rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 800;
+  }
+
+  .library-clear:focus-visible,
+  .library-tray-done:focus-visible,
+  .library-filter-more:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .library-clear:hover,
+    .library-tray-done:hover {
+      filter: brightness(1.1);
+    }
+  }
+
+  /* A phone: a sheet along the bottom of the screen, clear of the rail, that scrolls inside. */
+  @media only screen and (max-width: 920px) {
+    .library-filters {
+      position: fixed;
+      z-index: 20;
+      top: auto;
+      left: calc(var(--page-rail, 0rem) + 0.5rem);
+      right: 0.5rem;
+      bottom: 0.5rem;
+      max-height: calc(100dvh - 1rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-top: 0;
+      padding: 0.875rem 0.875rem 0.75rem;
+    }
+
+    .library-filters-foot {
+      position: sticky;
+      bottom: -0.75rem;
+      margin: 0.25rem -0.875rem -0.75rem;
+      padding: 0.625rem 0.875rem 0.75rem;
+      background-color: var(--primary-darken-10);
+    }
+  }
+
+  /* Upright, the rail is the bar along the bottom: the sheet stands on it, and each group's name
+     goes over its chips. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    .library-filters {
+      left: 0.5rem;
+      bottom: calc(var(--menu-size) + 0.5rem);
+      max-height: calc(100dvh - var(--menu-size) - 1.5rem);
+    }
+
+    .library-filter {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.375rem;
+    }
+
+    .library-filter .library-filter-name {
+      padding-top: 0;
+    }
+
+    .library-filter-first .library-filter-name {
+      flex-basis: auto;
+    }
+
+    .library-filter-short {
+      flex: 1 1 100%;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.375rem;
+    }
   }
 
   /* A phone held sideways: height runs out first, so each group keeps to one line, which scrolls
      sideways, in the accent's thin bar. */
   @media screen and (max-height: 500px) {
     .library-filters {
-      gap: 0.35rem 1.4rem;
-      padding: 0.45rem 0.6rem;
+      gap: 0.375rem;
     }
 
     .library-chips {
       flex-wrap: nowrap;
       overflow-x: auto;
-      padding-bottom: 0.15rem;
+      padding: 0.125rem 0.125rem 0.25rem;
       scrollbar-width: thin;
       scrollbar-color: var(--accent) transparent;
     }
 
-    .library-chips :global(.chip) {
-      min-height: 1.75rem;
-    }
-
-    .library-filter {
-      grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
-    }
-  }
-
-  /* A phone held upright: each group's name over its chips. */
-  @media screen and (max-width: 560px) {
-    .library-filter {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.3rem;
-    }
-
-    .library-filter-name {
-      white-space: normal;
-    }
-
-    .library-filter-short {
-      flex: 1 1 100%;
-      flex-wrap: wrap;
-      gap: 0.3rem 0.6rem;
+    .library-chips :global(.chip:focus-visible) {
+      outline-offset: -2px;
     }
   }
 </style>

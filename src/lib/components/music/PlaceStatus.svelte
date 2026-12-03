@@ -3,11 +3,13 @@
 <script lang="ts">
   /**
    * The status line at the top of a Songs panel (the interface study, 3.3): in words what the
-   * marks on the rows say one by one. Signed in: all saved, with the Allowance; changes waiting, the
-   * same when offline; songs changed on another device, as a link that opens the choice of a version
-   * for the first of them, the first this panel lists when it lists one, which it shows. Signed out,
-   * once the person has songs: the one line that they are on this device only, with "Sign in", which
-   * a cross hides for good on this device.
+   * marks on the rows say one by one. Signed in: changes waiting (online, only once they have
+   * waited a moment, so that a quick save does not make the line come and go and move the list),
+   * the same when offline, and that all is saved only when offline (the panel does not count the
+   * Allowance: the Account page does); songs changed on another device, as a link that opens the
+   * choice of a version for the first of them, the first this panel lists when it lists one, which
+   * it shows. Signed out, once the person has songs: the one line that they are on this device
+   * only, with "Sign in", which a cross hides for good on this device.
    */
   import { tick } from 'svelte';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
@@ -19,7 +21,7 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { signIn } from '$lib/music/account';
-  import { statusLines, statusText } from '$lib/music/places';
+  import { statusLines, statusText, type StatusLine } from '$lib/music/places';
   import { pickFirst } from '$lib/music/songGuard';
   import { t } from '$i18n/binding.svelte';
 
@@ -30,14 +32,38 @@
   let { shows, reveal }: { shows: (id: string) => boolean; reveal: (id: string) => void } =
     $props();
 
+  /** How long songs on their way to or from the Account wait before the line says so. */
+  const HOLD_MS = 2000;
   /** Remembers that the person hid the signed-out line, for good on this device. */
   const HIDDEN = `${APP_NAME}_music_signed_out_line_hidden`;
 
   let hidden = $state(localStorage.getItem(HIDDEN) === 'yes');
   let status: HTMLDivElement | undefined = $state();
-  const lines = $derived(
-    music.ready ? statusLines(syncStore.state, songsStore.songs.length, hidden, shows) : []
+  const all = $derived(
+    music.ready
+      ? statusLines(syncStore.state, songsStore.songs.length, hidden, shows).filter(
+          (line) => line.kind !== 'saved'
+        )
+      : []
   );
+  /**
+   * Songs on their way to or from the Account while online: a move or a save that the service
+   * takes in a moment would make the line come and go, moving the whole list under it, so it shows
+   * only once it has lasted HOLD_MS.
+   */
+  const passing = (line: StatusLine) =>
+    (line.kind === 'waiting' || line.kind === 'leaving') && !line.offline;
+  const anyPassing = $derived(all.some(passing));
+  let held = $state(false);
+  $effect(() => {
+    if (!anyPassing) {
+      held = false;
+      return;
+    }
+    const timer = setTimeout(() => (held = true), HOLD_MS);
+    return () => clearTimeout(timer);
+  });
+  const lines = $derived(all.filter((line) => held || !passing(line)));
 
   /**
    * Moves to the mark of the song whose row was just shown, in the panel this line is at the top
@@ -82,12 +108,16 @@
       {:else if line.kind === 'signed-out' || line.kind === 'ended'}
         <div class="place-status-line place-status-signed-out">
           <span class="place-status-words">{statusText(line)}</span>
-          <AppButton cssVar="accent" style="padding:0.3rem 0.7rem" onclick={() => void signIn()}>
+          <AppButton
+            cssVar="accent"
+            style="min-height:2.75rem;padding:0.3rem 0.875rem;border-radius:0.625rem"
+            onclick={() => void signIn()}
+          >
             {t('music:sign_in')}
           </AppButton>
           {#if line.kind === 'signed-out'}
             <IconButton
-              size="1.8rem"
+              size="2.75rem"
               ariaLabel={t('places:hide_line')}
               tooltip={t('places:hide_line')}
               tooltipPosition="left"
@@ -103,10 +133,7 @@
         </div>
       {:else}
         <div
-          class={[
-            'place-status-line',
-            { 'place-status-warning': line.kind !== 'saved' && line.kind !== 'offline-saved' },
-          ]}
+          class={['place-status-line', { 'place-status-warning': line.kind !== 'offline-saved' }]}
         >
           {statusText(line)}
         </div>
@@ -134,10 +161,12 @@
     opacity: 1;
   }
 
+  /* A link's look, a finger's height to press. */
   .place-status-changed {
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    min-height: 2.75rem;
     padding: 0;
     border: none;
     background-color: transparent;
@@ -151,18 +180,26 @@
     cursor: pointer;
   }
 
+  .place-status-changed:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+
   .place-status-changed :global(.place-status-icon) {
     flex-shrink: 0;
     color: var(--orange);
   }
 
+  /* The Song Library's notice, fitted to the panel: a rounded line ringed in the secondary colour. */
   .place-status-signed-out {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.3rem 0.3rem 0.3rem 0.6rem;
-    border-radius: 0.4rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    border-radius: var(--radius-card);
     border: solid 1px var(--secondary);
+    font-weight: 600;
     opacity: 1;
   }
 

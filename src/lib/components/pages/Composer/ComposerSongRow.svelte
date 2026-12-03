@@ -1,3 +1,14 @@
+<script module lang="ts">
+  // The parts of the Song Library and of sync a row places (MusicPart), each loader named once
+  // here rather than in the markup, so that it is the same function for every row and a part
+  // loaded once renders with the row from its first frame (MusicPart's `loaded`).
+  const loadPlaceMark = () => import('$cmp/music/PlaceMark.svelte');
+  const loadDownloadMark = () => import('$cmp/music/library/DownloadMark.svelte');
+  const loadPlaceMenuRow = () => import('$cmp/music/PlaceMenuRow.svelte');
+  const loadDownloadMenuRows = () => import('$cmp/music/library/DownloadMenuRows.svelte');
+  const loadPublishMenuRow = () => import('$cmp/music/library/PublishMenuRow.svelte');
+</script>
+
 <script lang="ts">
   import type { Folder } from '$core/Folder';
   import type { SerializedSong, SongStorable } from '$core/Songs/Song.svelte';
@@ -14,6 +25,7 @@
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
   import MusicPart from '$cmp/music/MusicPart.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
   import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
@@ -239,12 +251,16 @@
   </div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
-    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
-    <MusicPart
-      signedIn
-      load={() => import('$cmp/music/PlaceMark.svelte')}
-      props={{ id: data.id, name: data.name }}
-    />
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. Signed
+         in, it has a slot of its own size from the row's first paint, so that neither the mark
+         loading a moment later nor a mark changing to a wider icon moves the name. -->
+    {#if music.on && music.signedIn}
+      <span
+        style="display:inline-flex;flex-shrink:0;align-self:center;align-items:center;justify-content:center;width:1.8rem"
+      >
+        <MusicPart signedIn load={loadPlaceMark} props={{ id: data.id, name: data.name }} />
+      </span>
+    {/if}
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openInComposer}
@@ -270,10 +286,7 @@
         {isRenaming ? t('menu:song_name') : t('menu:open_in_composer')}
       </Tooltip>
     </div>
-    <MusicPart
-      load={() => import('$cmp/music/library/DownloadMark.svelte')}
-      props={{ id: data.id }}
-    />
+    <MusicPart load={loadDownloadMark} props={{ id: data.id }} />
     <div class="song-buttons-wrapper">
       <FloatingDropdown
         Icon={FaEllipsisH}
@@ -307,17 +320,10 @@
             {/each}
           </select>
         </FloatingDropdownRow>
+        <MusicPart signedIn load={loadPlaceMenuRow} props={{ id: data.id, name: data.name }} />
+        <MusicPart load={loadDownloadMenuRows} props={{ id: data.id }} />
         <MusicPart
-          signedIn
-          load={() => import('$cmp/music/PlaceMenuRow.svelte')}
-          props={{ id: data.id, name: data.name }}
-        />
-        <MusicPart
-          load={() => import('$cmp/music/library/DownloadMenuRows.svelte')}
-          props={{ id: data.id }}
-        />
-        <MusicPart
-          load={() => import('$cmp/music/library/PublishMenuRow.svelte')}
+          load={loadPublishMenuRow}
           props={{ id: data.id, name: data.name, type: data.type }}
         />
         <FloatingDropdownRow style="width:100%" onclick={editSong}>

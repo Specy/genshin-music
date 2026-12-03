@@ -110,6 +110,8 @@ function pointer(type: string, clientX: number, pointerId = 1) {
     Object.defineProperty(event, 'pointerId', {value: pointerId})
     return event
 }
+/** The mini player's time as shown: the time played and the length, one each side of its bar, or the one word while it loads. */
+const timeShown = () => [...target.querySelectorAll('.mini-player-time')].map(time => time.textContent?.trim())
 const labels = () => [...target.querySelectorAll('.listen-button')].map(button => button.getAttribute('aria-label'))
 
 beforeEach(() => {
@@ -219,7 +221,7 @@ describe('the mini player', () => {
         expect(bar()?.getAttribute('aria-disabled')).toBe('false')
         expect(bar()?.getAttribute('aria-label')).toBe('Position in the song')
         expect(bar()?.getAttribute('aria-valuetext')).toBe('0:00 of 0:03')
-        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:03')
+        expect(timeShown()).toEqual(['0:00', '0:03'])
 
         play()?.click()
         flushSync()
@@ -236,11 +238,11 @@ describe('the mini player', () => {
         await listenStore.listen({...requestOf('a'), lengthS: 2})
         flushSync()
         expect(listenStore.current?.durationS).toBe(3)
-        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:02')
+        expect(timeShown()).toEqual(['0:00', '0:02'])
         expect(bar()?.getAttribute('aria-valuetext')).toBe('0:00 of 0:02')
         listenStore.seek(2.8)
         flushSync()
-        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:02 / 0:02')
+        expect(timeShown()).toEqual(['0:02', '0:02'])
         expect(bar()?.getAttribute('aria-valuetext')).toBe('0:02 of 0:02')
         // The bar is of the sound: near its end, not past it.
         expect(target.querySelector<HTMLElement>('.mini-player-current')?.style.transform).toBe('scaleX(0.9333)')
@@ -366,6 +368,28 @@ describe('the mini player', () => {
         expect(player()).toBeNull()
     })
 
+    it('closing, is gone at once with the room it kept under the page, where the page cannot animate', async () => {
+        // The test DOM has no Web Animations: the leaving the player draws elsewhere takes no time here.
+        expect(typeof target.animate).not.toBe('function')
+        show(MiniPlayer, {})
+        await listenStore.listen(requestOf('a'))
+        flushSync()
+        expect(player()).not.toBeNull()
+        expect(target.querySelector('.mini-player-room')).not.toBeNull()
+        target.querySelector<HTMLButtonElement>('.mini-player-close')?.click()
+        flushSync()
+        expect(player()).toBeNull()
+        expect(target.querySelector('.mini-player-room')).toBeNull()
+        // Cleared by other means than its cross, the same.
+        await listenStore.listen(requestOf('b'))
+        flushSync()
+        expect(player()).not.toBeNull()
+        listenStore.stop()
+        flushSync()
+        expect(player()).toBeNull()
+        expect(target.querySelector('.mini-player-room')).toBeNull()
+    })
+
     it('carries the listen when the person leaves the page, and stops it when the next page has none', async () => {
         const mini = show(MiniPlayer, {})
         await listenStore.listen(requestOf('a'))
@@ -388,24 +412,24 @@ describe('the mini player, as revised', () => {
         show(MiniPlayer, {})
         void listenStore.listen(requestOf('a'))
         await settle()
-        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('Loading…')
+        expect(timeShown()).toEqual(['Loading…'])
         expect(target.querySelector('.mini-player-time')?.classList.contains('mini-player-waiting')).toBe(false)
         expect(target.querySelector('.mini-player-thumb')).toBeNull()
         stand.loads[0](true)
         await settle()
-        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:03')
+        expect(timeShown()).toEqual(['0:00', '0:03'])
         expect(target.querySelector('.mini-player-thumb')).not.toBeNull()
     })
 
-    it('makes the title and the author a link to the song\'s page the listen carries, saying so', async () => {
+    it('links to the song\'s page the listen carries with "Open song", beside the title and the author', async () => {
         show(MiniPlayer, {})
         void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
         await settle()
         const link = target.querySelector<HTMLAnchorElement>('.mini-player a.mini-player-song-link')
         expect(link?.getAttribute('href')).toBe('/library/song?id=song-a')
-        expect(link?.querySelector('.mini-player-name')?.textContent).toBe('Song a')
-        expect(link?.querySelector('.mini-player-by')?.textContent).toBe('Ana · ')
-        expect(link?.querySelector('.mini-player-open')?.textContent).toBe('Open song')
+        expect(link?.textContent?.trim()).toBe('Open song')
+        expect(target.querySelector('.mini-player-name')?.textContent).toBe('Song a')
+        expect(target.querySelector('.mini-player-author')?.textContent).toBe('Ana')
     })
 
     it('draws no link to the song\'s page when that page is the one open', async () => {
@@ -439,7 +463,7 @@ describe('the mini player, as revised', () => {
         stand.loads[0](true)
         await settle()
         expect(status?.textContent).toBe('')
-        expect(target.querySelector('.mini-player-time')?.textContent?.trim()).toBe('0:00 / 0:03')
+        expect(timeShown()).toEqual(['0:00', '0:03'])
         expect(status?.contains(target.querySelector('.mini-player-time'))).toBe(false)
     })
 

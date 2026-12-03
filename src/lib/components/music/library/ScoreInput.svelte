@@ -2,23 +2,20 @@
 
 <script lang="ts">
   /**
-   * Five buttons for one score of a Review (the interface study, 3.7): stars for the overall score,
-   * smaller dots for Accuracy and Playability. Each press gives its score; the score set shows as
-   * the filled shape in the accent up to it and the outline of the same shape after it, so that it
-   * shows by more than colour, and each button says which score it gives. `describedBy` names what
+   * Five stars for one score of a Review (the interface study, 3.7), the same for Overall, Accuracy
+   * and Playability, each a finger's size. Each press gives its score; the score set shows as filled
+   * stars up to it and outlined ones after it, both in the theme's gold, so that it shows by shape
+   * and not by colour alone, and each button says which score it gives. `describedBy` names what
    * says what the score is, for each button.
    */
   import IconStar from '~icons/fa6-solid/star';
   import IconStarOutline from '~icons/fa6-regular/star';
-  import IconCircle from '~icons/fa6-solid/circle';
-  import IconCircleOutline from '~icons/fa6-regular/circle';
   import { REVIEW_SCORES, type ReviewScore } from '$lib/music/contract';
   import { language, t } from '$i18n/binding.svelte';
 
   let {
     name,
     value,
-    shape,
     disabled = false,
     describedBy,
     onPick,
@@ -26,7 +23,6 @@
     /** The score's name: Overall, Accuracy or Playability. */
     name: string;
     value: ReviewScore | null;
-    shape: 'star' | 'dot';
     disabled?: boolean;
     /** The id of the line that says what the score is. */
     describedBy?: string;
@@ -36,7 +32,7 @@
   const numbers = $derived(new Intl.NumberFormat(language()));
 </script>
 
-<div class={['score-input', `score-input-${shape}`]} role="group" aria-label={name}>
+<div class="score-input" role="group" aria-label={name}>
   {#each REVIEW_SCORES as score (score)}
     {@const filled = value !== null && score <= value}
     <button
@@ -48,13 +44,7 @@
       {disabled}
       onclick={() => onPick(score)}
     >
-      {#if shape === 'star'}
-        {#if filled}<IconStar />{:else}<IconStarOutline />{/if}
-      {:else if filled}
-        <IconCircle />
-      {:else}
-        <IconCircleOutline />
-      {/if}
+      {#if filled}<IconStar />{:else}<IconStarOutline />{/if}
     </button>
   {/each}
 </div>
@@ -65,37 +55,28 @@
     align-items: center;
   }
 
-  /* At least 36 px each way, for a finger. */
+  /* 44 px each way, for a finger. */
   .score-button {
     display: flex;
     justify-content: center;
     align-items: center;
-    width: 2.3rem;
-    height: 2.3rem;
+    width: 2.75rem;
+    height: 2.75rem;
     padding: 0;
     border: none;
-    border-radius: 0.3rem;
+    border-radius: 0.5rem;
     background-color: transparent;
-    color: inherit;
+    font-size: 1.375rem;
     cursor: pointer;
   }
 
-  .score-input-star .score-button {
-    font-size: 1.35rem;
-  }
-
-  .score-input-dot .score-button {
-    font-size: 0.95rem;
-  }
-
-  /* A score not reached is the shape's outline, one reached the filled shape in the theme's accent,
-     the App's "chosen". */
+  /* A score not reached is the star's outline, faded; one reached the filled star. */
   .score-button {
-    color: color-mix(in srgb, currentColor 60%, transparent);
+    color: color-mix(in srgb, var(--icon-color) 75%, transparent);
   }
 
   .score-button-filled {
-    color: var(--accent);
+    color: var(--icon-color);
   }
 
   .score-button:disabled {
@@ -104,13 +85,13 @@
   }
 
   .score-button:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
     outline-offset: -2px;
   }
 
   @media (hover: hover) {
     .score-button:not(:disabled):hover {
-      background-color: var(--primary-layer-15);
+      background-color: color-mix(in srgb, var(--primary-text) 10%, transparent);
     }
   }
 </style>

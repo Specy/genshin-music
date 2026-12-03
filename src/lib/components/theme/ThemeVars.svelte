@@ -24,6 +24,14 @@
       : backgroundDesaturate.darken(0.18).toString();
     map.set('--clicked-note', clickColor.toString());
     map.set('--note-border-fill', borderFill);
+    // The portrait bottom bar (App.css's PORTRAIT SHELL) lies over the page it scrolls, so a theme's
+    // see-through primary is drawn there at no less than 80% opaque. Clamped here rather than with
+    // CSS relative colours, which older Safari cannot read.
+    const primary = theme.get('primary');
+    map.set('--menu-bar-background', primary.alpha(Math.max(primary.alpha(), 0.8)).toString());
+    // The glass blurs only under the App's own default theme (App.css's GLASS TOKENS): the built-in
+    // one, whose ID is null. Editing it makes a copy with an ID of its own, which is not it.
+    if (theme.getId() !== null) map.set('--glass-filter', 'none');
     for (const e of theme.toArray()) {
       const layers = [10, 20];
       const layersMore = [10, 15, 20];

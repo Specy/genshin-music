@@ -3,10 +3,17 @@
 <script lang="ts">
   /**
    * The Song Library's page (the interface study, 3.4 and 3.14; the owner's choices 6, 7 and 14,
-   * and the additions A3 and A4). The search, the order and the filters are in the page and in its
-   * address; the list pages by 30 with "Show more"; a song can be listened to here and Downloaded,
-   * and the mini player at the foot holds the song being listened to. Loaded only while the music
-   * switch is on (MusicOnly, in src/routes/[library=library]).
+   * and the additions A3 and A4; its look is the redesign in HANDOFF.md, 8.1). Its header offers
+   * "Publish a song"; under it, the search and the Filters button, whose panel floats over the
+   * songs (LibraryFilters) and holds the order too. The search, the order and the filters are in
+   * the page and in its address. With none of them, the page shows two sections: "Best rated", the
+   * first songs of the library's own order, as many as two rows of cards hold (three on a phone
+   * held upright), and "Newest", the first page of the newest songs without those; each has "See
+   * all", which shows that order as one list, with a way back to the two sections on its heading
+   * (as has the newest order however it was chosen, while nothing else narrows the songs). With
+   * any of them, it is that one list of results, paged by 30 with "Show more". A song can be listened to here and Downloaded, and the mini
+   * player at the foot holds the song being listened to. Loaded only while the music switch is on
+   * (MusicOnly, in src/routes/[library=library]).
    */
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
@@ -14,30 +21,40 @@
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
-  import IconSearch from '~icons/fa6-solid/magnifying-glass';
-  import IconXmark from '~icons/fa6-solid/xmark';
-  import IconFilter from '~icons/fa6-solid/filter';
-  import IconDownload from '~icons/fa6-solid/download';
-  import IconCheck from '~icons/fa6-solid/check';
+  import { MediaQuery } from 'svelte/reactivity';
+  import IconBookOpen from '~icons/fa6-solid/book-open';
+  import IconSearch from '~icons/lucide/search';
+  import IconXmark from '~icons/lucide/x';
+  import IconFilter from '~icons/lucide/list-filter';
+  import IconGlobe from '~icons/lucide/globe';
+  import IconChevronLeft from '~icons/lucide/chevron-left';
+  import IconDownload from '~icons/lucide/arrow-down-to-line';
+  import IconCheck from '~icons/lucide/check';
   import IconSpinner from '~icons/fa6-solid/spinner';
   import IconWifi from '~icons/fa6-solid/wifi';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import AppButton from '../../inputs/AppButton.svelte';
+  import AppLink from '../../AppLink.svelte';
   import Chip from '../../inputs/Chip.svelte';
-  import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import MiniPlayer from '../MiniPlayer.svelte';
   import LibraryFilters from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibraryEarlier from './LibraryEarlier.svelte';
-  import LibrarySongRow, { listenKeyOf } from './LibrarySongRow.svelte';
+  import SongCard from './SongCard.svelte';
+  import SectionHeading from './SectionHeading.svelte';
+  import { listenKeyOf } from './LibrarySongRow.svelte';
   import { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
-  import { LIBRARY_SEARCH_MAX, type LibrarySong, type MusicError } from '$lib/music/contract';
+  import {
+    LIBRARY_SEARCH_MAX,
+    type Game,
+    type LibrarySong,
+    type MusicError,
+  } from '$lib/music/contract';
   import { musicGameOf } from '$lib/music/accountView';
   import { messageOf, musicText } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
@@ -60,6 +77,11 @@
 
   /** How long the search waits after the last key before it runs. */
   const SEARCH_WAIT_MS = 400;
+  /** A list longer than this drops the blur behind its cards, which costs one filter a card. */
+  const BLURRED_MAX = 12;
+  /** The cards' least width and the gap between them, in rem, as the grid below lays them out. */
+  const CARD_MIN_REM = 18.75;
+  const CARD_GAP_REM = 0.75;
 
   type Listed =
     | {
@@ -73,7 +95,6 @@
   type Shown = Listed | { readonly kind: 'loading' };
 
   const appGame = musicGameOf(game.id);
-  const accent = $derived(ThemeProvider.getValue('accent').toString());
   const counts = $derived(new Intl.NumberFormat(language()));
 
   /** The view in the address, as it was read last. */
@@ -111,6 +132,47 @@
   let more = $state.raw<{ readonly request: number; readonly failed: boolean } | null>(null);
   const moreLoading = $derived(more !== null && more.request === request && !more.failed);
 
+  /**
+   * The view whose "See all" of Best rated was pressed: it shows as one list, until the view
+   * changes. Not in the address, as the order it shows is the library's own.
+   */
+  let allOf = $state<string | null>(null);
+  /** Whether the page shows its two sections: nothing narrows the view, in the library's own order. */
+  const sections = $derived(!narrowed(view) && view.order === 'best' && allOf !== key);
+  /**
+   * Whether the one list is one of the two sections shown whole: Best rated's, or only the newest
+   * order. Its heading then has the way back to the sections.
+   */
+  const sectionShownWhole = $derived(allOf === key || (!narrowed(view) && view.order === 'newest'));
+  /** Set by the way back from the newest order's list, until the sections it goes back to come. */
+  let focusNewest = false;
+  /** The newest songs, read beside the first page of the view while the sections show. */
+  let newest = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
+  const newestShown: Shown = $derived(
+    newest !== null && newest.request === request ? newest.listed : { kind: 'loading' }
+  );
+  /** How wide the list is, measured: Best rated shows as many cards as two of its rows hold. */
+  let listWidth = $state(0);
+  const columns = $derived.by(() => {
+    if (listWidth <= 0 || typeof document === 'undefined') return 3;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return Math.max(
+      1,
+      Math.floor((listWidth + CARD_GAP_REM * rem) / ((CARD_MIN_REM + CARD_GAP_REM) * rem))
+    );
+  });
+  /** Two rows of cards; three cards where they stand one under another. */
+  const bestCount = $derived(columns === 1 ? 3 : columns * 2);
+  const best = $derived(shown.kind === 'ready' ? shown.songs.slice(0, bestCount) : []);
+  const newestSongs = $derived.by(() => {
+    if (newestShown.kind !== 'ready') return [];
+    const above = new Set(best.map((song) => song.id));
+    return newestShown.songs.filter((song) => !above.has(song.id));
+  });
+  /** A phone: the search's shorter words. */
+  const phone = new MediaQuery('max-width: 920px', false);
+  let resultsHead = $state<HTMLDivElement | null>(null);
+
   /** Every song this page listed, by its listen's key: what the mini player offers for it. */
   const seen = new SvelteMap<string, LibrarySong>();
   /** The rows' Download and Open, and the person's songs Downloaded from each Published Song. */
@@ -119,22 +181,28 @@
   /** Whether there is a connection, as the browser last said: not only what the page shows. */
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
 
-  /** Whether the filters' tray is open: folded at the start in every window, so the songs show first. */
+  /** Whether the filters' panel is open: folded at the start in every window, so the songs show first. */
   let open = $state(false);
   let filtersButton = $state<HTMLButtonElement | null>(null);
   let list = $state<HTMLDivElement | null>(null);
+  let chosenLine = $state<HTMLDivElement | null>(null);
 
   /** What is typed in the search while it is the person's: dropped when the address changes from outside. */
   let draft = $state<string | null>(null);
   const typed = $derived(draft ?? view.search);
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** What the words say: the songs shown, or that none are, for one status that stays in the page. */
+  /**
+   * What the words say: the songs shown, or that none are, for one status that stays in the page.
+   * The two sections show some of the first page and the newest songs besides: those are counted.
+   */
   const status = $derived(
     shown.kind !== 'ready'
       ? ''
       : shown.songs.length > 0
-        ? t('library:shown_count', { number: counts.format(shown.songs.length) })
+        ? t('library:shown_count', {
+            number: counts.format(sections ? best.length + newestSongs.length : shown.songs.length),
+          })
         : narrowed(view)
           ? t('library:no_results')
           : t('library:empty')
@@ -146,7 +214,7 @@
   const keptShown = $derived(earlierFor(kept, key).shown);
 
   /**
-   * What the tray says of the songs that match, as far as the service tells: it answers no total,
+   * What the panel says of the songs that match, as far as the service tells: it answers no total,
    * so it is how many of them are shown, "or more" while it has more of them to give; while they
    * load, that they do; with no answer, that it is not known, or how many songs seen earlier show.
    */
@@ -186,6 +254,7 @@
       }
       pending = [];
       wanted = null;
+      allOf = null;
       dropTyping();
     });
   });
@@ -202,6 +271,18 @@
     untrack(() => void readFirst(asked));
   });
 
+  // The newest songs, for the sections, once with each request of the first page while they show.
+  $effect(() => {
+    if (!sections || untrack(() => newest?.request) === request) return;
+    const asked = {
+      request,
+      view: untrack(() => view),
+      service: untrack(() => music.service),
+      owner: untrack(() => libraryKeeper.owner()),
+    };
+    untrack(() => void readNewest(asked));
+  });
+
   // With no answer, the lists kept, read for who is signed in at this request: again for each
   // person signed in, so that what another saw is never shown.
   $effect(() => {
@@ -210,35 +291,94 @@
     return untrack(() => earlier.read(asked.owner, asked.request));
   });
 
+  // Back from the newest order's list, the focus, lost with the way back, goes to Newest's "See
+  // all" once the sections have come (Best rated's when Newest has none to show), unless the
+  // person has put it somewhere since.
+  $effect(() => {
+    if (shown.kind === 'loading' || !focusNewest) return;
+    focusNewest = false;
+    if (!sections || list === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    (
+      list.querySelector<HTMLElement>('[aria-labelledby="library-newest"] .section-heading-more') ??
+      list.querySelector<HTMLElement>('.section-heading-more')
+    )?.focus();
+  });
+
   // Which songs the person has from the library, read again whenever their songs change.
   $effect(() => {
     void songsStore.songs.map((song) => song.id).join();
     untrack(() => void rows.read());
   });
 
-  async function readFirst(asked: {
+  type Asked = {
     request: number;
     view: LibraryView;
     service: typeof music.service;
     owner: Owner | undefined;
-  }) {
-    if (asked.service === null || appGame === null) return;
-    let listed: Listed;
+  };
+
+  /** The first page of `of`, as the page shows it. */
+  async function firstPage(
+    service: NonNullable<typeof music.service>,
+    of: LibraryView,
+    appGame: Game
+  ): Promise<Listed> {
     try {
-      const got = await asked.service.public.songs.list(queryOf(asked.view, appGame));
-      listed = got.ok
-        ? { kind: 'ready', songs: got.value.songs, next: got.value.next }
-        : failureOf(got.error);
-      if (got.ok && alive) remember(got.value.songs);
+      const got = await service.public.songs.list(queryOf(of, appGame));
+      if (!got.ok) return failureOf(got.error);
+      if (alive) remember(got.value.songs);
+      return { kind: 'ready', songs: got.value.songs, next: got.value.next };
     } catch (error) {
       console.error('library: the songs were not read', error);
-      listed = { kind: 'no-answer' };
+      return { kind: 'no-answer' };
     }
+  }
+
+  async function readFirst(asked: Asked) {
+    if (asked.service === null || appGame === null) return;
+    const listed = await firstPage(asked.service, asked.view, appGame);
     // Only the newest request's answer is shown, and none once the page is left.
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, listed };
     if (listed.kind === 'ready')
       void libraryKeeper.keepList(asked.owner, viewKey(asked.view), listed.songs);
+  }
+
+  /** The Newest section's songs: the first page of the view in the newest order, kept as that list. */
+  async function readNewest(asked: Asked) {
+    if (asked.service === null || appGame === null) return;
+    const of: LibraryView = { ...asked.view, order: 'newest' };
+    const listed = await firstPage(asked.service, of, appGame);
+    if (!alive || asked.request !== request) return;
+    newest = { request: asked.request, listed };
+    if (listed.kind === 'ready')
+      void libraryKeeper.keepList(asked.owner, viewKey(of), listed.songs);
+  }
+
+  /** "See all" of a section: the one list of its order, with the focus on its heading. */
+  async function seeAll(order: LibraryView['order']) {
+    if (order === view.order) allOf = key;
+    else show({ ...view, order });
+    await tick();
+    resultsHead?.focus();
+  }
+
+  /**
+   * Back from a section's whole list to the two sections, with the focus on the "See all" that
+   * left them. Best rated's list is the answer the sections show, so its "See all" is there at
+   * once; the newest order is a view of its own, so the focus waits for its answer (focusNewest).
+   */
+  async function backToSections() {
+    if (allOf === key) {
+      allOf = null;
+      await tick();
+      list?.querySelector<HTMLElement>('.section-heading-more')?.focus();
+      return;
+    }
+    focusNewest = true;
+    show({ ...view, order: 'best' });
   }
 
   async function showMore() {
@@ -286,7 +426,7 @@
         ? null
         : list?.querySelector(`[data-library-song="${CSS.escape(first.id)}"]`);
     (
-      row?.querySelector<HTMLElement>('.library-row-title') ??
+      row?.querySelector<HTMLElement>('.song-card-title') ??
       list?.querySelector<HTMLElement>('.library-more button')
     )?.focus();
   }
@@ -313,6 +453,7 @@
   function show(next: LibraryView) {
     const query = libraryAddress(next).toString();
     const path = resolve('/[library=library]', { library: 'library' });
+    if (query !== key) allOf = null;
     wanted = next;
     pending = [...pending, query];
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the view's query after it
@@ -364,7 +505,7 @@
   async function removeChip(index: number, next: LibraryView) {
     show(next);
     await tick();
-    const chips = list?.parentElement?.querySelectorAll<HTMLElement>('.library-chosen-chips .chip');
+    const chips = chosenLine?.querySelectorAll<HTMLElement>('.library-chosen-chips .chip');
     (chips?.item(index) ?? chips?.item(index - 1) ?? filtersButton)?.focus();
   }
 
@@ -426,13 +567,32 @@
   onoffline={() => (online = false)}
 />
 
+{#snippet cardList(songs: readonly LibrarySong[], labelledBy: string)}
+  <ul class="library-cards" aria-labelledby={labelledBy}>
+    {#each songs as song (song.id)}
+      <li>
+        <SongCard
+          {song}
+          game={appGame ?? 'genshin'}
+          downloaded={rows.downloads.get(song.id) ?? null}
+          downloading={downloadsUnderWay.has(song.id)}
+          blur={songs.length <= BLURRED_MAX}
+          onDownload={(chosenSong) => void rows.download(chosenSong)}
+          onOpen={(chosenSong) => void rows.open(chosenSong)}
+        />
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 {#snippet keptRow(song: LibrarySong)}
-  <LibrarySongRow
+  <SongCard
     {song}
     game={appGame ?? 'genshin'}
     downloaded={rows.downloads.get(song.id) ?? null}
     downloading={downloadsUnderWay.has(song.id)}
     unavailable={online ? t('library:no_answer') : t('library_song:offline')}
+    blur={false}
     onDownload={(chosenSong) => void rows.download(chosenSong)}
     onOpen={(chosenSong) => void rows.open(chosenSong)}
   />
@@ -443,6 +603,7 @@
   {#if song !== undefined}
     {@const has = rows.downloads.get(song.id) ?? null}
     <button
+      type="button"
       class={['library-mini-button', hasTooltip(true), { 'library-mini-has': has !== null }]}
       aria-label={has !== null
         ? t('library:open_in_player', { song_name: song.title })
@@ -466,109 +627,112 @@
   {/if}
 {/snippet}
 
+{#snippet madeFromLine()}
+  <!-- Not one of the groups below, so it shows here too, as the one chip to take away. -->
+  <div class="library-chosen-chips">
+    <Chip
+      removable
+      ariaLabel={t('library:remove_filter', {
+        filter: t('library_song:made_from_filter'),
+      })}
+      onclick={() => void showFromGone({ ...view, madeFrom: '' })}
+    >
+      {t('library_song:made_from_filter')}
+    </Chip>
+  </div>
+{/snippet}
+
+{#snippet backAside()}
+  <button type="button" class="library-back" onclick={() => void backToSections()}>
+    <IconChevronLeft aria-hidden="true" />{t('library:best_and_newest')}
+  </button>
+{/snippet}
+
+{#snippet tryAgain()}
+  <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+{/snippet}
+
 <div class="library-page">
-  <div class="library-toolbar">
-    <div class={['library-search', { 'library-search-on': typed !== '' }]} role="search">
-      <input
-        type="search"
-        enterkeyhint="search"
-        maxlength={LIBRARY_SEARCH_MAX}
-        placeholder={t('library:search_placeholder')}
-        aria-label={t('library:search_label')}
-        value={typed}
-        oninput={(event) => type(event.currentTarget.value)}
-        onkeydown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            search();
-          }
-        }}
-      />
-      {#if typed !== ''}
-        <button
-          class={['library-search-icon', hasTooltip(true)]}
-          aria-label={t('library:clear_search')}
-          onclick={clearSearch}
-        >
-          <IconXmark />
-          <Tooltip style="right:0;white-space:nowrap">{t('library:clear_search')}</Tooltip>
-        </button>
-      {:else}
-        <span class="library-search-icon" aria-hidden="true"><IconSearch /></span>
-      {/if}
+  <!-- The header, the search and Filters; the filters' panel floats under them, over the songs. -->
+  <div class="library-top">
+    <div class="library-head">
+      <IconBookOpen class="library-head-icon" aria-hidden="true" />
+      <!-- The route's off-screen h1 (PageHeading) names the page: this is only its face. -->
+      <div class="library-head-title" aria-hidden="true">
+        <span class="library-title-long">{t('library:title')}</span>
+        <span class="library-title-short">{t('library:title_short')}</span>
+      </div>
+      <p class="library-head-description">{t('library:home_text')}</p>
+      <!-- The publish page picks the song, and signs in when it publishes (PublishPage). -->
+      <AppLink class="library-publish" href="/library/publish">
+        <IconGlobe aria-hidden="true" />
+        <span class="library-publish-long">{t('library:publish_song')}</span>
+        <span class="library-publish-short">{t('library:publish_short')}</span>
+      </AppLink>
     </div>
-    <div class="library-toolbar-end">
+    <div class="library-toolbar">
+      <div class={['library-search', 'glass', { 'library-search-on': typed !== '' }]} role="search">
+        <IconSearch class="library-search-glass" aria-hidden="true" />
+        <input
+          type="search"
+          enterkeyhint="search"
+          maxlength={LIBRARY_SEARCH_MAX}
+          placeholder={phone.current
+            ? t('library:search_placeholder_short')
+            : t('library:search_placeholder')}
+          aria-label={t('library:search_label')}
+          value={typed}
+          oninput={(event) => type(event.currentTarget.value)}
+          onkeydown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              search();
+            }
+          }}
+        />
+        {#if typed !== ''}
+          <button
+            type="button"
+            class={['library-search-clear', hasTooltip(true)]}
+            aria-label={t('library:clear_search')}
+            onclick={clearSearch}
+          >
+            <IconXmark />
+            <Tooltip style="right:0;white-space:nowrap">{t('library:clear_search')}</Tooltip>
+          </button>
+        {/if}
+      </div>
       <button
+        type="button"
         bind:this={filtersButton}
-        class={['library-filters-button', { 'library-filters-button-open': open }]}
+        class={['library-filters-button', 'glass', { 'library-filters-button-open': open }]}
         aria-expanded={open}
         aria-controls="library-filters"
         onclick={() => (open = !open)}
       >
-        <IconFilter />
+        <IconFilter aria-hidden="true" />
         <span class="library-filters-word">{t('library:filters')}</span>
         {#if chosen > 0}
-          <span class="library-filters-count"
-            >{new Intl.NumberFormat(language()).format(chosen)}</span
-          >
+          <span class="library-filters-count">{counts.format(chosen)}</span>
         {/if}
       </button>
-      <MultipleOptionSlider
-        label={t('library:sort_label')}
-        style="min-height:2.3rem;--slider-option-padding:0 0.8rem"
-        options={[
-          { value: 'best', text: t('library:sort_best'), color: accent },
-          { value: 'newest', text: t('library:sort_newest'), color: accent },
-        ]}
-        selected={view.order}
-        onChange={(order) => show({ ...view, order })}
-      />
     </div>
+    {#if open}
+      <LibraryFilters
+        id="library-filters"
+        {view}
+        game={appGame ?? 'genshin'}
+        onChange={show}
+        onClose={() => (open = false)}
+        button={filtersButton}
+        {matching}
+        top={view.madeFrom !== '' ? madeFromLine : undefined}
+      />
+    {/if}
   </div>
 
-  {#if open}
-    {#if view.madeFrom !== ''}
-      <!-- Not one of the filters below, so it shows here too, as the one chip to take away. -->
-      <div class="library-chosen">
-        <div class="library-chosen-chips">
-          <Chip
-            removable
-            ariaLabel={t('library:remove_filter', {
-              filter: t('library_song:made_from_filter'),
-            })}
-            onclick={() => void showFromGone({ ...view, madeFrom: '' })}
-          >
-            {t('library_song:made_from_filter')}
-          </Chip>
-        </div>
-      </div>
-    {/if}
-    <LibraryFilters id="library-filters" {view} game={appGame ?? 'genshin'} onChange={show}>
-      {#snippet foot()}
-        <div class="library-tray-foot">
-          <span class="library-tray-matching">{matching}</span>
-          <div class="library-tray-buttons">
-            {#if chosen > 0}
-              <button class="library-clear" onclick={() => void showFromGone(withoutFilters(view))}>
-                {t('library:clear_filters')}
-              </button>
-            {/if}
-            <AppButton
-              cssVar="accent"
-              class="library-tray-done"
-              onclick={() => {
-                open = false;
-                filtersButton?.focus();
-              }}
-            >
-              {t('common:done')}
-            </AppButton>
-          </div>
-        </div>
-      {/snippet}
-    </LibraryFilters>
-  {:else if chosen > 0}
-    <div class="library-chosen">
+  {#if !open && chosen > 0}
+    <div class="library-chosen" bind:this={chosenLine}>
       <div class="library-chosen-chips">
         {#each chosenChips as chip, index (chip.id)}
           <Chip
@@ -580,73 +744,24 @@
           </Chip>
         {/each}
       </div>
-      <button class="library-clear" onclick={() => void showFromGone(withoutFilters(view))}>
+      <button
+        type="button"
+        class="library-clear"
+        onclick={() => void showFromGone(withoutFilters(view))}
+      >
         {t('library:clear')}
       </button>
     </div>
   {/if}
 
   <div class="library-status" role="status">{status}</div>
-  <div class="library-list" aria-busy={shown.kind === 'loading'} bind:this={list}>
-    {#if shown.kind === 'loading'}
-      <LibraryPlaceholder />
-    {:else if shown.kind === 'ready'}
-      {#if shown.songs.length === 0}
-        <div class="library-state">
-          <div class="library-state-words">
-            <IconSearch class="library-state-icon" aria-hidden="true" />
-            <span>{narrowed(view) ? t('library:no_results') : t('library:empty')}</span>
-          </div>
-          {#if narrowed(view)}
-            <div class="library-state-buttons">
-              {#if chosen > 0}
-                <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
-                  {t('library:clear_filters')}
-                </AppButton>
-              {/if}
-              {#if !view.allGames}
-                <AppButton
-                  cssVar="accent"
-                  onclick={() => void showFromGone({ ...view, allGames: true })}
-                >
-                  {t('library:show_all_games')}
-                </AppButton>
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {:else}
-        <div class="library-rows" role="list" aria-label={t('library:songs_label')}>
-          {#each shown.songs as song (song.id)}
-            <div role="listitem">
-              <LibrarySongRow
-                {song}
-                game={appGame ?? 'genshin'}
-                downloaded={rows.downloads.get(song.id) ?? null}
-                downloading={downloadsUnderWay.has(song.id)}
-                onDownload={(chosenSong) => void rows.download(chosenSong)}
-                onOpen={(chosenSong) => void rows.open(chosenSong)}
-              />
-            </div>
-          {/each}
-        </div>
-        {#if shown.next !== null}
-          <div class="library-more">
-            {#if moreLoading}
-              <span
-                class="library-more-loading"
-                role="status"
-                aria-label={t('library:loading_more')}
-              >
-                <IconSpinner class="listen-spinner" />
-              </span>
-            {:else}
-              <AppButton onclick={() => void showMore()}>{t('library:show_more')}</AppButton>
-            {/if}
-          </div>
-        {/if}
-      {/if}
-    {:else if shown.kind === 'no-answer'}
+  <div
+    class="library-list"
+    aria-busy={shown.kind === 'loading'}
+    bind:this={list}
+    bind:clientWidth={listWidth}
+  >
+    {#if shown.kind === 'no-answer'}
       <!-- The service gave no answer: offline as the browser says, or the library not answering. -->
       <div class={['library-state', online ? 'library-state-failed' : 'library-state-offline']}>
         <div class="library-state-words">
@@ -659,7 +774,7 @@
         </div>
         <div class="library-state-buttons">
           {#if online}
-            <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+            {@render tryAgain()}
           {:else}
             <AppButton onclick={() => void goto(resolve('/player'))}
               >{t('library:open_player')}</AppButton
@@ -668,16 +783,114 @@
         </div>
       </div>
       <LibraryEarlier {view} {kept} row={keptRow} />
-    {:else}
+    {:else if shown.kind === 'failed' || shown.kind === 'limited'}
       <div class={['library-state', 'library-state-failed']}>
         <div class="library-state-words">
           <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
           <span>{shown.kind === 'limited' ? errorText(shown.error) : t('library:no_answer')}</span>
         </div>
-        <div class="library-state-buttons">
-          <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
-        </div>
+        <div class="library-state-buttons">{@render tryAgain()}</div>
       </div>
+    {:else if shown.kind === 'ready' && shown.songs.length === 0}
+      <div class="library-state">
+        <div class="library-state-words">
+          <IconSearch class="library-state-icon" aria-hidden="true" />
+          <span>
+            {narrowed(view)
+              ? `${t('library:no_results')} ${t('library:try_another_search')}`
+              : t('library:empty')}
+          </span>
+        </div>
+        {#if narrowed(view)}
+          <div class="library-state-buttons">
+            {#if chosen > 0}
+              <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
+                {t('library:clear_filters')}
+              </AppButton>
+            {/if}
+            {#if !view.allGames}
+              <AppButton
+                cssVar="accent"
+                onclick={() => void showFromGone({ ...view, allGames: true })}
+              >
+                {t('library:show_all_games')}
+              </AppButton>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {:else if sections}
+      <section class="library-section" aria-labelledby="library-best">
+        <SectionHeading
+          id="library-best"
+          title={t('library:best_rated')}
+          seeAll={shown.kind === 'ready' ? { onclick: () => void seeAll('best') } : undefined}
+        />
+        {#if shown.kind === 'ready'}
+          {@render cardList(best, 'library-best')}
+        {:else}
+          <LibraryPlaceholder rows={bestCount} />
+        {/if}
+      </section>
+      {#if shown.kind === 'ready' && (newestShown.kind !== 'ready' || newestSongs.length > 0)}
+        <section class="library-section" aria-labelledby="library-newest">
+          <SectionHeading
+            id="library-newest"
+            title={t('library:newest')}
+            seeAll={{ onclick: () => void seeAll('newest') }}
+          />
+          {#if newestShown.kind === 'loading'}
+            <LibraryPlaceholder rows={columns} />
+          {:else if newestShown.kind === 'ready'}
+            {@render cardList(newestSongs, 'library-newest')}
+          {:else}
+            <div class={['library-state', 'library-state-failed']}>
+              <div class="library-state-words">
+                <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+                <span>
+                  {newestShown.kind === 'limited'
+                    ? errorText(newestShown.error)
+                    : online
+                      ? t('library:no_answer')
+                      : t('library:offline')}
+                </span>
+              </div>
+              <div class="library-state-buttons">{@render tryAgain()}</div>
+            </div>
+          {/if}
+        </section>
+      {/if}
+    {:else}
+      <section class="library-section" aria-labelledby="library-results">
+        <!-- Takes the focus from a "See all" that went with the sections. -->
+        <div class="library-results-head" tabindex="-1" bind:this={resultsHead}>
+          <SectionHeading
+            id="library-results"
+            title={t('library:results')}
+            aside={sectionShownWhole ? backAside : undefined}
+          />
+        </div>
+        {#if shown.kind === 'ready'}
+          {@render cardList(shown.songs, 'library-results')}
+          {#if shown.next !== null}
+            <div class="library-more">
+              {#if moreLoading}
+                <span
+                  class="library-more-loading"
+                  role="status"
+                  aria-label={t('library:loading_more')}
+                >
+                  <IconSpinner class="listen-spinner" />
+                </span>
+              {:else}
+                <AppButton onclick={() => void showMore()}>{t('library:show_more')}</AppButton>
+              {/if}
+            </div>
+          {/if}
+        {:else}
+          <LibraryPlaceholder />
+        {/if}
+      </section>
     {/if}
   </div>
   <MiniPlayer actions={miniActions} />
@@ -687,144 +900,239 @@
   .library-page {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    padding-bottom: 1rem;
+    gap: 1.25rem;
+  }
+
+  /* The header, the search and Filters: positioned and above the songs, for the filters' panel
+     that floats out of it. */
+  .library-top {
+    position: relative;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  /* The book, the title over its line, and "Publish a song" on the right. */
+  .library-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon title publish'
+      'icon description publish';
+    align-items: center;
+    gap: 0.25rem 1.125rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .library-head :global(.library-head-icon) {
+    grid-area: icon;
+    width: 4.875rem;
+    height: 3.25rem;
+    color: var(--icon-color);
+  }
+
+  .library-head-title {
+    grid-area: title;
+    align-self: end;
+    min-width: 0;
+    font-size: 2.75rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  .library-title-short {
+    display: none;
+  }
+
+  .library-head-description {
+    grid-area: description;
+    align-self: start;
+    margin: 0;
+    color: var(--text-quiet);
+    font-size: 1.0625rem;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .library-head :global(.library-publish) {
+    grid-area: publish;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 3rem;
+    padding: 0 1.125rem;
+    border-radius: 0.75rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 1.0625rem;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .library-head :global(.library-publish svg) {
+    flex-shrink: 0;
+    font-size: 1.25rem;
+  }
+
+  .library-publish-short {
+    display: none;
   }
 
   .library-toolbar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+    gap: 0.75rem;
+    min-width: 0;
   }
 
-  .library-toolbar-end {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-left: auto;
+  .library-search,
+  .library-filters-button {
+    box-sizing: border-box;
+    height: 3.25rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 16%, transparent);
+    border-radius: 0.75rem;
   }
 
-  /* The Songs panels' search box (SongMenuSearch): rounded, the accent outline while it holds a
-     search, and a cross that clears it. */
   .library-search {
     display: flex;
-    flex: 1 1 14rem;
+    flex: 1 1 13.75rem;
     align-items: center;
+    gap: 0.75rem;
     min-width: 0;
-    height: 2.3rem;
-    padding-right: 0.3rem;
-    border-radius: 0.4rem;
-    outline: solid 0.2rem transparent;
-    outline-offset: -0.2rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
+    padding: 0 0.375rem 0 1rem;
   }
 
   .library-search-on {
-    outline-color: var(--accent);
+    border-color: var(--icon-color);
+  }
+
+  .library-search:focus-within {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  .library-search :global(.library-search-glass) {
+    flex-shrink: 0;
+    color: var(--icon-color);
+    font-size: 1.375rem;
   }
 
   .library-search input {
     flex: 1;
     min-width: 0;
     height: 100%;
-    padding: 0 0.8rem;
+    padding: 0;
     border: none;
     outline: none;
     background-color: transparent;
     color: inherit;
-    font-size: 0.95rem;
+    font-size: 1.125rem;
+    font-weight: 600;
     text-overflow: ellipsis;
   }
 
   .library-search input::placeholder {
-    color: var(--primary-text);
-    opacity: 0.6;
+    color: inherit;
+    opacity: 0.8;
   }
 
   .library-search input::-webkit-search-cancel-button {
     display: none;
   }
 
-  .library-search-icon {
-    display: flex;
+  .library-search-clear {
+    display: grid;
     flex-shrink: 0;
-    justify-content: center;
-    align-items: center;
-    width: 1.8rem;
-    height: 1.8rem;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
     padding: 0;
     border: none;
-    border-radius: 0.3rem;
+    border-radius: 0.5rem;
     background-color: transparent;
     color: inherit;
-    font-size: 0.9rem;
-  }
-
-  button.library-search-icon {
+    font-size: 1.25rem;
     cursor: pointer;
   }
 
   .library-filters-button {
-    display: flex;
+    display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
-    gap: 0.4rem;
-    height: 2.3rem;
-    padding: 0 0.8rem;
-    border: solid 0.1rem transparent;
-    border-radius: 0.4rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
-    font-size: 0.95rem;
-    cursor: pointer;
+    gap: 0.625rem;
+    padding: 0 1.125rem;
+    font-size: 1.0625rem;
+    font-weight: 700;
     white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .library-filters-button :global(svg) {
+    flex-shrink: 0;
+    font-size: 1.25rem;
   }
 
   .library-filters-button-open {
-    border-color: var(--accent);
+    border-color: var(--icon-color);
   }
 
   .library-filters-count {
-    min-width: 1.3rem;
-    padding: 0 0.35rem;
-    border-radius: 1rem;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    font-size: 0.8rem;
-    line-height: 1.3rem;
+    min-width: 1.375rem;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background-color: var(--icon-color);
+    color: var(--icon-color-text);
+    font-size: 0.8125rem;
+    font-weight: 800;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1.375rem;
     text-align: center;
   }
 
   .library-filters-button:focus-visible,
+  .library-search-clear:focus-visible,
   .library-clear:focus-visible,
-  .library-search-icon:focus-visible {
-    outline: solid 2px var(--accent);
+  .library-back:focus-visible,
+  .library-head :global(.library-publish:focus-visible) {
+    outline: 2px solid var(--icon-color);
     outline-offset: 2px;
   }
 
   @media (hover: hover) {
-    .library-filters-button:hover,
+    .library-search-clear:hover,
     .library-clear:hover,
-    button.library-search-icon:hover {
+    .library-head :global(.library-publish:hover) {
       filter: brightness(1.1);
+    }
+
+    .library-filters-button:hover {
+      background-color: var(--glass-hover);
+    }
+
+    .library-back:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
     }
   }
 
-  /* The chosen filters on one line: it scrolls sideways rather than grow, so that the first rows
-     stay on a phone held sideways. */
+  /* The chosen filters while the panel is closed, on one line: it scrolls sideways rather than
+     grow, so that the first songs stay on a phone held sideways. */
   .library-chosen {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
+    margin-top: -0.5rem;
   }
 
   .library-chosen-chips {
     display: flex;
     flex: 1;
-    gap: 0.35rem;
+    gap: 0.5rem;
     min-width: 0;
+    padding: 0.125rem;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -835,33 +1143,85 @@
 
   .library-clear {
     flex-shrink: 0;
-    padding: 0.3rem 0.6rem;
+    min-height: 2.75rem;
+    padding: 0 0.625rem;
     border: none;
-    border-radius: 0.3rem;
+    border-radius: 0.5rem;
     background-color: transparent;
     color: var(--background-text);
-    font-size: 0.9rem;
+    font-size: 0.96875rem;
+    font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 0.15em;
     cursor: pointer;
   }
 
-  .library-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
+  /* Upright, height is not what runs out: the chosen filters wrap rather than scroll. */
+  @media screen and (orientation: portrait) {
+    .library-chosen-chips {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
   }
 
-  .library-rows > div {
+  .library-list {
     display: flex;
+    flex-direction: column;
+    gap: 1.875rem;
+    min-width: 0;
+  }
+
+  .library-section {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .library-section:first-child {
+    margin-top: 0.625rem;
+  }
+
+  .library-results-head {
+    outline: none;
+  }
+
+  .library-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    margin: -0.5rem 0;
+    padding: 0 0.25rem;
+    border: none;
+    border-radius: 0.375rem;
+    background: none;
+    color: var(--icon-color);
+    font-size: 0.96875rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* The cards, as many to a row as are 18.75rem wide (CARD_MIN_REM, CARD_GAP_REM above). Nothing
+     here clips: a card's "New" tag stands over its corner. */
+  .library-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(18.75rem, 100%), 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .library-cards > li {
     min-width: 0;
   }
 
   .library-more {
     display: flex;
     justify-content: center;
-    min-height: 2.6rem;
-    padding-top: 0.6rem;
+    min-height: 2.75rem;
   }
 
   .library-more-loading {
@@ -875,10 +1235,19 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.6rem 1rem;
-    padding: 0.8rem;
-    border: solid 2px var(--secondary);
-    border-radius: 0.5rem;
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--secondary);
+    border-radius: var(--radius-panel);
+    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
+    color: var(--primary-text);
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+
+  .library-section:first-child > .library-state,
+  .library-list > .library-state:first-child {
+    margin-top: 0.625rem;
   }
 
   /* Each state with its icon: none found, no connection, no answer; the last two with the App's
@@ -887,13 +1256,13 @@
     display: flex;
     flex: 1 1 14rem;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.75rem;
   }
 
   .library-state :global(.library-state-icon) {
     flex-shrink: 0;
-    font-size: 1.15rem;
-    color: var(--accent);
+    font-size: 1.25rem;
+    color: var(--icon-color);
   }
 
   .library-state-offline {
@@ -912,36 +1281,6 @@
     color: var(--red);
   }
 
-  /* The tray's last line: the songs that match, then "Clear filters" and "Done" on the right. */
-  .library-tray-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.3rem 0.8rem;
-  }
-
-  .library-tray-matching {
-    font-size: 0.85rem;
-    opacity: 0.85;
-  }
-
-  .library-tray-buttons {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
-  .library-tray-buttons :global(.library-tray-done) {
-    min-width: 4.5rem;
-    padding: 0.35rem 0.9rem;
-  }
-
-  .library-tray-buttons .library-clear {
-    color: inherit;
-  }
-
   .library-state-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -950,39 +1289,45 @@
     margin-left: auto;
   }
 
-  /* The mini player's own button, given to it by this page: Download. */
+  /* The App's buttons, at a finger's height and the page's size of a button's words. */
+  .library-state-buttons :global(.app-button),
+  .library-more :global(.app-button) {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.625rem;
+    font-size: 0.96875rem;
+    font-weight: 700;
+  }
+
+  /* The mini player's own button, given to it by this page: Download, as a card's. */
   :global(.library-mini-button) {
-    display: flex;
+    display: grid;
     flex-shrink: 0;
-    justify-content: center;
-    align-items: center;
-    width: 2.4rem;
-    height: 2.4rem;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
     padding: 0;
     border: none;
-    border-radius: 0.3rem;
-    background-color: var(--primary-layer-15);
+    border-radius: 0.625rem;
+    background-color: var(--inner-tile);
     color: var(--primary-text);
-    font-size: 1rem;
+    font-size: 1.25rem;
     cursor: pointer;
   }
 
-  .library-mini-has {
+  :global(.library-mini-button.library-mini-has) {
     background-color: var(--accent);
     color: var(--accent-text);
   }
 
-  @media (hover: hover) {
-    :global(.library-mini-button:hover) {
-      filter: brightness(1.1);
-    }
+  :global(.library-mini-button:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
-  /* Upright, height is not what runs out: the chosen filters wrap rather than scroll. */
-  @media screen and (orientation: portrait) {
-    .library-chosen-chips {
-      flex-wrap: wrap;
-      overflow-x: visible;
+  @media (hover: hover) {
+    :global(.library-mini-button:hover) {
+      filter: brightness(1.14);
     }
   }
 
@@ -996,13 +1341,192 @@
     white-space: nowrap;
   }
 
-  /* A phone held upright: the search has the first line; Filters, with its word, starts the second
-     and the order ends it, with no gap left between them. */
-  @media screen and (max-width: 560px) {
-    .library-toolbar-end {
-      flex: 1 1 100%;
-      justify-content: space-between;
-      margin-left: 0;
+  /* A phone: everything tighter, so that the first songs show on the first screen; Filters is its
+     icon, its word kept for screen readers. */
+  @media only screen and (max-width: 920px) {
+    .library-page,
+    .library-top {
+      gap: 0.75rem;
+    }
+
+    .library-list {
+      gap: 1.125rem;
+    }
+
+    .library-section {
+      gap: 0.5rem;
+    }
+
+    .library-section:first-child {
+      margin-top: 0.25rem;
+    }
+
+    .library-cards {
+      gap: 0.5rem 0.625rem;
+    }
+
+    .library-head :global(.library-publish) {
+      gap: 0.5rem;
+      min-height: 2.75rem;
+      padding: 0 0.875rem;
+      border-radius: 0.625rem;
+      font-size: 0.9375rem;
+    }
+
+    .library-head :global(.library-publish svg) {
+      font-size: 1.125rem;
+    }
+
+    .library-publish-long {
+      display: none;
+    }
+
+    .library-publish-short {
+      display: inline;
+    }
+
+    .library-toolbar {
+      gap: 0.625rem;
+    }
+
+    .library-search input {
+      font-size: 1rem;
+    }
+
+    .library-filters-button {
+      position: relative;
+      justify-content: center;
+      width: 3.25rem;
+      padding: 0;
+    }
+
+    .library-filters-button :global(svg) {
+      font-size: 1.375rem;
+    }
+
+    .library-filters-word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .library-filters-count {
+      position: absolute;
+      top: -0.375rem;
+      right: -0.375rem;
+    }
+
+    .library-state {
+      padding: 0.75rem 0.875rem;
+      font-size: 0.96875rem;
+    }
+  }
+
+  /* A phone held upright: the title on a line with "Publish", its line under them. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    .library-head {
+      grid-template-areas:
+        'icon title publish'
+        'description description description';
+      gap: 0.375rem 0.625rem;
+      padding-bottom: 0;
+    }
+
+    .library-head :global(.library-head-icon) {
+      width: 2.375rem;
+      height: 1.75rem;
+    }
+
+    .library-head-title {
+      align-self: center;
+      overflow: hidden;
+      font-size: 1.75rem;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .library-head-description {
+      font-size: 0.90625rem;
+    }
+  }
+
+  /* A phone held sideways: height is what runs out, so one line holds "Library", the search,
+     Filters and "Publish", and the line under the title goes. */
+  @media only screen and (max-width: 920px) and (orientation: landscape) {
+    .library-top {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.625rem;
+    }
+
+    .library-head,
+    .library-toolbar {
+      display: contents;
+    }
+
+    .library-head :global(.library-head-icon) {
+      order: 0;
+      width: 1.875rem;
+      height: 1.375rem;
+      flex-shrink: 0;
+    }
+
+    .library-head-title {
+      order: 1;
+      align-self: center;
+      flex-shrink: 0;
+      margin-right: 0.25rem;
+      font-size: 1.25rem;
+    }
+
+    .library-title-long,
+    .library-head-description {
+      display: none;
+    }
+
+    .library-title-short {
+      display: inline;
+    }
+
+    .library-search {
+      order: 2;
+    }
+
+    .library-filters-button {
+      order: 3;
+    }
+
+    .library-head :global(.library-publish) {
+      order: 4;
+    }
+
+    .library-search,
+    .library-filters-button {
+      height: 2.75rem;
+      border-radius: 0.625rem;
+    }
+
+    .library-filters-button {
+      width: 2.75rem;
+    }
+
+    .library-page {
+      gap: 0.625rem;
+    }
+
+    .library-list {
+      gap: 0.875rem;
+    }
+
+    .library-section {
+      gap: 0.375rem;
+    }
+
+    .library-section:first-child {
+      margin-top: 0;
     }
   }
 </style>

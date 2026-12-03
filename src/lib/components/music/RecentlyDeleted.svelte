@@ -3,7 +3,7 @@
 <script lang="ts">
   /**
    * The Synced Songs deleted in the last 30 days, each with the days it is still kept and Restore:
-   * the place where a deletion is undone [0037]. Rows look like the App's song rows.
+   * the place where a deletion is undone [0037]. Each a dark tile, as the account page's rows are.
    */
   import AppButton from '../inputs/AppButton.svelte';
   import { daysLeft, inDays } from '$lib/music/accountView';
@@ -67,21 +67,23 @@
   .recently-deleted {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.5rem;
   }
 
   .recently-deleted-text {
-    font-size: 0.9rem;
-    opacity: 0.85;
+    color: var(--text-quiet);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.4;
   }
 
   .deleted-row {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.4rem 0.4rem 0.4rem 0.6rem;
-    border-radius: 0.3rem;
-    background-color: var(--primary);
+    gap: 0.625rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
     color: var(--primary-text);
   }
 
@@ -94,17 +96,20 @@
 
   .deleted-row-name {
     overflow: hidden;
+    font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .deleted-row-left {
-    font-size: 0.8rem;
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 0.84375rem;
+    font-weight: 500;
   }
 
-  .deleted-row :global(.app-button) {
+  /* Lighter than the tile it sits on, whatever the page draws its buttons in. */
+  .recently-deleted .deleted-row :global(.app-button) {
     flex-shrink: 0;
-    background-color: var(--primary-layer-15);
+    background-color: var(--primary);
   }
 </style>

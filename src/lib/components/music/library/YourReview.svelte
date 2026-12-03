@@ -3,10 +3,10 @@
 <script lang="ts">
   /**
    * "Your review" on a song's page (the interface study, 3.7, and the addition A8). One press on a
-   * star saves the overall score; Accuracy and Playability appear once it is set, each with a line
-   * under its name that says what it is, which describes its buttons; each score is sent when
-   * pressed, with a small spinner on its row, and put
-   * back with the reason when refused; "Remove my review" asks first. What was saved, removed or
+   * star saves the overall score; Accuracy and Playability appear once it is set, picked with five
+   * stars as it is, each with a line under its name that says what it is, which describes its stars;
+   * each score is sent when pressed, with a small spinner on its row, and put back with the reason
+   * when refused; "Remove my review" asks first. What was saved, removed or
    * refused is said in a status line that stays in the card, for a screen reader; a Review that
    * could not be read says so, with "Try again". Signed out, the stars show and a press asks to
    * sign in, keeping the score for that sign-in, to be sent on its return: the stars stay as
@@ -79,8 +79,8 @@
   {/if}
 {/snippet}
 
-<section class="song-card your-review" aria-labelledby="your-review-title">
-  <h2 id="your-review-title" class="song-card-title">{t('library_song:your_review')}</h2>
+<section class="your-review" aria-labelledby="your-review-title">
+  <h3 id="your-review-title" class="your-review-title">{t('library_song:your_review')}</h3>
   {#if draft !== null && draft.failed && online}
     {@const review = draft}
     <div class="your-review-sign-in">
@@ -91,13 +91,12 @@
       </AppButton>
     </div>
   {:else}
-    <div class="your-review-row">
+    <div class={['your-review-row', 'your-review-overall']}>
       <span class="your-review-name">
         <span class="your-review-label">{t('library_song:overall')}</span>
       </span>
       <ScoreInput
         name={t('library_song:overall')}
-        shape="star"
         value={draft === null ? kept : draft.shown.overall}
         disabled={!online || (draft !== null && (!draft.read || draft.sending !== null))}
         onPick={(score) =>
@@ -118,7 +117,6 @@
           </span>
           <ScoreInput
             name={row.name}
-            shape="dot"
             value={review.shown[row.id]}
             describedBy={`your-review-help-${row.id}`}
             disabled={!online || review.sending !== null}
@@ -157,18 +155,39 @@
 </section>
 
 <style>
+  .your-review {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding-top: 0.875rem;
+    border-top: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
+  }
+
+  .your-review-title {
+    margin: 0;
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
   /* The score's name on the left, its five buttons on the right, under it where both do not fit. */
   .your-review-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.2rem 0.5rem;
-    min-height: 2.4rem;
+    gap: 0.125rem 0.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* The stars reach the panel's edge with their own padding, as they are drawn. */
+  .your-review-row :global(.score-input) {
+    margin-right: -0.5rem;
   }
 
   /* The score's name, with "optional" beside it and what it is under it, for the two that are:
-     those have the room of the line under it, their buttons under them where the card is narrow. */
+     those have the room of the line under it, their buttons under them where the panel is narrow. */
   .your-review-name {
     display: flex;
     flex: 1 1 auto;
@@ -185,18 +204,21 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 0.45rem;
-    font-size: 0.95rem;
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   .your-review-optional {
-    font-size: 0.75rem;
-    opacity: 0.7;
+    color: var(--text-quiet);
+    font-size: 0.8125rem;
+    font-weight: 500;
   }
 
   .your-review-help {
-    font-size: 0.78rem;
-    line-height: 1.25;
-    opacity: 0.75;
+    color: var(--text-quiet);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.3;
   }
 
   .your-review-sending {
@@ -206,8 +228,9 @@
   }
 
   .your-review-note {
-    font-size: 0.85rem;
-    opacity: 0.8;
+    color: var(--text-quiet);
+    font-size: 0.875rem;
+    font-weight: 500;
   }
 
   .your-review-sign-in {
@@ -215,7 +238,8 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.6rem;
+    gap: 0.625rem;
+    font-size: 0.9375rem;
   }
 
   .your-review-end {
@@ -226,12 +250,15 @@
   }
 
   .your-review-remove {
-    padding: 0.3rem 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.5rem;
     border: none;
-    border-radius: 0.3rem;
+    border-radius: 0.375rem;
     background-color: transparent;
     color: inherit;
-    font-size: 0.85rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 0.15em;
     cursor: pointer;
@@ -243,7 +270,8 @@
   }
 
   .your-review-remove:focus-visible {
-    outline: solid 2px var(--accent);
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .your-review-said {
@@ -253,5 +281,48 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  @media only screen and (max-width: 920px) {
+    .your-review-title {
+      font-size: 1.125rem;
+    }
+  }
+
+  /* A phone held sideways: the end of the panel's row, "Your review" beside the stars, and what
+     comes once they are set (the two other scores, the lines under them) on lines of their own. */
+  @media only screen and (max-width: 920px) and (orientation: landscape) {
+    .your-review {
+      flex: 1 1 20rem;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+      padding: 0 0 0 1rem;
+      border-top: none;
+      border-left: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
+    }
+
+    .your-review-title {
+      font-size: 0.9375rem;
+    }
+
+    .your-review-overall {
+      flex: 1 1 auto;
+      justify-content: flex-end;
+    }
+
+    .your-review-overall .your-review-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .your-review > :not(.your-review-title):not(.your-review-overall) {
+      flex-basis: 100%;
+    }
   }
 </style>
