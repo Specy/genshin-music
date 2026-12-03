@@ -554,6 +554,28 @@ describe('what a signed-in person saw', () => {
         await vi.waitFor(async () => expect(await keptRecords()).toEqual([]))
     })
 
+    it("a song's file kept for them, drawn on screen, is read again for nobody once the session ends, and never played for them", async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, ['Moonlit Path'])
+        const song = {id: ids['Moonlit Path'], version: 1}
+        openAt(`/library/song/${song.id}`)
+        show(SongPage)
+        await vi.waitFor(async () => expect(await libraryKeeper.file(ANA.id, song)).not.toBeNull())
+        closePage()
+        // Opened again: the sheet is drawn from the copy kept for Ana, with no read of the file.
+        const file = vi.spyOn(harness.standIn.service.public.songs, 'file')
+        openAt(`/library/song/${song.id}`)
+        show(SongPage)
+        await vi.waitFor(() => expect(target.querySelector('.song-sheet-place')).not.toBeNull())
+        expect(file).not.toHaveBeenCalled()
+        // Ana signs out in another tab: the copy that is hers is not used for anyone else.
+        harness.standIn.endSignIn()
+        await accountStore.refresh()
+        await vi.waitFor(() => expect(file).toHaveBeenCalledTimes(1))
+        await vi.waitFor(() => expect(target.querySelector('.song-sheet-place')).not.toBeNull())
+        expect(file.mock.calls[0][0]).toMatchObject({id: song.id, version: 1})
+    })
+
     it('goes when the Account is closed, as the session ends', async () => {
         harness = await startHarness({signedIn: true})
         await seed(harness, ['Starfall Overture'])

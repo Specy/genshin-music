@@ -77,6 +77,8 @@ export interface KeptSong {
 export interface KeptFile {
   readonly at: number;
   readonly bytes: Uint8Array;
+  /** Whose it is: the Account it was kept for, shown to them alone, or null, shown to anyone. */
+  readonly account: Owner;
 }
 
 /**
@@ -610,6 +612,7 @@ export function libraryKeeperOf(options: KeeperOptions): LibraryKeeper {
           return {
             at: found.meta.at,
             bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+            account: found.meta.account,
           };
         },
         null
@@ -678,20 +681,34 @@ export const libraryKeeper = libraryKeeperOf({
 /**
  * The copy kept of a Published Song's file, with no call to the service: null when none is kept
  * for who is signed in, or it is no song. What reads files for a list's rows reads only this
- * (./unedited.svelte.ts): a list never fetches files under the Listening Limit.
+ * (./unedited.svelte.ts): a list never fetches files under the Listening Limit. A copy read while
+ * who is signed in changed is none: it was looked for for whoever was signed in before.
  */
 export async function readKeptSongFile(
   song: Pick<LibrarySong, 'id' | 'version'>,
   keeper: LibraryKeeper = libraryKeeper
 ): Promise<Extract<FileRead, { ok: true }> | null> {
-  const kept = await keeper.file(keeper.owner(), song);
-  const decoded = kept === null ? null : decodeSongFile(kept.bytes, song.id);
-  return decoded === null ? null : { ok: true, song: decoded, seen: null };
+  const owner = keeper.owner();
+  const kept = await keeper.file(owner, song);
+  if (kept === null || keeper.owner() !== owner) return null;
+  const decoded = decodeSongFile(kept.bytes, song.id);
+  return decoded === null
+    ? null
+    : { ok: true, song: decoded, seen: null, kept: { account: kept.account } };
 }
 
-/** A Published Song's file as readSongFile reads it: `seen`, when it is the one kept, and when it was. */
+/**
+ * A Published Song's file as readSongFile reads it: `seen`, when it is the one kept, and when it was;
+ * `kept`, when it is the copy kept on this device, whose it is: one kept for an Account is theirs
+ * alone, and is not used once they are no longer signed in.
+ */
 export type FileRead =
-  | { readonly ok: true; readonly song: FileSong; readonly seen: number | null }
+  | {
+      readonly ok: true;
+      readonly song: FileSong;
+      readonly seen: number | null;
+      readonly kept: { readonly account: Owner } | null;
+    }
   | { readonly ok: false; readonly error: MusicError | null };
 type FileSong = Extract<FileAnswer, { ok: true }>['song'];
 
@@ -717,5 +734,5 @@ export async function readSongFile(
   const decoded = decodeSongFile(bytes, song.id);
   if (decoded === null) return { ok: false, error: null };
   void keeper.keepFile(owner, song, bytes);
-  return { ok: true, song: decoded, seen: null };
+  return { ok: true, song: decoded, seen: null, kept: null };
 }

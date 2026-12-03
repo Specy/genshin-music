@@ -19,6 +19,7 @@ import {
     KEPT_RETRY_MS,
     KEPT_WAIT_MS,
     libraryKeeperOf,
+    readKeptSongFile,
     readSongFile,
     seenWords,
     type LibraryKeeper,
@@ -216,7 +217,7 @@ describe('files', () => {
 
     it('keeps a file of a version, with when, and none of another version', async () => {
         await keeper.keepFile(null, songOf(1), bytes(10))
-        expect(await keeper.file(null, songOf(1))).toEqual({at: 1_000_000, bytes: bytes(10)})
+        expect(await keeper.file(null, songOf(1))).toEqual({at: 1_000_000, bytes: bytes(10), account: null})
         expect(await keeper.file(null, songOf(1, {version: 2}))).toBeNull()
     })
 
@@ -400,10 +401,27 @@ describe("a song's file", () => {
         standIn.setOffline(true)
         // A file of one version never changes: the copy kept is that version, with nothing to mark.
         const again = await readSongFile(standIn.service, song, keeper)
-        expect(again).toEqual(first)
+        expect(again).toEqual(first.ok ? {...first, kept: {account: null}} : first)
         expect(first.ok && first.seen).toBe(null)
         expect(standIn.fileReads.map(read => read.id)).toEqual([song.id])
         expect(await readSongFile(standIn.service, {...song, version: 2}, keeper)).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+    })
+
+    it('kept for an Account says whose it is, and is none when who is signed in changed while it was read', async () => {
+        const {standIn, song} = await published()
+        account = ANA
+        expect((await readSongFile(standIn.service, song, keeper)).ok).toBe(true)
+        await vi.waitFor(async () => expect(await keeper.file(ANA, song)).not.toBeNull())
+        const kept = await readKeptSongFile(song, keeper)
+        expect(kept?.kept).toEqual({account: ANA})
+        // Ana signs out as the database is read.
+        const real = keeper.file
+        const changing: LibraryKeeper = {...keeper, file: async (owner, of) => {
+            const found = await real(owner, of)
+            account = null
+            return found
+        }}
+        expect(await readKeptSongFile(song, changing)).toBeNull()
     })
 
     it('is not read from the device when the service answers that the song is gone', async () => {

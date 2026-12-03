@@ -255,10 +255,12 @@
     if (file?.key !== key) {
       const read = readSongFile(service, of);
       file = { key, read };
-      // A read that failed, or that gave the file kept, is tried again at the next press.
+      // A read that failed, or that gave the file kept, is tried again at the next press: a copy
+      // kept for an Account is read again for whoever is signed in then.
       read.then(
         (got) => {
-          if ((!got.ok || got.seen !== null) && file?.read === read) file = null;
+          if ((!got.ok || got.seen !== null || got.kept !== null) && file?.read === read)
+            file = null;
         },
         () => {
           if (file?.read === read) file = null;
@@ -271,20 +273,22 @@
   /**
    * The sheet of the song's file: `seen` when it is the file kept, with when and for whom, and
    * `failed` when the service gave no file this time; either is read again, at "Try again", back
-   * online, and when who is signed in changes.
+   * online, and when who is signed in changes. `keptFor`: the Account the copy kept it was drawn
+   * from is theirs, shown to them alone, and read again for anyone else.
    */
   let sheet = $state.raw<{
     readonly key: string;
     readonly song: ReturnType<typeof songOfFile>;
     readonly seen: { readonly at: number; readonly owner: Owner | undefined } | null;
+    readonly keptFor: Owner;
     readonly failed: boolean;
   } | null>(null);
+  /** Whether a sheet may be shown to `by`: not one drawn from a copy kept for another Account. */
+  const sheetFor = (one: NonNullable<typeof sheet>, by: Owner | undefined) =>
+    (one.seen === null || one.seen.owner === by) && (one.keptFor === null || one.keptFor === by);
   let sheetReads = $state(0);
   const sheetShown = $derived(
-    song !== null &&
-      sheet !== null &&
-      sheet.key === listenKeyOf(song) &&
-      (sheet.seen === null || sheet.seen.owner === owner)
+    song !== null && sheet !== null && sheet.key === listenKeyOf(song) && sheetFor(sheet, owner)
       ? sheet
       : null
   );
@@ -462,8 +466,8 @@
 
   async function readSheet(of: LibrarySong) {
     const key = listenKeyOf(of);
-    if (sheet?.key === key && sheet.seen === null && !sheet.failed) return;
     const by = libraryKeeper.owner();
+    if (sheet?.key === key && sheet.seen === null && !sheet.failed && sheetFor(sheet, by)) return;
     let got: FileRead;
     try {
       got = await readFile(of);
@@ -476,9 +480,10 @@
           key,
           song: songOfFile(of, got.song),
           seen: got.seen === null ? null : { at: got.seen, owner: by },
+          keptFor: got.kept?.account ?? null,
           failed: false,
         }
-      : { key, song: null, seen: null, failed: got.error !== null };
+      : { key, song: null, seen: null, keptFor: null, failed: got.error !== null };
   }
 
   async function readMoreBy(author: string, of: string, asked: number) {
