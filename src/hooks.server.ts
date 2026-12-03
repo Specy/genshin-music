@@ -8,6 +8,10 @@ import { renderLanguageFrom } from '$i18n/renderLanguage';
 import { APP_NAME } from '$core/legacyConfig';
 import { themeCopyKey } from '$lib/components/theme/themeCopy';
 import { clientReadsHeader } from '$lib/music/publicReads';
+import { LIBRARY_SHELL_MARK } from '$lib/offlinePage';
+
+/** The Song Library's shell (src/routes/[library=library]/shell), which its <html> marks. */
+const LIBRARY_SHELL_ROUTE = '/[library=library]/shell';
 
 // The root layout renders the page in the request's language ($i18n/renderLanguage.ts): SvelteKit
 // renders within the request, so the request's own is read as the render starts.
@@ -35,8 +39,14 @@ export const handle: Handle = async ({ event, resolve }) => {
     // (src/lib/music/publicReads.ts), which reads an answer by these headers: on the server, and
     // in the browser from the answer the server read and kept in the page.
     filterSerializedResponseHeaders: clientReadsHeader,
-    transformPageChunk: ({ html }) =>
-      html.replace('%app.lang%', lang).replace('%app.theme_key%', THEME_KEY),
+    // The library's shell marks itself, so that a page the App draws in it with no connection reads
+    // nothing for the server's page (src/lib/music/library/pageLoads.ts).
+    transformPageChunk: ({ html }) => {
+      const page = html.replace('%app.lang%', lang).replace('%app.theme_key%', THEME_KEY);
+      return event.route.id === LIBRARY_SHELL_ROUTE
+        ? page.replace('<html ', `<html ${LIBRARY_SHELL_MARK} `)
+        : page;
+    },
   });
 };
 

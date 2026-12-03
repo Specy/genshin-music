@@ -3,6 +3,7 @@ import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
 import { packageGame, startPackaging, writeSingleDomain } from './packageWorker.js';
 import { musicChoice, musicEnv } from './musicService.js';
+import { writeLibraryShellFiles } from './libraryShellFiles.js';
 
 const GAMES = {
   Sky: { id: 'sky', outDir: 'skyMusic' },
@@ -64,6 +65,8 @@ async function execute() {
       // The adapter wrote the game to .svelte-kit/cloudflare (wrangler.jsonc's top level), where the
       // next game's build would overwrite it: its assets go to build/<game>, its Worker to
       // build/workers/<game>, as wrangler.jsonc's environments deploy them.
+      // The files the library's shell needs with no connection, beside it (scripts/libraryShellFiles.js).
+      writeLibraryShellFiles(basePath);
       packageGame(outDir, basePath);
       console.log(clc.green(`${app} build complete \n`));
     }

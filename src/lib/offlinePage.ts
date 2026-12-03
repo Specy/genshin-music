@@ -186,6 +186,149 @@ export function answersWithLibraryShell(
   );
 }
 
+/**
+ * Whether a request is a top-level navigation to one of the Song Library's pages rendered on the
+ * server for each request (its home, a song's page, an author's profile): the worker keeps none of
+ * them, so that a page answered once is never shown again with no connection in the place of what
+ * the App kept since (a song taken down, a page read again); with no connection the shell answers
+ * them, and the App draws them from what it kept, marked as seen earlier.
+ */
+export function isLibraryRenderedPage(
+  request: PageRequest,
+  place: WorkerPlace,
+  musicOrigin: string = MUSIC_SERVICE_ORIGIN
+): boolean {
+  if (!answersWithLibraryShell(request, place, musicOrigin)) return false;
+  const path = new URL(request.url).pathname;
+  const library = new URL('library', place.scope).pathname;
+  return (
+    path === library ||
+    path === `${library}/` ||
+    path.startsWith(`${library}/song/`) ||
+    path.startsWith(`${library}/author/`)
+  );
+}
+
+/**
+ * The list of the files the library's shell needs to start with no connection beyond those its page
+ * names (src/routes/[library=library]/shell): the code of the library's pages and of the music
+ * switch, which the App loads as it starts. Written beside the shell by scripts/buildApp.js
+ * (scripts/libraryShellFiles.js) from the build's manifest; the worker keeps it with the files.
+ */
+export const LIBRARY_SHELL_FILES = 'library/shell-files.json';
+
+/** The attribute of the shell's <html> (src/hooks.server.ts): the App started from the shell. */
+export const LIBRARY_SHELL_MARK = 'data-library-shell';
+
+/** Whether `url` is one of the App's built files, under its scope's _app/. */
+function isAppFile(url: URL, scope: URL): boolean {
+  return url.origin === scope.origin && url.pathname.startsWith(new URL('_app/', scope).pathname);
+}
+
+/**
+ * The App's built files a page's HTML names: its scripts, stylesheets and the modules it imports,
+ * each once, as addresses.
+ */
+export function filesNamedBy(html: string, scope: string): string[] {
+  const at = new URL(scope);
+  const found = new Set<string>();
+  for (const match of html.matchAll(
+    /(?:href|src)="([^"]+)"|import\(\s*["'`]([^"'`]+)["'`]\s*\)/g
+  )) {
+    const address = match[1] ?? match[2];
+    if (address === undefined) continue;
+    let url: URL;
+    try {
+      url = new URL(address, at);
+    } catch {
+      continue;
+    }
+    if (isAppFile(url, at)) found.add(url.href);
+  }
+  return [...found];
+}
+
+/** The files of LIBRARY_SHELL_FILES, as addresses under `scope`; none when it is not a list of them. */
+export function listedFiles(value: unknown, scope: string): string[] {
+  if (!Array.isArray(value)) return [];
+  const at = new URL(scope);
+  const listed: readonly unknown[] = value;
+  const found = new Set<string>();
+  for (const file of listed) {
+    if (typeof file !== 'string') return [];
+    let url: URL;
+    try {
+      url = new URL(file, at);
+    } catch {
+      return [];
+    }
+    if (!isAppFile(url, at)) return [];
+    found.add(url.href);
+  }
+  return [...found];
+}
+
+/** What of a cache the worker keeps the shell in. */
+export interface ShellCache {
+  put(request: string, response: Response): Promise<void>;
+  delete(request: string): Promise<boolean>;
+}
+
+/**
+ * Keeps the library's shell in `cache` with every file it needs to start with no connection: those
+ * its page names and those the build listed beside it (LIBRARY_SHELL_FILES). The shell is kept last,
+ * and only once every file is: a shell with a file missing would start as a blank page. Throws when
+ * it could not keep them all, the shell forgotten.
+ */
+export async function keepShell(
+  cache: ShellCache,
+  fetcher: (request: Request) => Promise<Response>,
+  scope: string
+): Promise<void> {
+  const shellAddress = new URL(LIBRARY_SHELL, scope).href;
+  const listAddress = new URL(LIBRARY_SHELL_FILES, scope).href;
+  try {
+    const [shell, list] = await Promise.all([
+      fetcher(new Request(shellAddress, { cache: 'reload' })),
+      fetcher(new Request(listAddress, { cache: 'reload' })).catch(() => null),
+    ]);
+    if (!shell.ok) throw new Error(`the shell answered ${shell.status}`);
+    const named = filesNamedBy(await shell.clone().text(), scope);
+    const listed = list !== null && list.ok ? listedFiles(await list.json(), scope) : [];
+    const files = [...new Set([...named, ...listed])];
+    const answers = await Promise.all(
+      files.map(async (file) => {
+        const answer = await fetcher(new Request(file));
+        if (!answer.ok) throw new Error(`${file} answered ${answer.status}`);
+        return { file, answer };
+      })
+    );
+    await Promise.all(answers.map(({ file, answer }) => cache.put(file, answer)));
+    await cache.put(listAddress, Response.json(files));
+    await cache.put(shellAddress, shell);
+  } catch (error) {
+    await cache.delete(shellAddress).catch(() => false);
+    throw error;
+  }
+}
+
+/**
+ * The shell kept, when it and every file it needs are kept (`match`, the worker's cache): with one
+ * of them gone it would be a blank page, and null says to answer with the offline page instead.
+ */
+export async function keptShell(
+  match: (address: string) => Promise<Response | undefined>,
+  scope: string
+): Promise<Response | null> {
+  const shell = await match(new URL(LIBRARY_SHELL, scope).href);
+  const list = await match(new URL(LIBRARY_SHELL_FILES, scope).href);
+  if (shell === undefined || list === undefined) return null;
+  const files = listedFiles(await list.json(), scope);
+  if (files.length === 0) return null;
+  for (const file of files) if ((await match(file)) === undefined) return null;
+  return shell;
+}
+
 /** The App's default theme (ThemeSettings in $core/BaseSettings): background, buttons, edge, text. */
 const COLOURS = {
   background: '#394248',

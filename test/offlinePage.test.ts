@@ -1,7 +1,9 @@
 import {readFileSync} from 'node:fs'
 import {JSDOM, VirtualConsole} from 'jsdom'
 import {describe, expect, it} from 'vitest'
-import {LIBRARY_SHELL, OFFLINE_PAGE_WORDS, answersWithLibraryShell, answersWithOfflinePage, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
+import {LIBRARY_SHELL, LIBRARY_SHELL_FILES, OFFLINE_PAGE_WORDS, answersWithLibraryShell, answersWithOfflinePage, filesNamedBy, isLibraryRenderedPage, keepShell, keptShell, listedFiles, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
+// @ts-expect-error -- a script of the repository, in plain JavaScript with no types
+import {libraryShellFiles} from '../scripts/libraryShellFiles.js'
 import {AVAILABLE_LANGUAGES} from '../src/lib/i18n/i18n'
 import {i18n_en} from '../src/lib/i18n/locales/en/index'
 
@@ -207,5 +209,131 @@ describe("the Song Library's shell, in place of the worker's own page", () => {
         expect(answersWithLibraryShell(request(SCOPE + 'library/song/x', {destination: 'iframe'}), PLACE, MUSIC)).toBe(false)
         expect(answersWithLibraryShell(request('https://elsewhere.example/skyMusic/library'), PLACE, MUSIC)).toBe(false)
         expect(answersWithLibraryShell(request(SCOPE + 'library'), PLACE, '')).toBe(false)
+    })
+})
+
+describe("the Song Library's pages rendered on the server", () => {
+    const MUSIC = 'https://music.example'
+
+    it('are kept by no cache of the worker: its home, a song\'s page and an author\'s, as navigations', () => {
+        for (const path of ['library', 'library/', 'library/song/song00000000000001/moonlit-path', 'library/author/profile-ana-00000001'])
+            expect(isLibraryRenderedPage(request(SCOPE + path + '?q=moon'), PLACE, MUSIC), path).toBe(true)
+        // The pages prerendered are kept as every other page is.
+        expect(isLibraryRenderedPage(request(SCOPE + 'library/publish'), PLACE, MUSIC)).toBe(false)
+        expect(isLibraryRenderedPage(request(SCOPE + 'library/shell'), PLACE, MUSIC)).toBe(false)
+        expect(isLibraryRenderedPage(request(SCOPE + 'composer'), PLACE, MUSIC)).toBe(false)
+        expect(isLibraryRenderedPage(request(SCOPE + 'library/song/x', {mode: 'cors', destination: 'script'}), PLACE, MUSIC)).toBe(false)
+        expect(isLibraryRenderedPage(request(SCOPE + 'library'), PLACE, '')).toBe(false)
+    })
+})
+
+describe("the Song Library's shell, kept with what it needs to start", () => {
+    const SHELL_HTML = [
+        '<link href="/skyMusic/_app/immutable/entry/start.A.js" rel="modulepreload">',
+        '<link href="/skyMusic/_app/immutable/nodes/0.B.js" rel="modulepreload">',
+        '<link href="/skyMusic/_app/immutable/assets/0.C.css" rel="stylesheet">',
+        '<link rel="icon" href="/skyMusic/favicon.ico" />',
+        '<script>Promise.all([import("/skyMusic/_app/immutable/entry/start.A.js"), import("/skyMusic/_app/immutable/entry/app.D.js")])</script>',
+        '<a href="https://elsewhere.example/_app/x.js">x</a>',
+    ].join('\n')
+    const app = (file: string) => `${SCOPE}_app/immutable/${file}`
+
+    it('needs the files its page names, the App\'s own only, each once', () => {
+        expect(filesNamedBy(SHELL_HTML, SCOPE).sort()).toEqual([app('assets/0.C.css'), app('entry/app.D.js'), app('entry/start.A.js'), app('nodes/0.B.js')])
+    })
+
+    it('needs the files the build listed beside it, and takes no list with anything else in it', () => {
+        expect(listedFiles(['_app/immutable/chunks/E.js', '_app/immutable/nodes/12.F.js'], SCOPE)).toEqual([app('chunks/E.js'), app('nodes/12.F.js')])
+        expect(listedFiles(['_app/immutable/chunks/E.js', 'https://elsewhere.example/_app/x.js'], SCOPE)).toEqual([])
+        expect(listedFiles(['../other/_app/x.js'], SCOPE)).toEqual([])
+        expect(listedFiles({files: []}, SCOPE)).toEqual([])
+        expect(listedFiles([3], SCOPE)).toEqual([])
+    })
+
+    /** A cache in memory, and a network that answers `files` (address to body), or 404. */
+    function world(files: Record<string, string>) {
+        const kept = new Map<string, Response>()
+        const cache = {
+            put: async (address: string, answer: Response) => { kept.set(address, answer.clone()) },
+            delete: async (address: string) => kept.delete(address),
+        }
+        const fetcher = async (asked: Request) => {
+            const body = files[asked.url]
+            return body === undefined ? new Response('', {status: 404}) : new Response(body, {status: 200})
+        }
+        const match = async (address: string) => kept.get(address)?.clone()
+        return {kept, cache, fetcher, match}
+    }
+
+    const LISTED = ['_app/immutable/nodes/12.F.js', '_app/immutable/chunks/SongPage.G.js']
+    const NETWORK = {
+        [SCOPE + LIBRARY_SHELL]: SHELL_HTML,
+        [SCOPE + LIBRARY_SHELL_FILES]: JSON.stringify(LISTED),
+        [app('entry/start.A.js')]: 'start', [app('entry/app.D.js')]: 'app', [app('nodes/0.B.js')]: 'layout', [app('assets/0.C.css')]: 'css',
+        [app('nodes/12.F.js')]: 'song', [app('chunks/SongPage.G.js')]: 'page',
+    }
+
+    it('is kept with every file it needs, and answers a page of the library with no connection from the cache alone', async () => {
+        const w = world(NETWORK)
+        await keepShell(w.cache, w.fetcher, SCOPE)
+        expect([...w.kept.keys()].sort()).toEqual([...Object.keys(NETWORK)].sort())
+        const shell = await keptShell(w.match, SCOPE)
+        expect(await shell?.text()).toBe(SHELL_HTML)
+    })
+
+    it('is not kept when a file it needs did not come: the worker\'s own page answers instead of a blank one', async () => {
+        const w = world({...NETWORK, [app('chunks/SongPage.G.js')]: undefined})
+        await expect(keepShell(w.cache, w.fetcher, SCOPE)).rejects.toThrow()
+        expect(w.kept.has(SCOPE + LIBRARY_SHELL)).toBe(false)
+        expect(await keptShell(w.match, SCOPE)).toBeNull()
+    })
+
+    it('kept, is not answered once a file it needs is gone from the cache', async () => {
+        const w = world(NETWORK)
+        await keepShell(w.cache, w.fetcher, SCOPE)
+        w.kept.delete(app('entry/start.A.js'))
+        expect(await keptShell(w.match, SCOPE)).toBeNull()
+    })
+
+    it('with no list beside it (a build that wrote none), is kept with the files its page names', async () => {
+        const w = world({...NETWORK, [SCOPE + LIBRARY_SHELL_FILES]: undefined})
+        await keepShell(w.cache, w.fetcher, SCOPE)
+        expect(await keptShell(w.match, SCOPE)).not.toBeNull()
+        expect(w.kept.has(app('nodes/12.F.js'))).toBe(false)
+    })
+
+    it('lists, from the build\'s manifest, the start\'s files, and the library\'s pages and the music switch with all they load', () => {
+        const node = (n: number) => `.svelte-kit/generated/client-optimized/nodes/${n}.js`
+        const manifest = {
+            'node_modules/@sveltejs/kit/src/runtime/client/entry.js': {file: '_app/immutable/entry/start.A.js', imports: ['_shared']},
+            '.svelte-kit/generated/client-optimized/app.js': {file: '_app/immutable/entry/app.D.js', dynamicImports: [node(5)]},
+            _shared: {file: '_app/immutable/chunks/S.js'},
+            [node(0)]: {file: '_app/immutable/nodes/0.B.js', css: ['_app/immutable/assets/0.C.css'], dynamicImports: ['src/lib/components/music/MusicShell.svelte']},
+            [node(1)]: {file: '_app/immutable/nodes/1.E.js'},
+            [node(5)]: {file: '_app/immutable/nodes/5.Composer.js'},
+            [node(12)]: {file: '_app/immutable/nodes/12.F.js', imports: ['_shared'], dynamicImports: ['src/lib/components/music/library/SongPage.svelte']},
+            'src/lib/components/music/library/SongPage.svelte': {file: '_app/immutable/chunks/SongPage.G.js', css: ['_app/immutable/assets/SongPage.H.css']},
+            'src/lib/music/start.ts': {file: '_app/immutable/chunks/start.I.js', dynamicImports: ['src/lib/music/clientService.ts']},
+            'src/lib/music/clientService.ts': {file: '_app/immutable/chunks/clientService.J.js'},
+            'src/lib/components/music/MusicShell.svelte': {file: '_app/immutable/chunks/MusicShell.K.js'},
+        }
+        const nodes = [
+            {name: '5.js', source: 'export { default as component } from "../../../../src/routes/composer/+page.svelte";'},
+            {name: '12.js', source: 'export { default as component } from "../../../../src/routes/[library=library]/song/[id]/[[slug]]/+page.svelte";'},
+        ]
+        expect(libraryShellFiles(manifest, nodes)).toEqual([
+            '_app/immutable/assets/0.C.css',
+            '_app/immutable/assets/SongPage.H.css',
+            '_app/immutable/chunks/MusicShell.K.js',
+            '_app/immutable/chunks/S.js',
+            '_app/immutable/chunks/SongPage.G.js',
+            '_app/immutable/chunks/clientService.J.js',
+            '_app/immutable/chunks/start.I.js',
+            '_app/immutable/entry/app.D.js',
+            '_app/immutable/entry/start.A.js',
+            '_app/immutable/nodes/0.B.js',
+            '_app/immutable/nodes/1.E.js',
+            '_app/immutable/nodes/12.F.js',
+        ])
     })
 })

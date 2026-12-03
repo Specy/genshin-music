@@ -29,13 +29,15 @@
 /// <reference lib="webworker" />
 import { GAME_IDENTITY } from '$game/identity';
 import { PUBLIC_SW_VERSION } from '$env/static/public';
-import { CacheFirst, NetworkFirst, Serwist } from 'serwist';
+import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
 import { isMusicServiceAddress, MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
 import {
   answersWithLibraryShell,
   answersWithOfflinePage,
-  LIBRARY_SHELL,
+  isLibraryRenderedPage,
+  keepShell,
+  keptShell,
   offlinePage,
 } from '$lib/offlinePage';
 
@@ -66,7 +68,15 @@ const serwist = new Serwist({
   clientsClaim: true,
   runtimeCaching: [
     {
-      // Catch-all (evaluated first): everything not explicitly forbidden.
+      // The Song Library's pages rendered on the server for each request: from the network only,
+      // kept by no cache, so that an answer of before (a song since taken down) is never shown in the
+      // place of what the App kept since; with no connection the catch handler answers with the
+      // library's shell, which draws them from what the App kept ($lib/offlinePage).
+      matcher: ({ request }) => isLibraryRenderedPage(request, workerPlace()),
+      handler: new NetworkOnly(),
+    },
+    {
+      // Catch-all: everything not explicitly forbidden.
       matcher: ({ url }) => {
         try {
           if (forbiddenCachedItems(new URL(url))) return false;
@@ -95,17 +105,22 @@ const serwist = new Serwist({
   ],
 });
 
+function workerPlace() {
+  return { scope: self.registration.scope, script: self.location.href };
+}
+
 // The Song Library's shell, kept as the worker installs where the library is (a build with a music
-// service): its three pages are rendered on the server for each request, so no file of them is kept
-// but the one of each address visited ($lib/offlinePage, answersWithLibraryShell).
-const libraryShell = (): string => new URL(LIBRARY_SHELL, self.registration.scope).href;
+// service), with every file it needs to start with no connection: the scripts and stylesheets its
+// page names, and the code of the library's pages and of the music switch, which the build lists
+// beside it (LIBRARY_SHELL_FILES). Its three pages are rendered on the server for each request and
+// kept by no cache: with no connection the shell stands for each ($lib/offlinePage).
 async function keepLibraryShell(): Promise<void> {
   if (MUSIC_SERVICE_ORIGIN === '') return;
+  // Beside the pages the catch-all keeps; not in the precache, whose entries serwist clears to its
+  // own list (empty) as it activates. Nothing here fails the worker's install.
   try {
-    // Beside the pages the catch-all keeps, which visiting the shell refreshes; not in the precache,
-    // whose entries serwist clears to its own list (empty) as it activates.
     const cache = await caches.open(RUNTIME_CACHE);
-    await cache.add(new Request(libraryShell(), { cache: 'reload' }));
+    await keepShell(cache, (request) => fetch(request), self.registration.scope);
   } catch (error) {
     console.error('[ServiceWorker] the library shell was not kept', error);
   }
@@ -116,11 +131,14 @@ async function keepLibraryShell(): Promise<void> {
 // top-level navigation of the App with the page this worker carries, which says that the page could
 // not be loaded with no connection ($lib/offlinePage). Anything else fails as it did, a network error.
 serwist.setCatchHandler(async ({ request }) => {
-  const scope = self.registration.scope;
-  const place = { scope, script: self.location.href };
+  const place = workerPlace();
+  const scope = place.scope;
   if (answersWithLibraryShell(request, place)) {
-    const shell = await caches.match(libraryShell(), { cacheName: RUNTIME_CACHE });
-    if (shell !== undefined) return shell;
+    const shell = await keptShell(
+      (url) => caches.match(url, { cacheName: RUNTIME_CACHE }),
+      place.scope
+    ).catch(() => null);
+    if (shell !== null) return shell;
   }
   if (!answersWithOfflinePage(request, place)) throw new Error(`No answer for ${request.url}`);
   return offlinePage({ scope, storageId: APP_NAME });
