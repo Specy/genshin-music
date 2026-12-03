@@ -41,8 +41,14 @@ export function withoutValue(
   error(503, 'Service Unavailable');
 }
 
-/** A permanent redirect to the page's canonical address, `path` being the App's own, with the query kept. */
-export function toCanonical(url: URL, path: string): never {
+/**
+ * A permanent redirect to the page's canonical address, `path` being the App's own, with the query
+ * kept. The slug follows a title or a handle, which can change and change back: a browser that kept
+ * the redirect from the old slug to the new one would then go round between the two, so the redirect
+ * is kept by nothing (no-store), and asked for again each time.
+ */
+export function toCanonical(url: URL, path: string, setHeaders?: LoadEvent['setHeaders']): never {
+  setHeaders?.({ 'cache-control': 'no-store' });
   // Through URL, so that the slug's letters of any script are written as an address writes them.
   redirect(301, `${new URL(base + path, url.origin).pathname}${url.search}`);
 }
@@ -50,25 +56,27 @@ export function toCanonical(url: URL, path: string): never {
 type PageEvent = Pick<
   LoadEvent<Partial<Record<'id' | 'slug', string>>>,
   'params' | 'url' | 'fetch'
->;
+> &
+  Partial<Pick<LoadEvent, 'setHeaders'>>;
 
 /**
  * A Published Song's page: the song, read as the page reads it (`{ id }`); its file never, so that
  * its notes stay out of the page (the sheet, Listen and Play read it in the browser).
  */
-export async function loadSongPage({ params, url, fetch }: PageEvent) {
+export async function loadSongPage({ params, url, fetch, setHeaders }: PageEvent) {
   const id = readSongIdParam(params.id);
   if (id === null) error(404, 'Not Found');
   const read = await readPublic(pagesReader(fetch).songs.get({ id }));
   if (read.kind !== 'found') return withoutValue(read);
   const song = read.value.song;
-  if (!slugIsCanonical(params.slug, slugOf(song.title))) toCanonical(url, songPageOf(song));
+  if (!slugIsCanonical(params.slug, slugOf(song.title)))
+    toCanonical(url, songPageOf(song), setHeaders);
   const { default: Page } = await import('$cmp/music/library/SongPage.svelte');
   return { rendered: { Page, page: read.value } };
 }
 
 /** An author's profile: with the first page of its songs in the page's first order, asked as the page asks it. */
-export async function loadAuthorPage({ params, url, fetch }: PageEvent) {
+export async function loadAuthorPage({ params, url, fetch, setHeaders }: PageEvent) {
   const id = readProfileIdParam(params.id);
   if (id === null) error(404, 'Not Found');
   const read = await readPublic(
@@ -76,7 +84,8 @@ export async function loadAuthorPage({ params, url, fetch }: PageEvent) {
   );
   if (read.kind !== 'found') return withoutValue(read);
   const author = read.value.author;
-  if (!slugIsCanonical(params.slug, slugOf(author.handle))) toCanonical(url, authorPageOf(author));
+  if (!slugIsCanonical(params.slug, slugOf(author.handle)))
+    toCanonical(url, authorPageOf(author), setHeaders);
   const { default: Page } = await import('$cmp/music/profile/AuthorPage.svelte');
   return { rendered: { Page, page: read.value } };
 }

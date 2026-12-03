@@ -123,6 +123,18 @@ describe('a song\'s page on the server', () => {
         }
     })
 
+    it('says that no one may keep the redirect: a title changed and changed back would go round', async () => {
+        const {id, fetch} = await service()
+        const setHeaders = vi.fn()
+        const toNew = await thrown(() => loadSongPage({params: {id, slug: 'moonlit-path-old'}, url: new URL(`http://app.example/library/song/${id}/moonlit-path-old`), fetch, setHeaders}))
+        if (!isRedirect(toNew)) throw new Error('no redirect')
+        expect(setHeaders).toHaveBeenCalledWith({'cache-control': 'no-store'})
+        setHeaders.mockClear()
+        const author = await thrown(() => loadAuthorPage({params: {id: ANA.id, slug: 'someone-else'}, url: new URL(`http://app.example/library/author/${ANA.id}/someone-else`), fetch, setHeaders}))
+        if (!isRedirect(author)) throw new Error('no redirect')
+        expect(setHeaders).toHaveBeenCalledWith({'cache-control': 'no-store'})
+    })
+
     it('writes a slug of any script as an address writes it', async () => {
         const {world, fetch} = await service()
         const id = await world.addSong({author: ANA.id, title: '月光 Serenade', file: songFile('月光 Serenade')})
