@@ -37,6 +37,18 @@ export function musicExpected(inputs: SwitchInputs = BROWSER): boolean {
   return typeof window !== 'undefined' && musicSourceOf(inputs) !== null;
 }
 
+/**
+ * Whether a page of accounts or of the Song Library draws the shape of what it will show, as it does
+ * until the start ends: in the browser while this page load may still turn the switch on, and always
+ * where no browser draws it, on the server for a request and as the page is prerendered. Such a page
+ * is there only in a build that can turn the switch on (src/params/account.ts), and only the browser
+ * knows whether it does: a "page not found" written into the page the server gives would be the
+ * first thing everyone sees, until the browser takes the page over.
+ */
+export function musicStarting(inBrowser: boolean, inputs: SwitchInputs = BROWSER): boolean {
+  return !music.on && !music.settled && (!inBrowser || musicExpected(inputs));
+}
+
 /** Where accounts, sync and the Song Library talk to, or null when they are off. */
 export function musicSourceOf(inputs: SwitchInputs): MusicSource {
   if (inputs.origin !== '') return 'service';

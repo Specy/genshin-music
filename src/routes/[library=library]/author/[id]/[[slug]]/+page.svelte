@@ -10,7 +10,7 @@
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import MusicOnly from '$cmp/music/MusicOnly.svelte';
-  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // An author's profile, /library/author/<id>/<slug>: there only where /library is (src/params/library.ts).
@@ -19,7 +19,7 @@
   // profile's ID from the address there, never while it is prerendered; so is the shape shown
   // until the start ends, which a load with the switch off never asks for. "← Song Library" stands
   // above both, so that it does not move when the page comes.
-  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+  const starting = $derived(musicStarting(browser));
 
   let { data } = $props();
   // The profile the server rendered (./+page.ts): drawn at once, the same as the browser takes it

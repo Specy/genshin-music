@@ -7,7 +7,7 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import MusicOnly from '$cmp/music/MusicOnly.svelte';
-  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // One's own Published Songs with their figures, /account/songs: there only where /account is
@@ -15,7 +15,7 @@
   // the switch off it is the App's "page not found". The page itself is loaded behind the switch
   // (MusicOnly), and so is the shape shown until the start ends, which a load with the switch off
   // never asks for.
-  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+  const starting = $derived(musicStarting(browser));
 </script>
 
 {#if music.on || starting}

@@ -7,7 +7,7 @@
   import NotFound from '$cmp/shell/NotFound.svelte';
   import MusicOnly from '$cmp/music/MusicOnly.svelte';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
-  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // Editing one's profile, /account/profile: there only where /account is (src/params/account.ts).
@@ -16,7 +16,7 @@
   // shape shown until the start ends, which a load with the switch off never asks for. The way back
   // and the title are drawn here, so that they stand while the rest loads; the title is the page's
   // one h1. PageHeader imports nothing of the music parts.
-  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+  const starting = $derived(musicStarting(browser));
 </script>
 
 {#if music.on || starting}

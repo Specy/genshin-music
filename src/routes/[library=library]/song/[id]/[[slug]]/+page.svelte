@@ -11,7 +11,7 @@
   import MusicOnly from '$cmp/music/MusicOnly.svelte';
   import SongPlaceholder from '$cmp/music/library/SongPlaceholder.svelte';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
-  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // A Published Song's page, /library/song/<id>/<slug>, exists only where /library does
@@ -19,7 +19,7 @@
   // song's hero card, as the page itself does while it loads, and with the switch off it is the
   // App's "page not found". The page itself, which names the song in the document's title, is
   // loaded behind the switch (MusicOnly).
-  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+  const starting = $derived(musicStarting(browser));
 
   let { data } = $props();
   // The page the server rendered, with its song (./+page.ts): drawn at once, the same as the browser

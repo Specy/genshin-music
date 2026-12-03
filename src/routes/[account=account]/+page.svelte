@@ -8,14 +8,16 @@
   import NotFound from '$cmp/shell/NotFound.svelte';
   import MusicOnly from '$cmp/music/MusicOnly.svelte';
   import AccountPlaceholder from '$cmp/music/AccountPlaceholder.svelte';
-  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // The address exists only in a build that can turn the music switch on (src/params/account.ts).
   // There, until the start ends the page shows the shape of its cards, and with the switch off
-  // (the development server without the demo) it is the App's "page not found". The page's own
-  // cards are loaded behind the switch (MusicOnly).
-  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+  // (the development server without the demo) it is the App's "page not found". The page as it is
+  // prerendered shows the shape too (musicStarting), never "page not found": the browser would show
+  // that first, until it takes the page over. The page's own cards are loaded behind the switch
+  // (MusicOnly).
+  const starting = $derived(musicStarting(browser));
 </script>
 
 {#if music.on || starting}

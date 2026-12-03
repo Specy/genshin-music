@@ -10,7 +10,7 @@
   import NotFound from '$cmp/shell/NotFound.svelte';
   import MusicOnly from '$cmp/music/MusicOnly.svelte';
   import LibraryPlaceholder from '$cmp/music/library/LibraryPlaceholder.svelte';
-  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // The address exists only in a build that can turn the music switch on (src/params/library.ts).
@@ -18,7 +18,7 @@
   // switch off (the development server without the demo) it is the App's "page not found". The
   // page itself is loaded behind the switch (MusicOnly). The h1 is PageHeading's, off-screen in
   // every state: the page's visible title is only its face (LibraryPage).
-  const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+  const starting = $derived(musicStarting(browser));
 
   let { data } = $props();
   // The view the server rendered (./+page.ts): drawn at once, the same as the browser takes it over,
