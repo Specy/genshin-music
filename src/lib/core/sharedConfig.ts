@@ -28,9 +28,11 @@ export const FOLDER_FILTER_TYPES = ['alphabetical', 'date-created'] as const
 // JSON by APP_NAME itself), so it lives here rather than legacyConfig.ts - same IS_DEV rationale as
 // that file (Vite's import.meta.env.DEV instead of Node's process.env.NODE_ENV) but written
 // directly since this file must stay importable without the $game alias.
-export const UPDATE_URL = import.meta.env.DEV
-    ? '/updates.json'
-    : 'https://raw.githubusercontent.com/Specy/genshin-music/main/public/updates.json'
+// The file is static/updates.json on main, the branch the App ships from: the SvelteKit migration
+// moved public/ to static/, and the old address has answered 404 since.
+export const PUBLISHED_UPDATE_URL =
+    'https://raw.githubusercontent.com/Specy/genshin-music/main/static/updates.json'
+export const UPDATE_URL = import.meta.env.DEV ? '/updates.json' : PUBLISHED_UPDATE_URL
 
 // old Config.ts:704-709 — `export const SPEED_CHANGERS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map(e
 // => { return {name: \`x${e}\`, value: e} })`. Game-independent (same 7 multipliers both games) -
