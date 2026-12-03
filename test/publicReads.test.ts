@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {clientReadsHeader, MUSIC_OFF, pagesReader, readPublic} from '../src/lib/music/publicReads'
+import {clientReadsHeader, MUSIC_OFF, musicPublicContract, pagesReader, readPublic} from '../src/lib/music/publicReads'
 import {encodeRpc} from '../src/lib/music/demoPages'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {encodeSongFile} from '../src/lib/sync/songFile'
@@ -47,8 +47,8 @@ const error = (_status: number, code: string, data?: unknown) =>
 describe('the address of a public read', () => {
     it('is a plain GET at /public/<procedure>, its input as oRPC\'s data, with no credentials', async () => {
         const {fetch, asked} = fetchAnswering(() => json(200, encodeRpc({songs: [], next: null})))
-        await readPublic(pagesReader(fetch).songs.list({game: 'sky', search: 'a b'}))
-        await readPublic(pagesReader(fetch).songs.get({id: 'song00000000000001'}))
+        await readPublic(pagesReader(fetch).songs.list({game: 'sky', search: 'a b'}), musicPublicContract.songs.list)
+        await readPublic(pagesReader(fetch).songs.get({id: 'song00000000000001'}), musicPublicContract.songs.get)
         const [list, song] = asked.map(({url}) => new URL(url))
         expect(list.origin).toBe('https://music.internal')
         expect(list.pathname).toBe('/public/songs/list')
@@ -71,16 +71,16 @@ describe('a public read', () => {
         const author = await world.service.public.authors.get({id: ANA.id})
         if (!song.ok || !list.ok || !author.ok) throw new Error('the stand-in did not answer')
         const reading = (value: unknown) => pagesReader(fetchAnswering(() => json(200, encodeRpc(value))).fetch)
-        expect(await readPublic(reading(song.value).songs.get({id}))).toEqual({kind: 'found', value: song.value})
-        expect(await readPublic(reading(list.value).songs.list({game: 'genshin'}))).toEqual({kind: 'found', value: list.value})
-        expect(await readPublic(reading(author.value).authors.get({id: ANA.id}))).toEqual({kind: 'found', value: author.value})
-        const read = await readPublic(reading(song.value).songs.get({id}))
+        expect(await readPublic(reading(song.value).songs.get({id}), musicPublicContract.songs.get)).toEqual({kind: 'found', value: song.value})
+        expect(await readPublic(reading(list.value).songs.list({game: 'genshin'}), musicPublicContract.songs.list)).toEqual({kind: 'found', value: list.value})
+        expect(await readPublic(reading(author.value).authors.get({id: ANA.id}), musicPublicContract.authors.get)).toEqual({kind: 'found', value: author.value})
+        const read = await readPublic(reading(song.value).songs.get({id}), musicPublicContract.songs.get)
         expect(read.kind === 'found' && read.value.song.publishedAt).toBeInstanceOf(Date)
     })
 
     it('tells apart a song or author not there, a limit, no service and no answer', async () => {
         const read = (answer: () => Response) =>
-            readPublic(pagesReader(fetchAnswering(answer).fetch).songs.get({id: 'song00000000000001'}))
+            readPublic(pagesReader(fetchAnswering(answer).fetch).songs.get({id: 'song00000000000001'}), musicPublicContract.songs.get)
         expect(await read(() => json(404, error(404, 'PUBLISHED_SONG_NOT_FOUND')))).toEqual({kind: 'not-found'})
         expect(await read(() => json(404, error(404, 'AUTHOR_NOT_FOUND')))).toEqual({kind: 'not-found'})
         expect(await read(() => json(429, error(429, 'RATE_LIMITED', {retryAfterSeconds: 30}), {'retry-after': '30'}))).toEqual({kind: 'limited', retryAfterSeconds: 30})
@@ -90,8 +90,15 @@ describe('a public read', () => {
         // AppPages' own answer to an address that is not a public read: no song is named, so no 404 page.
         expect(await read(() => json(404, {json: {defined: false, code: 'NOT_FOUND', message: 'NOT_FOUND'}}))).toEqual({kind: 'unavailable'})
         expect(await read(() => new Response('<html>', {status: 502}))).toEqual({kind: 'unavailable'})
+        // An answer the Contract does not allow is none: a field missing, or a date without its mark.
+        expect(await read(() => json(200, {json: {}}))).toEqual({kind: 'unavailable'})
+        const {world, id} = await standIn()
+        const song = await world.service.public.songs.get({id})
+        if (!song.ok) throw new Error('the stand-in did not answer')
+        const {meta: _meta, ...undated} = encodeRpc(song.value)
+        expect(await read(() => json(200, undated))).toEqual({kind: 'unavailable'})
         const offline = pagesReader(async () => { throw new TypeError('offline') })
-        expect(await readPublic(offline.songs.get({id: 'song00000000000001'}))).toEqual({kind: 'unavailable'})
+        expect(await readPublic(offline.songs.get({id: 'song00000000000001'}), musicPublicContract.songs.get)).toEqual({kind: 'unavailable'})
     })
 })
 
@@ -113,7 +120,7 @@ describe('a public read through SvelteKit\'s fetch in a load', () => {
     it('reads a limit with its Retry-After and other headers present, from the error\'s data alone', async () => {
         const headers = {'retry-after': '30', 'cache-control': 'no-store', 'x-request-id': 'req-1', 'ratelimit-reset': '30'}
         const read = (answer: () => Response) =>
-            readPublic(pagesReader(fetchAnswering(() => guarded(answer())).fetch).songs.get({id: 'song00000000000001'}))
+            readPublic(pagesReader(fetchAnswering(() => guarded(answer())).fetch).songs.get({id: 'song00000000000001'}), musicPublicContract.songs.get)
         expect(await read(() => json(429, error(429, 'RATE_LIMITED', {retryAfterSeconds: 30}), headers))).toEqual({kind: 'limited', retryAfterSeconds: 30})
         expect(await read(() => json(404, error(404, 'PUBLISHED_SONG_NOT_FOUND'), headers))).toEqual({kind: 'not-found'})
         const {world, id} = await standIn()

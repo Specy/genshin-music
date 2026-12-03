@@ -15,7 +15,14 @@
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
 import { startSignIn } from '@specy/specy-client/sign-in';
 import type { MusicAppService } from './service';
-import { listInput, listOf } from './publicReads';
+import { musicContract } from '@specy/specy-client/music';
+import {
+  answersContract,
+  listInput,
+  listOf,
+  musicPublicContract,
+  type ContractProcedure,
+} from './publicReads';
 import type { AppOwnError, ContractErrorView } from '../sync/service';
 
 /** A call of the client: its answer, and the errors its procedure declares. */
@@ -54,13 +61,21 @@ function isInputRefused(thrown: unknown): boolean {
   return isRecord(thrown) && thrown['code'] === 'BAD_REQUEST';
 }
 
-/** A call's answer as the App's interface gives it. */
-async function settle<T, E>(call: Call<T, E>): Promise<Settled<T, E>> {
+/**
+ * A call's answer as the App's interface gives it, checked against its procedure's Contract: the
+ * client gives back what came as it came, so that an answer with a field missing, or a date whose
+ * mark the client did not read, is no answer.
+ */
+async function settle<T, E>(
+  call: Call<T, E>,
+  procedure: ContractProcedure
+): Promise<Settled<T, E>> {
   const result = await safe(call);
-  // Every answer of the Contract is an object; anything else, such as a page a network put in the
-  // service's place, is no answer the Contract knows.
+  // Every answer of the Contract is an object of its output's shape; anything else, such as a page a
+  // network put in the service's place, is no answer the Contract knows.
   if (result.isSuccess) {
-    if (isPlainObject(result.data)) return { ok: true, value: result.data };
+    if (isPlainObject(result.data) && (await answersContract(result.data, procedure)))
+      return { ok: true, value: result.data };
     console.error('music: the service answered something else', result.data);
     return { ok: false, error: { code: 'NO_ANSWER' } };
   }
@@ -115,64 +130,82 @@ export function openClientService(
             return { ok: false, error: { code: 'NO_ANSWER' } };
         }
       },
-      current: () => settle(client.signIn.current()),
-      end: () => settle(client.signIn.end()),
+      current: () => settle(client.signIn.current(), musicContract.signIn.current),
+      end: () => settle(client.signIn.end(), musicContract.signIn.end),
     },
     songs: {
-      put: (input) => settle(client.songs.put(input)),
-      get: (input) => settle(client.songs.get(input)),
-      delete: (input) => settle(client.songs.delete(input)),
-      makeLocal: (input) => settle(client.songs.makeLocal(input)),
+      put: (input) => settle(client.songs.put(input), musicContract.songs.put),
+      get: (input) => settle(client.songs.get(input), musicContract.songs.get),
+      delete: (input) => settle(client.songs.delete(input), musicContract.songs.delete),
+      makeLocal: (input) => settle(client.songs.makeLocal(input), musicContract.songs.makeLocal),
     },
     deletedSongs: {
-      list: () => settle(client.deletedSongs.list()),
-      get: (input) => settle(client.deletedSongs.get(input)),
-      restore: (input) => settle(client.deletedSongs.restore(input)),
+      list: () => settle(client.deletedSongs.list(), musicContract.deletedSongs.list),
+      get: (input) => settle(client.deletedSongs.get(input), musicContract.deletedSongs.get),
+      restore: (input) =>
+        settle(client.deletedSongs.restore(input), musicContract.deletedSongs.restore),
     },
     folders: {
-      put: (input) => settle(client.folders.put(input)),
-      remove: (input) => settle(client.folders.remove(input)),
+      put: (input) => settle(client.folders.put(input), musicContract.folders.put),
+      remove: (input) => settle(client.folders.remove(input), musicContract.folders.remove),
     },
     changes: {
-      read: (input) => settle(client.changes.read(input)),
+      read: (input) => settle(client.changes.read(input), musicContract.changes.read),
     },
     library: {
-      readerPass: (input) => settle(client.library.readerPass(input)),
+      readerPass: (input) =>
+        settle(client.library.readerPass(input), musicContract.library.readerPass),
       publish: (input) =>
-        settle(client.library.publish({ ...input, categories: listOf(input.categories) })),
+        settle(
+          client.library.publish({ ...input, categories: listOf(input.categories) }),
+          musicContract.library.publish
+        ),
       publishAgain: (input) =>
-        settle(client.library.publishAgain({ ...input, categories: listOf(input.categories) })),
-      takeDown: (input) => settle(client.library.takeDown(input)),
-      listOwn: () => settle(client.library.listOwn()),
-      getOwn: (input) => settle(client.library.getOwn(input)),
-      figures: () => settle(client.library.figures()),
-      countDownload: (input) => settle(client.library.countDownload(input)),
+        settle(
+          client.library.publishAgain({ ...input, categories: listOf(input.categories) }),
+          musicContract.library.publishAgain
+        ),
+      takeDown: (input) => settle(client.library.takeDown(input), musicContract.library.takeDown),
+      listOwn: () => settle(client.library.listOwn(), musicContract.library.listOwn),
+      getOwn: (input) => settle(client.library.getOwn(input), musicContract.library.getOwn),
+      figures: () => settle(client.library.figures(), musicContract.library.figures),
+      countDownload: (input) =>
+        settle(client.library.countDownload(input), musicContract.library.countDownload),
     },
     reviews: {
-      put: (input) => settle(client.reviews.put(input)),
-      remove: (input) => settle(client.reviews.remove(input)),
-      getOwn: (input) => settle(client.reviews.getOwn(input)),
+      put: (input) => settle(client.reviews.put(input), musicContract.reviews.put),
+      remove: (input) => settle(client.reviews.remove(input), musicContract.reviews.remove),
+      getOwn: (input) => settle(client.reviews.getOwn(input), musicContract.reviews.getOwn),
     },
     reports: {
-      send: (input) => settle(client.reports.send(input)),
+      send: (input) => settle(client.reports.send(input), musicContract.reports.send),
     },
     notices: {
-      list: () => settle(client.notices.list()),
-      markRead: (input) => settle(client.notices.markRead(input)),
+      list: () => settle(client.notices.list(), musicContract.notices.list),
+      markRead: (input) => settle(client.notices.markRead(input), musicContract.notices.markRead),
     },
     profile: {
-      get: () => settle(client.profile.get()),
-      update: (input) => settle(client.profile.update({ ...input, links: listOf(input.links) })),
+      get: () => settle(client.profile.get(), musicContract.profile.get),
+      update: (input) =>
+        settle(
+          client.profile.update({ ...input, links: listOf(input.links) }),
+          musicContract.profile.update
+        ),
     },
     public: {
       songs: {
-        list: (input) => settle(client.public.songs.list(listInput(input))),
-        get: (input) => settle(client.public.songs.get(input)),
-        file: (input) => settle(client.public.songs.file(input)),
-        versions: (input) => settle(client.public.songs.versions({ ids: listOf(input.ids) })),
+        list: (input) =>
+          settle(client.public.songs.list(listInput(input)), musicPublicContract.songs.list),
+        get: (input) => settle(client.public.songs.get(input), musicPublicContract.songs.get),
+        file: (input) => settle(client.public.songs.file(input), musicPublicContract.songs.file),
+        versions: (input) =>
+          settle(
+            client.public.songs.versions({ ids: listOf(input.ids) }),
+            musicPublicContract.songs.versions
+          ),
       },
       authors: {
-        get: (input) => settle(client.public.authors.get(input)),
+        get: (input) => settle(client.public.authors.get(input), musicPublicContract.authors.get),
       },
     },
   };

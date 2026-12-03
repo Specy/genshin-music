@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {openClientService} from '../src/lib/music/clientService'
+import {answersContract, musicPublicContract} from '../src/lib/music/publicReads'
 
 // The music App Service behind the App's interface (src/lib/music/clientService.ts), on the
 // Contract's own client: how it calls, and how each answer becomes the App's.
@@ -67,6 +68,28 @@ describe('the answers', () => {
         expect(await page.service.profile.get()).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
         const offline = serviceAnswering(() => { throw new TypeError('offline') })
         expect(await offline.service.deletedSongs.list()).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+    })
+})
+
+describe('an answer the Contract does not allow', () => {
+    it('is NO_ANSWER: a date without its mark, a field missing, or an object of another shape', async () => {
+        // A pass whose expiry came with no date mark: the client gives it back as a string.
+        const undated = serviceAnswering(() => json(200, {json: {pass: 'abc', expiresAt: '2026-12-03T11:00:00Z'}}))
+        expect(await undated.service.library.readerPass({})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        const dated = serviceAnswering(() => json(200, {json: {pass: 'abc', expiresAt: '2026-12-03T11:00:00.000Z'}, meta: [['date', 'expiresAt']]}))
+        expect(await dated.service.library.readerPass({})).toEqual({ok: true, value: {pass: 'abc', expiresAt: new Date('2026-12-03T11:00:00.000Z')}})
+        const empty = serviceAnswering(() => json(200, {json: {}}))
+        expect(await empty.service.public.songs.get({id: 'song00000000000001'})).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(await empty.service.signIn.current()).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        const other = serviceAnswering(() => json(200, {json: {notices: 'none'}}))
+        expect(await other.service.notices.list()).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+    })
+
+    it('is not a song\'s file that came as one: the Contract allows it, and an answer with no file', async () => {
+        // The client reads the file beside the answer into a File, as the browser's FormData gives it.
+        const file = new File([new Uint8Array([31, 139, 8])], 'song.json.gz', {type: 'application/gzip'})
+        expect(await answersContract({id: 'song00000000000001', version: 1, file}, musicPublicContract.songs.file)).toBe(true)
+        expect(await answersContract({id: 'song00000000000001', version: 1, file: {}}, musicPublicContract.songs.file)).toBe(false)
     })
 })
 

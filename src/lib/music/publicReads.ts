@@ -8,11 +8,38 @@
  * input in the address, so that both are one address and share the edge's kept answer.
  */
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
-import { MUSIC_PUBLIC_PATH } from '@specy/specy-client/music';
+import { MUSIC_PUBLIC_PATH, musicPublicContract } from '@specy/specy-client/music';
 import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
 import type { LibraryQuery } from './contract';
 
-export { MUSIC_PUBLIC_PATH };
+export { MUSIC_PUBLIC_PATH, musicPublicContract };
+
+/** A schema of a procedure's answer, as the Contract holds it (Standard Schema). */
+interface OutputSchema {
+  readonly '~standard': { validate(value: unknown): unknown };
+}
+
+/** What of a procedure's Contract an answer is checked against: the schemas of its output. */
+export interface ContractProcedure {
+  readonly '~orpc': { readonly outputSchemas?: readonly OutputSchema[] | undefined };
+}
+
+/**
+ * Whether `value` is an answer the procedure's Contract allows: the client reads an answer back as
+ * it came, with no check of its own, so that an answer with a field missing, or a date the client
+ * could not put back, would reach the App as if it were one.
+ */
+export async function answersContract(
+  value: unknown,
+  procedure: ContractProcedure
+): Promise<boolean> {
+  const schemas = procedure['~orpc'].outputSchemas ?? [];
+  for (const schema of schemas) {
+    const result: unknown = await schema['~standard'].validate(value);
+    if (!isRecord(result) || result['issues'] !== undefined) return false;
+  }
+  return true;
+}
 
 /**
  * The origin the pages' reads are addressed to: the service's own, or, where none is configured
@@ -96,19 +123,22 @@ const NOT_FOUND_CODES: ReadonlySet<unknown> = new Set([
 ]);
 
 /**
- * One public read, as a page is drawn from it. Never throws: no answer, or one the client cannot
- * read, is 'unavailable'.
+ * One public read of `procedure`, as a page is drawn from it. Never throws: no answer, or one the
+ * client cannot read or the Contract does not allow, is 'unavailable'.
  */
 export async function readPublic<T, E>(
-  read: Promise<T> & { readonly __error?: { readonly type: E } }
+  read: Promise<T> & { readonly __error?: { readonly type: E } },
+  procedure: ContractProcedure
 ): Promise<PublicRead<T>> {
   const result = await safe(read);
-  // Every answer of the Contract is a plain object; anything else, such as a page put in the
-  // service's place, is no answer.
-  if (result.isSuccess)
-    return isPlainObject(result.data)
-      ? { kind: 'found', value: result.data }
-      : { kind: 'unavailable' };
+  // Every answer of the Contract is a plain object of its output's shape; anything else, such as a
+  // page put in the service's place, is no answer.
+  if (result.isSuccess) {
+    if (isPlainObject(result.data) && (await answersContract(result.data, procedure)))
+      return { kind: 'found', value: result.data };
+    console.error('music: a public read gave an answer the Contract does not allow');
+    return { kind: 'unavailable' };
+  }
   const thrown: unknown = result.error;
   const code = isRecord(thrown) ? thrown['code'] : null;
   if (code === MUSIC_OFF) return { kind: 'off' };

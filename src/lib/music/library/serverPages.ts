@@ -19,7 +19,13 @@ import type { LoadEvent } from '@sveltejs/kit';
 import { game } from '$game';
 import { musicGameOf } from '../accountView';
 import { LIBRARY_PAGE_DEFAULT } from '../contract';
-import { listInput, pagesReader, readPublic, type PublicRead } from '../publicReads';
+import {
+  listInput,
+  musicPublicContract,
+  pagesReader,
+  readPublic,
+  type PublicRead,
+} from '../publicReads';
 import {
   authorPageOf,
   readProfileIdParam,
@@ -66,7 +72,10 @@ type PageEvent = Pick<
 export async function loadSongPage({ params, url, fetch, setHeaders }: PageEvent) {
   const id = readSongIdParam(params.id);
   if (id === null) error(404, 'Not Found');
-  const read = await readPublic(pagesReader(fetch).songs.get({ id }));
+  const read = await readPublic(
+    pagesReader(fetch).songs.get({ id }),
+    musicPublicContract.songs.get
+  );
   if (read.kind !== 'found') return withoutValue(read);
   const song = read.value.song;
   if (!slugIsCanonical(params.slug, slugOf(song.title)))
@@ -80,7 +89,8 @@ export async function loadAuthorPage({ params, url, fetch, setHeaders }: PageEve
   const id = readProfileIdParam(params.id);
   if (id === null) error(404, 'Not Found');
   const read = await readPublic(
-    pagesReader(fetch).authors.get({ id, order: 'best', limit: LIBRARY_PAGE_DEFAULT })
+    pagesReader(fetch).authors.get({ id, order: 'best', limit: LIBRARY_PAGE_DEFAULT }),
+    musicPublicContract.authors.get
   );
   if (read.kind !== 'found') return withoutValue(read);
   const author = read.value.author;
@@ -101,9 +111,15 @@ export async function loadLibraryPage({ url, fetch }: Pick<PageEvent, 'url' | 'f
   const sections = !narrowed(view) && view.order === 'best';
   const reader = pagesReader(fetch);
   const [first, newest] = await Promise.all([
-    readPublic(reader.songs.list(listInput(queryOf(view, appGame)))),
+    readPublic(
+      reader.songs.list(listInput(queryOf(view, appGame))),
+      musicPublicContract.songs.list
+    ),
     sections
-      ? readPublic(reader.songs.list(listInput(queryOf({ ...view, order: 'newest' }, appGame))))
+      ? readPublic(
+          reader.songs.list(listInput(queryOf({ ...view, order: 'newest' }, appGame))),
+          musicPublicContract.songs.list
+        )
       : null,
   ]);
   if (first.kind !== 'found') return withoutValue(first);

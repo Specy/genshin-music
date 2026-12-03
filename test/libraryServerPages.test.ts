@@ -123,6 +123,14 @@ describe('a song\'s page on the server', () => {
         }
     })
 
+    it('is 503 for an answer the Contract does not allow, never 500', async () => {
+        const malformed = async () => new Response(JSON.stringify({json: {}}), {status: 200, headers: JSON_TYPE})
+        const url = new URL('http://app.example/library/song/song00000000000001')
+        const error = await thrown(() => loadSongPage({params: {id: 'song00000000000001'}, url, fetch: malformed}))
+        if (!isHttpError(error)) throw new Error('no error page')
+        expect(error.status).toBe(503)
+    })
+
     it('says that no one may keep the redirect: a title changed and changed back would go round', async () => {
         const {id, fetch} = await service()
         const setHeaders = vi.fn()
