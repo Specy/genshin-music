@@ -41,6 +41,12 @@ const DEMO_SIGNED_IN = 'music-demo-signed-in';
 const DEMO_LIMIT = 'music-demo-limit';
 
 /**
+ * To see what a check of texts that gives no answer shows (TEXT_CHECK_UNAVAILABLE, as when its
+ * daily allowance is spent): `?music-demo-text-check=off` in the address, for this page load.
+ */
+const DEMO_TEXT_CHECK = 'music-demo-text-check';
+
+/**
  * The demo's Listening Limits [0042], small so that each refusal can be met in a few listens: three
  * songs a day with no pass, then the pass's four an hour and six a day signed out, and eight a day
  * signed in. A page load seeds the demo again, and its counts with it.
@@ -333,6 +339,8 @@ export async function openDemoService(): Promise<MusicAppService> {
   if (window.localStorage.getItem(DEMO_SIGNED_IN) === 'yes') standIn.signInAs(DEMO_PROFILE);
   for (const call of new URL(window.location.href).searchParams.getAll(DEMO_LIMIT))
     standIn.limitCall(call, 60 * 60);
+  if (new URL(window.location.href).searchParams.get(DEMO_TEXT_CHECK) === 'off')
+    standIn.setTextCheck(false);
   // With no connection the demo answers nothing, as the service would: the pages say they are offline.
   const followConnection = () => standIn.setOffline(!window.navigator.onLine);
   on(window, 'online', followConnection);

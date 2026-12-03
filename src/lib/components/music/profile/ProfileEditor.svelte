@@ -279,13 +279,8 @@
     target?.focus();
     // The refusal under its field brought into view, however many lines it takes: a browser scrolls
     // what takes the focus only to the nearest edge, which the bar covers. A refusal of the save
-    // itself is in the bar, in view already.
-    const line =
-      problem.field === 'link'
-        ? (form?.links[problem.index]?.key ?? null)
-        : problem.field === 'save'
-          ? null
-          : problem.field;
+    // itself is the form's last line, brought into view over the bar, whose Save has the focus.
+    const line = problem.field === 'link' ? (form?.links[problem.index]?.key ?? null) : problem.field;
     if (line !== null)
       document
         .getElementById(problemId(typeof line === 'number' ? `link-${line}` : line))
@@ -662,10 +657,10 @@
     <div class="profile-hidden-status" role="status">
       {saving ? t('profile:saving') : ''}
     </div>
-    <!-- A refusal of the save itself stays in view just over the bar, as the bar does. -->
-    {#if problemOf('save') !== undefined}
-      <div class="profile-save-problem">{@render problemLine(problemOf('save'), 'save')}</div>
-    {/if}
+    <!-- A refusal of the save itself: the form's last line, just over where the bar stands at the
+         page's end, and brought into view there (focusOn). In the page's flow, so that it covers no
+         field wherever the page is scrolled. -->
+    {@render problemLine(problemOf('save'), 'save')}
     <StickyActionBar class="profile-bar" label={t('common:save')}>
       {#snippet status()}
         <span class="profile-bar-state">{@render standingLine()}</span>
@@ -1125,14 +1120,6 @@
     color: var(--accent-text);
     font-size: 1.0625rem;
     font-weight: 800;
-  }
-
-  /* Just over the bar, wherever the page is scrolled. */
-  .profile-save-problem {
-    position: sticky;
-    z-index: 4;
-    bottom: calc(var(--profile-bar, 3.375rem) + var(--profile-bar-offset) + 0.5rem);
-    margin-bottom: -0.5rem;
   }
 
   .profile-notice {

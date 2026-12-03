@@ -666,7 +666,7 @@ describe('editing one\'s profile', () => {
         expect(problems()[0]).toBe(`You can change your handle again on ${new Intl.DateTimeFormat('en', {dateStyle: 'long'}).format(after)}.`)
     })
 
-    it('says which text the service\'s check refuses, under it, and "try again in a moment" when the check does not answer', async () => {
+    it('says which text the service\'s check refuses, under it, and "try again later" when the check does not answer', async () => {
         const h = await openEditor()
         h.standIn.refuseText('rude')
         type(nameInput(), 'Rude Ana')
@@ -686,6 +686,10 @@ describe('editing one\'s profile', () => {
         save().click()
         await vi.waitFor(() => expect(problems()).toEqual(['Your profile cannot be changed right now. Try again later.']))
         expect(nameInput()?.value).toBe('Ana')
+        // In the page's flow, the form's last line just before the bar: never drawn over a field.
+        const refusal = document.querySelector('.profile-problem[role="alert"]')
+        expect(refusal?.parentElement?.classList.contains('profile-editor')).toBe(true)
+        expect(refusal?.nextElementSibling?.classList.contains('profile-bar')).toBe(true)
     })
 
     it('a description holding a link is said under it, and the count of characters left follows it', async () => {
