@@ -15,5 +15,8 @@ export const prerender = true;
 export const load: LayoutLoad = async () => {
   if (!browser || appStarted()) return;
   const lang = languageOfTag(document.documentElement.lang);
-  if (lang !== null && lang !== 'en' && i18n.language !== lang) await setI18nLanguage(i18n, lang);
+  if (lang === null || lang === 'en' || i18n.language === lang) return;
+  // With no strings to be had (no connection since the page came), the page is taken over in
+  // English, and says so, until AppInit switches it as the App starts.
+  if (!(await setI18nLanguage(i18n, lang))) document.documentElement.lang = 'en';
 };
