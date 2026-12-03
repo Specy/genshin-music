@@ -24,6 +24,7 @@
   import { hasTooltip } from '../../utility/tooltip';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibrarySongRow from './LibrarySongRow.svelte';
+  import ReaderCheck from './ReaderCheck.svelte';
   import { songService } from '$core/Services/SongService';
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
@@ -357,6 +358,9 @@
     {/if}
   </div>
 </div>
+
+<!-- The check of a reader with no sign-in, as on the library's pages: the tab reads files too. -->
+<ReaderCheck />
 
 <style>
   .library-tab {

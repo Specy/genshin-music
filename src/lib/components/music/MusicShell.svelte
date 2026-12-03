@@ -184,3 +184,6 @@
 <MusicPart signedIn load={() => import('./VersionChoice.svelte')} props={{}} />
 <!-- A report's dialog, for anyone: a song's page and a profile's report through it. -->
 <MusicPart load={() => import('./ReportNote.svelte')} props={{}} />
+<!-- The check of a reader with no sign-in, for a file read on any page: one with nothing open to check
+     with otherwise reads with no pass, and meets the no-pass allowance sooner (library/readerPass.ts). -->
+<MusicPart load={() => import('./library/ReaderCheck.svelte')} props={{ prepare: false }} />

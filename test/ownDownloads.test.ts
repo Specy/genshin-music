@@ -8,7 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 // search can keep only the person's own songs or only their Downloads. Against the stand-in of the
 // music App Service (test/musicHarness.svelte.ts).
 
-vi.mock('$app/navigation', () => ({goto: vi.fn(async () => {}), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
+vi.mock('$app/navigation', () => ({goto: vi.fn(async () => {}), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
 vi.mock('$app/paths', () => ({
     resolve: (path: string, params: Record<string, string> = {}) =>
         path
@@ -38,6 +38,7 @@ import {askVersions, versionsShown} from '../src/lib/music/library/ownDownloads.
 import {uneditedDownload} from '../src/lib/music/library/unedited.svelte'
 import {readSongFile} from '../src/lib/music/library/kept'
 import {buildComposedSong} from './builders'
+import MusicShell from '../src/lib/components/music/MusicShell.svelte'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 
@@ -209,6 +210,28 @@ describe('a Download among the person\'s songs', () => {
         const copies = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === first)
         expect(copies.map(copy => copy.library?.downloadedFrom?.version).sort()).toEqual([1, 2])
         await vi.waitFor(() => expect(rowOf('Old Starfall').querySelector('[data-newer-version]')).toBeNull())
+    })
+
+    it('downloads the new version with a Reader Pass signed out: the check every page has runs for it', async () => {
+        harness = await startHarness({signedIn: false})
+        const {first} = await library(harness)
+        const songs = await ownSongs([{name: 'Old Starfall', from: {id: first, version: 1}}])
+        const shellPlace = document.createElement('div')
+        document.body.append(shellPlace)
+        const shell = mount(MusicShell, {target: shellPlace})
+        try {
+            await vi.waitFor(() => expect(shellPlace.querySelector('.reader-check')).not.toBeNull(), {timeout: 10000})
+            // It asks for no pass as the page opens: only a file read with none to read it with runs it.
+            expect(harness.standIn.calls).not.toContain('library.readerPass')
+            showPanel(songs, 'composer')
+            await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Download the new version'))
+            menuRow('Old Starfall', 'Download the new version').click()
+            await vi.waitFor(() => expect(toasts()).toContain('The new version of "Starfall Overture" is in your songs now.'))
+            expect(harness.standIn.fileReads.at(-1)?.pass).toMatch(/^stand-in-pass-/)
+        } finally {
+            unmount(shell)
+            shellPlace.remove()
+        }
     })
 
     it('asks nothing, and shows no filter, in a panel with no Download', async () => {

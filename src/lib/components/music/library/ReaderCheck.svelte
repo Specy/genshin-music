@@ -6,6 +6,11 @@
    * (library/readerCheck.ts). As the page opens, once the start has read who is signed in, the pass
    * is asked for, so that it is ready by the first listen; signed out that runs the check, which most
    * people never see. Drawn in the page's corner, where a doubtful reader's checkbox shows.
+   *
+   * MusicShell places one on every page with `prepare` off: it asks for nothing as the page opens,
+   * and runs only when a file is read there with no pass to read it with, as the Download of a newer
+   * version in the person's own songs does; a library page's or the Player's Library tab's own takes
+   * its place while it is open.
    */
   import { untrack } from 'svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -13,6 +18,8 @@
   import { READER_CHECK_SITE_KEY } from '$lib/sync/config';
   import { readerPasses, useReaderCheck } from '$lib/music/library/readerPass';
   import { standInCheck, turnstileCheck } from '$lib/music/library/readerCheck';
+
+  let { prepare = true }: { prepare?: boolean } = $props();
 
   let container = $state<HTMLDivElement | null>(null);
 
@@ -33,7 +40,7 @@
   $effect(() => {
     const service = music.service;
     void music.session;
-    if (!music.ready || service === null) return;
+    if (!prepare || !music.ready || service === null) return;
     untrack(() => readerPasses.prepare(service));
   });
 </script>
