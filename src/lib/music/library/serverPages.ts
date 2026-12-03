@@ -19,14 +19,7 @@ import type { LoadEvent } from '@sveltejs/kit';
 import { game } from '$game';
 import { musicGameOf } from '../accountView';
 import { LIBRARY_PAGE_DEFAULT } from '../contract';
-import {
-  publicReadAddress,
-  readAuthorPage,
-  readLibraryPage,
-  readPublic,
-  readSongPage,
-  type PublicRead,
-} from '../publicReads';
+import { listInput, pagesReader, readPublic, type PublicRead } from '../publicReads';
 import {
   authorPageOf,
   readProfileIdParam,
@@ -66,7 +59,7 @@ type PageEvent = Pick<
 export async function loadSongPage({ params, url, fetch }: PageEvent) {
   const id = readSongIdParam(params.id);
   if (id === null) error(404, 'Not Found');
-  const read = await readPublic(fetch, publicReadAddress('songs/get', { id }), readSongPage);
+  const read = await readPublic(pagesReader(fetch).songs.get({ id }));
   if (read.kind !== 'found') return withoutValue(read);
   const song = read.value.song;
   if (!slugIsCanonical(params.slug, slugOf(song.title))) toCanonical(url, songPageOf(song));
@@ -78,12 +71,9 @@ export async function loadSongPage({ params, url, fetch }: PageEvent) {
 export async function loadAuthorPage({ params, url, fetch }: PageEvent) {
   const id = readProfileIdParam(params.id);
   if (id === null) error(404, 'Not Found');
-  const address = publicReadAddress('authors/get', {
-    id,
-    order: 'best',
-    limit: LIBRARY_PAGE_DEFAULT,
-  });
-  const read = await readPublic(fetch, address, readAuthorPage);
+  const read = await readPublic(
+    pagesReader(fetch).authors.get({ id, order: 'best', limit: LIBRARY_PAGE_DEFAULT })
+  );
   if (read.kind !== 'found') return withoutValue(read);
   const author = read.value.author;
   if (!slugIsCanonical(params.slug, slugOf(author.handle))) toCanonical(url, authorPageOf(author));
@@ -100,14 +90,11 @@ export async function loadLibraryPage({ url, fetch }: Pick<PageEvent, 'url' | 'f
   if (appGame === null) return NOT_RENDERED;
   const view = readLibraryAddress(url.searchParams);
   const sections = !narrowed(view) && view.order === 'best';
+  const reader = pagesReader(fetch);
   const [first, newest] = await Promise.all([
-    readPublic(fetch, publicReadAddress('songs/list', queryOf(view, appGame)), readLibraryPage),
+    readPublic(reader.songs.list(listInput(queryOf(view, appGame)))),
     sections
-      ? readPublic(
-          fetch,
-          publicReadAddress('songs/list', queryOf({ ...view, order: 'newest' }, appGame)),
-          readLibraryPage
-        )
+      ? readPublic(reader.songs.list(listInput(queryOf({ ...view, order: 'newest' }, appGame))))
       : null,
   ]);
   if (first.kind !== 'found') return withoutValue(first);

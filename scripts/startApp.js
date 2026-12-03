@@ -1,6 +1,7 @@
 import clc from 'cli-color';
 import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
+import { LOCAL_APP_ADDRESSES, musicChoice, musicEnv } from './musicService.js';
 
 const GAMES = {
   Sky: { id: 'sky' },
@@ -22,11 +23,25 @@ if (!['Genshin', 'Sky'].includes(chosenApp)) {
 
 async function execute() {
   const { id } = GAMES[chosenApp];
+  // The music App Service it talks to: the local one unless --music= or MUSIC_SERVICE says
+  // otherwise (scripts/musicService.js). The App then runs at the local address the service
+  // accepts it at, http://<game>-music.specy.localhost:<port>.
+  const music = musicChoice();
+  const env = musicEnv(music);
+  const { host, port } = LOCAL_APP_ADDRESSES[id];
   await prepareGameStatic(id, '');
   console.log(clc.yellow.bold(`Starting ${chosenApp} dev server`));
-  execSync('npm run dev', {
+  console.log(
+    env.PUBLIC_MUSIC_SERVICE_ORIGIN === ''
+      ? clc.yellow('Music service: none (the switch is off; ?music-demo opens the demo)')
+      : clc.yellow(`Music service: ${music}, ${env.PUBLIC_MUSIC_SERVICE_ORIGIN}`)
+  );
+  console.log(clc.yellow(`Open http://${host}:${port}`));
+  if (music === 'local')
+    console.log(clc.yellow("Start the local servers first: specy-services' pnpm start."));
+  execSync(`npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`, {
     stdio: 'inherit',
-    env: { ...process.env, PUBLIC_GAME: id, PUBLIC_SW_VERSION: SW_VERSION },
+    env: { ...process.env, ...env, PUBLIC_GAME: id, PUBLIC_SW_VERSION: SW_VERSION },
   });
 }
 

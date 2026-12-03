@@ -1,9 +1,13 @@
+const serviceOrigin: unknown = import.meta.env.PUBLIC_MUSIC_SERVICE_ORIGIN;
 /**
- * The music App Service's origin, such as https://music.example: sync and the service worker both
- * read it from here. Empty until the service is ready, so that no sync runs and the service worker
- * keeps what it kept before. The service worker imports this file, so it imports nothing.
+ * The music App Service's origin, such as https://music-api.specy.app: the build's
+ * PUBLIC_MUSIC_SERVICE_ORIGIN, which the deploy workflows set from the repository's variables
+ * (MUSIC_SERVICE_ORIGIN for production, MUSIC_SERVICE_ORIGIN_BETA for the betas). Empty in every
+ * build without it: then the music switch is off (src/lib/music/switch.svelte.ts), no sync runs and
+ * the service worker keeps what it kept before. Sync, the switch and the service worker read it
+ * from here; the service worker imports this file, so it imports nothing.
  */
-export const MUSIC_SERVICE_ORIGIN: string = '';
+export const MUSIC_SERVICE_ORIGIN: string = typeof serviceOrigin === 'string' ? serviceOrigin : '';
 
 const siteKey: unknown = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 /**

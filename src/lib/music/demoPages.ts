@@ -18,7 +18,38 @@ import {
   type LibraryQuery,
   type LibrarySongInput,
 } from './contract';
-import { encodeRpc, isRecord, MUSIC_PUBLIC_PATH } from './publicReads';
+import { MUSIC_PUBLIC_PATH } from './publicReads';
+
+type Segment = string | number;
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A value in the RPC form, as the service answers one (oRPC's RPC JSON serializer, which the
+ * Contract's client reads): what the development server's demo and the tests answer with. Dates go
+ * to the meta; a property left undefined is left out.
+ */
+export function encodeRpc(value: unknown): { json: unknown; meta?: (Segment | 'date')[][] } {
+  const meta: (Segment | 'date')[][] = [];
+  const walk = (at: unknown, path: Segment[]): unknown => {
+    if (at instanceof Date) {
+      meta.push(['date', ...path]);
+      return Number.isNaN(at.getTime()) ? null : at.toISOString();
+    }
+    if (Array.isArray(at)) return at.map((item, index) => walk(item, [...path, index]));
+    if (isRecord(at)) {
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(at))
+        if (item !== undefined) out[key] = walk(item, [...path, key]);
+      return out;
+    }
+    return at;
+  };
+  const json = walk(value, []);
+  return meta.length === 0 ? { json } : { json, meta };
+}
 import type { MusicAppService } from './service';
 import { openServerDemo } from './demoService';
 
@@ -47,9 +78,20 @@ function fromAnswer(
 ): Response {
   if (got.ok) return answer(200, encodeRpc(got.value));
   const status = STATUS_OF[got.error.code] ?? 503;
+  // The App's own two codes stand for what the service sends undefined: BAD_REQUEST, or a failure.
+  if (got.error.code === 'INPUT_REFUSED' || got.error.code === 'NO_ANSWER') {
+    const code = got.error.code === 'INPUT_REFUSED' ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR';
+    return answer(status, { json: { defined: false, code, message: code } });
+  }
   return answer(status, {
-    json: { defined: true, code: got.error.code, status, message: got.error.code },
+    json: { defined: true, code: got.error.code, message: got.error.code, ...dataOf(got.error) },
   });
+}
+
+/** An error's data, as the service sends it beside its code: what the App spread in, but the code. */
+function dataOf(error: { readonly code: string }): { data?: unknown } {
+  const data = Object.fromEntries(Object.entries(error).filter(([key]) => key !== 'code'));
+  return Object.keys(data).length === 0 ? {} : { data: encodeRpc(data).json };
 }
 
 function inputOf(address: URL): unknown {

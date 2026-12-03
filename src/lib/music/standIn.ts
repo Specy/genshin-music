@@ -126,10 +126,11 @@ type FileRefusal = Extract<
       | 'EMPTY_SONG';
   }
 >;
-type TextVerdict = Extract<
-  MusicError,
-  { readonly code: 'TEXT_REFUSED' | 'TEXT_CHECK_UNAVAILABLE' }
-> | null;
+/** The automatic check's verdict on the texts of a publishing (CheckedTextField) or of a profile (ProfileTextField). */
+type TextVerdict<F extends CheckedTextField | ProfileTextField> =
+  | { readonly code: 'TEXT_REFUSED'; readonly fields: readonly F[] }
+  | { readonly code: 'TEXT_CHECK_UNAVAILABLE' }
+  | null;
 
 /** The answer to input the Contract's schemas refuse: the server's BAD_REQUEST, as the App reads it. */
 const INPUT_REFUSED = { ok: false, error: { code: 'INPUT_REFUSED' } } as const;
@@ -634,12 +635,12 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     held.handle ??= held.generatedHandle;
   }
 
-  function textVerdict(
+  function textVerdict<F extends CheckedTextField | ProfileTextField>(
     texts: readonly {
-      readonly field: CheckedTextField | ProfileTextField;
+      readonly field: F;
       readonly text: string | null;
     }[]
-  ): TextVerdict {
+  ): TextVerdict<F> {
     const checked = texts.flatMap(({ field, text }) => (text === null ? [] : [{ field, text }]));
     const refusing = refusedText?.toLowerCase() ?? null;
     const fields =

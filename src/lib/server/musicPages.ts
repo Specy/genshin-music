@@ -65,13 +65,13 @@ function json(status: number, body: unknown): Response {
 
 /** No music service for this request: the page is drawn as with the switch off. */
 export function musicOff(): Response {
-  return json(503, { json: { defined: false, code: MUSIC_OFF, status: 503, message: MUSIC_OFF } });
+  return json(503, { json: { defined: false, code: MUSIC_OFF, message: MUSIC_OFF } });
 }
 
 /** The service did not answer. */
 export function noAnswer(): Response {
   return json(503, {
-    json: { defined: false, code: 'NO_ANSWER', status: 503, message: 'NO_ANSWER' },
+    json: { defined: false, code: 'NO_ANSWER', message: 'NO_ANSWER' },
   });
 }
 

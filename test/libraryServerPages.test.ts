@@ -19,7 +19,8 @@ vi.mock('$app/paths', () => ({base: '', resolve: (path: string) => path}))
 import {loadAuthorPage, loadLibraryPage, loadSongPage} from '../src/lib/music/library/serverPages'
 import {NOT_RENDERED, readsForServer} from '../src/lib/music/library/pageLoads'
 import {markAppStarted} from '../src/lib/appStarted'
-import {encodeRpc, publicReadAddress} from '../src/lib/music/publicReads'
+import {MUSIC_PAGES_ORIGIN} from '../src/lib/music/publicReads'
+import {encodeRpc} from '../src/lib/music/demoPages'
 import {queryOf, readLibraryAddress} from '../src/lib/music/library/view'
 import {LIBRARY_PAGE_DEFAULT} from '../src/lib/music/contract'
 import {musicAppStandIn} from '../src/lib/music/standIn'
@@ -35,6 +36,8 @@ import {demoAskedOfServer} from '../src/lib/music/demoChoice'
 import {buildComposedSong} from './builders'
 import {game} from '$game'
 import {musicGameOf} from '../src/lib/music/accountView'
+
+const JSON_TYPE = {'content-type': 'application/json'}
 
 /** The App's game, as the Contract names it: the library's home reads its songs. */
 const APP_GAME = musicGameOf(game.id) ?? 'genshin'
@@ -64,11 +67,18 @@ async function service() {
             procedure === 'songs/get' ? await world.service.public.songs.get(input_ as {id: string})
             : procedure === 'authors/get' ? await world.service.public.authors.get(input_ as {id: string})
             : await world.service.public.songs.list(input_ as {game: typeof APP_GAME})
-        if (got.ok) return new Response(JSON.stringify(encodeRpc(got.value)), {status: 200})
+        if (got.ok) return new Response(JSON.stringify(encodeRpc(got.value)), {status: 200, headers: JSON_TYPE})
         const status = got.error.code.endsWith('NOT_FOUND') ? 404 : 503
-        return new Response(JSON.stringify({json: {defined: true, code: got.error.code, status}}), {status})
+        return new Response(JSON.stringify({json: {defined: true, code: got.error.code, message: got.error.code}}), {status, headers: JSON_TYPE})
     }
     return {world, id, fetch, asked}
+}
+
+/** The address the Contract's client reads a public read at: GET /public/<procedure>, its input as oRPC's data. */
+function publicReadAddress(procedure: string, input: unknown): string {
+    const query = new URLSearchParams()
+    query.append('data', JSON.stringify({json: input}))
+    return `${MUSIC_PAGES_ORIGIN}/public/${procedure}?${query}`
 }
 
 async function thrown(run: () => Promise<unknown>): Promise<unknown> {
@@ -81,7 +91,7 @@ async function thrown(run: () => Promise<unknown>): Promise<unknown> {
 }
 
 const failing = (status: number, code: string) => async () =>
-    new Response(JSON.stringify({json: {defined: true, code, status}}), {status})
+    new Response(JSON.stringify({json: {defined: code !== 'MUSIC_OFF' && code !== 'NO_ANSWER', code, message: code}}), {status, headers: JSON_TYPE})
 
 beforeEach(() => {
     where.browser = false

@@ -282,7 +282,9 @@ export type RefusalPlace =
 export function refusalPlace(error: MusicError): RefusalPlace {
   switch (error.code) {
     case 'TEXT_REFUSED': {
-      const fields = CHECKED_TEXT_FIELDS.filter((field) => error.fields.includes(field));
+      const fields = CHECKED_TEXT_FIELDS.filter((field) =>
+        error.fields.some((refused) => refused === field)
+      );
       return fields.length > 0 ? { at: 'fields', fields } : { at: 'fault' };
     }
     case 'REMIX_NOT_FOUND':

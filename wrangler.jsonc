@@ -14,6 +14,13 @@
 // MUSIC is the music App Service's AppPages entrypoint (specy-services, services/music/src/
 // app-pages.ts): the public reads of the Song Library, through a service binding, for the pages
 // rendered on the server. A build with no music service configured never calls it.
+//
+// Locally (`npm run dev:*`, `npm run preview:*`) MUSIC is the local music Worker by default:
+// "specy-music" is its name in specy-services, and Wrangler's registry of the Workers running on
+// this machine connects the binding to the one its `pnpm start` runs. With --music=beta
+// (scripts/musicService.js) the development server and the preview use the *-local-beta
+// environments below instead, whose binding reaches Beta's music Worker at Cloudflare (remote);
+// they are for running the App on this machine only, never deployed.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "music-app-local",
@@ -45,6 +52,45 @@
       "main": "build/workers/skyMusic/cloudflare/_worker.js",
       "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
       "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+    },
+    // For a local run against Beta's music service (--music=beta): the development server's
+    // binding (svelte.config.js), and each game's preview. Never deployed.
+    "local-beta": {
+      "name": "music-app-local-beta",
+      "services": [
+        {
+          "binding": "MUSIC",
+          "service": "specy-music-beta",
+          "entrypoint": "AppPages",
+          "remote": true,
+        },
+      ],
+    },
+    "genshin-local-beta": {
+      "name": "genshin-music-local-beta",
+      "main": "build/workers/genshinMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
+      "services": [
+        {
+          "binding": "MUSIC",
+          "service": "specy-music-beta",
+          "entrypoint": "AppPages",
+          "remote": true,
+        },
+      ],
+    },
+    "sky-local-beta": {
+      "name": "sky-music-local-beta",
+      "main": "build/workers/skyMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
+      "services": [
+        {
+          "binding": "MUSIC",
+          "service": "specy-music-beta",
+          "entrypoint": "AppPages",
+          "remote": true,
+        },
+      ],
     },
     // build:all-no-root: both Apps under their base paths, from build/ as it is.
     "single-domain-beta": {

@@ -45,13 +45,39 @@ You can run `npm run dev:sky` or `npm run dev:genshin`.
 
 Note: there is also a plain `npm run dev`, but it skips the per-game asset setup step, so it is not a supported way to run the app - always use one of the two commands above.
 
+## The music service (accounts, sync and the Song Library)
+
+Accounts, sync and the Song Library talk to the music App Service of [specy-services](https://github.com/Specy/specy-services). `npm run dev:sky` and `npm run dev:genshin` use the **local** one by default: start specy-services' servers first (`pnpm start` there, after its `pnpm run setup` and `pnpm build`), then open the address the dev command prints, which is the one the local service accepts the App at: <http://sky-music.specy.localhost:8602> for Sky Music, <http://genshin-music.specy.localhost:8603> for Genshin Music. Signing in goes through the local Platform, whose mailer only writes to its log (specy-services' README, "Signing in").
+
+Pick another with `--music=` (or the environment variable `MUSIC_SERVICE`; `--music` wins):
+
+| Choice                        | The App talks to                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--music=local` (the default) | the local music service, <http://music-api.specy.localhost:8601>                                                                                             |
+| `--music=beta`                | Beta's, <https://beta.music-api.specy.app>, which accepts App addresses other than production's, so a local App can sign in against it once Beta is deployed |
+| `--music=none`                | no service: accounts, sync and the Song Library are off as in a build without one, and `?music-demo` opens the demo                                          |
+
+```sh
+npm run dev:sky                      # the local music service
+npm run dev:sky -- --music=beta      # Beta's
+MUSIC_SERVICE=none npm run dev:genshin
+```
+
+The Song Library's pages are rendered on the server. On the development server they read the music service through the `MUSIC` binding (`wrangler.jsonc`): the local music Worker, found through Wrangler's registry of the Workers running on this machine, or with `--music=beta` Beta's, through the `local-beta` environment's remote binding (it needs `wrangler login` to an account that can reach it). `PUBLIC_MUSIC_SERVICE_ORIGIN` set in the environment is used as it is, whatever the choice.
+
+A build has no music service unless it is given one: the deploy workflows set `PUBLIC_MUSIC_SERVICE_ORIGIN` from the repository's variables `MUSIC_SERVICE_ORIGIN` (production) and `MUSIC_SERVICE_ORIGIN_BETA` (the betas). Without them, nothing of accounts, sync or the Song Library loads. To run a build with its Worker locally, against the local service by default:
+
+```sh
+npm run build:sky -- --music=local && npm run preview:sky      # or --music=beta for both
+```
+
 # How to build
 
 You can use the scripts `npm run build:genshin` and `npm run build:sky` which will build the correct app, or `npm run build:all` to build both. These build for hosting each app at the root of its own domain.
 
 If instead you want to host both apps on the same domain under a subpath (e.g. `example.com/genshinMusic`, `example.com/skyMusic`), use `npm run build:genshin-no-root`, `npm run build:sky-no-root` or `npm run build:all-no-root`.
 
-Once you have a build, you can serve it locally with `npm run preview:genshin` or `npm run preview:sky`.
+Once you have a build, you can serve it locally with `npm run preview:genshin` or `npm run preview:sky` (with its Worker, in Wrangler's local runtime; see "The music service" above for `--music=`).
 
 # Tech stack
 

@@ -11,6 +11,13 @@ import { themeCopyKey } from '$lib/components/theme/themeCopy';
 // renders within the request, so the request's own is read as the render starts.
 renderLanguageFrom(() => getRequestEvent().locals.lang);
 
+/** The headers of an answer that the Contract's client reads (oRPC's fetch adapter). */
+const CLIENT_READS: ReadonlySet<string> = new Set([
+  'content-type',
+  'content-length',
+  'content-disposition',
+]);
+
 /** The key app.html's first-paint script reads the theme's copy under: the App's own. */
 const THEME_KEY = themeCopyKey(APP_NAME);
 
@@ -26,6 +33,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   const lang = (await loadServerLanguage(event.fetch, chosen)) ? chosen : 'en';
   event.locals.lang = lang;
   return resolve(event, {
+    // The Song Library's pages read the music service with the Contract's client, in their loads
+    // (src/lib/music/publicReads.ts), which reads an answer by these headers: on the server, and
+    // in the browser from the answer the server read and kept in the page.
+    filterSerializedResponseHeaders: (name) => CLIENT_READS.has(name),
     transformPageChunk: ({ html }) =>
       html.replace('%app.lang%', lang).replace('%app.theme_key%', THEME_KEY),
   });

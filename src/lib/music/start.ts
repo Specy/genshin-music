@@ -6,6 +6,7 @@
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { APP_NAME } from '$core/legacyConfig';
+import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { accountStore } from '$stores/AccountStore.svelte';
 import type { MusicAppService } from './service';
@@ -25,7 +26,10 @@ async function openMusicService(source: MusicSource): Promise<MusicAppService | 
     const { openDemoService } = await import('./demoService');
     return openDemoService();
   }
-  // The music App Service's own client takes this place once the Contract's package is published.
+  if (source === 'service' && MUSIC_SERVICE_ORIGIN !== '') {
+    const { openClientService } = await import('./clientService');
+    return openClientService(MUSIC_SERVICE_ORIGIN);
+  }
   return null;
 }
 

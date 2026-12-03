@@ -1,152 +1,132 @@
 /**
- * The music App Service as the sync engine calls it: the procedures and shapes of its Contract
- * (specy-services, packages/specy-client/src/music/contract.ts and ids.ts), restated here so that
- * the app depends on no package that is not published yet. The real client is wired in later
- * behind this interface; the tests use the stand-in in ./standIn.ts.
+ * The music App Service as the sync engine calls it: the procedures of its Contract (specy-services,
+ * packages/specy-client/src/music), with every limit, list and shape taken from its package,
+ * @specy/specy-client/music, as the App holds them (View). The real client is behind this interface
+ * in src/lib/music/clientService.ts; the tests use the stand-in in ./standIn.ts.
  *
  * Every call answers instead of throwing. An error is the Contract's code with its data, and two
  * codes are the App's own: NO_ANSWER stands for a call that got no answer at all (offline, the
  * service down, or an answer that is not the Contract's), and INPUT_REFUSED for a call the service
  * answered it could not take as it was sent (BAD_REQUEST: its input schema refused it).
  */
+import type * as z from 'zod';
+import type * as Contract from '@specy/specy-client/music';
+import type { MusicClientError } from '@specy/specy-client/music/client';
+import { SongId as SongIdSchema } from '@specy/specy-client/music';
 
-/** The largest file of a Synced Song, as the app sends it, compressed. */
-export const SONG_FILE_MAX_BYTES = 1024 * 1024;
-
-/** The largest a song's file may be once decompressed. */
-export const SONG_FILE_MAX_UNPACKED_BYTES = 2 * 1024 * 1024;
-
-/** Why a file is not taken as a song (NOT_A_SONG). */
-export const SONG_FILE_REFUSALS = [
-  'not-compressed',
-  'too-large-unpacked',
-  'not-json',
-  'not-a-song',
-  'old-version',
-  'newer-version',
-  'invalid',
-] as const;
-export type SongFileRefusal = (typeof SONG_FILE_REFUSALS)[number];
-
-/** The longest folder name the service takes, in UTF-16 code units. */
-export const FOLDER_NAME_MAX = 100;
+export {
+  SONG_FILE_MAX_BYTES,
+  SONG_FILE_MAX_UNPACKED_BYTES,
+  SONG_FILE_REFUSALS,
+  FOLDER_NAME_MAX,
+  SONG_NAME_MAX,
+  CHANGES_PAGE_MAX,
+  CHANGES_PAGE_DEFAULT,
+  CHANGES_KEPT_DAYS,
+  DELETED_SONGS_LIST_MAX,
+  FOLDER_SORT_ORDERS,
+  REFUSAL_REASONS,
+} from '@specy/specy-client/music';
 
 /**
- * The longest name of a song the service reads in its file, in UTF-16 code units: the song format's
- * bound, past which the file is not a song (NOT_A_SONG).
+ * A value of the Contract as the App holds it: read-only all through, an ID or a version a plain
+ * string or number (the package brands the service's answers alone, so an answer is one of these
+ * too), dates as Date and files as File.
  */
-export const SONG_NAME_MAX = 255;
+export type View<T> = T extends z.core.$brand
+  ? T extends string
+    ? string
+    : T extends number
+      ? number
+      : T
+  : T extends Date | Blob
+    ? T
+    : T extends object
+      ? { readonly [K in keyof T]: View<T[K]> }
+      : T;
 
-/** The most changes one page of `changes.read` gives, and how many it gives when not asked. */
-export const CHANGES_PAGE_MAX = 500;
-export const CHANGES_PAGE_DEFAULT = 200;
+/** A schema's value as the App holds it. */
+type Of<S extends z.ZodType> = View<z.input<S>>;
 
 /**
- * How long after a song or a folder is deleted, or a song moved back to its device, the notice of
- * it stays in the order of changes, in days: a device that has not read the changes in that time is
- * answered PLACE_FORGOTTEN, and reads the whole collection again from the start. The service also
- * keeps a bounded number of such notices, the oldest going first, with the same answer.
+ * Whether an ID is one the service takes for a song or a folder that a device made: the
+ * Contract's shape of SongId, which FolderId shares.
  */
-export const CHANGES_KEPT_DAYS = 90;
-
-/** The most kept songs `deletedSongs.list` gives. */
-export const DELETED_SONGS_LIST_MAX = 500;
-
-export const FOLDER_SORT_ORDERS = ['alphabetical', 'date-created'] as const;
-export type FolderSortOrder = (typeof FOLDER_SORT_ORDERS)[number];
-
-/** The shape of a song's or a folder's ID, which the device chooses and the service checks. */
-const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
 export function isServiceId(id: string): boolean {
-  return DEVICE_ID.test(id);
+  return SongIdSchema.safeParse(id).success;
 }
 
+export type SongFileRefusal = Of<typeof Contract.SongFileRefusal>;
+export type FolderSortOrder = Of<typeof Contract.FolderSortOrder>;
 /** A song's ID, chosen by the device that made it: the song's own `id`. */
-export type SongId = string;
+export type SongId = Of<typeof Contract.SongId>;
 /** A folder's ID, chosen by the device that made it: the folder's own `id`. */
-export type FolderId = string;
+export type FolderId = Of<typeof Contract.FolderId>;
 /** The public ID of the music profile of the Account signed in: the only ID the app is told. */
-export type ProfileId = string;
+export type ProfileId = Of<typeof Contract.ProfileId>;
 /** The version of a Synced Song, which the service raises by one on every change; 0 for none. */
-export type SongVersion = number;
+export type SongVersion = Of<typeof Contract.SongVersion>;
 /** A place in the order of changes of an Account's collection for one game; 0 is the start. */
-export type ChangePosition = number;
-
+export type ChangePosition = Of<typeof Contract.ChangePosition>;
 /** How many Synced Songs the Account may have across the music Apps, and how many it has. */
-export interface Allowance {
-  readonly allowed: number;
-  readonly used: number;
-}
-
+export type Allowance = Of<typeof Contract.Allowance>;
 /**
  * One change in the order of an Account's collection for this game, at its place. Each song and
  * each folder appears once, as it is now, at the place of its last change.
  */
-export type Change =
-  | {
-      readonly kind: 'song-synced' | 'song-deleted' | 'song-made-local';
-      readonly position: ChangePosition;
-      readonly id: SongId;
-      readonly version: SongVersion;
-    }
-  | {
-      readonly kind: 'folder-put';
-      readonly position: ChangePosition;
-      readonly id: FolderId;
-      readonly name: string;
-      readonly sortOrder: FolderSortOrder;
-    }
-  | { readonly kind: 'folder-removed'; readonly position: ChangePosition; readonly id: FolderId };
-
+export type Change = Of<typeof Contract.Change>;
 export type SongChange = Extract<Change, { readonly version: SongVersion }>;
 export type FolderChange = Exclude<Change, SongChange>;
-
 /** A Synced Song deleted and kept, which can be brought back until `keptUntil`. */
-export interface DeletedSong {
-  readonly id: SongId;
-  /** The name the song's file had at its last put, cut as the service keeps it; empty when it holds none. */
-  readonly name: string;
-  readonly version: SongVersion;
-  readonly deletedAt: Date;
-  readonly keptUntil: Date;
+export type DeletedSong = Of<typeof Contract.DeletedSong>;
+export type RefusalReason = Of<typeof Contract.RefusalReason>;
+export type MusicProfile = Of<typeof Contract.MusicProfile>;
+export type SignInState = Of<typeof Contract.SignInState>;
+
+/**
+ * An error the Contract declares, as the App holds it: its code, with its data spread in. Read
+ * from the client's own error types, so that each code carries exactly the data the Contract says.
+ */
+export type ContractErrorView<E> = E extends {
+  readonly code: infer C extends string;
+  readonly data: infer D;
+  readonly defined: boolean;
 }
+  ? unknown extends D
+    ? { readonly code: C }
+    : { readonly code: C } & View<D>
+  : never;
 
-export const REFUSAL_REASONS = ['suspended', 'closed', 'removed'] as const;
-export type RefusalReason = (typeof REFUSAL_REASONS)[number];
-
-export interface MusicProfile {
-  readonly id: ProfileId;
-  readonly displayName: string | null;
-}
-
-export type SignInState =
-  { readonly signedIn: false } | { readonly signedIn: true; readonly profile: MusicProfile };
-
-export type ServiceError =
-  | { readonly code: 'SIGNED_OUT' }
-  | { readonly code: 'ACCOUNT_REFUSED'; readonly reason: RefusalReason }
-  | { readonly code: 'RETURN_NOT_ALLOWED' }
-  | { readonly code: 'SONG_NOT_FOUND' }
-  | { readonly code: 'VERSION_MOVED_ON'; readonly version: SongVersion }
-  | { readonly code: 'FILE_TOO_LARGE'; readonly maxBytes: number }
-  /** The file is not a song the service takes, for the reason it carries. */
-  | { readonly code: 'NOT_A_SONG'; readonly reason: SongFileRefusal }
-  | ({ readonly code: 'ALLOWANCE_FULL' } & Allowance)
-  | { readonly code: 'FOLDER_LIMIT_REACHED'; readonly max: number }
-  | { readonly code: 'RATE_LIMITED'; readonly retryAfterSeconds: number }
-  /**
-   * The place a device read changes from is older than the oldest change the service still keeps:
-   * a deletion after it may have been removed for good. Nothing is answered; the device reads
-   * again from 0, the start, and settles what it holds against the whole collection.
-   */
-  | { readonly code: 'PLACE_FORGOTTEN' }
+/** The App's own codes: a call that got no answer the Contract knows, and one whose input was refused. */
+export type AppOwnError =
   | { readonly code: 'NO_ANSWER' }
   /**
    * The service could not take what was sent (BAD_REQUEST): a fault of what the App sent, which the
    * App checks first; never a sign of being offline.
    */
   | { readonly code: 'INPUT_REFUSED' };
+
+/** The codes of the Contract's part that the sync engine calls. */
+type SyncCode =
+  | 'SIGNED_OUT'
+  | 'ACCOUNT_REFUSED'
+  | 'RETURN_NOT_ALLOWED'
+  | 'SONG_NOT_FOUND'
+  | 'VERSION_MOVED_ON'
+  | 'FILE_TOO_LARGE'
+  | 'NOT_A_SONG'
+  | 'ALLOWANCE_FULL'
+  | 'FOLDER_LIMIT_REACHED'
+  | 'RATE_LIMITED'
+  /**
+   * The place a device read changes from is older than the oldest change the service still keeps:
+   * a deletion after it may have been removed for good. Nothing is answered; the device reads
+   * again from 0, the start, and settles what it holds against the whole collection.
+   */
+  | 'PLACE_FORGOTTEN';
+
+export type ServiceError =
+  Extract<ContractErrorView<MusicClientError>, { readonly code: SyncCode }> | AppOwnError;
 
 export type ServiceErrorCode = ServiceError['code'];
 

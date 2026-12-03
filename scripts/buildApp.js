@@ -2,12 +2,16 @@ import clc from 'cli-color';
 import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
 import { packageGame, startPackaging, writeSingleDomain } from './packageWorker.js';
+import { musicChoice, musicEnv } from './musicService.js';
 
 const GAMES = {
   Sky: { id: 'sky', outDir: 'skyMusic' },
   Genshin: { id: 'genshin', outDir: 'genshinMusic' },
 };
 const chosenApp = process.argv[2];
+// Historical quirk, preserved: any third argument that is not a --flag (scripts pass "false")
+// builds under a subpath.
+const noRoot = process.argv.slice(3).some((arg) => !arg.startsWith('--'));
 const date = new Date();
 // scripts/commentOnlyCheck.js pins PUBLIC_SW_VERSION so two builds of identical
 // source hash identically; every other caller leaves it unset and gets today's
@@ -22,6 +26,12 @@ if (!['Genshin', 'Sky', 'All'].includes(chosenApp)) {
   process.exit(1);
 }
 
+// The music App Service the build talks to. A build for people takes it from the environment, as
+// the deploy workflows set PUBLIC_MUSIC_SERVICE_ORIGIN from the repository's variables, and has
+// none without it; --music=local|beta|none (scripts/musicService.js) is for a local build, such as
+// one to preview with npm run preview:*.
+const musicBuildEnv = musicEnv(musicChoice(process.argv, {}, null));
+
 async function execute() {
   const toBuild = chosenApp === 'All' ? ['Sky', 'Genshin'] : [chosenApp];
   try {
@@ -30,13 +40,14 @@ async function execute() {
       const { id, outDir } = GAMES[app];
       // Historical quirk, preserved: NO third argv → base '' (production
       // build:all); ANY third argv (scripts pass "false") → subpath base.
-      const basePath = process.argv[3] ? `/${outDir}` : '';
+      const basePath = noRoot ? `/${outDir}` : '';
       console.log(clc.bold.yellow(`Building ${app}...`));
       await prepareGameStatic(id, basePath);
       execSync('npm run build', {
         stdio: 'inherit',
         env: {
           ...process.env,
+          ...musicBuildEnv,
           PUBLIC_GAME: id,
           PUBLIC_SW_VERSION: SW_VERSION,
           // Kit's `version.name` (svelte.config.js). It MUST change per deploy: Kit's client
@@ -57,8 +68,7 @@ async function execute() {
       console.log(clc.green(`${app} build complete \n`));
     }
     // Both Apps under their base paths, as one Worker for the single-domain beta.
-    if (chosenApp === 'All' && process.argv[3])
-      writeSingleDomain(Object.values(GAMES).map((g) => g.outDir));
+    if (chosenApp === 'All' && noRoot) writeSingleDomain(Object.values(GAMES).map((g) => g.outDir));
     console.log(clc.bold.green('Build complete \n'));
     process.exit(0);
   } catch (e) {

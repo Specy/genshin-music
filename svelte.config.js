@@ -41,8 +41,14 @@ const config = {
     // says, and scripts/buildApp.js moves each game's build to build/<game> (BUILD_PATH).
     adapter: adapter({
       config: 'wrangler.jsonc',
-      // The development server's `platform.env` (the MUSIC binding): wrangler.jsonc's top level.
-      platformProxy: { configPath: 'wrangler.jsonc', persist: false },
+      // The development server's `platform.env` (the MUSIC binding): wrangler.jsonc's top level,
+      // which binds the local music Worker, or its local-beta environment, Beta's, when the run
+      // chose Beta's service (scripts/musicService.js, --music=beta).
+      platformProxy: {
+        configPath: 'wrangler.jsonc',
+        persist: false,
+        ...(process.env.MUSIC_SERVICE === 'beta' && { environment: 'local-beta' }),
+      },
     }),
     paths: {
       base: basePath,
