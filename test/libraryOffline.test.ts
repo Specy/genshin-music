@@ -62,6 +62,10 @@ import {libraryKeeper, type KeptList, type KeptSong} from '../src/lib/music/libr
 import {goto} from '$app/navigation'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {buildComposedSong} from './builders'
+import {music} from '../src/lib/music/switch.svelte'
+import {game as currentGame} from '$game'
+
+const GAME = currentGame.id === 'sky' ? 'sky' : 'genshin'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 
@@ -483,6 +487,62 @@ describe("a song's page with no answer from the service", () => {
         expect(target.querySelector('.song-sheet-seen')).toBeNull()
         expect(target.querySelector('.song-offline-line')).toBeNull()
         expect(file).not.toHaveBeenCalled()
+    })
+})
+
+describe('a page the server rendered, taken over before the start has read who is signed in', () => {
+    it('is kept once it is known: a song\'s page', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, ['Moonlit Path'])
+        const page = await harness.standIn.service.public.songs.get({id: ids['Moonlit Path']})
+        if (!page.ok) throw new Error('the stand-in did not answer')
+        // The service is open; sync is still reading the session from the device.
+        music.sessionRead = false
+        expect(libraryKeeper.owner()).toBeUndefined()
+        openAt(`/library/song/${ids['Moonlit Path']}`)
+        mounted.push(mount(SongPage, {target, props: {initial: page.value}}))
+        flushSync()
+        await vi.waitFor(() => expect(text(songTitle())).toBe('Moonlit Path'))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(await libraryKeeper.song(null, ids['Moonlit Path'])).toBeNull()
+        music.sessionRead = true
+        flushSync()
+        await vi.waitFor(async () => expect(await libraryKeeper.song(null, ids['Moonlit Path'])).not.toBeNull())
+    })
+
+    it('is kept once it is known: the library\'s lists', async () => {
+        harness = await startHarness({signedIn: false})
+        await seed(harness, ['Moonlit Path', 'Starfall Overture'])
+        const best = await harness.standIn.service.public.songs.list({game: GAME, order: 'best'})
+        const newest = await harness.standIn.service.public.songs.list({game: GAME, order: 'newest'})
+        if (!best.ok || !newest.ok) throw new Error('the stand-in did not answer')
+        music.sessionRead = false
+        openAt('/library')
+        mounted.push(mount(LibraryPage, {target, props: {initial: {key: '', first: best.value, newest: newest.value}}}))
+        flushSync()
+        await vi.waitFor(() => expect(titles().length).toBeGreaterThan(0))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(await libraryKeeper.lists(null)).toEqual([])
+        music.sessionRead = true
+        flushSync()
+        await vi.waitFor(async () => expect((await libraryKeeper.lists(null)).map(list => list.view).sort()).toEqual(['', 'sort=newest']))
+    })
+
+    it('is not kept when the page closed first', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, ['Moonlit Path'])
+        const page = await harness.standIn.service.public.songs.get({id: ids['Moonlit Path']})
+        if (!page.ok) throw new Error('the stand-in did not answer')
+        music.sessionRead = false
+        openAt(`/library/song/${ids['Moonlit Path']}`)
+        mounted.push(mount(SongPage, {target, props: {initial: page.value}}))
+        flushSync()
+        await vi.waitFor(() => expect(text(songTitle())).toBe('Moonlit Path'))
+        closePage()
+        music.sessionRead = true
+        flushSync()
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(await libraryKeeper.song(null, ids['Moonlit Path'])).toBeNull()
     })
 })
 

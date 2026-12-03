@@ -63,6 +63,7 @@
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import { libraryKeeper, type Owner } from '$lib/music/library/kept';
+  import { keepOnceKnown } from '$lib/music/library/keepOnceKnown.svelte';
   import { EarlierLists, earlierFor } from '$lib/music/library/earlierLists.svelte';
   import {
     filtersChosen,
@@ -263,11 +264,23 @@
   );
 
   let alive = true;
+  /** What waits to be kept until who is signed in is known (keepOnceKnown): given up as the page closes. */
+  const waitingToKeep: (() => void)[] = [];
+  function keepList(owner: Owner | undefined, view: string, songs: readonly LibrarySong[]) {
+    const waiting = keepOnceKnown(
+      libraryKeeper,
+      owner,
+      (by) => void libraryKeeper.keepList(by, view, songs)
+    );
+    if (waiting !== null) waitingToKeep.push(waiting);
+  }
+
   onMount(() => {
     setPageVisited('library');
     return () => {
       alive = false;
       dropTyping();
+      for (const stop of waitingToKeep.splice(0)) stop();
     };
   });
 
@@ -375,15 +388,14 @@
         request: asked.request,
         listed: { kind: 'ready', songs: initial.first.songs, next: initial.first.next },
       };
-      void libraryKeeper.keepList(asked.owner, initial.key, initial.first.songs);
+      keepList(asked.owner, initial.key, initial.first.songs);
       return;
     }
     const listed = await firstPage(asked.service, asked.view, appGame);
     // Only the newest request's answer is shown, and none once the page is left.
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, listed };
-    if (listed.kind === 'ready')
-      void libraryKeeper.keepList(asked.owner, viewKey(asked.view), listed.songs);
+    if (listed.kind === 'ready') keepList(asked.owner, viewKey(asked.view), listed.songs);
   }
 
   /** The Newest section's songs: the first page of the view in the newest order, kept as that list. */
@@ -398,14 +410,13 @@
         request: asked.request,
         listed: { kind: 'ready', songs: kept.songs, next: kept.next },
       };
-      void libraryKeeper.keepList(asked.owner, viewKey(of), kept.songs);
+      keepList(asked.owner, viewKey(of), kept.songs);
       return;
     }
     const listed = await firstPage(asked.service, of, appGame);
     if (!alive || asked.request !== request) return;
     newest = { request: asked.request, listed };
-    if (listed.kind === 'ready')
-      void libraryKeeper.keepList(asked.owner, viewKey(of), listed.songs);
+    if (listed.kind === 'ready') keepList(asked.owner, viewKey(of), listed.songs);
   }
 
   /** "See all" of a section: the one list of its order, with the focus on its heading. */
@@ -467,7 +478,7 @@
     const added = got.value.songs.filter((song) => !known.has(song.id));
     const songs = [...asked.listed.songs, ...added];
     answer = { request: asked.request, listed: { kind: 'ready', songs, next: got.value.next } };
-    void libraryKeeper.keepList(asked.owner, asked.view, songs);
+    keepList(asked.owner, asked.view, songs);
     more = null;
     // The button that had the focus is gone: it goes to the first song added, or to the button.
     await tick();

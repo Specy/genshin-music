@@ -96,6 +96,7 @@
     type FileRead,
     type Owner,
   } from '$lib/music/library/kept';
+  import { keepOnceKnown } from '$lib/music/library/keepOnceKnown.svelte';
   import { ReviewDraft, signInToReview, takeKeptScore } from '$lib/music/library/review.svelte';
   import {
     downloadAndSay,
@@ -315,10 +316,22 @@
   /** Play needs the song's file, which cannot come now; the person's own song needs nothing. */
   const cannotPlay = $derived(yours === null && away !== null && !fileHere);
 
+  /** What waits to be kept until who is signed in is known (keepOnceKnown): given up as the page closes. */
+  const waitingToKeep: (() => void)[] = [];
+  function keepSong(owner: Owner | undefined, kept: LibrarySongPage) {
+    const waiting = keepOnceKnown(
+      libraryKeeper,
+      owner,
+      (by) => void libraryKeeper.keepSong(by, kept)
+    );
+    if (waiting !== null) waitingToKeep.push(waiting);
+  }
+
   onMount(() => {
     setPageVisited('librarySong');
     return () => {
       alive = false;
+      for (const stop of waitingToKeep.splice(0)) stop();
     };
   });
 
@@ -414,7 +427,7 @@
     if (!initialTaken && initial !== null && initial.song.id === asked.id) {
       initialTaken = true;
       answer = { request: asked.request, shown: { kind: 'ready', page: initial } };
-      void libraryKeeper.keepSong(asked.owner, initial);
+      keepSong(asked.owner, initial);
       return;
     }
     let next: Shown;
@@ -432,8 +445,7 @@
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, shown: next };
     // Only an answer the page took is kept, for whom it was asked for; a song gone goes from all.
-    if (next.kind === 'ready' && next.seen === undefined)
-      void libraryKeeper.keepSong(asked.owner, next.page);
+    if (next.kind === 'ready' && next.seen === undefined) keepSong(asked.owner, next.page);
     else if (next.kind === 'not-found') void libraryKeeper.forgetSong(asked.id);
   }
 
