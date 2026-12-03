@@ -280,7 +280,8 @@
     // The refusal under its field brought into view, however many lines it takes: a browser scrolls
     // what takes the focus only to the nearest edge, which the bar covers. A refusal of the save
     // itself is the form's last line, brought into view over the bar, whose Save has the focus.
-    const line = problem.field === 'link' ? (form?.links[problem.index]?.key ?? null) : problem.field;
+    const line =
+      problem.field === 'link' ? (form?.links[problem.index]?.key ?? null) : problem.field;
     if (line !== null)
       document
         .getElementById(problemId(typeof line === 'number' ? `link-${line}` : line))
