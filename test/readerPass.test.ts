@@ -1,8 +1,8 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {RENEW_BEFORE_MS, ReaderPassKeeper, type CheckRun, type HumanCheck, type ListeningRefusal} from '../src/lib/music/library/readerPass'
+import {CHECK_BUDGET_MS, RENEW_BEFORE_MS, ReaderPassKeeper, type CheckRun, type CheckWatch, type HumanCheck, type ListeningRefusal} from '../src/lib/music/library/readerPass'
 import {musicAppStandIn, type StandInListening} from '../src/lib/music/standIn'
 import {READER_PASS_SECONDS} from '../src/lib/music/contract'
-import {STAND_IN_CHECK_TOKENS} from '../src/lib/music/library/readerCheck'
+import {STAND_IN_CHECK_TOKENS, TURNSTILE_LOAD_MS, turnstileCheck, type TurnstileApi, type TurnstileOptions} from '../src/lib/music/library/readerCheck'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {buildComposedSong} from './builders'
 
@@ -48,7 +48,23 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.restoreAllMocks()
+    vi.useRealTimers()
 })
+
+/** A check that never answers unless `answer` does, keeping each run's watch. */
+function hangingCheck(answer: (watch: CheckWatch) => Promise<CheckRun> = () => new Promise(() => {})) {
+    const watches: CheckWatch[] = []
+    const check = {watches, run: (watch: CheckWatch) => { watches.push(watch); return answer(watch) }}
+    return check
+}
+
+/** Whether `promise` has settled once what is pending now has run. */
+async function settled(promise: Promise<unknown>): Promise<boolean> {
+    let done = false
+    void promise.then(() => { done = true }, () => { done = true })
+    await vi.advanceTimersByTimeAsync(0)
+    return done
+}
 
 describe('the pass, signed in', () => {
     it('is asked for with no check, carried by every read, and asked for once for reads that come together', async () => {
@@ -116,11 +132,29 @@ describe('the pass, signed out', () => {
         expect(check.runs).toBe(1)
     })
 
-    it('a check that did not pass offers signing in and reads nothing', async () => {
+    it('a check that did not pass still reads with no pass: the songs opened today and the few a day that need none come, and only past them is signing in offered', async () => {
         const w = await world(SMALL, checkOf({kind: 'token', token: STAND_IN_CHECK_TOKENS.failed}))
-        expect(await w.keeper.readFile(w.standIn.service, w.songs[0])).toEqual({ok: false, error: {code: 'CHECK_FAILED'}})
-        expect(w.standIn.fileReads).toEqual([])
-        expect(w.said).toEqual([{code: 'CHECK_FAILED'}])
+        expect((await w.keeper.readFile(w.standIn.service, w.songs[0])).ok).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toBeUndefined()
+        expect(w.said).toEqual([])
+        expect(await w.keeper.readFile(w.standIn.service, w.songs[1])).toEqual({ok: false, error: {code: 'PASS_NEEDED'}})
+        expect(w.said).toEqual([{code: 'PASS_NEEDED'}])
+        // A song already opened today costs nothing, and comes with no pass too.
+        expect((await w.keeper.readFile(w.standIn.service, w.songs[0])).ok).toBe(true)
+        expect(w.said).toHaveLength(1)
+        // A refused read with no pass is not made once more.
+        expect(w.standIn.fileReads).toHaveLength(3)
+    })
+
+    it('a pass refused, and a check that does not pass for a new one, is not read again: a refused pass counts as none', async () => {
+        let verdict: string = STAND_IN_CHECK_TOKENS.passed
+        const w = await world({...SMALL, callerWithoutPass: {hour: 2, day: 0}}, {run: async () => ({kind: 'token', token: verdict})})
+        await w.keeper.readFile(w.standIn.service, w.songs[0])
+        w.standIn.changeNetwork()
+        verdict = STAND_IN_CHECK_TOKENS.failed
+        expect(await w.keeper.readFile(w.standIn.service, w.songs[1])).toEqual({ok: false, error: {code: 'PASS_NEEDED'}})
+        expect(w.standIn.fileReads).toHaveLength(2)
+        expect(w.said).toEqual([{code: 'PASS_NEEDED'}])
     })
 
     it('a check that gives the service no answer still has its pass', async () => {
@@ -178,5 +212,127 @@ describe('the pass, signed out', () => {
         const pass = w.standIn.fileReads[0].pass ?? 'none'
         for (const storage of [localStorage, sessionStorage])
             for (let at = 0; at < storage.length; at++) expect(storage.getItem(storage.key(at) ?? '')).not.toContain(pass)
+    })
+})
+
+describe('a check that hangs instead of failing', () => {
+    it(`is waited for ${CHECK_BUDGET_MS / 1000} seconds at most, then stopped, and the read goes with no pass`, async () => {
+        vi.useFakeTimers()
+        const check = hangingCheck()
+        const w = await world(SMALL, check)
+        const read = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS - 1)
+        expect(await settled(read)).toBe(false)
+        expect(check.watches[0].signal.aborted).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect((await read).ok).toBe(true)
+        expect(check.watches[0].signal.aborted).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toBeUndefined()
+        expect(w.said).toEqual([])
+    })
+
+    it('is not run again on that page, so the next listens do not wait: only once who is signed in changes', async () => {
+        vi.useFakeTimers()
+        const check = hangingCheck()
+        const w = await world(SMALL, check)
+        const first = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS)
+        await first
+        // The next listen reads at once, with no pass and no check.
+        const next = w.keeper.readFile(w.standIn.service, w.songs[0])
+        expect(await settled(next)).toBe(true)
+        expect((await next).ok).toBe(true)
+        expect(check.watches).toHaveLength(1)
+        // Signed in and out again, the check is tried once more.
+        w.newSession()
+        const later = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(0)
+        expect(check.watches).toHaveLength(2)
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS)
+        await later
+    })
+
+    it('a check that asks the person something (a checkbox) has the time they take', async () => {
+        vi.useFakeTimers()
+        const check = hangingCheck(watch => new Promise(resolve => {
+            watch.asking()
+            setTimeout(() => resolve({kind: 'token', token: STAND_IN_CHECK_TOKENS.passed}), 30_000)
+        }))
+        const w = await world(SMALL, check)
+        const read = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS * 2)
+        expect(await settled(read)).toBe(false)
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect((await read).ok).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toMatch(/^stand-in-pass-/)
+        expect(check.watches[0].signal.aborted).toBe(false)
+    })
+
+    it('a check that throws is the same as one that cannot run', async () => {
+        vi.useFakeTimers()
+        const w = await world(SMALL, {run: () => { throw new Error('broken') }})
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        expect((await w.keeper.readFile(w.standIn.service, w.songs[0])).ok).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toBeUndefined()
+    })
+})
+
+describe('Turnstile that hangs, in the flow of a listen', () => {
+    /** A Turnstile whose widgets never answer, as one whose challenge hangs. */
+    function silentTurnstile() {
+        const rendered: TurnstileOptions[] = []
+        const removed: string[] = []
+        const api: TurnstileApi = {
+            render: (_container, options) => { rendered.push(options); return `widget-${rendered.length}` },
+            remove: widget => { removed.push(widget) },
+        }
+        return {api, rendered, removed}
+    }
+
+    it('a widget that never answers: the listen waits the budget, reads with no pass, the widget is taken away, and the next listen renders none', async () => {
+        vi.useFakeTimers()
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const turnstile = silentTurnstile()
+        const check = turnstileCheck(document.createElement('div'), 'site-key', {api: () => turnstile.api, document})
+        const w = await world(SMALL, check)
+        const listen = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS - 1)
+        expect(turnstile.rendered).toHaveLength(1)
+        expect(await settled(listen)).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect((await listen).ok).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toBeUndefined()
+        expect(turnstile.removed).toEqual(['widget-1'])
+        const next = w.keeper.readFile(w.standIn.service, w.songs[1])
+        expect(await settled(next)).toBe(true)
+        expect(turnstile.rendered).toHaveLength(1)
+    })
+
+    it('a widget that shows its checkbox is waited for while the person presses it', async () => {
+        vi.useFakeTimers()
+        let options: TurnstileOptions | null = null
+        const api: TurnstileApi = {render: (_container, given) => { options = given; queueMicrotask(() => given['before-interactive-callback']()); return 'widget-1' }, remove: () => {}}
+        const w = await world(SMALL, turnstileCheck(document.createElement('div'), 'site-key', {api: () => api, document}))
+        const listen = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS * 4)
+        expect(await settled(listen)).toBe(false)
+        const shown: TurnstileOptions | null = options
+        shown?.callback(STAND_IN_CHECK_TOKENS.passed)
+        expect((await listen).ok).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toMatch(/^stand-in-pass-/)
+    })
+
+    it('a script that never loads: the listen waits the budget, and the next listen does not wait for it again', async () => {
+        vi.useFakeTimers()
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const w = await world(SMALL, turnstileCheck(document.createElement('div'), 'site-key', {api: () => null, document}))
+        const listen = w.keeper.readFile(w.standIn.service, w.songs[0])
+        await vi.advanceTimersByTimeAsync(CHECK_BUDGET_MS)
+        expect((await listen).ok).toBe(true)
+        expect(w.standIn.fileReads[0].pass).toBeUndefined()
+        expect(await settled(w.keeper.readFile(w.standIn.service, w.songs[0]))).toBe(true)
+        // The script's own wait ends too, leaving the page as it was.
+        await vi.advanceTimersByTimeAsync(TURNSTILE_LOAD_MS)
+        document.head.querySelectorAll('script').forEach(script => script.remove())
     })
 })

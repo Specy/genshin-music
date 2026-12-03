@@ -5,10 +5,12 @@
  * configured (READER_CHECK_SITE_KEY) and in the demo, a stand-in whose tokens name their verdict, as
  * the music service's local configuration takes them. Turnstile's script is loaded only when a
  * library page opens in a build with the music switch on and a site key (ReaderCheck.svelte), and a
- * check that cannot load or errors (mainland China) does not block: the read goes with no pass.
+ * check that cannot load or errors (mainland China) does not block: the read goes with no pass. One
+ * that hangs is stopped by the keeper's budget (CHECK_BUDGET_MS, ./readerPass.ts), unless Turnstile
+ * shows its checkbox, which a person takes the time to press.
  */
 import { READER_PASS_CHECK_ACTION } from '../contract';
-import type { CheckRun, HumanCheck } from './readerPass';
+import type { CheckRun, CheckWatch, HumanCheck } from './readerPass';
 import type { StandInVerdict } from '../demoChoice';
 
 /** The stand-in's tokens, each naming its verdict; the service takes any other as failed. */
@@ -35,7 +37,7 @@ export const TURNSTILE_SCRIPT =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 /** How long the script may take to load before the check counts as one that cannot. */
 export const TURNSTILE_LOAD_MS = 15_000;
-/** How long a check may take, a checkbox to press included, before the read goes without it. */
+/** How long a check that shows its checkbox may take, the pressing included, before the read goes without it. */
 export const TURNSTILE_RUN_MS = 2 * 60_000;
 
 /** What of Turnstile's API the page uses. */
@@ -54,6 +56,7 @@ export interface TurnstileOptions {
   readonly 'expired-callback': () => void;
   readonly 'timeout-callback': () => void;
   readonly 'unsupported-callback': () => void;
+  readonly 'before-interactive-callback': () => void;
 }
 
 /** Where Turnstile lives in the page: its script's global, and the document to add the script to. */
@@ -102,7 +105,8 @@ export function loadTurnstile(
 
 /**
  * Turnstile in `container`, a widget rendered for each run, since a token is for one use: answers
- * its token, or nothing when it cannot load, errors or takes too long. `close` takes the widget away.
+ * its token, or nothing when it cannot load, errors, takes too long or is stopped (CheckWatch.signal);
+ * says when it shows its checkbox (CheckWatch.asking). `close` takes the widget away.
  */
 export function turnstileCheck(
   container: HTMLElement,
@@ -117,20 +121,27 @@ export function turnstileCheck(
   };
   return {
     close,
-    async run() {
-      api = await loadTurnstile(place);
-      const turnstile = api;
-      if (turnstile === null) return UNAVAILABLE;
+    async run(watch: CheckWatch) {
+      const loaded = await loadTurnstile(place);
+      if (loaded === null || watch.signal.aborted) return UNAVAILABLE;
+      api = loaded;
+      const turnstile = loaded;
       close();
       return new Promise<CheckRun>((resolve) => {
         let settled = false;
+        const stopped = () => {
+          close();
+          done(UNAVAILABLE);
+        };
         const done = (run: CheckRun) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          watch.signal.removeEventListener('abort', stopped);
           resolve(run);
         };
         const timer = setTimeout(() => done(UNAVAILABLE), TURNSTILE_RUN_MS);
+        watch.signal.addEventListener('abort', stopped);
         try {
           widget =
             turnstile.render(container, {
@@ -147,6 +158,7 @@ export function turnstileCheck(
               'expired-callback': () => done(UNAVAILABLE),
               'timeout-callback': () => done(UNAVAILABLE),
               'unsupported-callback': () => done(UNAVAILABLE),
+              'before-interactive-callback': () => watch.asking(),
             }) ?? null;
         } catch (error) {
           console.warn('library: the check did not render', error);

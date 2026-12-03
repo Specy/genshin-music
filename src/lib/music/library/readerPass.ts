@@ -8,10 +8,13 @@
  * A pass is renewed with less than five minutes left, and on PASS_NEEDED from a read (one that ran
  * out, or was given to another network address, as a phone moving between Wi-Fi and mobile data
  * meets): a new pass, and that read once more, once. It is dropped whenever who is signed in changes,
- * and never stored, since a signed-in pass names the Account. With no check to run (one that could
- * not load, as Turnstile in mainland China, or no library page open) a read goes with no pass, which
- * the service lets through for a few songs a day. The refusals that are left are said by a question
- * that offers signing in (./listeningPrompts.ts).
+ * and never stored, since a signed-in pass names the Account. With no pass to be had (no check to
+ * run, as no library page open; one that could not load, as Turnstile in mainland China; or one that
+ * did not pass) a read goes with none, which the service still answers for the songs this reader
+ * opened today and a few more a day: signing in is offered only when that read is refused. A check
+ * that hangs instead of failing is given CHECK_BUDGET_MS, and one that ran out of it is not run again
+ * until who is signed in changes or the page loads again, so that no other listen waits for it. The
+ * refusals that are left are said by a question that offers signing in (./listeningPrompts.ts).
  *
  * Only the browser reads files: the pages rendered on the server never do, and nothing here runs
  * there.
@@ -23,20 +26,33 @@ import { music } from '../switch.svelte';
 /** A pass with less left than this is renewed before it is used. */
 export const RENEW_BEFORE_MS = 5 * 60 * 1000;
 
+/**
+ * How long a listen waits for the check before it reads with no pass, as the check counts as one that
+ * cannot run here: Turnstile's script can hang rather than fail. A check that shows the person
+ * something to answer (CheckWatch.asking) has the time a person takes instead.
+ */
+export const CHECK_BUDGET_MS = 5_000;
+
 /** What the check gives: a token for one use, or nothing, when it cannot run here. */
 export type CheckRun =
   { readonly kind: 'token'; readonly token: string } | { readonly kind: 'unavailable' };
 
-/** The check that lets a reader with no sign-in have a pass. */
-export interface HumanCheck {
-  run(): Promise<CheckRun>;
+/** What a run of the check is told by the keeper, and tells it. */
+export interface CheckWatch {
+  /** Says that the check shows the person something to answer (a checkbox): its budget ends there. */
+  readonly asking: () => void;
+  /** Aborted when the budget ran out: the check stops, since its answer is no longer waited for. */
+  readonly signal: AbortSignal;
 }
 
-/** A pass to read with, none (read with none), or the check refused: signing in is offered. */
+/** The check that lets a reader with no sign-in have a pass. */
+export interface HumanCheck {
+  run(watch: CheckWatch): Promise<CheckRun>;
+}
+
+/** A pass to read with, or none: the read goes with none. */
 export type PassOutcome =
-  | { readonly kind: 'pass'; readonly pass: string }
-  | { readonly kind: 'none' }
-  | { readonly kind: 'check-failed' };
+  { readonly kind: 'pass'; readonly pass: string } | { readonly kind: 'none' };
 
 /** The refusals of the Listening Limit, which a question says. */
 export type ListeningRefusal = Extract<
@@ -56,7 +72,7 @@ export function isListeningRefusal(error: MusicError | null): error is Listening
 /** A read of a song's file, as the keeper answers it. */
 export type FileReadAnswer = Answer<
   PublishedFile,
-  'PUBLISHED_SONG_NOT_FOUND' | 'PASS_NEEDED' | 'LISTENING_LIMIT_REACHED' | 'CHECK_FAILED'
+  'PUBLISHED_SONG_NOT_FOUND' | 'PASS_NEEDED' | 'LISTENING_LIMIT_REACHED'
 >;
 
 export interface PassKeeperPlace {
@@ -76,6 +92,8 @@ interface Held {
 }
 
 const NO_ANSWER = { ok: false, error: { code: 'NO_ANSWER' } } as const;
+const NONE: PassOutcome = { kind: 'none' };
+const UNAVAILABLE: CheckRun = { kind: 'unavailable' };
 
 export class ReaderPassKeeper {
   #held: Held | null = null;
@@ -84,6 +102,8 @@ export class ReaderPassKeeper {
     readonly session: number;
     readonly outcome: Promise<PassOutcome>;
   } | null = null;
+  /** Who was signed in when the check ran out of its budget: it is not run again for them. */
+  #checkGone: number | null = null;
   readonly #place: PassKeeperPlace;
 
   constructor(place: PassKeeperPlace) {
@@ -99,10 +119,14 @@ export class ReaderPassKeeper {
     return held.pass.pass;
   }
 
-  /** Forgets the pass, and any asking for one under way: who is signed in changed, or it was refused. */
+  /**
+   * Forgets the pass, any asking for one under way, and a check that ran out of time: who is signed in
+   * changed, or it was refused.
+   */
   drop(): void {
     this.#held = null;
     this.#asking = null;
+    this.#checkGone = null;
   }
 
   /** A pass to read with: the one kept, the one being asked for, or a new one. */
@@ -129,26 +153,54 @@ export class ReaderPassKeeper {
     let answer = await askPass(service, {});
     if (!answer.ok && answer.error.code === 'CHECK_NEEDED') {
       const check = this.#place.check();
-      let run: CheckRun = { kind: 'unavailable' };
-      try {
-        if (check !== null) run = await check.run();
-      } catch (error) {
-        console.warn('library: the check did not run', error);
-      }
-      if (run.kind === 'unavailable') return { kind: 'none' };
+      if (check === null || this.#checkGone === session) return NONE;
+      const run = await this.#run(check, session);
+      if (run.kind === 'unavailable') return NONE;
       answer = await askPass(service, { check: run.token });
     }
-    if (answer.ok) {
-      if (session === this.#place.session()) this.#held = { service, session, pass: answer.value };
-      return { kind: 'pass', pass: answer.value.pass };
-    }
-    if (answer.error.code === 'CHECK_FAILED') return { kind: 'check-failed' };
-    return { kind: 'none' };
+    if (!answer.ok) return NONE;
+    if (session === this.#place.session()) this.#held = { service, session, pass: answer.value };
+    return { kind: 'pass', pass: answer.value.pass };
   }
 
   /**
-   * Reads a song's file with the pass: on PASS_NEEDED, a new pass and the read once more, once. A
-   * refusal left after it is said (PassKeeperPlace.say), and answered as it came.
+   * Runs the check within CHECK_BUDGET_MS, unless it asks the person something: one that runs out of
+   * it is stopped, answers nothing, and is not run again for who is signed in now.
+   */
+  #run(check: HumanCheck, session: number): Promise<CheckRun> {
+    const stop = new AbortController();
+    return new Promise<CheckRun>((resolve) => {
+      let settled = false;
+      const budget = setTimeout(() => {
+        if (settled) return;
+        console.warn('library: the check took too long, and is not waited for again');
+        this.#checkGone = session;
+        stop.abort();
+        done(UNAVAILABLE);
+      }, CHECK_BUDGET_MS);
+      const done = (run: CheckRun) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(budget);
+        resolve(run);
+      };
+      const watch: CheckWatch = { asking: () => clearTimeout(budget), signal: stop.signal };
+      const failed = (error: unknown) => {
+        console.warn('library: the check did not run', error);
+        done(UNAVAILABLE);
+      };
+      try {
+        check.run(watch).then(done, failed);
+      } catch (error) {
+        failed(error);
+      }
+    });
+  }
+
+  /**
+   * Reads a song's file with the pass, or with none when none is to be had: on PASS_NEEDED to a read
+   * with a pass, a new pass and the read once more, once. A refusal left after it is said
+   * (PassKeeperPlace.say), and answered as it came.
    */
   async readFile(
     service: MusicAppService,
@@ -156,11 +208,11 @@ export class ReaderPassKeeper {
   ): Promise<FileReadAnswer> {
     let outcome = await this.passFor(service);
     let answer = await this.#read(service, song, outcome);
-    if (!answer.ok && answer.error.code === 'PASS_NEEDED') {
-      if (outcome.kind === 'pass' && this.#held?.pass.pass === outcome.pass) this.#held = null;
+    // The service takes a pass it refuses as none: with no new pass, the read would meet the same answer.
+    if (!answer.ok && answer.error.code === 'PASS_NEEDED' && outcome.kind === 'pass') {
+      if (this.#held?.pass.pass === outcome.pass) this.#held = null;
       outcome = await this.passFor(service);
-      // With no pass to be had, reading again would meet the same answer.
-      if (outcome.kind !== 'none') answer = await this.#read(service, song, outcome);
+      if (outcome.kind === 'pass') answer = await this.#read(service, song, outcome);
     }
     if (!answer.ok && isListeningRefusal(answer.error)) this.#place.say(answer.error);
     return answer;
@@ -171,7 +223,6 @@ export class ReaderPassKeeper {
     song: Pick<LibraryFileInput, 'id' | 'version'>,
     outcome: PassOutcome
   ): Promise<FileReadAnswer> {
-    if (outcome.kind === 'check-failed') return { ok: false, error: { code: 'CHECK_FAILED' } };
     const input: LibraryFileInput =
       outcome.kind === 'pass'
         ? { id: song.id, version: song.version, pass: outcome.pass }
