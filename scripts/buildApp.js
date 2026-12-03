@@ -67,8 +67,9 @@ async function execute() {
       packageGame(outDir, basePath);
       console.log(clc.green(`${app} build complete \n`));
     }
-    // Both Apps under their base paths, as one Worker for the single-domain beta.
-    if (chosenApp === 'All' && noRoot) writeSingleDomain(Object.values(GAMES).map((g) => g.outDir));
+    // The Apps built under their base paths, as one Worker: the single-domain beta's with both, and
+    // npm run preview's for one built alone (scripts/previewPlan.js).
+    if (noRoot) writeSingleDomain(toBuild.map((app) => GAMES[app].outDir));
     console.log(clc.bold.green('Build complete \n'));
     process.exit(0);
   } catch (e) {

@@ -33,7 +33,10 @@ export function startPackaging() {
     fs.rmSync(path.join(BUILD, name), { force: true });
 }
 
-/** Moves the game just built out of .svelte-kit, to build/<outDir> and build/workers/<outDir>. */
+/**
+ * Moves the game just built out of .svelte-kit, to build/<outDir> and build/workers/<outDir>, beside
+ * which it writes the base path it was built for (scripts/previewPlan.js reads it).
+ */
 export function packageGame(outDir, basePath) {
   const assets = path.join(BUILD, outDir);
   if (basePath === '') {
@@ -53,6 +56,7 @@ export function packageGame(outDir, basePath) {
   copy(path.join(ADAPTER_OUT, '_worker.js'), path.join(worker, 'cloudflare', '_worker.js'));
   copy(path.join(KIT, 'output', 'server'), path.join(worker, 'output', 'server'));
   copy(path.join(KIT, 'cloudflare-tmp'), path.join(worker, 'cloudflare-tmp'));
+  fs.writeFileSync(path.join(worker, 'build.json'), `${JSON.stringify({ basePath })}\n`);
 }
 
 /**

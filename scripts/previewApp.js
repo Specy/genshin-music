@@ -6,16 +6,27 @@
 //   npm run build:sky -- --music=local && npm run preview:sky
 import { execSync } from 'child_process';
 import { BETA_FROM_LOCAL_NOTE, LOCAL_APP_ADDRESSES, musicChoice } from './musicService.js';
+import { previewPlan, readBuildInfo } from './previewPlan.js';
 
-const GAMES = { Sky: 'sky', Genshin: 'genshin' };
-const id = GAMES[process.argv[2]];
-if (id === undefined) {
+const GAMES = {
+  Sky: { id: 'sky', outDir: 'skyMusic' },
+  Genshin: { id: 'genshin', outDir: 'genshinMusic' },
+};
+const game = GAMES[process.argv[2]];
+if (game === undefined) {
   console.error('Please specify an app name [Sky/Genshin]');
   process.exit(1);
 }
+const { id, outDir } = game;
 const music = musicChoice();
 const { host, port } = LOCAL_APP_ADDRESSES[id];
-const environment = music === 'beta' ? `${id}-local-beta` : id;
+// A build under its subpath is not served at the root (scripts/previewPlan.js).
+const plan = previewPlan(id, outDir, music, readBuildInfo(outDir));
+if (plan.kind === 'refused') {
+  console.error(plan.message);
+  process.exit(1);
+}
+const { environment } = plan;
 console.log(`Open http://${host}:${port} (music service: ${music})`);
 // The build was made with the same choice (npm run build:<game> -- --music=beta), which told the App.
 if (music === 'beta') console.log(BETA_FROM_LOCAL_NOTE);

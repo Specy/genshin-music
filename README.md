@@ -90,7 +90,7 @@ You can use the scripts `npm run build:genshin` and `npm run build:sky` which wi
 
 If instead you want to host both apps on the same domain under a subpath (e.g. `example.com/genshinMusic`, `example.com/skyMusic`), use `npm run build:genshin-no-root`, `npm run build:sky-no-root` or `npm run build:all-no-root`.
 
-Once you have a build, you can serve it locally with `npm run preview:genshin` or `npm run preview:sky` (with its Worker, in Wrangler's local runtime; see "The music service" above for `--music=`).
+Once you have a build, you can serve it locally with `npm run preview:genshin` or `npm run preview:sky` (with its Worker, in Wrangler's local runtime; see "The music service" above for `--music=`). A build under a subpath (the `*-no-root` ones) asks for its files under that path, so it is served by `npm run preview` instead, the single-domain Worker, at <http://localhost:8787/skyMusic> and <http://localhost:8787/genshinMusic> for the games built; `preview:sky` and `preview:genshin` say so when given one.
 
 # Tech stack
 
