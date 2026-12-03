@@ -56,7 +56,7 @@ export class I18nCache {
 
   async #kept(id: AppLanguage): Promise<SerializedLocale | null> {
     try {
-      return await this.#store().findOne({ id });
+      return (await this.#store().findOne({ id })) ?? null;
     } catch (error) {
       console.error('i18n: the locale kept was not read', error);
       return null;
