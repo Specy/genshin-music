@@ -13,7 +13,11 @@
 //
 // MUSIC is the music App Service's AppPages entrypoint (specy-services, services/music/src/
 // app-pages.ts): the public reads of the Song Library, through a service binding, for the pages
-// rendered on the server. A build with no music service configured never calls it.
+// rendered on the server. A build with no music service configured never calls it, and is deployed
+// with no binding at all: Cloudflare resolves a service binding as the Worker is deployed, so an
+// account with no music Worker could not take one. Each environment deployed has its twin, named
+// with -off, the same Worker with no MUSIC; the deploy workflows choose between the two by the
+// variable the build takes the music service's address from (test/serverRoutes.test.ts checks it).
 //
 // Locally (`npm run dev:*`, `npm run preview:*`) MUSIC is the local music Worker by default:
 // "specy-music" is its name in specy-services, and Wrangler's registry of the Workers running on
@@ -123,6 +127,32 @@
       "main": "build/workers/single-domain.js",
       "assets": { "binding": "ASSETS", "directory": "build" },
       "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+    },
+    // The same Workers for a build with no music service: no MUSIC binding.
+    "genshin-off": {
+      "name": "genshin-music-nightly",
+      "main": "build/workers/genshinMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
+    },
+    "sky-off": {
+      "name": "sky-music-nightly",
+      "main": "build/workers/skyMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
+    },
+    "genshin-beta-off": {
+      "name": "beta-genshin-music-nightly",
+      "main": "build/workers/genshinMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
+    },
+    "sky-beta-off": {
+      "name": "beta-sky-music-nightly",
+      "main": "build/workers/skyMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
+    },
+    "single-domain-beta-off": {
+      "name": "music-apps-beta",
+      "main": "build/workers/single-domain.js",
+      "assets": { "binding": "ASSETS", "directory": "build" },
     },
   },
 }

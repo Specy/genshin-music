@@ -35,10 +35,12 @@ jobs:
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: deploy --env genshin
+          # With no music service (MUSIC_SERVICE_ORIGIN unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN != '' && 'genshin' || 'genshin-off' }}
       - name: Publish Sky Music Nightly
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: deploy --env sky
+          # With no music service (MUSIC_SERVICE_ORIGIN unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN != '' && 'sky' || 'sky-off' }}

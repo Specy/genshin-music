@@ -39,10 +39,12 @@ jobs:
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: deploy --env genshin-beta
+          # With no music service (MUSIC_SERVICE_ORIGIN_BETA unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN_BETA != '' && 'genshin-beta' || 'genshin-beta-off' }}
       - name: Publish Sky Music Nightly Beta
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: deploy --env sky-beta
+          # With no music service (MUSIC_SERVICE_ORIGIN_BETA unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN_BETA != '' && 'sky-beta' || 'sky-beta-off' }}

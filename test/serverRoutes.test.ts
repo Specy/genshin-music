@@ -18,6 +18,19 @@ function files(dir: string): string[] {
     })
 }
 
+type Environment = {name?: string, main?: string, assets?: unknown, services?: unknown[]}
+
+/** wrangler.jsonc's environments: its comments and trailing commas taken out, read as JSON. */
+function wranglerEnvironments(): Record<string, Environment> {
+    const text = readFileSync(join(__dirname, '..', 'wrangler.jsonc'), 'utf8')
+        .split('\n')
+        .filter(line => !line.trim().startsWith('//'))
+        .join('\n')
+        .replace(/,(\s*[}\]])/g, '$1')
+    const config: {env: Record<string, Environment>} = JSON.parse(text)
+    return config.env
+}
+
 const routeOf = (path: string) => relative(ROUTES, path).split(sep).slice(0, -1).join('/')
 const loads = files(ROUTES).filter(path => /\+(page|layout)(\.server)?\.ts$/.test(path))
 
@@ -29,6 +42,33 @@ describe('the routes rendered on the server', () => {
         // The pages' data comes from universal loads, and no load runs on the server only: a page the
         // service worker answers with no connection (the library's shell) asks the server for nothing.
         expect(loads.filter(path => path.includes('.server.')).map(routeOf)).toEqual([])
+    })
+
+    it('need no music Worker where there is no music service: each Worker deployed has a twin with no MUSIC binding, chosen by the build\'s own variable', () => {
+        const environments = wranglerEnvironments()
+        const deployed = Object.keys(environments).filter(name => !name.includes('local') && !name.endsWith('-off'))
+        expect(deployed.sort()).toEqual(['genshin', 'genshin-beta', 'single-domain-beta', 'sky', 'sky-beta'])
+        for (const name of deployed) {
+            const {services, ...rest} = environments[name]
+            expect(services, name).toEqual([expect.objectContaining({binding: 'MUSIC'})])
+            expect(environments[`${name}-off`], name).toEqual(rest)
+        }
+        // Each workflow deploys the Worker with the binding only when the variable its build takes the
+        // music service's address from is set.
+        const workflows = join(__dirname, '..', '.github', 'workflows')
+        for (const [file, variable] of [['Deploy.yml', 'MUSIC_SERVICE_ORIGIN'], ['deployBeta.yml', 'MUSIC_SERVICE_ORIGIN_BETA'], ['deployBetaSingleDomain.yml', 'MUSIC_SERVICE_ORIGIN_BETA']]) {
+            const text = readFileSync(join(workflows, file), 'utf8')
+            expect(text, file).toContain(`PUBLIC_MUSIC_SERVICE_ORIGIN: ${'$'}{{ vars.${variable} }}`)
+            const commands = [...text.matchAll(/command: deploy --env (.*)/g)].map(match => match[1])
+            expect(commands.length, file).toBeGreaterThan(0)
+            for (const command of commands) {
+                const chosen = /^\$\{\{ vars\.(\w+) != '' && '([\w-]+)' \|\| '([\w-]+)' \}\}$/.exec(command)
+                expect(chosen, command).not.toBeNull()
+                expect(chosen?.[1]).toBe(variable)
+                expect(chosen?.[3]).toBe(`${chosen?.[2]}-off`)
+                expect(deployed).toContain(chosen?.[2])
+            }
+        }
     })
 
     it('exist in no build with no music service: their address matches nothing there', () => {
