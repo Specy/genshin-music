@@ -108,7 +108,8 @@
   let problems = $state.raw<readonly ProfileProblem[]>([]);
   let saving = $state(false);
   let preview = $state(false);
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   /** Raised to read the profile again ("Try again"). */
   let rereads = $state(0);
   /** The Account whose profile was last read to its end: until then, the page shows its shape. */

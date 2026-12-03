@@ -207,7 +207,8 @@
   const rows = new RowDownloads(() => alive);
 
   /** Whether there is a connection, as the browser last said: not only what the page shows. */
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
 
   /** Whether the filters' panel is open: folded at the start in every window, so the songs show first. */
   let open = $state(false);

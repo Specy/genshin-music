@@ -44,7 +44,8 @@
   /** The cards drawn at first, and added by each "Show more". */
   const PAGE_SIZE = 20;
 
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   const figures = new OwnFigures(() => online);
   const account = $derived(signedInAccount());
   const shown = $derived(figures.shown);

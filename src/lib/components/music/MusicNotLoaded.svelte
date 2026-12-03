@@ -64,12 +64,13 @@
   /** Whether there is a page of the App's own before this one, as it opened. */
   const pageBefore = moved;
 
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   /**
    * Whether this page saw the connection gone, as it opened or since: a whole page loads again by
    * itself only on a change from offline to online that it saw, and once.
    */
-  let sawOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  let sawOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
   /** A whole page that saw the connection gone loads again once it is back: once, never a loop. */
   function mendOnce() {

@@ -209,7 +209,8 @@
   let done = $state(false);
   /** Set while the browser leaves to sign in: what was typed is kept for its return. */
   let leavingToSignIn = false;
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
 
   let titleInput = $state<HTMLInputElement | null>(null);
   let artistInput = $state<HTMLInputElement | null>(null);

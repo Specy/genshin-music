@@ -4,6 +4,8 @@
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
   import { colorToRGB } from '$core/utils/Utilities';
+  import { APP_NAME } from '$core/legacyConfig';
+  import { keptImage, removeThemeCopy, themeCopy, themeCopyKey } from './themeCopy';
 
   let { children } = $props();
 
@@ -66,9 +68,32 @@
     return map;
   });
   const styleString = $derived([...vars].map(([k, v]) => `${k}:${v}`).join(';'));
-  const rootBlock = $derived(
-    `:root{--html-background:${theme.get('background').alpha(1).toString()};--background:${theme.get('background').toString()};--primary:${theme.get('primary').toString()};--background-text:${theme.getText('background')};}`
-  );
+  const rootVars = $derived([
+    ['--html-background', theme.get('background').alpha(1).toString()],
+    ['--background', theme.get('background').toString()],
+    ['--primary', theme.get('primary').toString()],
+    ['--background-text', theme.getText('background').toString()],
+  ] as const);
+  const rootBlock = $derived(`:root{${rootVars.map(([k, v]) => `${k}:${v}`).join(';')};}`);
+
+  // Once the saved theme is applied, and each time a theme is: its copy for the next first paint,
+  // and the first paint's copy taken away, the theme being the App's own now (./themeCopy.ts).
+  $effect(() => {
+    if (!theme.loaded) return;
+    const image = keptImage(theme.getOther('backgroundImageMain'));
+    const copy = themeCopy(
+      rootVars,
+      vars,
+      theme.get('primary').toString(),
+      image === null ? null : { address: image, veil: theme.get('background').fade(0.1).toString() }
+    );
+    try {
+      localStorage.setItem(themeCopyKey(APP_NAME), JSON.stringify(copy));
+    } catch (error) {
+      console.error('theme: the copy for the first paint was not kept', error);
+    }
+    removeThemeCopy(document);
+  });
 </script>
 
 <svelte:head>

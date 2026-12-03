@@ -2,10 +2,16 @@ import type { Handle, HandleFetch } from '@sveltejs/kit';
 import { answerPagesReadOf, isMusicPagesRead } from '$lib/server/musicPages';
 import { loadServerLanguage } from '$lib/server/serverLanguage';
 import { chooseLanguage, LANGUAGE_COOKIE } from '$i18n/languageChoice';
+import { APP_NAME } from '$core/legacyConfig';
+import { themeCopyKey } from '$lib/components/theme/themeCopy';
+
+/** The key app.html's first-paint script reads the theme's copy under: the App's own. */
+const THEME_KEY = themeCopyKey(APP_NAME);
 
 // The language a page is rendered in ($i18n/languageChoice.ts): its strings read before the page
 // is rendered, and the page's <html lang> set to it. A prerendered page is rendered at build time
-// with no cookie and no Accept-Language, in English, as it always was.
+// with no cookie and no Accept-Language, in English, as it always was. Every page, prerendered too,
+// gets the key of the theme's copy its first-paint script reads (app.html).
 export const handle: Handle = async ({ event, resolve }) => {
   const chosen = chooseLanguage(
     event.cookies.get(LANGUAGE_COOKIE),
@@ -14,7 +20,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   const lang = (await loadServerLanguage(event.fetch, chosen)) ? chosen : 'en';
   event.locals.lang = lang;
   return resolve(event, {
-    transformPageChunk: ({ html }) => html.replace('%app.lang%', lang),
+    transformPageChunk: ({ html }) =>
+      html.replace('%app.lang%', lang).replace('%app.theme_key%', THEME_KEY),
   });
 };
 

@@ -188,7 +188,8 @@
   const authorId = $derived(song?.author.id ?? null);
 
   /** Whether there is a connection, as the browser last said. */
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   /**
    * Why what needs the service cannot be done now, as words: no connection, or no answer from the
    * service while the page kept is shown; null when it can.

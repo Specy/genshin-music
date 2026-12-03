@@ -149,7 +149,8 @@
   const seen = new SvelteMap<string, LibrarySong>();
   /** The rows' Download and Open, and the person's songs Downloaded from each Published Song. */
   const rows = new RowDownloads(() => alive);
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   let list = $state<HTMLDivElement | null>(null);
   /** The header's buttons, where focus goes back once a report started from its "⋯" ends. */
   let actions = $state<HTMLDivElement | null>(null);

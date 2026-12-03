@@ -36,7 +36,8 @@
   /** How many songs the card lists; the page lists them all. */
   const SHOWN = 5;
 
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   const figures = new OwnFigures(() => online);
   const account = $derived(signedInAccount());
   const shown = $derived(figures.shown);

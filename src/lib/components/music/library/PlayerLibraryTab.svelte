@@ -98,7 +98,8 @@
           : t('library:no_results')
   );
 
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine);
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   /** The person's songs Downloaded from each Published Song, read from their songs. */
   let downloads: ReadonlyMap<string, string> = $state.raw(new Map());
   let downloadReads = 0;
