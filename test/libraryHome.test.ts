@@ -3,7 +3,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 // Home's card for the Song Library (the owner's choice 1): wide and short under the two big cards,
 // marked "New!" until the library is first opened, and there only while the music switch is on.
-// What the card and the library load is tracked: with the switch off none of it is.
+// The card is plain markup, a link; what the library's page loads is tracked: none of it comes
+// with the card, with the switch off or on.
 
 const {loaded, track} = vi.hoisted(() => {
     const loaded = new Set<string>()
@@ -13,7 +14,6 @@ const {loaded, track} = vi.hoisted(() => {
     }
     return {loaded, track}
 })
-vi.mock('../src/lib/components/music/library/LibraryHomeCard.svelte', track('LibraryHomeCard'))
 vi.mock('../src/lib/components/music/library/LibraryPage.svelte', track('LibraryPage'))
 vi.mock('../src/lib/music/library/download', track('download'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
@@ -77,7 +77,7 @@ describe('the Song Library on Home', () => {
         setPageVisited('library')
         flushSync()
         expect(card?.classList.contains('non-visited')).toBe(false)
-        // The card alone: nothing of the library's page comes with it.
-        expect(loaded).toEqual(new Set(['LibraryHomeCard']))
+        // Nothing of the library's page comes with the card.
+        expect(loaded).toEqual(new Set())
     })
 })
