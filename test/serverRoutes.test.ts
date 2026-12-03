@@ -46,7 +46,8 @@ describe('the routes rendered on the server', () => {
 
     it('need no music Worker where there is no music service: each Worker deployed has a twin with no MUSIC binding, chosen by the build\'s own variable', () => {
         const environments = wranglerEnvironments()
-        const deployed = Object.keys(environments).filter(name => !name.includes('local') && !name.endsWith('-off'))
+        // The experiment's Workers are always built with its music service (scripts/experiment.js).
+        const deployed = Object.keys(environments).filter(name => !name.includes('local') && !name.endsWith('-off') && !name.endsWith('-experiment'))
         expect(deployed.sort()).toEqual(['genshin', 'genshin-beta', 'single-domain-beta', 'sky', 'sky-beta'])
         for (const name of deployed) {
             const {services, ...rest} = environments[name]

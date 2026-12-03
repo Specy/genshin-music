@@ -15,9 +15,10 @@
 // app-pages.ts): the public reads of the Song Library, through a service binding, for the pages
 // rendered on the server. A build with no music service configured never calls it, and is deployed
 // with no binding at all: Cloudflare resolves a service binding as the Worker is deployed, so an
-// account with no music Worker could not take one. Each environment deployed has its twin, named
-// with -off, the same Worker with no MUSIC; the deploy workflows choose between the two by the
+// account with no music Worker could not take one. Each environment a workflow deploys has its twin,
+// named with -off, the same Worker with no MUSIC; the deploy workflows choose between the two by the
 // variable the build takes the music service's address from (test/serverRoutes.test.ts checks it).
+// The experiment's are always built with its music service (scripts/experiment.js), and have none.
 //
 // Locally (`npm run dev:*`, `npm run preview:*`) MUSIC is the local music Worker by default:
 // "specy-music" is its name in specy-services, and Wrangler's registry of the Workers running on
