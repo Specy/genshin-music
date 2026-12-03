@@ -15,6 +15,7 @@
   import { onMount, tick, untrack, type Component } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { authorRoute } from '$lib/music/library/addresses';
   import IconBold from '~icons/fa6-solid/bold';
   import IconItalic from '~icons/fa6-solid/italic';
   import IconHeading from '~icons/fa6-solid/heading';
@@ -322,9 +323,7 @@
   }
 
   function view(profileId: string) {
-    const path = resolve('/[library=library]/author', { library: 'library' });
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the profile's ID after it
-    void goto(`${path}?id=${encodeURIComponent(profileId)}`);
+    void goto(resolve('/[library=library]/author/[id]/[[slug]]', authorRoute(profileId)));
   }
 
   /** Measures the bar as it is drawn: its buttons wrap under its status where the column is narrow. */

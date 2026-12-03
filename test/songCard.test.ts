@@ -105,7 +105,7 @@ describe('a song card', () => {
         show(songOf())
         expect(card().getAttribute('data-library-song')).toBe('song00000000000001')
         const title = target.querySelector<HTMLAnchorElement>('a.song-card-title')
-        expect(title?.getAttribute('href')).toBe('/library/song?id=song00000000000001')
+        expect(title?.getAttribute('href')).toBe('/library/song/song00000000000001/moonlit-path')
         expect(text(title)).toBe('Moonlit Path')
     })
 
@@ -298,13 +298,13 @@ describe('its buttons and links, for a screen reader', () => {
     it('in a card, the author is not a link', () => {
         show(songOf())
         expect(target.querySelector('.song-card-author')?.tagName).toBe('SPAN')
-        expect([...target.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual(['/library/song?id=song00000000000001'])
+        expect([...target.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual(['/library/song/song00000000000001/moonlit-path'])
     })
 
     it('in a row, the author is a link to their profile, named for their songs, and the original artist is shown', () => {
         show(songOf(), {layout: 'row'})
         const author = target.querySelector<HTMLAnchorElement>('a.song-card-author')
-        expect(author?.getAttribute('href')).toBe('/library/author?id=profile-ana-00000001')
+        expect(author?.getAttribute('href')).toBe('/library/author/profile-ana-00000001/ana-plays')
         expect(accessibleName(author ?? card())).toBe('Songs by Ana')
         expect(text(target.querySelector('.song-card-author-name'))).toBe('Ana')
         expect(text(target.querySelector('.song-card-artist'))).toBe('Some Artist')

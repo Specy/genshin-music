@@ -13,7 +13,7 @@
   import { music, musicExpected } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // A Published Song's page, /library/song?id=…, exists only where /library does
+  // A Published Song's page, /library/song/<id>/<slug>, exists only where /library does
   // (src/params/library.ts). Until the start ends it shows the way back and the shape of the
   // song's hero card, as the page itself does while it loads, and with the switch off it is the
   // App's "page not found". The page itself, which names the song in the document's title, is

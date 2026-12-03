@@ -24,7 +24,8 @@
   import AppLink from '../../AppLink.svelte';
   import PanelCard from './PanelCard.svelte';
   import OwnSongMenu, { copyNameOf, copyOf } from './OwnSongMenu.svelte';
-  import { shownCount, songPageOf } from './LibrarySongRow.svelte';
+  import { shownCount } from './LibrarySongRow.svelte';
+  import { songPageOf } from '$lib/music/library/addresses';
   import { guarded } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
   import { openPublishPage } from '$lib/music/library/publish.svelte';
@@ -152,7 +153,7 @@
             <div class="own-songs-top">
               <div class="own-songs-main">
                 {#if song.state === 'public'}
-                  <AppLink class="own-songs-title" href={songPageOf(song.id)}>{song.title}</AppLink>
+                  <AppLink class="own-songs-title" href={songPageOf(song)}>{song.title}</AppLink>
                 {:else}
                   <span class="own-songs-title">{song.title}</span>
                 {/if}

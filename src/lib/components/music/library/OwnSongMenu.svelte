@@ -31,6 +31,7 @@
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { songRoute } from '$lib/music/library/addresses';
   import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
   import IconRotate from '~icons/fa6-solid/rotate';
   import IconTrash from '~icons/fa6-solid/trash';
@@ -96,9 +97,7 @@
     <SongMenuRow
       text={t('common:open')}
       onclick={() => {
-        const path = resolve('/[library=library]/song', { library: 'library' });
-        // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
-        void goto(`${path}?id=${encodeURIComponent(song.id)}`);
+        void goto(resolve('/[library=library]/song/[id]/[[slug]]', songRoute(song.id, song.title)));
       }}
     >
       {#snippet icon()}<IconArrowUpRightFromSquare />{/snippet}

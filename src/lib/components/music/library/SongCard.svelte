@@ -6,8 +6,8 @@
     GAME_MARKS as MARKS,
     authorName,
     listenRequestOf as requestOf,
-    songPageOf,
   } from './LibrarySongRow.svelte';
+  import { authorPageOf, songPageOf } from '$lib/music/library/addresses';
 
   // Defined with the row's other helpers; still exported here, for what imports them from the card.
   export const GAME_MARKS = MARKS;
@@ -41,7 +41,7 @@
   import ListenButton from '../ListenButton.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
-  import { authorPageOf, shownCount } from './LibrarySongRow.svelte';
+  import { shownCount } from './LibrarySongRow.svelte';
   import { REVIEW_AVERAGE_MIN } from '$lib/music/contract';
   import { APP_NAMES } from '$lib/music/messages';
   import { isNewSong } from '$lib/music/library/newSong';
@@ -170,7 +170,7 @@
     <ListenButton song={request} round class="song-card-listen" />
     <div class="song-card-main">
       <div class="song-card-first">
-        <AppLink class="song-card-title" href={songPageOf(song.id)}>{song.title}</AppLink>
+        <AppLink class="song-card-title" href={songPageOf(song)}>{song.title}</AppLink>
         {#if layout === 'row' && song.artist !== null}
           <span class="song-card-artist">{song.artist}</span>
         {/if}
@@ -191,7 +191,7 @@
         {#if withAuthor && layout === 'row'}
           <AppLink
             class="song-card-author"
-            href={authorPageOf(song.author.id)}
+            href={authorPageOf(song.author)}
             aria-label={t('library:songs_by', { name: author })}
           >
             <ProfilePicture

@@ -12,6 +12,7 @@
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { authorRoute } from '$lib/music/library/addresses';
   import { game } from '$game';
   import IconChevronDown from '~icons/lucide/chevron-down';
   import IconCircleCheck from '~icons/lucide/circle-check';
@@ -110,10 +111,8 @@
     untrack(() => void accountStore.load());
   });
 
-  function viewProfile(profileId: string) {
-    const path = resolve('/[library=library]/author', { library: 'library' });
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the profile's ID after it
-    void goto(`${path}?id=${encodeURIComponent(profileId)}`);
+  function viewProfile(profileId: string, handle: string | null) {
+    void goto(resolve('/[library=library]/author/[id]/[[slug]]', authorRoute(profileId, handle)));
   }
 </script>
 
@@ -201,7 +200,7 @@
           <div class="account-identity-top">
             {#if profile !== null}
               {@const profileId = profile.id}
-              <AppButton onclick={() => viewProfile(profileId)}
+              <AppButton onclick={() => viewProfile(profileId, handle)}
                 >{t('profile:view_profile')}</AppButton
               >
             {/if}

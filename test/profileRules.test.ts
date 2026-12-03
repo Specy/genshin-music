@@ -16,15 +16,13 @@ import {
     linkAddress,
     LINK_SITES,
     problemText,
-    profilePageOf,
-    readProfileId,
     refusalProblems,
     canAddLink,
     unusedService,
     withMark,
     type ProfileForm,
 } from '../src/lib/music/profile'
-import {authorPageOf} from '../src/lib/components/music/library/LibrarySongRow.svelte'
+import {authorPageOf, authorPagePath, readProfileIdParam} from '../src/lib/music/library/addresses'
 import {LINK_NAME_PATTERNS, LINK_SERVICES, PROFILE_LINKS_MAX, type OwnProfile} from '../src/lib/music/contract'
 import Markdown from '../src/lib/components/utility/Markdown.svelte'
 import {parseMarkdown} from '../src/lib/components/utility/markdown'
@@ -191,10 +189,11 @@ describe('the description\'s buttons', () => {
 
 describe('the address of a profile', () => {
     it('is the one the library\'s row links to, and only an ID the service could know is read from it', () => {
-        expect(profilePageOf('profile-ana-00000001')).toBe(authorPageOf('profile-ana-00000001'))
-        expect(readProfileId('profile-ana-00000001')).toBe('profile-ana-00000001')
-        for (const wrong of [null, '', 'short', 'has space in it here', 'a'.repeat(65), '../../../account'])
-            expect(readProfileId(wrong)).toBeNull()
+        expect(authorPageOf({id: 'profile-ana-00000001', handle: 'ana_plays'})).toBe('/library/author/profile-ana-00000001/ana-plays')
+        expect(authorPagePath('profile-ana-00000001')).toBe('/library/author/profile-ana-00000001')
+        expect(readProfileIdParam('profile-ana-00000001')).toBe('profile-ana-00000001')
+        for (const wrong of [null, undefined, '', 'short', 'has space in it here', 'a'.repeat(65), '../../../account'])
+            expect(readProfileIdParam(wrong)).toBeNull()
     })
 })
 

@@ -14,7 +14,10 @@ vi.mock('$app/navigation', async () => {
     return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}
 })
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
@@ -301,13 +304,13 @@ describe("the library's page beside a list kept", () => {
         await vi.waitFor(() => expect(earlier()).not.toBeNull())
         earlier()?.querySelector<HTMLButtonElement>('.listen-button')?.click()
         await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
-        expect(target.querySelector('.mini-player a.mini-player-song-link')?.getAttribute('href')).toBe(`/library/song?id=${ids['Starfall Overture']}`)
+        expect(target.querySelector('.mini-player a.mini-player-song-link')?.getAttribute('href')).toBe(`/library/song/${ids['Starfall Overture']}/starfall-overture`)
     })
 })
 
 describe("a song's page with no answer from the service", () => {
     async function seeSong(id: string) {
-        openAt(`/library/song?id=${id}`)
+        openAt(`/library/song/${id}`)
         show(SongPage)
         await vi.waitFor(() => expect(songTitle()).not.toBeNull())
         await vi.waitFor(() => expect(target.querySelector('.song-sheet-place')).not.toBeNull())
@@ -323,7 +326,7 @@ describe("a song's page with no answer from the service", () => {
         await seed(harness, ['Moonlit Remix'], ids['Moonlit Path'])
         await seeSong(ids['Moonlit Path'])
         connected(false)
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text(songTitle())).toBe('Moonlit Path'))
         expect(text(target.querySelector('.song-offline-line'))).toBe('You are offline. Seen 1 minute ago')
@@ -347,7 +350,7 @@ describe("a song's page with no answer from the service", () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, ['Moonlit Path'])
         connected(false)
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text()).toContain('You are offline. The Song Library needs a connection.'))
         expect(songTitle()).toBeNull()
@@ -358,7 +361,7 @@ describe("a song's page with no answer from the service", () => {
         const ids = await seed(harness, ['Moonlit Path', 'Starfall Overture'])
         await seeSong(ids['Moonlit Path'])
         notAnswering('get')
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text(songTitle())).toBe('Moonlit Path'))
         expect(text(target.querySelector('.song-offline-line [role="status"]'))).toBe('The Song Library did not answer. Seen 1 minute ago')
@@ -373,7 +376,7 @@ describe("a song's page with no answer from the service", () => {
     it('"Edit a copy" with no answer opens the copy the person has, with no new one offered', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, ['Moonlit Path'])
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(action('Download').disabled).toBe(false))
         action('Download').click()
@@ -381,7 +384,7 @@ describe("a song's page with no answer from the service", () => {
         const copy = songsStore.songs[0].id
         closePage()
         notAnswering('get')
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(target.querySelector('.song-seen')).not.toBeNull())
         await vi.waitFor(() => expect(action('Edit a copy').disabled).toBe(false))
@@ -395,7 +398,7 @@ describe("a song's page with no answer from the service", () => {
         const ids = await seed(harness, ['Moonlit Path'])
         await seeSong(ids['Moonlit Path'])
         connected(false)
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(target.querySelector('.song-seen')).not.toBeNull())
         harness.standIn.addReview(ids['Moonlit Path'], 'profile-listener-0001', {overall: 5})
@@ -414,7 +417,7 @@ describe("a song's page with no answer from the service", () => {
         vi.spyOn(libraryKeeper, 'song').mockReturnValue(song.promise)
         const get = vi.spyOn(harness.standIn.service.public.songs, 'get')
         connected(false)
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(libraryKeeper.song).toHaveBeenCalled())
         connected(true)
@@ -431,9 +434,9 @@ describe("a song's page with no answer from the service", () => {
         const real = harness.standIn.service.public.songs.get
         const first = held<void>()
         const get = vi.spyOn(harness.standIn.service.public.songs, 'get').mockImplementationOnce(async query => { await first.promise; return real(query) })
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
-        openAt(`/library/song?id=${ids['Starfall Overture']}`)
+        openAt(`/library/song/${ids['Starfall Overture']}`)
         await vi.waitFor(() => expect(text(songTitle())).toBe('Starfall Overture'))
         first.release()
         await get.mock.results[0].value
@@ -448,7 +451,7 @@ describe("a song's page with no answer from the service", () => {
         await see('/library', 2)
         await seeSong(ids['Moonlit Path'])
         vi.spyOn(harness.standIn.service.public.songs, 'get').mockResolvedValue({ok: false, error: {code: 'PUBLISHED_SONG_NOT_FOUND'}})
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
         await vi.waitFor(async () => expect(await libraryKeeper.song(null, ids['Moonlit Path'])).toBeNull())
@@ -460,7 +463,7 @@ describe("a song's page with no answer from the service", () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, ['Moonlit Path'])
         const file = vi.spyOn(harness.standIn.service.public.songs, 'file').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text(target.querySelector('.song-sheet-none'))).toBe("The sheet can't be shown. Try again".replace("The sheet can't be shown.", text(target.querySelector('.song-sheet-none span')))))
         action('Try again').click()
@@ -474,7 +477,7 @@ describe("a song's page with no answer from the service", () => {
         const ids = await seed(harness, ['Moonlit Path'])
         await seeSong(ids['Moonlit Path'])
         const file = notAnswering('file')
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text(target.querySelector('.song-sheet-seen'))).toBe('Seen 1 minute ago'))
         expect(target.querySelector('.song-offline-line')).toBeNull()
@@ -535,13 +538,13 @@ describe('what a signed-in person saw', () => {
     it("a song's page kept, on screen, goes when the session ends, and is read again for nobody", async () => {
         harness = await startHarness({signedIn: true})
         const ids = await seed(harness, ['Moonlit Path'])
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(async () => expect(await storedIn('songs')).toEqual([[ANA.id, ids['Moonlit Path']]]))
         closePage()
         show(MusicShell)
         const get = notAnswering('get')
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text(songTitle())).toBe('Moonlit Path'))
         expect(get).toHaveBeenCalledTimes(1)

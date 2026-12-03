@@ -56,7 +56,7 @@ import {listenStore} from '../src/lib/stores/ListenStore.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {goto} from '$app/navigation'
 import {playHandedSong, type HandedMode} from '../src/lib/stores/PlayerSongRoute'
-import {readSongId} from '../src/lib/music/library/songActions'
+import {readSongIdParam} from '../src/lib/music/library/addresses'
 import {readSignInMark} from '../src/lib/music/signInReturn'
 import {BROWSER_DIALOGS} from '../src/lib/music/noticeDialogs.svelte'
 import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
@@ -167,7 +167,7 @@ async function seed(h: Harness, songs: readonly Seed[]): Promise<Record<string, 
 
 /** Opens the page of the song `id` and waits for its title. */
 async function openSong(id: string) {
-    openAt(`/library/song?id=${id}`)
+    openAt(`/library/song/${id}`)
     show(SongPage)
     await vi.waitFor(() => expect(title()).not.toBeNull())
 }
@@ -193,14 +193,13 @@ function pressMenu(name: string) {
  */
 async function signInFrom(songId: string): Promise<string> {
     // The browser's own address, which a sign-in comes back to.
-    window.history.replaceState(null, '', `/library/song?id=${songId}`)
+    window.history.replaceState(null, '', `/library/song/${songId}`)
     button('Sign in').click()
     await vi.waitFor(() => expect(visited).toHaveLength(1))
     const returnTo = new URL(visited[0]).searchParams.get('return_to')
     if (returnTo === null) throw new Error('the sign-in comes back nowhere')
     const back = new URL(returnTo)
-    expect(back.pathname).toBe('/library/song')
-    expect(back.searchParams.get('id')).toBe(songId)
+    expect(back.pathname).toBe(`/library/song/${songId}`)
     const mark = readSignInMark(back)
     if (mark === null) throw new Error('the sign-in carries no mark')
     closePage()
@@ -246,7 +245,7 @@ describe('the page in each state', () => {
         expect(text(title())).toBe('Starfall Overture')
         expect(text(target.querySelector('.song-credit'))).toContain('Original: Some Artist')
         const author = target.querySelector('.song-author')
-        expect(author?.getAttribute('href')).toBe(`/library/author?id=${BEN.id}`)
+        expect(author?.getAttribute('href')).toBe(`/library/author/${BEN.id}/ben-plays`)
         expect(author?.getAttribute('aria-label')).toBe('Published by Ben')
         // The display name, or the handle where there is none: never both.
         expect(text(author)).toBe('Ben')
@@ -280,7 +279,7 @@ describe('the page in each state', () => {
             await new Promise<void>(resolve => { release = resolve })
             return real(input)
         })
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(target.querySelector('.song-placeholder')).not.toBeNull())
         expect(target.querySelector('[aria-busy="true"]')).not.toBeNull()
@@ -293,7 +292,7 @@ describe('the page in each state', () => {
     it('says a song is not in the library any more, and offers the person\'s copy when they have one', async () => {
         harness = await startHarness({signedIn: false})
         const gone = 'song00000000000099'
-        openAt(`/library/song?id=${gone}`)
+        openAt(`/library/song/${gone}`)
         show(SongPage)
         await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
         expect(text()).not.toContain('Your copy is still in your songs.')
@@ -312,13 +311,13 @@ describe('the page in each state', () => {
     it('takes an address with no song in it as not found, and asks the service nothing', async () => {
         harness = await startHarness({signedIn: false})
         const get = vi.spyOn(harness.standIn.service.public.songs, 'get')
-        openAt('/library/song?id=../../x')
+        openAt('/library/song/..%2F..%2Fx')
         show(SongPage)
         await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
         expect(get).not.toHaveBeenCalled()
-        expect(readSongId(new URLSearchParams('id=song00000000000001'))).toBe('song00000000000001')
-        expect(readSongId(new URLSearchParams('id=short'))).toBeNull()
-        expect(readSongId(new URLSearchParams())).toBeNull()
+        expect(readSongIdParam('song00000000000001')).toBe('song00000000000001')
+        expect(readSongIdParam('short')).toBeNull()
+        expect(readSongIdParam(undefined)).toBeNull()
     })
 
     it('says it is offline, with the way back to the library', async () => {
@@ -327,7 +326,7 @@ describe('the page in each state', () => {
         harness.standIn.setOffline(true)
         Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
         await (async () => {
-            openAt(`/library/song?id=${ids['Moonlit Path']}`)
+            openAt(`/library/song/${ids['Moonlit Path']}`)
             show(SongPage)
         })()
         await vi.waitFor(() => expect(text()).toContain('You are offline. The Song Library needs a connection.'))
@@ -343,7 +342,7 @@ describe('the page in each state', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         harness.standIn.limitFor(60)
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(text()).toContain('Too many requests in a short time. Try again in 1 minute.'))
         harness.standIn.limitFor(0)
@@ -367,10 +366,10 @@ describe('the page in each state', () => {
             if (input.id === ids['Moonlit Path']) await new Promise<void>(resolve => { releaseFirst = resolve })
             return real(input)
         })
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
         await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1))
-        openAt(`/library/song?id=${ids['River Song']}`)
+        openAt(`/library/song/${ids['River Song']}`)
         flushSync()
         await vi.waitFor(() => expect(text(title())).toBe('River Song'))
         const first = get.mock.results[0].value
@@ -452,7 +451,7 @@ describe('the actions', () => {
         expect(await playHandedSong(handed, {ready: Promise.resolve(), untouched: () => true, play: (_song, mode) => modes.push(mode)})).toBe(true)
         expect(modes).toEqual(['practice'])
 
-        openAt(`/library/song?id=${ids['Moonlit Path']}`)
+        openAt(`/library/song/${ids['Moonlit Path']}`)
         await vi.waitFor(() => expect(action('Approach').getAttribute('aria-label')).toBe('Play "Moonlit Path" in Approach mode'))
         action('Approach').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy, mode: 'approaching'}}}))
@@ -509,7 +508,7 @@ describe('the actions', () => {
         await songService._clearAll()
         songsStore.songs.splice(0, songsStore.songs.length)
         const mine = await songService.addSong({...recorded, name: 'Moonlit Path', library: {downloadedFrom: {id: songId, version: 1}}})
-        openAt(`/library/song?id=${songId}`)
+        openAt(`/library/song/${songId}`)
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         action('Edit a copy').click()
         await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
@@ -526,7 +525,7 @@ describe('the actions', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         // The address bar says more than the page's own address: what it says is not what is copied.
-        window.history.replaceState(null, '', `/library/song?id=${ids['Moonlit Path']}&music-demo`)
+        window.history.replaceState(null, '', `/library/song/${ids['Moonlit Path']}/moonlit-path&music-demo`)
         await openSong(ids['Moonlit Path'])
         const writeText = vi.fn(async () => {})
         Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true})
@@ -535,7 +534,7 @@ describe('the actions', () => {
         Object.defineProperty(navigator, 'share', {value: share, configurable: true})
         try {
             pressMenu('Share').click()
-            await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song?id=${ids['Moonlit Path']}`))
+            await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${ids['Moonlit Path']}/moonlit-path`))
             await vi.waitFor(() => expect(toasts()).toContain('The link to this song was copied.'))
             expect(share).not.toHaveBeenCalled()
         } finally {
@@ -555,7 +554,7 @@ describe('the actions', () => {
         paths.base = '/skyMusic'
         await openSong(ids['Moonlit Path'])
         pressMenu('Share').click()
-        await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/skyMusic/library/song?id=${ids['Moonlit Path']}`))
+        await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/skyMusic/library/song/${ids['Moonlit Path']}/moonlit-path`))
     })
 
     it('offline once shown, says so and disables what needs a connection; the file read already still plays', async () => {
@@ -591,12 +590,12 @@ describe("one's own Published Song", () => {
         expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Starfall Overture" in the Player')
         button('View in my songs').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}}))
-        openAt(`/library/song?id=${publishedId}`)
+        openAt(`/library/song/${publishedId}`)
         await vi.waitFor(() => expect(action('Play').disabled).toBe(false))
         action('Play').click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(2))
         expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}})
-        openAt(`/library/song?id=${publishedId}`)
+        openAt(`/library/song/${publishedId}`)
         await vi.waitFor(() => expect(action('Approach').disabled).toBe(false))
         action('Approach').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine, mode: 'approaching'}}}))
@@ -645,7 +644,7 @@ describe('an action that waits', () => {
         await openSong(ids['Moonlit Path'])
         action('Practice').click()
         await vi.waitFor(() => expect(button('Download').disabled).toBe(true))
-        openAt(`/library/song?id=${ids['River Song']}`)
+        openAt(`/library/song/${ids['River Song']}`)
         await vi.waitFor(() => expect(text(title())).toBe('River Song'))
         release()
         await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.'))
@@ -728,7 +727,7 @@ describe('an action that waits', () => {
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${mine}`))
         expect(await copiesOf(songId)).toHaveLength(1)
 
-        openAt(`/library/song?id=${songId}`)
+        openAt(`/library/song/${songId}`)
         await vi.waitFor(() => expect(action('Edit a copy').disabled).toBe(false))
         action('Edit a copy').click()
         await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
@@ -738,7 +737,7 @@ describe('an action that waits', () => {
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
         await vi.waitFor(() => expect(toasts()).toContain('A second copy of "Moonlit Path" is in your songs now.'))
 
-        openAt(`/library/song?id=${songId}`)
+        openAt(`/library/song/${songId}`)
         await vi.waitFor(() => expect(action('Edit a copy').disabled).toBe(false))
         const calls = vi.mocked(goto).mock.calls.length
         action('Edit a copy').click()
@@ -1033,7 +1032,7 @@ describe('Remixes and the author', () => {
         expect([...target.querySelectorAll('.song-more-by .song-card-title')].map(row => text(row))).not.toContain('Original Song')
         const profile = target.querySelector('.song-more-by .section-heading-more')
         expect(text(profile)).toBe('View profile')
-        expect(profile?.getAttribute('href')).toBe(`/library/author?id=${BEN.id}`)
+        expect(profile?.getAttribute('href')).toBe(`/library/author/${BEN.id}/ben-plays`)
         closePage()
 
         await openSong(ids['Remix 1'])
@@ -1043,10 +1042,10 @@ describe('Remixes and the author', () => {
         const original = edited?.querySelector(`.song-card[data-library-song="${ids['Original Song']}"]`) ?? null
         expect(original?.classList.contains('song-card-row')).toBe(true)
         expect(text(original?.querySelector('.song-card-title') ?? null)).toBe('Original Song')
-        expect(original?.querySelector('.song-card-title')?.getAttribute('href')).toBe(`/library/song?id=${ids['Original Song']}`)
+        expect(original?.querySelector('.song-card-title')?.getAttribute('href')).toBe(`/library/song/${ids['Original Song']}/original-song`)
         const author = original?.querySelector('a.song-card-author') ?? null
         expect(text(author?.querySelector('.song-card-author-name') ?? null)).toBe('Ben')
-        expect(author?.getAttribute('href')).toBe(`/library/author?id=${BEN.id}`)
+        expect(author?.getAttribute('href')).toBe(`/library/author/${BEN.id}/ben-plays`)
         expect(author?.getAttribute('aria-label')).toBe('Songs by Ben')
         expect(edited?.querySelectorAll('.song-card')).toHaveLength(1)
     })

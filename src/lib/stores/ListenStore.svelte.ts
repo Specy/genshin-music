@@ -42,7 +42,7 @@ export interface ListenRequest {
    */
   readonly lengthS?: number;
   /**
-   * The address of the song's own page, as an AppLink is given one ("/library/song?id=…"): the mini
+   * The address of the song's own page, as an AppLink is given one ("/library/song/<id>/<slug>"): the mini
    * player's title links to it wherever the listen goes on. Left out where the song has none.
    */
   readonly page?: string;

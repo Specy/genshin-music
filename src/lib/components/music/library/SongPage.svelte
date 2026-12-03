@@ -3,7 +3,7 @@
 <script lang="ts">
   /**
    * A Published Song's own page (the interface study, 3.5, 3.7, 3.8, 3.10 and 3.14; the owner's
-   * choices 4, 7, 9, 10 and 11; the additions A1, A5, A7, A8 and A10), at /library/song?id=…: the
+   * choices 4, 7, 9, 10 and 11; the additions A1, A5, A7, A8 and A10), at /library/song/<id>/<slug>: the
    * way back to the Song Library, then the hero card (the title and its "⋯", the credit, the
    * categories, the facts, the description, the figures, Listen and Download, and the ways to open
    * the song as tiles), the Reviews panel with the person's own, the sheet, the song it was edited
@@ -13,7 +13,7 @@
    * row when held sideways. Listening, playing it in the Player and seeing its sheet need no
    * Download; practising does, so Practice and Approach take the song into the person's songs
    * first, in the same press. Loaded only while the music switch is on (MusicOnly, in
-   * src/routes/[library=library]/song).
+   * src/routes/[library=library]/song/[id]/[[slug]]).
    */
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
@@ -51,7 +51,8 @@
   import BannerArt from '../../theme/BannerArt.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
   import FactPill from './FactPill.svelte';
-  import { authorName, authorPageOf, listenKeyOf, songPageOf } from './LibrarySongRow.svelte';
+  import { authorName, listenKeyOf } from './LibrarySongRow.svelte';
+  import { authorPageOf, readSongIdParam, songPageOf } from '$lib/music/library/addresses';
   import PageHeader from './PageHeader.svelte';
   import ReviewsSummary from './ReviewsSummary.svelte';
   import SectionHeading from './SectionHeading.svelte';
@@ -99,7 +100,6 @@
     playPublished,
     practise,
     publishedCopyOf,
-    readSongId,
     shareSong,
     songOfFile,
   } from '$lib/music/library/songActions';
@@ -126,7 +126,7 @@
 
   const appGame = musicGameOf(game.id) ?? 'genshin';
 
-  const id = $derived(readSongId(page.url.searchParams));
+  const id = $derived(readSongIdParam(page.params.id));
   /** Raised to read the song again: "Try again", back online. */
   let reads = $state(0);
   let requests = 0;
@@ -520,7 +520,7 @@
       name: of.title,
       author: authorName(of.author),
       lengthS: of.facts.lengthMs / 1000,
-      page: songPageOf(of.id),
+      page: songPageOf(of),
       song: async () => {
         const got = song !== null && song.id === of.id ? await readFile(of) : null;
         const read = got ?? (await publishedFileOf(of));
@@ -531,8 +531,8 @@
   }
 
   /** The address of the song's page in the App, as Share copies it: not the address bar's own. */
-  function addressOf(id: string): string {
-    return new URL(base + songPageOf(id), window.location.origin).href;
+  function addressOf(of: { readonly id: string; readonly title: string }): string {
+    return new URL(base + songPageOf(of), window.location.origin).href;
   }
 
   async function publishedFileOf(of: LibrarySong): Promise<FileAnswer> {
@@ -736,7 +736,7 @@
       </div>
     {/if}
     {#if page.state.justPublished?.id === song.id}
-      {@const shared = song.id}
+      {@const shared = song}
       <div class={['song-published', 'glass-plain']} role="status">
         <span
           >{page.state.justPublished.again
@@ -763,7 +763,7 @@
             >
               <SongMenuRow
                 text={t('library_song:share')}
-                onclick={() => void shareSong(addressOf(song.id))}
+                onclick={() => void shareSong(addressOf(song))}
               >
                 {#snippet icon()}<IconShare />{/snippet}
               </SongMenuRow>
@@ -818,7 +818,7 @@
             {/if}
             <AppLink
               class="song-author"
-              href={authorPageOf(song.author.id)}
+              href={authorPageOf(song.author)}
               aria-label={t('library_song:published_by', { name: named })}
             >
               <ProfilePicture
@@ -1041,7 +1041,7 @@
           <SectionHeading
             id="song-more-by-title"
             title={t('library_song:more_by', { name: named })}
-            seeAll={{ href: authorPageOf(song.author.id) }}
+            seeAll={{ href: authorPageOf(song.author) }}
             seeAllLabel={t('profile:view_profile')}
           />
           {@render cards(moreBy.songs, 'song-more-by-title')}

@@ -7,6 +7,7 @@
    */
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { songRoute } from '$lib/music/library/addresses';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconCircleArrowUp from '~icons/fa6-solid/circle-arrow-up';
   import FloatingDropdownRow from '../../utility/FloatingDropdownRow.svelte';
@@ -32,9 +33,7 @@
 
   function open(publishedId: string) {
     menu?.close();
-    const path = resolve('/[library=library]/song', { library: 'library' });
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
-    void goto(`${path}?id=${encodeURIComponent(publishedId)}`);
+    void goto(resolve('/[library=library]/song/[id]/[[slug]]', songRoute(publishedId)));
   }
 
   async function downloadNewer(publishedId: string) {

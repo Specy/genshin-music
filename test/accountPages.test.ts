@@ -9,7 +9,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 const navigation = vi.hoisted(() => ({goto: vi.fn(async () => {})}))
 vi.mock('$app/navigation', () => ({goto: navigation.goto, afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/player'), state: {}}}))

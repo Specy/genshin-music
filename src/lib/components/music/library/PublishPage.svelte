@@ -39,7 +39,8 @@
   import PageHeader from './PageHeader.svelte';
   import PanelCard from './PanelCard.svelte';
   import StickyActionBar from './StickyActionBar.svelte';
-  import { authorName, songPageOf } from './LibrarySongRow.svelte';
+  import { authorName } from './LibrarySongRow.svelte';
+  import { songPageOf, songRoute } from '$lib/music/library/addresses';
   import { songService } from '$core/Services/SongService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { readSongLibrary } from '$core/Songs/songLibrary';
@@ -525,15 +526,19 @@
         return;
       }
       done = true;
-      const path = resolve('/[library=library]/song', { library: 'library' });
       const published = got.value.song.id;
       // The song's page takes the form's place in the history, so that Back does not open the form
       // ready to publish a second time; its line at the top says it is published, and no toast.
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
-      await goto(`${path}?id=${encodeURIComponent(published)}`, {
-        replaceState: true,
-        state: { justPublished: { id: published, again: asked.published !== null } },
-      });
+      await goto(
+        resolve(
+          '/[library=library]/song/[id]/[[slug]]',
+          songRoute(published, got.value.song.title)
+        ),
+        {
+          replaceState: true,
+          state: { justPublished: { id: published, again: asked.published !== null } },
+        }
+      );
       return;
     }
     // The person's own song with these notes, published from here before (an answer lost on the
@@ -611,9 +616,7 @@
 
   /** Opens the page of the Published Song `published`. */
   async function openSongPage(published: string) {
-    const path = resolve('/[library=library]/song', { library: 'library' });
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
-    await goto(`${path}?id=${encodeURIComponent(published)}`);
+    await goto(resolve('/[library=library]/song/[id]/[[slug]]', songRoute(published)));
   }
 
   /** Publishing again, the song as it is now or its text alone; the facts shown follow it. */
@@ -1167,7 +1170,7 @@
               <p class="publish-credit-words">
                 {t('library_song:edited_from')}
                 {#if credit.song !== null}
-                  <AppLink href={songPageOf(credit.song.id)}>{credit.song.title}</AppLink>
+                  <AppLink href={songPageOf(credit.song)}>{credit.song.title}</AppLink>
                   {t('publish:by', { name: authorName(credit.song.author) })}
                 {:else}
                   {t('publish:credit_unknown')}

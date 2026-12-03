@@ -13,7 +13,7 @@ import { resolve } from '$app/paths';
 import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
-import { PUBLISHED_SONG_ID_PATTERN, readSongLibrary } from '$core/Songs/songLibrary';
+import { readSongLibrary } from '$core/Songs/songLibrary';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
@@ -29,15 +29,6 @@ import {
   type DownloadReuse,
   type FileAnswer,
 } from './download';
-
-/** The address's name for the Published Song a song's page shows. */
-export const SONG_ADDRESS_ID = 'id';
-
-/** The Published Song a song's page is for, from its address: null for none the Contract takes. */
-export function readSongId(params: URLSearchParams): string | null {
-  const id = params.get(SONG_ADDRESS_ID);
-  return id !== null && PUBLISHED_SONG_ID_PATTERN.test(id) ? id : null;
-}
 
 /** What to say of a call that ended with `error`. */
 export function errorText(error: MusicError): string {

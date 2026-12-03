@@ -10,7 +10,7 @@
    * (one on a phone held upright), paged with "Show more". One's own profile has "Edit"; before it
    * is public, the line that says so and "Set up my profile". The way back to the Song Library is
    * the route's. Loaded only while the music switch is on (MusicOnly, in
-   * src/routes/[library=library]/author).
+   * src/routes/[library=library]/author/[id]/[[slug]]).
    */
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
@@ -60,7 +60,8 @@
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import { report } from '$lib/music/report.svelte';
-  import { linkAddress, profilePageOf, readProfileId, serviceName } from '$lib/music/profile';
+  import { linkAddress, serviceName } from '$lib/music/profile';
+  import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
   import { language, t } from '$i18n/binding.svelte';
 
   type Author = AuthorPage['author'];
@@ -83,7 +84,7 @@
   });
 
   /** The profile the address names; null for an address that names none the service could know. */
-  const id = $derived(readProfileId(page.url.searchParams.get('id')));
+  const id = $derived(readProfileIdParam(page.params.id));
   let order = $state<LibraryOrder>('best');
   /** Raised to read the first page again: "Try again", back online, a cursor no longer valid. */
   let reads = $state(0);
@@ -402,7 +403,7 @@
           <SongMenuRow
             text={t('profile:share')}
             onclick={() =>
-              void copy(new URL(base + profilePageOf(author.id), window.location.origin).href)}
+              void copy(new URL(base + authorPageOf(author), window.location.origin).href)}
           >
             {#snippet icon()}<IconShare />{/snippet}
           </SongMenuRow>

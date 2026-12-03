@@ -5,6 +5,7 @@
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { readSongFile } from '$lib/music/library/kept';
+  import { authorPageOf, songPageOf } from '$lib/music/library/addresses';
 
   /** The games' marks, their own names in every language. */
   export const GAME_MARKS = { sky: 'Sky', genshin: 'Genshin' } as const satisfies Readonly<
@@ -14,16 +15,6 @@
   /** Names a Published Song's listen: every Listen button and the mini player share it. */
   export function listenKeyOf(song: Pick<LibrarySong, 'id' | 'version'>): string {
     return `library:${song.id}:${song.version}`;
-  }
-
-  /** The address of a Published Song's own page. */
-  export function songPageOf(id: string): string {
-    return `/library/song?id=${encodeURIComponent(id)}`;
-  }
-
-  /** The address of an author's profile. */
-  export function authorPageOf(id: string): string {
-    return `/library/author?id=${encodeURIComponent(id)}`;
   }
 
   /**
@@ -46,7 +37,7 @@
       name: song.title,
       author: authorName(song.author),
       lengthS: song.facts.lengthMs / 1000,
-      page: songPageOf(song.id),
+      page: songPageOf(song),
       song: async () => {
         const service = music.service;
         if (service === null) throw new Error('the Song Library is off');
@@ -193,7 +184,7 @@
             ><IconMusic class="library-row-title-icon" aria-hidden="true" />{song.title}</button
           >
         {:else}
-          <AppLink class="library-row-title" href={songPageOf(song.id)}>{song.title}</AppLink>
+          <AppLink class="library-row-title" href={songPageOf(song)}>{song.title}</AppLink>
         {/if}
         {#if song.artist !== null}
           <span class="library-row-artist">{song.artist}</span>
@@ -216,7 +207,7 @@
           {#if withAuthor}
             <AppLink
               class="library-row-author"
-              href={authorPageOf(song.author.id)}
+              href={authorPageOf(song.author)}
               aria-label={t('library:songs_by', { name: author })}
               ><span class="library-row-author-name">{author}</span></AppLink
             >

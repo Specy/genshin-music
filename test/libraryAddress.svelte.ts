@@ -2,7 +2,19 @@
 // page reads its view from it, and a navigation the page asks for (goto) puts a new address in it.
 // Not collected as a suite (vitest's include is `test/**/*.test.ts`).
 
-export const testPage = $state<{url: URL; state: App.PageState}>({url: new URL('http://localhost/library'), state: {}})
+export const testPage = $state<{url: URL; state: App.PageState; params: Record<string, string>}>({
+    url: new URL('http://localhost/library'),
+    state: {},
+    params: {},
+})
+
+/** The route's parameters SvelteKit reads from a song's or an author's page address: its ID and slug. */
+export function paramsOf(url: URL): Record<string, string> {
+    const found = /^\/library\/(?:song|author)\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname)
+    if (found === null) return {}
+    const [, id, slug] = found
+    return slug === undefined ? {library: 'library', id: decodeURIComponent(id)} : {library: 'library', id: decodeURIComponent(id), slug: decodeURIComponent(slug)}
+}
 
 /** Every address the page went to, in order, as goto was given it. */
 export const visits: string[] = []
@@ -21,6 +33,7 @@ export async function goTo(to: string | URL, options: {state?: App.PageState} = 
     await new Promise(resolve => setTimeout(resolve, 0))
     if (asked !== opened) return
     testPage.url = new URL(String(to), 'http://localhost')
+    testPage.params = paramsOf(testPage.url)
     testPage.state = options.state ?? {}
 }
 
@@ -29,5 +42,6 @@ export function openAt(path: string): void {
     opened += 1
     visits.length = 0
     testPage.url = new URL(path, 'http://localhost')
+    testPage.params = paramsOf(testPage.url)
     testPage.state = {}
 }

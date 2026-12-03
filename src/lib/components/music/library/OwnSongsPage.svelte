@@ -26,7 +26,7 @@
   import DownloadsChart from './DownloadsChart.svelte';
   import PageHeader from './PageHeader.svelte';
   import OwnSongMenu from './OwnSongMenu.svelte';
-  import { songPageOf } from './LibrarySongRow.svelte';
+  import { songPageOf } from '$lib/music/library/addresses';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { music, startMusic } from '$lib/music/switch.svelte';
@@ -257,7 +257,7 @@
             <div class="own-figures-title-block">
               <h2 class="own-figures-title" tabindex="-1">
                 {#if song.state === 'public'}
-                  <AppLink class="own-figures-title-link" href={songPageOf(song.id)}>
+                  <AppLink class="own-figures-title-link" href={songPageOf(song)}>
                     {song.title}
                   </AppLink>
                 {:else}

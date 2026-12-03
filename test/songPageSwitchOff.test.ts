@@ -37,11 +37,11 @@ vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
-vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/song?id=song00000000000001'), state: {}, status: 200}}))
+vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/song/song00000000000001'), params: {library: 'library', id: 'song00000000000001'}, state: {}, status: 200}}))
 vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
 
-import SongRoute from '../src/routes/[library=library]/song/+page.svelte'
-import * as songRouteOptions from '../src/routes/[library=library]/song/+page'
+import SongRoute from '../src/routes/[library=library]/song/[id]/[[slug]]/+page.svelte'
+import * as songRouteOptions from '../src/routes/[library=library]/song/[id]/[[slug]]/+page'
 import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import ComposerSongRow from '../src/lib/components/pages/Composer/ComposerSongRow.svelte'
@@ -102,9 +102,8 @@ describe('a Published Song\'s page, with the switch off', () => {
         expect(loaded).toEqual(new Set())
     })
 
-    it('/library/song is there only where /library is: prerendered here, as the development server keeps it for the demo', () => {
-        expect(songRouteOptions.prerender).toBe(true)
-        expect(songRouteOptions.entries()).toEqual([{library: 'library'}])
+    it('/library/song/<id> is there only where /library is, and rendered for each request, never prerendered: there is one for each song', () => {
+        expect(songRouteOptions.prerender).toBe(false)
     })
 
     it('a Songs panel of the Player and of the composer, a Download among its rows, loads and asks nothing of the Song Library', () => {

@@ -1,8 +1,9 @@
 /**
  * An author's profile, worked out apart from its pages (the interface study, 3.11 and 3.16; the
- * decision that an author is named in public by the profile's own ID and handle): the address of a
- * profile, the services a link names and the address the App builds for each, what the App checks
- * before a change is sent, the change itself, and which field each refusal of the service is about.
+ * decision that an author is named in public by the profile's own ID and handle): the services a
+ * link names and the address the App builds for each, what the App checks before a change is sent,
+ * the change itself, and which field each refusal of the service is about. The address of a profile
+ * is built with the Song Library's others (./library/addresses.ts).
  */
 import { t } from '$i18n/binding.svelte';
 import {
@@ -21,19 +22,6 @@ import {
 } from './contract';
 import { HANDLE_RULES_MESSAGE, messageOf, musicText, textFaultText } from './messages';
 import { descriptionFault, handleReserved, ownNameFault, type TextFault } from './text';
-
-/** A profile's public ID, as the Contract's ProfileId takes one. */
-const PROFILE_ID = /^[A-Za-z0-9_-]{16,64}$/;
-
-/** The ID an address names, or null for none the service could know. */
-export function readProfileId(value: string | null): string | null {
-  return value !== null && PROFILE_ID.test(value) ? value : null;
-}
-
-/** The address of an author's profile; the library's row builds the same one (authorPageOf). */
-export function profilePageOf(id: string): string {
-  return `/library/author?id=${encodeURIComponent(id)}`;
-}
 
 interface LinkSite {
   /** What comes before the name in the address, shown beside the name's input. */

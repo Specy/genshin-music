@@ -10,7 +10,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('$app/navigation', () => ({goto: vi.fn(async () => {}), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/player'), state: {}, status: 200}}))
@@ -191,7 +194,7 @@ describe('a Download among the person\'s songs', () => {
         showPanel(songs)
         await vi.waitFor(() => expect(menuOf('My Moonlit Path')).toContain('Open in the Song Library'))
         menuRow('My Moonlit Path', 'Open in the Song Library').click()
-        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${second}`)
+        expect(goto).toHaveBeenLastCalledWith(`/library/song/${second}`)
     })
 
     it('downloads the new version as a new song beside the old one, and the mark goes', async () => {

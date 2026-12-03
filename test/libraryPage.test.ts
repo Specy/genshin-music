@@ -14,7 +14,10 @@ vi.mock('$app/navigation', async () => {
     return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
 })
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
@@ -325,7 +328,7 @@ describe('a song card', () => {
         // The card names the author and the instruments; the original artist is on the song's page.
         expect(text(card)).not.toContain('Some Artist')
         expect(card.querySelector('.song-card-game')).toBeNull()
-        expect(card.querySelector('.song-card-title')?.getAttribute('href')).toBe(`/library/song?id=${ids['Moonlit Path']}`)
+        expect(card.querySelector('.song-card-title')?.getAttribute('href')).toBe(`/library/song/${ids['Moonlit Path']}/moonlit-path`)
         // The name the author's profile gives, never with the handle beside it.
         expect(text(card.querySelector('.song-card-author'))).toBe('Ben')
         const average = card.querySelector('.song-card-average')
@@ -889,7 +892,7 @@ describe('the mini player on the page', () => {
         // One link to the song's page, "Open song", after the page's own buttons: no "Open" among them.
         expect(target.querySelector('.mini-player a.library-mini-button')).toBeNull()
         const open = target.querySelector('.mini-player a.mini-player-song-link')
-        expect(open?.getAttribute('href')).toBe(`/library/song?id=${ids['Moonlit Path']}`)
+        expect(open?.getAttribute('href')).toBe(`/library/song/${ids['Moonlit Path']}/moonlit-path`)
         expect(text(open)).toBe('Open song')
         const download = target.querySelector<HTMLButtonElement>('.mini-player button.library-mini-button')
         expect(download?.getAttribute('aria-label')).toBe('Download "Moonlit Path"')

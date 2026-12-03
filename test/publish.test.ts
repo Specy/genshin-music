@@ -13,7 +13,10 @@ vi.mock('$app/navigation', async () => {
     return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
 })
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
@@ -304,7 +307,7 @@ describe('publishing a song', () => {
         expect(after).toEqual({...before, library: {publishedAs: {id: publishedId}}})
         // The new song's page takes the form's place in the history, so that Back does not open the
         // form again; its line says it is published, with Share one press away, and no toast says it twice.
-        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {replaceState: true, state: {justPublished: {id: publishedId, again: false}}})
+        expect(goto).toHaveBeenLastCalledWith(`/library/song/${publishedId}/starfall-overture`, {replaceState: true, state: {justPublished: {id: publishedId, again: false}}})
         expect(toasts()).not.toContain('"Starfall Overture" is in the Song Library now.')
     })
 
@@ -425,7 +428,7 @@ describe('publishing a song', () => {
         // Another's song: the person's song remembers nothing of it.
         expect((await stored(copy)).library).toBeUndefined()
         button('Open it').click()
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${someoneElse}`))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/song/${someoneElse}`))
         closePage()
 
         // Too short to publish: the numbers come from the service.
@@ -1004,7 +1007,7 @@ describe('publishing again', () => {
         expect(toasts()).not.toContain('"Starfall Overture (published)" was published again.')
         // The views of Ana's Published Songs hear it, in this tab and the others.
         expect(changesOf(ANA.id)).toBe(changes + 1)
-        expect(goto).toHaveBeenLastCalledWith(`/library/song?id=${publishedId}`, {replaceState: true, state: {justPublished: {id: publishedId, again: true}}})
+        expect(goto).toHaveBeenLastCalledWith(`/library/song/${publishedId}/starfall-overture-published`, {replaceState: true, state: {justPublished: {id: publishedId, again: true}}})
         expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
     })
 
@@ -1153,7 +1156,7 @@ describe('taking down', () => {
         if (!answer.ok) throw new Error('not published')
         const publishedId = answer.value.song.id
         const id = await ownSong(song, {downloadedFrom: {id: 'some-original-000001', version: 2}, publishedAs: {id: publishedId}})
-        openAt(`/library/song?id=${publishedId}`)
+        openAt(`/library/song/${publishedId}`)
         show(SongPage, {})
         await vi.waitFor(() => expect(field('.song-title')).not.toBeNull())
         const pressMenu = (name: string) => {
@@ -1293,7 +1296,7 @@ describe('taking down', () => {
         harness = await startHarness()
         harness.standIn.addAuthor(BEN, 'ben_plays')
         const theirs = await harness.standIn.addSong({author: BEN.id, title: 'Moonlit Path', file: fileOf(longSong('Moonlit Path', 12))})
-        openAt(`/library/song?id=${theirs}`)
+        openAt(`/library/song/${theirs}`)
         show(SongPage, {})
         await vi.waitFor(() => expect(field('.song-title')).not.toBeNull())
         field<HTMLButtonElement>('.song-more .song-button')?.click()
@@ -1308,7 +1311,7 @@ describe('taking down', () => {
         harness = await startHarness()
         const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture', categories: [], file: fileOf(longSong('Starfall Overture'))})
         if (!answer.ok) throw new Error('not published')
-        openAt(`/library/song?id=${answer.value.song.id}`)
+        openAt(`/library/song/${answer.value.song.id}`)
         testPage.state = {justPublished: {id: answer.value.song.id, again: false}}
         show(SongPage, {})
         await vi.waitFor(() => expect(text(field('.song-published'))).toBe('Your song is in the Song Library. Share it? Share'))
@@ -1316,7 +1319,7 @@ describe('taking down', () => {
         const writeText = vi.fn(async () => {})
         Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true})
         field<HTMLButtonElement>('.song-published button')?.click()
-        await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song?id=${answer.value.song.id}`))
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${answer.value.song.id}/starfall-overture`))
         await vi.waitFor(() => expect(toasts()).toContain('The link to this song was copied.'))
         closePage()
         testPage.state = {justPublished: {id: answer.value.song.id, again: true}}
@@ -1524,12 +1527,12 @@ describe('Cancel on the form', () => {
     it('goes back to the page of the App that opened the form', async () => {
         harness = await startHarness()
         const id = await ownSong(longSong('Starfall Overture'))
-        const browser = browserHistory('/library/song?id=published-1')
+        const browser = browserHistory('/library/song/published-1')
         show(PublishPage, {})
         await openPublishPage(id)
         await vi.waitFor(() => expect(publishButton()).not.toBeNull())
         cancel().click()
-        await vi.waitFor(() => expect(browser.address).toBe('/library/song?id=published-1'))
+        await vi.waitFor(() => expect(browser.address).toBe('/library/song/published-1'))
         expect(browser.left).toBe(false)
     })
 
@@ -1544,7 +1547,7 @@ describe('Cancel on the form', () => {
         await vi.waitFor(() => expect(field('.publish-credit a')).not.toBeNull())
         // "Edited from", followed, and the browser's Back.
         await goto(field('.publish-credit a')?.getAttribute('href') ?? '')
-        expect(browser.address).toBe(`/library/song?id=${original}`)
+        expect(browser.address).toBe(`/library/song/${original}/moonlit-path`)
         window.history.back()
         await vi.waitFor(() => expect(publishButton()).not.toBeNull())
         expect(browser.address).toBe(`/library/publish?song=${id}`)

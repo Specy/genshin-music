@@ -11,7 +11,10 @@ vi.mock('$app/navigation', async () => {
     return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
 })
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
@@ -150,7 +153,7 @@ describe('another author\'s profile', () => {
     it('shows the picture, the name with the handle beside it, the totals, the links, the description and the songs of both games', async () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         expect(text(field('.author-name'))).toBe('Mira Lune')
@@ -176,7 +179,7 @@ describe('another author\'s profile', () => {
         harness.standIn.addAuthor({id: 'profile-boat-0000001', displayName: 'Ferry'}, 'ferry_plays', {picture: 'boat'})
         harness.standIn.checkAccountName('profile-boat-0000001', true)
         await harness.standIn.addSong({author: 'profile-boat-0000001', title: 'Embers', file: fileOf('Embers')})
-        openAt('/library/author?id=profile-boat-0000001')
+        openAt('/library/author/profile-boat-0000001')
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         const drawn = field('.author-picture .profile-picture svg')
@@ -193,7 +196,7 @@ describe('another author\'s profile', () => {
         harness = await startHarness({signedIn: false})
         harness.standIn.addAuthor({id: 'profile-anon-0000001', displayName: null}, 'kq7wn2xr9a')
         await harness.standIn.addSong({author: 'profile-anon-0000001', title: 'Embers', file: fileOf('Embers')})
-        openAt('/library/author?id=profile-anon-0000001')
+        openAt('/library/author/profile-anon-0000001')
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         expect(text(field('.author-name'))).toBe('@kq7wn2xr9a')
@@ -208,7 +211,7 @@ describe('another author\'s profile', () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
         const open = vi.spyOn(window, 'open').mockReturnValue(null)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         button('miralune on YouTube').click()
@@ -228,7 +231,7 @@ describe('another author\'s profile', () => {
         const titles = Array.from({length: LIBRARY_PAGE_DEFAULT + 2}, (_, index) => `Song ${index + 1}`)
         await seedMira(harness, titles)
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get')
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
         expect(get.mock.calls[0][0]).toEqual({id: MIRA.id, order: 'best', limit: LIBRARY_PAGE_DEFAULT})
@@ -250,7 +253,7 @@ describe('another author\'s profile', () => {
         harness = await startHarness({signedIn: false})
         const titles = Array.from({length: LIBRARY_PAGE_DEFAULT * 2 + 2}, (_, index) => `Song ${index + 1}`)
         await seedMira(harness, titles)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
         expect(field('.profile-description')).not.toBeNull()
@@ -274,7 +277,7 @@ describe('another author\'s profile', () => {
     it('opens a song the person has in the Player, though their songs are read again in the background meanwhile', async () => {
         harness = await startHarness({signedIn: false})
         const [id] = await seedMira(harness, ['Moonlit Path'])
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         const download = rows()[0].querySelector<HTMLButtonElement>('.song-card-download')
@@ -307,7 +310,7 @@ describe('another author\'s profile', () => {
         })
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         const more = button('Show more')
@@ -330,14 +333,14 @@ describe('another author\'s profile', () => {
         Object.defineProperty(navigator, 'share', {value: share, configurable: true})
         Object.defineProperty(navigator, 'canShare', {value: () => true, configurable: true})
         try {
-            openAt(`/library/author?id=${MIRA.id}`)
+            openAt(`/library/author/${MIRA.id}`)
             show(AuthorPage)
             await vi.waitFor(() => expect(rows()).toHaveLength(2))
             const menu = field('.author-actions .floating-dropdown')
             expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share', 'Report'])
             button('Share').click()
             await vi.waitFor(() => expect(toasts()).toEqual(['The link to this profile was copied.']))
-            expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/author?id=${MIRA.id}`)
+            expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/author/${MIRA.id}/miralune`)
             expect(share).not.toHaveBeenCalled()
             // A copy that fails says so, and still opens no share sheet.
             logger.clearToasts()
@@ -356,7 +359,7 @@ describe('another author\'s profile', () => {
     it('says on a line of its own, under the row\'s words, why a row of "⋯" cannot be pressed with no connection', async () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         const menuRows = () => [...target.querySelectorAll<HTMLButtonElement>('.author-menu .floating-dropdown-children button')]
@@ -384,7 +387,7 @@ describe('another author\'s profile', () => {
     it('reports the profile from "⋯", with a reason and a note, and gives the focus back to "⋯"', async () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         const note = mount(ReportNote, {target})
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
@@ -413,7 +416,7 @@ describe('another author\'s profile', () => {
 
     it('says when it does not exist or is not public, for an address that names none too', async () => {
         harness = await startHarness({signedIn: false})
-        openAt('/library/author?id=profile-nobody-00001')
+        openAt('/library/author/profile-nobody-00001')
         show(AuthorPage)
         // With the same way back as a song that is not found.
         await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library'))
@@ -422,7 +425,7 @@ describe('another author\'s profile', () => {
         unmount(mounted ?? {})
         mounted = null
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get')
-        openAt('/library/author?id=..%2Faccount')
+        openAt('/library/author/..%2Faccount')
         show(AuthorPage)
         expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library')
         expect(get).not.toHaveBeenCalled()
@@ -434,7 +437,7 @@ describe('another author\'s profile', () => {
         harness.standIn.setOffline(true)
         Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
         try {
-            openAt(`/library/author?id=${MIRA.id}`)
+            openAt(`/library/author/${MIRA.id}`)
             show(AuthorPage)
             await vi.waitFor(() => expect(text()).toContain('You are offline. This profile can be seen once you are back online.'))
             expect(text()).not.toContain('Your own songs are all on this device')
@@ -447,7 +450,7 @@ describe('another author\'s profile', () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
         harness.standIn.limitFor(30)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(text()).toContain('Too many requests in a short time. Try again in 30 seconds.'))
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
@@ -470,16 +473,16 @@ describe('another author\'s profile', () => {
             if (input.id === MIRA.id) await new Promise<void>(resolve => { release = resolve })
             return real(input)
         })
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        openAt(`/library/author?id=${NEW.id}`)
+        openAt(`/library/author/${NEW.id}`)
         flushSync()
         await vi.waitFor(() => expect(text(field('.author-name'))).toBe('Newcomer'))
         release()
         await new Promise(resolve => setTimeout(resolve, 0))
         flushSync()
         expect(text(field('.author-name'))).toBe('Newcomer')
-        expect(testPage.url.searchParams.get('id')).toBe(NEW.id)
+        expect(testPage.params.id).toBe(NEW.id)
     })
 })
 
@@ -487,7 +490,7 @@ describe('one\'s own profile', () => {
     it('has "Edit", which opens the editing page', async () => {
         harness = await startHarness()
         await harness.standIn.addSong({author: ANA.id, title: 'Mine', file: fileOf('Mine')})
-        openAt(`/library/author?id=${ANA.id}`)
+        openAt(`/library/author/${ANA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         // Nobody reports their own profile: "⋯" holds Share alone.
@@ -499,7 +502,7 @@ describe('one\'s own profile', () => {
 
     it('before it is public, says so with "Set up my profile"', async () => {
         harness = await startHarness({before: standIn => standIn.signInAs(NEW)})
-        openAt(`/library/author?id=${NEW.id}`)
+        openAt(`/library/author/${NEW.id}`)
         show(AuthorPage)
         await vi.waitFor(() =>
             expect(text()).toContain('Your profile is not public yet. It becomes public when you publish a song or set it up here.')
@@ -513,7 +516,7 @@ describe('one\'s own profile', () => {
         await harness.standIn.addSong({author: ANA.id, title: 'Mine', file: fileOf('Mine')})
         harness.standIn.hideProfile(ANA.id, 'impersonation')
         await accountStore.load()
-        openAt(`/library/author?id=${ANA.id}`)
+        openAt(`/library/author/${ANA.id}`)
         show(AuthorPage)
         // The server answers that there is no such page, as it does for anyone's hidden profile:
         // the person is told why, from their own profile, and not that it does not exist.
@@ -896,7 +899,7 @@ describe('the account page\'s card', () => {
         // No second card that says it again.
         expect(text()).not.toContain('Your profile')
         button('View profile').click()
-        expect(goto).toHaveBeenLastCalledWith(`/library/author?id=${ANA.id}`)
+        expect(goto).toHaveBeenLastCalledWith(`/library/author/${ANA.id}/ana-plays`)
         button('Edit profile').click()
         expect(goto).toHaveBeenLastCalledWith('/account/profile')
     })
@@ -974,7 +977,7 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
     it('shows an author\'s cards without their name, and the links in the name\'s line', async () => {
         harness = await startHarness()
         await seedMira(harness)
-        openAt(`/library/author?id=${MIRA.id}`)
+        openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         // The cards are a list, one item each.

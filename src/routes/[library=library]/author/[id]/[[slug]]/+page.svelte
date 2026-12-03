@@ -12,7 +12,7 @@
   import { music, musicExpected } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // An author's profile, /library/author?id=…: there only where /library is (src/params/library.ts).
+  // An author's profile, /library/author/<id>/<slug>: there only where /library is (src/params/library.ts).
   // Until the start ends the page shows the shape of its header, and with the switch off it is the
   // App's "page not found". The page itself is loaded behind the switch (MusicOnly), and reads the
   // profile's ID from the address there, never while it is prerendered; so is the shape shown

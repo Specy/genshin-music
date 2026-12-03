@@ -423,29 +423,29 @@ describe('the mini player, as revised', () => {
 
     it('links to the song\'s page the listen carries with "Open song", beside the title and the author', async () => {
         show(MiniPlayer, {})
-        void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
+        void listenStore.listen({...requestOf('a'), page: '/library/song/song-a'})
         await settle()
         const link = target.querySelector<HTMLAnchorElement>('.mini-player a.mini-player-song-link')
-        expect(link?.getAttribute('href')).toBe('/library/song?id=song-a')
+        expect(link?.getAttribute('href')).toBe('/library/song/song-a')
         expect(link?.textContent?.trim()).toBe('Open song')
         expect(target.querySelector('.mini-player-name')?.textContent).toBe('Song a')
         expect(target.querySelector('.mini-player-author')?.textContent).toBe('Ana')
     })
 
     it('draws no link to the song\'s page when that page is the one open', async () => {
-        stand.url = new URL('http://localhost/library/song?id=song-a')
+        stand.url = new URL('http://localhost/library/song/song-a')
         show(MiniPlayer, {})
-        void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
+        void listenStore.listen({...requestOf('a'), page: '/library/song/song-a'})
         await settle()
         expect(target.querySelector('.mini-player a')).toBeNull()
         expect(target.querySelector('.mini-player-name')?.textContent).toBe('Song a')
         listenStore.stop()
         flushSync()
         // Another song's page, or the same song's with another song open, links as before.
-        stand.url = new URL('http://localhost/library/song?id=song-b')
-        void listenStore.listen({...requestOf('a'), page: '/library/song?id=song-a'})
+        stand.url = new URL('http://localhost/library/song/song-b')
+        void listenStore.listen({...requestOf('a'), page: '/library/song/song-a'})
         await settle()
-        expect(target.querySelector('.mini-player a.mini-player-song-link')?.getAttribute('href')).toBe('/library/song?id=song-a')
+        expect(target.querySelector('.mini-player a.mini-player-song-link')?.getAttribute('href')).toBe('/library/song/song-a')
     })
 
     it('says "Loading…" in a status region that is there before the song comes, with the time outside it', async () => {

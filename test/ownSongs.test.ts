@@ -12,7 +12,10 @@ vi.mock('$app/navigation', async () => {
     return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
 })
 vi.mock('$app/paths', () => ({
-    resolve: (path: string, params: Record<string, string> = {}) => path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
+    resolve: (path: string, params: Record<string, string> = {}) =>
+        path
+            .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
+            .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
     base: '',
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
@@ -215,7 +218,7 @@ describe('the account page\'s card', () => {
             '1.2K downloads',
         ])
         // A hidden song has no page to open.
-        expect(starfall.querySelector('a')?.getAttribute('href')).toMatch(/^\/library\/song\?id=/)
+        expect(starfall.querySelector('a')?.getAttribute('href')).toMatch(/^\/library\/song\/song\w+\/starfall-overture$/)
         expect(all('.own-songs-row')[1].querySelector('a')).toBeNull()
         // The way to the figures is beside the heading, and so is the way to publish another song.
         expect(field('.own-songs-head')?.contains(button('See figures'))).toBe(true)
@@ -281,7 +284,7 @@ describe('the account page\'s card', () => {
         // The form is told which Published Song the row is about, and checks the song still remembers it.
         await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replaceState: false, state: {publishOpenedInApp: true}}))
         menuRow(starfallRow, 'Open').click()
-        expect(goto).toHaveBeenCalledWith(`/library/song?id=${starfall}`)
+        expect(goto).toHaveBeenCalledWith(`/library/song/${starfall}/starfall-overture`)
 
         menuRow(starfallRow, 'Take down').click()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
