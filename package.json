@@ -12,9 +12,9 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "preview": "npx serve@latest build",
-    "preview:sky": "npx serve@latest build/skyMusic",
-    "preview:genshin": "npx serve@latest build/genshinMusic",
+    "preview": "wrangler dev --env single-domain-beta",
+    "preview:sky": "wrangler dev --env sky",
+    "preview:genshin": "wrangler dev --env genshin",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:sky": "cross-env PUBLIC_GAME=sky npm run check",
     "lint": "eslint .",
@@ -66,7 +66,7 @@
     "@iconify-json/fa6-regular": "1.2.4",
     "@iconify-json/fa6-solid": "^1.2.4",
     "@iconify-json/lucide": "^1.2.137",
-    "@sveltejs/adapter-static": "^3.0.10",
+    "@sveltejs/adapter-cloudflare": "7.2.10",
     "@sveltejs/kit": "^2.70.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@types/color": "^4.2.1",
@@ -94,6 +94,7 @@
     "unplugin-icons": "^24.0.0",
     "url-join": "^5.0.0",
     "vite": "^8.3.1",
-    "vitest": "^5.0.2"
+    "vitest": "^5.0.2",
+    "wrangler": "4.170.0"
   }
 }

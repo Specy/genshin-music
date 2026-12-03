@@ -1,6 +1,7 @@
 import clc from 'cli-color';
 import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
+import { packageGame, startPackaging, writeSingleDomain } from './packageWorker.js';
 
 const GAMES = {
   Sky: { id: 'sky', outDir: 'skyMusic' },
@@ -24,6 +25,7 @@ if (!['Genshin', 'Sky', 'All'].includes(chosenApp)) {
 async function execute() {
   const toBuild = chosenApp === 'All' ? ['Sky', 'Genshin'] : [chosenApp];
   try {
+    startPackaging();
     for (const app of toBuild) {
       const { id, outDir } = GAMES[app];
       // Historical quirk, preserved: NO third argv → base '' (production
@@ -46,11 +48,17 @@ async function execute() {
           // commentOnlyCheck.js/classAttrCheck.js set for their byte-identical comparisons.
           BUILD_VERSION_NAME: process.env.BUILD_VERSION_NAME || SW_VERSION,
           PUBLIC_BASE_PATH: basePath,
-          BUILD_PATH: `./build/${outDir}`,
         },
       });
+      // The adapter wrote the game to .svelte-kit/cloudflare (wrangler.jsonc's top level), where the
+      // next game's build would overwrite it: its assets go to build/<game>, its Worker to
+      // build/workers/<game>, as wrangler.jsonc's environments deploy them.
+      packageGame(outDir, basePath);
       console.log(clc.green(`${app} build complete \n`));
     }
+    // Both Apps under their base paths, as one Worker for the single-domain beta.
+    if (chosenApp === 'All' && process.argv[3])
+      writeSingleDomain(Object.values(GAMES).map((g) => g.outDir));
     console.log(clc.bold.green('Build complete \n'));
     process.exit(0);
   } catch (e) {

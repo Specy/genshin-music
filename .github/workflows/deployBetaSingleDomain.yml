@@ -34,4 +34,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/ --project-name=music-apps-beta
+          command: deploy --env single-domain-beta

@@ -1,4 +1,4 @@
-import adapter from '@sveltejs/adapter-static';
+import adapter from '@sveltejs/adapter-cloudflare';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import fs from 'node:fs';
 
@@ -14,7 +14,6 @@ const discoveredGames = fs
 const gameId = discoveredGames.includes(process.env.PUBLIC_GAME)
   ? process.env.PUBLIC_GAME
   : 'genshin';
-const outDir = process.env.BUILD_PATH ?? 'build';
 // '' for production build:all; '/skyMusic' | '/genshinMusic' for *-no-root builds
 const basePath = process.env.PUBLIC_BASE_PATH ?? '';
 
@@ -34,28 +33,16 @@ const config = {
     // scripts/classAttrCheck.js do pin it deliberately, to prove two builds of identical source
     // are byte-identical. The 'dev' fallback only applies to a bare `vite build`/`vite dev`.
     version: { name: process.env.BUILD_VERSION_NAME || 'dev' },
+    // Cloudflare Workers with static assets (wrangler.jsonc). Every page that prerenders is written
+    // as a static asset, served without running the Worker; the Worker renders the rest on the
+    // server: the Song Library's three pages, and the App's own "page not found" for an address that
+    // matches nothing (the old static export served an unprerendered 404.html shell for that, which
+    // this replaces). The adapter writes to .svelte-kit/cloudflare, as wrangler.jsonc's top level
+    // says, and scripts/buildApp.js moves each game's build to build/<game> (BUILD_PATH).
     adapter: adapter({
-      pages: outDir,
-      assets: outDir,
-      // P5 Task 4 DECISION (disclosed deviation, not fixed): this fallback is an
-      // UN-PRERENDERED app shell - no component tree ever renders at build time for it, so
-      // none of +layout.svelte's <svelte:head> content survives into the file (RootMetadata's
-      // manifest/apple-touch-icon/theme-color, ThemeVars' dynamic theme-color, or any page's
-      // own PageMetadata title/description) - only app.html's own static markup (viewport,
-      // favicon) does. Old's Next export PRERENDERED a real not-found.tsx ->
-      // _client-pages/404/index.tsx, so old's 404.html DID carry the full root metadata
-      // cascade plus a real <title>404</title>. Accepted as a disclosed deviation rather than
-      // adding a prerendered 404 route: the browser executes the same app.js immediately
-      // (same script tag as every other page), so the client hydrates and re-renders
-      // identically to a real navigation - full <svelte:head> cascade included, plus
-      // +error.svelte's own <PageMetadata text="404" description="oh no!"/> - and this
-      // fallback is only ever served for a genuinely unmatched path (this app prerenders all
-      // 27 real routes), so the gap is a sub-second first-paint window, not a persistent
-      // difference. Revisit only if Task 9's exit matrix shows a real user-visible
-      // consequence.
-      fallback: '404.html',
-      precompress: false,
-      strict: true,
+      config: 'wrangler.jsonc',
+      // The development server's `platform.env` (the MUSIC binding): wrangler.jsonc's top level.
+      platformProxy: { configPath: 'wrangler.jsonc', persist: false },
     }),
     paths: {
       base: basePath,

@@ -1,0 +1,57 @@
+// The two Apps on Cloudflare Workers with static assets (adapter-cloudflare). Every page that is
+// prerendered is a static asset, served without running the Worker; only a request that matches no
+// asset runs it: the Song Library's three pages rendered on the server, and an unknown address,
+// which it answers with the App's own "page not found".
+//
+// THE TOP LEVEL IS WHAT `vite build` WRITES, not a Worker to deploy: adapter-cloudflare reads it to
+// place the Worker (`main`) and the assets (`assets.directory`) under .svelte-kit/cloudflare, and the
+// development server (`npm run dev:*`) and `wrangler dev` with no --env run it. scripts/buildApp.js
+// then moves each game's build to build/<game> and its Worker to build/workers/<game>, which the
+// environments below deploy: one Worker for each game and environment, and the single-domain beta,
+// which serves both Apps under /skyMusic and /genshinMusic from one Worker. Always deploy with
+// --env.
+//
+// MUSIC is the music App Service's AppPages entrypoint (specy-services, services/music/src/
+// app-pages.ts): the public reads of the Song Library, through a service binding, for the pages
+// rendered on the server. A build with no music service configured never calls it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "music-app-local",
+  "main": ".svelte-kit/cloudflare/_worker.js",
+  "compatibility_date": "2026-11-29",
+  "assets": { "binding": "ASSETS", "directory": ".svelte-kit/cloudflare" },
+  "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
+  "env": {
+    "genshin": {
+      "name": "genshin-music-nightly",
+      "main": "build/workers/genshinMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
+      "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
+    },
+    "sky": {
+      "name": "sky-music-nightly",
+      "main": "build/workers/skyMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
+      "services": [{ "binding": "MUSIC", "service": "specy-music", "entrypoint": "AppPages" }],
+    },
+    "genshin-beta": {
+      "name": "beta-genshin-music-nightly",
+      "main": "build/workers/genshinMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/genshinMusic" },
+      "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+    },
+    "sky-beta": {
+      "name": "beta-sky-music-nightly",
+      "main": "build/workers/skyMusic/cloudflare/_worker.js",
+      "assets": { "binding": "ASSETS", "directory": "build/skyMusic" },
+      "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+    },
+    // build:all-no-root: both Apps under their base paths, from build/ as it is.
+    "single-domain-beta": {
+      "name": "music-apps-beta",
+      "main": "build/workers/single-domain.js",
+      "assets": { "binding": "ASSETS", "directory": "build" },
+      "services": [{ "binding": "MUSIC", "service": "specy-music-beta", "entrypoint": "AppPages" }],
+    },
+  },
+}

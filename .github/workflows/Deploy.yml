@@ -29,10 +29,10 @@ jobs:
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/genshinMusic --project-name=genshin-music-nightly
+          command: deploy --env genshin
       - name: Publish Sky Music Nightly
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/skyMusic --project-name=sky-music-nightly
+          command: deploy --env sky
