@@ -21,14 +21,16 @@ export interface AssetsBinding {
 /**
  * Reads a static asset through `assets`, the Worker's binding, at the page's `origin`; with no
  * binding, or one that does not have it (the development server, whose files Vite serves), through
- * `fetch`, SvelteKit's.
+ * `fetch`, SvelteKit's. The binding is asked for only when a file is read: a page prerendered may
+ * not even look at it.
  */
 export function staticReader(
-  assets: AssetsBinding | null,
+  bindingOf: () => AssetsBinding | null,
   origin: string,
   fetch: typeof globalThis.fetch
 ): StaticRead {
   return async (path) => {
+    const assets = bindingOf();
     if (assets !== null) {
       try {
         const answer = await assets.fetch(new Request(new URL(path, origin)));

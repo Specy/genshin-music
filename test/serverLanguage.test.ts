@@ -17,7 +17,7 @@ describe('a language read on the server', () => {
         const assets = {fetch: async (request: Request) => { asked.push(request.url); return locale('Annulla') }}
         const fetch = vi.fn(async () => { throw new TypeError('no fetch to the Worker\'s own address') })
         expect(isLanguageLoaded('it')).toBe(false)
-        expect(await loadServerLanguage(staticReader(assets, ORIGIN, fetch), 'it')).toBe(true)
+        expect(await loadServerLanguage(staticReader(() => assets, ORIGIN, fetch), 'it')).toBe(true)
         expect(asked).toEqual([`${ORIGIN}/locales/it.json`])
         expect(fetch).not.toHaveBeenCalled()
         expect(i18n.getResource('it', 'common', 'cancel')).toBe('Annulla')
@@ -25,11 +25,11 @@ describe('a language read on the server', () => {
 
     it('with no binding, or one that does not have the file, comes through SvelteKit\'s fetch', async () => {
         const fetch = vi.fn(async (_input: RequestInfo | URL) => locale('キャンセル'))
-        expect(await loadServerLanguage(staticReader(null, ORIGIN, fetch), 'ja')).toBe(true)
+        expect(await loadServerLanguage(staticReader(() => null, ORIGIN, fetch), 'ja')).toBe(true)
         expect(fetch).toHaveBeenCalledWith('/locales/ja.json')
         const missing = {fetch: async () => new Response('Not Found', {status: 404})}
         const fetch2 = vi.fn(async (_input: RequestInfo | URL) => locale('취소'))
-        expect(await loadServerLanguage(staticReader(missing, ORIGIN, fetch2), 'ko')).toBe(true)
+        expect(await loadServerLanguage(staticReader(() => missing, ORIGIN, fetch2), 'ko')).toBe(true)
         expect(fetch2).toHaveBeenCalledWith('/locales/ko.json')
         expect(i18n.getResource('ko', 'common', 'cancel')).toBe('취소')
     })
@@ -37,9 +37,9 @@ describe('a language read on the server', () => {
     it('that cannot be read is English, and is tried again with the next page', async () => {
         const failing = {fetch: async () => new Response('', {status: 500})}
         const none = vi.fn(async (_input: RequestInfo | URL) => new Response('', {status: 503}))
-        expect(await loadServerLanguage(staticReader(failing, ORIGIN, none), 'tr')).toBe(false)
+        expect(await loadServerLanguage(staticReader(() => failing, ORIGIN, none), 'tr')).toBe(false)
         await Promise.resolve()
         const working = {fetch: async () => locale('İptal')}
-        expect(await loadServerLanguage(staticReader(working, ORIGIN, none), 'tr')).toBe(true)
+        expect(await loadServerLanguage(staticReader(() => working, ORIGIN, none), 'tr')).toBe(true)
     })
 })
