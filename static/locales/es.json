@@ -1328,6 +1328,7 @@
   "profile": {
     "page_title": "Perfil",
     "page_description": "Un autor de la Biblioteca de canciones de {{app}}: sus canciones y dónde encontrarlo.",
+    "author_description": "Canciones de {{author}} en la Biblioteca de canciones de {{app}}: escúchalas, tócalas y descárgalas.",
     "edit_title": "Editar tu perfil",
     "edit_description": "Tu perfil en la Biblioteca de canciones de {{app}}: tu nombre, nombre de usuario, imagen, descripción y enlaces.",
     "share": "Compartir",
@@ -1551,6 +1552,7 @@
   },
   "library_song": {
     "page_description": "Una canción de la Biblioteca de canciones de {{app}}: escúchala, tócala y descárgala.",
+    "song_description": "«{{song_name}}» de {{author}}, una canción de la Biblioteca de canciones de {{app}}: escúchala, tócala y descárgala.",
     "original_artist": "Original: {{artist}}",
     "published_by": "Publicada por {{name}}",
     "made_for": "Hecha para {{app}}",

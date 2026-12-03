@@ -20,7 +20,7 @@
     text: string;
     description?: string;
     image?: string;
-    type?: 'website' | 'article';
+    type?: 'website' | 'article' | 'music.song' | 'profile';
     children?: Snippet;
   } = $props();
 

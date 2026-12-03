@@ -23,6 +23,26 @@ export function demoAsked(address: URL, storage: FlagStorage): boolean {
   return storage.getItem(MUSIC_DEMO_FLAG) === 'on';
 }
 
+/**
+ * The cookie that tells the development server the demo is chosen, so that it renders the Song
+ * Library's pages from the demo too (src/hooks.server.ts): written as the choice is read, in
+ * development only.
+ */
+export const MUSIC_DEMO_COOKIE = 'music-demo';
+
+/** Whether the development server renders a page from the demo: the address asks for it, or the cookie. */
+export function demoAskedOfServer(address: URL, cookie: string | undefined): boolean {
+  const asked = address.searchParams.get(MUSIC_DEMO_FLAG);
+  if (asked !== null) return asked !== 'off';
+  return cookie === 'on';
+}
+
+function writeDemoCookie(on: boolean): void {
+  document.cookie = on
+    ? `${MUSIC_DEMO_COOKIE}=on; Path=/; SameSite=Lax`
+    : `${MUSIC_DEMO_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
 let chosen: boolean | null = null;
 
 /**
@@ -33,7 +53,10 @@ let chosen: boolean | null = null;
 export function demoChosen(): boolean {
   if (!import.meta.env.DEV || MUSIC_SERVICE_ORIGIN !== '' || typeof window === 'undefined')
     return false;
-  chosen ??= demoAsked(new URL(window.location.href), window.localStorage);
+  if (chosen === null) {
+    chosen = demoAsked(new URL(window.location.href), window.localStorage);
+    writeDemoCookie(chosen);
+  }
   return chosen;
 }
 

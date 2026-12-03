@@ -65,8 +65,9 @@ import {PAGES_VERSIONS} from '../src/lib/core/PagesVersions'
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
 
-function show(component: Component) {
-    mounted = mount(component, {target, props: {}})
+function show(component: Component<{data?: {rendered: null}}>) {
+    // The author's route is given what its load gives where the switch is off: nothing rendered on the server.
+    mounted = mount(component, {target, props: {data: {rendered: null}}})
     flushSync()
 }
 

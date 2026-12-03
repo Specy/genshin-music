@@ -1328,6 +1328,7 @@
   "profile": {
     "page_title": "Perfil",
     "page_description": "Um autor da Biblioteca de músicas do {{app}}: suas músicas e onde encontrá-lo.",
+    "author_description": "Músicas de {{author}} na Biblioteca de músicas do {{app}}: ouça, toque e baixe.",
     "edit_title": "Editar seu perfil",
     "edit_description": "Seu perfil na Biblioteca de músicas do {{app}}: seu nome, nome de usuário, imagem, descrição e links.",
     "share": "Compartilhar",
@@ -1551,6 +1552,7 @@
   },
   "library_song": {
     "page_description": "Uma música da Biblioteca de músicas do {{app}}: ouça, toque e baixe.",
+    "song_description": "\"{{song_name}}\" de {{author}}, uma música da Biblioteca de músicas do {{app}}: ouça, toque e baixe.",
     "original_artist": "Original: {{artist}}",
     "published_by": "Publicada por {{name}}",
     "made_for": "Feita para o {{app}}",

@@ -29,7 +29,7 @@ import {
   type ReviewScore,
 } from './contract';
 import type { MusicAppService } from './service';
-import { musicAppStandIn } from './standIn';
+import { musicAppStandIn, type MusicAppStandIn } from './standIn';
 
 /** Remembers, across the page loads of the faked trip, that the demo is signed in. */
 const DEMO_SIGNED_IN = 'music-demo-signed-in';
@@ -186,18 +186,19 @@ const fileOf = (song: SerializedSong) =>
 
 const pick = <T>(list: readonly T[], index: number): T => list[index % list.length];
 
-export async function openDemoService(): Promise<MusicAppService> {
-  const game = appGame();
-  const now = Date.now();
-  const standIn = musicAppStandIn({
-    clock: { now: () => Date.now() },
-    game,
-    authorizeUrl(returnTo) {
-      const back = new URL(returnTo);
-      back.searchParams.set('signin', 'signed-in');
-      return back.href;
-    },
-  });
+/** The demo's stand-in, seeded, with no browser around it: what the development server's pages read on the server. */
+export async function openServerDemo(): Promise<MusicAppService> {
+  const standIn = musicAppStandIn({ clock: { now: () => Date.now() }, game: appGame() });
+  await seedDemo(standIn, Date.now());
+  return standIn.service;
+}
+
+/**
+ * Seeds the stand-in with the demo's authors and songs, published `now` and before. The stand-in
+ * numbers its IDs in order, so every seeding gives the same songs the same IDs: the browser's demo and
+ * the one the development server renders its pages from (openServerDemo) name the same songs.
+ */
+async function seedDemo(standIn: MusicAppStandIn, now: number): Promise<void> {
   for (const author of AUTHORS) {
     standIn.addAuthor(author.profile, author.handle, author);
     if (author.nameChecked === true) standIn.checkAccountName(author.profile.id, true);
@@ -293,6 +294,21 @@ export async function openDemoService(): Promise<MusicAppService> {
     publishedAt: now - 10 * DAY_MS,
   });
   standIn.hideSong(hidden, 'misleading');
+}
+
+export async function openDemoService(): Promise<MusicAppService> {
+  const game = appGame();
+  const now = Date.now();
+  const standIn = musicAppStandIn({
+    clock: { now: () => Date.now() },
+    game,
+    authorizeUrl(returnTo) {
+      const back = new URL(returnTo);
+      back.searchParams.set('signin', 'signed-in');
+      return back.href;
+    },
+  });
+  await seedDemo(standIn, now);
 
   if (window.localStorage.getItem(DEMO_SIGNED_IN) === 'yes') standIn.signInAs(DEMO_PROFILE);
   for (const call of new URL(window.location.href).searchParams.getAll(DEMO_LIMIT))

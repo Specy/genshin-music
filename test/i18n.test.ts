@@ -58,6 +58,12 @@ describe('interpolation hands values through unescaped, and Svelte is what escap
         // never from t(), and escaped by jsonLdScriptTag like the homepage's.
         'src/lib/components/blog/BaseBlogPost.svelte',
         'src/routes/blog/+page.svelte',
+        // The Song Library's pages' JSON-LD (src/lib/music/library/structuredData.ts): built from the
+        // service's data (titles, names, descriptions people typed) and translated descriptions,
+        // all escaped by jsonLdScriptTag like the homepage's.
+        'src/lib/components/music/library/SongPage.svelte',
+        'src/lib/components/music/profile/AuthorPage.svelte',
+        'src/routes/[library=library]/+page.svelte',
     ])
 
     it('no component renders anything with {@html}', () => {

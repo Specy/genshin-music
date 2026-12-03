@@ -1328,6 +1328,7 @@
     "profile": {
         "page_title": "プロフィール",
         "page_description": "{{app}} のソングライブラリの作者：その曲と、作者が見つかる場所。",
+        "author_description": "{{app}}のソングライブラリにある{{author}}の曲：聴いて、演奏して、ダウンロードできます。",
         "edit_title": "プロフィールを編集",
         "edit_description": "{{app}} のソングライブラリでのあなたのプロフィール：名前、ユーザー名、画像、紹介文、リンク。",
         "share": "共有",
@@ -1541,6 +1542,7 @@
     },
     "library_song": {
         "page_description": "{{app}}のソングライブラリにある曲：聴いて、演奏して、ダウンロードできます。",
+        "song_description": "{{author}}の「{{song_name}}」、{{app}}のソングライブラリにある曲：聴いて、演奏して、ダウンロードできます。",
         "original_artist": "原曲：{{artist}}",
         "published_by": "{{name}}が公開",
         "made_for": "{{app}}用",

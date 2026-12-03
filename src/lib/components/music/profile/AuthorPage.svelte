@@ -35,7 +35,7 @@
   import ProfilePicture from '../ProfilePicture.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
   import SongCard from '../library/SongCard.svelte';
-  import { listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
+  import { authorName, listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
   import BannerArt from '../../theme/BannerArt.svelte';
   import LinkServiceIcon from './LinkServiceIcon.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
@@ -61,6 +61,9 @@
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import { report } from '$lib/music/report.svelte';
   import { linkAddress, serviceName } from '$lib/music/profile';
+  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import PageMetadata from '../../shell/PageMetadata.svelte';
+  import { authorLd, shortDescription } from '$lib/music/library/structuredData';
   import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
   import { language, t } from '$i18n/binding.svelte';
 
@@ -77,6 +80,14 @@
   type Shown = Listed | { readonly kind: 'loading' };
 
   const appGame = musicGameOf(game.id);
+
+  /**
+   * The profile the server rendered, with the first page of its songs in the first order (the
+   * route's load): shown until a read in the browser answers, and taken as the answer to the first
+   * one (readFirst), so that the browser does not read again what the page arrived with.
+   */
+  let { initial = null }: { initial?: AuthorPage | null } = $props();
+  let initialTaken = false;
   const accent = $derived(ThemeProvider.getValue('accent').toString());
   const numbers = $derived({
     whole: new Intl.NumberFormat(language()),
@@ -98,12 +109,24 @@
     return ++requests;
   });
   let answer = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
+  const fromServer = $derived(
+    initial !== null && initial.author.id === id && order === 'best' && answer === null
+      ? initial
+      : null
+  );
   const shown: Shown = $derived(
     id === null
       ? { kind: 'not-found' }
       : answer !== null && answer.request === request
         ? answer.listed
-        : { kind: 'loading' }
+        : fromServer !== null
+          ? {
+              kind: 'ready',
+              author: fromServer.author,
+              songs: fromServer.songs,
+              next: fromServer.next,
+            }
+          : { kind: 'loading' }
   );
   /** The author last read, which stays in place while their songs are read in another order. */
   let lastAuthor = $state.raw<{ readonly id: string; readonly author: Author } | null>(null);
@@ -163,6 +186,21 @@
     service: typeof music.service;
   }) {
     if (asked.service === null || asked.id === null) return;
+    if (
+      !initialTaken &&
+      initial !== null &&
+      initial.author.id === asked.id &&
+      asked.order === 'best'
+    ) {
+      initialTaken = true;
+      remember(initial.songs);
+      answer = {
+        request: asked.request,
+        listed: { kind: 'ready', author: initial.author, songs: initial.songs, next: initial.next },
+      };
+      lastAuthor = { id: asked.id, author: initial.author };
+      return;
+    }
     let listed: Listed;
     try {
       const got = await asked.service.public.authors.get({
@@ -294,7 +332,38 @@
   function editProfile() {
     void goto(resolve('/[account=account]/profile', { account: 'account' }));
   }
+
+  /**
+   * The profile's description for search engines and link previews: the author's own, cut to what
+   * a result shows, else their name.
+   */
+  const metaDescription = $derived(
+    author === null
+      ? t('profile:page_description', { app: game.display.name })
+      : shortDescription(author.description) ||
+          t('profile:author_description', { author: authorName(author), app: game.display.name })
+  );
 </script>
+
+<PageMetadata
+  text={documentTitle(author === null ? t('profile:page_title') : authorName(author))}
+  description={metaDescription}
+  type={author === null ? 'website' : 'profile'}
+>
+  {#if author !== null}
+    <meta property="profile:username" content={author.handle} />
+    <!-- Machine-generated from the profile's data; jsonLdScriptTag escapes < > & so nothing in a name
+         or description can close the tag. -->
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+    {@html jsonLdScriptTag(
+      authorLd(
+        author,
+        metaDescription,
+        author.links.map((link) => linkAddress(link)).filter((address) => address !== null)
+      )
+    )}
+  {/if}
+</PageMetadata>
 
 <svelte:window
   ononline={() => {

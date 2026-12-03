@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { browser } from '$app/environment';
   import { game } from '$game';
   import { documentTitle } from '$lib/seo';
@@ -19,14 +20,23 @@
   // until the start ends, which a load with the switch off never asks for. "← Song Library" stands
   // above both, so that it does not move when the page comes.
   const starting = $derived(!music.on && !music.settled && browser && musicExpected());
+
+  let { data } = $props();
+  // The profile the server rendered (./+page.ts): drawn at once, the same as the browser takes it
+  // over, and kept while the person stays on this route. A profile opened inside the App afterwards
+  // comes behind the switch, as below. The page names itself (AuthorPage); until it is there, the
+  // route does.
+  const rendered = untrack(() => data.rendered);
 </script>
 
-{#if music.on || starting}
+{#if rendered !== null || music.on || starting}
   <DefaultPage>
-    <PageMetadata
-      text={documentTitle(t('profile:page_title'))}
-      description={t('profile:page_description', { app: game.display.name })}
-    />
+    {#if rendered === null && !music.on}
+      <PageMetadata
+        text={documentTitle(t('profile:page_title'))}
+        description={t('profile:page_description', { app: game.display.name })}
+      />
+    {/if}
     <PageHeading text={t('profile:page_title')} />
     <div class="author-route">
       <PageHeader
@@ -35,7 +45,9 @@
           label: t('library:title'),
         }}
       />
-      {#if music.on}
+      {#if rendered !== null}
+        <rendered.Page initial={rendered.page} />
+      {:else if music.on}
         <MusicOnly whole load={() => import('$cmp/music/profile/AuthorPage.svelte')} />
       {:else}
         {#await import('$cmp/music/profile/AuthorPlaceholder.svelte') then placeholder}

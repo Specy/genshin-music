@@ -52,6 +52,7 @@
   import {
     LIBRARY_SEARCH_MAX,
     type Game,
+    type LibraryPage as LibraryPageData,
     type LibrarySong,
     type MusicError,
   } from '$lib/music/contract';
@@ -97,6 +98,24 @@
   const appGame = musicGameOf(game.id);
   const counts = $derived(new Intl.NumberFormat(language()));
 
+  /**
+   * The view the server rendered (the route's load), named by its key: its first page and, while
+   * the sections show, the newest songs. Shown until reads in the browser answer, and taken as the
+   * answers to the first ones (readFirst, readNewest), so that the browser does not read again what
+   * the page arrived with.
+   */
+  let {
+    initial = null,
+  }: {
+    initial?: {
+      readonly key: string;
+      readonly first: LibraryPageData;
+      readonly newest: LibraryPageData | null;
+    } | null;
+  } = $props();
+  let firstTaken = false;
+  let newestTaken = false;
+
   /** The view in the address, as it was read last. */
   const address = $derived(readLibraryAddress(page.url.searchParams));
   /**
@@ -125,8 +144,13 @@
   });
   /** The answer to a first-page request, and the pages "Show more" added to it. */
   let answer = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
+  const fromServer = $derived(initial !== null && initial.key === key ? initial : null);
   const shown: Shown = $derived(
-    answer !== null && answer.request === request ? answer.listed : { kind: 'loading' }
+    answer !== null && answer.request === request
+      ? answer.listed
+      : fromServer !== null && answer === null
+        ? { kind: 'ready', songs: fromServer.first.songs, next: fromServer.first.next }
+        : { kind: 'loading' }
   );
   /** A "Show more" under way, or failed, for the first page it continues. */
   let more = $state.raw<{ readonly request: number; readonly failed: boolean } | null>(null);
@@ -149,7 +173,11 @@
   /** The newest songs, read beside the first page of the view while the sections show. */
   let newest = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
   const newestShown: Shown = $derived(
-    newest !== null && newest.request === request ? newest.listed : { kind: 'loading' }
+    newest !== null && newest.request === request
+      ? newest.listed
+      : fromServer?.newest != null && newest === null
+        ? { kind: 'ready', songs: fromServer.newest.songs, next: fromServer.newest.next }
+        : { kind: 'loading' }
   );
   /** How wide the list is, measured: Best rated shows as many cards as two of its rows hold. */
   let listWidth = $state(0);
@@ -338,6 +366,16 @@
 
   async function readFirst(asked: Asked) {
     if (asked.service === null || appGame === null) return;
+    if (!firstTaken && initial !== null && initial.key === viewKey(asked.view)) {
+      firstTaken = true;
+      remember(initial.first.songs);
+      answer = {
+        request: asked.request,
+        listed: { kind: 'ready', songs: initial.first.songs, next: initial.first.next },
+      };
+      void libraryKeeper.keepList(asked.owner, initial.key, initial.first.songs);
+      return;
+    }
     const listed = await firstPage(asked.service, asked.view, appGame);
     // Only the newest request's answer is shown, and none once the page is left.
     if (!alive || asked.request !== request) return;
@@ -350,6 +388,17 @@
   async function readNewest(asked: Asked) {
     if (asked.service === null || appGame === null) return;
     const of: LibraryView = { ...asked.view, order: 'newest' };
+    const kept = initial?.newest ?? null;
+    if (!newestTaken && kept !== null && initial?.key === viewKey(asked.view)) {
+      newestTaken = true;
+      remember(kept.songs);
+      newest = {
+        request: asked.request,
+        listed: { kind: 'ready', songs: kept.songs, next: kept.next },
+      };
+      void libraryKeeper.keepList(asked.owner, viewKey(of), kept.songs);
+      return;
+    }
     const listed = await firstPage(asked.service, of, appGame);
     if (!alive || asked.request !== request) return;
     newest = { request: asked.request, listed };

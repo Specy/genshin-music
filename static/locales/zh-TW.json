@@ -1328,6 +1328,7 @@
     "profile": {
         "page_title": "個人檔案",
         "page_description": "{{app}} 曲庫中的一位作者：他們的歌曲，以及在哪裡能找到他們。",
+        "author_description": "{{author}} 在 {{app}} 曲庫中的歌曲：試聽、演奏並下載。",
         "edit_title": "編輯個人檔案",
         "edit_description": "您在 {{app}} 曲庫中的個人檔案：名稱、使用者名稱、頭像、簡介和連結。",
         "share": "分享",
@@ -1541,6 +1542,7 @@
     },
     "library_song": {
         "page_description": "{{app}} 曲庫中的一首歌曲：試聽、演奏並下載。",
+        "song_description": "{{author}} 的《{{song_name}}》，{{app}} 曲庫中的一首歌曲：試聽、演奏並下載。",
         "original_artist": "原曲：{{artist}}",
         "published_by": "由 {{name}} 發布",
         "made_for": "為 {{app}} 製作",

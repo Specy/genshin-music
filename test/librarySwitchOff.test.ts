@@ -55,7 +55,8 @@ afterEach(() => {
 
 describe('the Song Library, with the switch off', () => {
     it('/library on the development server with the demo off is the App\'s "page not found", and marks no page visited', () => {
-        mounted = mount(LibraryRoute, {target, props: {}})
+        // What the route's load gives where the switch is off: nothing rendered on the server.
+        mounted = mount(LibraryRoute, {target, props: {data: {rendered: null}}})
         flushSync()
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.library-page, .library-placeholder')).toBeNull()
@@ -63,12 +64,11 @@ describe('the Song Library, with the switch off', () => {
         expect(loaded).toEqual(new Set())
     })
 
-    it('/library is there only where /account is: prerendered here, as the development server keeps it for the demo', () => {
+    it('/library is there only where /account is, rendered on the server for each request, never prerendered', () => {
         expect(match('library')).toBe(true)
         expect(match('libraries')).toBe(false)
         expect(match('account')).toBe(false)
-        expect(libraryRouteOptions.prerender).toBe(true)
-        expect(libraryRouteOptions.entries()).toEqual([{library: 'library'}])
+        expect(libraryRouteOptions.prerender).toBe(false)
     })
 
     it('hands no song to the Player, which neither loads nor calls any of the hand-over: it only asks the switch', async () => {

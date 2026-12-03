@@ -1328,6 +1328,7 @@
   "profile": {
     "page_title": "프로필",
     "page_description": "{{app}} 노래 라이브러리의 작성자: 작성자의 노래와 작성자를 찾을 수 있는 곳.",
+    "author_description": "{{app}} 노래 라이브러리에 있는 {{author}}의 노래: 듣고, 연주하고, 다운로드하세요.",
     "edit_title": "프로필 수정",
     "edit_description": "{{app}} 노래 라이브러리의 내 프로필: 이름, 사용자 이름, 사진, 소개, 링크.",
     "share": "공유",
@@ -1541,6 +1542,7 @@
   },
   "library_song": {
     "page_description": "{{app}} 노래 라이브러리의 노래: 듣고, 연주하고, 다운로드하세요.",
+    "song_description": "{{author}}의 “{{song_name}}”, {{app}} 노래 라이브러리의 노래: 듣고, 연주하고, 다운로드하세요.",
     "original_artist": "원곡: {{artist}}",
     "published_by": "{{name}} 님이 게시",
     "made_for": "{{app}}용",

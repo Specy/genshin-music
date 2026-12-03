@@ -36,7 +36,8 @@
   import IconRotate from '~icons/fa6-solid/rotate';
   import IconTrash from '~icons/fa6-solid/trash';
   import IconTag from '~icons/lucide/tag';
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import { shortDescription, songLd } from '$lib/music/library/structuredData';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import PageHeading from '../../shell/PageHeading.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
@@ -126,6 +127,14 @@
 
   const appGame = musicGameOf(game.id) ?? 'genshin';
 
+  /**
+   * The page the server rendered for its song (the route's load): shown until a read of the song in
+   * the browser answers, and taken as the answer to the first one (readSong), so that the browser
+   * does not read again what the page arrived with.
+   */
+  let { initial = null }: { initial?: LibrarySongPage | null } = $props();
+  let initialTaken = false;
+
   const id = $derived(readSongIdParam(page.params.id));
   /** Raised to read the song again: "Try again", back online. */
   let reads = $state(0);
@@ -147,14 +156,33 @@
       answer.shown.seen !== undefined &&
       answer.shown.seen.owner !== owner
   );
+  const fromServer = $derived(
+    initial !== null && initial.song.id === id && answer === null ? initial : null
+  );
   const shown: Shown = $derived(
     id === null
       ? { kind: 'not-found' }
       : answer !== null && answer.request === request && !keptForAnother
         ? answer.shown
-        : { kind: 'loading' }
+        : fromServer !== null
+          ? { kind: 'ready', page: fromServer }
+          : { kind: 'loading' }
   );
   const song = $derived(shown.kind === 'ready' ? shown.page.song : null);
+  /**
+   * The page's description for search engines and link previews: the song's own, cut to what a
+   * result shows, else its title and author.
+   */
+  const description = $derived(
+    song === null
+      ? t('library_song:page_description', { app: game.display.name })
+      : shortDescription(song.description) ||
+          t('library_song:song_description', {
+            song_name: song.title,
+            author: authorName(song.author),
+            app: game.display.name,
+          })
+  );
   /** The song's ID and its author's, which stay as they are when its figures are read again. */
   const songId = $derived(song?.id ?? null);
   const authorId = $derived(song?.author.id ?? null);
@@ -375,6 +403,12 @@
     owner: Owner | undefined;
   }) {
     if (asked.service === null || asked.id === null) return;
+    if (!initialTaken && initial !== null && initial.song.id === asked.id) {
+      initialTaken = true;
+      answer = { request: asked.request, shown: { kind: 'ready', page: initial } };
+      void libraryKeeper.keepSong(asked.owner, initial);
+      return;
+    }
     let next: Shown;
     try {
       const got = await asked.service.public.songs.get({ id: asked.id });
@@ -688,8 +722,16 @@
 
 <PageMetadata
   text={documentTitle(song?.title ?? t('library:title'))}
-  description={t('library_song:page_description', { app: game.display.name })}
-/>
+  {description}
+  type={song === null ? 'website' : 'music.song'}
+>
+  {#if shown.kind === 'ready'}
+    <!-- Machine-generated from the song's data; jsonLdScriptTag escapes < > & so nothing in a title
+         or description can close the tag. -->
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+    {@html jsonLdScriptTag(songLd(shown.page, description))}
+  {/if}
+</PageMetadata>
 
 {#snippet cards(list: readonly LibrarySong[], labelledBy: string, layout: 'card' | 'row' = 'card')}
   <ul

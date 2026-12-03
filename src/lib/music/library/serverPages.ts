@@ -1,0 +1,122 @@
+/**
+ * What the loads of the Song Library's three pages rendered on the server share (the library's
+ * home, a song's page, an author's profile). On the server a load reads the music service's public
+ * read the page needs (../publicReads.ts) with SvelteKit's fetch, and the page is drawn from it; in
+ * the browser the same load runs once more as the browser takes the page over, and SvelteKit's
+ * fetch gives it the answer the server read, kept in the page, instead of reading it again. After
+ * that ($lib/appStarted.ts) a load reads nothing: the page reads the service from the browser, as
+ * it did before these pages were rendered on the server.
+ *
+ * Only the server answers with an error: a song or an author not there, or not shown, is 404 with
+ * the App's own page; the service saying no for now (its limit for the visitor) is 429, and no
+ * answer 503, each with the page that offers to try again. In the browser what did not come is left
+ * to the page, which reads it itself, or shows what it kept (the library read with no connection).
+ */
+import { browser } from '$app/environment';
+import { base } from '$app/paths';
+import { error, redirect } from '@sveltejs/kit';
+import type { LoadEvent } from '@sveltejs/kit';
+import { game } from '$game';
+import { musicGameOf } from '../accountView';
+import { LIBRARY_PAGE_DEFAULT } from '../contract';
+import {
+  publicReadAddress,
+  readAuthorPage,
+  readLibraryPage,
+  readPublic,
+  readSongPage,
+  type PublicRead,
+} from '../publicReads';
+import {
+  authorPageOf,
+  readProfileIdParam,
+  readSongIdParam,
+  slugIsCanonical,
+  slugOf,
+  songPageOf,
+} from './addresses';
+import { NOT_RENDERED } from './pageLoads';
+import { narrowed, queryOf, readLibraryAddress, viewKey } from './view';
+
+/** What a load does with a read that gave no value. */
+export function withoutValue(
+  read: Exclude<PublicRead<unknown>, { kind: 'found' }>
+): typeof NOT_RENDERED {
+  if (browser || read.kind === 'off') return NOT_RENDERED;
+  if (read.kind === 'not-found') error(404, 'Not Found');
+  if (read.kind === 'limited') error(429, 'Too Many Requests');
+  error(503, 'Service Unavailable');
+}
+
+/** A permanent redirect to the page's canonical address, `path` being the App's own, with the query kept. */
+export function toCanonical(url: URL, path: string): never {
+  // Through URL, so that the slug's letters of any script are written as an address writes them.
+  redirect(301, `${new URL(base + path, url.origin).pathname}${url.search}`);
+}
+
+type PageEvent = Pick<
+  LoadEvent<Partial<Record<'id' | 'slug', string>>>,
+  'params' | 'url' | 'fetch'
+>;
+
+/**
+ * A Published Song's page: the song, read as the page reads it (`{ id }`); its file never, so that
+ * its notes stay out of the page (the sheet, Listen and Play read it in the browser).
+ */
+export async function loadSongPage({ params, url, fetch }: PageEvent) {
+  const id = readSongIdParam(params.id);
+  if (id === null) error(404, 'Not Found');
+  const read = await readPublic(fetch, publicReadAddress('songs/get', { id }), readSongPage);
+  if (read.kind !== 'found') return withoutValue(read);
+  const song = read.value.song;
+  if (!slugIsCanonical(params.slug, slugOf(song.title))) toCanonical(url, songPageOf(song));
+  const { default: Page } = await import('$cmp/music/library/SongPage.svelte');
+  return { rendered: { Page, page: read.value } };
+}
+
+/** An author's profile: with the first page of its songs in the page's first order, asked as the page asks it. */
+export async function loadAuthorPage({ params, url, fetch }: PageEvent) {
+  const id = readProfileIdParam(params.id);
+  if (id === null) error(404, 'Not Found');
+  const address = publicReadAddress('authors/get', {
+    id,
+    order: 'best',
+    limit: LIBRARY_PAGE_DEFAULT,
+  });
+  const read = await readPublic(fetch, address, readAuthorPage);
+  if (read.kind !== 'found') return withoutValue(read);
+  const author = read.value.author;
+  if (!slugIsCanonical(params.slug, slugOf(author.handle))) toCanonical(url, authorPageOf(author));
+  const { default: Page } = await import('$cmp/music/profile/AuthorPage.svelte');
+  return { rendered: { Page, page: read.value } };
+}
+
+/**
+ * The library's home: the view its address asks for (search, filters, order), as the page reads it,
+ * its first page and, while the page shows its two sections, the newest songs beside it.
+ */
+export async function loadLibraryPage({ url, fetch }: Pick<PageEvent, 'url' | 'fetch'>) {
+  const appGame = musicGameOf(game.id);
+  if (appGame === null) return NOT_RENDERED;
+  const view = readLibraryAddress(url.searchParams);
+  const sections = !narrowed(view) && view.order === 'best';
+  const [first, newest] = await Promise.all([
+    readPublic(fetch, publicReadAddress('songs/list', queryOf(view, appGame)), readLibraryPage),
+    sections
+      ? readPublic(
+          fetch,
+          publicReadAddress('songs/list', queryOf({ ...view, order: 'newest' }, appGame)),
+          readLibraryPage
+        )
+      : null,
+  ]);
+  if (first.kind !== 'found') return withoutValue(first);
+  if (newest !== null && newest.kind !== 'found') return withoutValue(newest);
+  const { default: Page } = await import('$cmp/music/library/LibraryPage.svelte');
+  return {
+    rendered: {
+      Page,
+      initial: { key: viewKey(view), first: first.value, newest: newest?.value ?? null },
+    },
+  };
+}

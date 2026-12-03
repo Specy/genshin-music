@@ -13,7 +13,12 @@ const OTHER_GAME_POSTS = new Set(
     .map((post) => `/blog/posts/${post.relativeUrl}`)
 );
 
-/** Discovered from the route files, so a new page is listed the moment it exists. */
+/**
+ * Discovered from the route files, so a new page is listed the moment it exists. Only routes with no
+ * parameter: the Song Library's home is under one ([library=library], there only with a music
+ * service), and its songs' and authors' pages would need a read of the service to list. Listing
+ * them is a follow-up for the owner to decide.
+ */
 function routes() {
   const modules = import.meta.glob('/src/routes/**/+page.svelte');
   return Object.keys(modules)

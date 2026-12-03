@@ -1672,6 +1672,10 @@ export const i18n_en = {
     page_title: 'Profile',
     page_description:
       'An author in the Song Library of {{app}}: their songs, and where to find them.',
+    // The description of one author's profile for search engines and link previews; author is
+    // their name.
+    author_description:
+      'Songs by {{author}} in the Song Library of {{app}}: listen to them, play them and download them.',
     edit_title: 'Edit your profile',
     edit_description:
       'Your profile in the Song Library of {{app}}: your name, handle, picture, description and links.',
@@ -2011,6 +2015,10 @@ export const i18n_en = {
     // The page's description for search engines; app is the app's name, such as "Sky Music".
     page_description:
       'A song in the Song Library of {{app}}: listen to it, play it and download it.',
+    // The description of one song's page for search engines and link previews, when the song has
+    // none of its own; song_name is its title, author the name of the person who published it.
+    song_description:
+      '"{{song_name}}" by {{author}}, a song in the Song Library of {{app}}: listen to it, play it and download it.',
     // artist is the person or group who made the music the song plays.
     original_artist: 'Original: {{artist}}',
     // The person who published the song, for screen readers; name is their name.

@@ -95,7 +95,8 @@ const download = {id: 'song-1', folderId: null, name: 'Starfall Overture', type:
 
 describe('a Published Song\'s page, with the switch off', () => {
     it('/library/song on the development server with the demo off is the App\'s "page not found", and marks no page visited', () => {
-        show(SongRoute, {})
+        // What the route's load gives where the switch is off: nothing rendered on the server.
+        show(SongRoute, {data: {rendered: null}})
         expect(target.textContent).toContain('404')
         expect(target.querySelector('.song-page, .song-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)

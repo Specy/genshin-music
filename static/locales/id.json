@@ -1328,6 +1328,7 @@
     "profile": {
         "page_title": "Profil",
         "page_description": "Seorang pembuat lagu di Perpustakaan Lagu {{app}}: lagu-lagunya, dan tempat menemukannya.",
+        "author_description": "Lagu-lagu oleh {{author}} di Perpustakaan Lagu {{app}}: dengarkan, mainkan, dan unduh.",
         "edit_title": "Ubah profil Anda",
         "edit_description": "Profil Anda di Perpustakaan Lagu {{app}}: nama, nama pengguna, gambar, deskripsi, dan tautan.",
         "share": "Bagikan",
@@ -1541,6 +1542,7 @@
     },
     "library_song": {
         "page_description": "Sebuah lagu di Perpustakaan Lagu {{app}}: dengarkan, mainkan, dan unduh.",
+        "song_description": "\"{{song_name}}\" oleh {{author}}, sebuah lagu di Perpustakaan Lagu {{app}}: dengarkan, mainkan, dan unduh.",
         "original_artist": "Asli: {{artist}}",
         "published_by": "Diterbitkan oleh {{name}}",
         "made_for": "Dibuat untuk {{app}}",

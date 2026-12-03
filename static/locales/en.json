@@ -1328,6 +1328,7 @@
   "profile": {
     "page_title": "Profile",
     "page_description": "An author in the Song Library of {{app}}: their songs, and where to find them.",
+    "author_description": "Songs by {{author}} in the Song Library of {{app}}: listen to them, play them and download them.",
     "edit_title": "Edit your profile",
     "edit_description": "Your profile in the Song Library of {{app}}: your name, handle, picture, description and links.",
     "share": "Share",
@@ -1546,6 +1547,7 @@
   },
   "library_song": {
     "page_description": "A song in the Song Library of {{app}}: listen to it, play it and download it.",
+    "song_description": "\"{{song_name}}\" by {{author}}, a song in the Song Library of {{app}}: listen to it, play it and download it.",
     "original_artist": "Original: {{artist}}",
     "published_by": "Published by {{name}}",
     "made_for": "Made for {{app}}",

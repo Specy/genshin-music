@@ -52,7 +52,16 @@ declare global {
        */
       publishOpenedInApp?: true;
     }
-    // interface Platform {}
+    /**
+     * The Worker's environment (wrangler.jsonc): MUSIC is the music service's AppPages entrypoint,
+     * which the Song Library's pages read through on the server ($lib/server/musicPages.ts). The
+     * development server's platform proxy gives the same names.
+     */
+    interface Platform {
+      env?: {
+        readonly MUSIC?: { fetch(request: Request): Promise<Response> };
+      };
+    }
   }
 }
 

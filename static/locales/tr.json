@@ -1328,6 +1328,7 @@
     "profile": {
         "page_title": "Profil",
         "page_description": "{{app}} Şarkı Kütüphanesinde bir yazar: şarkıları ve onu nerede bulabileceğiniz.",
+        "author_description": "{{author}} tarafından {{app}} Şarkı Kütüphanesi’ne eklenen şarkılar: dinleyin, çalın ve indirin.",
         "edit_title": "Profilinizi düzenleyin",
         "edit_description": "{{app}} Şarkı Kütüphanesindeki profiliniz: adınız, kullanıcı adınız, resminiz, açıklamanız ve bağlantılarınız.",
         "share": "Paylaş",
@@ -1546,6 +1547,7 @@
     },
     "library_song": {
         "page_description": "{{app}} Şarkı Kütüphanesi’nden bir şarkı: dinleyin, çalın ve indirin.",
+        "song_description": "{{author}} tarafından \"{{song_name}}\", {{app}} Şarkı Kütüphanesi’nden bir şarkı: dinleyin, çalın ve indirin.",
         "original_artist": "Orijinal: {{artist}}",
         "published_by": "Yayınlayan: {{name}}",
         "made_for": "{{app}} için",
