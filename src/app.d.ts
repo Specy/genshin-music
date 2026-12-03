@@ -57,12 +57,14 @@ declare global {
     }
     /**
      * The Worker's environment (wrangler.jsonc): MUSIC is the music service's AppPages entrypoint,
-     * which the Song Library's pages read through on the server ($lib/server/musicPages.ts). The
-     * development server's platform proxy gives the same names.
+     * which the Song Library's pages read through on the server ($lib/server/musicPages.ts); ASSETS
+     * its static assets, which the server reads a language's strings from
+     * ($lib/server/serverLanguage.ts). The development server's platform proxy gives the same names.
      */
     interface Platform {
       env?: {
         readonly MUSIC?: { fetch(request: Request): Promise<Response> };
+        readonly ASSETS?: { fetch(request: Request): Promise<Response> };
       };
     }
   }

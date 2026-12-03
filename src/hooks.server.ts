@@ -1,7 +1,7 @@
 import type { Handle, HandleFetch } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { answerPagesReadOf, isMusicPagesRead } from '$lib/server/musicPages';
-import { loadServerLanguage } from '$lib/server/serverLanguage';
+import { loadServerLanguage, staticReader } from '$lib/server/serverLanguage';
 import { chooseLanguage, LANGUAGE_COOKIE } from '$i18n/languageChoice';
 import { renderLanguageFrom } from '$i18n/renderLanguage';
 import { APP_NAME } from '$core/legacyConfig';
@@ -24,7 +24,9 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.cookies.get(LANGUAGE_COOKIE),
     event.request.headers.get('accept-language')
   );
-  const lang = (await loadServerLanguage(event.fetch, chosen)) ? chosen : 'en';
+  const assets = event.platform?.env?.ASSETS ?? null;
+  const readStatic = staticReader(assets, event.url.origin, event.fetch);
+  const lang = (await loadServerLanguage(readStatic, chosen)) ? chosen : 'en';
   event.locals.lang = lang;
   return resolve(event, {
     // The Song Library's pages read the music service with the Contract's client, in their loads
