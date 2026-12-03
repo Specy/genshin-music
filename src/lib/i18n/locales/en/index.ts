@@ -1596,6 +1596,10 @@ export const i18n_en = {
     earlier_notices: 'Earlier notices ({{number}})',
     // Shown while the app leaves for the accounts site to sign in.
     signing_in: 'Signing in…',
+    // Shown instead of signing in when the app runs on a developer's computer against Beta's music
+    // service, which takes from a local address only the public reads of the Song Library.
+    sign_in_needs_local:
+      "You can't sign in here. This copy of the app runs on this computer with Beta's music service, which only lets it read the Song Library. To sign in, run it with the local music service.",
     // app is "Sky Music" or "Genshin Music". A question with the answers No and Yes.
     sign_out_question:
       'Sign out of {{app}} on this device?\n\nSongs in your account will be removed from this device. They stay in your account.\nSongs only on this device stay here.',

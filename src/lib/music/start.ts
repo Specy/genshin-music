@@ -6,7 +6,7 @@
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { APP_NAME } from '$core/legacyConfig';
-import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
+import { MUSIC_SERVICE_ORIGIN, MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { accountStore } from '$stores/AccountStore.svelte';
 import type { MusicAppService } from './service';
@@ -27,8 +27,9 @@ async function openMusicService(source: MusicSource): Promise<MusicAppService | 
     return openDemoService();
   }
   if (source === 'service' && MUSIC_SERVICE_ORIGIN !== '') {
-    const { openClientService } = await import('./clientService');
-    return openClientService(MUSIC_SERVICE_ORIGIN);
+    const { openClientService, withoutSignIn } = await import('./clientService');
+    const service = openClientService(MUSIC_SERVICE_ORIGIN);
+    return MUSIC_SIGN_IN_HERE ? service : withoutSignIn(service);
   }
   return null;
 }

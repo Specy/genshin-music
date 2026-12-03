@@ -1278,6 +1278,7 @@
     "notices_title": "Avisos",
     "earlier_notices": "Avisos anteriores ({{number}})",
     "signing_in": "Entrando…",
+    "sign_in_needs_local": "Não é possível entrar aqui. Esta cópia do app roda neste computador com o serviço de música do Beta, que só permite ler a Biblioteca de músicas. Para entrar, execute-a com o serviço de música local.",
     "sign_out_question": "Sair do {{app}} neste dispositivo?\n\nAs músicas da sua conta serão removidas deste dispositivo. Elas continuam na sua conta.\nAs músicas que estão só neste dispositivo continuam aqui.",
     "saving_changes": "Salvando suas alterações na sua conta…",
     "not_saved_question": "Não foi possível salvar estas músicas na sua conta:\n\n{{songs}}\n\nManter essas músicas neste dispositivo?",

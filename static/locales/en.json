@@ -1278,6 +1278,7 @@
     "notices_title": "Notices",
     "earlier_notices": "Earlier notices ({{number}})",
     "signing_in": "Signing in…",
+    "sign_in_needs_local": "You can't sign in here. This copy of the app runs on this computer with Beta's music service, which only lets it read the Song Library. To sign in, run it with the local music service.",
     "sign_out_question": "Sign out of {{app}} on this device?\n\nSongs in your account will be removed from this device. They stay in your account.\nSongs only on this device stay here.",
     "saving_changes": "Saving your changes to your account…",
     "not_saved_question": "These songs could not be saved to your account:\n\n{{songs}}\n\nKeep them on this device?",

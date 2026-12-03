@@ -1,7 +1,12 @@
 import clc from 'cli-color';
 import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
-import { LOCAL_APP_ADDRESSES, musicChoice, musicEnv } from './musicService.js';
+import {
+  BETA_FROM_LOCAL_NOTE,
+  LOCAL_APP_ADDRESSES,
+  musicChoice,
+  musicEnv,
+} from './musicService.js';
 
 const GAMES = {
   Sky: { id: 'sky' },
@@ -39,6 +44,7 @@ async function execute() {
   console.log(clc.yellow(`Open http://${host}:${port}`));
   if (music === 'local')
     console.log(clc.yellow("Start the local servers first: specy-services' pnpm start."));
+  if (env.PUBLIC_MUSIC_SIGN_IN === 'off') console.log(clc.red.bold(BETA_FROM_LOCAL_NOTE));
   execSync(`npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`, {
     stdio: 'inherit',
     env: { ...process.env, ...env, PUBLIC_GAME: id, PUBLIC_SW_VERSION: SW_VERSION },

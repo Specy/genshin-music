@@ -91,6 +91,22 @@ async function settle<T, E>(
 }
 
 /**
+ * The service for an App where signing in cannot work (MUSIC_SIGN_IN_HERE, a local run against Beta's
+ * service): no one is ever signed in, and the service is asked nothing about it, since it would not
+ * take the call from here; signing in itself is never started (../music/account.ts, signIn).
+ */
+export function withoutSignIn(service: MusicAppService): MusicAppService {
+  return {
+    ...service,
+    signIn: {
+      ...service.signIn,
+      current: async () => ({ ok: true, value: { signedIn: false } }),
+      end: async () => ({ ok: true, value: { ended: false } }),
+    },
+  };
+}
+
+/**
  * The music App Service at `origin`, such as https://music-api.specy.app; `fetch` replaces the
  * browser's, for the tests.
  */

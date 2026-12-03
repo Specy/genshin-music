@@ -14,6 +14,7 @@ import { canLeave } from '$stores/navigationGuard.svelte';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { syncStore } from '$stores/SyncStore.svelte';
 import type { DeletedSong } from '$lib/sync/service';
+import { MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
 import { appNamesOf, musicGameOf } from './accountView';
 import { messageOf, musicText } from './messages';
 
@@ -31,9 +32,14 @@ function appName(): string {
  * a part of the App waits for this sign-in's own return (signInReturn.ts). What is open is saved
  * first, as the page asks before any leaving (the Composer's own question); the pill says it is
  * signing in until the browser has left, and a toast says why when it cannot. Answers whether the
- * browser is leaving.
+ * browser is leaving. Where signing in cannot work (a local run against Beta's service,
+ * MUSIC_SIGN_IN_HERE), the toast says so, and nothing else happens.
  */
 export async function signIn(mark?: string): Promise<boolean> {
+  if (!MUSIC_SIGN_IN_HERE) {
+    logger.warn(t('account:sign_in_needs_local'), 12000);
+    return false;
+  }
   if (!(await canLeave(ACCOUNTS_SITE))) return false;
   logger.showPill(t('account:signing_in'), { spinner: true });
   const refusal = await accountStore.signIn(window.location.href, mark);

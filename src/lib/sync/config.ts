@@ -9,6 +9,16 @@ const serviceOrigin: unknown = import.meta.env.PUBLIC_MUSIC_SERVICE_ORIGIN;
  */
 export const MUSIC_SERVICE_ORIGIN: string = typeof serviceOrigin === 'string' ? serviceOrigin : '';
 
+const signInHere: unknown = import.meta.env.PUBLIC_MUSIC_SIGN_IN;
+/**
+ * Whether signing in can work where the App runs: false only for a run on a developer's computer
+ * against Beta's music service (scripts/musicService.js, --music=beta, which sets
+ * PUBLIC_MUSIC_SIGN_IN=off). Beta takes from a local address only the public reads of the Song
+ * Library, and its sign-in cookie, SameSite=Strict, is never sent from another site: the App then
+ * says so in the place of signing in, and asks the service nothing about who is signed in.
+ */
+export const MUSIC_SIGN_IN_HERE: boolean = signInHere !== 'off';
+
 const siteKey: unknown = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 /**
  * The site key of the music Apps' Turnstile widget, which lets a reader with no sign-in have a

@@ -51,17 +51,19 @@ Accounts, sync and the Song Library talk to the music App Service of [specy-serv
 
 Pick another with `--music=` (or the environment variable `MUSIC_SERVICE`; `--music` wins):
 
-| Choice                        | The App talks to                                                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--music=local` (the default) | the local music service, <http://music-api.specy.localhost:8601>                                                                                             |
-| `--music=beta`                | Beta's, <https://beta.music-api.specy.app>, which accepts App addresses other than production's, so a local App can sign in against it once Beta is deployed |
-| `--music=none`                | no service: accounts, sync and the Song Library are off as in a build without one, and `?music-demo` opens the demo                                          |
+| Choice                        | The App talks to                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--music=local` (the default) | the local music service, <http://music-api.specy.localhost:8601>                                                    |
+| `--music=beta`                | Beta's, <https://beta.music-api.specy.app>, for public reading only: see below                                      |
+| `--music=none`                | no service: accounts, sync and the Song Library are off as in a build without one, and `?music-demo` opens the demo |
 
 ```sh
 npm run dev:sky                      # the local music service
-npm run dev:sky -- --music=beta      # Beta's
+npm run dev:sky -- --music=beta      # Beta's, public reading only
 MUSIC_SERVICE=none npm run dev:genshin
 ```
+
+Against Beta from a local address, only public reading works: the Song Library's pages, its songs and their files. Beta takes the music service's other calls only from the Beta Apps' own addresses, and its sign-in cookie (`SameSite=Strict`) is never sent from another site, so signing in, sync, reviews and publishing cannot work from `localhost`. The dev command says so as it starts, and the App, told by the run (`PUBLIC_MUSIC_SIGN_IN=off`), asks Beta nothing about who is signed in and says in the place of signing in that it needs the local service. To sign in, run with the local music service (the default).
 
 The Song Library's pages are rendered on the server. On the development server they read the music service through the `MUSIC` binding (`wrangler.jsonc`): the local music Worker, found through Wrangler's registry of the Workers running on this machine, or with `--music=beta` Beta's, through the `local-beta` environment's remote binding (it needs `wrangler login` to an account that can reach it). `PUBLIC_MUSIC_SERVICE_ORIGIN` set in the environment is used as it is, whatever the choice.
 
