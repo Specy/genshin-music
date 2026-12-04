@@ -19,10 +19,16 @@
     chunk,
     rows,
     keyboardLayout,
+    colorByRow,
   }: {
     chunk: TempoChunk;
     rows: number;
     keyboardLayout: NoteNameType;
+    /**
+     * The "different colour rows" setting: each keyboard row in its own colour, read from the
+     * host's `--sheet-row-color-N`. Off, the notes are coloured by layer instead.
+     */
+    colorByRow: boolean;
   } = $props();
 
   function getBackgroundColor(tempoChanger: number) {
@@ -46,19 +52,23 @@
   const columnsWithNotes = $derived.by(() => {
     return chunk.columns.map((column, i) => {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local accumulator, never UI-observed
-      const byCell = new Map<number, boolean>();
+      const byCell = new Map<number, { held: boolean; otherLayer: boolean }>();
       const max = columnsPerRow * rows;
       column.notes.forEach((note) => {
         const cell = note.note;
         if (cell < 0 || cell >= max) return;
-        const held = note.held || (byCell.get(cell) ?? false);
-        byCell.set(cell, held);
+        const seen = byCell.get(cell);
+        byCell.set(cell, {
+          held: note.held || (seen?.held ?? false),
+          otherLayer: note.otherLayer && (seen?.otherLayer ?? true),
+        });
       });
-      const filledNotes = [...byCell.entries()].map(([cell, held]) => {
+      const filledNotes = [...byCell.entries()].map(([cell, { held, otherLayer }]) => {
         const rowIndex = Math.floor(cell / columnsPerRow);
         return {
           cell,
           held,
+          otherLayer,
           rowIndex,
           gridRow: rowIndex + 1,
           gridColumn: (cell % columnsPerRow) + 1,
@@ -91,8 +101,14 @@
         <div class="visualizer-frame">
           {#each filledNotes as f (f.cell)}
             <div
-              class={f.held ? 'frame-note-s frame-note-held' : 'frame-note-s'}
-              style="grid-row:{f.gridRow};grid-column:{f.gridColumn};--selected-note-background:var(--sheet-row-color-{f.rowIndex})"
+              class={[
+                'frame-note-s',
+                f.held && 'frame-note-held',
+                !colorByRow && f.otherLayer && 'frame-note-other-layer',
+              ]}
+              style="grid-row:{f.gridRow};grid-column:{f.gridColumn}{colorByRow
+                ? `;background-color:var(--sheet-row-color-${f.rowIndex})`
+                : ''}"
             >
               {keyboardLayout !== 'No Text'
                 ? noteLabelForDisplay(
@@ -157,8 +173,15 @@
     justify-content: center;
     align-items: center;
     position: relative;
-    background-color: var(--selected-note-background, var(--accent));
-    color: var(--accent-text);
+    /* ThemeVars' LAYER COLOURS: the song's first layer here, a later one below. The row
+       colours, when they are on, are set on the element instead. */
+    background-color: var(--layer-main);
+    color: var(--layer-main-text);
+  }
+
+  .frame-note-other-layer {
+    background-color: var(--layer-other);
+    color: var(--layer-other-text);
   }
 
   .frame-note-held::after {

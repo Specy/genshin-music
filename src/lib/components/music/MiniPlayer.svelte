@@ -366,8 +366,9 @@
     inset: calc((var(--mini-player-button) - 2.75rem) / 2);
   }
 
+  /* The same rounded square as the cross at the bar's other end. */
   .mini-player-play {
-    border-radius: 50%;
+    border-radius: 0.625rem;
     background-color: var(--accent);
     color: var(--accent-text);
     font-size: 1rem;

@@ -298,9 +298,8 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 0.25rem 0.75rem;
-      padding: 0 0 0 1rem;
+      padding: 0;
       border-top: none;
-      border-left: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
     }
 
     .your-review-title {

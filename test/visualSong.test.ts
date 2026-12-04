@@ -156,6 +156,24 @@ describe('VisualSong short-instrument rows (pre-v4 parity)', () => {
     })
 })
 
+describe('VisualSong notes carry their layer (the main hand on track 0, the other hand after it)', () => {
+    it('a recorded song: a later-track note is otherLayer, and a button doubled on both tracks is the first layer\'s', () => {
+        // buildRecordedSong(): chunk 1 joins idx3 (track 1) with idx7 (track 0 AND track 1)
+        const vs = VisualSong.from(buildRecordedSong(), false)
+        expect(vs.chunks[0].columns[0].notes.map(n => n.otherLayer)).toEqual([false])
+        const joined = vs.chunks[1].columns[0].notes
+        expect(joined.map(n => [n.note, n.otherLayer])).toEqual([[3, true], [7, false]])
+    })
+
+    it('a composed song: the same, the doubled index-4 note in column 0 being the first layer\'s', () => {
+        const vs = VisualSong.from(buildComposedSong(), false)
+        const column = vs.chunks[0].columns[0].notes
+        expect(column.map(n => [n.note, n.otherLayer])).toEqual([[0, false], [4, false]])
+        // column 1 holds a single track-1 note
+        expect(vs.chunks[1].columns[0].notes.map(n => n.otherLayer)).toEqual([true])
+    })
+})
+
 describe('VisualSong.from edge cases', () => {
     it('returns an empty VisualSong (no chunks) for a RecordedSong with no notes', () => {
         const song = new RecordedSong('empty', [], [])

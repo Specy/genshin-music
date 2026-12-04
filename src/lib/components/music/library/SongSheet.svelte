@@ -4,9 +4,9 @@
   /**
    * A Published Song's sheet on its page (the interface study, the addition A1), drawn by the
    * Sheet Visualizer's own frames with the person's own settings of that page, in a panel as wide
-   * as the page: its first rows fading out, with "Show the whole sheet" over the fade, which opens
-   * the whole sheet in a box of its own height, the same pill (now "Show less of the sheet")
-   * floating over the same fade. The box is the whole panel, its title the first thing in it, so
+   * as the page: its first rows fading out, with "Show the whole sheet" on the panel's foot, half
+   * out of it, which opens the whole sheet in a box of its own height, the same pill (now "Show
+   * less of the sheet") in the same place. The box is the whole panel, its title the first thing in it, so
    * the title scrolls away and the frames have the panel's height; wherever the sheet scrolls, its
    * end is padded past the fade and the pill, so its last row can come out from under them. The
    * song is the one the page read, never kept.
@@ -20,14 +20,20 @@
    * sheet card follows a run (ADR-0010): the frame being heard is marked as the Player marks its
    * current one, and its row is centred inside the panel, never by scrolling the page. Paused,
    * the mark stays; stopped, ended or another song's listen, the sheet is back at its start.
+   *
+   * With no song yet (null: its file is read in the browser, after the page is drawn), the panel
+   * is drawn with its first rows of empty frames, unseen and out of reach: the page keeps its
+   * place from the first paint, prerendered included, and nothing under it moves when the sheet
+   * comes.
    */
-  import { untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import { browser } from '$app/environment';
   import { MediaQuery, createSubscriber } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { settingsService } from '$core/Services/SettingsService';
   import { listenStore } from '$stores/ListenStore.svelte';
-  import { TempoChunk, VisualSong } from '$core/Songs/VisualSong';
+  import { TempoChunk, TempoChunkColumn, VisualSong } from '$core/Songs/VisualSong';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
   import SheetFrame2 from '../../pages/SheetVisualizer/SheetFrame2.svelte';
@@ -40,28 +46,41 @@
   const UPRIGHT_FRAMES = 3;
   const upright = new MediaQuery('screen and (orientation: portrait)');
   const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
+  /** A phone held sideways: the whole sheet takes most of the screen's height (the styles). */
+  const sidewaysPhone = new MediaQuery(
+    'screen and (orientation: landscape) and (max-height: 600px)'
+  );
 
   let {
     song,
     listenKey,
   }: {
-    song: RecordedSong | ComposedSong;
+    /** Null while the song's file is being read: the panel holds its place, unseen. */
+    song: RecordedSong | ComposedSong | null;
     /** The key the page's Listen gives this song (ListenRequest.key): its listen is followed. */
     listenKey: string;
   } = $props();
 
-  const settings = settingsService.getSheetVisualizerSettings();
+  // The person's own settings live in the browser; the server draws the placeholder with the
+  // defaults.
+  const settings = browser
+    ? settingsService.getSheetVisualizerSettings()
+    : settingsService.getDefaultSheetVisualizerSettings();
+  const DEFAULT_FRAMES_PER_ROW =
+    settingsService.getDefaultSheetVisualizerSettings().framesPerRow.value;
   const framesPerRow = settings.framesPerRow.value;
   const keyboardLayout = settings.noteNameType.value;
   const dotColor = $derived(ThemeProvider.layer('primary', 0.2).toString());
+  //read by the frames only while multiColorRows is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
-    if (!settings.multiColorRows.value) return ['var(--accent)', 'var(--accent)', 'var(--accent)'];
     const base = ThemeProvider.get('accent');
     return [base.hue(90).toString(), base.toString(), base.hue(-30).toString()];
   });
 
   /** The song's frames, as the Sheet Visualizer reads it: as recorded when it cannot otherwise. */
+  const waiting = $derived(song === null);
   const sheet = $derived.by(() => {
+    if (song === null) return null;
     const flatten = settings.mergeEmptySpaces.value;
     try {
       return VisualSong.from(song, flatten);
@@ -114,9 +133,32 @@
     if (current.phase === 'playing') return 'playing';
     return current.phase === 'paused' && current.positionS > 0 ? 'paused' : null;
   });
+  /**
+   * While the song is read: the first rows, of empty frames. As many as the server drew until the
+   * page is mounted, so that hydration meets the same frames; the person's own count after.
+   */
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+  const placeholder = $derived([
+    new TempoChunk(
+      0,
+      Array.from(
+        { length: (mounted ? perRow : DEFAULT_FRAMES_PER_ROW) * FIRST_ROWS },
+        () => new TempoChunkColumn([])
+      )
+    ),
+  ]);
   /** Followed, the first rows hold the whole sheet behind their fade, for it to scroll through. */
   const shown = $derived(
-    sheet === null ? [] : whole || listen !== null ? sheet.chunks : first.chunks
+    sheet === null
+      ? waiting
+        ? placeholder
+        : []
+      : whole || listen !== null
+        ? sheet.chunks
+        : first.chunks
   );
 
   /** The frames that hold notes, in drawing order, with when each begins: what is heard. */
@@ -178,6 +220,7 @@
     return frameAt(listenStore.positionNow() * 1000);
   });
 
+  let panel: HTMLElement | undefined = $state();
   let view: HTMLDivElement | undefined = $state();
   let frames: HTMLDivElement | undefined = $state();
   let viewWidth = $state(0);
@@ -260,6 +303,21 @@
       box.scrollTo({ top, behavior: reducedMotion.current ? 'instant' : 'smooth' });
     });
   });
+
+  /**
+   * Shows the whole sheet, or less of it. On a phone held sideways the page then scrolls so the
+   * panel's foot, and the pill on it, is at the screen's bottom: the whole sheet fills the screen
+   * above the pill, and the pill stays under the thumb.
+   */
+  async function toggleWhole() {
+    whole = !whole;
+    if (!sidewaysPhone.current) return;
+    await tick();
+    panel?.scrollIntoView({
+      block: 'end',
+      behavior: reducedMotion.current ? 'instant' : 'smooth',
+    });
+  }
 </script>
 
 <section
@@ -269,11 +327,16 @@
     {
       'song-sheet-cut': cut,
       'song-sheet-whole': more && whole,
+      'song-sheet-pilled': more,
       'song-sheet-followed': listen !== null,
-      'song-sheet-drawn': sheet !== null,
+      'song-sheet-drawn': sheet !== null || waiting,
+      'song-sheet-waiting': waiting,
     },
   ]}
-  aria-labelledby="song-sheet-title"
+  aria-labelledby={waiting ? undefined : 'song-sheet-title'}
+  aria-hidden={waiting ? 'true' : undefined}
+  inert={waiting}
+  bind:this={panel}
 >
   {#snippet heading()}
     <SectionHeading
@@ -282,7 +345,7 @@
       class="song-sheet-heading"
     />
   {/snippet}
-  {#if sheet === null}
+  {#if sheet === null && !waiting}
     {@render heading()}
     <div class="song-sheet-none">{t('library_song:sheet_not_shown')}</div>
   {:else}
@@ -295,14 +358,19 @@
       {@render heading()}
       <div class="song-sheet-frames" bind:this={frames} style={gridStyle}>
         {#each shown as chunk, index (index)}
-          <SheetFrame2 {chunk} rows={3} {keyboardLayout} />
+          <SheetFrame2
+            {chunk}
+            rows={3}
+            {keyboardLayout}
+            colorByRow={settings.multiColorRows.value}
+          />
         {/each}
       </div>
     </div>
     {#if more}
       <div class="song-sheet-fade"></div>
       <div class="song-sheet-more">
-        <button class="song-sheet-toggle" aria-expanded={whole} onclick={() => (whole = !whole)}>
+        <button class="song-sheet-toggle" aria-expanded={whole} onclick={() => void toggleWhole()}>
           {whole ? t('library_song:show_less_sheet') : t('library_song:show_whole_sheet')}
         </button>
       </div>
@@ -311,15 +379,20 @@
 </section>
 
 <style>
+  /* Holding its place until the song is read. */
+  .song-sheet-waiting {
+    visibility: hidden;
+  }
+
   .song-sheet {
     --song-sheet-top: 1.25rem;
     --song-sheet-inline: 1.5rem;
     --song-sheet-foot: 1.5rem;
     --song-sheet-gap: 0.875rem;
-    /* The pill's distance from the panel's foot, and the band the fade covers: the pill and a
-       little above it. */
-    --song-sheet-pill-bottom: 0.625rem;
-    --song-sheet-band: calc(var(--song-sheet-pill-bottom) + 2.75rem);
+    /* The pill's height, half of it out past the panel's foot, and the band the fade covers
+       while the sheet scrolls. */
+    --song-sheet-pill: 2rem;
+    --song-sheet-band: 2rem;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -359,10 +432,13 @@
   }
 
   /* The box the sheet scrolls in while it is followed, the title first in it: positioned, for the
-     rows' offsets. */
+     rows' offsets. Scrolled by the compositor: its fill is the see-through glass, which keeps
+     Chrome from doing so by itself on a screen of standard density, and then every frame in
+     sight, dots and all, was painted again on every scrolled frame. */
   .song-sheet-view {
     position: relative;
     overflow: hidden;
+    will-change: scroll-position, transform;
     padding: var(--song-sheet-top) var(--song-sheet-inline) var(--song-sheet-foot);
     border-radius: inherit;
   }
@@ -377,7 +453,25 @@
     overflow-y: auto;
   }
 
-  /* Folded or whole, the sheet reaches the panel's foot, the pill floating over its fade. */
+  /* A phone held sideways has little height: the whole sheet takes most of it (toggleWhole
+     scrolls the page to show it), a little left above it for the page. */
+  @media screen and (orientation: landscape) and (max-height: 600px) {
+    .song-sheet-whole .song-sheet-view {
+      max-height: 90vh;
+      max-height: 90dvh;
+    }
+
+    .song-sheet {
+      scroll-margin-bottom: calc(var(--song-sheet-pill) / 2 + 0.25rem);
+    }
+  }
+
+  /* With the pill, the panel keeps room under it for the pill's lower half. */
+  .song-sheet-pilled {
+    margin-bottom: calc(var(--song-sheet-pill) / 2);
+  }
+
+  /* Folded or whole, the sheet reaches the panel's foot, the pill on it over its fade. */
   .song-sheet-cut .song-sheet-view,
   .song-sheet-whole .song-sheet-view {
     padding-bottom: 0;
@@ -386,30 +480,41 @@
   /* Wherever it scrolls, the sheet's end clears the fade and the pill. */
   .song-sheet-whole .song-sheet-frames,
   .song-sheet-cut.song-sheet-followed .song-sheet-frames {
-    padding-bottom: calc(var(--song-sheet-band) + 0.5rem);
+    padding-bottom: var(--song-sheet-band);
   }
 
   /* Laid over the sheet, never a mask on it, which would draw the scrolled sheet again on every
-     frame; it ends in the panel's own fill, a little thicker, to hide the frames under the pill. */
+     frame; it ends in the panel's own fill at its foot, where the pill's upper half covers it.
+     Its top edge always fades too, in a thin band inside the panel's top padding, so the title at
+     rest is left clear and the rows scrolled up fade out instead of being cut. */
   .song-sheet-fade {
+    --song-sheet-top-fade: linear-gradient(
+      to bottom,
+      rgba(var(--primary-rgb), 0.95),
+      transparent 0.625rem
+    );
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background-image: linear-gradient(
-      to bottom,
-      transparent calc(100% - var(--song-sheet-band)),
-      rgba(var(--primary-rgb), 0.92) calc(100% - var(--song-sheet-pill-bottom) - 1rem)
-    );
+    background-image:
+      var(--song-sheet-top-fade),
+      linear-gradient(
+        to bottom,
+        transparent calc(100% - var(--song-sheet-band)),
+        rgba(var(--primary-rgb), 0.92)
+      );
     pointer-events: none;
   }
 
   /* The first rows, when the sheet stands still: the last one fades out toward the panel's foot. */
   .song-sheet-cut:not(.song-sheet-followed) .song-sheet-fade {
-    background-image: linear-gradient(
-      to bottom,
-      transparent calc(100% - var(--song-sheet-band) - 2.5rem),
-      rgba(var(--primary-rgb), 0.92) calc(100% - var(--song-sheet-pill-bottom) - 1rem)
-    );
+    background-image:
+      var(--song-sheet-top-fade),
+      linear-gradient(
+        to bottom,
+        transparent calc(100% - var(--song-sheet-band) - 2rem),
+        rgba(var(--primary-rgb), 0.92)
+      );
   }
 
   .song-sheet-none {
@@ -419,9 +524,10 @@
   .song-sheet-more {
     position: absolute;
     right: 0;
-    bottom: var(--song-sheet-pill-bottom);
+    bottom: 0;
     left: 0;
     display: flex;
+    transform: translateY(50%);
     justify-content: center;
     pointer-events: none;
   }
@@ -429,7 +535,7 @@
   /* Drawn small, to leave the sheet its room; pressed a finger's height, past its edges. */
   .song-sheet-toggle {
     position: relative;
-    min-height: 2rem;
+    height: var(--song-sheet-pill);
     padding: 0 1rem;
     border: 1px solid color-mix(in srgb, var(--primary-text) 28%, transparent);
     border-radius: 999px;
@@ -467,7 +573,6 @@
       --song-sheet-inline: 1rem;
       --song-sheet-foot: 1rem;
       --song-sheet-gap: 0.625rem;
-      --song-sheet-pill-bottom: 0.5rem;
       border-radius: 0.875rem;
     }
 

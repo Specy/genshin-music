@@ -4,7 +4,6 @@
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
   import { t } from '$i18n/binding.svelte';
   import PageMetadata from './PageMetadata.svelte';
@@ -56,9 +55,6 @@
 
   onMount(() => browserHistoryStore.enterDimmedPage());
 
-  // Same fade the popup used over the page it covered: here it lets AppBackground's image read
-  // through the page's own ground instead of a flat fill.
-  const backgroundColor = $derived(ThemeProvider.get('background').fade(0.1).toString());
   const metadataKeys = {
     genshin: { title: 'home:title_genshin', description: 'home:description_genshin' },
     sky: { title: 'home:title_sky', description: 'home:description_sky' },
@@ -89,11 +85,7 @@
      shares, and the whole point of it being a sibling here is that it does NOT come and go with
      the page under it. Fading it in on arrival would make the one fixed thing on screen blink.
      Not the other pages' staggered opening (pageOpening.ts) either: Home keeps its own. -->
-<div
-  class="home-page column"
-  class:animate-entry={animateBackground}
-  style="background-color:{backgroundColor}"
->
+<div class="home-page column" class:animate-entry={animateBackground}>
   <!-- THE FIRST SCREEN is exactly what the page showed before the about text existed: at least the
        visible height, its bottom bar at the bottom. The about text starts after it, below the fold
        wherever the screen is - so when HomeAbout hides itself after hydration, nothing on screen
@@ -125,7 +117,11 @@
      is not a `.default-page` (it owns the whole window and scrolls itself) so it states its own. */
   /* `isolation` so ReadingBackground's z-index -1 lands above this page's own background colour
      and not under it. The rail is a sibling of this element, so isolating it traps nothing. */
+  /* The veil of the page's own colour, 90% of it (the popup's fade over the page it covered): it lets
+     AppBackground's image read through. Drawn from --background, not worked out in the script, so
+     that the first paint's copy of a custom theme (themeCopy.ts) colours it before the App starts. */
   .home-page {
+    background-color: color-mix(in srgb, var(--background) 90%, transparent);
     position: relative;
     isolation: isolate;
     width: 100%;

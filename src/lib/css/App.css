@@ -1294,39 +1294,53 @@ html:has(.default-page-scroll) {
   stroke: white !important;
 }
 
-.note-red {
-  background-color: #f06565;
-  border-color: #d75c5c;
+/* LAYER COLOURS: a song note from the first layer (-main) or a later one (-other). The colours
+   themselves are set in ThemeVars.svelte; these rules only read them. */
+.click-event-main {
+  background-color: var(--layer-main-clicked);
+}
+
+.click-event-other {
+  background-color: var(--layer-other-clicked);
+  border-color: var(--layer-other);
+}
+
+.note-to-click-main {
+  background-color: var(--layer-main-to-click);
+  border-color: var(--layer-main-to-click-border);
   color: white;
 }
 
-.note-red .svg-b {
-  stroke: #f06565 !important;
+.note-to-click-main .svg-b {
+  stroke: var(--layer-main-to-click) !important;
 }
 
-.note-red .svg-note {
+.note-to-click-other {
+  background-color: var(--layer-other-to-click);
+  border-color: var(--layer-other-to-click-border);
+  color: white;
+}
+
+.note-to-click-other .svg-b {
+  stroke: var(--layer-other-to-click) !important;
+}
+
+.note-to-click .svg-note {
   fill: white !important;
   stroke: white !important;
 }
 
-/* practice-mode note to click on a track after the first (the other hand on a two-layer sheet) */
-.note-blue {
-  background-color: #5b8ff0;
-  border-color: #4f7dd6;
-  color: white;
-}
-
-.note-blue .svg-b {
-  stroke: #5b8ff0 !important;
-}
-
-.note-blue .svg-note {
-  fill: white !important;
-  stroke: white !important;
-}
-
-.note-border-click {
-  border-color: var(--accent);
+/* NEXT-NOTE RING on a key with no frame (a framed key draws it on GenshinNoteBorder): laid over
+   the key's own edge band, --ring-gap in from the outside, so a hairline of the key's colour
+   still parts it from the page (colour in ThemeVars.svelte). An inset OUTLINE rather than a
+   positioned ::after: it is measured from the key's outer edge, so the vw border's rounding to
+   whole pixels can't eat the gap on one side, and browsers bend it concentric with the key's
+   border-radius. */
+.note-next-ring {
+  --ring-gap: 0.3vw;
+  --ring-width: 0.3vw;
+  outline: var(--ring-width) solid var(--next-ring);
+  outline-offset: calc(-1 * (var(--ring-width) + var(--ring-gap)));
 }
 
 .note-name {
@@ -1499,6 +1513,10 @@ html:has(.default-page-scroll) {
     width: 8.5vw;
     height: 8.5vw;
     border-radius: 1.8vw;
+  }
+
+  .note-next-ring {
+    --ring-width: 0.42vw;
   }
 
   .note-name-sky {

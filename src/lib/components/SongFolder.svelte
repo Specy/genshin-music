@@ -288,11 +288,15 @@
     display: flex;
     align-items: center;
     flex: 1;
+    /* A flex item's default min-width is its content, so a long name would widen this past
+       the header and push the menu button out of place; 0 lets the name ellipsize instead. */
+    min-width: 0;
     cursor: pointer;
     padding: 0.75rem;
   }
 
   .folder-header-button input {
+    min-width: 0;
     background-color: transparent;
     color: var(--menu-background-text);
     border: none;

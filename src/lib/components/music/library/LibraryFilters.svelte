@@ -39,7 +39,6 @@
   import Chip from '../../inputs/Chip.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import {
     COMPLEXITY_LEVELS,
     GAMES,
@@ -102,7 +101,9 @@
     top?: Snippet;
   } = $props();
 
-  const accent = $derived(ThemeProvider.getValue('accent').toString());
+  // The accent as its CSS variable, which the first paint's copy of a custom theme (themeCopy.ts)
+  // sets too: a colour worked out here would be the default theme's until the App starts.
+  const accent = 'var(--accent)';
   const other = $derived(GAMES.find((known) => known !== game) ?? game);
   const own = $derived(instrumentsOf(game));
   const others = $derived(instrumentsOf(other).filter((name) => !own.includes(name)));

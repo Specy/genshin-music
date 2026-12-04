@@ -33,24 +33,56 @@
    * Explains why a song has the Complexity it has (CONTEXT.md), rendered on the Song page from
    * the song file the page already reads for its sheet: hand style (one hand, either, or two hands),
    * an optional notice with specific physical reasons when passages pass typical human reach/speed
-   * limits, a one-line summary of the main drivers, and all five playability pillars using the
-   * five-diamond ComplexityMark.
+   * limits, a one-line summary of the main drivers, and all five playability pillars: each a card
+   * headed by its icon and name, with the five-diamond ComplexityMark and its level's word at the
+   * right on one row at its foot.
+   *
+   * With no breakdown yet (null: the file is read in the browser, after the page is drawn), it is
+   * drawn as a light song's, unseen and out of reach: the page keeps its place from the first
+   * paint, prerendered included, and nothing under it moves when the breakdown comes.
    */
+  import type { Component } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
+  import IconGaugeHigh from '~icons/fa6-solid/gauge-high';
+  import IconLayerGroup from '~icons/fa6-solid/layer-group';
+  import IconArrowsLeftRight from '~icons/fa6-solid/arrows-left-right';
+  import IconHands from '~icons/fa6-solid/hands';
+  import IconDrum from '~icons/fa6-solid/drum';
   import type { ComplexityBreakdown as Breakdown } from '@specy/song-format/complexity';
   import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
   import FactPill from './FactPill.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let {
-    breakdown,
+    breakdown: given,
     class: cls,
   }: {
-    breakdown: Breakdown;
+    /** Null while the song's file is being read: the panel holds its place, unseen. */
+    breakdown: Breakdown | null;
     class?: ClassValue;
   } = $props();
 
+  /** What the panel is drawn from while it holds its place: one line of summary, five cards. */
+  const STAND_IN: Breakdown = {
+    pillars: { pace: 0, chords: 0, jumps: 0, hands: 0, rhythm: 0 },
+    drivers: [],
+    handStyle: 'either',
+    layout: '',
+    beyondHuman: false,
+    beyondHumanReasons: [],
+  };
+  const waiting = $derived(given === null);
+  const breakdown = $derived(given ?? STAND_IN);
+
   const headingId = $props.id();
+
+  const PILLAR_ICONS = {
+    pace: IconGaugeHigh,
+    chords: IconLayerGroup,
+    jumps: IconArrowsLeftRight,
+    hands: IconHands,
+    rhythm: IconDrum,
+  } as const satisfies Record<ComplexityPillar, Component>;
 
   const summary = $derived.by(() => {
     const names = breakdown.drivers.map((pillar) => t(`library_song:complexity_pillar.${pillar}`));
@@ -71,6 +103,7 @@
       const level = pillarLevel(value);
       return {
         pillar,
+        Icon: PILLAR_ICONS[pillar],
         name: t(`library_song:complexity_pillar.${pillar}`),
         level,
         word:
@@ -83,7 +116,12 @@
   );
 </script>
 
-<section class={['complexity-breakdown', 'glass', cls]} aria-labelledby={headingId}>
+<section
+  class={['complexity-breakdown', 'glass', { 'complexity-waiting': waiting }, cls]}
+  aria-labelledby={waiting ? undefined : headingId}
+  aria-hidden={waiting ? 'true' : undefined}
+  inert={waiting}
+>
   <header class="complexity-header">
     <h2 id={headingId} class="complexity-heading">
       {t('library_song:complexity_heading')}
@@ -114,20 +152,21 @@
           { 'complexity-pillar-driver': row.driver, 'complexity-pillar-quiet': row.level === 0 },
         ]}
       >
-        <span class="complexity-pillar-name">{row.name}</span>
+        <span class="complexity-pillar-name">
+          <row.Icon class="complexity-pillar-icon" aria-hidden="true" />
+          {row.name}
+        </span>
         <span class="complexity-pillar-level">
           {#if row.level === 0}
-            <span class="complexity-empty-mark">
-              <span class="complexity-empty-diamonds" aria-hidden="true">
-                {#each EMPTY_DIAMONDS as dot (dot)}
-                  <span class="complexity-empty-diamond"></span>
-                {/each}
-              </span>
-              <span class="complexity-empty-word">{row.word}</span>
+            <span class="complexity-empty-diamonds" aria-hidden="true">
+              {#each EMPTY_DIAMONDS as dot (dot)}
+                <span class="complexity-empty-diamond"></span>
+              {/each}
             </span>
           {:else}
-            <ComplexityMark level={row.level} labelled tooltip={false} />
+            <ComplexityMark level={row.level} tooltip={false} />
           {/if}
+          <span class="complexity-pillar-word">{row.word}</span>
         </span>
       </li>
     {/each}
@@ -135,6 +174,11 @@
 </section>
 
 <style>
+  /* Holding its place until the breakdown comes. */
+  .complexity-waiting {
+    visibility: hidden;
+  }
+
   .complexity-breakdown {
     display: flex;
     flex-direction: column;
@@ -219,9 +263,9 @@
   .complexity-pillar {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.375rem;
     min-width: 0;
-    padding: 0.6875rem 0.8125rem;
+    padding: 0.5rem 0.8125rem 0.625rem;
     border: 1px solid color-mix(in srgb, var(--secondary) 32%, transparent);
     border-radius: var(--radius-card);
     background-color: var(--inner-tile);
@@ -236,22 +280,38 @@
   }
 
   .complexity-pillar-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
     font-size: 0.84375rem;
     font-weight: 600;
     line-height: 1.2;
     color: var(--primary-text);
   }
 
-  .complexity-pillar-level {
-    font-size: 0.8125rem;
-    color: var(--text-quiet);
+  .complexity-pillar-name :global(.complexity-pillar-icon) {
+    flex-shrink: 0;
+    width: 0.9375rem;
+    color: var(--icon-color);
   }
 
-  .complexity-empty-mark {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
+  /* The level's word at the right of the diamonds' row. */
+  .complexity-pillar-word {
+    margin-left: auto;
+    color: var(--text-quiet);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
     white-space: nowrap;
+  }
+
+  .complexity-pillar-level {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: auto;
+    color: var(--text-quiet);
   }
 
   .complexity-empty-diamonds {
@@ -288,14 +348,14 @@
     }
 
     .complexity-pillar {
-      padding: 0.5625rem 0.6875rem;
+      padding: 0.4375rem 0.6875rem 0.5rem;
     }
 
     .complexity-pillar-name {
       font-size: 0.8125rem;
     }
 
-    .complexity-pillar-level {
+    .complexity-pillar-word {
       font-size: 0.78125rem;
     }
   }

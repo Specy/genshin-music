@@ -108,6 +108,12 @@
   let problems = $state.raw<readonly ProfileProblem[]>([]);
   let saving = $state(false);
   let preview = $state(false);
+  /**
+   * How tall the description's field was as Preview was pressed, in pixels: the preview is at
+   * least as tall, so that switching between the two moves nothing under them, whether the field
+   * kept its own height or was made taller.
+   */
+  let fieldHeight = $state<number | null>(null);
   // On the server (Node's and the Worker's navigator have no onLine) it is online.
   let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
   /** Raised to read the profile again ("Try again"). */
@@ -525,13 +531,19 @@
         <button
           class={['app-button', 'profile-tile', { active: preview }]}
           aria-pressed={preview}
-          onclick={() => (preview = !preview)}
+          onclick={() => {
+            if (!preview) fieldHeight = descriptionArea?.offsetHeight || null;
+            preview = !preview;
+          }}
         >
           {t('profile:preview')}
         </button>
       {/snippet}
       {#if preview}
-        <div class="profile-preview">
+        <div
+          class="profile-preview"
+          style:min-height={fieldHeight === null ? undefined : `${fieldHeight}px`}
+        >
           <!-- The text as it will be saved; one over the limit is not read for marks at all. -->
           {#if left < 0}
             <div class="profile-muted">

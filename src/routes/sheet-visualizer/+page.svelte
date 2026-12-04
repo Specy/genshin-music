@@ -37,8 +37,8 @@
   const multiColor = $derived(settings.multiColorRows.value);
   const framesPerRow = $derived(settings.framesPerRow.value);
   const dotColor = $derived(theme.layer('primary', 0.2).toString());
+  //read by the frames only while multiColor is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
-    if (!multiColor) return ['var(--accent)', 'var(--accent)', 'var(--accent)'];
     const base = theme.get('accent');
     return [base.hue(90).toString(), base.toString(), base.hue(-30).toString()];
   });
@@ -160,7 +160,7 @@
     >
       {#if sheet}
         {#each sheet.chunks as chunk, i (i)}
-          <SheetFrame2 {chunk} rows={3} {keyboardLayout} />
+          <SheetFrame2 {chunk} rows={3} {keyboardLayout} colorByRow={multiColor} />
         {/each}
       {/if}
     </div>

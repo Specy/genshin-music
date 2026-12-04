@@ -17,7 +17,6 @@
    * of the App's dialogs; while open it holds the App's other dialogs back. Opened by chooseSongs (src/lib/music/moveSongs.svelte.ts), and placed
    * once in MusicShell, loaded only while someone is signed in.
    */
-  import { untrack } from 'svelte';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import { Folder } from '$core/Folder';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
@@ -41,11 +40,11 @@
 
   const open = $derived(moveList.open);
   const choice = $derived(open?.choice ?? null);
-  // Starts again from what the list was opened with each time it opens, and only then; a press
-  // changes it. What it shows follows the songs as they are now (ticked).
+  // Starts again with none chosen each time the list opens, and only then; a press changes it.
+  // What it shows follows the songs as they are now (ticked).
   let chosen: ReadonlySet<string> = $derived.by(() => {
-    const list = open;
-    return list === null ? new Set() : untrack(() => firstChosen(list.choice, list.preselected));
+    void open;
+    return new Set();
   });
   const ticked = $derived(choice === null ? new Set<string>() : stillChosen(chosen, choice));
   const over = $derived(choice !== null && !fits(ticked, choice));

@@ -512,33 +512,6 @@ export function signOutPlan(
   return { remove, keep };
 }
 
-export interface FirstSignInOffer {
-  /** This device's Local Songs, newest first. */
-  readonly songs: readonly string[];
-  /** As many of them as fit in the Allowance, newest first: what "Choose songs" starts with. */
-  readonly preselected: readonly string[];
-  /** Whether all of them fit, so that "Move all" can be offered. */
-  readonly allFit: boolean;
-  readonly room: number;
-}
-
-/**
- * The first sign-in on a device that has songs [0037]: they stay Local Songs, and the device
- * offers once to move them, newest first, up to the Allowance (the owner's choice 18).
- */
-export function firstSignInOffer(
-  localNewestFirst: readonly string[],
-  room: number
-): FirstSignInOffer | null {
-  if (localNewestFirst.length === 0) return null;
-  return {
-    songs: localNewestFirst,
-    preselected: localNewestFirst.slice(0, room),
-    allFit: localNewestFirst.length <= room,
-    room,
-  };
-}
-
 /** The song a chart is played over, which travels with it [0037]. */
 export function chartSongOf(song: SerializedSong): string | null {
   if (song.type !== 'vsrg' || !('audioSongId' in song)) return null;

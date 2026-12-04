@@ -21,7 +21,6 @@
   import { fileService, type UnknownFileTypes } from '$core/Services/FileService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { Folder, type SerializedFolder } from '$core/Folder';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -297,12 +296,12 @@
             options={[
               {
                 value: 'zip',
-                color: theme.getValue('accent').toString(),
+                color: 'var(--accent)',
                 text: 'zip',
               },
               {
                 value: 'json',
-                color: theme.getValue('accent').toString(),
+                color: 'var(--accent)',
                 text: 'json',
               },
             ]}

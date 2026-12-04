@@ -94,7 +94,7 @@ describe('the device\'s memory of sync in IndexedDB', () => {
 
     it('starts an Account and the device at their defaults, and keeps what is set', async () => {
         const memory = indexedDbSyncMemory(`sync-memory-${Math.random()}`)
-        expect(await memory.account('p')).toMatchObject({position: 0, allowance: null, lastPlace: 'account', offerAnswered: false})
+        expect(await memory.account('p')).toMatchObject({position: 0, allowance: null, lastPlace: 'account'})
         await memory.changeAccount('p', stored => ({...stored, position: 12, allowance: {allowed: 100, used: 3}}))
         expect(await memory.account('p')).toMatchObject({position: 12, allowance: {allowed: 100, used: 3}})
         expect((await memory.device()).session).toEqual({kind: 'signed-out'})

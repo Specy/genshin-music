@@ -21,7 +21,7 @@
 </script>
 
 {#if music.on || starting}
-  <DefaultPage narrow scroll>
+  <DefaultPage narrow scroll showBack>
     <PageMetadata
       text={documentTitle(t('profile:edit_title'))}
       description={t('profile:edit_description', { app: game.display.name })}

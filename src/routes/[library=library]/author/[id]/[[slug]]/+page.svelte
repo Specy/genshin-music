@@ -31,7 +31,7 @@
 </script>
 
 {#if rendered !== null || music.on || starting}
-  <DefaultPage scroll>
+  <DefaultPage scroll showBack>
     {#if rendered === null && !music.on}
       <PageMetadata
         text={documentTitle(t('profile:page_title'))}

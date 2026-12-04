@@ -148,8 +148,6 @@ export interface AccountRecord {
   readonly allowance: Allowance | null;
   /** The place the person last chose for a new song. */
   readonly lastPlace: SongPlace;
-  /** Whether the offer to move this device's songs to the Account has been answered. */
-  readonly offerAnswered: boolean;
   /** No call is made before this time, by the device's clock: 0 when calls may be made. */
   readonly retryAt: number;
   /** How many passes in a row got no answer, for how long to wait before the next. */
@@ -186,7 +184,6 @@ export function newAccountRecord(profile: ProfileId): AccountRecord {
     catchUp: null,
     allowance: null,
     lastPlace: 'account',
-    offerAnswered: false,
     retryAt: 0,
     failures: 0,
   };
@@ -391,7 +388,7 @@ export function parseFolderRecord(value: unknown): FolderRecord | undefined {
 
 export function parseAccountRecord(value: unknown): AccountRecord | undefined {
   if (!isObject(value)) return undefined;
-  const { profile, position, offerAnswered, retryAt, failures } = value;
+  const { profile, position, retryAt, failures } = value;
   const catchUp = parseCatchUp(value.catchUp);
   const allowance = parseAllowance(value.allowance);
   const lastPlace = SONG_PLACES.find((place) => place === value.lastPlace);
@@ -401,12 +398,11 @@ export function parseAccountRecord(value: unknown): AccountRecord | undefined {
     catchUp === undefined ||
     allowance === undefined ||
     lastPlace === undefined ||
-    typeof offerAnswered !== 'boolean' ||
     typeof retryAt !== 'number' ||
     !isCount(failures)
   )
     return undefined;
-  return { profile, position, catchUp, allowance, lastPlace, offerAnswered, retryAt, failures };
+  return { profile, position, catchUp, allowance, lastPlace, retryAt, failures };
 }
 
 function parseSession(value: unknown): Session | undefined {

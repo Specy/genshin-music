@@ -8,7 +8,7 @@ export const CANONICAL_ORIGIN = CANONICAL_ORIGIN_OVERRIDE || game.meta.canonical
 
 /**
  * Social-preview image for pages that do not bring one of their own. Each game's static overlay
- * ships its own manifestData/main.webp (1280x720), so the default is the active game's screenshot.
+ * ships its own manifestData/main.webp (1440x900, the Zen Keyboard), so the default is the active game's screenshot.
  */
 export const DEFAULT_SOCIAL_IMAGE = `${base}/manifestData/main.webp`;
 

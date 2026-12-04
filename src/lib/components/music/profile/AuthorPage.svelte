@@ -41,7 +41,6 @@
   import LinkServiceIcon from './LinkServiceIcon.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
   import AuthorPlaceholder from './AuthorPlaceholder.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -89,7 +88,9 @@
    */
   let { initial = null }: { initial?: AuthorPage | null } = $props();
   let initialTaken = false;
-  const accent = $derived(ThemeProvider.getValue('accent').toString());
+  // The accent as its CSS variable, which the first paint's copy of a custom theme (themeCopy.ts)
+  // sets too: a colour worked out here would be the default theme's until the App starts.
+  const accent = 'var(--accent)';
   const numbers = $derived({
     whole: new Intl.NumberFormat(language()),
     short: new Intl.NumberFormat(language(), { notation: 'compact', maximumFractionDigits: 1 }),

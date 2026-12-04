@@ -133,24 +133,26 @@ describe('FloatingDropdown bounded by the screen', () => {
     // jsdom lays nothing out: each test says where the menu's button ends (menuTop, where the menu
     // starts below it) and how tall its rows are. What the bound looks like, and that every row can
     // be reached by scrolling inside it, only a real browser shows: the pictures at 800x360 do, for a
-    // row at the top, in the middle and at the bottom of a Songs panel.
+    // row at the top, in the middle and at the bottom of a Songs panel. The menu is measured again on
+    // every frame while it is open (nextFrame).
     let menuTop = 0
     let menuHeight = 0
     let target: HTMLDivElement
     let component: ReturnType<typeof mount> | null = null
     const innerHeight = window.innerHeight
-    let sizeChanged: (() => void) | null = null
+    let pending: FrameRequestCallback | null = null
 
     beforeEach(() => {
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: 360})
         vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
             return this.classList.contains('floating-dropdown') ? DOMRect.fromRect({x: 0, y: menuTop, width: 40, height: 0}) : DOMRect.fromRect()
         })
-        // The menu's size as it changes (its rows load after it opens), as a browser tells it.
-        vi.stubGlobal('ResizeObserver', class {
-            constructor(callback: () => void) { sizeChanged = callback }
-            observe() {}
-            disconnect() { sizeChanged = null }
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+            pending = callback
+            return 1
+        })
+        vi.stubGlobal('cancelAnimationFrame', () => {
+            pending = null
         })
         Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
             configurable: true,
@@ -171,6 +173,7 @@ describe('FloatingDropdown bounded by the screen', () => {
         if (component !== null) unmount(component)
         component = null
         target.remove()
+        pending = null
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: innerHeight})
         Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight')
         vi.restoreAllMocks()
@@ -181,12 +184,20 @@ describe('FloatingDropdown bounded by the screen', () => {
         target.querySelector<HTMLElement>('button.song-button')?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
         flushSync()
     }
+    const nextFrame = () => {
+        const callback = pending
+        pending = null
+        callback?.(0)
+        flushSync()
+    }
     const menu = () => {
         const found = target.querySelector<HTMLElement>('.floating-dropdown-children')
         if (found === null) throw new Error('no menu')
         return found
     }
-    const opensUp = () => menu().style.transform.includes('translateY')
+    const isOpen = () => target.querySelector('.floating-dropdown-active') !== null
+    // Above its button, it is placed by its bottom edge.
+    const opensUp = () => menu().style.bottom !== ''
 
     it('changes nothing for a menu that fits below its button, or above it', () => {
         menuTop = 40
@@ -195,12 +206,15 @@ describe('FloatingDropdown bounded by the screen', () => {
         expect(menu().style.maxHeight).toBe('')
         expect(menu().classList.contains('floating-dropdown-bounded')).toBe(false)
         expect(opensUp()).toBe(false)
+        expect(menu().style.top).toBe('40px')
         toggle()
 
         menuTop = 300
         toggle()
         expect(menu().style.maxHeight).toBe('')
         expect(opensUp()).toBe(true)
+        // Its bottom edge on its button's top: 60 from the screen's bottom.
+        expect(menu().style.bottom).toBe('60px')
     })
 
     it('a menu taller than the room on either side opens on the side with more room, as tall as it, scrolling inside', () => {
@@ -216,8 +230,8 @@ describe('FloatingDropdown bounded by the screen', () => {
 
         menuTop = 280
         toggle()
-        // Above: the 280 above it, less the 2rem the menu keeps from its button and 8 of margin.
-        expect(menu().style.maxHeight).toBe('240px')
+        // Above: the 280 above its button, less 8 of margin.
+        expect(menu().style.maxHeight).toBe('272px')
         expect(opensUp()).toBe(true)
         toggle()
 
@@ -235,14 +249,12 @@ describe('FloatingDropdown bounded by the screen', () => {
         toggle()
         expect(menu().style.maxHeight).toBe('')
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: 250})
-        window.dispatchEvent(new Event('resize'))
-        flushSync()
+        nextFrame()
         // Below: the 250 less the 100 above the menu and 8 of margin; more room than above.
         expect(menu().style.maxHeight).toBe('142px')
         expect(opensUp()).toBe(false)
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: 800})
-        window.dispatchEvent(new Event('resize'))
-        flushSync()
+        nextFrame()
         expect(menu().style.maxHeight).toBe('')
     })
 
@@ -252,10 +264,22 @@ describe('FloatingDropdown bounded by the screen', () => {
         toggle()
         expect(menu().style.maxHeight).toBe('')
         menuHeight = 500
-        sizeChanged?.()
-        flushSync()
+        nextFrame()
         expect(menu().style.maxHeight).toBe('252px')
         expect(menu().classList.contains('floating-dropdown-bounded')).toBe(true)
+    })
+
+    it('follows its button as the page scrolls, and closes once the button has left the screen', () => {
+        menuTop = 100
+        menuHeight = 120
+        toggle()
+        expect(menu().style.top).toBe('100px')
+        menuTop = 60
+        nextFrame()
+        expect(menu().style.top).toBe('60px')
+        menuTop = 400
+        nextFrame()
+        expect(isOpen()).toBe(false)
     })
 
     // The line that sets the rows of accounts and the Song Library apart is drawn by these styles
@@ -264,33 +288,57 @@ describe('FloatingDropdown bounded by the screen', () => {
     // and the line in the pictures.
 })
 
-describe('FloatingDropdown kept inside the screen (keepInside)', () => {
+describe('FloatingDropdown kept inside the screen and clear of the rail', () => {
     // jsdom lays nothing out: each test says where the menu's button starts (buttonLeft) and how wide
-    // the menu is. Unmoved, the menu ends `offset` (3rem, 48px here) past its button's start.
+    // the menu is, and where the rail is, if there is one. Unmoved, the menu ends `offset` (3rem,
+    // 48px here) past its button's start.
     let buttonLeft = 0
     const menuWidth = 240
+    let rail: DOMRect | null = null
     let target: HTMLDivElement
+    let shell: HTMLDivElement | null = null
     let component: ReturnType<typeof mount> | null = null
     const innerWidth = window.innerWidth
+    const innerHeight = window.innerHeight
 
-    function open(keepInside: boolean) {
+    function open() {
+        if (rail !== null) {
+            shell = document.createElement('div')
+            shell.className = 'menu-wrapper'
+            shell.innerHTML = '<div class="menu"></div>'
+            document.body.append(shell)
+        }
         target = document.createElement('div')
         document.body.append(target)
         component = mount(FloatingDropdown, {
             target,
-            props: {Icon: FaEllipsisH, keepInside, children: createRawSnippet(() => ({render: () => '<span>rows</span>'}))},
+            props: {Icon: FaEllipsisH, children: createRawSnippet(() => ({render: () => '<span>rows</span>'}))},
         })
         flushSync()
         target.querySelector<HTMLElement>('button.song-button')?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
         flushSync()
     }
 
-    const transform = () => target.querySelector<HTMLElement>('.floating-dropdown-children')?.style.transform ?? ''
+    function close() {
+        if (component !== null) unmount(component)
+        component = null
+        target.remove()
+        shell?.remove()
+        shell = null
+    }
+
+    const menu = () => target.querySelector<HTMLElement>('.floating-dropdown-children')
 
     beforeEach(() => {
+        rail = null
         Object.defineProperty(window, 'innerWidth', {configurable: true, value: 390})
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: 800})
+        vi.stubGlobal('requestAnimationFrame', () => 1)
+        vi.stubGlobal('cancelAnimationFrame', () => {})
         vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-            return this.classList.contains('floating-dropdown') ? DOMRect.fromRect({x: buttonLeft, y: 40, width: 44, height: 0}) : DOMRect.fromRect()
+            if (this.classList.contains('floating-dropdown')) return DOMRect.fromRect({x: buttonLeft, y: 40, width: 44, height: 0})
+            if (this.classList.contains('menu') && rail !== null) return rail
+            return DOMRect.fromRect()
         })
         Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
             configurable: true,
@@ -301,38 +349,59 @@ describe('FloatingDropdown kept inside the screen (keepInside)', () => {
     })
 
     afterEach(() => {
-        if (component !== null) unmount(component)
-        component = null
-        target.remove()
+        close()
         Object.defineProperty(window, 'innerWidth', {configurable: true, value: innerWidth})
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: innerHeight})
         Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth')
         vi.restoreAllMocks()
+        vi.unstubAllGlobals()
     })
 
-    it('without it, opens leftward from its button whatever room there is, as it always did', () => {
-        buttonLeft = 20
-        open(false)
-        expect(transform()).toBe('translateX(calc(-100% + 3rem))')
+    it('opens leftward from its button where it fits', () => {
+        buttonLeft = 300
+        open()
+        // Its right edge at 300 + 48.
+        expect(menu()?.style.left).toBe('108px')
     })
 
     it('moves a menu that would run off the left edge right, to 8px from it', () => {
         buttonLeft = 20
-        open(true)
+        open()
         // Unmoved it would span -172 to 68.
-        expect(transform()).toBe('translateX(calc(-100% + 3rem + 180px))')
+        expect(menu()?.style.left).toBe('8px')
     })
 
-    it('moves a menu that would run off the right edge left, and leaves one that fits where it opens', () => {
+    it('moves a menu that would run off the right edge left', () => {
         buttonLeft = 360
-        open(true)
+        open()
         // Unmoved it would end at 408, past the 382 it may reach.
-        expect(transform()).toBe('translateX(calc(-100% + 3rem - 26px))')
-        if (component !== null) unmount(component)
-        component = null
-        target.remove()
+        expect(menu()?.style.left).toBe('142px')
+    })
 
-        buttonLeft = 300
-        open(true)
-        expect(transform()).toBe('translateX(calc(-100% + 3rem))')
+    it('keeps clear of the rail at the left: 8px right of its edge', () => {
+        rail = DOMRect.fromRect({x: 0, y: 0, width: 64, height: 800})
+        buttonLeft = 120
+        open()
+        // Unmoved it would start at -72, under the rail.
+        expect(menu()?.style.left).toBe('72px')
+    })
+
+    it('opens above its button where the rail along the bottom leaves no room below', () => {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains('floating-dropdown-children') ? 200 : 0
+            },
+        })
+        vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+            if (this.classList.contains('floating-dropdown')) return DOMRect.fromRect({x: 300, y: 560, width: 44, height: 0})
+            if (this.classList.contains('menu')) return DOMRect.fromRect({x: 0, y: 740, width: 390, height: 60})
+            return DOMRect.fromRect()
+        })
+        rail = DOMRect.fromRect()
+        open()
+        // 800 tall less 560 is room for it, but the bar takes the last 60 of it.
+        expect(menu()?.style.bottom).toBe('240px')
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight')
     })
 })

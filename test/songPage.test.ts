@@ -581,7 +581,7 @@ describe('the actions', () => {
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
         await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
-        await vi.waitFor(() => expect(target.querySelector('.song-sheet-place')).not.toBeNull())
+        await vi.waitFor(() => expect(target.querySelector('.song-sheet-place > :not(.song-sheet-waiting)')).not.toBeNull())
         Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
         window.dispatchEvent(new Event('offline'))
         flushSync()
@@ -1557,14 +1557,15 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         expect(said()).not.toContain('into your songs first')
     })
 
-    it('shows the Complexity breakdown ("How it plays") once the song file has been read', async () => {
+    it('shows the Complexity breakdown ("Difficulty statistics") once the song file has been read', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
-        await vi.waitFor(() => expect(target.querySelector('.complexity-breakdown')).not.toBeNull())
+        // Its place is held, unseen, until then.
+        await vi.waitFor(() => expect(target.querySelector('.complexity-breakdown:not(.complexity-waiting)')).not.toBeNull())
         const panel = target.querySelector('.complexity-breakdown')
-        expect(text(panel?.querySelector('.complexity-heading') ?? null)).toBe('How it plays')
+        expect(text(panel?.querySelector('.complexity-heading') ?? null)).toBe('Difficulty statistics')
         expect(panel?.querySelectorAll('.complexity-pillar')).toHaveLength(5)
-        expect(target.querySelector('.song-sheet')).not.toBeNull()
+        expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull()
     })
 })

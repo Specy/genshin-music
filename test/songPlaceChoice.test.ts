@@ -3,8 +3,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {readFileSync} from 'node:fs'
 
 // Choosing where a person's song is kept (the interface study, 3.3): the question that asks a new
-// song's name, with the choice of the place under it, from each place in the App that asks one; the
-// offer at the first sign-in on a device that has songs; the list for choosing songs, with its
+// song's name, with the choice of the place under it, from each place in the App that asks one;
+// that signing in on a device that has songs asks nothing; the list for choosing songs, with its
 // counter and its limit; and the account page's "Move songs to your account". Each against the
 // stand-in of the music App Service (test/musicHarness.svelte.ts), or a sync state of the test's
 // own, and the question also signed out, where it is as it was before accounts. With the switch
@@ -107,13 +107,6 @@ function answerName(name: string) {
     input.dispatchEvent(new Event('input', {bubbles: true}))
     flushSync()
     button('Ok').click()
-}
-
-/** The option of the App's select dialog that reads `name`, above its second line if it has one. */
-function selectOption(name: string): HTMLButtonElement {
-    const found = [...target.querySelectorAll<HTMLButtonElement>('.prompt-select-option')].find(candidate => candidate.querySelector('span')?.textContent?.trim() === name)
-    if (found === undefined) throw new Error(`no option "${name}" in: ${text()}`)
-    return found
 }
 
 /** The switch on, with no engine: the sync state is the test's own. */
@@ -425,185 +418,19 @@ describe('the question of a new song\'s name', () => {
     })
 })
 
-describe('the offer at the first sign-in on a device with songs', () => {
-    /** A device with \`names\`' songs, the oldest first, and Ana signed in on it for the first time. */
-    async function firstSignIn(names: string[], allowed?: number, tabs?: ReturnType<ReturnType<typeof inMemoryTabs>['channel']>) {
-        harness = await startHarness({signedIn: false, tabs, before: standIn => { if (allowed !== undefined) standIn.setAllowed(allowed) }})
-        for (const [index, name] of names.entries()) await onDevice(harness, `song-${index + 1}`, name)
+describe('signing in on a device with songs', () => {
+    it('asks nothing: the songs stay on this device until the account page moves them', async () => {
+        harness = await startHarness({signedIn: false})
+        for (const [index, name] of ['Starfall Overture', 'Moonlit Path'].entries()) await onDevice(harness, `song-${index + 1}`, name)
         harness.standIn.signInAs(ANA)
         await harness.engine.refreshSignIn()
         await harness.engine.syncNow()
-        return harness
-    }
-
-    const question = () => asyncPromptStore.selectState
-    const options = () => question().options.map(one => ({text: one.text, description: one.description, disabled: one.disabled ?? false}))
-    const asking = () => vi.waitFor(() => expect(question().deferred).not.toBeNull())
-
-    it('asks once: "Move all" when they fit, and not again once answered', async () => {
-        const h = await firstSignIn(['Starfall Overture', 'Moonlit Path', 'Windward Waltz'])
-        expect(testSync.state.firstSignInOffer?.allFit).toBe(true)
         show(AsyncPrompt, MusicShell)
-        await asking()
-        expect(question().question).toBe('Songs on this device: 3\n\nKeep them in your account too? They stay on this device as well.')
-        expect(question().cancellable).toBe(false)
-        expect(options()).toEqual([
-            {text: 'Move all (3)', description: undefined, disabled: false},
-            {text: 'Choose songs…', description: undefined, disabled: false},
-            {text: 'Not now', description: 'You can move them later from your account page.', disabled: false},
-        ])
-        // "Move all" is the main answer, in the accent colour; "Not now" the quiet one, an outline.
-        expect(selectOption('Move all (3)').style.backgroundColor).toBe('var(--accent)')
-        expect(selectOption('Not now').classList.contains('prompt-select-quiet')).toBe(true)
-        expect(selectOption('Choose songs…').classList.contains('prompt-select-quiet')).toBe(false)
-        selectOption('Move all (3)').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Songs moved to your account: 3'))
-        expect([...testSync.state.songs.keys()].sort()).toEqual(['song-1', 'song-2', 'song-3'])
-        expect(testSync.state.firstSignInOffer).toBeNull()
-
-        // Opened again, the App does not ask again.
-        hide()
-        await onDevice(h, 'song-4', 'Lantern Rite')
-        await h.engine.syncNow()
-        show(AsyncPrompt, MusicShell)
-        expect(testSync.state.firstSignInOffer).toBeNull()
-        expect(question().deferred).toBeNull()
-    })
-
-    it('says one song as one, in English and in the languages whose words change with the number', async () => {
-        await firstSignIn(['Starfall Overture'])
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        expect(question().question).toBe('Songs on this device: 1\n\nKeep it in your account too? It stays on this device as well.')
-        expect(options().map(one => one.text)).toEqual(['Move the song', 'Choose songs…', 'Not now'])
-        expect(options()[2].description).toBe('You can move it later from your account page.')
-
-        const say = (lng: string, count: number) => i18n.t('places:offer_question', {lng, count, number: String(count)})
-        for (const lng of ['it', 'ru', 'ja', 'pt']) {
-            const locale: Record<string, Record<string, string>> = JSON.parse(readFileSync(`static/locales/${lng}.json`, 'utf8'))
-            for (const [namespace, values] of Object.entries(locale)) i18n.addResourceBundle(lng, namespace, values, true, true)
-        }
-        expect(say('it', 1)).toContain('Vuoi tenerlo anche nel tuo account? Resterà')
-        expect(say('it', 7)).toContain('Vuoi tenerli anche nel tuo account? Resteranno')
-        expect(i18n.t('places:offer_move_all', {lng: 'it', count: 1, number: '1'})).toBe('Sposta il brano')
-        expect(i18n.t('places:offer_move_all', {lng: 'it', count: 7, number: '7'})).toBe('Sposta tutti (7)')
-        expect(say('pt', 1)).toContain('Guardá-la')
-        expect(say('pt', 7)).toContain('Guardá-las')
-        expect(say('ru', 1)).toContain('На этом устройстве 1 мелодия.')
-        expect(say('ru', 3)).toContain('На этом устройстве 3 мелодии.')
-        expect(say('ru', 7)).toContain('На этом устройстве 7 мелодий.')
-        expect(say('ru', 21)).toContain('На этом устройстве 21 мелодия.')
-        expect(say('ja', 1)).toBe(say('ja', 7).replace('7', '1'))
-    })
-
-    it('with seven songs, says them as many', async () => {
-        await firstSignIn(['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'])
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        expect(question().question).toBe('Songs on this device: 7\n\nKeep them in your account too? They stay on this device as well.')
-        expect(options()[0].text).toBe('Move all (7)')
-    })
-
-    it('"Not now" moves nothing, and is not asked again', async () => {
-        const h = await firstSignIn(['Starfall Overture'])
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        selectOption('Not now').click()
-        await vi.waitFor(() => expect(testSync.state.firstSignInOffer).toBeNull())
+        // The App's dialogs come at once in this file: one left to come would be open by now.
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(asyncPromptStore.selectState.deferred).toBeNull()
+        expect(testSync.state.session.kind).toBe('signed-in')
         expect(testSync.state.songs.size).toBe(0)
-        expect(toasts()).toEqual([])
-        hide()
-        show(AsyncPrompt, MusicShell)
-        expect(question().deferred).toBeNull()
-        expect(h.device.songsById.has('song-1')).toBe(true)
-    })
-
-    it('with more songs than room, "Move all" cannot be chosen and says how much room there is', async () => {
-        const h = await firstSignIn(['Starfall Overture', 'Moonlit Path', 'Windward Waltz'], 2)
-        expect(testSync.state.firstSignInOffer?.allFit).toBe(false)
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        expect(options()[0]).toEqual({text: 'Move all (3)', description: 'Not enough room. Room left in your account: 2', disabled: true})
-        expect(selectOption('Move all (3)').disabled).toBe(true)
-        // The answer that can be given is the main one, in the accent colour: "Choose songs…".
-        expect(selectOption('Choose songs…').style.backgroundColor).toBe('var(--accent)')
-        expect(selectOption('Move all (3)').style.backgroundColor).not.toBe('var(--accent)')
-
-        // "Choose songs…" opens the list with as many as fit chosen, newest first.
-        selectOption('Choose songs…').click()
-        await vi.waitFor(() => expect(target.querySelector('.move-songs')).not.toBeNull())
-        const boxes = () => [...target.querySelectorAll<HTMLInputElement>('.move-songs input[type="checkbox"]')]
-        const row = (name: string) => boxes().find(box => box.closest('label')?.textContent?.includes(name))
-        expect(row('Windward Waltz')?.checked).toBe(true)
-        expect(row('Moonlit Path')?.checked).toBe(true)
-        expect(row('Starfall Overture')?.checked).toBe(false)
-        expect(row('Starfall Overture')?.disabled).toBe(true)
-        expect(text(target.querySelector('.move-songs-counter') ?? target)).toBe('Chosen: 2 of 2')
-
-        // Closing the list goes back to the question.
-        button('Cancel', target.querySelector('.move-songs') ?? target).click()
-        await asking()
-        expect(testSync.state.firstSignInOffer).not.toBeNull()
-        selectOption('Choose songs…').click()
-        await vi.waitFor(() => expect(target.querySelector('.move-songs')).not.toBeNull())
-        row('Moonlit Path')?.click()
-        flushSync()
-        row('Starfall Overture')?.click()
-        flushSync()
-        button('Move').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Songs moved to your account: 2'))
-        await h.engine.syncNow()
-        expect([...testSync.state.songs.keys()].sort()).toEqual(['song-1', 'song-3'])
-        expect(testSync.state.firstSignInOffer).toBeNull()
-        expect(target.querySelector('.move-songs')).toBeNull()
-    })
-
-    it('"Move all" once the room has shrunk moves nothing, says why, and asks again as things are now', async () => {
-        const h = await firstSignIn(['Starfall Overture', 'Moonlit Path', 'Windward Waltz'], 3)
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        expect(options()[0]).toMatchObject({text: 'Move all (3)', disabled: false})
-        // Another device saves a song while the person reads the question.
-        await savedElsewhere(h)
-        selectOption('Move all (3)').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Not enough room in your account. Songs to move: 3. Room left: 2.'))
-        await vi.waitFor(() => expect(options()[0]).toEqual({text: 'Move all (3)', description: 'Not enough room. Room left in your account: 2', disabled: true}))
-        expect([...testSync.state.songs.keys()]).toEqual(['elsewhere'])
-        expect(testSync.state.firstSignInOffer).not.toBeNull()
-    })
-
-    it('leaves the screen in this tab when another tab answers it, and moves nothing here', async () => {
-        const tabs = inMemoryTabs()
-        const h = await firstSignIn(['Starfall Overture', 'Moonlit Path'], undefined, tabs.channel())
-        const other = h.anotherTab(tabs.channel())
-        await other.start()
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        expect(await other.answerFirstSignInOffer([], {account: ANA.id})).toEqual({kind: 'later'})
-        await vi.waitFor(() => expect(question().deferred).toBeNull())
-        expect(testSync.state.firstSignInOffer).toBeNull()
-
-        // The list, opened from it, closes as well.
-        hide()
-        songsStore.songs.splice(0, songsStore.songs.length)
-        const second = await firstSignIn(['Starfall Overture', 'Moonlit Path'], undefined, tabs.channel())
-        const third = second.anotherTab(tabs.channel())
-        await third.start()
-        show(AsyncPrompt, MusicShell)
-        await asking()
-        selectOption('Choose songs…').click()
-        await vi.waitFor(() => expect(target.querySelector('.move-songs')).not.toBeNull())
-        await third.answerFirstSignInOffer(['song-1'], {account: ANA.id})
-        await vi.waitFor(() => expect(target.querySelector('.move-songs')).toBeNull())
-        expect(question().deferred).toBeNull()
-        expect(toasts()).toEqual([])
-    })
-
-    it('is not made on a device with no songs', async () => {
-        await firstSignIn([])
-        show(AsyncPrompt, MusicShell)
-        expect(testSync.state.firstSignInOffer).toBeNull()
-        expect(question().deferred).toBeNull()
     })
 })
 
@@ -637,7 +464,7 @@ describe('the list for choosing songs', () => {
         )
         if (folderStore.folders.length === 0) folderStore.folders.push(new Folder('Festival', 'folder-1'))
         songs = {songs: ['chart-1', 'song-4', 'song-3', 'song-2', 'song-1'], together: new Map(together), room}
-        const answer = chooseSongs(songs, [], {read: async () => songs, gone: () => false})
+        const answer = chooseSongs(songs, {read: async () => songs, gone: () => false})
         flushSync()
         return answer
     }
@@ -851,7 +678,7 @@ describe('the list for choosing songs', () => {
         expect(counter()).toBe('Chosen: 0 of 3')
     })
 
-    it('chooses as many of those preselected as fit, in order', () => {
+    it('chooses those wanted as fit, in order, each with what moves with it', () => {
         const songs = {songs: ['a', 'b', 'c', 'chart'], together: new Map([['chart', ['c']]]), room: 2}
         expect([...firstChosen(songs, ['chart', 'a', 'b'])]).toEqual(['chart', 'c'])
         expect([...firstChosen(songs, ['a', 'chart', 'b'])]).toEqual(['a', 'b'])

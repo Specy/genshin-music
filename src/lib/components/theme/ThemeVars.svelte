@@ -26,6 +26,33 @@
       : backgroundDesaturate.darken(0.18).toString();
     map.set('--clicked-note', clickColor.toString());
     map.set('--note-border-fill', borderFill);
+    // LAYER COLOURS. Sheets are often split by hand, one hand on each layer, so a song's first
+    // layer (the main hand) and all of its later layers are drawn in two colours wherever the
+    // player shows its notes: the practice keyboard's notes to press, the keyboard's flash in
+    // playback, and the sheet frames (player, Sheet Visualizer, a library song's page). Every
+    // colour of that split is set here and nowhere else; the stylesheets only read these names.
+    // The main layer is the theme's accent and every later layer its complement, in all three.
+    const accent = theme.get('accent');
+    const layerOther = accent.rotate(180);
+    const layerOtherClicked = layerOther.isDark()
+      ? layerOther.mix(theme.get('note_background')).lighten(0.1)
+      : layerOther.mix(theme.get('note_background')).lighten(0.2);
+    // sheet frames
+    map.set('--layer-main', accent.toString());
+    map.set('--layer-main-text', theme.getText('accent').toString());
+    map.set('--layer-other', layerOther.toString());
+    map.set('--layer-other-text', theme.getTextColorFromBackground(layerOther).toString());
+    // the keyboard's flash when a song note sounds in playback
+    map.set('--layer-main-clicked', clickColor.toString());
+    map.set('--layer-other-clicked', layerOtherClicked.toString());
+    // the practice keyboard's note to press: the same pair as the sheet frames
+    map.set('--layer-main-to-click', accent.toString());
+    map.set('--layer-main-to-click-border', accent.darken(0.1).toString());
+    map.set('--layer-other-to-click', layerOther.toString());
+    map.set('--layer-other-to-click-border', layerOther.darken(0.1).toString());
+    // NEXT-NOTE RING: practice's ring on the key to press next. It sits inside the key, so a band
+    // of the key's own colour parts it from the page around the keyboard.
+    map.set('--next-ring', '#151414');
     // The portrait bottom bar (App.css's PORTRAIT SHELL) lies over the page it scrolls, so a theme's
     // see-through primary is drawn there at no less than 80% opaque. Clamped here rather than with
     // CSS relative colours, which older Safari cannot read.

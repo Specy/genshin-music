@@ -9,13 +9,11 @@
   import { homeStore } from '$stores/HomeStore.svelte';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import { APP_NAME } from '$core/legacyConfig';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import MenuButton from '../menu/MenuButton.svelte';
   import HomeContent from './HomeContent.svelte';
 
   const homeClass = $derived(homeStore.state.isInPosition ? 'home' : 'home home-visible');
-  const backgroundColor = $derived(ThemeProvider.get('background').fade(0.1).toString());
 
   function setDontShowHome(override = false) {
     localStorage.setItem(APP_NAME + '_ShowHome', JSON.stringify(override));
@@ -89,7 +87,7 @@
   class={[homeClass, 'ignore_click_outside', 'column']}
   style="{!homeStore.state.visible
     ? 'display:none;'
-    : ''}background-color:{backgroundColor};overflow-x:hidden"
+    : ''}background-color:color-mix(in srgb, var(--background) 90%, transparent);overflow-x:hidden"
 >
   <!-- Gated, unlike the rest of this file, which the display:none above already hides: HomeContent
        is shared with the page variant and owns real side effects (the app-scale $effect, the

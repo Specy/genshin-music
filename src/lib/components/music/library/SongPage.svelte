@@ -282,7 +282,8 @@
   let sheet = $state.raw<{
     readonly key: string;
     readonly song: ReturnType<typeof songOfFile>;
-    readonly complexity: ComplexityBreakdownData | null;
+    /** Undefined while it is still worked out from the file; null where it cannot be. */
+    readonly complexity: ComplexityBreakdownData | null | undefined;
     readonly seen: { readonly at: number; readonly owner: Owner | undefined } | null;
     readonly keptFor: Owner;
     readonly failed: boolean;
@@ -516,18 +517,18 @@
       failed: false,
     };
     // Publish the sheet immediately so SongSheet and offline Play are never blocked on Complexity.
-    sheet = { ...baseSheet, complexity: null };
+    sheet = { ...baseSheet, complexity: undefined };
 
+    let complexity: ComplexityBreakdownData | null = null;
     try {
       const { complexityFromRaw } = await import('@specy/song-format/complexity');
-      const computed = complexityFromRaw(got.song);
-      if (!alive || req !== sheetRequest || song === null || listenKeyOf(song) !== key) return;
-      if (computed !== null) {
-        sheet = { ...baseSheet, complexity: computed.breakdown };
-      }
+      complexity = complexityFromRaw(got.song)?.breakdown ?? null;
     } catch {
       // Keep the sheet rendered without a breakdown if the dynamic Complexity module fails to load.
     }
+    if (!alive || req !== sheetRequest || song === null || listenKeyOf(song) !== key) return;
+    // Null too: the breakdown's place, held until now, is given up.
+    sheet = { ...baseSheet, complexity };
   }
 
   async function readMoreBy(author: string, of: string, asked: number) {
@@ -1088,28 +1089,32 @@
         {/if}
       </section>
 
-      {#if sheetShown !== null && sheetShown.complexity !== null}
+      <!-- Both are drawn from the song's file, read in the browser: until then each holds its
+           place, unseen, from the first paint (prerendered too), so nothing under them moves. -->
+      {#if sheetShown === null || sheetShown.complexity === undefined}
+        <ComplexityBreakdown breakdown={null} class="song-complexity-place" />
+      {:else if sheetShown.complexity !== null}
         <ComplexityBreakdown breakdown={sheetShown.complexity} class="song-complexity-place" />
       {/if}
 
-      {#if sheetShown !== null}
-        <div class="song-sheet-place">
-          {#if sheetShown.song === null}
-            <div class={['song-sheet-none', 'glass-plain']}>
-              <span>{t('library_song:sheet_not_shown')}</span>
-              {#if sheetShown.failed}
-                <AppButton onclick={() => (sheetReads += 1)}>{t('library:try_again')}</AppButton>
-              {/if}
-            </div>
-          {:else}
-            <!-- From the file kept under a page that came now; a page kept says so at its top. -->
-            {#if sheetShown.seen !== null && shown.seen === undefined}
-              <div class="song-sheet-seen">{seenWords(sheetShown.seen.at)}</div>
+      <div class="song-sheet-place">
+        {#if sheetShown === null}
+          <SongSheet song={null} listenKey={listenKeyOf(song)} />
+        {:else if sheetShown.song === null}
+          <div class={['song-sheet-none', 'glass-plain']}>
+            <span>{t('library_song:sheet_not_shown')}</span>
+            {#if sheetShown.failed}
+              <AppButton onclick={() => (sheetReads += 1)}>{t('library:try_again')}</AppButton>
             {/if}
-            <SongSheet song={sheetShown.song.song} listenKey={listenKeyOf(song)} />
+          </div>
+        {:else}
+          <!-- From the file kept under a page that came now; a page kept says so at its top. -->
+          {#if sheetShown.seen !== null && shown.seen === undefined}
+            <div class="song-sheet-seen">{seenWords(sheetShown.seen.at)}</div>
           {/if}
-        </div>
-      {/if}
+          <SongSheet song={sheetShown.song.song} listenKey={listenKeyOf(song)} />
+        {/if}
+      </div>
       {#if view.editedFrom !== null}
         <section
           class={['song-section', 'song-edited-from']}

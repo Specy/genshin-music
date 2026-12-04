@@ -133,7 +133,7 @@ describe('the Complexity breakdown', () => {
         const heading = one('.complexity-heading')
         expect(heading.id).toBeTruthy()
         expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
-        expect(text(heading)).toBe('How it plays')
+        expect(text(heading)).toBe('Difficulty statistics')
         expect(text(one('.complexity-badges'))).toBe('One hand')
         expect(target.querySelector('.complexity-beyond')).toBeNull()
         expect(target.querySelector('.complexity-reasons')).toBeNull()

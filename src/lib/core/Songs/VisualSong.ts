@@ -188,10 +188,13 @@ class TempoChunkNote {
     note: number
     /** Deliberately-held note (composed span > 1, recorded duration over the visual threshold) — grid display cue only; toText() ignores it (the shared text format is unchanged). */
     held: boolean
+    /** From a layer after the song's first (track 1+): drawn in the other layer colour, since sheets split by hand put each hand on its own layer — grid display cue only, toText() ignores it. */
+    otherLayer: boolean
 
-    constructor(note: number, held: boolean = false) {
+    constructor(note: number, held: boolean = false, otherLayer: boolean = false) {
         this.note = note
         this.held = held
+        this.otherLayer = otherLayer
     }
 
     static from(note: ColumnNote | RecordedNote, instruments: InstrumentData[], songPitch: Pitch): TempoChunkNote | null {
@@ -206,7 +209,7 @@ class TempoChunkNote {
         const held = note instanceof RecordedNote
             ? note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
             : note.span > 1
-        return new TempoChunkNote(button, held)
+        return new TempoChunkNote(button, held, note.trackIndex > 0)
     }
 
     toText(type: NoteNameType) {
@@ -228,7 +231,7 @@ const TEMPO_CHANGER_2 = new Map<number, string[]>([
     [3, ["{", "}"]],
 ])
 
-class TempoChunkColumn {
+export class TempoChunkColumn {
     notes: TempoChunkNote[]
     /**
      * When the column begins in the song, in ms (a recorded song's first note of it, a composed
@@ -244,7 +247,8 @@ class TempoChunkColumn {
     static from(column: NoteColumn | RecordedNote[], instruments: InstrumentData[], songPitch: Pitch) {
         const source = column instanceof NoteColumn ? column.notes : column
         //same id doubled on several tracks was ONE merged entry pre-v4 — dedupe by button
-        //(a held contribution wins over a tap on the same button)
+        //(a held contribution wins over a tap on the same button, and the first layer over a
+        //later one: a button pressed by both hands at once is drawn as the main hand's)
         const seen = new Map<number, TempoChunkNote>()
         const notes: TempoChunkNote[] = []
         for (const note of source) {
@@ -253,6 +257,7 @@ class TempoChunkColumn {
             const existing = seen.get(chunkNote.note)
             if (existing) {
                 if (chunkNote.held) existing.held = true
+                if (!chunkNote.otherLayer) existing.otherLayer = false
                 continue
             }
             seen.set(chunkNote.note, chunkNote)

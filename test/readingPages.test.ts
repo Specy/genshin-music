@@ -59,8 +59,8 @@ function withOwnStyles(drawn: Element) {
     document.head.append(ownStyles)
 }
 
-/** The veil HomePage lays over the theme's image, in the page's colour. */
-const veil = () => ThemeProvider.get('background').fade(0.1).toString()
+/** The veil HomePage lays over the theme's image, in the page's colour: from --background, which the first paint's theme copy sets too. */
+const veil = () => 'color-mix(in srgb, var(--background) 90%, transparent)'
 
 beforeEach(() => {
     target = document.createElement('div')

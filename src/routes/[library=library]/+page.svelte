@@ -32,7 +32,7 @@
 </script>
 
 {#if rendered !== null || music.on || starting}
-  <DefaultPage scroll>
+  <DefaultPage scroll showBack>
     <PageMetadata text={documentTitle(t('library:title'))} {description}>
       <!-- Machine-generated from the page's title and description; jsonLdScriptTag escapes < > &. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->

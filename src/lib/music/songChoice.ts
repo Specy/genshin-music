@@ -29,10 +29,10 @@ export function unchooseOne(
   return next;
 }
 
-/** The songs chosen as the list opens: those `preselected`, in order, while they fit. */
-export function firstChosen(songs: MoveChoice, preselected: readonly string[]): Set<string> {
+/** The songs of `wanted` chosen in order, each with what moves with it, while they fit. */
+export function firstChosen(songs: MoveChoice, wanted: readonly string[]): Set<string> {
   let chosen = new Set<string>();
-  for (const id of preselected)
+  for (const id of wanted)
     if (songs.songs.includes(id)) chosen = chooseOne(chosen, id, songs) ?? chosen;
   return chosen;
 }

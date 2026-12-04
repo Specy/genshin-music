@@ -1,7 +1,6 @@
 /**
  * The dialogs the App shows on its own once it opens (the interface study, 3.12): the service's
- * notices and the word that an Account is refused, and the offer at the first sign-in on a device
- * that has songs (3.3), which asks rather than tells (addQuestion). Each waits its turn, one at a time, after the
+ * notices and the word that an Account is refused. Each waits its turn, one at a time, after the
  * App's own welcome and update prompts: none shows on the visit that still has the welcome to read,
  * none before the App has been open a few seconds (the update question comes in that time), and
  * none while another question is open. One that is showing steps aside when another question
@@ -86,8 +85,6 @@ export interface DialogParts {
    * true, which withdraw it.
    */
   readonly show: (text: string, gone: () => boolean) => Promise<DialogEnd>;
-  /** A question of the App's own that waits its turn as the dialogs do (addQuestion). */
-  readonly ask: DialogAsk;
 }
 
 /** The App's own select dialog, withdrawn when another question opens over it or `gone` turns true. */
@@ -137,7 +134,6 @@ export const BROWSER_DIALOGS: DialogParts = {
     });
     return answer === null ? 'withdrawn' : 'closed';
   },
-  ask: askWithSelect,
 };
 
 export class NoticeDialogs {
@@ -163,27 +159,6 @@ export class NoticeDialogs {
     shown: () => unknown,
     current: () => boolean = () => true
   ): Promise<void> {
-    return this.addQuestion(
-      key,
-      async (_ask, gone) => {
-        const end = await this.parts.show(text(), gone);
-        if (end === 'closed') await shown();
-        return end;
-      },
-      current
-    );
-  }
-
-  /**
-   * As add, for a dialog that asks: `run` asks with `ask`, does what the answer says, and ends
-   * 'closed' once the person answered, or 'withdrawn' when the question stepped aside, which
-   * brings it back in its turn. `gone` is true once the dialog is no longer `current`.
-   */
-  addQuestion(
-    key: string,
-    run: (ask: DialogAsk, gone: () => boolean) => Promise<DialogEnd>,
-    current: () => boolean = () => true
-  ): Promise<void> {
     if (this.added.has(key)) return this.turn;
     this.added.add(key);
     this.turn = this.turn
@@ -199,7 +174,11 @@ export class NoticeDialogs {
             this.added.delete(key);
             return;
           }
-          if ((await run(parts.ask, () => !live())) === 'closed') return;
+          // One that stepped aside comes back in its turn.
+          if ((await parts.show(text(), () => !live())) === 'closed') {
+            await shown();
+            return;
+          }
         }
       })
       .catch((error: unknown) => console.error('music: a dialog failed', error));

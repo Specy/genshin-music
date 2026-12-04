@@ -22,7 +22,9 @@
     // home button below, so a second way back was one button of noise on /theme, /blog, /backup and
     // the rest; home itself is the one page with nothing behind it to offer, which is why the back
     // button lives there now (HomePage.svelte, which also decides WHEN there is somewhere to go
-    // back to). The rail's start slot is otherwise the panel-closing X on the pages that have one.
+    // back to). The Song Library's and the account's pages have it too (DefaultPage's `showBack`,
+    // by the same rule): one goes from page to page among them, and back is how one returns. The
+    // rail's start slot is otherwise the panel-closing X on the pages that have one.
     showBack = false,
     class: cls = '',
     style = '',

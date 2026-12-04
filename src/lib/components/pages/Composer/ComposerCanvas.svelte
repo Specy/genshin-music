@@ -232,9 +232,10 @@
     isFixedBreakpointSelected || breakpoints.includes(selected)
   );
   // Mirrors ComposerRenderer's own theme formulas - see that file's header for why this is
-  // duplicated rather than shared.
+  // duplicated rather than shared. The wrapper's own fill until the canvas draws is the theme's
+  // primary as a CSS variable instead (below), so that the first paint's copy of a custom theme
+  // (themeCopy.ts) colours it before the App starts; these buttons appear only after that.
   const sideButtonsRgb = $derived(colorToRGB(ThemeProvider.get('primary').darken(0.08)).join(','));
-  const backgroundHex = $derived(ThemeProvider.get('primary').hexa());
   // THE CANVAS' SIZE AS CSS, so `.canvas-wrapper` is already the right size while the dynamic pixi
   // import and Application.init() are still running - see composerCanvasCssSize for the whole
   // rationale and for what it does and does not reproduce. Null in preview, and a null style
@@ -564,7 +565,7 @@
 <div
   class={['canvas-wrapper', inPreview && 'canvas-wrapper-in-preview']}
   aria-readonly={songLocked}
-  style="width:{width}px;background-color:{hasCache ? 'unset' : backgroundHex}"
+  style="width:{width}px;background-color:{hasCache ? 'unset' : 'var(--primary)'}"
   style:--composer-canvas-width-mobile={cssSize?.mobileWidth}
   style:--composer-canvas-width-desktop={cssSize?.desktopWidth}
   style:--composer-canvas-height={cssSize?.height}

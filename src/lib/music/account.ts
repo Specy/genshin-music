@@ -15,13 +15,16 @@ import { canLeave } from '$stores/navigationGuard.svelte';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { syncStore } from '$stores/SyncStore.svelte';
 import type { DeletedSong } from '$lib/sync/service';
-import { MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
+import { ACCOUNTS_ORIGIN, MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
 import { appNamesOf, musicGameOf } from './accountView';
 import { messageOf, musicText } from './messages';
 
-/** The accounts site, and its page of an Account's settings. */
-export const ACCOUNTS_SITE = 'accounts.specy.app';
-export const ACCOUNT_SETTINGS_ADDRESS = `https://${ACCOUNTS_SITE}/settings`;
+/**
+ * The accounts site of the music service this build talks to (ACCOUNTS_ORIGIN), by its host as the
+ * App names it when leaving for it, and its page of an Account's settings.
+ */
+export const ACCOUNTS_SITE = new URL(ACCOUNTS_ORIGIN).host;
+export const ACCOUNT_SETTINGS_ADDRESS = `${ACCOUNTS_ORIGIN}/settings`;
 
 function appName(): string {
   const musicGame = musicGameOf(game.id);

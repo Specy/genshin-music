@@ -1044,7 +1044,7 @@ describe('the choice is a modal of its own', () => {
         expect(await choosing).toBe('closed')
 
         const songs = {songs: ['song-1'], together: new Map(), room: null}
-        const listed = chooseSongs(songs, [], {read: async () => songs, gone: () => false})
+        const listed = chooseSongs(songs, {read: async () => songs, gone: () => false})
         expect(moveList.open).not.toBeNull()
         const again = chooseVersion('song-1', 'Starfall Overture')
         await new Promise(resolve => setTimeout(resolve, 700))

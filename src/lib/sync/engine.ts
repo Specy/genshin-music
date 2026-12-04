@@ -33,7 +33,6 @@ import {
   contentWaiting,
   editorSaveEffect,
   fetchedEffect,
-  firstSignInOffer,
   folderChangeEffect,
   folderNameForService,
   folderSortOrder,
@@ -58,7 +57,6 @@ import {
   afterPut,
   type ConflictChoice,
   type CopyReason,
-  type FirstSignInOffer,
   type NewSongPlace,
   type OpenedVersion,
   type SongEffect,
@@ -139,8 +137,6 @@ export interface SyncState {
     /** No call is made before this time, by the device's clock, after a refusal or no answer. */
     readonly retryAt: number | null;
   };
-  /** The offer, once, to move this device's songs to the Account. */
-  readonly firstSignInOffer: FirstSignInOffer | null;
   /** A sign-out stopped because these songs could not be sent: keep them, or remove them. */
   readonly signOut: { readonly waiting: readonly string[] } | null;
   /** Songs deleted on another device while this one had an edit of them: kept here, as Local. */
@@ -161,7 +157,6 @@ export const SIGNED_OUT_STATE: SyncState = {
   leaving: 0,
   changedElsewhere: [],
   activity: { busy: false, offline: false, limited: false, retryAt: null },
-  firstSignInOffer: null,
   signOut: null,
   keptAsLocal: [],
   refusedFolders: [],
@@ -349,14 +344,6 @@ export interface AddedSong {
   /** Why it is not where the person chose, or null when it is, or nobody chose. */
   readonly notKept: NotKept | null;
 }
-
-/** What became of the answer to the first sign-in offer (answerFirstSignInOffer). */
-export type OfferOutcome =
-  | MoveOutcome
-  /** "Not now": nothing moved, and the offer is not made again. */
-  | { readonly kind: 'later' }
-  /** Another tab answered it first: nothing was done. */
-  | { readonly kind: 'answered' };
 
 /** The songs a person can choose to move to the Account (songsToMove). */
 export interface MoveChoice {
@@ -1142,43 +1129,6 @@ export class SyncEngine {
   }
 
   /**
-   * The answer to the first sign-in offer, given for `question`'s Account: the songs to move, or
-   * none for "not now"; the songs are sent as moveToAccount sends them. The offer counts as
-   * answered only when the answer is acted on: "not now", or a move recorded. Nothing is done when
-   * another Account is signed in, when another tab answered first, when the Allowance has no room
-   * for every song that moves (a chart with its song, counting the songs on their way), or when
-   * none of the songs is still a Local Song; the offer is then made again.
-   */
-  async answerFirstSignInOffer(
-    ids: readonly string[],
-    question: AccountQuestion
-  ): Promise<OfferOutcome> {
-    const recorded = await this.lock.run(async (): Promise<RecordedMove | OfferOutcome> => {
-      const profile = await this.signedInProfile();
-      if (profile === null) return { kind: 'not-signed-in' };
-      if (question.account !== profile) return { kind: 'account-changed' };
-      if ((await this.memory.account(profile)).offerAnswered) return { kind: 'answered' };
-      const answered = () =>
-        this.memory.changeAccount(profile, (stored) => ({ ...stored, offerAnswered: true }));
-      if (ids.length === 0) {
-        await answered();
-        return { kind: 'later' };
-      }
-      const local = new Set(await this.localSongs());
-      const still = ids.filter((id) => local.has(id));
-      if (still.length === 0) return { kind: 'song-changed', songs: [...ids] };
-      const noRoom = await this.noRoomFor(profile, still);
-      if (noRoom !== null) return noRoom;
-      const songs = await this.toAccount(profile, still, 0);
-      await answered();
-      return { kind: 'recorded', profile, songs };
-    });
-    if (recorded.kind === 'recorded') return this.sendMove(recorded, 'account');
-    await this.publish();
-    return recorded;
-  }
-
-  /**
    * Signs out [0037] of `account` (the one signed in when left out): sends what waits, then
    * removes the Account's Synced Songs from the device; Local Songs stay. When some could not be
    * sent, nothing is removed yet: the answer names them, and finishSignOut or cancelSignOut
@@ -1288,7 +1238,6 @@ export class SyncEngine {
           retryAt: 0,
           failures: 0,
         }));
-        await this.settleOffer(profile);
         this.offline = false;
         this.limited = false;
       } catch (error) {
@@ -1926,14 +1875,6 @@ export class SyncEngine {
     return { kind: 'moved', songs, done, waiting, refused };
   }
 
-  /** The offer is made once: a device with no Local Songs at its first sign-in never makes it. */
-  private async settleOffer(profile: ProfileId): Promise<void> {
-    const account = await this.memory.account(profile);
-    if (account.offerAnswered) return;
-    if ((await this.localSongs()).length === 0)
-      await this.memory.changeAccount(profile, (stored) => ({ ...stored, offerAnswered: true }));
-  }
-
   /** The IDs of this device's Local Songs, newest first. */
   private async localSongs(): Promise<string[]> {
     const recorded = new Set((await this.memory.songs()).map((record) => record.id));
@@ -2088,13 +2029,6 @@ export class SyncEngine {
       const mark = songMark(record, allowance);
       if (mark !== null) songs.set(record.id, mark);
     }
-    let offer: FirstSignInOffer | null = null;
-    if (session.kind === 'signed-in' && account?.allowance && !account.offerAnswered) {
-      const onTheirWay = records.filter(
-        (record) => record.intent === 'synced' && record.version === 0
-      ).length;
-      offer = firstSignInOffer(await this.localSongs(), roomLeft(account.allowance, onTheirWay));
-    }
     const now = this.clock.now();
     this.current = {
       session,
@@ -2110,7 +2044,6 @@ export class SyncEngine {
         limited: this.limited,
         retryAt: account !== null && account.retryAt > now ? account.retryAt : null,
       },
-      firstSignInOffer: offer,
       signOut:
         this.signOutWaiting === null ? null : { waiting: [...this.signOutWaiting.edits.keys()] },
       keptAsLocal: this.keptAsLocal,

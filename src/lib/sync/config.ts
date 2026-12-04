@@ -9,6 +9,45 @@ const serviceOrigin: unknown = import.meta.env.PUBLIC_MUSIC_SERVICE_ORIGIN;
  */
 export const MUSIC_SERVICE_ORIGIN: string = typeof serviceOrigin === 'string' ? serviceOrigin : '';
 
+/** The production Platform, where Accounts are signed in to and managed. */
+const PRODUCTION_ACCOUNTS_ORIGIN = 'https://accounts.specy.app';
+
+const accountsOrigin: unknown = import.meta.env.PUBLIC_ACCOUNTS_ORIGIN;
+/**
+ * The origin of the Platform the music App Service signs in with (accounts.specy.app), where the
+ * Account's settings are: the build's PUBLIC_ACCOUNTS_ORIGIN where it is set, and otherwise the
+ * Platform beside the music service, as specy-services places them, each environment's servers
+ * under one name with `music-api` and `accounts` swapped: https://music-api.specy.app has
+ * https://accounts.specy.app, https://beta.music-api.specy.app has https://beta.accounts.specy.app,
+ * and a local http://music-api.specy.localhost:86n1 has http://accounts.specy.localhost:88n1. The
+ * production Platform where no music service is set or its address is not one of those.
+ */
+export const ACCOUNTS_ORIGIN: string =
+  typeof accountsOrigin === 'string' && accountsOrigin !== ''
+    ? accountsOrigin.replace(/\/$/, '')
+    : accountsOriginBeside(MUSIC_SERVICE_ORIGIN);
+
+/** The Platform's origin beside the music service at `serviceOrigin` (ACCOUNTS_ORIGIN). */
+export function accountsOriginBeside(serviceOrigin: string): string {
+  let service: URL;
+  try {
+    service = new URL(serviceOrigin);
+  } catch {
+    return PRODUCTION_ACCOUNTS_ORIGIN;
+  }
+  const labels = service.hostname.split('.');
+  const at = labels.indexOf('music-api');
+  if (at === -1) return PRODUCTION_ACCOUNTS_ORIGIN;
+  labels[at] = 'accounts';
+  const accounts = new URL(service.origin);
+  accounts.hostname = labels.join('.');
+  // Locally, each lane's music service answers at 86n1 and its Platform at 88n1.
+  if (service.port !== '' && service.hostname.endsWith('.localhost')) {
+    accounts.port = String(Number(service.port) + 200);
+  }
+  return accounts.origin;
+}
+
 const signInHere: unknown = import.meta.env.PUBLIC_MUSIC_SIGN_IN;
 /**
  * Whether signing in can work where the App runs: false only for a run on a developer's computer

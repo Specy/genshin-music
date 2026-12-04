@@ -1,8 +1,8 @@
 /**
- * Moving many of a person's songs to their Account (the interface study, 3.3): the offer, once for
- * each Account, at the first sign-in on a device that has songs, and the list for choosing songs,
- * which "Move songs to your account" on the account page opens too. Loaded only while someone is
- * signed in: MusicShell asks the offer and places the list, and the account page places its
+ * Moving many of a person's songs to their Account (the interface study, 3.3): the list for
+ * choosing songs, which "Move songs to your account" on the account page opens. Nothing offers it
+ * on its own at sign-in: with a small Allowance, most of a device's songs would not fit. Loaded
+ * only while someone is signed in: MusicShell places the list, and the account page places its
  * button, each behind a dynamic import.
  *
  * Every answer is given for the Account signed in as the person was asked, and the engine acts
@@ -18,7 +18,7 @@ import { language, t } from '$i18n/binding.svelte';
 import { musicText } from './messages';
 import { allowanceFullText, noRoomText } from './places';
 import { music } from './switch.svelte';
-import { holdDialogs, type NoticeDialogs } from './noticeDialogs.svelte';
+import { holdDialogs } from './noticeDialogs.svelte';
 import { fits, stillChosen } from './songChoice';
 
 /** Where the list reads the songs it shows, and when it is no longer for whom it was opened. */
@@ -35,8 +35,6 @@ export class OpenList {
   choice: MoveChoice;
   /** Whether "Move" was pressed, and the songs are being read once more before they are sent. */
   checking = $state(false);
-  /** The songs chosen as it opens, in this order, as many as fit. */
-  readonly preselected: readonly string[];
   /** What had focus as it opened, which has it again once it closes. */
   readonly returnFocus: Element | null;
   readonly #source: ListSource;
@@ -46,14 +44,8 @@ export class OpenList {
   #reads = 0;
   #stop = () => {};
 
-  constructor(
-    first: MoveChoice,
-    preselected: readonly string[],
-    source: ListSource,
-    resolve: (chosen: string[] | null) => void
-  ) {
+  constructor(first: MoveChoice, source: ListSource, resolve: (chosen: string[] | null) => void) {
     this.choice = $state.raw(first);
-    this.preselected = preselected;
     this.returnFocus = typeof document === 'undefined' ? null : document.activeElement;
     this.#source = source;
     this.#resolve = resolve;
@@ -128,17 +120,13 @@ class MoveList {
 export const moveList = new MoveList();
 
 /**
- * Opens the list for choosing songs with `first`, and answers the songs chosen, or null when it
- * was closed, or when `source` says it is gone while it was open.
+ * Opens the list for choosing songs with `first`, none chosen, and answers the songs chosen, or
+ * null when it was closed, or when `source` says it is gone while it was open.
  */
-export function chooseSongs(
-  first: MoveChoice,
-  preselected: readonly string[],
-  source: ListSource
-): Promise<string[] | null> {
+export function chooseSongs(first: MoveChoice, source: ListSource): Promise<string[] | null> {
   moveList.open?.close(null);
   return new Promise((resolve) => {
-    const open = new OpenList(first, preselected, source, resolve);
+    const open = new OpenList(first, source, resolve);
     moveList.open = open;
     open.follow();
   });
@@ -155,122 +143,14 @@ function stillFor(engine: SyncEngine, profile: ProfileId): boolean {
   );
 }
 
-/** The list over `engine`'s songs for `profile`, closed once `gone` or another Account is. */
-async function chooseFor(
-  engine: SyncEngine,
-  profile: ProfileId,
-  preselected: readonly string[],
-  gone: () => boolean
-): Promise<string[] | null> {
+/** The list over `engine`'s songs for `profile`, closed once another Account is signed in. */
+async function chooseFor(engine: SyncEngine, profile: ProfileId): Promise<string[] | null> {
   const first = await engine.songsToMove();
-  if (first === null || gone() || !stillFor(engine, profile)) return null;
-  return chooseSongs(first, preselected, {
+  if (first === null || !stillFor(engine, profile)) return null;
+  return chooseSongs(first, {
     read: () => engine.songsToMove(),
-    gone: () => gone() || !stillFor(engine, profile),
+    gone: () => !stillFor(engine, profile),
   });
-}
-
-/**
- * The offer at the first sign-in of `profile` on this device, while it has songs (the owner's
- * choice 18): move all, when they fit, the main answer; choose songs, with as many as fit chosen,
- * newest first; or not now, the quiet one. It waits its turn among the App's dialogs, and asks until the person answers. The
- * engine counts the offer as answered once "not now" or a move is recorded; a move it could not
- * make (no room any more, the songs gone) is said, and the offer asked again as things are now.
- * When another tab answers it, the engine says so to this one, and the offer leaves the screen.
- */
-export function offerFirstSignIn(dialogs: NoticeDialogs, profile: ProfileId): void {
-  const current = () => {
-    const { state } = syncStore;
-    return (
-      music.on &&
-      state.session.kind === 'signed-in' &&
-      state.session.profile.id === profile &&
-      state.firstSignInOffer !== null
-    );
-  };
-  void dialogs.addQuestion(
-    `first-sign-in:${profile}`,
-    async (ask, gone) => {
-      const { engine } = syncStore;
-      if (engine === null) return 'withdrawn';
-      const left = () => gone() || !stillFor(engine, profile);
-      for (;;) {
-        const offer = syncStore.state.firstSignInOffer;
-        if (offer === null || left()) return 'withdrawn';
-        const numbers = new Intl.NumberFormat(language());
-        const count = offer.songs.length;
-        const number = numbers.format(count);
-        const asked = await ask(
-          t('places:offer_question', { count, number }),
-          [
-            // The main answer is the one that can be given: "Move all" where they all fit, and
-            // "Choose songs…" where they do not, as "Move all" is then disabled.
-            {
-              value: 'all',
-              text: t('places:offer_move_all', { count, number }),
-              tone: offer.allFit ? 'main' : undefined,
-              disabled: !offer.allFit,
-              description: offer.allFit
-                ? undefined
-                : t('places:offer_room', { room: numbers.format(offer.room) }),
-            },
-            {
-              value: 'choose',
-              text: t('places:offer_choose'),
-              tone: offer.allFit ? undefined : 'main',
-            },
-            {
-              value: 'later',
-              text: t('places:offer_later'),
-              tone: 'quiet',
-              description: t('places:offer_later_text', { count }),
-            },
-          ],
-          left,
-          { cancellable: false }
-        );
-        if (asked === null || left()) return 'withdrawn';
-        // The question cannot be closed without an answer; were it closed, it waits for the next
-        // time the App opens.
-        if (asked.answer === null) return 'closed';
-        let moving: readonly string[] = [];
-        if (asked.answer === 'all') moving = offer.songs;
-        else if (asked.answer === 'choose') {
-          const chosen = await chooseFor(engine, profile, offer.preselected, left);
-          if (left()) return 'withdrawn';
-          // Closing the list goes back to the question.
-          if (chosen === null || chosen.length === 0) continue;
-          moving = chosen;
-        }
-        let outcome: Awaited<ReturnType<SyncEngine['answerFirstSignInOffer']>>;
-        try {
-          outcome = await engine.answerFirstSignInOffer(moving, { account: profile });
-        } catch (error) {
-          console.error('music: the first sign-in offer failed', error);
-          logger.error(t('places:move_failed'), 8000);
-          return 'closed';
-        }
-        switch (outcome.kind) {
-          case 'later':
-          case 'answered':
-            return 'closed';
-          case 'no-room':
-          case 'song-changed':
-            // Not answered: asked again, as things are now.
-            sayMovedSongs(outcome);
-            continue;
-          case 'account-changed':
-          case 'not-signed-in':
-            sayMovedSongs(outcome);
-            return 'withdrawn';
-          default:
-            sayMovedSongs(outcome);
-            return 'closed';
-        }
-      }
-    },
-    current
-  );
 }
 
 /**
@@ -331,7 +211,7 @@ export async function moveSongsToAccount(): Promise<void> {
   const profile = state.session.profile.id;
   moveList.busy = true;
   try {
-    const chosen = await chooseFor(engine, profile, [], () => false);
+    const chosen = await chooseFor(engine, profile);
     if (chosen === null || chosen.length === 0) return;
     sayMovedSongs(await engine.moveToAccount(chosen, { account: profile }));
   } catch (error) {

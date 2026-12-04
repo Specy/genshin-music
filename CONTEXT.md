@@ -239,6 +239,16 @@ The running load one Lane is under: it spikes when that Lane is pressed and deca
 The 1–10 song setting that scales the judgment windows — how far off a press may land and still earn each rating. It is authored, saved with the song, and independent of both Chart Level and Rating: a hard chart may be scored leniently and an easy one strictly.
 _Avoid_: accuracy (that's the achieved result, not the setting)
 
+### Songs Panel
+
+**Songs Panel**:
+A page's list of the person's own songs, grouped by folder, with its search and filters: the Player, the Composer, the VSRG Player, the VSRG Composer and the Sheet Visualizer each have one. Each row is the page's own: on most pages it carries that page's actions for one song, on the Sheet Visualizer it only opens the song. A list that only picks a song for something else (the error page's, the VSRG Composer's audio-song picker) is not one.
+_Avoid_: song menu (that is the "⋯" of one row), song list, library (the Song Library is the published catalogue)
+
+**Selection**:
+The set of songs ticked in one Songs Panel, and the panel's state while that set is open: every row is a tick row, every folder header a tick for its songs, and the panel offers only the actions that apply to many songs at once (move to a folder, move to the account, keep on this device, download, delete). Only a panel whose rows carry a song's actions has one, so the Sheet Visualizer's does not. It belongs to the panel and is never stored: it ends when one of its actions finishes, when it is closed, or when the page is left, and it outlives the menu closing. A ticked song stays listed whatever the search and the filters say, and a closed folder counts its ticked songs on its header, so no ticked song is ever unaccounted for.
+_Avoid_: select mode, multi-select (the Selection is both the set and the state), chosen songs (the Account move list's word, a choice capped by the Allowance's room)
+
 ### Shell
 
 **Home**:

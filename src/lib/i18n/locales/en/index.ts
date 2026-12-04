@@ -2149,7 +2149,7 @@ export const i18n_en = {
     show_less_sheet: 'Show less of the sheet',
     sheet_not_shown: 'The sheet could not be drawn.',
     // The breakdown of why a song is hard to play by hand, shown on its page once its file is read.
-    complexity_heading: 'How it plays',
+    complexity_heading: 'Difficulty statistics',
     // Whether the song plays with one hand, either way, or requires both hands.
     complexity_hands: {
       'one-hand': 'One hand',
@@ -2460,24 +2460,6 @@ export const i18n_en = {
     place_label: 'Where to keep the song',
     place_account: 'In my account',
     place_device: 'On this device',
-    // The question at the first sign-in on a device that has songs. number is a number of songs,
-    // written; the form is chosen by that number (i18next's plural forms: +one, +few, +many,
-    // +other, as each language has them), so that the words agree with it.
-    'offer_question+one':
-      'Songs on this device: {{number}}\n\nKeep it in your account too? It stays on this device as well.',
-    'offer_question+other':
-      'Songs on this device: {{number}}\n\nKeep them in your account too? They stay on this device as well.',
-    // The answers to the question above. number is the number of songs on this device, and the
-    // form is chosen by it, as above.
-    'offer_move_all+one': 'Move the song',
-    'offer_move_all+other': 'Move all ({{number}})',
-    // Under "Move all", when the account has no room for all of them. room is a number of songs.
-    offer_room: 'Not enough room. Room left in your account: {{room}}',
-    offer_choose: 'Choose songs…',
-    offer_later: 'Not now',
-    // Under "Not now". Its form is chosen by the number of songs, as above.
-    'offer_later_text+one': 'You can move it later from your account page.',
-    'offer_later_text+other': 'You can move them later from your account page.',
     // The list for choosing the songs to move to the account.
     choose_title: 'Move songs to your account',
     choose_text: 'The songs you choose are kept in your account, and stay on this device too.',
@@ -2525,7 +2507,8 @@ export const i18n_en = {
     // In place of the line above, for a version whose time of change is not known.
     version_time_unknown: 'Not known when it was changed',
     // A version's notes and tracks, each a small pill beside its length (a time such as 2:31).
-    // number is a number, written; the form is chosen by that number, as for offer_question.
+    // number is a number, written; the form is chosen by that number (i18next's plural forms: +one,
+    // +few, +many, +other, as each language has them), so that the words agree with it.
     'notes_count+one': '{{number}} note',
     'notes_count+other': '{{number}} notes',
     'tracks_count+one': '{{number}} track',

@@ -25,7 +25,7 @@
    * one before it to settle; with no answer from the service, what needs one is disabled with the
    * reason. The toggle is an opaque inner tile, 44px square, as the "⋯" of a song's page and of an
    * author's page are, at the end of the row it is on; where the row wraps (a phone held upright) it
-   * follows the figures, left of the middle, and its menu moves sideways to keep inside the screen. Loaded only while the music switch is on and someone is
+   * follows the figures, left of the middle. Loaded only while the music switch is on and someone is
    * signed in.
    */
   import { onMount, untrack } from 'svelte';
@@ -87,12 +87,7 @@
   }
 </script>
 
-<FloatingDropdown
-  Icon={FaEllipsisH}
-  class="own-song-more"
-  keepInside
-  tooltip={t('settings:more_options')}
->
+<FloatingDropdown Icon={FaEllipsisH} class="own-song-more" tooltip={t('settings:more_options')}>
   {#if song.state === 'public'}
     <SongMenuRow
       text={t('common:open')}

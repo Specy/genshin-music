@@ -6,7 +6,6 @@ import {
     contentSince,
     editorSaveEffect,
     fetchedEffect,
-    firstSignInOffer,
     folderChangeEffect,
     folderNameForService,
     mergedSave,
@@ -207,15 +206,6 @@ describe('signing out [0037]', () => {
 
     it('keeps a song not sent that was edited after the person chose to remove it', () => {
         expect(signOutPlan(records, new Map([['edited', 3]]))).toEqual({remove: ['agreed'], keep: ['edited', 'moved']})
-    })
-})
-
-describe('the first sign-in on a device with songs', () => {
-    it('offers its songs newest first, as many preselected as the Allowance has room for', () => {
-        expect(firstSignInOffer(['c', 'b', 'a'], 2))
-            .toEqual({songs: ['c', 'b', 'a'], preselected: ['c', 'b'], allFit: false, room: 2})
-        expect(firstSignInOffer(['b', 'a'], 5)?.allFit).toBe(true)
-        expect(firstSignInOffer([], 5)).toBeNull()
     })
 })
 

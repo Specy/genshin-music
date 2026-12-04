@@ -20,8 +20,9 @@
   let { page = 'Main', image = false }: { page?: BackgroundProps; image?: boolean } = $props();
 
   const themeImage = $derived(theme.getOther(`backgroundImage${page}`));
-  // HomePage's veil, word for word: the image reads through the page's colour, faintly.
-  const veil = $derived(theme.get('background').fade(0.1).toString());
+  // HomePage's veil, word for word: the image reads through the page's colour, faintly. From
+  // --background, so that the first paint's copy of a theme (themeCopy.ts) colours it too.
+  const veil = 'color-mix(in srgb, var(--background) 90%, transparent)';
 </script>
 
 {#if !themeImage}

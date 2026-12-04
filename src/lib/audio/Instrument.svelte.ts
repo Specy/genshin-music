@@ -917,11 +917,19 @@ export type NoteDataState = {
   /** Bumped per press so the ring's CSS animation restarts on a re-press of the same button. */
   holdTimerId: number;
   /**
-   * Practice-mode: the note to click comes from a track after the first (layer 2+), drawn in the
-   * second highlight colour - sheets split by hand put each hand on its own layer. Only read while
-   * `status` is a to-click one; every write of 'toClick' sets it.
+   * The song note this state shows comes from a layer after the first (track 1+), drawn in the
+   * other layer colour (ThemeVars' LAYER COLOURS) - sheets split by hand put each hand on its own
+   * layer. Read while `status` is a to-click one or 'clicked'; every write of 'toClick' and of
+   * 'clicked' sets it. A live press is drawn in the main layer colour whatever this says.
    */
-  laterTrack: boolean;
+  otherLayer: boolean;
+  /**
+   * The player's own press, kept APART from `status`: the key flashes while this is true, over
+   * whatever the song wants of it. One field could not hold both - in practice the press that
+   * finishes a chunk repaints the next chunk in the same handler, and when that chunk wants the
+   * same key its 'toClick' overwrote the 'clicked' before the press was ever drawn.
+   */
+  pressed: boolean;
 };
 
 /**
@@ -963,7 +971,8 @@ export class ObservableNote {
     holdMs: 0,
     holdTimerMs: 0,
     holdTimerId: 0,
-    laterTrack: false,
+    otherLayer: false,
+    pressed: false,
   });
 
   constructor(

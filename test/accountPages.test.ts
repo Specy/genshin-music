@@ -38,11 +38,6 @@ vi.mock('../src/lib/music/noticeDialogs.svelte', async importOriginal => {
                     dialogs.shown.push(text)
                     return 'closed' as const
                 },
-                // A question (the first sign-in offer, songPlaceChoice.test.ts') closed unanswered.
-                ask: async question => {
-                    dialogs.shown.push(question)
-                    return {answer: null}
-                },
             })
         }
     }

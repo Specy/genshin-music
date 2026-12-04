@@ -29,11 +29,11 @@
 </script>
 
 {#if rendered !== null || music.on}
-  <DefaultPage scroll>
+  <DefaultPage scroll showBack>
     <SongPage initial={rendered?.page ?? null} />
   </DefaultPage>
 {:else if starting}
-  <DefaultPage scroll>
+  <DefaultPage scroll showBack>
     <PageMetadata
       text={documentTitle(t('library:title'))}
       description={t('library_song:page_description', { app: game.display.name })}
