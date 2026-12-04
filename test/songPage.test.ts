@@ -1093,7 +1093,9 @@ describe('Remixes and the author', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path', file: longFileOf('Moonlit Path', 0)}])
         await openSong(ids['Moonlit Path'])
-        const frames = () => target.querySelectorAll('.song-sheet .frame-outer-background').length
+        // Counted once the file is read: until then the panel holds its place with the first rows of
+        // empty frames (`.song-sheet-waiting`), as many as the drawn sheet's, and no pill.
+        const frames = () => target.querySelectorAll('.song-sheet:not(.song-sheet-waiting) .frame-outer-background').length
         await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
         // Seven frames a row, the Sheet Visualizer's own setting, three rows.
         expect(frames()).toBe(21)
@@ -1123,7 +1125,7 @@ describe('Remixes and the author', () => {
         expect(text()).not.toContain('The sheet could not be drawn.')
         music.service = service
         flushSync()
-        const frames = () => target.querySelectorAll('.song-sheet .frame-outer-background').length
+        const frames = () => target.querySelectorAll('.song-sheet:not(.song-sheet-waiting) .frame-outer-background').length
         await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
         expect(text()).not.toContain('The sheet could not be drawn.')
     })
@@ -1132,7 +1134,7 @@ describe('Remixes and the author', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Slow Song', file: longFileOf('Slow Song', 1)}])
         await openSong(ids['Slow Song'])
-        const frames = () => target.querySelectorAll('.song-sheet .frame-outer-background').length
+        const frames = () => target.querySelectorAll('.song-sheet:not(.song-sheet-waiting) .frame-outer-background').length
         await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
         expect(frames()).toBe(21)
         button('Show the whole sheet').click()

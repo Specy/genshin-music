@@ -42,7 +42,7 @@ export {UndoHistory, UNDO_HISTORY_CAP} from '$core/Songs/UndoHistory.svelte'
 // VisualSong's `Chunk` below (deliberately distinct, see VisualSong.ts's header comment); only one
 // of the two is re-exported under this name from this barrel, so no collision.
 export {Chunk, RecordedSong} from '$core/Songs/RecordedSong'
-export {VisualSong, TempoChunk} from '$core/Songs/VisualSong'
+export {VisualSong, TempoChunk, TempoChunkColumn} from '$core/Songs/VisualSong'
 // ...and the OTHER `Chunk`, under a name that does not collide: test/serializePlain.test.ts's
 // per-class registry has to name both, and they are genuinely two different classes.
 export {Chunk as VisualChunk} from '$core/Songs/VisualSong'

@@ -15,6 +15,7 @@ import {
     Recording,
     Song,
     TempoChunk,
+    TempoChunkColumn,
     UndoHistory,
     VisualChunk,
     VisualSong,
@@ -444,6 +445,8 @@ function modelClasses(): ModelClass[] {
         {label: 'ApproachingNote', klass: ApproachingNote, instance: new ApproachingNote({time: 0, index: 0})},
         {label: 'VisualSong', klass: VisualSong, instance: new VisualSong(220)},
         {label: 'TempoChunk', klass: TempoChunk, instance: new TempoChunk(0, [])},
+        //exported for the song page's placeholder frames (SongSheet.svelte); a display row, never stored
+        {label: 'TempoChunkColumn', klass: TempoChunkColumn, instance: new TempoChunkColumn([])},
         //two different classes genuinely called `Chunk`, in two files (see VisualSong.ts's header)
         {label: 'Chunk (RecordedSong)', klass: Chunk, instance: new Chunk([], 0)},
         {label: 'Chunk (VisualSong)', klass: VisualChunk, instance: new VisualChunk()},
@@ -515,7 +518,7 @@ function exportedModelClasses(): { source: string, klass: object }[] {
  *   hand. What the second test does guarantee is that no serialize-SHAPED member of any of those
  *   classes can be added, renamed or deleted without going red.
  * - a class that is not EXPORTED from its module is invisible to both (VisualSong's internal
- *   TempoChunkNote/TempoChunkColumn are the only ones today; nothing serializes them).
+ *   TempoChunkNote is the only one today; nothing serializes it).
  * - "classified" means a row in PATHS or a documented reason in NOT_PERSISTED. Neither test runs
  *   the method, so a `covers` entry is a claim about the row's payload, not an execution trace.
  */
