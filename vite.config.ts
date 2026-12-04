@@ -300,6 +300,13 @@ export default defineConfig({
     ],
   },
   plugins,
+  // The development server's pages are rendered as the Worker would render them: the Cloudflare
+  // adapter has the server's dependencies pre-bundled for a "neutral" platform, which reads no
+  // package's `main` unless told to. A dependency of a dependency that has only `main` (q, under
+  // @insertish/zangodb) is then left as a bare `require`, and every page answers 500.
+  environments: {
+    ssr: { optimizeDeps: { rolldownOptions: { resolve: { mainFields: ['module', 'main'] } } } },
+  },
   // Vite only exposes import.meta.env.* for vars matching envPrefix (default: just
   // 'VITE_'). Kit's own $env/static|dynamic/public modules read process.env directly
   // and don't go through this — but src/lib/env.ts (Task 9) sources PUBLIC_IS_BETA via
