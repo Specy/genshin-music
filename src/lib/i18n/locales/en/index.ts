@@ -84,6 +84,9 @@ export const i18n_en = {
   },
   confirm: {
     delete_song: `Are you sure you want to delete the song "{{song_name}}"?`,
+    // Asked before deleting the songs selected in a list of songs. number is how many.
+    'delete_songs+one': 'Are you sure you want to delete {{number}} song?',
+    'delete_songs+other': 'Are you sure you want to delete {{number}} songs?',
 
     confirm_import_opened_file: `You opened the files "{{files_names}}", do you want to import it?`,
   },
@@ -335,6 +338,31 @@ export const i18n_en = {
     vsrg: 'VSRG', //vsrg songs, leave as is
     midi: 'MIDI', //midi songs, leave as is
     song_library: 'Library',
+    // Selecting several songs in a list of songs to act on them together. select is the first row
+    // of a song's "⋯" menu, select_songs a row of a folder's "⋯" menu; both start the selection.
+    select: 'Select',
+    select_songs: 'Select songs',
+    // The bar above the list while selecting. number is how many songs are selected.
+    selected_count: '{{number}} selected',
+    select_all: 'Select all',
+    // Takes the place of select_all once every song listed is selected.
+    select_none: 'Select none',
+    // The name of the "⋯" button of that bar, for screen readers and as its tooltip.
+    selection_actions: 'Actions for the selected songs',
+    // The button that closes the bar and goes back to the usual list.
+    stop_selecting: 'Stop selecting',
+    // For screen readers: the checkbox of a song, and the checkbox of a folder that selects all of
+    // its songs.
+    select_song: 'Select "{{song_name}}"',
+    select_folder_songs: 'Select every song in "{{folder_name}}"',
+    // For screen readers, beside the number shown on a closed folder. number is a number of songs.
+    folder_selected_count: 'Selected in this folder: {{number}}',
+    // The first, unselectable entry of the list of folders in the bar's "⋯" menu.
+    move_to_folder: 'Move to folder',
+    // Said once the selected songs were moved, downloaded or deleted. number is a number of songs.
+    songs_moved_to_folder: 'Songs moved: {{number}}',
+    songs_downloaded: 'Songs downloaded: {{number}}',
+    songs_deleted: 'Songs deleted: {{number}}',
   },
   settings: {
     toggle_metronome: 'Toggle metronome',
@@ -2425,6 +2453,17 @@ export const i18n_en = {
     // of them no longer reach the others.
     keep_on_device_question:
       'Keep "{{song_name}}" only on this device?\n\nIt leaves your account. Your other devices each keep the copy they have, but changes no longer pass between them.',
+    // The same two rows in the "⋯" menu of the songs selected in a list, each with how many of
+    // them it moves. number is a number of songs.
+    move_many_to_account: 'Move {{number}} to my account',
+    keep_many_on_device: 'Keep {{number}} only on this device',
+    // The question for many songs, as keep_on_device_question for one. number is how many songs
+    // move, with the songs that move together with them.
+    keep_many_on_device_question:
+      'Keep these songs only on this device? Songs: {{number}}.\n\nThey leave your account. Your other devices each keep the copies they have, but changes no longer pass between them.',
+    // Said after many songs were moved back to this device. number is a number of songs.
+    kept_many_on_device: 'Songs now only on this device: {{number}}',
+    waiting_device_count: 'Songs waiting to leave your account: {{number}}',
     moved_to_account: '"{{song_name}}" is in your account now.',
     kept_on_device: '"{{song_name}}" is only on this device now.',
     // Said when a move could not reach the account yet; it goes on by itself later.

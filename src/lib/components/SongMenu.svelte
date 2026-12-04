@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts" generics="T extends SongMenuRowProps">
-  import type { Component, Snippet } from 'svelte';
+  import { untrack, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import FuzzySearch from 'fuzzy-search';
   import { Folder } from '$core/Folder';
@@ -41,6 +41,12 @@
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import type { OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
   import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
+  import SelectionRow from './SelectionRow.svelte';
+  import SelectionStrip from './SelectionStrip.svelte';
+  import { SongSelection, provideSongSelection } from './songSelection.svelte';
+  import { listedWithTicked, stillTicked } from './songSelection';
+  import type { TickedSong } from './songSelectionActions';
+  import { longPress } from './longPress';
 
   let {
     songs,
@@ -53,6 +59,7 @@
     onCreateFolder,
     importButton,
     places = true,
+    selectable = false,
   }: {
     songs: SongStorable[];
     SongComponent: Component<T>;
@@ -68,7 +75,16 @@
     //whether this is a Songs panel, which shows where the songs are kept (its status line and
     //its filter by place) while the music switch is on; a list that only picks a song does not
     places?: boolean;
+    //whether this panel has a Selection (CONTEXT.md): its rows carry a song's actions, so several
+    //songs can be ticked and acted on together. Read once, as the panel is made
+    selectable?: boolean;
   } = $props();
+
+  // The panel's Selection, kept as long as the panel is, through the menu closing and its tabs
+  // changing; null in a list without one, which also hides that of any panel around it.
+  const selection = untrack(() => selectable) ? new SongSelection() : null;
+  provideSongSelection(selection);
+  const selecting = $derived(selection?.active ?? false);
 
   let searchValue = $state('');
   // Where each song is kept, while the music switch is on and the person signed in: the filter by
@@ -87,18 +103,37 @@
     return folders.some((f) => f.id === song.folderId);
   }
 
+  // The songs this panel may ever list: every song but those of the kinds it excludes.
+  const listable = $derived(songs.filter((s) => !exclude?.includes(s.type)));
+  // The ticked songs that still exist: one removed meanwhile (by sync, by another tab) drops out.
+  const tickedSongs: TickedSong[] = $derived.by(() => {
+    if (selection === null || !selecting) return [];
+    const byId = new Map(listable.flatMap((s) => (s.id === null ? [] : [[s.id, s] as const])));
+    return stillTicked(selection.ticked, byId).map((id) => {
+      const song = byId.get(id)!;
+      return { id, name: song.name, type: song.type };
+    });
+  });
+
   const filteredSongs = $derived.by(() => {
-    const excluded = songs.filter(
+    const excluded = listable.filter(
       (s) =>
-        !exclude?.includes(s.type) &&
         (placeFilter === null || placeFilter.keep(s.id)) &&
         (originFilter === null || !music.on || originFilter.keep(s.id)) &&
         (factsFilter === null || !music.on || factsFilter.keep(s.id))
     );
-    if (searchValue === '') return excluded;
-    const searcher = new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true });
-    return searcher.search(searchValue);
+    const passing =
+      searchValue === ''
+        ? excluded
+        : new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true }).search(
+            searchValue
+          );
+    // While selecting, a ticked song stays listed whatever the search and the filters say, after
+    // the songs they let through.
+    if (selection === null || !selecting) return passing;
+    return listedWithTicked(listable, passing, selection.ticked);
   });
+  const listedIds = $derived(filteredSongs.flatMap((s) => (s.id === null ? [] : [s.id])));
 
   // filterType has 3 possible values, but only 'alphabetical' sorts - the
   // other two are equivalent, so they collapse into the one ternary below
@@ -178,7 +213,28 @@
   }
 </script>
 
-<div class={cls} {style}>
+{#snippet row(song: SongStorable)}
+  {#if selection !== null && selecting}
+    <SelectionRow {song} {selection} />
+  {:else if selection !== null}
+    <!-- Lays out nothing of its own: it names the song for a long press on its row. -->
+    <div class="song-press" data-song-id={song.id}>
+      <SongComponent {...rowProps(song)} />
+    </div>
+  {:else}
+    <SongComponent {...rowProps(song)} />
+  {/if}
+{/snippet}
+
+<div
+  class={cls}
+  {style}
+  {@attach selection !== null &&
+    longPress({
+      enabled: () => !selection.active,
+      onLongPress: (id) => selection.start([id]),
+    })}
+>
   {#if places && music.on}
     <PlaceStatus part="top" {shows} {reveal} />
   {/if}
@@ -209,6 +265,9 @@
     </SongMenuSearch>
     {@render importButton?.()}
   </Row>
+  {#if selection !== null && selecting}
+    <SelectionStrip {selection} listed={listedIds} songs={tickedSongs} />
+  {/if}
 
   {#if !exclude?.includes('composed')}
     <SongFolder
@@ -223,7 +282,7 @@
     >
       <SongFolderContent>
         {#each noFolderComposed.songs as song (song.id)}
-          <SongComponent {...rowProps(song)} />
+          {@render row(song)}
         {/each}
         {#if noFolderComposed.songs.length === 0}
           <div style="padding:0.2rem;font-size:0.9rem">{t('menu:hint_no_recorded_songs')}</div>
@@ -245,7 +304,7 @@
     >
       <SongFolderContent>
         {#each noFolderRecorded.songs as song (song.id)}
-          <SongComponent {...rowProps(song)} />
+          {@render row(song)}
         {/each}
         {#if noFolderRecorded.songs.length === 0}
           <div style="padding:0.2rem;font-size:0.9rem">{t('menu:hint_no_recorded_songs')}</div>
@@ -271,7 +330,7 @@
     >
       <SongFolderContent>
         {#each noFolderVsrg.songs as song (song.id)}
-          <SongComponent {...rowProps(song)} />
+          {@render row(song)}
         {/each}
         {#if noFolderVsrg.songs.length === 0}
           <div style="padding:0.2rem;font-size:0.9rem">{t('menu:hint_no_songs_in_folder')}</div>
@@ -295,21 +354,21 @@
       {#if !exclude?.includes('composed') && composed.length > 0}
         <SongFolderContent title="Composed">
           {#each composed as song (song.id)}
-            <SongComponent {...rowProps(song)} />
+            {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
       {#if !exclude?.includes('recorded') && recorded.length > 0}
         <SongFolderContent title="Recorded">
           {#each recorded as song (song.id)}
-            <SongComponent {...rowProps(song)} />
+            {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
       {#if !exclude?.includes('vsrg') && vsrg.length > 0}
         <SongFolderContent title="Vsrg">
           {#each vsrg as song (song.id)}
-            <SongComponent {...rowProps(song)} />
+            {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
@@ -358,6 +417,19 @@
   /* SongMenuSearch's row, a layout component's: the Filters panel opens under it, over the list. */
   :global(.song-menu-search-row) {
     position: relative;
+  }
+
+  /* A row of a panel with a Selection: a long press on it starts one, so holding it neither
+     selects its text nor opens the browser's own menu for it. Its rename field stays selectable. */
+  .song-press {
+    display: contents;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .song-press :global(input) {
+    -webkit-touch-callout: default;
+    user-select: text;
   }
 
   /* --create-folder-color is set inline to the same color the folders are

@@ -22,6 +22,7 @@
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
   import PlaceMark from '$cmp/music/PlaceMark.svelte';
   import PlaceMenuRow from '$cmp/music/PlaceMenuRow.svelte';
+  import SelectMenuRow from '$cmp/music/SelectMenuRow.svelte';
   import DownloadMark from '$cmp/music/library/DownloadMark.svelte';
   import DownloadMenuRows from '$cmp/music/library/DownloadMenuRows.svelte';
   import PublishMenuRow from '$cmp/music/library/PublishMenuRow.svelte';
@@ -305,6 +306,7 @@
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}
       >
+        <SelectMenuRow id={data.id} />
         <FloatingDropdownRow onclick={toggleRename}>
           {@render faPenIcon()}
           <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />

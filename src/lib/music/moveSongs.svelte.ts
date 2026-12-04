@@ -14,6 +14,7 @@ import { songsStore } from '$stores/SongsStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import type { MoveChoice, MoveOutcome, SyncEngine } from '$lib/sync/engine';
 import type { ProfileId } from '$lib/sync/service';
+import type { SongPlace } from '$lib/sync/memory';
 import { language, t } from '$i18n/binding.svelte';
 import { musicText } from './messages';
 import { allowanceFullText, noRoomText } from './places';
@@ -154,10 +155,11 @@ async function chooseFor(engine: SyncEngine, profile: ProfileId): Promise<string
 }
 
 /**
- * Says what became of a move of many songs to the Account, in one toast: how many moved, how many
- * wait to be saved, and how many could not be moved, each on a line of its own when not none.
+ * Says what became of a move of many songs to `to`, the Account unless said, in one toast: how
+ * many moved, how many wait to reach it or leave it, and how many could not be moved, each on a
+ * line of its own when not none. A Songs Panel's Selection says its moves with it too.
  */
-function sayMovedSongs(outcome: MoveOutcome): void {
+export function sayMovedSongs(outcome: MoveOutcome, to: SongPlace = 'account'): void {
   const numbers = new Intl.NumberFormat(language());
   switch (outcome.kind) {
     case 'not-signed-in':
@@ -182,9 +184,19 @@ function sayMovedSongs(outcome: MoveOutcome): void {
     return;
   }
   const lines: string[] = [];
-  if (done.length > 0) lines.push(t('places:moved_many', { number: numbers.format(done.length) }));
+  const toAccount = to === 'account';
+  if (done.length > 0)
+    lines.push(
+      t(toAccount ? 'places:moved_many' : 'places:kept_many_on_device', {
+        number: numbers.format(done.length),
+      })
+    );
   if (waiting.length > 0)
-    lines.push(t('places:waiting_count', { number: numbers.format(waiting.length) }));
+    lines.push(
+      t(toAccount ? 'places:waiting_count' : 'places:waiting_device_count', {
+        number: numbers.format(waiting.length),
+      })
+    );
   if (refused.length > 0) {
     lines.push(t('places:not_moved_count', { number: numbers.format(refused.length) }));
     const { allowance } = syncStore.state;

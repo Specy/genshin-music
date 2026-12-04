@@ -396,6 +396,7 @@
           songs={songsStore.songs}
           exclude={excludedSongs}
           SongComponent={ComposerSongRow}
+          selectable
           style="margin-top:0.6rem"
           onCreateFolder={createFolder}
           componentProps={{

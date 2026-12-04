@@ -62,6 +62,8 @@
     },
     "confirm": {
         "delete_song": "\"{{song_name}}\" isimli müziği silmek istediğine emin misin?",
+        "delete_songs+one": "{{number}} şarkıyı silmek istediğine emin misin?",
+        "delete_songs+other": "{{number}} şarkıyı silmek istediğine emin misin?",
         "confirm_import_opened_file": "\"{{files_names}}\" isimli dosyayı açtın, onu içe aktarmak ister misin?"
     },
     "common": {
@@ -226,7 +228,21 @@
         "composed": "Bestelenenler",
         "vsrg": "VSRG",
         "midi": "MIDI",
-        "song_library": "Kütüphane"
+        "song_library": "Kütüphane",
+        "select": "Seç",
+        "select_songs": "Şarkıları seç",
+        "selected_count": "{{number}} seçildi",
+        "select_all": "Tümünü seç",
+        "select_none": "Hiçbirini seçme",
+        "selection_actions": "Seçili şarkılar için işlemler",
+        "stop_selecting": "Seçmeyi bırak",
+        "select_song": "\"{{song_name}}\" şarkısını seç",
+        "select_folder_songs": "\"{{folder_name}}\" içindeki tüm şarkıları seç",
+        "folder_selected_count": "Bu klasörde seçilenler: {{number}}",
+        "move_to_folder": "Klasöre taşı",
+        "songs_moved_to_folder": "Taşınan şarkılar: {{number}}",
+        "songs_downloaded": "İndirilen şarkılar: {{number}}",
+        "songs_deleted": "Silinen şarkılar: {{number}}"
     },
     "settings": {
         "toggle_metronome": "Metronomu aç/kapat",
@@ -1782,6 +1798,11 @@
         "move_to_account": "Hesabıma taşı",
         "keep_on_device": "Yalnızca bu cihazda tut",
         "keep_on_device_question": "\"{{song_name}}\" yalnızca bu cihazda tutulsun mu?\n\nHesabınızdan çıkar. Diğer cihazlarınızın her biri kendindeki kopyayı tutar, ancak değişiklikler artık aralarında aktarılmaz.",
+        "move_many_to_account": "{{number}} şarkıyı hesabıma taşı",
+        "keep_many_on_device": "{{number}} şarkıyı yalnızca bu cihazda tut",
+        "keep_many_on_device_question": "Bu şarkılar yalnızca bu cihazda tutulsun mu? Şarkılar: {{number}}.\n\nHesabınızdan çıkarlar. Diğer cihazlarınızın her biri kendindeki kopyaları tutar, ancak değişiklikler artık aralarında aktarılmaz.",
+        "kept_many_on_device": "Artık yalnızca bu cihazda olan şarkılar: {{number}}",
+        "waiting_device_count": "Hesabınızdan çıkmayı bekleyen şarkılar: {{number}}",
         "moved_to_account": "\"{{song_name}}\" artık hesabınızda.",
         "kept_on_device": "\"{{song_name}}\" artık yalnızca bu cihazda.",
         "move_waiting_account": "\"{{song_name}}\" hesabınıza kaydedilmeyi bekliyor. Hesabınıza ulaşılabildiği anda oraya kaydedilecek.",

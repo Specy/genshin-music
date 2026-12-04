@@ -62,6 +62,8 @@
   },
   "confirm": {
     "delete_song": "Are you sure you want to delete the song \"{{song_name}}\"?",
+    "delete_songs+one": "Are you sure you want to delete {{number}} song?",
+    "delete_songs+other": "Are you sure you want to delete {{number}} songs?",
     "confirm_import_opened_file": "You opened the files \"{{files_names}}\", do you want to import it?"
   },
   "common": {
@@ -226,7 +228,21 @@
     "composed": "Composed",
     "vsrg": "VSRG",
     "midi": "MIDI",
-    "song_library": "Library"
+    "song_library": "Library",
+    "select": "Select",
+    "select_songs": "Select songs",
+    "selected_count": "{{number}} selected",
+    "select_all": "Select all",
+    "select_none": "Select none",
+    "selection_actions": "Actions for the selected songs",
+    "stop_selecting": "Stop selecting",
+    "select_song": "Select \"{{song_name}}\"",
+    "select_folder_songs": "Select every song in \"{{folder_name}}\"",
+    "folder_selected_count": "Selected in this folder: {{number}}",
+    "move_to_folder": "Move to folder",
+    "songs_moved_to_folder": "Songs moved: {{number}}",
+    "songs_downloaded": "Songs downloaded: {{number}}",
+    "songs_deleted": "Songs deleted: {{number}}"
   },
   "settings": {
     "toggle_metronome": "Toggle metronome",
@@ -1787,6 +1803,11 @@
     "move_to_account": "Move to my account",
     "keep_on_device": "Keep only on this device",
     "keep_on_device_question": "Keep \"{{song_name}}\" only on this device?\n\nIt leaves your account. Your other devices each keep the copy they have, but changes no longer pass between them.",
+    "move_many_to_account": "Move {{number}} to my account",
+    "keep_many_on_device": "Keep {{number}} only on this device",
+    "keep_many_on_device_question": "Keep these songs only on this device? Songs: {{number}}.\n\nThey leave your account. Your other devices each keep the copies they have, but changes no longer pass between them.",
+    "kept_many_on_device": "Songs now only on this device: {{number}}",
+    "waiting_device_count": "Songs waiting to leave your account: {{number}}",
     "moved_to_account": "\"{{song_name}}\" is in your account now.",
     "kept_on_device": "\"{{song_name}}\" is only on this device now.",
     "move_waiting_account": "\"{{song_name}}\" is waiting to be saved to your account. It is saved there as soon as your account can be reached.",

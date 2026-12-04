@@ -62,6 +62,9 @@
   },
   "confirm": {
     "delete_song": "¿Estás seguro de que deseas eliminar la canción \"{{song_name}}\"?",
+    "delete_songs+one": "¿Estás seguro de que deseas eliminar {{number}} canción?",
+    "delete_songs+many": "¿Estás seguro de que deseas eliminar {{number}} de canciones?",
+    "delete_songs+other": "¿Estás seguro de que deseas eliminar {{number}} canciones?",
     "confirm_import_opened_file": "Abriste los archivos \"{{files_names}}\", ¿quieres importarlos?"
   },
   "common": {
@@ -226,7 +229,21 @@
     "composed": "Compuesto",
     "vsrg": "VSRG",
     "midi": "MIDI",
-    "song_library": "Biblioteca"
+    "song_library": "Biblioteca",
+    "select": "Seleccionar",
+    "select_songs": "Seleccionar canciones",
+    "selected_count": "Seleccionadas: {{number}}",
+    "select_all": "Seleccionar todas",
+    "select_none": "Deseleccionar todas",
+    "selection_actions": "Acciones para las canciones seleccionadas",
+    "stop_selecting": "Dejar de seleccionar",
+    "select_song": "Seleccionar \"{{song_name}}\"",
+    "select_folder_songs": "Seleccionar todas las canciones de \"{{folder_name}}\"",
+    "folder_selected_count": "Seleccionadas en esta carpeta: {{number}}",
+    "move_to_folder": "Mover a carpeta",
+    "songs_moved_to_folder": "Canciones movidas: {{number}}",
+    "songs_downloaded": "Canciones descargadas: {{number}}",
+    "songs_deleted": "Canciones eliminadas: {{number}}"
   },
   "settings": {
     "toggle_metronome": "Activar o desactivar el metrónomo",
@@ -1790,6 +1807,11 @@
     "move_to_account": "Mover a mi cuenta",
     "keep_on_device": "Conservar solo en este dispositivo",
     "keep_on_device_question": "¿Conservar \"{{song_name}}\" solo en este dispositivo?\n\nSaldrá de tu cuenta. Cada uno de tus otros dispositivos conserva la copia que tiene, pero los cambios dejan de pasar entre ellos.",
+    "move_many_to_account": "Mover {{number}} a mi cuenta",
+    "keep_many_on_device": "Conservar {{number}} solo en este dispositivo",
+    "keep_many_on_device_question": "¿Conservar estas canciones solo en este dispositivo? Canciones: {{number}}.\n\nSaldrán de tu cuenta. Cada uno de tus otros dispositivos conserva las copias que tiene, pero los cambios dejan de pasar entre ellos.",
+    "kept_many_on_device": "Canciones ahora solo en este dispositivo: {{number}}",
+    "waiting_device_count": "Canciones esperando a salir de tu cuenta: {{number}}",
     "moved_to_account": "\"{{song_name}}\" ya está en tu cuenta.",
     "kept_on_device": "\"{{song_name}}\" ya solo está en este dispositivo.",
     "move_waiting_account": "\"{{song_name}}\" está esperando a guardarse en tu cuenta. Se guardará en cuanto se pueda acceder a tu cuenta.",

@@ -62,6 +62,7 @@
     },
     "confirm": {
         "delete_song": "你是否确定删除歌曲“{{song_name}}”?",
+        "delete_songs+other": "你是否确定删除 {{number}} 首歌曲？",
         "confirm_import_opened_file": "您打开了文件“{{files_names}}”，是否要导入它？"
     },
     "common": {
@@ -226,7 +227,21 @@
         "composed": "创作的歌曲",
         "vsrg": "下落式音乐游戏",
         "midi": "MIDI",
-        "song_library": "歌曲库"
+        "song_library": "歌曲库",
+        "select": "选择",
+        "select_songs": "选择歌曲",
+        "selected_count": "已选择 {{number}} 首",
+        "select_all": "全选",
+        "select_none": "全不选",
+        "selection_actions": "对所选歌曲的操作",
+        "stop_selecting": "停止选择",
+        "select_song": "选择“{{song_name}}”",
+        "select_folder_songs": "选择“{{folder_name}}”中的所有歌曲",
+        "folder_selected_count": "此文件夹中已选择：{{number}}",
+        "move_to_folder": "移到文件夹",
+        "songs_moved_to_folder": "已移动的歌曲：{{number}}",
+        "songs_downloaded": "已下载的歌曲：{{number}}",
+        "songs_deleted": "已删除的歌曲：{{number}}"
     },
     "settings": {
         "toggle_metronome": "切换节拍器",
@@ -1774,6 +1789,11 @@
         "move_to_account": "移到我的账户",
         "keep_on_device": "仅保留在此设备上",
         "keep_on_device_question": "将“{{song_name}}”仅保留在此设备上？\n\n它将离开您的账户。您的其他设备各自保留已有的副本，但设备之间不再传递更改。",
+        "move_many_to_account": "将 {{number}} 首移到我的账户",
+        "keep_many_on_device": "将 {{number}} 首仅保留在此设备上",
+        "keep_many_on_device_question": "将这些歌曲仅保留在此设备上？歌曲：{{number}}。\n\n它们将离开您的账户。您的其他设备各自保留已有的副本，但设备之间不再传递更改。",
+        "kept_many_on_device": "现仅在此设备上的歌曲：{{number}}",
+        "waiting_device_count": "等待离开账户的歌曲：{{number}}",
         "moved_to_account": "“{{song_name}}”现已在您的账户中。",
         "kept_on_device": "“{{song_name}}”现仅在此设备上。",
         "move_waiting_account": "“{{song_name}}”正在等待保存到您的账户。一旦能连接到您的账户，就会保存。",

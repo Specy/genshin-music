@@ -43,6 +43,30 @@ class SongsStore {
     return removed === 'removed';
   };
   /**
+   * Removes `songs` once `ask`, one question for all of them, answers yes, and answers how many it
+   * removed, or null when the person said no. While sync runs, as removeAsked does for each: a song
+   * written since the person was asked, or changed on another device, stays, and they are told.
+   */
+  removeManyAsked = async (
+    songs: readonly { readonly id: string; readonly name: string }[],
+    ask: () => Promise<boolean>
+  ): Promise<number | null> => {
+    const seen: { readonly id: string; readonly name: string; readonly seen: SongSeen | null }[] =
+      [];
+    for (const { id, name } of songs) seen.push({ id, name, seen: await syncHooks.seen(id) });
+    if (!(await ask())) return null;
+    let removed = 0;
+    for (const song of seen) {
+      const done = await syncHooks.removing(song.id, song.seen, () =>
+        songService.removeSong(song.id)
+      );
+      if (done === 'changed') sayNotRemoved(song.name);
+      else removed++;
+    }
+    this.sync();
+    return removed;
+  };
+  /**
    * `place` is where a prompt asked the song to go (askSongName), said again when sync could not
    * keep it there; with none, sync's rule for no prompt applies.
    */
@@ -107,6 +131,15 @@ class SongsStore {
     song.folderId = folderId;
     const { id } = song;
     if (id !== null)
+      await syncHooks.written(id, () => songService.setSongFolder(id, folderId), 'details');
+    this.sync();
+  };
+  /**
+   * Puts each of the songs `ids` in the folder `folderId` (null: in none), as addSongToFolder does
+   * for one, and reads the songs again once, after the last.
+   */
+  addSongsToFolder = async (ids: readonly string[], folderId: string | null) => {
+    for (const id of ids)
       await syncHooks.written(id, () => songService.setSongFolder(id, folderId), 'details');
     this.sync();
   };

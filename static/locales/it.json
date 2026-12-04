@@ -62,6 +62,9 @@
   },
   "confirm": {
     "delete_song": "Vuoi davvero eliminare il brano \"{{song_name}}\"?",
+    "delete_songs+one": "Vuoi davvero eliminare {{number}} brano?",
+    "delete_songs+many": "Vuoi davvero eliminare {{number}} di brani?",
+    "delete_songs+other": "Vuoi davvero eliminare {{number}} brani?",
     "confirm_import_opened_file": "Hai aperto i file \"{{files_names}}\". Vuoi importarli?"
   },
   "common": {
@@ -226,7 +229,21 @@
     "composed": "Composti",
     "vsrg": "VSRG",
     "midi": "MIDI",
-    "song_library": "Raccolta"
+    "song_library": "Raccolta",
+    "select": "Seleziona",
+    "select_songs": "Seleziona brani",
+    "selected_count": "Selezionati: {{number}}",
+    "select_all": "Seleziona tutti",
+    "select_none": "Deseleziona tutti",
+    "selection_actions": "Azioni per i brani selezionati",
+    "stop_selecting": "Termina la selezione",
+    "select_song": "Seleziona \"{{song_name}}\"",
+    "select_folder_songs": "Seleziona tutti i brani in \"{{folder_name}}\"",
+    "folder_selected_count": "Selezionati in questa cartella: {{number}}",
+    "move_to_folder": "Sposta nella cartella",
+    "songs_moved_to_folder": "Brani spostati: {{number}}",
+    "songs_downloaded": "Brani scaricati: {{number}}",
+    "songs_deleted": "Brani eliminati: {{number}}"
   },
   "settings": {
     "toggle_metronome": "Attiva o disattiva il metronomo",
@@ -1790,6 +1807,11 @@
     "move_to_account": "Sposta nel mio account",
     "keep_on_device": "Tieni solo su questo dispositivo",
     "keep_on_device_question": "Tenere \"{{song_name}}\" solo su questo dispositivo?\n\nUscirà dal tuo account. Ciascuno dei tuoi altri dispositivi tiene la copia che ha, ma le modifiche non passano più tra loro.",
+    "move_many_to_account": "Sposta {{number}} nel mio account",
+    "keep_many_on_device": "Tieni {{number}} solo su questo dispositivo",
+    "keep_many_on_device_question": "Tenere questi brani solo su questo dispositivo? Brani: {{number}}.\n\nUsciranno dal tuo account. Ciascuno dei tuoi altri dispositivi tiene le copie che ha, ma le modifiche non passano più tra loro.",
+    "kept_many_on_device": "Brani ora solo su questo dispositivo: {{number}}",
+    "waiting_device_count": "Brani in attesa di uscire dal tuo account: {{number}}",
     "moved_to_account": "\"{{song_name}}\" ora è nel tuo account.",
     "kept_on_device": "\"{{song_name}}\" ora è solo su questo dispositivo.",
     "move_waiting_account": "\"{{song_name}}\" è in attesa di essere salvato nel tuo account. Verrà salvato appena il tuo account sarà raggiungibile.",

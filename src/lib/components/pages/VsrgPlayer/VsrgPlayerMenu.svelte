@@ -219,6 +219,7 @@
           exclude={excludedSongs}
           style="margin-top:0.6rem"
           SongComponent={VsrgPlayerSongRow}
+          selectable
           componentProps={{
             folders: folderStore.folders,
             currentSongId: vsrgPlayerStore.currentSong.song?.id ?? null,

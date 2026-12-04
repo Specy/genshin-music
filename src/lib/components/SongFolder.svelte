@@ -17,7 +17,12 @@
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
   import FaEllipsisH from './icons/FaEllipsisH.svelte';
   import FolderSyncMark from './music/FolderSyncMark.svelte';
+  import TickBox from './inputs/TickBox.svelte';
   import { music } from '$lib/music/switch.svelte';
+  import IconSquareCheck from '~icons/fa6-regular/square-check';
+  import { songSelection } from './songSelection.svelte';
+  import { folderTick } from './songSelection';
+  import { language } from '$i18n/binding.svelte';
 
   // CSS (.folder/.folder-header/.folder-header-button/.folder-name) lives in
   // this file's own style block at the bottom. `.dropdown-select` on the
@@ -75,6 +80,28 @@
   let folderName = $derived(data.name);
 
   const wrapperStyle = $derived(`background-color:${backgroundColor};color:${color}`);
+
+  // The Selection of the Songs Panel this folder is in, or null in a list without one (the Sheet
+  // Visualizer's, the list of songs to move to the account): it then draws nothing for it.
+  const selection = songSelection();
+  const selecting = $derived(selection?.active ?? false);
+  const listedIds = $derived(data.songs.flatMap((song) => (song.id === null ? [] : [song.id])));
+  const tick = $derived(
+    selection !== null && selecting ? folderTick(listedIds, selection.ticked) : 'none'
+  );
+  const tickedHere = $derived(
+    selection !== null && selecting ? listedIds.filter((id) => selection.has(id)).length : 0
+  );
+  const tickedHereText = $derived(new Intl.NumberFormat(language()).format(tickedHere));
+
+  function tickFolder() {
+    selection?.setMany(listedIds, tick !== 'all');
+  }
+
+  function selectSongs() {
+    isRenaming = false;
+    selection?.start(listedIds);
+  }
 
   function toggleExpanded() {
     if (isRenaming) return;
@@ -164,14 +191,44 @@
       {#if places && music.on && music.signedIn}
         <FolderSyncMark songs={data.songs} />
       {/if}
+      {#if !expanded && tickedHere > 0}
+        <span class="folder-tick-count">
+          <span aria-hidden="true">{tickedHereText}</span>
+          <span class="folder-tick-count-text"
+            >{t('menu:folder_selected_count', { number: tickedHereText })}</span
+          >
+        </span>
+      {/if}
     </div>
-    {#if !isDefault}
+    {#if selecting}
+      <!-- Beside the header's own action, not inside it: ticking the folder's songs does not open
+           or close it. Last in the header, where the folder's "⋯" is while not selecting, as a
+           row's checkbox stands where its "⋯" was. Checked when all its listed songs are ticked,
+           half when some are. -->
+      <TickBox
+        class="folder-tick-box"
+        inputClass="folder-tick"
+        checked={tick === 'all'}
+        indeterminate={tick === 'some'}
+        disabled={listedIds.length === 0}
+        ariaLabel={t('menu:select_folder_songs', { folder_name: data.name })}
+        onchange={tickFolder}
+      />
+    {/if}
+    {#if !isDefault && !selecting}
       <FloatingDropdown
         offset={2.3}
         ignoreClickOutside={isRenaming}
         onClose={() => (isRenaming = false)}
         Icon={FaEllipsisH}
       >
+        {#if selection !== null}
+          <!-- Starting the Selection hides this menu with the rest of the folder's own "⋯". -->
+          <FloatingDropdownRow onclick={selectSongs} disabled={listedIds.length === 0}>
+            <IconSquareCheck style="margin-right:0.4rem" />
+            <FloatingDropdownText text={t('menu:select_songs')} />
+          </FloatingDropdownRow>
+        {/if}
         <FloatingDropdownRow onclick={toggleRename}>
           <svg
             stroke="currentColor"
@@ -310,5 +367,40 @@
     padding: 0;
     max-width: 20rem;
     padding-left: 0.3rem;
+  }
+
+  /* While selecting: the folder's checkbox (TickBox, a component of its own), last in the header
+     and outside its own button, over the checkboxes of its rows. */
+  .folder-header :global(.folder-tick-box) {
+    margin: 0 0.775rem 0 0.4rem;
+  }
+
+  /* SongFolderContent's padding is 0.1rem less here, and the rows' checkboxes that much nearer
+     the folder's edge. */
+  @media only screen and (max-width: 920px) {
+    .folder-header :global(.folder-tick-box) {
+      margin-right: 0.675rem;
+    }
+  }
+
+  /* How many of a closed folder's songs are ticked. Its words are for screen readers alone. */
+  .folder-tick-count {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0.1rem 0.55rem;
+    border-radius: 1rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.85rem;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .folder-tick-count-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

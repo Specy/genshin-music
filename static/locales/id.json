@@ -62,6 +62,7 @@
     },
     "confirm": {
         "delete_song": "Apakah Anda yakin ingin menghapus lagu \"{{song_name}}\"?",
+        "delete_songs+other": "Apakah Anda yakin ingin menghapus {{number}} lagu?",
         "confirm_import_opened_file": "Anda membuka file \"{{files_names}}\", apakah Anda ingin mengimpornya?"
     },
     "common": {
@@ -226,7 +227,21 @@
         "composed": "Tersusun",
         "vsrg": "VSRG",
         "midi": "MIDI",
-        "song_library": "Library lagu"
+        "song_library": "Library lagu",
+        "select": "Pilih",
+        "select_songs": "Pilih lagu",
+        "selected_count": "{{number}} dipilih",
+        "select_all": "Pilih semua",
+        "select_none": "Batalkan semua pilihan",
+        "selection_actions": "Tindakan untuk lagu yang dipilih",
+        "stop_selecting": "Berhenti memilih",
+        "select_song": "Pilih \"{{song_name}}\"",
+        "select_folder_songs": "Pilih semua lagu di \"{{folder_name}}\"",
+        "folder_selected_count": "Dipilih di folder ini: {{number}}",
+        "move_to_folder": "Pindahkan ke folder",
+        "songs_moved_to_folder": "Lagu yang dipindahkan: {{number}}",
+        "songs_downloaded": "Lagu yang diunduh: {{number}}",
+        "songs_deleted": "Lagu yang dihapus: {{number}}"
     },
     "settings": {
         "toggle_metronome": "Beralih metronom",
@@ -1774,6 +1789,11 @@
         "move_to_account": "Pindahkan ke akun saya",
         "keep_on_device": "Simpan hanya di perangkat ini",
         "keep_on_device_question": "Simpan \"{{song_name}}\" hanya di perangkat ini?\n\nLagu ini akan keluar dari akun Anda. Setiap perangkat Anda yang lain tetap menyimpan salinan yang dimilikinya, tetapi perubahan tidak lagi berpindah di antara perangkat tersebut.",
+        "move_many_to_account": "Pindahkan {{number}} ke akun saya",
+        "keep_many_on_device": "Simpan {{number}} hanya di perangkat ini",
+        "keep_many_on_device_question": "Simpan lagu-lagu ini hanya di perangkat ini? Lagu: {{number}}.\n\nLagu-lagu ini akan keluar dari akun Anda. Setiap perangkat Anda yang lain tetap menyimpan salinan yang dimilikinya, tetapi perubahan tidak lagi berpindah di antara perangkat tersebut.",
+        "kept_many_on_device": "Lagu yang sekarang hanya ada di perangkat ini: {{number}}",
+        "waiting_device_count": "Lagu yang menunggu keluar dari akun Anda: {{number}}",
         "moved_to_account": "\"{{song_name}}\" sekarang ada di akun Anda.",
         "kept_on_device": "\"{{song_name}}\" sekarang hanya ada di perangkat ini.",
         "move_waiting_account": "\"{{song_name}}\" menunggu disimpan ke akun Anda. Lagu ini akan disimpan di sana begitu akun Anda dapat dijangkau.",

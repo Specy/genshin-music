@@ -496,6 +496,7 @@
           onCreateFolder={createFolder}
           style="margin-top:0.6rem"
           SongComponent={PlayerSongRow}
+          selectable
           componentProps={{
             folders: folderStore.folders,
             currentSongId: playerStore.song?.id ?? null,

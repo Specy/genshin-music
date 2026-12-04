@@ -62,6 +62,7 @@
     },
     "confirm": {
         "delete_song": "本当に曲 \"{{song_name}}\" を削除してもよろしいですか？",
+        "delete_songs+other": "本当に {{number}} 曲を削除してもよろしいですか？",
         "confirm_import_opened_file": "ファイル \"{{files_names}}\" を開きました。インポートしますか？"
     },
     "common": {
@@ -226,7 +227,21 @@
         "composed": "作成済み曲",
         "vsrg": "VSRG",
         "midi": "MIDI",
-        "song_library": "曲ライブラリ"
+        "song_library": "曲ライブラリ",
+        "select": "選択",
+        "select_songs": "曲を選択",
+        "selected_count": "{{number}} 曲を選択中",
+        "select_all": "すべて選択",
+        "select_none": "選択を解除",
+        "selection_actions": "選択した曲の操作",
+        "stop_selecting": "選択を終了",
+        "select_song": "「{{song_name}}」を選択",
+        "select_folder_songs": "「{{folder_name}}」の曲をすべて選択",
+        "folder_selected_count": "このフォルダで選択中の曲：{{number}}",
+        "move_to_folder": "フォルダに移動",
+        "songs_moved_to_folder": "移動した曲：{{number}}",
+        "songs_downloaded": "ダウンロードした曲：{{number}}",
+        "songs_deleted": "削除した曲：{{number}}"
     },
     "settings": {
         "toggle_metronome": "メトロノームを切り替え",
@@ -1774,6 +1789,11 @@
         "move_to_account": "アカウントに移動",
         "keep_on_device": "この端末にだけ残す",
         "keep_on_device_question": "「{{song_name}}」をこの端末にだけ残しますか？\n\nアカウントからは外れます。ほかの端末はそれぞれ今あるコピーを残しますが、端末どうしで変更は伝わらなくなります。",
+        "move_many_to_account": "{{number}} 曲をアカウントに移動",
+        "keep_many_on_device": "{{number}} 曲をこの端末にだけ残す",
+        "keep_many_on_device_question": "これらの曲をこの端末にだけ残しますか？曲数：{{number}}\n\nアカウントからは外れます。ほかの端末はそれぞれ今あるコピーを残しますが、端末どうしで変更は伝わらなくなります。",
+        "kept_many_on_device": "この端末にだけ残した曲：{{number}}",
+        "waiting_device_count": "アカウントから外れるのを待っている曲：{{number}}",
         "moved_to_account": "「{{song_name}}」はアカウントに入りました。",
         "kept_on_device": "「{{song_name}}」はこの端末にだけあります。",
         "move_waiting_account": "「{{song_name}}」はアカウントへの保存待ちです。アカウントに接続でき次第、保存されます。",

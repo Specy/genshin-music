@@ -62,6 +62,9 @@
   },
   "confirm": {
     "delete_song": "Tem certeza de que deseja excluir a música \"{{song_name}}\"?",
+    "delete_songs+one": "Tem certeza de que deseja excluir {{number}} música?",
+    "delete_songs+many": "Tem certeza de que deseja excluir {{number}} de músicas?",
+    "delete_songs+other": "Tem certeza de que deseja excluir {{number}} músicas?",
     "confirm_import_opened_file": "Você abriu os arquivos \"{{files_names}}\", deseja importá-los?"
   },
   "common": {
@@ -226,7 +229,21 @@
     "composed": "Composições",
     "vsrg": "VSRG",
     "midi": "MIDI",
-    "song_library": "Biblioteca"
+    "song_library": "Biblioteca",
+    "select": "Selecionar",
+    "select_songs": "Selecionar músicas",
+    "selected_count": "Selecionadas: {{number}}",
+    "select_all": "Selecionar todas",
+    "select_none": "Desmarcar todas",
+    "selection_actions": "Ações para as músicas selecionadas",
+    "stop_selecting": "Parar de selecionar",
+    "select_song": "Selecionar \"{{song_name}}\"",
+    "select_folder_songs": "Selecionar todas as músicas de \"{{folder_name}}\"",
+    "folder_selected_count": "Selecionadas nesta pasta: {{number}}",
+    "move_to_folder": "Mover para a pasta",
+    "songs_moved_to_folder": "Músicas movidas: {{number}}",
+    "songs_downloaded": "Músicas baixadas: {{number}}",
+    "songs_deleted": "Músicas excluídas: {{number}}"
   },
   "settings": {
     "toggle_metronome": "Alternar metrônomo",
@@ -1790,6 +1807,11 @@
     "move_to_account": "Mover para minha conta",
     "keep_on_device": "Manter só neste dispositivo",
     "keep_on_device_question": "Manter \"{{song_name}}\" só neste dispositivo?\n\nEla sai da sua conta. Cada um dos seus outros dispositivos fica com a cópia que tem, mas as alterações deixam de passar entre eles.",
+    "move_many_to_account": "Mover {{number}} para minha conta",
+    "keep_many_on_device": "Manter {{number}} só neste dispositivo",
+    "keep_many_on_device_question": "Manter estas músicas só neste dispositivo? Músicas: {{number}}.\n\nElas saem da sua conta. Cada um dos seus outros dispositivos fica com as cópias que tem, mas as alterações deixam de passar entre eles.",
+    "kept_many_on_device": "Músicas agora só neste dispositivo: {{number}}",
+    "waiting_device_count": "Músicas aguardando para sair da sua conta: {{number}}",
     "moved_to_account": "\"{{song_name}}\" agora está na sua conta.",
     "kept_on_device": "\"{{song_name}}\" agora está só neste dispositivo.",
     "move_waiting_account": "\"{{song_name}}\" está aguardando para ser salva na sua conta. Ela será salva assim que for possível acessar sua conta.",
