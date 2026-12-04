@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'vitest'
+import {describe, expect, it, vi} from 'vite-plus/test'
 import {ReaderPassKeeper, type ListeningRefusal} from '../src/lib/music/library/readerPass'
 import {standInCheck} from '../src/lib/music/library/readerCheck'
 

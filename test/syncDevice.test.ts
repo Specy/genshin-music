@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {SONG_FILE_COMPRESSION, decodeSongFile, encodeSongFile, sameContent, sameSong} from '../src/lib/sync/songFile'
 import {SONG_FILE_MAX_BYTES} from '../src/lib/sync/service'
 import {MUSIC_SERVICE_ORIGIN, isMusicServiceAddress} from '../src/lib/sync/config'

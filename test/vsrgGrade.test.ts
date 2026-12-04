@@ -11,7 +11,7 @@
 // - the weights drift off holds. A held note pays out a `perfect` every 300ms, so weighting
 //   `perfect` under `amazing` would quietly cap every hold-heavy chart below the top grades, in a
 //   way that looks like the player's fault.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {GRADE_THRESHOLDS, vsrgAccuracy, vsrgGrade, type VsrgHitTally} from '$stores/vsrgGrade'
 
 function tally(counts: Partial<VsrgHitTally>): VsrgHitTally {

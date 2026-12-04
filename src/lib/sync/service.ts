@@ -126,7 +126,8 @@ type SyncCode =
   | 'PLACE_FORGOTTEN';
 
 export type ServiceError =
-  Extract<ContractErrorView<MusicClientError>, { readonly code: SyncCode }> | AppOwnError;
+  | Extract<ContractErrorView<MusicClientError>, { readonly code: SyncCode }>
+  | AppOwnError;
 
 export type ServiceErrorCode = ServiceError['code'];
 

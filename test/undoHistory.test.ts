@@ -6,7 +6,7 @@
 //
 // Plain `.ts` like every other suite: the runes stay inside UndoHistory.svelte.ts and
 // test/signals.svelte.ts (the split test/reactivePublish.test.ts already uses).
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {UNDO_HISTORY_CAP, UndoHistory, type UndoStep} from '$core/Songs/UndoHistory.svelte'
 import {flushEffects, observeDerived} from './signals.svelte'
 

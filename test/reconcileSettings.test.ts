@@ -4,7 +4,7 @@
 // The rules are pinned against a small hand-written schema first (one setting per rule, so a
 // failure names the rule), then end to end through SettingsService and localStorage with the real
 // player settings, which is where a user's blob actually comes from.
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {APP_NAME, INSTRUMENTS, PlayerSettings} from './imports'
 import {reconcileSettings} from '../src/lib/core/Services/reconcileSettings'
 import {settingsService} from '../src/lib/core/Services/SettingsService'

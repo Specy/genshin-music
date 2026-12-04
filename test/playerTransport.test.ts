@@ -8,7 +8,7 @@
 // What is under test is WHERE ON THE AUDIO CLOCK each event is committed and WHEN the sounding
 // cursor reaches it; no audio is involved - commitEvent is the transport's entire audio output, and
 // the callbacks record everything they are handed.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     PLAYER_TRANSPORT_START_MARGIN_S,
     PlayerTransport,

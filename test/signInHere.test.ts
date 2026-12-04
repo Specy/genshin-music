@@ -1,6 +1,6 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
-// A local run of the App against Beta's music service (npm run dev:* -- --music=beta): Beta takes
+// A local run of the App against Beta's music service (pnpm run dev:* --music=beta): Beta takes
 // from a local address only the public reads of the Song Library, and its sign-in cookie is never
 // sent from another site. The run tells the App (PUBLIC_MUSIC_SIGN_IN=off, scripts/musicService.js),
 // which then says so in the place of signing in, and asks the service nothing about who is signed in.

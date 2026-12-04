@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {readFileSync, readdirSync} from 'node:fs'
 import {join, sep} from 'node:path'
 import {i18n, isLanguageLoaded, setI18nLanguage} from '../src/lib/i18n/i18n'

@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it} from 'vite-plus/test'
 import {readFileSync} from 'node:fs'
 import {createInstance} from 'i18next'
 import Markdown from '../src/lib/components/utility/Markdown.svelte'

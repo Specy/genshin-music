@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { HeldNoteRegistry, holderToken } from '../src/lib/audio/HeldNoteRegistry';
 import { spanForHeldMs } from '../src/lib/core/Songs/sustainQuantize';
 import { MIDIProvider } from '../src/lib/providers/MIDIProvider';

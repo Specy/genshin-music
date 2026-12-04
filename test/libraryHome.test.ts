@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // Home's card for the Song Library (the owner's choice 1): wide and short under the two big cards,
 // marked "New!" until the library is first opened, and there only while the music switch is on.

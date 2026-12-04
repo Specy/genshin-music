@@ -1,6 +1,6 @@
 // The experiment environment's build and deploy (scripts/experiment.js): what the build is given,
 // and what keeps a deploy from going out without the site key or with another account's token.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { EXPERIMENT, experimentBuildEnv, experimentProblem } from '../scripts/experiment.js';
 
 describe('the experiment environment', () => {

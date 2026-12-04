@@ -1,6 +1,6 @@
 import ts from 'typescript'
 import {dirname, join} from 'node:path'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 
 // The options of the App's questions (src/lib/stores/AsyncPromptStore.svelte.ts) and of its dialog
 // frame (src/lib/components/shell/dialogFrame.ts) are typed so that a wrong combination cannot be

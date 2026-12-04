@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, ComposedSong, INSTRUMENTS, RecordedSong, songService, VsrgHitObject, VsrgSong, VsrgTrack} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {AppError} from '$core/Errors'

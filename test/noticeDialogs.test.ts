@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it} from 'vite-plus/test'
 import {BROWSER_DIALOGS, NoticeDialogs, SETTLE_MS, type DialogParts} from '../src/lib/music/noticeDialogs.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {reactiveProps} from './signals.svelte'

@@ -2,10 +2,10 @@
 // (scripts/experiment.js; specy-services' README, "The experiment environment"). Run by the owner,
 // after specy-services' servers are deployed to experiment, with the experiment profile's token:
 //
-//   PUBLIC_TURNSTILE_SITE_KEY=<the key infra:plan prints> cf-exec experiment npm run deploy:experiment
-//   PUBLIC_TURNSTILE_SITE_KEY=<the key> npm run build:experiment      # the build alone, no token
+//   PUBLIC_TURNSTILE_SITE_KEY=<the key infra:plan prints> cf-exec experiment pnpm run deploy:experiment
+//   PUBLIC_TURNSTILE_SITE_KEY=<the key> pnpm run build:experiment      # the build alone, no token
 //
-// It builds as `npm run build:all` does (scripts/buildApp.js), then runs
+// It builds as `pnpm run build:all` does (scripts/buildApp.js), then runs
 // `wrangler deploy --env sky-experiment` and `--env genshin-experiment`.
 import clc from 'cli-color';
 import { execSync } from 'child_process';
@@ -27,6 +27,6 @@ if (buildOnly) process.exit(0);
 
 for (const { app, environment, origin } of EXPERIMENT.apps) {
   console.log(clc.bold.yellow(`Deploying ${app} to ${origin}`));
-  execSync(`npx wrangler deploy --env ${environment}`, { stdio: 'inherit', env });
+  execSync(`pnpm exec wrangler deploy --env ${environment}`, { stdio: 'inherit', env });
 }
 console.log(clc.bold.green('Both Apps are deployed to experiment.'));

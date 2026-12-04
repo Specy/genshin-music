@@ -16,7 +16,7 @@ const SNAPSHOT_PATH = './.superpowers/sdd/build-hashes.json';
 // (BUILD_VERSION_NAME) fall back to a fresh timestamp only when these are
 // absent, so pinning them here - identically for the snapshot build and every
 // compare build - is what makes two builds of identical source hash
-// identically. Every other caller (npm run build:genshin directly, CI
+// identically. Every other caller (pnpm run build:genshin directly, CI
 // deploys) leaves them unset and keeps getting a real per-deploy value.
 const FIXED_BUILD_ENV = {
   PUBLIC_SW_VERSION: 'comment-only-check',
@@ -73,7 +73,7 @@ function walkFiles(dir) {
 }
 
 function buildGenshin() {
-  execSync('npm run build:genshin', {
+  execSync('pnpm run build:genshin', {
     stdio: 'inherit',
     env: { ...process.env, ...FIXED_BUILD_ENV },
   });

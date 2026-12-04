@@ -1,5 +1,5 @@
 import {createRawSnippet, flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import DialogFrame from '../src/lib/components/shell/DialogFrame.svelte'
 import AsyncPrompt from '../src/lib/components/shell/AsyncPrompt.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'

@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {cutToLength, withoutRefusedCharacters} from '../src/lib/music/textFit'
 import {firstForm, formProblems, problemText, type PublishForm} from '../src/lib/music/library/publish.svelte'
 import {PUBLISHED_TITLE_MAX} from '../src/lib/music/contract'

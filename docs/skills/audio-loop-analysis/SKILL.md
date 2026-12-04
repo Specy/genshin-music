@@ -70,8 +70,8 @@ Do not choose solely by the aggregate rank. Balance:
 Store six decimal places. At 48 kHz this retains the chosen decoded frame to substantially better than half a sample. Add per-note overrides when the samples are not normalized.
 
 For this repository, update the instrument's `meta.json` and regenerate the
-game's `config-surface-v2` fixture (`npm run test:update-fixtures`), then run the
-config-surface, sustain voice, and consistency tests plus `npm run check:sky`.
+game's `config-surface-v2` fixture (`pnpm run test:update-fixtures`), then run the
+config-surface, sustain voice, and consistency tests plus `pnpm run check:sky`.
 
 ## Interpret limitations
 

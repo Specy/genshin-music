@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // What the person's own songs show of the Song Library (the interface study, 3.8, and the
 // additions A6 and A17): in a Songs panel, a Download's "⋯" opens the song it came from in the

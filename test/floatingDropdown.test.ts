@@ -1,5 +1,5 @@
 import {createRawSnippet, flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import FloatingDropdown from '../src/lib/components/utility/FloatingDropdown.svelte'
 import FaEllipsisH from '../src/lib/components/icons/FaEllipsisH.svelte'
 

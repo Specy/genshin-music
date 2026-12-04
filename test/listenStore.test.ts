@@ -1,5 +1,5 @@
 import {flushSync} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 import {ListenStore, showsMiniPlayer, type ListenRequest} from '../src/lib/stores/ListenStore.svelte'
 import type {ListenAudio} from '../src/lib/music/listen/playback'
 import {playerStore} from '../src/lib/stores/PlayerStore.svelte'

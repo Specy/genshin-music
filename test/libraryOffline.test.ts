@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The Song Library's page and a song's page when the service gives no answer, with no connection or
 // with one (the interface study, 3.4, 3.5 and 3.15, A9), against the stand-in of the music App

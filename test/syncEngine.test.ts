@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'vitest'
+import {describe, expect, it, vi} from 'vite-plus/test'
 import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type SyncClock} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
 import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'

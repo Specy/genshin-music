@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'vitest'
+import {describe, expect, it, vi} from 'vite-plus/test'
 import {I18nCache, I18N_VERSIONS, type SerializedLocale} from '../src/lib/i18n/i18nCache'
 import type {AppI18N} from '../src/lib/i18n/i18n'
 import {i18n_en} from '../src/lib/i18n/locales/en'

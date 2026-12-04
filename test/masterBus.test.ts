@@ -1,7 +1,7 @@
 // The master bus (MasterBus.ts): the limiter every audible path ends in. jsdom has no Web Audio,
 // so what is held here is the wiring and the numbers; how the real compressor behaves on real
 // samples was measured in Chromium and is recorded in that file's header.
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { fadeMasterBus, MASTER_BUS_FADE_S, masterBusOf } from '../src/lib/audio/MasterBus';
 
 function fakeContext() {

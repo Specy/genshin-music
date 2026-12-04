@@ -2,7 +2,7 @@
 // Contract's package: its own tests (specy-services, packages/specy-client/test/sign-in/sign-in.test.ts,
 // at the server's commit 9beb217), run against the App's reader under the package's names and shapes,
 // so that the package can take its place by its import alone.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {readSignInReturn} from '../src/lib/music/signInReturn'
 import {
     SIGN_IN_FAILURES,

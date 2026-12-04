@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The Player's Library tab with the switch on (src/lib/components/music/library/PlayerLibraryTab.svelte;
 // the interface study, 3.4; the owner's choice 5; A2), in the Player's menu, against the stand-in of

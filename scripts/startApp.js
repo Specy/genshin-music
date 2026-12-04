@@ -45,7 +45,7 @@ async function execute() {
   if (music === 'local')
     console.log(clc.yellow("Start the local servers first: specy-services' pnpm start."));
   if (env.PUBLIC_MUSIC_SIGN_IN === 'off') console.log(clc.red.bold(BETA_FROM_LOCAL_NOTE));
-  execSync(`npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`, {
+  execSync(`pnpm run dev --host 127.0.0.1 --port ${port} --strictPort`, {
     stdio: 'inherit',
     env: { ...process.env, ...env, PUBLIC_GAME: id, PUBLIC_SW_VERSION: SW_VERSION },
   });

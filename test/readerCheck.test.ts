@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {loadTurnstile, standInCheck, STAND_IN_CHECK_TOKENS, TURNSTILE_SCRIPT, turnstileCheck, type TurnstileApi, type TurnstileOptions} from '../src/lib/music/library/readerCheck'
 import {READER_PASS_CHECK_ACTION} from '../src/lib/music/contract'
 import {demoCheckVerdict} from '../src/lib/music/demoChoice'

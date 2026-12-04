@@ -2,7 +2,7 @@
 // classes build and serialize in the running game is a song to the package, and the facts the
 // package works out are the ones the app's own model gives. It runs once per game, like every test.
 import {readFileSync} from 'node:fs'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {complexity, GAMES, KEY_PATTERN, LIMITS, readSong, songFacts, type SongFile} from '@specy/song-format'
 import {
     APP_NAME,

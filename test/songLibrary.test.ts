@@ -3,7 +3,7 @@
 // same song (a load, a save, clone()) keeps it whole; a copy, a conversion and a file exported for
 // another person keep where a Download came from and forget what the original was published as.
 import {readFileSync} from 'node:fs'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, ComposedSong, INSTRUMENTS, RecordedSong, songService, VsrgSong} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {fileService} from '$core/Services/FileService'

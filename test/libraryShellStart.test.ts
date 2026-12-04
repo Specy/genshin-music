@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A library page the service worker answered with the library's shell, with no connection
 // (src/service-worker.ts): no server rendered it, so its first load reads nothing for the server's

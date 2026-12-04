@@ -135,7 +135,8 @@ export type ProfileProblem =
   | {
       readonly field: 'name';
       readonly kind:
-        Extract<TextFault, 'too-long' | 'character' | 'address' | 'claims'> | 'refused';
+        | Extract<TextFault, 'too-long' | 'character' | 'address' | 'claims'>
+        | 'refused';
     }
   | {
       readonly field: 'handle';

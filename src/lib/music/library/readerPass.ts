@@ -37,7 +37,8 @@ export const CHECK_BUDGET_MS = 5_000;
 
 /** What the check gives: a token for one use, or nothing, when it cannot run here. */
 export type CheckRun =
-  { readonly kind: 'token'; readonly token: string } | { readonly kind: 'unavailable' };
+  | { readonly kind: 'token'; readonly token: string }
+  | { readonly kind: 'unavailable' };
 
 /** What a run of the check is told by the keeper, and tells it. */
 export interface CheckWatch {
@@ -54,7 +55,8 @@ export interface HumanCheck {
 
 /** A pass to read with, or none: the read goes with none. */
 export type PassOutcome =
-  { readonly kind: 'pass'; readonly pass: string } | { readonly kind: 'none' };
+  | { readonly kind: 'pass'; readonly pass: string }
+  | { readonly kind: 'none' };
 
 /** The refusals of the Listening Limit, which a question says. */
 export type ListeningRefusal = Extract<

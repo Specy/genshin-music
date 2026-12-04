@@ -2,7 +2,7 @@
 // header), so these run the Voice/Instrument sustain logic against a minimal fake
 // implementing exactly the WebAudio surface the engine touches — wiring, loop points,
 // release-ramp scheduling, and registry behavior are what's under test, not DSP.
-import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
+import {beforeEach, afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {Voice} from '../src/lib/audio/Voice'
 import {Instrument} from '../src/lib/audio/Instrument.svelte'
 import {Recording} from '../src/lib/core/Songs/SongClasses'

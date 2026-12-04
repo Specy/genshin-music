@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, RecordedSong, TEMPO_CHANGERS, VisualSong} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {Instrument} from '$lib/audio/Instrument.svelte'

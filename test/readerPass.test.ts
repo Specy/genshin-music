@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {CHECK_BUDGET_MS, RENEW_BEFORE_MS, ReaderPassKeeper, type CheckRun, type CheckWatch, type HumanCheck, type ListeningRefusal} from '../src/lib/music/library/readerPass'
 import {musicAppStandIn, type StandInListening} from '../src/lib/music/standIn'
 import {READER_PASS_SECONDS} from '../src/lib/music/contract'

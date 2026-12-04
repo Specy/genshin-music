@@ -1,5 +1,5 @@
 import {readFileSync, readdirSync} from 'node:fs'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {HANDLE_RULES_MESSAGE, messageOf, musicText, signInReturnMessage, type MusicMessage} from '../src/lib/music/messages'
 import type {MusicError} from '../src/lib/music/contract'
 import {i18n_en} from '../src/lib/i18n/locales/en'

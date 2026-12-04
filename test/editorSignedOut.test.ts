@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // With the switch on and nobody signed in, an editor opens and saves as it did before sync, and
 // nothing of what an editor asks of sync while someone is signed in (src/lib/music/editorSync.svelte.ts)

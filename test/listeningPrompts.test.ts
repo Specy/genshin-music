@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // What the person is told when the Listening Limit refuses a song's file
 // (src/lib/music/library/listeningPrompts.ts): the App's own question, its words for each refusal,

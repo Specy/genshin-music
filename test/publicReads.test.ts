@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {clientReadsHeader, MUSIC_OFF, musicPublicContract, pagesReader, readPublic} from '../src/lib/music/publicReads'
 import {encodeRpc} from '../src/lib/music/demoPages'
 import {musicAppStandIn} from '../src/lib/music/standIn'

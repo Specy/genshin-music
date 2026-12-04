@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {render} from 'svelte/server'
-import {describe, expect, it, vi} from 'vitest'
+import {describe, expect, it, vi} from 'vite-plus/test'
 
 // The pages of accounts and of the Song Library as the server gives them: rendered for a request,
 // or prerendered at build time (/account, /account/profile, /account/songs, /library/publish), with

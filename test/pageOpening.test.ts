@@ -1,5 +1,5 @@
 import {createRawSnippet, flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The page opening (src/lib/components/shell/pageOpening.ts): a page's top-level blocks rise and
 // fade in one after the other when it opens, and at no other time. DefaultPage plays it on an

@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A part of accounts, sync or the Song Library that MusicOnly or MusicPart loads lazily, and that
 // cannot be loaded (no connection on a first visit, say): the App's line for it with "Try again",

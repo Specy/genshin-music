@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {music, musicSourceOf, startMusic, stopMusic, type SwitchInputs} from '../src/lib/music/switch.svelte'
 import {demoAsked, MUSIC_DEMO_FLAG} from '../src/lib/music/demoChoice'
 import {MUSIC_SERVICE_ORIGIN} from '../src/lib/sync/config'

@@ -2,7 +2,7 @@
 // the package's own tests (specy-services, packages/specy-client/test/music/text.test.ts, at the
 // server's commit 9beb217), run against the copy, each schema of the Contract read through the
 // copy's function for it. To be deleted with the copy, when the real client goes in.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     descriptionFault,
     handleReserved,

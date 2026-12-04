@@ -1,5 +1,5 @@
 import {createRawSnippet, flushSync, mount, unmount} from 'svelte'
-import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The root error page (src/routes/+error.svelte), with the music switch off: a page of the App's own
 // whose code could not be fetched with no connection, as reached by a link to a page not opened

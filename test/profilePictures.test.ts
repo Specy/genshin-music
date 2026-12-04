@@ -1,5 +1,5 @@
 import {mount, unmount, flushSync} from 'svelte'
-import {afterEach, describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it} from 'vite-plus/test'
 import {readdirSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 

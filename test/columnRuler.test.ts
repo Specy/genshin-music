@@ -29,7 +29,7 @@
  * for the same reason: the renderer that consumes it is behind a dynamic pixi import, and a zone
  * boundary is a place where being one pixel out is a gesture that does nothing.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { ComposedSong, ComposerSettings, INSTRUMENTS, TEMPO_CHANGERS } from './imports';
 import {
   COLUMN_RULER_BASE_LABEL_STEP,

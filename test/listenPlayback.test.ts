@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {listenableSong, ListenPlayback, planListen, type ListenAudio} from '../src/lib/music/listen/playback'
 import type {PlannedEvent, PlannedTrack} from '../src/lib/audio/OfflineSongRenderer'
 import {Instrument} from '../src/lib/audio/Instrument.svelte'

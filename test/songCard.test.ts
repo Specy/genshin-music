@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A Published Song's card (src/lib/components/music/library/SongCard.svelte), mounted alone with
 // the props a page gives it: who it names and how, its instruments and figures, the average of its

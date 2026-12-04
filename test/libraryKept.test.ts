@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {IDBFactory} from 'fake-indexeddb'
 
 // What the Song Library keeps on the device for reading offline (src/lib/music/library/kept.ts; the

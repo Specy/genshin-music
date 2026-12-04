@@ -13,7 +13,7 @@
  * dim cue has to cover the selected row too, since being selected does not make a track audible.
  */
 import {flushSync, mount, unmount, type ComponentProps} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 import InstrumentControls from '../src/lib/components/pages/Composer/InstrumentControls.svelte'
 import {ComposedSong, INSTRUMENTS, InstrumentData, isTrackAudible} from './imports'
 import {reactiveProps} from './signals.svelte'

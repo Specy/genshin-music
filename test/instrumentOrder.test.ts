@@ -1,6 +1,6 @@
 // THE ONE INSTRUMENT MENU ORDER (components/inputs/instrumentOrder.ts), shared by the settings
 // select and the floating pickers so the two can never disagree about where an instrument is.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {groupInstruments, sortInstrumentGroups, sortedInstruments, UNGROUPED} from '$cmp/inputs/instrumentOrder'
 import {INSTRUMENTS} from './imports'
 

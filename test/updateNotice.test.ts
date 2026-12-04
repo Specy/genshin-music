@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { fetchAppUpdate } from '$core/needsUpdate';
 import { PUBLISHED_UPDATE_URL } from '$core/sharedConfig';
 

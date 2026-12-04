@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A Published Song's sheet following its listen (src/lib/components/music/library/SongSheet.svelte):
 // while the song the panel shows is the one listened to, the frame being heard carries the mark and

@@ -5,7 +5,7 @@
 // test/audioModels.test.ts never calls `.load()`. What is under test is the ORDER and the
 // BOOKKEEPING of the rebuild (teardown before close, buffers re-decoded, routing carried across
 // by owner rather than by node), none of which needs a real renderer to be wrong.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { AudioProviderClass } from '../src/lib/providers/AudioProvider';
 import AudioRecorder from '../src/lib/audio/AudioRecorder';
 import { Instrument } from '../src/lib/audio/Instrument.svelte';

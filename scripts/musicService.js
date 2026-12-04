@@ -1,10 +1,10 @@
 // Which music App Service a local run of the App talks to (the owner's rule: local development uses
-// the LOCAL music service unless told otherwise). Read by scripts/startApp.js (npm run dev:sky,
-// npm run dev:genshin), scripts/buildApp.js (only when asked: a build for people takes its address
-// from the deploy workflows' variables) and scripts/previewApp.js (npm run preview:sky,
-// npm run preview:genshin), and by svelte.config.js for the development server's MUSIC binding.
+// the LOCAL music service unless told otherwise). Read by scripts/startApp.js (pnpm run dev:sky,
+// pnpm run dev:genshin), scripts/buildApp.js (only when asked: a build for people takes its address
+// from the deploy workflows' variables) and scripts/previewApp.js (pnpm run preview:sky,
+// pnpm run preview:genshin), and by svelte.config.js for the development server's MUSIC binding.
 //
-// Chosen with --music=<choice> on the command (npm run dev:sky -- --music=beta) or the environment
+// Chosen with --music=<choice> on the command (pnpm run dev:sky --music=beta) or the environment
 // variable MUSIC_SERVICE; --music wins. The choices:
 //   local  the music App Service of specy-services run on this machine (its `pnpm start`), at
 //          http://music-api.specy.localhost:8601, the default for dev:* and preview:*;

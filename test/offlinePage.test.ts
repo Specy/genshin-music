@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {JSDOM, VirtualConsole} from 'jsdom'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {LIBRARY_SHELL, LIBRARY_SHELL_FILES, OFFLINE_PAGE_WORDS, answersWithLibraryShell, answersWithOfflinePage, filesNamedBy, isLibraryRenderedPage, keepShell, keptShell, listedFiles, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
 // @ts-expect-error -- a script of the repository, in plain JavaScript with no types
 import {libraryShellFiles} from '../scripts/libraryShellFiles.js'

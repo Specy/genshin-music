@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { masterBusOf } from '../src/lib/audio/MasterBus';
 import { AudioProviderClass, AudioContextTimeoutError } from '../src/lib/providers/AudioProvider';
 

@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The Listen button and the mini player (src/lib/components/music/ListenButton.svelte and
 // MiniPlayer.svelte) in each of their states, over the listening store with its audio stood in

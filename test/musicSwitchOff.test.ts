@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // With the switch off (every build with no music service, src/lib/music/switch.svelte.ts), each
 // place this phase touched looks and behaves as it did before: the rail of plain pages, the top of

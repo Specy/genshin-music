@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 import ReportNote from '../src/lib/components/music/ReportNote.svelte'
 import {reportDialog, type ReportAnswer, type ReportRequest} from '../src/lib/music/report.svelte'
 

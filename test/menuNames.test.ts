@@ -1,5 +1,5 @@
 import {createRawSnippet, flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {accessibleName} from './accessibleName'
 
 // The App's floating "⋯" menus, as a screen reader names them: a row by the words it shows, the list

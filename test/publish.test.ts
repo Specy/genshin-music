@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // Publishing to the Song Library, publishing again and taking down (src/lib/components/music/library/
 // PublishPage.svelte and src/lib/music/library/publish.svelte.ts; the interface study, 3.9, 3.14,
@@ -261,7 +261,7 @@ describe('publishing a song', () => {
         const facts = field('.publish-facts')
         expect(facts?.getAttribute('aria-label')).toBe('Worked out from your song')
         expect(text(facts)).toContain('Composed')
-        expect(facts?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Complexity: Medium')
+        expect(facts?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Complexity: Easy')
         expect(stat('Game')).toBe(APP_NAME === 'Sky' ? 'Sky Music' : 'Genshin Music')
         expect(stat('Notes')).toBe('60')
         expect(stat('Tempo')).toBe('160 BPM')

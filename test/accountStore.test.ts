@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {AccountStore} from '../src/lib/stores/AccountStore.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {SIGNED_OUT_STATE, SyncEngine, type SyncClock, type SyncState} from '../src/lib/sync/engine'

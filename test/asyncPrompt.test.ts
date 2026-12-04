@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 import AsyncPrompt from '../src/lib/components/shell/AsyncPrompt.svelte'
 import {asyncPrompt, asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {ThemeProvider} from '../src/lib/core/theme/ThemeProvider.svelte'

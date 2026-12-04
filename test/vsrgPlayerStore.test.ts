@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs'
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {vsrgPlayerStore} from '../src/lib/stores/VsrgPlayerStore.svelte'
 import {VsrgSong} from '../src/lib/core/Songs/VsrgSong.svelte'
 import {flushEffects, observeSignal} from './signals.svelte'

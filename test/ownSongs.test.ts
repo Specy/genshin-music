@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // One's own Published Songs and their figures (src/lib/components/music/library/OwnSongsCard.svelte,
 // OwnSongsPage.svelte, DownloadsChart.svelte and src/lib/music/library/figures.svelte.ts; the owner's

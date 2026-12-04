@@ -17,7 +17,7 @@ import { LOCALES_DIR, loadEnglish } from './englishLocale.js';
  * runtime (the language simply won't load) and reading the declaration would mean evaluating
  * i18n.ts, which pulls in the game registry and SvelteKit's virtual modules.
  *
- * Usage: npm run check:translations [-- --strict]
+ * Usage: pnpm run check:translations [-- --strict]
  *   --strict  exit 1 when anything is missing (for CI); otherwise this only ever reports.
  */
 

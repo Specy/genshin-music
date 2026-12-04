@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {createRawSnippet, flushSync, mount, unmount, type Component} from 'svelte'
 import {compile} from 'svelte/compiler'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The reading pages' shell (src/lib/components/shell/DefaultPage.svelte) and what it draws: the
 // in-theme background (src/lib/components/theme/ReadingBackground.svelte), which gives way to a

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {NOT_FETCHED, codeNotFetched} from '../src/lib/pageNotLoaded'
 import {handleError} from '../src/hooks.client'
 

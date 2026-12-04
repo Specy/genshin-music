@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 /**
  * THE RENDER LOOP'S CONTRACT: who asks the composer's one pixi Application to render, and how often.

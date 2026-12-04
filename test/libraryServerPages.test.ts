@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {isHttpError, isRedirect} from '@sveltejs/kit'
 
 // The Song Library's three pages rendered on the server (src/lib/music/library/serverPages.ts, their

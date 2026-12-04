@@ -5,7 +5,7 @@
 // The windows were widened and the difficulty weight made proportional (2026-08-08). What
 // follows pins the properties that change had to preserve, plus the OLD windows as an explicit
 // floor — the brief was "easier at every difficulty", so no setting may come out harsher.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     MAX_VSRG_DIFFICULTY,
     MIN_VSRG_DIFFICULTY,

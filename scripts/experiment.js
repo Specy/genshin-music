@@ -5,8 +5,8 @@
 // wrangler.jsonc, bound to the experiment music Worker's AppPages entrypoint. The music Worker lists
 // these App addresses in its APPS (specy-services, services/music/wrangler.jsonc, env.experiment):
 // the two are on one site, local-579.workers.dev, so the browser sends the service's sign-in cookie
-// with the App's calls. Read by scripts/deployExperiment.js (npm run build:experiment,
-// npm run deploy:experiment).
+// with the App's calls. Read by scripts/deployExperiment.js (pnpm run build:experiment,
+// pnpm run deploy:experiment).
 
 const SUBDOMAIN = 'local-579';
 const at = (worker) => `https://${worker}.${SUBDOMAIN}.workers.dev`;
@@ -39,7 +39,7 @@ export function experimentProblem(env, deploying) {
     const loaded = env.CLOUDFLARE_PROFILE ? `"${env.CLOUDFLARE_PROFILE}"` : 'none';
     return (
       `The Cloudflare profile loaded is ${loaded}, not "experiment": run it as ` +
-      '`cf-exec experiment npm run deploy:experiment`, or from specy-services with `pnpm cf:run` while experiment is shared.'
+      '`cf-exec experiment pnpm run deploy:experiment`, or from specy-services with `pnpm cf:run` while experiment is shared.'
     );
   }
   return null;

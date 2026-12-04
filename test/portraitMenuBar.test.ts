@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import Color from 'color'
 import {createRawSnippet, flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 
 // The portrait bottom bar's floor of opacity: ThemeVars publishes `--menu-bar-background`, the
 // theme's primary with its alpha raised to at least 0.8, and App.css's PORTRAIT SHELL paints the

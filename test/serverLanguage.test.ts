@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'vitest'
+import {describe, expect, it, vi} from 'vite-plus/test'
 import {loadServerLanguage, staticReader} from '../src/lib/server/serverLanguage'
 import {i18n, isLanguageLoaded} from '../src/lib/i18n/i18n'
 

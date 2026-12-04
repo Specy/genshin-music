@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {openClientService} from '../src/lib/music/clientService'
 import {answersContract, musicPublicContract} from '../src/lib/music/publicReads'
 

@@ -30,7 +30,7 @@ if (!['Genshin', 'Sky', 'All'].includes(chosenApp)) {
 // The music App Service the build talks to. A build for people takes it from the environment, as
 // the deploy workflows set PUBLIC_MUSIC_SERVICE_ORIGIN from the repository's variables, and has
 // none without it; --music=local|beta|none (scripts/musicService.js) is for a local build, such as
-// one to preview with npm run preview:*.
+// one to preview with pnpm run preview:*.
 const musicBuildEnv = musicEnv(musicChoice(process.argv, {}, null));
 
 async function execute() {
@@ -44,7 +44,7 @@ async function execute() {
       const basePath = noRoot ? `/${outDir}` : '';
       console.log(clc.bold.yellow(`Building ${app}...`));
       await prepareGameStatic(id, basePath);
-      execSync('npm run build', {
+      execSync('pnpm run build', {
         stdio: 'inherit',
         env: {
           ...process.env,
@@ -71,7 +71,7 @@ async function execute() {
       console.log(clc.green(`${app} build complete \n`));
     }
     // The Apps built under their base paths, as one Worker: the single-domain beta's with both, and
-    // npm run preview's for one built alone (scripts/previewPlan.js).
+    // pnpm run preview's for one built alone (scripts/previewPlan.js).
     if (noRoot) writeSingleDomain(toBuild.map((app) => GAMES[app].outDir));
     console.log(clc.bold.green('Build complete \n'));
     process.exit(0);

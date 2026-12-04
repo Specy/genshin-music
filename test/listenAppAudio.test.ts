@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The App's own instruments as a listen plays through them (src/lib/music/listen/appAudio.ts),
 // with the audio engine stood in for: jsdom has no Web Audio, and what is under test is what a

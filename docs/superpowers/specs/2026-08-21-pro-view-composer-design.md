@@ -179,7 +179,7 @@ All in one new pure module `src/lib/components/pages/Composer/proViewGeometry.ts
   2026-08-27 — was: layer switches eased in either mode), it is only re-clamped when the
   axis shrinks under it.
 - **Editable Zone** for the current layer: `offset = basepointOffset(effectiveTrackPitch
-(instrument, songPitch))`; `zone = {t + offset : t ∈ getSoundingTable(name)}`;
+  (instrument, songPitch))`; `zone = {t + offset : t ∈ getSoundingTable(name)}`;
   lines at `max(zone)` (top) and `min(zone)` (bottom); addable rows are exactly `zone`'s
   rows; `numberToButton(name, pitch, n)` answers taps (−1 ⇒ inert or strand-delete).
 - **Playhead**: `playheadX = width * 0.25` in Pro View (0.5 in Compressed); the

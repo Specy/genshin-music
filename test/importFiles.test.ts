@@ -4,7 +4,7 @@
 // library half (importAndLog) is replaced by a recorder. A file that lands in the wrong place is
 // either a song the user has to dig out of an importer screen they did not ask for, or a file
 // dropped on the floor with an error.
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {INSTRUMENTS} from './imports'
 import {fileService, type ComposerImporter} from '$core/Services/FileService'
 import {logger} from '$stores/LoggerStore.svelte'

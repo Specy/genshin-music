@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {authorLd, canonicalUrl, DESCRIPTION_MAX, libraryLd, shortDescription, songLd} from '../src/lib/music/library/structuredData'
 import {CANONICAL_ORIGIN, jsonLdScriptTag} from '../src/lib/seo'
 import type {AuthorPage, LibrarySongPage} from '../src/lib/music/contract'

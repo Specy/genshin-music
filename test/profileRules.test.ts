@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // An author's profile, apart from its pages (src/lib/music/profile.ts; the interface study, 3.11 and
 // 3.16): the address of each link's site in the shape the Contract gives its names, what the App

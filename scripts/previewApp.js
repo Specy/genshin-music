@@ -3,7 +3,7 @@
 // reaches the local music Worker (specy-services' `pnpm start`) by default, or Beta's with
 // --music=beta (scripts/musicService.js). It runs at the local address the local music service
 // accepts the App at, http://<game>-music.specy.localhost:<port>. Build first with the same choice:
-//   npm run build:sky -- --music=local && npm run preview:sky
+//   pnpm run build:sky --music=local && pnpm run preview:sky
 import { execSync } from 'child_process';
 import { BETA_FROM_LOCAL_NOTE, LOCAL_APP_ADDRESSES, musicChoice } from './musicService.js';
 import { previewPlan, readBuildInfo } from './previewPlan.js';
@@ -28,8 +28,8 @@ if (plan.kind === 'refused') {
 }
 const { environment } = plan;
 console.log(`Open http://${host}:${port} (music service: ${music})`);
-// The build was made with the same choice (npm run build:<game> -- --music=beta), which told the App.
+// The build was made with the same choice (pnpm run build:<game> --music=beta), which told the App.
 if (music === 'beta') console.log(BETA_FROM_LOCAL_NOTE);
-execSync(`npx wrangler dev --env ${environment} --ip 127.0.0.1 --port ${port}`, {
+execSync(`pnpm exec wrangler dev --env ${environment} --ip 127.0.0.1 --port ${port}`, {
   stdio: 'inherit',
 });

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The root layout's load in the browser, as it takes over a page the server rendered in another
 // language than English (src/routes/+layout.ts): with that language's strings it is taken over in

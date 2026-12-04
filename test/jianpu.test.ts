@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { noteLabelForDisplay } from '$lib/games/jianpu';
 import { STANDARD_15_LABELS, STANDARD_21_LABELS } from '$lib/games/shapes/labels';
 

@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {subscribeTheme, ThemeProvider} from '../src/lib/core/theme/ThemeProvider.svelte'
 
 // subscribeTheme is the FIRST use of `$effect.root` anywhere in this tree (spec §6.1's explicit

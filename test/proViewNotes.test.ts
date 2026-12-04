@@ -13,7 +13,7 @@
  * do NOT reuse: those fold a number onto a Song-Grid row and can drop it, while here every number is
  * its own row and nothing is dropped. Several rows below state exactly that difference.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { INSTRUMENTS, INSTRUMENTS_DATA, InstrumentData, NoteColumn } from './imports';
 import type { ColumnNote } from './imports';
 import {

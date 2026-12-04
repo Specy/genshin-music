@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   gamesMeta,
   nearestChromaticMatch,
@@ -79,7 +79,7 @@ describe('game folders (all games, via the registry)', () => {
 
   it('active game: every instrument Shape exists with sufficient capacity (defineGame contract)', () => {
     // defineGame would have thrown at import if this failed — this pins the
-    // contract observably per game (npm test runs both PUBLIC_GAMEs).
+    // contract observably per game (pnpm test runs both PUBLIC_GAMEs).
     for (const instrument of Object.values(game.instruments.data)) {
       const shape = game.shapes[instrument.shape];
       expect(shape, `${instrument.name} shape ${instrument.shape}`).toBeTruthy();

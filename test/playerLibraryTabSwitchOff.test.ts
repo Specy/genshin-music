@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // With the switch off (every build with no music service, src/lib/music/switch.svelte.ts), the
 // Player's Library tab is the old one, exactly: the search of the old library and its rows, and

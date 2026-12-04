@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {game} from '$game'
 import {answeredOrigins, askForAppData, setupProtocol, transferSources} from '../src/lib/protocol/appProtocol'
 import {songService} from '../src/lib/core/Services/SongService'

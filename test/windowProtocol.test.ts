@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {WindowProtocol} from '../src/lib/protocol/WindowProtocol'
 
 // RPC correlation logic for src/lib/protocol/WindowProtocol.ts (ask/tell/response routing, origin

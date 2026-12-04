@@ -41,7 +41,7 @@ function walkHtmlFiles(dir) {
 }
 
 function buildGenshin() {
-  execSync('npm run build:genshin', {
+  execSync('pnpm run build:genshin', {
     stdio: 'inherit',
     env: { ...process.env, ...FIXED_BUILD_ENV },
   });

@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The Songs panel's Filters (src/lib/components/music/library/SongFilterMenu.svelte, placed by
 // OriginFilter.svelte at the end of SongMenu's search field), and what they filter by that no song

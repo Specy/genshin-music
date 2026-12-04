@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A song changed on another device (the interface study, 3.3; decision 0037 of specy-services):
 // the choice between its two versions, in each of its states; the guard that every change to a

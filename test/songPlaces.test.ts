@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {readFileSync} from 'node:fs'
 
 // Where each of a person's songs is kept (the interface study, 3.3, and addition A16): the mark on

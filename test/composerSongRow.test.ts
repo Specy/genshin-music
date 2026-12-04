@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import ComposerSongRow from '../src/lib/components/pages/Composer/ComposerSongRow.svelte'
 
 const mocks = vi.hoisted(() => ({
