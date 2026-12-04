@@ -10,16 +10,20 @@ import path from 'node:path';
 
 const KIT = '.svelte-kit';
 const MANIFEST = path.join(KIT, 'output', 'client', '.vite', 'manifest.json');
-const NODES = path.join(KIT, 'generated', 'client-optimized', 'nodes');
-const NODE_KEY = `${KIT}/generated/client-optimized/nodes/`;
+// Where SvelteKit writes the client's generated code for a build (since SvelteKit 3, under
+// generated/build), which is also how the manifest names it.
+const GENERATED = `${KIT}/generated/build/client-optimized`;
+const NODES = path.join(KIT, 'generated', 'build', 'client-optimized', 'nodes');
+const NODE_KEY = `${GENERATED}/nodes/`;
+// SvelteKit's client, by the end of its name: the manifest names it by where the package is
+// installed, which under pnpm is a folder of node_modules/.pnpm named after its version.
+const KIT_CLIENT = 'node_modules/@sveltejs/kit/src/runtime/client/entry.js';
 
 /** What the App's start needs, its static imports alone: SvelteKit's client, and the root layout and error page. */
-const START = [
-  'node_modules/@sveltejs/kit/src/runtime/client/entry.js',
-  `${KIT}/generated/client-optimized/app.js`,
-  `${NODE_KEY}0.js`,
-  `${NODE_KEY}1.js`,
-];
+function start(manifest) {
+  const client = Object.keys(manifest).filter((key) => key.endsWith(KIT_CLIENT));
+  return [...client, `${GENERATED}/app.js`, `${NODE_KEY}0.js`, `${NODE_KEY}1.js`];
+}
 /** What the library's pages load as they show, with everything they import, at once or later. */
 const MUSIC = [
   'src/lib/music/start.ts',
@@ -55,7 +59,7 @@ export function libraryShellFiles(manifest, nodeSources) {
     .filter(({ source }) => source.includes('src/routes/[library=library]/'))
     .map(({ name }) => `${NODE_KEY}${name}`);
   const files = new Set();
-  closure(manifest, START, false, files);
+  closure(manifest, start(manifest), false, files);
   closure(manifest, [...library, ...MUSIC], true, files);
   return [...files].filter((file) => file.startsWith('_app/')).sort();
 }

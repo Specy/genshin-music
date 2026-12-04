@@ -303,10 +303,11 @@ describe("the Song Library's shell, kept with what it needs to start", () => {
     })
 
     it('lists, from the build\'s manifest, the start\'s files, and the library\'s pages and the music switch with all they load', () => {
-        const node = (n: number) => `.svelte-kit/generated/client-optimized/nodes/${n}.js`
+        const node = (n: number) => `.svelte-kit/generated/build/client-optimized/nodes/${n}.js`
         const manifest = {
-            'node_modules/@sveltejs/kit/src/runtime/client/entry.js': {file: '_app/immutable/entry/start.A.js', imports: ['_shared']},
-            '.svelte-kit/generated/client-optimized/app.js': {file: '_app/immutable/entry/app.D.js', dynamicImports: [node(5)]},
+            // As pnpm installs it: in a folder of node_modules/.pnpm named after its version.
+            'node_modules/.pnpm/@sveltejs+kit@3.4.1_abc/node_modules/@sveltejs/kit/src/runtime/client/entry.js': {file: '_app/immutable/entry/start.A.js', imports: ['_shared']},
+            '.svelte-kit/generated/build/client-optimized/app.js': {file: '_app/immutable/entry/app.D.js', dynamicImports: [node(5)]},
             _shared: {file: '_app/immutable/chunks/S.js'},
             [node(0)]: {file: '_app/immutable/nodes/0.B.js', css: ['_app/immutable/assets/0.C.css'], dynamicImports: ['src/lib/components/music/MusicShell.svelte']},
             [node(1)]: {file: '_app/immutable/nodes/1.E.js'},
