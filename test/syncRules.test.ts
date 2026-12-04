@@ -7,7 +7,9 @@ import {
     editorSaveEffect,
     fetchedEffect,
     folderChangeEffect,
+    folderLeftEffect,
     folderNameForService,
+    foldersOfSyncedSongs,
     mergedSave,
     movingTogether,
     newSongRecord,
@@ -15,6 +17,7 @@ import {
     placeForNewSong,
     resolved,
     signOutPlan,
+    syncedSongIds,
     takenVersion,
     songChangeEffect,
     songMark,
@@ -23,7 +26,7 @@ import {
     waitAfterNoAnswer,
     whatToSend,
 } from '../src/lib/sync/rules'
-import type {SongRecord, SongWrites} from '../src/lib/sync/memory'
+import {parseFolderRecord, type SongRecord, type SongWrites} from '../src/lib/sync/memory'
 import {buildComposedSong} from './builders'
 
 // The rules of sync (src/lib/sync/rules.ts) as plain functions. A song file is game-dependent,
@@ -225,14 +228,54 @@ describe('folders', () => {
 
     it('takes the Account\'s folder unless this device\'s own change waits to win as the last write', () => {
         expect(folderChangeEffect(undefined, put)).toBe('write')
-        expect(folderChangeEffect({id: 'f', account: 'p', pending: 'put', refused: false}, put)).toBe('nothing')
-        expect(folderChangeEffect({id: 'f', account: 'p', pending: null, refused: false},
+        expect(folderChangeEffect({id: 'f', account: 'p', pending: 'put', refused: false, held: true}, put)).toBe('nothing')
+        expect(folderChangeEffect({id: 'f', account: 'p', pending: null, refused: false, held: true},
             {kind: 'folder-removed', position: 4, id: 'f'})).toBe('remove')
+        // Its own removal read back, or a folder it keeps as its own.
+        expect(folderChangeEffect(undefined, {kind: 'folder-removed', position: 4, id: 'f'})).toBe('nothing')
     })
 
     it('cuts a name to what the service takes', () => {
         expect(folderNameForService('x'.repeat(150))).toHaveLength(100)
         expect(folderNameForService('')).toBeNull()
+    })
+
+    const synced = syncedSongIds([
+        record({id: 'shared'}),
+        record({id: 'on-its-way', version: 0}),
+        record({id: 'leaving', intent: 'local'}),
+        record({id: 'deleted', intent: 'deleted'}),
+        record({id: 'other-account', account: 'p2'}),
+    ], 'p1')
+    const songIn = (id: string, folderId: string | null) => ({...song(id), id, folderId})
+
+    it('counts as synced a song on its way to the Account, and not one leaving it or of another Account', () => {
+        expect([...synced].sort()).toEqual(['on-its-way', 'shared'])
+    })
+
+    it('sends only the folders a Synced Song is in', () => {
+        const songs = [
+            songIn('shared', 'f-shared'),
+            songIn('on-its-way', 'f-new'),
+            songIn('leaving', 'f-leaving'),
+            songIn('local', 'f-local'),
+            songIn('other-account', 'f-other'),
+            songIn('shared', null),
+        ]
+        expect([...foldersOfSyncedSongs(songs, synced)].sort()).toEqual(['f-new', 'f-shared'])
+    })
+
+    it('keeps a folder the Account no longer keeps while a Local Song of this device is in it', () => {
+        expect(folderLeftEffect([], synced)).toBe('remove')
+        expect(folderLeftEffect([songIn('shared', 'f'), songIn('on-its-way', 'f')], synced)).toBe('remove')
+        expect(folderLeftEffect([songIn('shared', 'f'), songIn('local', 'f')], synced)).toBe('keep')
+        expect(folderLeftEffect([songIn('leaving', 'f')], synced)).toBe('keep')
+    })
+
+    it('reads a folder remembered by an earlier build as one held by no Synced Song', () => {
+        expect(parseFolderRecord({id: 'f', account: 'p', pending: null, refused: false}))
+            .toEqual({id: 'f', account: 'p', pending: null, refused: false, held: false})
+        expect(parseFolderRecord({id: 'f', account: 'p', pending: null, refused: false, held: true})?.held).toBe(true)
     })
 })
 
@@ -284,7 +327,7 @@ describe('a read of the whole collection after the service forgot the place', ()
     })
 
     it('removes a folder it does not name, unless a change of the device\'s own waits to be sent', () => {
-        const folder = {id: 'f1', account: 'p1', refused: false}
+        const folder = {id: 'f1', account: 'p1', refused: false, held: false}
         expect(unnamedFolderEffect({...folder, pending: null})).toBe('remove')
         expect(unnamedFolderEffect({...folder, pending: 'put'})).toBe('nothing')
         expect(unnamedFolderEffect({...folder, pending: 'remove'})).toBe('nothing')

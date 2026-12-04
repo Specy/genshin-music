@@ -564,14 +564,17 @@ export function folderSortOrder(filterType: string): FolderSortOrder {
 
 /**
  * What a folder change read from the service does to the device. The last write to reach the
- * service wins, so a change of this device's own that waits to be sent wins over it.
+ * service wins, so a change of this device's own that waits to be sent wins over it. A removal of
+ * a folder the device has no record of touches nothing: it is this device's own removal read back,
+ * or one of a folder the device keeps as its own (one it never sent, or kept when it signed out).
  */
 export function folderChangeEffect(
   record: FolderRecord | undefined,
   change: FolderChange
 ): 'write' | 'remove' | 'nothing' {
   if (record?.pending === 'put' || record?.pending === 'remove') return 'nothing';
-  return change.kind === 'folder-put' ? 'write' : 'remove';
+  if (change.kind === 'folder-put') return 'write';
+  return record === undefined ? 'nothing' : 'remove';
 }
 
 /**
@@ -612,6 +615,43 @@ export function unnamedSongEffect(record: SongRecord): UnnamedSongEffect {
  */
 export function unnamedFolderEffect(record: FolderRecord): 'remove' | 'nothing' {
   return record.pending === null ? 'remove' : 'nothing';
+}
+
+/** The IDs of the Synced Songs of `profile` this device has a record of, on their way ones too. */
+export function syncedSongIds(records: readonly SongRecord[], profile: ProfileId): Set<string> {
+  return new Set(
+    records.flatMap((record) =>
+      record.account === profile && record.intent === 'synced' ? [record.id] : []
+    )
+  );
+}
+
+/**
+ * The folders a Synced Song is in on this device: the only folders that go to the Account, so that
+ * a folder that holds only Local Songs stays this device's own and never shows, empty, on another
+ * (chosen). A folder the Account keeps already stays there until it is emptied (SyncEngine).
+ */
+export function foldersOfSyncedSongs(
+  songs: readonly SerializedSong[],
+  synced: ReadonlySet<string>
+): Set<string> {
+  return new Set(
+    songs.flatMap((song) =>
+      song.id !== null && song.folderId !== null && synced.has(song.id) ? [song.folderId] : []
+    )
+  );
+}
+
+/**
+ * What a folder the Account no longer keeps does to this device, `inIt` the device's songs in it:
+ * it stays, as this device's own, while a Local Song is in it, which the device that took it off
+ * never knew of (chosen); otherwise it goes. Either way the Synced Songs leave it.
+ */
+export function folderLeftEffect(
+  inIt: readonly SerializedSong[],
+  synced: ReadonlySet<string>
+): 'keep' | 'remove' {
+  return inIt.some((song) => song.id === null || !synced.has(song.id)) ? 'keep' : 'remove';
 }
 
 export type SongStatus = 'up-to-date' | 'waiting' | 'changed-elsewhere' | 'refused';

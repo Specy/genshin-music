@@ -69,6 +69,18 @@ function world() {
                 await library.writeSong({...buildComposedSong().serialize(), id, name, folderId: null})
                 await on.songAdded(id, place === undefined ? undefined : chosen(place, on))
             },
+            /** A song made on this device in the folder `folderId`, as a prompt adds it. */
+            async addIn(id: string, name: string, folderId: string, place?: 'account' | 'device') {
+                await library.writeSong({...buildComposedSong().serialize(), id, name, folderId})
+                await engine.songAdded(id, place === undefined ? undefined : chosen(place, engine))
+            },
+            /** Moves a song to the folder `folderId`, or out of every folder, as the Songs Panel does. */
+            async file(id: string, folderId: string | null) {
+                const song = await library.song(id)
+                if (song === null) throw new Error(`no song ${id}`)
+                await library.writeSong({...song, folderId})
+                await engine.songSaved(id)
+            },
             async edit(id: string, name: string, on = engine) {
                 const song = await library.song(id)
                 if (song === null) throw new Error(`no song ${id}`)
@@ -82,6 +94,8 @@ function world() {
     }
     return {standIn, device, later: (ms: number) => { now += ms }}
 }
+
+type TestDevice = ReturnType<ReturnType<typeof world>['device']>
 
 async function signedIn() {
     const w = world()
@@ -598,7 +612,7 @@ describe('a device away longer than the service keeps deletions', () => {
     it('a song and a folder deleted elsewhere meanwhile leave this device, as a deletion read late', async () => {
         const {a, b, standIn, later} = await twoDevices()
         await addFolder(a, 'Favourites')
-        await a.add('gone', 'Gone', 'account')
+        await a.addIn('gone', 'Gone', 'folder-1', 'account')
         await a.add('stays', 'Stays', 'account')
         await a.engine.syncNow()
         await b.engine.syncNow()
@@ -623,7 +637,7 @@ describe('a device away longer than the service keeps deletions', () => {
     it('a song edited here meanwhile and deleted elsewhere stays here, as a Local Song', async () => {
         const {a, b, standIn, later} = await twoDevices()
         await addFolder(a, 'Favourites')
-        await a.add('s1', 'Shared', 'account')
+        await a.addIn('s1', 'Shared', 'folder-1', 'account')
         await a.engine.syncNow()
         await b.engine.syncNow()
         await b.edit('s1', 'Edited on B')
@@ -946,6 +960,113 @@ describe('folders', () => {
         expect(a.library.foldersById.has('folder-1')).toBe(false)
         expect((await a.library.song('s1'))?.folderId).toBeNull()
         expect(a.engine.state.changedElsewhere).toEqual([])
+    })
+
+    async function folder(device: TestDevice, id: string, name = id) {
+        await device.library.writeFolder({id, name, sortOrder: 'alphabetical'})
+        await device.engine.folderSaved(id)
+    }
+
+    it('a folder of Local Songs only stays on its device, and goes to the Account with its first Synced Song', async () => {
+        const {a, b, standIn} = await signedIn()
+        await folder(a, 'empty')
+        await folder(a, 'mine')
+        await a.addIn('l1', 'Mine', 'mine', 'device')
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('empty')).toBeNull()
+        expect(standIn.folder('mine')).toBeNull()
+        expect([...b.library.foldersById.keys()]).toEqual([])
+        // A Synced Song moved into it, or a song in it moved to the Account, takes it there.
+        await a.file('s1', 'empty')
+        await a.engine.moveToAccount(['l1'])
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('empty')).toMatchObject({name: 'empty', removed: false})
+        expect(standIn.folder('mine')).toMatchObject({name: 'mine', removed: false})
+        expect([...b.library.foldersById.keys()].sort()).toEqual(['empty', 'mine'])
+        expect((await b.library.song('s1'))?.folderId).toBe('empty')
+        expect((await b.library.song('l1'))?.folderId).toBe('mine')
+    })
+
+    it('a folder emptied of Synced Songs here leaves the Account and stays here, and elsewhere only while a Local Song is in it', async () => {
+        const {a, b, standIn} = await signedIn()
+        await folder(a, 'moved-out')
+        await folder(a, 'moved-back')
+        await folder(a, 'deleted-from')
+        await a.addIn('s1', 'One', 'moved-out', 'account')
+        await a.addIn('s2', 'Two', 'moved-back', 'account')
+        await a.addIn('s3', 'Three', 'deleted-from', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect([...b.library.foldersById.keys()].sort()).toEqual(['deleted-from', 'moved-back', 'moved-out'])
+        // B files a song of its own in one of them, which A never knew of.
+        await b.addIn('b-local', 'B only', 'moved-out', 'device')
+        await a.file('s1', null)
+        await a.engine.moveToDevice(['s2'])
+        await a.library.removeSong('s3')
+        await a.engine.songRemoved('s3')
+        await a.engine.syncNow()
+        for (const id of ['moved-out', 'moved-back', 'deleted-from'])
+            expect(standIn.folder(id), id).toMatchObject({removed: true})
+        expect([...a.library.foldersById.keys()].sort()).toEqual(['deleted-from', 'moved-back', 'moved-out'])
+        expect((await a.library.song('s2'))?.folderId).toBe('moved-back')
+        await b.engine.syncNow()
+        expect([...b.library.foldersById.keys()]).toEqual(['moved-out'])
+        expect((await b.library.song('b-local'))?.folderId).toBe('moved-out')
+        expect((await b.library.song('s1'))?.folderId).toBeNull()
+        // Kept as its own, B does not send it back; given a Synced Song again, A does.
+        await b.engine.syncNow()
+        expect(standIn.folder('moved-out')).toMatchObject({removed: true})
+        await a.file('s1', 'moved-out')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('moved-out')).toMatchObject({removed: false})
+        expect((await b.library.song('s1'))?.folderId).toBe('moved-out')
+    })
+
+    it('a folder emptied and filled again before a pass stays on the Account', async () => {
+        const {a, standIn} = await signedIn()
+        await folder(a, 'f')
+        await a.addIn('s1', 'One', 'f', 'account')
+        await a.add('s2', 'Two', 'account')
+        await a.engine.syncNow()
+        await a.file('s1', null)
+        await a.file('s2', 'f')
+        await a.engine.syncNow()
+        expect(standIn.folder('f')).toMatchObject({removed: false})
+        expect(await a.memory.folder('f')).toMatchObject({pending: null, held: true})
+    })
+
+    it('a folder emptied on this device by a change read from the Account is not taken off by this device', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {songs} = w.standIn.service
+        // B cannot read s2, as a build that does not know a song's format cannot.
+        const get: MusicService['songs']['get'] = async input => {
+            const answer = await songs.get(input)
+            return answer.ok && input.id === 's2' ? {ok: true, value: {...answer.value, file: new File(['not a song'], 's2.json.gz')}} : answer
+        }
+        const a = w.device()
+        const b = w.device({service: {...w.standIn.service, songs: {...songs, get}}})
+        await a.engine.start()
+        await b.engine.start()
+        await folder(a, 'f')
+        await a.addIn('s1', 'One', 'f', 'account')
+        await a.addIn('s2', 'Two', 'f', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.library.song('s2')).toBeNull()
+        await a.file('s1', null)
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await b.engine.syncNow()
+        expect(w.standIn.folder('f')).toMatchObject({removed: false})
+        expect(await b.memory.folder('f')).toMatchObject({pending: null, held: false})
+        await a.engine.syncNow()
+        expect((await a.library.song('s2'))?.folderId).toBe('f')
+        expect(a.library.foldersById.has('f')).toBe(true)
     })
 })
 
@@ -1908,9 +2029,12 @@ describe('the device\'s memory in IndexedDB', () => {
 })
 
 describe('what the Account cannot take as it is', () => {
-    async function folderNamed(device: {library: DeviceLibrary; engine: SyncEngine}, id: string, name: string) {
+    /** Names the folder `id`, made with a Synced Song in it the first time, so that it goes to the Account. */
+    async function folderNamed(device: TestDevice, id: string, name: string) {
+        const made = device.library.foldersById.has(id)
         await device.library.writeFolder({id, name, sortOrder: 'alphabetical'})
         await device.engine.folderSaved(id)
+        if (!made) await device.addIn(`${id}-in-it`, 'In it', id, 'account')
     }
 
     it('sends a folder\'s name made one the Account keeps, the name on the device left as typed', async () => {

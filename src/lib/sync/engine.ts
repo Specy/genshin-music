@@ -34,8 +34,11 @@ import {
   editorSaveEffect,
   fetchedEffect,
   folderChangeEffect,
+  folderLeftEffect,
   folderNameForService,
   folderSortOrder,
+  foldersOfSyncedSongs,
+  syncedSongIds,
   songNameForService,
   holding,
   mergedSave,
@@ -932,15 +935,21 @@ export class SyncEngine {
     await this.memory.changeWrites(id, () => undefined);
   }
 
-  /** A folder was made, renamed or given another sort order on this device. */
+  /**
+   * A folder was made, renamed or given another sort order on this device: one the Account keeps
+   * goes to it again. A new one goes with its first Synced Song (sendFolders), and one leaving the
+   * Account leaves it all the same.
+   */
   async folderSaved(id: string): Promise<void> {
-    const profile = await this.signedInProfile();
-    await this.memory.changeFolder(id, (stored) => {
-      if (stored !== undefined) return { ...stored, pending: 'put', refused: false };
-      return profile === null
-        ? undefined
-        : { id, account: profile, pending: 'put', refused: false };
-    });
+    await this.memory.changeFolder(
+      id,
+      (stored) =>
+        stored && {
+          ...stored,
+          pending: stored.pending === 'remove' ? 'remove' : 'put',
+          refused: false,
+        }
+    );
     await this.publish();
   }
 
@@ -1227,6 +1236,7 @@ export class SyncEngine {
       this.busy = true;
       try {
         this.sent = false;
+        await this.leaveEmptiedFolders(profile);
         await this.readChanges(profile);
         await this.sendFolders(profile);
         await this.sendSongs(profile, flush);
@@ -1301,7 +1311,20 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * Reads what changed in the Account and takes it, then notes which of its folders hold a Synced
+   * Song now, even after a read cut off half way: an emptying noted after this one is this
+   * device's own (leaveEmptiedFolders).
+   */
   private async readChanges(profile: ProfileId): Promise<void> {
+    try {
+      await this.readChangePages(profile);
+    } finally {
+      await this.noteHeldFolders(profile);
+    }
+  }
+
+  private async readChangePages(profile: ProfileId): Promise<void> {
     // What the service noted when this read began, which each page answers and the next sends
     // back: with it a read from the start is answered to its end, however many pages it takes.
     // It is kept for this run only: a read taken up after it was cut off sends none, and is a new
@@ -1385,7 +1408,7 @@ export class SyncEngine {
         record.account === profile &&
         unnamedFolderEffect(record) === 'remove'
       )
-        await this.removeFolder(id);
+        await this.folderLeftAccount(profile, id);
     }
     await this.memory.changeAccount(profile, (stored) => ({ ...stored, catchUp: null }));
   }
@@ -1491,7 +1514,7 @@ export class SyncEngine {
     if (record !== undefined && record.account !== profile) return;
     const effect = folderChangeEffect(record, change);
     if (effect === 'nothing') return;
-    if (change.kind === 'folder-removed') return this.removeFolder(change.id);
+    if (change.kind === 'folder-removed') return this.folderLeftAccount(profile, change.id);
     // The Account's copy of what this device sent, its name made one the Account keeps
     // (folderNameForService): the device keeps the name as the person typed it.
     const onDevice = (await this.device.folders()).find((folder) => folder.id === change.id);
@@ -1507,27 +1530,79 @@ export class SyncEngine {
         sortOrder: change.sortOrder,
       });
     }
-    await this.memory.changeFolder(change.id, () => ({
+    await this.memory.changeFolder(change.id, (stored) => ({
       id: change.id,
       account: profile,
       pending: null,
       refused: false,
+      held: stored?.held ?? false,
     }));
   }
 
   /**
-   * Removes a folder from the device, as one step with every other write of songs: the songs in it
-   * are taken out of it, and only their folder changes.
+   * A folder the Account no longer keeps: removed, or emptied of Synced Songs, on another device.
+   * As one step with every other write of songs, it leaves this device with its songs taken out of
+   * it, or it stays as this device's own while a Local Song is in it (folderLeftEffect); the Synced
+   * Songs in it leave it either way, so that it is not sent back with them. Only their folder
+   * changes.
    */
-  private async removeFolder(id: string): Promise<void> {
+  private async folderLeftAccount(profile: ProfileId, id: string): Promise<void> {
     this.touched = true;
     await this.songLock.run(async () => {
+      const synced = syncedSongIds(await this.memory.songs(), profile);
       const inIt = (await this.device.songs()).filter((song) => song.folderId === id);
+      const kept = folderLeftEffect(inIt, synced) === 'keep';
+      const leaving = kept ? inIt.filter((song) => song.id !== null && synced.has(song.id)) : inIt;
       // The marks first, then the songs, as everywhere (saveEdited).
-      for (const song of inIt) if (song.id !== null) await this.noteWrite(song.id, false, null);
-      await this.device.removeFolder(id);
+      for (const song of leaving) if (song.id !== null) await this.noteWrite(song.id, false, null);
+      if (!kept) await this.device.removeFolder(id);
+      else for (const song of leaving) await this.device.writeSong({ ...song, folderId: null });
     });
     await this.memory.changeFolder(id, () => undefined);
+  }
+
+  /** The folders a Synced Song of `profile` is in on this device now. */
+  private async foldersHeld(profile: ProfileId): Promise<Set<string>> {
+    const synced = syncedSongIds(await this.memory.songs(), profile);
+    return foldersOfSyncedSongs(await this.device.songs(), synced);
+  }
+
+  /**
+   * Notes which of the Account's folders a Synced Song is in on this device now (FolderRecord.held),
+   * once the Account's changes are read and taken.
+   */
+  private async noteHeldFolders(profile: ProfileId): Promise<void> {
+    const records = (await this.memory.folders()).filter((record) => record.account === profile);
+    if (records.length === 0) return;
+    const held = await this.foldersHeld(profile);
+    for (const { id } of records)
+      await this.memory.changeFolder(id, (stored) =>
+        stored === undefined || stored.held === held.has(id)
+          ? stored
+          : { ...stored, held: held.has(id) }
+      );
+  }
+
+  /**
+   * Takes off the Account each folder emptied of Synced Songs on this device since sync last read
+   * the Account's changes: its last one moved to another folder, moved back to this device or
+   * deleted. The folder stays on this device. Only an emptying of this device's own counts: one
+   * read from the Account was another device's, which took the folder off itself if it was its to
+   * take, so that a device that does not show every song the Account holds (one it cannot read,
+   * say) never takes off a folder that still holds one.
+   */
+  private async leaveEmptiedFolders(profile: ProfileId): Promise<void> {
+    const records = (await this.memory.folders()).filter(
+      (record) => record.account === profile && record.held && record.pending !== 'remove'
+    );
+    if (records.length === 0) return;
+    const held = await this.foldersHeld(profile);
+    for (const { id } of records)
+      if (!held.has(id))
+        await this.memory.changeFolder(
+          id,
+          (stored) => stored && { ...stored, pending: 'remove', refused: false, held: false }
+        );
   }
 
   /** Fetches the Account's version of a song and does with it what fetchedEffect says. */
@@ -1592,15 +1667,20 @@ export class SyncEngine {
 
   private async sendFolders(profile: ProfileId): Promise<void> {
     const onDevice = await this.device.folders();
-    // A folder made with no Account, or before this one signed in, goes to it as well: folders
-    // cost no Allowance, and on another device a folder shows only its Synced Songs (chosen).
+    // A folder goes to the Account with its first Synced Song, whenever it was made: one that
+    // holds only Local Songs stays this device's own (foldersOfSyncedSongs). On another device a
+    // folder shows only its Synced Songs (chosen).
+    const held = await this.foldersHeld(profile);
     for (const folder of onDevice) {
       const { id } = folder;
-      if (id === null || !isServiceId(id)) continue;
-      await this.memory.changeFolder(
-        id,
-        (stored) => stored ?? { id, account: profile, pending: 'put', refused: false }
-      );
+      if (id === null || !isServiceId(id) || !held.has(id)) continue;
+      await this.memory.changeFolder(id, (stored) => {
+        if (stored === undefined)
+          return { id, account: profile, pending: 'put', refused: false, held: true };
+        // Emptied, then given a Synced Song again before the Account heard: it stays there.
+        if (stored.pending === 'remove') return { ...stored, pending: 'put', held: true };
+        return stored;
+      });
     }
     for (const record of await this.memory.folders()) {
       if (record.account !== profile || record.pending === null) continue;

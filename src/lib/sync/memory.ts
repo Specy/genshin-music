@@ -120,10 +120,19 @@ export interface SongWrites {
 export interface FolderRecord {
   readonly id: FolderId;
   readonly account: ProfileId;
-  /** What waits to be sent: the folder as it is on the device, or its removal. */
+  /**
+   * What waits to be sent: the folder as it is on the device, or its removal from the Account
+   * (removed here, or emptied of Synced Songs here, and then it stays on this device).
+   */
   readonly pending: 'put' | 'remove' | null;
   /** The Account had as many folders as it may when this one was sent. */
   readonly refused: boolean;
+  /**
+   * A Synced Song was in it on this device when sync last finished reading the Account's changes:
+   * a folder held then and empty now was emptied on this device, which takes it off the Account
+   * (SyncEngine.leaveEmptiedFolders).
+   */
+  readonly held: boolean;
 }
 
 /**
@@ -383,7 +392,9 @@ export function parseFolderRecord(value: unknown): FolderRecord | undefined {
   if (typeof id !== 'string' || typeof account !== 'string' || typeof refused !== 'boolean')
     return undefined;
   if (pending !== 'put' && pending !== 'remove' && pending !== null) return undefined;
-  return { id, account, pending, refused };
+  // An earlier build kept no `held`: such a folder is taken off the Account by nothing but a removal.
+  const held = value.held === true;
+  return { id, account, pending, refused, held };
 }
 
 export function parseAccountRecord(value: unknown): AccountRecord | undefined {
