@@ -59,6 +59,7 @@
   import DecoratedCard from '../layout/DecoratedCard.svelte';
   import IconButton from '../inputs/IconButton.svelte';
   import { giveFocusBack, keepTabInside } from '../utility/focus';
+  import { closesOnBack } from './closesOnBack.svelte';
   import type {
     DialogBack,
     DialogClose,
@@ -132,6 +133,16 @@
   const layer = $derived(layerOf(me, question));
   /** Whether keys stay inside this dialog of the caller's own: unless it says otherwise. */
   const keysHeld = $derived(modal !== undefined && modal.keysStayInside !== false);
+
+  // Back closes a dialog of the caller's own that can be closed, as its close button does; one
+  // closed while it cannot be (busy) stays, and Back is spent. The App's questions are not given
+  // an entry: the leave guard asks one in the middle of Back itself.
+  closesOnBack(
+    () => modal !== undefined && close !== undefined && isOpen,
+    () => {
+      if (close !== undefined && !close.disabled) close.onclose();
+    }
+  );
 
   // Open while it is shown: in the list of the frames open, before focus is given below.
   $effect(() => {

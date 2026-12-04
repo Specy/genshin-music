@@ -54,6 +54,12 @@ declare global {
        * its Cancel goes back in the history only then, and to the library otherwise.
        */
       publishOpenedInApp?: true;
+      /**
+       * What is open over the page with an entry of its own, a dialog or a menu, by the token of
+       * each opening, in the order they opened: Back takes the last off, and it closes
+       * (src/lib/components/shell/closesOnBack.svelte.ts).
+       */
+      layers?: readonly string[];
     }
   }
 }
