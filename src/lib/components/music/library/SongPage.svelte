@@ -395,11 +395,15 @@
   });
 
   // The song's sheet, its file read once for the page; again while it is the one kept or failed.
+  // Not before the service has started: a page rendered on the server has its song before the App's
+  // start code has set the service, and the song stays the same object once it has, so the read
+  // waits for the service here rather than answering that no file came.
   $effect(() => {
     const of = song;
+    const service = music.service;
     void sheetReads;
     void owner;
-    if (of === null) return;
+    if (of === null || service === null) return;
     untrack(() => void readSheet(of));
   });
 

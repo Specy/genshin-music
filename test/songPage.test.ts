@@ -66,6 +66,7 @@ import {REMIXES_SHOWN, type ReviewScore} from '../src/lib/music/contract'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {accessibleName} from './accessibleName'
+import {music} from '../src/lib/music/switch.svelte'
 
 const OTHER_APP_NAME = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
@@ -1102,6 +1103,29 @@ describe('Remixes and the author', () => {
         flushSync()
         expect(frames()).toBe(60)
         expect(button('Show less of the sheet').getAttribute('aria-expanded')).toBe('true')
+    })
+
+    it('draws the sheet of a page rendered on the server once the service has started, never saying it could not be drawn', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', file: longFileOf('Moonlit Path', 0)}])
+        const service = music.service
+        if (service === null) throw new Error('the harness started no service')
+        const got = await service.public.songs.get({id: ids['Moonlit Path']})
+        if (!got.ok) throw new Error('the stand-in did not give the song')
+        // The page hydrates with the server's copy of the song before the App's start code has set
+        // the service, as a song's address opened in a new tab does.
+        music.service = null
+        openAt(`/library/song/${ids['Moonlit Path']}`)
+        mounted.push(mount(SongPage, {target, props: {initial: got.value}}))
+        flushSync()
+        expect(text(title())).toBe('Moonlit Path')
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(text()).not.toContain('The sheet could not be drawn.')
+        music.service = service
+        flushSync()
+        const frames = () => target.querySelectorAll('.song-sheet .frame-outer-background').length
+        await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
+        expect(text()).not.toContain('The sheet could not be drawn.')
     })
 
     it('cuts a long stretch at one tempo where the first rows end', async () => {
