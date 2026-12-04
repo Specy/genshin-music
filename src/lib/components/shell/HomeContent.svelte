@@ -1016,6 +1016,45 @@
     }
   }
 
+  /* On a phone in portrait, place the smaller icon inline with the heading so the description below
+     can span the full width the icon previously occupied. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    :global(.library-home-card) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      align-items: center;
+      column-gap: 0.45rem;
+      row-gap: 0.2rem;
+    }
+
+    :global(.library-home-card) :global(.library-home-icon) {
+      grid-column: 1;
+      grid-row: 1;
+      font-size: 1.05rem;
+    }
+
+    .library-home-text {
+      display: contents;
+    }
+
+    .library-home-title {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .library-home-description {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+
+    .library-home-open {
+      grid-column: 3;
+      grid-row: 1 / -1;
+      margin-left: 0.35rem;
+    }
+  }
+
   .middle-size-pages-wrapper {
     margin-top: 1rem;
     gap: 1rem;

@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // An author's profile and editing one's own (src/lib/components/music/profile/; the interface study,
 // 3.11, 3.14 and 3.16), against the stand-in of the music App Service (test/musicHarness.svelte.ts):
@@ -98,8 +98,12 @@ const field = <E extends Element>(selector: string) => target.querySelector<E>(s
 
 function fileOf(name: string, other = false) {
     const song = buildComposedSong().serialize()
+    const otherInstrument = OTHER_APP_NAME === 'Sky' ? 'Piano' : 'Lyre'
     const data = other ? {...song.data, appName: OTHER_APP_NAME} : song.data
-    return new File([encodeSongFile({...song, name, data})], 'song.json.gz', {type: 'application/gzip'})
+    const tracks = other
+        ? song.tracks.map(track => ({...track, instrument: {...track.instrument, name: otherInstrument}}))
+        : song.tracks
+    return new File([encodeSongFile({...song, name, data, tracks})], 'song.json.gz', {type: 'application/gzip'})
 }
 
 /** Mira, with a name, links, a description and songs of both games, the first the newest. */
@@ -888,17 +892,16 @@ describe('editing one\'s profile', () => {
 })
 
 describe('the account page\'s card', () => {
-    it('shows the picture, name, handle, whether it is public, and "View profile" and "Edit profile", in the one card of who is signed in', async () => {
+    it('shows the picture, name, handle, and "View profile" and "Edit profile", without status-fact footers', async () => {
         harness = await startHarness()
         show(AccountPage)
-        await vi.waitFor(() => expect(text()).toContain('Public in the Song Library'))
+        await vi.waitFor(() => expect(text()).toContain('View profile'))
         const card = field('.account-identity')
         expect(text(card?.querySelector('.account-who') ?? null)).toBe('Ana @ana_plays')
-        // Across the card's foot: where the person is signed in, whether the profile is public, then
-        // that the other App is signed in to apart.
-        const facts = [...(card?.querySelectorAll('.account-facts .account-fact') ?? [])].map(fact => text(fact))
-        expect(facts.slice(0, 2)).toEqual([`Signed in to ${APP_NAME} Music`, 'Public in the Song Library'])
-        expect(facts.slice(2)).toEqual([`${APP_NAME} Music and ${OTHER_APP_NAME} Music are signed in separately.`])
+        expect(card?.querySelector('.account-facts')).toBeNull()
+        expect(text()).not.toContain(`Signed in to ${APP_NAME} Music`)
+        expect(text()).not.toContain('Public in the Song Library')
+        expect(text()).not.toContain('are signed in separately.')
         expect(card?.querySelector('.profile-picture svg')).not.toBeNull()
         // No second card that says it again.
         expect(text()).not.toContain('Your profile')
@@ -908,10 +911,12 @@ describe('the account page\'s card', () => {
         expect(goto).toHaveBeenLastCalledWith('/account/profile')
     })
 
-    it('says when it is not public yet', async () => {
+    it('does not show "Not public yet" on the signed-in account card', async () => {
         harness = await startHarness({before: standIn => standIn.signInAs(NEW)})
         show(AccountPage)
-        await vi.waitFor(() => expect(text()).toContain('Not public yet'))
+        await vi.waitFor(() => expect(text()).toContain('Edit profile'))
+        expect(text()).not.toContain('Not public yet')
+        expect(text()).not.toContain(`Signed in to ${APP_NAME} Music`)
     })
 })
 

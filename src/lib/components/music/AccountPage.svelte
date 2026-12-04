@@ -16,16 +16,11 @@
   import { game } from '$game';
   import IconChevronDown from '~icons/lucide/chevron-down';
   import IconCircleCheck from '~icons/lucide/circle-check';
-  import IconEyeOff from '~icons/lucide/eye-off';
-  import IconGlobe from '~icons/lucide/globe';
-  import IconInfo from '~icons/lucide/info';
-  import IconLock from '~icons/lucide/lock';
   import IconLogOut from '~icons/lucide/log-out';
   import IconPencil from '~icons/lucide/pencil';
   import IconSettings from '~icons/lucide/settings';
   import IconTrash from '~icons/lucide/trash-2';
   import IconTriangleAlert from '~icons/lucide/triangle-alert';
-  import IconUserCheck from '~icons/lucide/user-check';
   import Card from '../layout/Card.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import BannerArt from '../theme/BannerArt.svelte';
@@ -75,15 +70,6 @@
     own !== null && account.kind !== 'signed-out' && own.id === account.profile.id
       ? own.handle
       : null
-  );
-  const profileState = $derived(
-    profile === null
-      ? null
-      : profile.hiddenFor !== null
-        ? t('profile:state_hidden')
-        : profile.public
-          ? t('profile:state_public')
-          : t('profile:state_not_public')
   );
   const localSongs = $derived(localSongCount(songsStore.songs, sync.songs));
   const signedInId = $derived(account.kind === 'signed-in' ? account.profile.id : null);
@@ -241,36 +227,6 @@
           <div class="account-warning account-identity-wide">{musicText(refusal)}</div>
         {/if}
       {/if}
-      <!-- Across the card's foot, one line where the words allow: each fact after its own icon, apart
-           by the gap. -->
-      <div class="account-facts account-identity-wide">
-        <div class="account-facts-line">
-          <span class="account-fact">
-            <IconUserCheck aria-hidden="true" />
-            <span>{t('account:signed_in_to', { app: names.app })}</span>
-          </span>
-          {#if profile !== null && profileState !== null}
-            <span class="account-fact account-profile-state">
-              {#if profile.hiddenFor !== null}
-                <IconEyeOff aria-hidden="true" />
-              {:else if profile.public}
-                <IconGlobe aria-hidden="true" />
-              {:else}
-                <IconLock aria-hidden="true" />
-              {/if}
-              <span>{profileState}</span>
-            </span>
-          {/if}
-          {#if names.otherApp !== null}
-            <span class="account-fact account-separately">
-              <IconInfo aria-hidden="true" />
-              <span>
-                {t('account:signed_in_separately', { app: names.app, other_app: names.otherApp })}
-              </span>
-            </span>
-          {/if}
-        </div>
-      </div>
     </div>
 
     {#if notices.length > 0}
@@ -522,32 +478,6 @@
     font-size: 1.125rem;
     font-weight: 600;
     overflow-wrap: anywhere;
-  }
-
-  .account-facts {
-    color: var(--text-quiet);
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-
-  /* Each fact after its icon, the facts apart by the gap. */
-  .account-facts-line {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-  }
-
-  /* The icon a column of its own: a fact long enough to wrap wraps under its own words. */
-  .account-fact {
-    display: flex;
-    align-items: baseline;
-    gap: 0.375rem;
-  }
-
-  .account-fact :global(svg) {
-    flex-shrink: 0;
-    align-self: center;
-    color: var(--icon-color);
   }
 
   .account-actions {
@@ -878,10 +808,6 @@
 
     .account-handle {
       font-size: 0.96875rem;
-    }
-
-    .account-facts {
-      font-size: 0.8125rem;
     }
 
     .account-alone-title {

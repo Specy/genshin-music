@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // Signing in and the account (the interface study, 3.2 and 3.12): the flows, the account button on
 // the rail, the account row in Settings, the account page and what accounts say on every page,
@@ -378,10 +378,8 @@ describe('the account page', () => {
         show(AccountPage)
         expect(text()).toContain('Ana')
         expect(text()).toContain('@ana_plays')
-        expect(text()).toContain(`Signed in to ${APP}`)
-        expect(text()).toContain('Genshin Music')
-        expect(text()).toContain('Sky Music')
-        expect(text()).toContain('are signed in separately.')
+        expect(text()).not.toContain(`Signed in to ${APP}`)
+        expect(text()).not.toContain('are signed in separately.')
         expect(text()).toContain('Songs only on this device: 1')
         expect(target.querySelector('[role="meter"]')?.getAttribute('aria-valuemax')).toBe('100')
         // An empty account says so once, by its count: no line of its own, nor one of a count of none.
@@ -408,10 +406,10 @@ describe('the account page', () => {
         await vi.waitFor(() => expect(text()).toContain('Recently deleted (0)'))
     })
 
-    it('signed in: one card says who the person is, with their profile, the account\'s buttons after the profile\'s, Sign out the quiet one, and its facts in one line across its foot', async () => {
+    it('signed in: one card says who the person is, with their profile, the account\'s buttons after the profile\'s, Sign out the quiet one, and no status-fact footer', async () => {
         harness = await startHarness()
         show(AccountPage)
-        await vi.waitFor(() => expect(text()).toContain('Public in the Song Library'))
+        await vi.waitFor(() => expect(text()).toContain('View profile'))
         const card = target.querySelector('.account-identity')
         if (card === null) throw new Error('no card of who is signed in')
         const inCard = (selector: string) => [...card.querySelectorAll(selector)].map(found => found.textContent?.replace(/\s+/g, ' ').trim())
@@ -420,13 +418,12 @@ describe('the account page', () => {
         expect(text().match(/@ana_plays/g)).toHaveLength(1)
         expect(card.querySelector('.profile-picture')).not.toBeNull()
         expect(inCard('.account-name-line')).toEqual(['Ana @ana_plays'])
-        // One line of facts, the last that the two apps are signed in separately.
-        expect(inCard('.account-facts')).toHaveLength(1)
-        expect(inCard('.account-fact')).toEqual([`Signed in to ${APP}`, 'Public in the Song Library', expect.stringContaining('are signed in separately.')])
-        expect(card.lastElementChild?.classList.contains('account-facts')).toBe(true)
+        expect(card.querySelector('.account-facts')).toBeNull()
+        expect(text()).not.toContain(`Signed in to ${APP}`)
+        expect(text()).not.toContain('Public in the Song Library')
+        expect(text()).not.toContain('are signed in separately.')
         expect(inCard('.account-identity-top button')).toEqual(['View profile', 'Edit profile'])
         expect(inCard('.account-identity-foot button')).toEqual(['Account settings', 'Sign out'])
-        expect(inCard('.account-separately')[0]).toContain('are signed in separately.')
         expect(button('Sign out').classList.contains('account-sign-out')).toBe(true)
         // Sign out asks first, as before.
         button('Sign out').click()
