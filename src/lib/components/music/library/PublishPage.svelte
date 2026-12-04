@@ -208,6 +208,7 @@
   );
   /** Publishing again: send the song as it is now, or the text alone (A15). */
   let useSongNow = $state(true);
+  /** What the service refused the fields for when last sent, until each field changes. */
   let problems = $state.raw<readonly PublishProblem[]>([]);
   /**
    * A refusal about the song or the person, shown above Publish, or about the credit; and the song
@@ -245,6 +246,11 @@
     return shown.facts;
   });
   const descriptionLength = $derived(form === null ? 0 : form.description.trim().length);
+  /**
+   * What the form would be refused for as it is now, known before anything is sent: each shows
+   * under its field as it is typed, and Publish cannot be pressed while there is any.
+   */
+  const found = $derived(form === null ? [] : formProblems(form));
 
   let alive = true;
   onMount(() => {
@@ -402,7 +408,10 @@
   }
 
   function problemOf(field: PublishField): PublishProblem | undefined {
-    return problems.find((problem) => problem.field === field);
+    return (
+      problems.find((problem) => problem.field === field) ??
+      found.find((problem) => problem.field === field)
+    );
   }
 
   /** Changes the form; what was said of the field changed goes, as it no longer holds. */
@@ -470,10 +479,8 @@
     }
     if (withoutCredit) change({ remixOf: null }, 'credit');
     const sent = form;
-    const found = formProblems(sent);
     refused = null;
     if (found.length > 0) {
-      problems = found;
       await focusOn(found[0]);
       return;
     }
@@ -812,7 +819,7 @@
     </AppButton>
     <button
       class={['app-button', 'app-button-with-icon', 'publish-button']}
-      disabled={name === null || sending || !online}
+      disabled={name === null || sending || !online || (account !== null && found.length > 0)}
       aria-busy={sending}
       onclick={() => void publish()}
     >
@@ -1255,7 +1262,7 @@
             {#if form.remixOf !== null}
               <AppButton
                 class="publish-without publish-tile-button"
-                disabled={sending || !online}
+                disabled={sending || !online || found.length > 0}
                 onclick={() => void publish(true)}
               >
                 {t('publish:publish_without_credit')}

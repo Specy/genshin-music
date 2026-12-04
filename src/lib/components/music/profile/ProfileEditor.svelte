@@ -13,6 +13,7 @@
    * switch is on (MusicOnly, in src/routes/[account=account]/profile).
    */
   import { onMount, tick, untrack, type Component } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { authorRoute } from '$lib/music/library/addresses';
@@ -105,6 +106,7 @@
     return untrack(() => own);
   });
   let form = $derived<ProfileForm | null>(start === null ? null : formOf(start));
+  /** What the service refused the fields for when last sent, until each field changes. */
   let problems = $state.raw<readonly ProfileProblem[]>([]);
   let saving = $state(false);
   let preview = $state(false);
@@ -139,6 +141,16 @@
   const dirty = $derived(start !== null && form !== null && changed(start, form));
   /** Whether Save may be pressed: a change, or a profile not public yet, which a save makes public. */
   const canSave = $derived(own !== null && (dirty || !own.public));
+  /**
+   * What the form would be refused for as it is now, known before anything is sent: each shows
+   * under its field as it is typed, and Save cannot be pressed while there is any.
+   */
+  const found = $derived(form === null ? [] : formProblems(form));
+  /**
+   * The link rows the person has left at least once, by key: a row's empty name is said only then,
+   * so that a row just added is not refused before anything is typed in it. Save waits all the same.
+   */
+  const leftLinks = new SvelteSet<number>();
   /** What a save would do, or else what the profile is: beside Save, and under the title on a phone. */
   const standing = $derived(
     own === null
@@ -195,11 +207,23 @@
   });
 
   function problemOf(field: Field): ProfileProblem | undefined {
-    return problems.find((problem) => problem.field === field);
+    const of = (problem: ProfileProblem) => problem.field === field;
+    return problems.find(of) ?? found.find(of);
+  }
+
+  /** The description's problem said under it: too long, the count under it says so instead. */
+  function descriptionLine(): ProfileProblem | undefined {
+    const problem = problemOf('description');
+    return problem?.kind === 'too-long' ? undefined : problem;
   }
 
   function linkProblem(index: number): ProfileProblem | undefined {
-    return problems.find((problem) => problem.field === 'link' && problem.index === index);
+    const of = (problem: ProfileProblem) => problem.field === 'link' && problem.index === index;
+    const left = form !== null && leftLinks.has(form.links[index]?.key ?? -1);
+    return (
+      problems.find(of) ??
+      found.find((problem) => of(problem) && (problem.kind !== 'empty' || left))
+    );
   }
 
   /** Changes the form; what was said of the field changed goes, as it no longer holds. */
@@ -298,9 +322,7 @@
     const saved = start;
     const typed = form;
     if (saving || saved === null || typed === null || !online || !canSave) return;
-    const found = formProblems(typed);
     if (found.length > 0) {
-      problems = found;
       await focusOn(found[0]);
       return;
     }
@@ -565,13 +587,13 @@
           value={form.description}
           aria-labelledby="{id}-description"
           aria-invalid={problemOf('description') !== undefined}
-          aria-describedby="{id}-left{problemOf('description') !== undefined
+          aria-describedby="{id}-left{descriptionLine() !== undefined
             ? ` ${problemId('description')}`
             : ''}"
           oninput={(event) => change({ description: event.currentTarget.value }, 'description')}
         ></textarea>
       {/if}
-      {@render problemLine(problemOf('description'), 'description')}
+      {@render problemLine(descriptionLine(), 'description')}
       <div class={['profile-left', { 'profile-over': left < 0 }]} id="{id}-left">
         {left >= 0
           ? t('profile:characters_left', { count: left, number: numbers.format(left) })
@@ -642,6 +664,7 @@
                     ? problemId(`link-${link.key}`)
                     : undefined}
                   oninput={(event) => setLink(index, { name: event.currentTarget.value })}
+                  onblur={() => leftLinks.add(link.key)}
                 />
               </span>
             </div>
@@ -687,7 +710,7 @@
       <button
         bind:this={saveButton}
         class="app-button profile-bar-button profile-bar-save"
-        disabled={saving || !online || !canSave}
+        disabled={saving || !online || !canSave || found.length > 0}
         aria-busy={saving}
         aria-describedby={problemOf('save') !== undefined ? problemId('save') : undefined}
         onclick={() => void save()}

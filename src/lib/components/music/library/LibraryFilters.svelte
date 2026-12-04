@@ -605,7 +605,8 @@
   }
 
   /* A phone held sideways: height runs out first, so each group keeps to one line, which scrolls
-     sideways, in the accent's thin bar. */
+     sideways: under a finger with no bar, the chip cut at the edge says there is more; under a
+     mouse in the accent's thin bar, which it drags. */
   @media screen and (max-height: 500px) {
     .library-filters {
       gap: 0.375rem;
@@ -617,6 +618,16 @@
       padding: 0.125rem 0.125rem 0.25rem;
       scrollbar-width: thin;
       scrollbar-color: var(--accent) transparent;
+    }
+
+    @media (pointer: coarse) {
+      .library-chips {
+        scrollbar-width: none;
+      }
+
+      .library-chips::-webkit-scrollbar {
+        display: none;
+      }
     }
 
     .library-chips :global(.chip:focus-visible) {

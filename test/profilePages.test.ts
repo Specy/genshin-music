@@ -617,19 +617,20 @@ describe('editing one\'s profile', () => {
         expect(handleInput()?.value).toMatch(/^[a-z][a-z0-9_]{2,19}$/)
     })
 
-    it('a handle breaking the rules is said under it before anything is sent, and keeps the focus', async () => {
+    it('a handle breaking the rules is said under it as it is typed, and Save cannot be pressed until it is fixed', async () => {
         const h = await openEditor()
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(handleInput(), '9lives')
-        save().click()
-        await vi.waitFor(() => expect(problems()).toEqual(['Use 3 to 20 lowercase letters (a–z), numbers or _, starting with a letter.']))
-        expect(update).not.toHaveBeenCalled()
-        expect(document.activeElement).toBe(handleInput())
+        expect(problems()).toEqual(['Use 3 to 20 lowercase letters (a–z), numbers or _, starting with a letter.'])
         expect(handleInput()?.getAttribute('aria-invalid')).toBe('true')
+        expect(save().disabled).toBe(true)
+        save().click()
+        expect(update).not.toHaveBeenCalled()
         expect(handleInput()?.value).toBe('9lives')
         // Typing again takes what was said away.
         type(handleInput(), 'lives9')
         expect(problems()).toEqual([])
+        expect(save().disabled).toBe(false)
     })
 
     it('says under each field what the Contract\'s rules of text refuse before anything is sent, a reserved handle too', async () => {
@@ -638,14 +639,14 @@ describe('editing one\'s profile', () => {
         type(nameInput(), 'Specy Official Team')
         type(handleInput(), 'admln')
         type(description(), 'Hi\u{202E}there')
-        save().click()
-        await vi.waitFor(() => expect(problems()).toEqual([
+        expect(problems()).toEqual([
             "A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.",
             'This handle is not available.',
             "This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.",
-        ]))
+        ])
+        expect(save().disabled).toBe(true)
+        save().click()
         expect(update).not.toHaveBeenCalled()
-        expect(document.activeElement).toBe(nameInput())
         expect(nameInput()?.value).toBe('Specy Official Team')
     })
 
@@ -701,12 +702,16 @@ describe('editing one\'s profile', () => {
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(description(), 'Find me at www.example')
         expect(text(field('.profile-left'))).toBe('978 characters left')
+        expect(problems()).toEqual(["A description can't hold links, pictures or web addresses. Add your pages under Links."])
+        expect(save().disabled).toBe(true)
         save().click()
-        await vi.waitFor(() => expect(problems()).toEqual(["A description can't hold links, pictures or web addresses. Add your pages under Links."]))
-        expect(document.activeElement).toBe(description())
         expect(update).not.toHaveBeenCalled()
         type(description(), 'x'.repeat(1001))
         expect(text(field('.profile-left'))).toBe('Use at most 1,000 characters.')
+        // Said once, by the count, and Save waits.
+        expect(problems()).toEqual([])
+        expect(description()?.getAttribute('aria-invalid')).toBe('true')
+        expect(save().disabled).toBe(true)
     })
 
     it('counts, previews and saves the same text: the description as it will be saved', async () => {
@@ -756,6 +761,12 @@ describe('editing one\'s profile', () => {
         expect(inputs()).toHaveLength(0)
         button('Add a link').click()
         await vi.waitFor(() => expect(document.activeElement).toBe(inputs()[0]))
+        // A row just added is not refused before anything is typed in it, nor saved.
+        expect(problems()).toEqual([])
+        expect(save().disabled).toBe(true)
+        inputs()[0].dispatchEvent(new FocusEvent('blur'))
+        flushSync()
+        expect(problems()).toHaveLength(1)
         expect(target.querySelector<HTMLSelectElement>('.profile-link-row select')?.value).toBe('youtube')
         expect(text(target.querySelector('.profile-link-prefix'))).toBe('youtube.com/@')
         type(inputs()[0], '@ana')
@@ -766,16 +777,16 @@ describe('editing one\'s profile', () => {
         const second = target.querySelectorAll<HTMLSelectElement>('.profile-link-row select')[1]
         expect(second.value).toBe('bilibili')
         type(inputs()[1], 'space.bilibili.com/42')
+        expect(problems()).toEqual(["This doesn't look like a name on that site. Type only what comes after the address shown beside it."])
+        expect(save().disabled).toBe(true)
         save().click()
-        await vi.waitFor(() => expect(problems()).toEqual(["This doesn't look like a name on that site. Type only what comes after the address shown beside it."]))
-        expect(document.activeElement).toBe(inputs()[1])
         expect(update).not.toHaveBeenCalled()
         type(inputs()[1], '42')
         second.value = 'weibo'
         second.dispatchEvent(new Event('change', {bubbles: true}))
         flushSync()
-        save().click()
-        await vi.waitFor(() => expect(problems()).toHaveLength(1))
+        expect(problems()).toHaveLength(1)
+        expect(save().disabled).toBe(true)
         second.value = 'pixiv'
         second.dispatchEvent(new Event('change', {bubbles: true}))
         flushSync()
@@ -1027,27 +1038,30 @@ describe('the editor\'s refusals in view, clear of its bar', () => {
     const room = (element: Element | null) => (element === null ? 'none' : getComputedStyle(element).scrollMarginBottom)
     const kept = 'var(--profile-room)'
 
-    it('brings a field\'s refusal into view after its field takes the focus, and a link\'s', async () => {
-        await openEditor()
+    it('brings a field\'s refusal into view after its field takes the focus', async () => {
+        const h = await openEditor()
+        h.standIn.addAuthor(MIRA, 'miralune')
         const scrolled = scrolledInto()
         const handle = field<HTMLInputElement>('.profile-handle input')
-        type(handle, '9lives')
+        type(handle, 'miralune')
         button('Save').click()
-        await vi.waitFor(() => expect(problems()).toHaveLength(1))
+        await vi.waitFor(() => expect(problems()).toEqual(['This handle is taken.']))
         expect(document.activeElement).toBe(handle)
-        await vi.waitFor(() => expect(scrolled.at(-1)).toBe(field('.profile-problem')))
-        type(handle, 'lives9')
+        const line = document.getElementById(handle?.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '')
+        expect(line).not.toBeNull()
+        await vi.waitFor(() => expect(scrolled.at(-1)).toBe(line))
+    })
 
+    it('ties a link\'s problem, said as it is typed, to its field', async () => {
+        await openEditor()
         button('Add a link').click()
         const link = () => field<HTMLInputElement>('.profile-link-row input')
         await vi.waitFor(() => expect(document.activeElement).toBe(link()))
         type(link(), 'not a name/at all')
-        button('Save').click()
-        await vi.waitFor(() => expect(problems()).toHaveLength(1))
-        expect(document.activeElement).toBe(link())
+        expect(problems()).toHaveLength(1)
+        expect(link()?.getAttribute('aria-invalid')).toBe('true')
         const line = document.getElementById(link()?.getAttribute('aria-describedby') ?? '')
-        expect(line).not.toBeNull()
-        await vi.waitFor(() => expect(scrolled.at(-1)).toBe(line))
+        expect(text(line)).toBe(problems()[0])
     })
 
     it('keeps room clear of the bar on what is brought into view, and none on the bar\'s own buttons', async () => {

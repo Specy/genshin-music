@@ -346,22 +346,27 @@ describe('publishing a song', () => {
         expect(publish.mock.calls[1]?.[0]).not.toHaveProperty('remixOf')
     })
 
-    it('says what the App checks under each field before sending, keeps what was typed, and focuses it', async () => {
+    it('says what the App checks under each field as it is typed, and Publish cannot be pressed until it is fixed', async () => {
         harness = await startHarness()
         const publish = vi.spyOn(harness.standIn.service.library, 'publish')
         const id = await ownSong(longSong('Starfall Overture'))
         await openForm(id)
+        expect(publishButton()?.disabled).toBe(false)
         type(titleField(), '   ')
         type(descriptionField(), 'x'.repeat(1001))
         expect(field('.publish-count')?.classList.contains('publish-over')).toBe(true)
+        expect(problems()).toEqual(['Give the song a title.', 'Use at most 1,000 characters.'])
+        expect(publishButton()?.disabled).toBe(true)
         publishButton()?.click()
-        await vi.waitFor(() => expect(problems()).toEqual(['Give the song a title.', 'Use at most 1,000 characters.']))
-        expect(document.activeElement).toBe(titleField())
         expect(descriptionField()?.value).toHaveLength(1001)
         expect(publish).not.toHaveBeenCalled()
-        // A field changed loses what was said of it.
+        // A field fixed loses what was said of it; Publish waits for the last.
         type(titleField(), 'Starfall')
         expect(problems()).toEqual(['Use at most 1,000 characters.'])
+        expect(publishButton()?.disabled).toBe(true)
+        type(descriptionField(), 'x'.repeat(1000))
+        expect(problems()).toEqual([])
+        expect(publishButton()?.disabled).toBe(false)
     })
 
     it('says under each field what the Contract\'s rules of text refuse, before sending, in words that say what to change', async () => {
@@ -1643,10 +1648,10 @@ describe('the refusals in view, clear of the foot', () => {
         harness = await startHarness()
         const id = await ownSong(longSong('Starfall Overture'))
         await openForm(id)
+        vi.spyOn(harness.standIn.service.library, 'publish').mockResolvedValueOnce({ok: false, error: {code: 'TEXT_REFUSED', fields: ['title']}})
         const scrolled = scrolledInto()
-        type(titleField(), '   ')
         publishButton()?.click()
-        await vi.waitFor(() => expect(problems()).toEqual(['Give the song a title.']))
+        await vi.waitFor(() => expect(problems()).toHaveLength(1))
         expect(document.activeElement).toBe(titleField())
         const line = document.getElementById(titleField()?.getAttribute('aria-describedby') ?? '')
         expect(line).not.toBeNull()

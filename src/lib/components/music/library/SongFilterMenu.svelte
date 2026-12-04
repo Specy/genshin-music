@@ -105,14 +105,21 @@
   }
 
   /**
-   * The room under the panel's top, to the bottom of the window, which it keeps to (scrolling
-   * inside past it): a phone held sideways has little height, and the list under it is in a menu
-   * that scrolls on its own.
+   * The room under the panel's top, to the bottom of what would cut it off, which it keeps to
+   * (scrolling inside past it), its shadow's drop short of it (the style's --song-filter-menu-drop):
+   * a phone held sideways has little height, and the list under it is in a menu that scrolls on its
+   * own, which cuts off whatever reaches past it: the window's bottom, or that menu's.
    */
   const fitRoom: Attachment<HTMLElement> = (node) => {
     const room = () => {
+      let bottom = innerHeight;
+      for (let around = node.parentElement; around !== null; around = around.parentElement) {
+        if (getComputedStyle(around).overflowY === 'visible') continue;
+        bottom = Math.min(bottom, around.getBoundingClientRect().bottom);
+        break;
+      }
       const top = node.getBoundingClientRect().top;
-      node.style.setProperty('--song-filter-menu-room', `${Math.max(0, innerHeight - top - 8)}px`);
+      node.style.setProperty('--song-filter-menu-room', `${Math.max(0, bottom - top)}px`);
     };
     room();
     addEventListener('resize', room);
@@ -336,10 +343,15 @@
   /* Under the search row (the positioned element it is placed in), over the list: a small popover
      with the Song Library's Filters panel's fill and blur (LibraryFilters.svelte), the theme's own
      colour a step darker and without the theme's alpha, a little see-through over a blur of what is
-     under it. The two knobs: how much of that colour the fill is, and how much the blur is. */
+     under it. The two knobs: how much of that colour the fill is, and how much the blur is.
+     Its shadow falls only below it, `--song-filter-menu-drop` deep: the menu around it scrolls, and
+     cuts off whatever reaches past its sides, which leave no room, and past its bottom, which the
+     panel's height keeps that far from (fitRoom). Pulled in by as much as it is blurred, it reaches
+     past no side. */
   .song-filter-menu {
     --song-filter-menu-fill: 88%;
     --song-filter-menu-blur: 6px;
+    --song-filter-menu-drop: 0.75rem;
     --song-filter-menu-bg: color-mix(
       in srgb,
       color-mix(in srgb, rgb(var(--primary-rgb)) 90%, black) var(--song-filter-menu-fill),
@@ -354,7 +366,10 @@
     flex-direction: column;
     gap: 0.55rem;
     box-sizing: border-box;
-    max-height: max(12rem, var(--song-filter-menu-room, 100vh));
+    max-height: max(
+      12rem,
+      calc(var(--song-filter-menu-room, 100vh) - var(--song-filter-menu-drop))
+    );
     margin-top: 0.375rem;
     padding: 0.625rem 0.75rem 0.5rem;
     overflow-y: auto;
@@ -363,7 +378,7 @@
     border-radius: 0.75rem;
     background-color: var(--song-filter-menu-bg);
     color: var(--primary-text);
-    box-shadow: 0 1rem 2rem -0.75rem rgba(0, 0, 0, 0.75);
+    box-shadow: 0 var(--song-filter-menu-drop) 1rem -1rem rgba(0, 0, 0, 0.75);
     font-size: 0.875rem;
     cursor: auto;
     -webkit-backdrop-filter: blur(var(--song-filter-menu-blur));
@@ -493,7 +508,8 @@
   }
 
   /* A phone held sideways: height runs out first, so each group keeps to one line, which scrolls
-     sideways, as the Song Library's panel does. */
+     sideways, as the Song Library's panel does: under a finger with no bar, the chip cut at the
+     edge says there is more; under a mouse in the accent's thin bar, which it drags. */
   @media screen and (max-height: 500px) {
     .song-filter-menu :global(.song-filter-chips) {
       flex-wrap: nowrap;
@@ -502,6 +518,16 @@
       padding: 0.2rem 0.125rem;
       scrollbar-width: thin;
       scrollbar-color: var(--accent) transparent;
+    }
+
+    @media (pointer: coarse) {
+      .song-filter-menu :global(.song-filter-chips) {
+        scrollbar-width: none;
+      }
+
+      .song-filter-menu :global(.song-filter-chips::-webkit-scrollbar) {
+        display: none;
+      }
     }
 
     .song-filter-menu :global(.song-filter-chips .chip:focus-visible) {
