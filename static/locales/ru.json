@@ -1635,6 +1635,31 @@
         "show_whole_sheet": "Показать все ноты",
         "show_less_sheet": "Показать меньше нот",
         "sheet_not_shown": "Не удалось нарисовать ноты.",
+        "complexity_heading": "Как играется",
+        "complexity_hands": {
+            "one-hand": "Одна рука",
+            "either": "Одна или две руки",
+            "two-hands": "Две руки"
+        },
+        "complexity_beyond_human": "За пределами обычной игры руками",
+        "complexity_beyond_reason": {
+            "too-many-keys": "Больше 10 клавиш одновременно",
+            "unreachable-span": "Шире досягаемости двух рук",
+            "extreme-speed": "Быстрее, чем успевает одна рука"
+        },
+        "complexity_summary_light": "Легко и удобно играть руками.",
+        "complexity_summary_beyond_human": "Отдельные фрагменты выходят за пределы обычной игры руками.",
+        "complexity_summary_one": "Сложность в основном определяет: {{first}}.",
+        "complexity_summary_two": "Сложность в основном определяют: {{first}} и {{second}}.",
+        "complexity_summary_three": "Сложность в основном определяют: {{first}}, {{second}} и {{third}}.",
+        "complexity_pillar": {
+            "pace": "Темп и серии",
+            "chords": "Аккорды и удержания",
+            "jumps": "Переходы и скачки",
+            "hands": "Игра двумя руками",
+            "rhythm": "Ритм и рисунки"
+        },
+        "complexity_pillar_none": "Нет",
         "not_found": "Этой мелодии больше нет в Библиотеке мелодий.",
         "copy_still_yours": "Ваша копия по-прежнему в ваших мелодиях.",
         "back_to_library": "Вернуться в Библиотеку мелодий",

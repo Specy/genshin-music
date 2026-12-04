@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The Song Library's page (src/lib/components/music/library/LibraryPage.svelte; the interface
 // study, 3.4 and 3.14; its look, HANDOFF.md 8.1), against the stand-in of the music App Service
@@ -114,8 +114,12 @@ const toasts = () => logger.toasts.map(toast => toast.text)
 /** A song file of this game, or of the other one, as an author published it. */
 function fileOf(name: string, other = false) {
     const song = buildComposedSong().serialize()
+    const otherInstrument = OTHER_APP_NAME === 'Sky' ? 'Piano' : 'Lyre'
     const data = other ? {...song.data, appName: OTHER_APP_NAME} : song.data
-    return new File([encodeSongFile({...song, name, data})], 'song.json.gz', {type: 'application/gzip'})
+    const tracks = other
+        ? song.tracks.map(track => ({...track, instrument: {...track.instrument, name: otherInstrument}}))
+        : song.tracks
+    return new File([encodeSongFile({...song, name, data, tracks})], 'song.json.gz', {type: 'application/gzip'})
 }
 
 interface Seed {

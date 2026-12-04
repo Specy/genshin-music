@@ -30,18 +30,39 @@ export {
   type TimedNote,
 } from './facts.ts';
 export {
-  busyPressRate,
-  CHORD_NOTE_WEIGHT,
+  BEYOND_HUMAN_REASONS,
   CHUNK_WINDOW_MS,
+  COMBINATION_EXPONENT,
   complexity,
+  complexityFromRaw,
   COMPLEXITY_LEVELS,
-  LEVEL_EDGES,
-  PACE_PERCENTILE,
-  PACE_STEP_MS,
-  PACE_WINDOW_MS,
+  COMPLEXITY_PILLARS,
+  COMPLEXITY_STEP_MS,
+  COMPLEXITY_WINDOW_MS,
+  HAND_STYLES,
+  PILLAR_LEVEL_EDGES,
+  PILLAR_WEIGHTS,
+  SCORE_LEVEL_EDGES,
+  type BeyondHumanReason,
   type Complexity,
+  type ComplexityBreakdown,
   type ComplexityLevel,
+  type ComplexityOptions,
+  type ComplexityPillar,
+  type HandStyle,
 } from './complexity.ts';
+export {
+  createGridLayout,
+  createLaneStripLayout,
+  createPianoLayout,
+  layoutForGameShape,
+  type ButtonPosition,
+  type ComplexityLayout,
+  type GridLayoutOptions,
+  type LayoutPoint,
+  type PianoLayoutOptions,
+  type PlayableNoteRef,
+} from './complexityLayout.ts';
 export { KEY_PATTERN, LIMITS, PITCHES, PUBLISHED_SONG_ID_PATTERN } from './limits.ts';
 export { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
-export type { GameRules } from './gameRules.ts';
+export type { GameRules, InstrumentRule, ShapeRule } from './gameRules.ts';

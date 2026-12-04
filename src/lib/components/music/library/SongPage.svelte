@@ -49,7 +49,9 @@
   import ListenButton from '../ListenButton.svelte';
   import MiniPlayer from '../MiniPlayer.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
+  import type { ComplexityBreakdown as ComplexityBreakdownData } from '@specy/song-format/complexity';
   import BannerArt from '../../theme/BannerArt.svelte';
+  import ComplexityBreakdown from './ComplexityBreakdown.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
   import FactPill from './FactPill.svelte';
   import { authorName, listenKeyOf } from './LibrarySongRow.svelte';
@@ -280,6 +282,7 @@
   let sheet = $state.raw<{
     readonly key: string;
     readonly song: ReturnType<typeof songOfFile>;
+    readonly complexity: ComplexityBreakdownData | null;
     readonly seen: { readonly at: number; readonly owner: Owner | undefined } | null;
     readonly keptFor: Owner;
     readonly failed: boolean;
@@ -288,6 +291,7 @@
   const sheetFor = (one: NonNullable<typeof sheet>, by: Owner | undefined) =>
     (one.seen === null || one.seen.owner === by) && (one.keptFor === null || one.keptFor === by);
   let sheetReads = $state(0);
+  let sheetRequest = 0;
   const sheetShown = $derived(
     song !== null && sheet !== null && sheet.key === listenKeyOf(song) && sheetFor(sheet, owner)
       ? sheet
@@ -480,22 +484,46 @@
     const key = listenKeyOf(of);
     const by = libraryKeeper.owner();
     if (sheet?.key === key && sheet.seen === null && !sheet.failed && sheetFor(sheet, by)) return;
+    const req = ++sheetRequest;
     let got: FileRead;
     try {
       got = await readFile(of);
     } catch {
       got = { ok: false, error: { code: 'NO_ANSWER' } };
     }
-    if (!alive || song === null || listenKeyOf(song) !== key) return;
-    sheet = got.ok
-      ? {
-          key,
-          song: songOfFile(of, got.song),
-          seen: got.seen === null ? null : { at: got.seen, owner: by },
-          keptFor: got.kept?.account ?? null,
-          failed: false,
-        }
-      : { key, song: null, seen: null, keptFor: null, failed: got.error !== null };
+    if (!alive || req !== sheetRequest || song === null || listenKeyOf(song) !== key) return;
+    if (!got.ok) {
+      sheet = {
+        key,
+        song: null,
+        complexity: null,
+        seen: null,
+        keptFor: null,
+        failed: got.error !== null,
+      };
+      return;
+    }
+    const parsed = songOfFile(of, got.song);
+    const baseSheet = {
+      key,
+      song: parsed,
+      seen: got.seen === null ? null : { at: got.seen, owner: by },
+      keptFor: got.kept?.account ?? null,
+      failed: false,
+    };
+    // Publish the sheet immediately so SongSheet and offline Play are never blocked on Complexity.
+    sheet = { ...baseSheet, complexity: null };
+
+    try {
+      const { complexityFromRaw } = await import('@specy/song-format/complexity');
+      const computed = complexityFromRaw(got.song);
+      if (!alive || req !== sheetRequest || song === null || listenKeyOf(song) !== key) return;
+      if (computed !== null) {
+        sheet = { ...baseSheet, complexity: computed.breakdown };
+      }
+    } catch {
+      // Keep the sheet rendered without a breakdown if the dynamic Complexity module fails to load.
+    }
   }
 
   async function readMoreBy(author: string, of: string, asked: number) {
@@ -1055,6 +1083,10 @@
           />
         {/if}
       </section>
+
+      {#if sheetShown !== null && sheetShown.complexity !== null}
+        <ComplexityBreakdown breakdown={sheetShown.complexity} class="song-complexity-place" />
+      {/if}
 
       {#if sheetShown !== null}
         <div class="song-sheet-place">
@@ -1652,6 +1684,7 @@
       grid-column: 2;
     }
 
+    .song-page :global(.song-complexity-place),
     .song-sheet-place,
     .song-section {
       grid-column: 1 / -1;

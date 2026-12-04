@@ -13,8 +13,8 @@
  */
 import { on } from 'svelte/events';
 import { songService } from '$core/Services/SongService';
-import { RecordedSong } from '$core/Songs/RecordedSong';
-import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
+import { RecordedSong, type SerializedRecordedSong } from '$core/Songs/RecordedSong';
+import { ComposedSong, type SerializedComposedSong } from '$core/Songs/ComposedSong.svelte';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { APP_NAME } from '$core/legacyConfig';
 import { game as currentGame } from '$game';
@@ -192,7 +192,7 @@ function variant(
   times: number,
   composed: boolean,
   title: string
-): SerializedSong {
+): SerializedComposedSong | SerializedRecordedSong {
   const song = base.clone();
   const end = Math.max(0, ...base.notes.map((note) => note.time + note.duration)) + 400;
   song.notes = Array.from({ length: times }, (_, round) =>
@@ -233,6 +233,7 @@ async function seedDemo(standIn: MusicAppStandIn, now: number): Promise<void> {
 
   const bases = baseSongs();
   const otherApp = APP_NAME === 'Sky' ? 'Genshin' : 'Sky';
+  const otherInstrument = otherApp === 'Sky' ? 'Piano' : 'Lyre';
   const listeners = Array.from(
     { length: 12 },
     (_, index) => `demo-listener-${String(index).padStart(6, '0')}`
@@ -241,9 +242,27 @@ async function seedDemo(standIn: MusicAppStandIn, now: number): Promise<void> {
   for (const [index, title] of TITLES.entries()) {
     const serialized = variant(pick(bases, index), 1 + ((index * 7) % 40), index % 3 === 0, title);
     // Every seventh song is the other game's, as the library shows with "All games".
-    const song =
+    const song: SerializedSong =
       index % 7 === 6
-        ? { ...serialized, data: { ...serialized.data, appName: otherApp } }
+        ? serialized.type === 'composed'
+          ? {
+              ...serialized,
+              data: { ...serialized.data, appName: otherApp },
+              tracks: serialized.tracks.map((track) => ({
+                ...track,
+                instrument: { ...track.instrument, name: otherInstrument },
+              })),
+            }
+          : serialized.type === 'recorded'
+            ? {
+                ...serialized,
+                data: { ...serialized.data, appName: otherApp },
+                tracks: serialized.tracks.map((track) => ({
+                  ...track,
+                  instrument: { ...track.instrument, name: otherInstrument },
+                })),
+              }
+            : serialized
         : serialized;
     const id = await standIn.addSong({
       author: pick(AUTHORS, index).profile.id,

@@ -100,6 +100,14 @@ _Avoid_: matched instrument (a MIDI file names a General MIDI program, not one o
 A per-track flag that narrows playback to the solo set: while any track is Solo, only Solo tracks sound. Solo flags stack, are saved with the song, and never rewrite other tracks' Mute — audibility is derived fresh from the flags wherever the song plays. A track's own Mute still silences it inside the solo set.
 _Avoid_: exclusive solo (soloing one track never un-solos another)
 
+**Complexity**:
+How hard a song is to play by hand on its Shape, derived from its audible Tracks (obeying Mute and Solo, ignoring Stranded Notes, and counting held Duration only on instruments with Sustain) — never authored or stored in the song file. Expressed at a glance as a 1–5 level (Very easy to Very hard) alongside a five-pillar breakdown (Pace & bursts, Chords & holds, Movement & jumps, Two-hand coordination, Rhythm & patterns) and hand style (one hand, either, or two hands). Distinct from a VSRG chart's 1–10 Rating.
+_Avoid_: difficulty (overloaded with VSRG Judgment Difficulty), press rate (the retired placeholder metric)
+
+**Complexity Layout**:
+The physical 2D button geometry and hand-comfort rules (positions, comfortable one-hand span, optional grip and travel cost overrides) that teach the Complexity engine how human hands move on a Shape — one per Shape (`genshin-3x7`, `sky-3x5`, `genshin-2x4`, or a future straight piano).
+_Avoid_: keyboard layout (overloaded with Label Set and user keybinds)
+
 ### Composer Views
 
 **Pro View**:

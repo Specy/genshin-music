@@ -2,7 +2,7 @@
 // of the app's, so that a server can compile src/ on its own.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const ROOT = join(import.meta.dirname, '..');
 const SRC = join(ROOT, 'src');

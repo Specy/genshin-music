@@ -1629,6 +1629,31 @@
     "show_whole_sheet": "Ver la partitura completa",
     "show_less_sheet": "Ver menos de la partitura",
     "sheet_not_shown": "No se pudo dibujar la partitura.",
+    "complexity_heading": "Cómo se toca",
+    "complexity_hands": {
+      "one-hand": "Una mano",
+      "either": "Una o dos manos",
+      "two-hands": "Dos manos"
+    },
+    "complexity_beyond_human": "Más allá de los límites humanos habituales",
+    "complexity_beyond_reason": {
+      "too-many-keys": "Más de 10 teclas a la vez",
+      "unreachable-span": "Más ancho de lo que alcanzan dos manos",
+      "extreme-speed": "Más rápido de lo que puede tocar una sola mano"
+    },
+    "complexity_summary_light": "Ligera y cómoda de tocar a mano.",
+    "complexity_summary_beyond_human": "Partes de esta canción superan los límites habituales de las manos.",
+    "complexity_summary_one": "Marcada sobre todo por {{first}}.",
+    "complexity_summary_two": "Marcada sobre todo por {{first}} y {{second}}.",
+    "complexity_summary_three": "Marcada sobre todo por {{first}}, {{second}} y {{third}}.",
+    "complexity_pillar": {
+      "pace": "Ritmo y ráfagas",
+      "chords": "Acordes y notas sostenidas",
+      "jumps": "Desplazamientos y saltos",
+      "hands": "Juego a dos manos",
+      "rhythm": "Compás y patrones"
+    },
+    "complexity_pillar_none": "Ninguna",
     "not_found": "Esta canción ya no está en la Biblioteca de canciones.",
     "copy_still_yours": "Tu copia sigue en tus canciones.",
     "back_to_library": "Volver a la Biblioteca de canciones",

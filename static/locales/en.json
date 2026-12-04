@@ -1623,6 +1623,31 @@
     "show_whole_sheet": "Show the whole sheet",
     "show_less_sheet": "Show less of the sheet",
     "sheet_not_shown": "The sheet could not be drawn.",
+    "complexity_heading": "How it plays",
+    "complexity_hands": {
+      "one-hand": "One hand",
+      "either": "One or two hands",
+      "two-hands": "Two hands"
+    },
+    "complexity_beyond_human": "Beyond typical hand limits",
+    "complexity_beyond_reason": {
+      "too-many-keys": "More than 10 keys at once",
+      "unreachable-span": "Wider than two hands can reach",
+      "extreme-speed": "Faster than one hand can tap"
+    },
+    "complexity_summary_light": "Light and comfortable to play by hand.",
+    "complexity_summary_beyond_human": "Parts of this song go past typical hand limits.",
+    "complexity_summary_one": "Mainly driven by {{first}}.",
+    "complexity_summary_two": "Mainly driven by {{first}} and {{second}}.",
+    "complexity_summary_three": "Mainly driven by {{first}}, {{second}}, and {{third}}.",
+    "complexity_pillar": {
+      "pace": "Pace & bursts",
+      "chords": "Chords & holds",
+      "jumps": "Movement & jumps",
+      "hands": "Two-hand play",
+      "rhythm": "Rhythm & patterns"
+    },
+    "complexity_pillar_none": "None",
     "not_found": "This song is not in the Song Library any more.",
     "copy_still_yours": "Your copy is still in your songs.",
     "back_to_library": "Back to the Song Library",

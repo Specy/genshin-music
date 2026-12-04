@@ -1617,6 +1617,31 @@
         "show_whole_sheet": "显示完整乐谱",
         "show_less_sheet": "收起乐谱",
         "sheet_not_shown": "无法绘制乐谱。",
+        "complexity_heading": "演奏特点",
+        "complexity_hands": {
+            "one-hand": "单手",
+            "either": "单手或双手",
+            "two-hands": "双手"
+        },
+        "complexity_beyond_human": "超出常规手弹极限",
+        "complexity_beyond_reason": {
+            "too-many-keys": "同时按下超过 10 个键",
+            "unreachable-span": "跨度超出双手可及范围",
+            "extreme-speed": "速度超出单手点击极限"
+        },
+        "complexity_summary_light": "轻巧顺手，适合手弹。",
+        "complexity_summary_beyond_human": "这首曲子的部分段落超出了常规手弹极限。",
+        "complexity_summary_one": "难度主要来自{{first}}。",
+        "complexity_summary_two": "难度主要来自{{first}}和{{second}}。",
+        "complexity_summary_three": "难度主要来自{{first}}、{{second}}和{{third}}。",
+        "complexity_pillar": {
+            "pace": "速度与连击",
+            "chords": "和弦与长按",
+            "jumps": "跨度与跳跃",
+            "hands": "双手配合",
+            "rhythm": "节奏与变化"
+        },
+        "complexity_pillar_none": "无",
         "not_found": "这首歌曲已不在曲库中。",
         "copy_still_yours": "您的副本仍在您的歌曲中。",
         "back_to_library": "返回曲库",

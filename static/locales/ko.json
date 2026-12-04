@@ -1617,6 +1617,31 @@
     "show_whole_sheet": "악보 전체 보기",
     "show_less_sheet": "악보 줄여서 보기",
     "sheet_not_shown": "악보를 그리지 못했습니다.",
+    "complexity_heading": "연주 특성",
+    "complexity_hands": {
+      "one-hand": "한 손",
+      "either": "한 손 또는 양손",
+      "two-hands": "양손"
+    },
+    "complexity_beyond_human": "일반적인 손 연주 한계 초과",
+    "complexity_beyond_reason": {
+      "too-many-keys": "동시에 10개 초과 키 입력",
+      "unreachable-span": "양손으로 닿기 어려운 간격",
+      "extreme-speed": "한 손으로 치기 어려운 속도"
+    },
+    "complexity_summary_light": "손으로 가볍고 편하게 연주할 수 있습니다.",
+    "complexity_summary_beyond_human": "일부 구간이 일반적인 손 연주 한계를 넘습니다.",
+    "complexity_summary_one": "주로 {{first}}의 비중이 큽니다.",
+    "complexity_summary_two": "주로 {{first}} 및 {{second}}의 비중이 큽니다.",
+    "complexity_summary_three": "주로 {{first}}, {{second}}, {{third}}의 비중이 큽니다.",
+    "complexity_pillar": {
+      "pace": "속도와 연타",
+      "chords": "화음과 롱노트",
+      "jumps": "이동과 도약",
+      "hands": "양손 협응",
+      "rhythm": "리듬과 패턴"
+    },
+    "complexity_pillar_none": "없음",
     "not_found": "이 노래는 더 이상 노래 라이브러리에 없습니다.",
     "copy_still_yours": "내 사본은 아직 내 노래에 있습니다.",
     "back_to_library": "노래 라이브러리로 돌아가기",

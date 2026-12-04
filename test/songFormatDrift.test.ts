@@ -2,8 +2,8 @@
 // scripts/generateGames.ts there writes them from src/lib/games. This fails when the two drift apart -
 // a game was added or changed and the generation was not run again - and pins the few format
 // constants the package restates from the app. To bring the package in line:
-//   npm run generate --workspace=packages/song-format
-import {describe, expect, it} from 'vitest'
+//   pnpm --filter @specy/song-format run generate
+import {describe, expect, it} from 'vite-plus/test'
 import {
     CHUNK_WINDOW_MS,
     GAME_IDS,
@@ -16,6 +16,8 @@ import {
     VSRG_KEYS,
 } from '@specy/song-format'
 import {gamesMeta} from '$lib/games/registry'
+import {shapes as genshinShapes} from '$lib/games/genshin/shapes'
+import {shapes as skyShapes} from '$lib/games/sky/shapes'
 import {PITCHES as APP_PITCHES} from '$core/sharedConfig'
 import {BASE_LAYER_LIMIT} from '$core/legacyConfig'
 import {SIMULTANEOUS_NOTE_THRESHOLD_MS} from '$core/Songs/duplicateNotes'
@@ -25,12 +27,48 @@ import {addressableSpan} from '$core/Songs/noteIds'
 import {ComposerSettings, VsrgComposerSettings} from '$core/BaseSettings'
 import {PUBLISHED_SONG_ID_PATTERN as APP_PUBLISHED_SONG_ID_PATTERN, PUBLISHED_SONG_VERSION_MAX} from '$core/Songs/songLibrary'
 
+const SHAPES_BY_GAME = {
+    genshin: genshinShapes,
+    sky: skyShapes,
+} as const
+
 /** What the package needs of each game, read from the app's registry rather than its JSON. */
 function rulesFromRegistry() {
-    return Object.fromEntries(Object.entries(gamesMeta).map(([id, meta]) => [id, {
-        storageId: meta.gameJson.storageId,
-        tempoChangers: meta.gameJson.composer.tempoChangers.map(changer => changer.changer),
-    }]))
+    return Object.fromEntries(GAME_IDS.map(id => {
+        const meta = gamesMeta[id]
+        const gameShapes = SHAPES_BY_GAME[id]
+        const shapes = Object.fromEntries(
+            Object.entries(gameShapes).map(([shapeId, shape]) => [
+                shapeId,
+                shape.columns !== undefined
+                    ? {capacity: shape.capacity, columns: shape.columns}
+                    : {capacity: shape.capacity},
+            ])
+        )
+        const instruments = Object.fromEntries(
+            Object.entries(meta.instruments)
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([name, inst]) => [
+                    name,
+                    {
+                        shape: inst.shape,
+                        sustain: inst.sustain !== undefined && inst.sustain.loopMode !== 'one-shot',
+                        nominals: inst.notes.map(note => note.nominal),
+                        soundings: inst.notes.map(note => note.sounding),
+                    },
+                ])
+        )
+        const defaultName = meta.gameJson.instruments.list[0]
+        return [id, {
+            storageId: meta.gameJson.storageId,
+            tempoChangers: meta.gameJson.composer.tempoChangers.map(changer => changer.changer),
+            canonicalShape: meta.instruments[defaultName].shape,
+            gridColumns: meta.gameJson.notes.perRow,
+            canonicalNoteIds: meta.gameJson.notes.canonicalNoteIds,
+            shapes,
+            instruments,
+        }]
+    }))
 }
 
 describe('the song format package and the app configuration', () => {

@@ -1,5 +1,5 @@
 import {createRawSnippet, flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The small shared pieces of the Song Library's and the account's pages, mounted alone: the
 // Complexity's diamonds and what a screen reader hears of them, a fact's pill, a chip, a section's
@@ -8,6 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
 
+import ComplexityBreakdown from '../src/lib/components/music/library/ComplexityBreakdown.svelte'
 import ComplexityMark from '../src/lib/components/music/library/ComplexityMark.svelte'
 import FactPill from '../src/lib/components/music/library/FactPill.svelte'
 import Chip from '../src/lib/components/inputs/Chip.svelte'
@@ -113,6 +114,87 @@ describe('the Complexity\'s mark', () => {
         expect(mark.getAttribute('aria-hidden')).toBe('true')
         expect(mark.getAttribute('role')).toBeNull()
         expect(mark.querySelector('.tooltip')).toBeNull()
+    })
+})
+
+describe('the Complexity breakdown', () => {
+    it('shows hand style, a light summary with no drivers, and distinguishes None (0 diamonds) from Very easy', () => {
+        show(ComplexityBreakdown, {
+            breakdown: {
+                pillars: {pace: 0.8, chords: 0, jumps: 0, hands: 0, rhythm: 0.4},
+                drivers: [],
+                handStyle: 'one-hand',
+                layout: 'genshin-3x7',
+                beyondHuman: false,
+                beyondHumanReasons: [],
+            },
+        })
+        const section = one('.complexity-breakdown')
+        const heading = one('.complexity-heading')
+        expect(heading.id).toBeTruthy()
+        expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
+        expect(text(heading)).toBe('How it plays')
+        expect(text(one('.complexity-badges'))).toBe('One hand')
+        expect(target.querySelector('.complexity-beyond')).toBeNull()
+        expect(target.querySelector('.complexity-reasons')).toBeNull()
+        expect(text(one('.complexity-summary'))).toBe('Light and comfortable to play by hand.')
+        const items = [...target.querySelectorAll('.complexity-pillar')]
+        expect(items).toHaveLength(5)
+        // Visible pillar names and level words (no aria-label overriding hidden children).
+        expect(items.every(item => item.getAttribute('aria-label') === null)).toBe(true)
+        expect(items.map(item => text(item))).toEqual([
+            'Pace & bursts Very easy',
+            'Chords & holds None',
+            'Movement & jumps None',
+            'Two-hand play None',
+            'Rhythm & patterns Very easy',
+        ])
+        // Zero-demand pillars render five empty diamonds and zero filled diamonds.
+        expect(items[1]?.querySelectorAll('.complexity-empty-diamond')).toHaveLength(5)
+        expect(items[1]?.querySelectorAll('.complexity-diamond-on')).toHaveLength(0)
+        expect(items[0]?.querySelectorAll('.complexity-diamond-on')).toHaveLength(1)
+    })
+
+    it('highlights drivers, formats the summary for multiple drivers, and lists beyondHuman reasons', () => {
+        show(ComplexityBreakdown, {
+            breakdown: {
+                pillars: {pace: 6.2, chords: 8.5, jumps: 1.0, hands: 5.4, rhythm: 2.1},
+                drivers: ['chords', 'pace', 'hands'],
+                handStyle: 'two-hands',
+                layout: 'genshin-3x7',
+                beyondHuman: true,
+                beyondHumanReasons: ['too-many-keys', 'unreachable-span'],
+            },
+        })
+        expect(text(one('.complexity-badges'))).toContain('Two hands')
+        expect(text(one('.complexity-beyond'))).toBe('Beyond typical hand limits')
+        expect([...target.querySelectorAll('.complexity-reason')].map(el => text(el))).toEqual([
+            'More than 10 keys at once',
+            'Wider than two hands can reach',
+        ])
+        expect(text(one('.complexity-summary'))).toBe(
+            'Mainly driven by Chords & holds, Pace & bursts, and Two-hand play.'
+        )
+        const drivers = [...target.querySelectorAll('.complexity-pillar-driver')].map(el =>
+            text(el.querySelector('.complexity-pillar-name'))
+        )
+        expect(drivers).toEqual(['Pace & bursts', 'Chords & holds', 'Two-hand play'])
+    })
+
+    it('never calls a beyondHuman song light and comfortable when drivers are empty', () => {
+        show(ComplexityBreakdown, {
+            breakdown: {
+                pillars: {pace: 0.5, chords: 1.2, jumps: 0, hands: 0.4, rhythm: 0},
+                drivers: [],
+                handStyle: 'two-hands',
+                layout: 'straight-piano',
+                beyondHuman: true,
+                beyondHumanReasons: ['unreachable-span'],
+            },
+        })
+        expect(text(one('.complexity-summary'))).toBe(
+            'Parts of this song go past typical hand limits.'
+        )
     })
 })
 

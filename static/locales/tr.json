@@ -1623,6 +1623,31 @@
         "show_whole_sheet": "Notanın tamamını göster",
         "show_less_sheet": "Notanın daha azını göster",
         "sheet_not_shown": "Nota çizilemedi.",
+        "complexity_heading": "Nasıl çalınır",
+        "complexity_hands": {
+            "one-hand": "Tek el",
+            "either": "Tek veya iki el",
+            "two-hands": "İki el"
+        },
+        "complexity_beyond_human": "Alışılmış el sınırlarının ötesinde",
+        "complexity_beyond_reason": {
+            "too-many-keys": "Aynı anda 10’dan fazla tuş",
+            "unreachable-span": "İki elin ulaşabileceğinden geniş",
+            "extreme-speed": "Tek elin basabileceğinden hızlı"
+        },
+        "complexity_summary_light": "Elle çalması hafif ve rahat.",
+        "complexity_summary_beyond_human": "Bu şarkının bazı bölümleri alışılmış el sınırlarını aşıyor.",
+        "complexity_summary_one": "Ağırlıklı olarak {{first}} belirliyor.",
+        "complexity_summary_two": "Ağırlıklı olarak {{first}} ve {{second}} belirliyor.",
+        "complexity_summary_three": "Ağırlıklı olarak {{first}}, {{second}} ve {{third}} belirliyor.",
+        "complexity_pillar": {
+            "pace": "Hız ve seriler",
+            "chords": "Akorlar ve basılı tutma",
+            "jumps": "Geçişler ve sıçramalar",
+            "hands": "İki el uyumu",
+            "rhythm": "Ritim ve kalıplar"
+        },
+        "complexity_pillar_none": "Yok",
         "not_found": "Bu şarkı artık Şarkı Kütüphanesi’nde değil.",
         "copy_still_yours": "Kopyanız hâlâ şarkılarınızda.",
         "back_to_library": "Şarkı Kütüphanesi’ne dön",

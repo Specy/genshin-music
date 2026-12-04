@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {gzipSync, strToU8} from 'fflate'
 import {musicAppStandIn, STAND_IN_PUBLISHING_LIMIT} from '../src/lib/music/standIn'
 import {HANDLE_PATTERN, REVIEW_AVERAGE_MIN, type Game, type PublishInput} from '../src/lib/music/contract'
@@ -9,7 +9,7 @@ import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {inTabLock} from '../src/lib/sync/tabs'
 import {INSTRUMENTS, INSTRUMENTS_DATA, RecordedNote, RecordedSong} from './imports'
 import {nominalToNumber} from '$core/Songs/noteIds'
-import type {SerializedSong} from '$core/Songs/Song.svelte'
+import type {SerializedRecordedSong} from '$core/Songs/RecordedSong'
 import {game as currentGame} from '$game'
 
 // The music App Service's stand-in (src/lib/music/standIn.ts): the rules of the server that the
@@ -27,7 +27,7 @@ const DEV = {id: 'profile-dev-00000001', displayName: 'Dev'}
 const fileOf = (song: unknown) => new File([gzipSync(strToU8(JSON.stringify(song)))], 'song.json.gz')
 
 /** A recorded song of `notes` notes, whose notes differ with `seed`. */
-function tuneSong(seed: number, notes = 12): SerializedSong {
+function tuneSong(seed: number, notes = 12): SerializedRecordedSong {
     const instrument = INSTRUMENTS[0]
     const song = new RecordedSong(`Tune ${seed}`, [], [instrument])
     const buttons = INSTRUMENTS_DATA[instrument].notes
@@ -40,9 +40,19 @@ function tuneSong(seed: number, notes = 12): SerializedSong {
 
 const tune = (seed: number, notes = 12) => new File([encodeSongFile(tuneSong(seed, notes))], 'song.json.gz')
 
+const OTHER_INSTRUMENT = OTHER === 'sky' ? 'Piano' : 'Lyre'
+
+function asOtherGame(song: SerializedRecordedSong): SerializedRecordedSong {
+    const appName = OTHER === 'sky' ? 'Sky' : 'Genshin'
+    return {
+        ...song,
+        data: {...song.data, appName},
+        tracks: song.tracks.map(track => ({...track, instrument: {...track.instrument, name: OTHER_INSTRUMENT}})),
+    }
+}
+
 function otherGameTune(seed: number): File {
-    const song = tuneSong(seed)
-    return new File([encodeSongFile({...song, data: {...song.data, appName: OTHER === 'sky' ? 'Sky' : 'Genshin'}})], 'song.json.gz')
+    return new File([encodeSongFile(asOtherGame(tuneSong(seed)))], 'song.json.gz')
 }
 
 function world() {
@@ -94,9 +104,9 @@ describe('publishing', () => {
         const {service, standIn, publish} = world()
         const id = await publish(ANA, 2)
         const remembering = (library: object, other = false) => {
-            const song = tuneSong(3)
-            const data = other ? {...song.data, appName: OTHER === 'sky' ? 'Sky' : 'Genshin'} : song.data
-            return new File([encodeSongFile({...song, data, library})], 'song.json.gz')
+            const base = tuneSong(3)
+            const song = other ? asOtherGame(base) : base
+            return new File([encodeSongFile({...song, library})], 'song.json.gz')
         }
         standIn.signInAs(ANA)
         expect(await service.library.publish({file: remembering({publishedAs: {id}}), title: 'x', categories: []}))

@@ -1617,6 +1617,31 @@
         "show_whole_sheet": "Tampilkan seluruh lembar not",
         "show_less_sheet": "Tampilkan lebih sedikit",
         "sheet_not_shown": "Lembar not tidak dapat digambar.",
+        "complexity_heading": "Cara memainkannya",
+        "complexity_hands": {
+            "one-hand": "Satu tangan",
+            "either": "Satu atau dua tangan",
+            "two-hands": "Dua tangan"
+        },
+        "complexity_beyond_human": "Melampaui batas tangan pada umumnya",
+        "complexity_beyond_reason": {
+            "too-many-keys": "Lebih dari 10 tombol sekaligus",
+            "unreachable-span": "Lebih lebar dari jangkauan dua tangan",
+            "extreme-speed": "Lebih cepat dari ketukan satu tangan"
+        },
+        "complexity_summary_light": "Ringan dan nyaman dimainkan dengan tangan.",
+        "complexity_summary_beyond_human": "Sebagian lagu ini melampaui batas tangan pada umumnya.",
+        "complexity_summary_one": "Terutama dipengaruhi oleh {{first}}.",
+        "complexity_summary_two": "Terutama dipengaruhi oleh {{first}} dan {{second}}.",
+        "complexity_summary_three": "Terutama dipengaruhi oleh {{first}}, {{second}}, dan {{third}}.",
+        "complexity_pillar": {
+            "pace": "Kecepatan & rentetan",
+            "chords": "Akor & tahanan",
+            "jumps": "Gerakan & lompatan",
+            "hands": "Permainan dua tangan",
+            "rhythm": "Ritme & pola"
+        },
+        "complexity_pillar_none": "Tidak ada",
         "not_found": "Lagu ini sudah tidak ada di Perpustakaan Lagu.",
         "copy_still_yours": "Salinan Anda masih ada di lagu Anda.",
         "back_to_library": "Kembali ke Perpustakaan Lagu",

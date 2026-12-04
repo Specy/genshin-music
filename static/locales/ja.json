@@ -1617,6 +1617,31 @@
         "show_whole_sheet": "楽譜をすべて表示",
         "show_less_sheet": "楽譜の表示を減らす",
         "sheet_not_shown": "楽譜を表示できませんでした。",
+        "complexity_heading": "弾きごたえ",
+        "complexity_hands": {
+            "one-hand": "片手",
+            "either": "片手または両手",
+            "two-hands": "両手"
+        },
+        "complexity_beyond_human": "通常の手演奏の限界を超える箇所あり",
+        "complexity_beyond_reason": {
+            "too-many-keys": "11キー以上の同時押し",
+            "unreachable-span": "両手で届かない幅",
+            "extreme-speed": "片手の連打限界を超える速さ"
+        },
+        "complexity_summary_light": "手で軽やかに弾きやすい曲です。",
+        "complexity_summary_beyond_human": "通常の手演奏の限界を超える箇所があります。",
+        "complexity_summary_one": "主に{{first}}が難しさの要因です。",
+        "complexity_summary_two": "主に{{first}}と{{second}}が難しさの要因です。",
+        "complexity_summary_three": "主に{{first}}、{{second}}、{{third}}が難しさの要因です。",
+        "complexity_pillar": {
+            "pace": "速さと連打",
+            "chords": "和音と長押し",
+            "jumps": "移動と跳躍",
+            "hands": "両手の連携",
+            "rhythm": "リズムと変化"
+        },
+        "complexity_pillar_none": "なし",
         "not_found": "この曲はもうソングライブラリにありません。",
         "copy_still_yours": "あなたのコピーはまだあなたの曲にあります。",
         "back_to_library": "ソングライブラリに戻る",

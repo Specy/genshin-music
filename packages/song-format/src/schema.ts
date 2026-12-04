@@ -48,7 +48,7 @@ const columnSchema = z
   .min(0)
   .max(LIMITS.columns - 1);
 
-/** An instrument name, a setting id or an option id: checked by its shape, never by a list. */
+/** A setting id or an option id: checked by its shape, never by a list. */
 const keySchema = z
   .string()
   .max(LIMITS.keyLength)
@@ -86,28 +86,38 @@ const settingsSchema = z
 
 /**
  * One track's instrument and the track's own properties (the app's SerializedInstrumentData), as
- * every kind of song stores them. The instrument's name and its settings are checked by their
- * shape alone, not against the instruments of the song's game: the app decides what it can play
- * (decided on 1 December 2026), so an instrument added to a game needs no release of this package.
+ * every kind of song stores them. The instrument's name is validated strictly against the game's
+ * generated instrument roster (ADR-0020) so both validation and Complexity share exact Shape,
+ * Sustain, and register tables; settings remain checked by shape alone.
  */
-const trackInstrumentSchema = z.strictObject({
-  name: keySchema,
-  volume: z.number().min(0).max(LIMITS.maxVolume),
-  /** Stereo position; the app leaves it out for a centred track. */
-  pan: z.number().min(-1).max(1).optional(),
-  /** The track's own Basepoint; empty when it follows the song's. */
-  pitch: z.enum(['', ...PITCHES]),
-  visible: z.boolean(),
-  icon: z.enum(NOTE_ICONS),
-  // Optional because the app writes a chart track it has just added without one: VsrgTrack's
-  // constructor hands InstrumentData an `alias` of undefined, which JSON then leaves out.
-  alias: z.string().max(LIMITS.aliasLength).optional(),
-  muted: z.boolean(),
-  solo: z.boolean(),
-  reverbOverride: z.boolean().nullable(),
-  /** Instrument Settings by setting id; the app writes it only for an instrument that has any. */
-  settings: settingsSchema.optional(),
-});
+function trackInstrumentSchema(game: GameRules) {
+  const known = new Set(Object.keys(game.instruments));
+  const instrumentName = z
+    .string()
+    .max(LIMITS.keyLength)
+    .refine((name) => known.has(name), {
+      message: 'Unknown instrument for this game',
+      ...refusal('invalid-value'),
+    });
+  return z.strictObject({
+    name: instrumentName,
+    volume: z.number().min(0).max(LIMITS.maxVolume),
+    /** Stereo position; the app leaves it out for a centred track. */
+    pan: z.number().min(-1).max(1).optional(),
+    /** The track's own Basepoint; empty when it follows the song's. */
+    pitch: z.enum(['', ...PITCHES]),
+    visible: z.boolean(),
+    icon: z.enum(NOTE_ICONS),
+    // Optional because the app writes a chart track it has just added without one: VsrgTrack's
+    // constructor hands InstrumentData an `alias` of undefined, which JSON then leaves out.
+    alias: z.string().max(LIMITS.aliasLength).optional(),
+    muted: z.boolean(),
+    solo: z.boolean(),
+    reverbOverride: z.boolean().nullable(),
+    /** Instrument Settings by setting id; the app writes it only for an instrument that has any. */
+    settings: settingsSchema.optional(),
+  });
+}
 
 /** A Published Song of the Song Library, by the ID the music App Service gave it. */
 const publishedSongIdSchema = z
@@ -210,6 +220,7 @@ function inconsistent(context: z.RefinementCtx, message: string, path: (string |
 
 /** Composed v5: per-track notes on a shared timeline of columns (ADR-0002, ADR-0007). */
 function composedSongSchema(game: GameRules) {
+  const trackInstrument = trackInstrumentSchema(game);
   const note = z.tuple([
     columnSchema,
     noteNumberSchema,
@@ -243,7 +254,7 @@ function composedSongSchema(game: GameRules) {
       tracks: z
         .array(
           z.strictObject({
-            instrument: trackInstrumentSchema,
+            instrument: trackInstrument,
             notes: z.array(note).max(LIMITS.notes),
           })
         )
@@ -281,6 +292,7 @@ function composedSongSchema(game: GameRules) {
 
 /** Recorded v4: per-track notes at the times they were played (ADR-0002, ADR-0007). */
 function recordedSongSchema(game: GameRules) {
+  const trackInstrument = trackInstrumentSchema(game);
   const note = z.tuple([
     noteNumberSchema,
     timeSchema,
@@ -302,7 +314,7 @@ function recordedSongSchema(game: GameRules) {
       tracks: z
         .array(
           z.strictObject({
-            instrument: trackInstrumentSchema,
+            instrument: trackInstrument,
             notes: z.array(note).max(LIMITS.notes),
           })
         )
@@ -323,6 +335,7 @@ const TRACK_COLOR = new RegExp(`^#[0-9a-fA-F]{6}$|^rgb\\(${BYTE}, ${BYTE}, ${BYT
 
 /** VSRG v3: a chart of Hit Objects in Lanes, over the song named by `audioSongId`. */
 function vsrgSongSchema(game: GameRules) {
+  const trackInstrument = trackInstrumentSchema(game);
   const hitObject = z.tuple([
     /** The Lane. */
     z
@@ -355,13 +368,13 @@ function vsrgSongSchema(game: GameRules) {
       tracks: z
         .array(
           z.strictObject({
-            instrument: trackInstrumentSchema,
+            instrument: trackInstrument,
             hitObjects: z.array(hitObject).max(LIMITS.notes),
             color: z.string().max(32).regex(TRACK_COLOR),
           })
         )
         .max(LIMITS.tracks),
-      instruments: z.array(trackInstrumentSchema).max(LIMITS.tracks),
+      instruments: z.array(trackInstrument).max(LIMITS.tracks),
       trackModifiers: z
         .array(
           z.strictObject({

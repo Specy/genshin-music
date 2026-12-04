@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A Published Song's page (src/lib/components/music/library/SongPage.svelte; the interface study,
 // 3.5, 3.7, 3.8, 3.10 and 3.14), against the stand-in of the music App Service
@@ -112,8 +112,12 @@ const said = () => text(target.querySelector('.your-review-said'))
 /** A song file of this game, or of the other one, as an author published it. */
 function fileOf(name: string, other = false) {
     const song = buildComposedSong().serialize()
+    const otherInstrument = OTHER_APP_NAME === 'Sky' ? 'Piano' : 'Lyre'
     const data = other ? {...song.data, appName: OTHER_APP_NAME} : song.data
-    return new File([encodeSongFile({...song, name, data})], 'song.json.gz', {type: 'application/gzip'})
+    const tracks = other
+        ? song.tracks.map(track => ({...track, instrument: {...track.instrument, name: otherInstrument}}))
+        : song.tracks
+    return new File([encodeSongFile({...song, name, data, tracks})], 'song.json.gz', {type: 'application/gzip'})
 }
 
 /**
@@ -1527,5 +1531,16 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         expect(action('Practice').disabled).toBe(true)
         expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. You are offline.')
         expect(said()).not.toContain('into your songs first')
+    })
+
+    it('shows the Complexity breakdown ("How it plays") once the song file has been read', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        await openSong(ids['Moonlit Path'])
+        await vi.waitFor(() => expect(target.querySelector('.complexity-breakdown')).not.toBeNull())
+        const panel = target.querySelector('.complexity-breakdown')
+        expect(text(panel?.querySelector('.complexity-heading') ?? null)).toBe('How it plays')
+        expect(panel?.querySelectorAll('.complexity-pillar')).toHaveLength(5)
+        expect(target.querySelector('.song-sheet')).not.toBeNull()
     })
 })

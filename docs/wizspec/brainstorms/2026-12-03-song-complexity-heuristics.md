@@ -48,4 +48,6 @@ Chose **Direction 1 + Pluggable Layout Adapter**: separate layout geometry/reach
 
 ## Next
 
-- Moving to `grill` to settle the open questions, domain vocabulary, and hard architectural calls.
+- Design & implementation plan: [2026-12-03-song-complexity-design.md](../../superpowers/specs/2026-12-03-song-complexity-design.md)
+- Decision record: [ADR-0020](../../adr/0020-song-format-carries-generated-instruments-and-shapes.md)
+- Glossary: **Complexity** and **Complexity Layout** added to [CONTEXT.md](../../../CONTEXT.md)

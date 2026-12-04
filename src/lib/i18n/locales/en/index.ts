@@ -2148,6 +2148,38 @@ export const i18n_en = {
     show_whole_sheet: 'Show the whole sheet',
     show_less_sheet: 'Show less of the sheet',
     sheet_not_shown: 'The sheet could not be drawn.',
+    // The breakdown of why a song is hard to play by hand, shown on its page once its file is read.
+    complexity_heading: 'How it plays',
+    // Whether the song plays with one hand, either way, or requires both hands.
+    complexity_hands: {
+      'one-hand': 'One hand',
+      either: 'One or two hands',
+      'two-hands': 'Two hands',
+    },
+    // Shown when a song exceeds typical human hand reach, finger count, or speed.
+    complexity_beyond_human: 'Beyond typical hand limits',
+    // Specific physical limits exceeded when complexity_beyond_human is shown.
+    complexity_beyond_reason: {
+      'too-many-keys': 'More than 10 keys at once',
+      'unreachable-span': 'Wider than two hands can reach',
+      'extreme-speed': 'Faster than one hand can tap',
+    },
+    // One-line summary under the heading; first, second and third are names from complexity_pillar.
+    complexity_summary_light: 'Light and comfortable to play by hand.',
+    complexity_summary_beyond_human: 'Parts of this song go past typical hand limits.',
+    complexity_summary_one: 'Mainly driven by {{first}}.',
+    complexity_summary_two: 'Mainly driven by {{first}} and {{second}}.',
+    complexity_summary_three: 'Mainly driven by {{first}}, {{second}}, and {{third}}.',
+    // The five dimensions of playing a song by hand.
+    complexity_pillar: {
+      pace: 'Pace & bursts',
+      chords: 'Chords & holds',
+      jumps: 'Movement & jumps',
+      hands: 'Two-hand play',
+      rhythm: 'Rhythm & patterns',
+    },
+    // Shown on a playability pillar that contributes effectively zero demand (0 filled diamonds).
+    complexity_pillar_none: 'None',
     // The page's states.
     not_found: 'This song is not in the Song Library any more.',
     copy_still_yours: 'Your copy is still in your songs.',

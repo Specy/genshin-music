@@ -1629,6 +1629,31 @@
     "show_whole_sheet": "Mostra tutto lo spartito",
     "show_less_sheet": "Mostra meno spartito",
     "sheet_not_shown": "Non è stato possibile disegnare lo spartito.",
+    "complexity_heading": "Come si suona",
+    "complexity_hands": {
+      "one-hand": "Una mano",
+      "either": "Una o due mani",
+      "two-hands": "Due mani"
+    },
+    "complexity_beyond_human": "Oltre i limiti manuali abituali",
+    "complexity_beyond_reason": {
+      "too-many-keys": "Più di 10 tasti insieme",
+      "unreachable-span": "Più largo di quanto raggiungano due mani",
+      "extreme-speed": "Più veloce di quanto possa premere una mano"
+    },
+    "complexity_summary_light": "Leggera e comoda da suonare a mano.",
+    "complexity_summary_beyond_human": "Alcune parti vanno oltre i limiti manuali abituali.",
+    "complexity_summary_one": "Guidata soprattutto da {{first}}.",
+    "complexity_summary_two": "Guidata soprattutto da {{first}} e {{second}}.",
+    "complexity_summary_three": "Guidata soprattutto da {{first}}, {{second}} e {{third}}.",
+    "complexity_pillar": {
+      "pace": "Velocità e raffiche",
+      "chords": "Accordi e note tenute",
+      "jumps": "Spostamenti e salti",
+      "hands": "Gioco a due mani",
+      "rhythm": "Ritmo e schemi"
+    },
+    "complexity_pillar_none": "Nessuna",
     "not_found": "Questo brano non è più nella Libreria dei brani.",
     "copy_still_yours": "La tua copia è ancora tra i tuoi brani.",
     "back_to_library": "Torna alla Libreria dei brani",
