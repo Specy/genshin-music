@@ -3,6 +3,7 @@
   // floating-popup wrapper, kept dormant - see HomeContent.svelte's header for the revert steps.
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { game } from '$game';
   import { t } from '$i18n/binding.svelte';
@@ -31,6 +32,7 @@
   // earns the button. A user who arrived by Back still has the browser's own Back to go on with.
   let arrivedInApp = $state(false);
   afterNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     arrivedInApp = navigation.from !== null && navigation.type !== 'popstate';
   });
 

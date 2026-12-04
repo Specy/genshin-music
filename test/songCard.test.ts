@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // names of its buttons for a screen reader, and the see-through fill with and without the blur.
 
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library'), state: {}, status: 200}}))
 // The card's Listen button holds its song in the listening store; nothing is listened to here, so
 // its audio is stood in for and never sounds.

@@ -3,7 +3,7 @@
 // EXCEPTION (ADR-0003): the Shape registry is code, not adapter data — it rides on the
 // GameDefinition itself, so `game` is imported for `game.shapes` (and game.id for the
 // URL-locked audio path, which equals the old APP_NAME.toLowerCase()).
-import { base } from '$app/paths';
+import { gameAsset } from '$lib/utils/appPathname';
 import { game } from '$game';
 import {
   DEFAULT_NOTE_ICON,
@@ -290,7 +290,7 @@ export class Instrument {
       // URL-locked path (§5.3 / ADR-0003): game id = the old APP_NAME.toLowerCase().
       // A Variant owns every sample (ADR-0017); otherwise the note's own file.
       const file = files?.[i] ?? configNote.file;
-      const url = `${base}/assets/audio/${game.id}/${this.name}/${file}`;
+      const url = gameAsset(`assets/audio/${game.id}/${this.name}/${file}`);
       const note = new ObservableNote(
         i,
         { keyboard: '' },

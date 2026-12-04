@@ -5,13 +5,13 @@ import {describe, expect, it, vi} from 'vite-plus/test'
 // The pages of accounts and of the Song Library as the server gives them: rendered for a request,
 // or prerendered at build time (/account, /account/profile, /account/songs, /library/publish), with
 // no browser and so before the music switch can start. They are there only in a build that can turn
-// the switch on (src/params/account.ts), so the page the server gives draws the shape of what comes,
+// the switch on (src/lib/music/musicPagesBuilt.ts), so the page the server gives draws the shape of what comes,
 // and never the App's "page not found": the browser shows that first, until it takes the page over,
 // as the return from signing up did once (/account?signin=signed-in showed the 404 for a moment).
 
-vi.mock('$app/environment', () => ({browser: false, dev: false, building: true}))
+vi.mock('$app/env', () => ({browser: false, dev: false, building: true}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/account'), state: {}, status: 200}}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 
 import AccountRoute from '../src/routes/[account=account]/+page.svelte'

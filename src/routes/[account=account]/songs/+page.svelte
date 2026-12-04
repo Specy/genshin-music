@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { game } from '$game';
   import { documentTitle } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
@@ -12,7 +12,7 @@
   import { t } from '$i18n/binding.svelte';
 
   // One's own Published Songs with their figures, /account/songs: there only where /account is
-  // (src/params/account.ts). Until the start ends the page shows the shape of its cards, and with
+  // (src/lib/music/musicPagesBuilt.ts). Until the start ends the page shows the shape of its cards, and with
   // the switch off it is the App's "page not found". The page itself is loaded behind the switch
   // (MusicOnly), and so is the shape shown until the start ends, which a load with the switch off
   // never asks for.

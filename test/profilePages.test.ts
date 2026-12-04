@@ -15,7 +15,7 @@ vi.mock('$app/paths', () => ({
         path
             .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
             .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
-    base: '',
+    asset: (file: string) => `/${file}`,
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
@@ -885,7 +885,7 @@ describe('editing one\'s profile', () => {
         harness = await startHarness({signedIn: false})
         openAt('/account/profile')
         show(ProfileEditor)
-        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/account', {replaceState: true}))
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/account', {replace: true}))
         expect(field('.profile-editor')).toBeNull()
         expect(visits).toEqual(['/account'])
     })

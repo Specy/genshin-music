@@ -1,5 +1,5 @@
 import type { LayoutLoad } from './$types';
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { i18n, setI18nLanguage } from '$i18n/i18n';
 import { languageOfTag } from '$i18n/languageChoice';
 import { appStarted } from '$lib/appStarted';

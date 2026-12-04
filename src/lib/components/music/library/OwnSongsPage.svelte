@@ -80,7 +80,7 @@
     if (!music.ready) return;
     if (accountStore.state.kind === 'signed-in' && shown.kind !== 'signed-out') return;
     untrack(
-      () => void goto(resolve('/[account=account]', { account: 'account' }), { replaceState: true })
+      () => void goto(resolve('/[account=account]', { account: 'account' }), { replace: true })
     );
   });
 

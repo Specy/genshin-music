@@ -1,5 +1,5 @@
 // SvelteKit auto-detects this exact path, bundles it separately with `lib: webworker` and emits
-// it to `${base}/service-worker.js`. svelte.config.js's `kit.serviceWorker.register: false` is
+// it to `${base}/service-worker.js`. vite.config.ts's `serviceWorker: { register: false }` is
 // deliberate: the app registers the worker itself ($lib/serviceWorkerRegistration.ts) so it can
 // drive its own install/update prompt — see the SKIP_WAITING listener below.
 //
@@ -17,18 +17,19 @@
 // installs. Nothing enforces this; keep this file's import graph to erased `import type`s, virtual
 // modules and npm packages.
 //
-// PUBLIC_SW_VERSION must come from $env/static/public, not `import.meta.env`: Kit builds this
-// file in a second, isolated Vite build that never loads the project's vite.config.ts, so its
-// `envPrefix` does not apply there and `import.meta.env.PUBLIC_SW_VERSION` bakes in `undefined` —
-// a cache name frozen across every deploy, which defeats the only thing the version exists for.
-// $env/static/public is populated by Kit's own env scan, which that isolated build does run.
+// PUBLIC_SW_VERSION must come from $app/env/public (declared static and public in src/env.ts), not
+// `import.meta.env`: Kit builds this file in a second, isolated Vite build that never loads the
+// project's vite.config.ts, so its `envPrefix` does not apply there and
+// `import.meta.env.PUBLIC_SW_VERSION` bakes in `undefined` - a cache name frozen across every
+// deploy, which defeats the only thing the version exists for. $app/env/public is populated by
+// Kit's own env handling, which that isolated build does run.
 //
 // `svelte-check` cannot see this file: it needs `lib: webworker` while the app project uses
 // `lib: DOM` and there is no per-file override — hence tsconfig.json's "exclude", and the
 // standalone type-check that covers it instead.
 /// <reference lib="webworker" />
 import { GAME_IDENTITY } from '$game/identity';
-import { PUBLIC_SW_VERSION } from '$env/static/public';
+import { PUBLIC_SW_VERSION } from '$app/env/public';
 import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
 import { isMusicServiceAddress, MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';

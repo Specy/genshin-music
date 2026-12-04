@@ -20,7 +20,7 @@ vi.mock('$app/navigation', () => ({
     preloadData: vi.fn(),
     onNavigate: vi.fn((callback: (navigation: {from: {url: URL} | null}) => void) => kit.heard.push(callback)),
 }))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$lib/components/shell/AppInit.svelte', () => ({default: () => {}}))
 vi.mock('$lib/components/shell/Home.svelte', () => ({default: () => {}}))
 const state = vi.hoisted(() => {
@@ -131,7 +131,7 @@ describe('the root error page', () => {
         expect(goto).toHaveBeenLastCalledWith('/')
         // With no connection, "Try again" asks for the page's code again in place.
         press('Try again')
-        expect(goto).toHaveBeenLastCalledWith(state.page.url, {replaceState: true, invalidateAll: true})
+        expect(goto).toHaveBeenLastCalledWith(state.page.url.href, {replace: true, refreshAll: true})
         expect(reloads).toBe(0)
     })
 

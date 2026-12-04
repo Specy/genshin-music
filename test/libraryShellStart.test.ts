@@ -4,7 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 // (src/service-worker.ts): no server rendered it, so its first load reads nothing for the server's
 // page (src/lib/music/library/pageLoads.ts), and the page draws itself from what the App kept.
 
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 vi.mock('../src/lib/music/switch.svelte', () => ({musicExpected: () => true}))
 
 import {readsForServer, startedFromShell} from '../src/lib/music/library/pageLoads'

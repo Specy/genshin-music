@@ -96,7 +96,13 @@ function instrumentsOf(given: readonly string[]): string[] {
   return kept;
 }
 
-export function readLibraryAddress(params: URLSearchParams): LibraryView {
+/**
+ * A query to read: a URLSearchParams, or `page.url.searchParams`, which SvelteKit 3 types as one
+ * that cannot be changed.
+ */
+export type ReadQuery = Omit<URLSearchParams, 'set' | 'append' | 'delete' | 'sort'>;
+
+export function readLibraryAddress(params: ReadQuery): LibraryView {
   const order = LIBRARY_ORDERS.find((known) => known === params.get(ADDRESS_NAMES.order));
   return {
     search: readSearch(params.get(ADDRESS_NAMES.search)),

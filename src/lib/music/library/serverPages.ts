@@ -12,8 +12,8 @@
  * answer 503, each with the page that offers to try again. In the browser what did not come is left
  * to the page, which reads it itself, or shows what it kept (the library read with no connection).
  */
-import { browser } from '$app/environment';
-import { base } from '$app/paths';
+import { browser } from '$app/env';
+import { appBase } from '$lib/utils/appPathname';
 import { error, redirect } from '@sveltejs/kit';
 import type { LoadEvent } from '@sveltejs/kit';
 import { game } from '$game';
@@ -56,7 +56,7 @@ export function withoutValue(
 export function toCanonical(url: URL, path: string, setHeaders?: LoadEvent['setHeaders']): never {
   setHeaders?.({ 'cache-control': 'no-store' });
   // Through URL, so that the slug's letters of any script are written as an address writes them.
-  redirect(301, `${new URL(base + path, url.origin).pathname}${url.search}`);
+  redirect(301, `${new URL(appBase() + path, url.origin).pathname}${url.search}`);
 }
 
 type PageEvent = Pick<

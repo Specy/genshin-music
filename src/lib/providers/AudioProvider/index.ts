@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 import AudioRecorder from '$lib/audio/AudioRecorder';
 import { Instrument } from '$lib/audio/Instrument.svelte';
 import { fadeMasterBus, MASTER_BUS_FADE_S, masterBusOf } from '$lib/audio/MasterBus';
@@ -212,7 +212,7 @@ export class AudioProviderClass {
     // chain. An init-time decode can still be in flight when a rebuild publishes a replacement;
     // that old completion must not create half of its graph on each context or overwrite the
     // replacement's reverb nodes.
-    const loading = fetch(`${base}/assets/audio/reverb4.wav`)
+    const loading = fetch(asset('assets/audio/reverb4.wav'))
       .then((r) => r.arrayBuffer())
       // The CALLBACK form decides this, matching the "dont change any of this, safari bug" note
       // on Instrument.fetchAudioBuffer. The promise-returning overload is the newer half of the

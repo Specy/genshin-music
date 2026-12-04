@@ -46,14 +46,17 @@ describe('a page whose code was not fetched', () => {
 })
 
 describe("the client's handleError", () => {
+    // SvelteKit 3 hands the hook what it caught, with its kind, and keeps its own status and
+    // message for whatever the hook does not return.
     const event = {url: new URL('https://app.example/composer'), params: {}, route: {id: '/composer'}}
-    const handle = (error: unknown) => handleError({error, event, status: 500, message: 'Internal Error'})
+    const handle = (error: unknown, kind: 'unknown' | 'app' | 'framework' = 'unknown') =>
+        handleError({kind, error, event} as Parameters<typeof handleError>[0])
 
     it('marks a page whose code was not fetched with no connection, and logs it as SvelteKit does', () => {
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
         const notFetched = SAID['Failed to fetch dynamically imported module']
-        expect(handle(notFetched)).toEqual({message: 'Internal Error', notLoaded: true})
+        expect(handle(notFetched)).toEqual({notLoaded: true})
         expect(logged).toHaveBeenCalledWith(notFetched)
     })
 
@@ -61,9 +64,17 @@ describe("the client's handleError", () => {
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
         const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         const bug = new TypeError("Cannot read properties of undefined (reading 'id')")
-        expect(handle(bug)).toEqual({message: 'Internal Error'})
+        expect(handle(bug)).toBeUndefined()
         onLine.mockReturnValue(true)
-        expect(handle(SAID['Failed to fetch dynamically imported module'])).toEqual({message: 'Internal Error'})
+        expect(handle(SAID['Failed to fetch dynamically imported module'])).toBeUndefined()
         expect(logged).toHaveBeenCalledWith(bug)
+    })
+
+    it("neither logs nor marks an expected error, a page's own error(...) or a page not found, which SvelteKit 3 hands it too", () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+        expect(handle({status: 404, message: 'Not Found'}, 'framework')).toBeUndefined()
+        expect(handle({message: 'No such post'}, 'app')).toBeUndefined()
+        expect(logged).not.toHaveBeenCalled()
     })
 })

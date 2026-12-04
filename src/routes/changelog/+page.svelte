@@ -2,7 +2,7 @@
   import { documentTitle } from '$lib/seo';
   import { game } from '$game';
   import { onMount } from 'svelte';
-  import { base } from '$app/paths';
+  import { appBase } from '$lib/utils/appPathname';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
@@ -29,7 +29,7 @@
       .then(() => {
         logger.success(t('cache:clear_cache'));
         setTimeout(() => {
-          window.location.href = base || '/';
+          window.location.href = appBase() || '/';
         }, 1000);
       })
       .catch((e) => {

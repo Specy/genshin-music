@@ -10,6 +10,7 @@
   // its column only fades in, as it was drawn from the prerendered HTML before any script ran.
   import { onMount, type Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import type { ClassValue } from 'svelte/elements';
   import SimpleMenu from './SimpleMenu.svelte';
   import ReadingBackground from '../theme/ReadingBackground.svelte';
@@ -57,6 +58,7 @@
 
   let fromApp = $state(false);
   afterNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     fromApp = navigation.from !== null && navigation.type !== 'popstate';
   });
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { base } from '$app/paths';
+  import { appBase } from '$lib/utils/appPathname';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import Header from '$cmp/header/Header.svelte';
@@ -26,7 +26,7 @@
       if (await clearClientCache()) {
         logger.success(t('home:cache_cleared'));
         setTimeout(() => {
-          window.location.href = base || '/'; //important, "" causes a reload loop
+          window.location.href = appBase() || '/'; //important, "" causes a reload loop
         }, 1000);
       }
     } catch (e) {
@@ -43,7 +43,7 @@
         // toast, not a translation. Preserved inconsistency, not unified with run().
         logger.success('home:cache_cleared');
         setTimeout(() => {
-          window.location.href = base || '/';
+          window.location.href = appBase() || '/';
         }, 1000);
       })
       .catch((e) => {

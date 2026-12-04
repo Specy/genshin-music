@@ -2,7 +2,7 @@
 // the LOCAL music service unless told otherwise). Read by scripts/startApp.js (pnpm run dev:sky,
 // pnpm run dev:genshin), scripts/buildApp.js (only when asked: a build for people takes its address
 // from the deploy workflows' variables) and scripts/previewApp.js (pnpm run preview:sky,
-// pnpm run preview:genshin), and by svelte.config.js for the development server's MUSIC binding.
+// pnpm run preview:genshin), and by vite.config.ts for the development server's MUSIC binding.
 //
 // Chosen with --music=<choice> on the command (pnpm run dev:sky --music=beta) or the environment
 // variable MUSIC_SERVICE; --music wins. The choices:

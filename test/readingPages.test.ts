@@ -13,7 +13,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // getComputedStyle reads them.
 
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/changelog'), state: {}, status: 200}}))
 // Home's rail and content are not what is tested here: only the background it draws.
 vi.mock('../src/lib/components/shell/SimpleMenu.svelte', () => ({default: () => {}}))

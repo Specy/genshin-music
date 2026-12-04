@@ -18,7 +18,8 @@
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { base, resolve } from '$app/paths';
+  import { resolve } from '$app/paths';
+  import { appBase } from '$lib/utils/appPathname';
   import { game } from '$game';
   import type { Component } from 'svelte';
   import IconMusic from '~icons/lucide/music';
@@ -589,7 +590,7 @@
     const service = music.service;
     if (service === null) return;
     if ((await takeDown(service, taken)) !== 'gone' || !alive || id !== taken.id) return;
-    await goto(resolve('/[account=account]/songs', { account: 'account' }), { replaceState: true });
+    await goto(resolve('/[account=account]/songs', { account: 'account' }), { replace: true });
   }
 
   /** The page's "⋯", where focus goes back once a report started from it ends. */
@@ -623,7 +624,7 @@
 
   /** The address of the song's page in the App, as Share copies it: not the address bar's own. */
   function addressOf(of: { readonly id: string; readonly title: string }): string {
-    return new URL(base + songPageOf(of), window.location.origin).href;
+    return new URL(appBase() + songPageOf(of), window.location.origin).href;
   }
 
   async function publishedFileOf(of: LibrarySong): Promise<FileAnswer> {

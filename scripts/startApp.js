@@ -14,11 +14,9 @@ const GAMES = {
 };
 const chosenApp = process.argv[2];
 const date = new Date();
-// Phase 5 Task 1: src/service-worker.ts reads PUBLIC_SW_VERSION via `$env/static/public`,
-// which is a hard build error if the name is absent from process.env at all — unlike
-// scripts/buildApp.js (which this mirrors), a missing value here can't just "quietly
-// interpolate as undefined" the way old's raw env read did, so dev mode needs a real value
-// set too, not only production builds.
+// src/service-worker.ts reads PUBLIC_SW_VERSION from `$app/env/public` (declared in src/env.ts),
+// as scripts/buildApp.js sets it for a build. The development server would fall back to 'dev';
+// a real per-run value here keeps the worker's caches apart between runs, as a deploy's are.
 const SW_VERSION = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}_${date.getHours()}-${date.getMinutes()}`;
 
 if (!['Genshin', 'Sky'].includes(chosenApp)) {

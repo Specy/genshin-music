@@ -36,9 +36,9 @@ vi.mock('../src/lib/music/library/download', track('download'))
 vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/song/song00000000000001'), params: {library: 'library', id: 'song00000000000001'}, state: {}, status: 200}}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
 import SongRoute from '../src/routes/[library=library]/song/[id]/[[slug]]/+page.svelte'
 import * as songRouteOptions from '../src/routes/[library=library]/song/[id]/[[slug]]/+page'

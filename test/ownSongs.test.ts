@@ -16,7 +16,7 @@ vi.mock('$app/paths', () => ({
         path
             .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
             .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
-    base: '',
+    asset: (file: string) => `/${file}`,
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
@@ -282,7 +282,7 @@ describe('the account page\'s card', () => {
         expect(text(menuRow(starfallRow, 'Publish again').querySelector('.song-menu-reason'))).toBe('Not among your songs on this device')
         menuRow(boatsRow, 'Publish again').click()
         // The form is told which Published Song the row is about, and checks the song still remembers it.
-        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replaceState: false, state: {publishOpenedInApp: true}}))
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replace: false, state: {publishOpenedInApp: true}}))
         menuRow(starfallRow, 'Open').click()
         expect(goto).toHaveBeenCalledWith(`/library/song/${starfall}/starfall-overture`)
 
@@ -319,7 +319,7 @@ describe('the account page\'s card', () => {
         // Only the hidden song has a strip.
         expect(all('.own-songs-why')).toHaveLength(1)
         ;(again as HTMLButtonElement).click()
-        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${old}`, {replaceState: false, state: {publishOpenedInApp: true}}))
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${old}`, {replace: false, state: {publishOpenedInApp: true}}))
     })
 
     it('is on the account page while someone is signed in, before the songs in the account', async () => {
@@ -482,7 +482,7 @@ describe('the page of one\'s figures', () => {
     it('signed out, goes to the account page', async () => {
         harness = await startHarness({signedIn: false})
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/account', {replaceState: true}))
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/account', {replace: true}))
         expect(field('.own-figures-song')).toBeNull()
     })
 
@@ -572,7 +572,7 @@ describe('the page of one\'s figures', () => {
         const refresh = vi.spyOn(accountStore, 'refresh')
         vi.spyOn(harness.standIn.service.library, 'figures').mockResolvedValueOnce({ok: false, error: {code: 'SIGNED_OUT'}})
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/account', {replaceState: true}))
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/account', {replace: true}))
         expect(field('.own-figures')).toBeNull()
         expect(text()).not.toContain('Try again')
         // The account store asks who is signed in, so that the account page says it.

@@ -11,6 +11,7 @@
  * when it is chosen; else the read says MUSIC_OFF, and the page is drawn as with the switch off.
  */
 import type { RequestEvent } from '@sveltejs/kit';
+import { workerEnv, type WorkerEnv } from './workerEnv';
 import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
 import { demoAskedOfServer, MUSIC_DEMO_COOKIE } from '$lib/music/demoChoice';
 import { MUSIC_OFF, MUSIC_PAGES_ORIGIN, MUSIC_PUBLIC_PATH } from '$lib/music/publicReads';
@@ -32,8 +33,8 @@ export function isMusicPagesRead(url: URL, origin: string = MUSIC_PAGES_ORIGIN):
 }
 
 /** The binding in the Worker's environment, if it has one. */
-export function musicBinding(platform: App.Platform | undefined): MusicBinding | null {
-  const binding = platform?.env?.MUSIC;
+export function musicBinding(env: WorkerEnv | null): MusicBinding | null {
+  const binding = env?.MUSIC;
   return binding !== undefined && typeof binding.fetch === 'function' ? binding : null;
 }
 
@@ -103,7 +104,8 @@ function visitorOf(event: RequestEvent): string | null {
 export type DemoReads = (url: URL) => Promise<Response>;
 
 export interface PagesReadPlace {
-  readonly platform: App.Platform | undefined;
+  /** The Worker's environment, null where there is none (./workerEnv.ts). */
+  readonly env: WorkerEnv | null;
   readonly pageUrl: URL;
   readonly visitor: () => string | null;
   readonly cookie: (name: string) => string | undefined;
@@ -121,7 +123,7 @@ export async function answerPagesRead(request: Request, place: PagesReadPlace): 
       ? await place.demo(url)
       : musicOff();
   } else {
-    const binding = musicBinding(place.platform);
+    const binding = musicBinding(place.env);
     if (binding === null) answer = MUSIC_SERVICE_ORIGIN === '' ? musicOff() : noAnswer();
     else {
       const requestId = place.requestId?.() ?? crypto.randomUUID();
@@ -145,7 +147,7 @@ export async function answerPagesReadOf(request: Request, event: RequestEvent): 
       ? async (url: URL) => (await import('$lib/music/demoPages')).answerDemoRead(url)
       : null;
   return answerPagesRead(request, {
-    platform: event.platform,
+    env: workerEnv(),
     pageUrl: event.url,
     visitor: () => visitorOf(event),
     cookie: (name) => event.cookies.get(name),

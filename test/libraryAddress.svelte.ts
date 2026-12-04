@@ -27,7 +27,14 @@ let opened = 0
  * the promise settles after it, so that a page cannot count on an address it asked for being in
  * place. A navigation overtaken by an address opened from outside never lands.
  */
-export async function goTo(to: string | URL, options: {state?: App.PageState} = {}): Promise<void> {
+export async function goTo(to: string | URL, options: {state?: App.PageState; shallow?: boolean} = {}): Promise<void> {
+    // A shallow one (SvelteKit 3's goto(..., {shallow: true})) only gives the entry its state: the
+    // page drawn, and so its address, stay as they are.
+    if (options.shallow === true) {
+        await new Promise(resolve => setTimeout(resolve, 0))
+        testPage.state = options.state ?? {}
+        return
+    }
     visits.push(String(to))
     const asked = opened
     await new Promise(resolve => setTimeout(resolve, 0))

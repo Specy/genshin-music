@@ -5,7 +5,7 @@
  * fetch on a Worker reads only the server's own assets itself, and would ask for a static file over
  * the internet, at the Worker's own address. A language that cannot be read is rendered in English.
  */
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 import { i18n, isLanguageLoaded, type AppLanguage } from '$i18n/i18n';
 
 const reading = new Map<AppLanguage, Promise<boolean>>();
@@ -48,7 +48,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function read(readStatic: StaticRead, language: AppLanguage): Promise<boolean> {
-  const response = await readStatic(`${base}/locales/${language}.json`);
+  const response = await readStatic(asset(`locales/${language}.json`));
   if (!response.ok) return false;
   const locale: unknown = await response.json();
   if (!isRecord(locale)) return false;

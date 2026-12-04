@@ -27,13 +27,13 @@ vi.mock('../src/lib/music/library/publish.svelte', track('publish'))
 vi.mock('../src/lib/stores/AccountStore.svelte', track('AccountStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/account/songs'), state: {}, status: 200}}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
 import SongsRoute from '../src/routes/[account=account]/songs/+page.svelte'
 import * as songsRouteOptions from '../src/routes/[account=account]/songs/+page'
-import {musicPagesBuilt} from '../src/params/account'
+import {musicPagesBuilt} from '../src/lib/music/musicPagesBuilt'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {hasVisitedPage} from '../src/lib/stores/PageVisitStore.svelte'
 import {PAGES_VERSIONS} from '../src/lib/core/PagesVersions'
@@ -82,10 +82,10 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         vi.stubEnv('DEV', false)
         vi.resetModules()
         try {
-            const params = await import('../src/params/account')
+            const params = await import('../src/lib/music/musicPagesBuilt')
             const options = await import('../src/routes/[account=account]/songs/+page')
             expect(params.musicPagesBuilt()).toBe(false)
-            expect(params.match('account')).toBe(false)
+            expect(params.matchAccount('account')).toBe(false)
             expect(options.prerender).toBe(false)
             expect(options.entries()).toEqual([])
         } finally {

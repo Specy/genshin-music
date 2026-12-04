@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { game } from '$game';
   import { documentTitle } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
@@ -11,7 +11,7 @@
   import { t } from '$i18n/binding.svelte';
 
   // Publishing one of the person's songs, /library/publish?song=…: there only where /library is
-  // (src/params/library.ts). Until the start ends the page shows the shape of its form, and with the
+  // (src/lib/music/musicPagesBuilt.ts). Until the start ends the page shows the shape of its form, and with the
   // switch off it is the App's "page not found". The page itself is loaded behind the switch
   // (MusicOnly), and reads the song's ID from the address there, never while it is prerendered; so
   // is the shape shown until the start ends, which a load with the switch off never asks for.

@@ -27,13 +27,13 @@ vi.mock('../src/lib/music/library/listeningPrompts', track('listeningPrompts'))
 vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library'), state: {}, status: 200}}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
 import LibraryRoute from '../src/routes/[library=library]/+page.svelte'
 import * as libraryRouteOptions from '../src/routes/[library=library]/+page'
-import {match} from '../src/params/library'
+import {matchLibrary as match} from '../src/lib/music/musicPagesBuilt'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {openInPlayer} from '../src/lib/stores/PlayerSongRoute'
 import {goto} from '$app/navigation'

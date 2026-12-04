@@ -15,7 +15,7 @@
 <script lang="ts">
   import { documentTitle } from '$lib/seo';
   import { onMount } from 'svelte';
-  import { goto, replaceState } from '$app/navigation';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
@@ -226,7 +226,7 @@
     moved: (from, to) => {
       const next = addressNaming(new URL(window.location.href), from, to);
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, with only its song changed
-      if (next !== null) replaceState(next, page.state);
+      if (next !== null) void goto(next, { shallow: true, replace: true, state: page.state });
     },
   });
   // The file MidiParser parses on mount. Seeded from the pending slot only when this page was

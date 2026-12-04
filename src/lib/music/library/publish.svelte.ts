@@ -8,6 +8,7 @@
  * on; what works out a song's facts is apart (./publishFacts.ts), as it loads the song format.
  */
 import { SvelteMap } from 'svelte/reactivity';
+import type { ReadQuery } from './view';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { APP_NAME } from '$core/legacyConfig';
@@ -57,13 +58,13 @@ export const PUBLISH_ADDRESS_AS = 'as';
 const SONG_ID_MAX = 128;
 
 /** An ID from the address: null for none, or for one longer than any the App gives. */
-function idFrom(params: URLSearchParams, name: string): string | null {
+function idFrom(params: ReadQuery, name: string): string | null {
   const id = params.get(name);
   return id !== null && id !== '' && id.length <= SONG_ID_MAX ? id : null;
 }
 
 /** The person's song the page publishes, from its address: null for none. */
-export function readPublishSong(params: URLSearchParams): string | null {
+export function readPublishSong(params: ReadQuery): string | null {
   return idFrom(params, PUBLISH_ADDRESS_SONG);
 }
 
@@ -71,7 +72,7 @@ export function readPublishSong(params: URLSearchParams): string | null {
  * The Published Song the person chose to publish again, from the address: null when they chose
  * none, and the page publishes again whatever their song remembers.
  */
-export function readPublishAs(params: URLSearchParams): string | null {
+export function readPublishAs(params: ReadQuery): string | null {
   return idFrom(params, PUBLISH_ADDRESS_AS);
 }
 
@@ -97,8 +98,8 @@ export async function openPublishPage(
     replacing === undefined || replacing.openedInApp ? { publishOpenedInApp: true } : {};
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the IDs after it
   await goto(address, {
-    replaceState: replacing !== undefined,
-    ...(replacing !== undefined ? { noScroll: true } : {}),
+    replace: replacing !== undefined,
+    ...(replacing !== undefined ? { reset: false } : {}),
     state,
   });
 }

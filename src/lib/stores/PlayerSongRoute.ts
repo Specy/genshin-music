@@ -11,7 +11,7 @@
  * Only the music parts hand a song over, and the Player loads this file only while the music
  * switch is on.
  */
-import { goto, replaceState } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { songService } from '$core/Services/SongService';
@@ -74,7 +74,7 @@ export interface HandedPlayer {
  * is no song the Player plays, or the person began anything in the Player before it was ready.
  */
 export async function playHandedSong(handed: HandedSong, player: HandedPlayer): Promise<boolean> {
-  if (page.state.handedSong === handed) replaceState('', {});
+  if (page.state.handedSong === handed) await goto('', { shallow: true, replace: true, state: {} });
   let song: RecordedSong | ComposedSong | null = null;
   let mode: HandedMode = 'play';
   if ('unsaved' in handed) {

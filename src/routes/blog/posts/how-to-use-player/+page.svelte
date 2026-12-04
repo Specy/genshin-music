@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
   import BlogImage from '$cmp/blog/BlogImage.svelte';
@@ -36,7 +36,7 @@
       The images below are from the genshin version of the app, but the functionality is the same
     </p>
   {/if}
-  <BlogImage src="{base}/assets/blog/help-player.webp" alt="Player UI" />
+  <BlogImage src={asset('assets/blog/help-player.webp')} alt="Player UI" />
   <ol class="blog-ol">
     <li>
       Pressing this button will start an audio recording, everything you play from that moment will
@@ -68,7 +68,7 @@
     <li>Opens the menu of the app where you can go to all the other pages</li>
     <li>Visual sheet of the song</li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-player-2.webp" alt="Player menu help" />
+  <BlogImage src={asset('assets/blog/help-player-2.webp')} alt="Player menu help" />
   <p class="blog-p">
     When you open the "song menu", you will be shown this window. Your songs will be split between
     recorded and composed songs. The recorded songs are the ones which were recorded by hand, the
@@ -107,7 +107,7 @@
     </li>
   </ol>
   <Header type="h2" textSize="2rem" margin="1rem 0">Player settings</Header>
-  <BlogImage src="{base}/assets/blog/help-player-3.webp" alt="Player settings" />
+  <BlogImage src={asset('assets/blog/help-player-3.webp')} alt="Player settings" />
   <ol class="blog-ol">
     <li>
       <b class="blog-b">Instrument</b>: This is the instrument of the keyboard, you can change the

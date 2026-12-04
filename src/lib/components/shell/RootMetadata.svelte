@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { base } from '$app/paths';
   import { page } from '$app/state';
   import { IS_BETA } from '$lib/env';
   import { CANONICAL_ORIGIN, NOINDEX_PATHS } from '$lib/seo';
-  import { appPathname } from '$lib/utils/appPathname';
+  import { appPathname, gameAsset } from '$lib/utils/appPathname';
 
   // One canonical per page, which is why it lives here and not in PageMetadata: several
   // routes mount more than one of those on purpose (routes/theme/+page.svelte), and Svelte
@@ -54,8 +53,8 @@
 <svelte:head>
   <link rel="canonical" href={canonicalUrl} />
   <meta property="og:url" content={canonicalUrl} />
-  <link rel="manifest" href="{base}/manifest.json" />
-  <link rel="apple-touch-icon" href="{base}/apple-touch-icon.png" />
+  <link rel="manifest" href={gameAsset('manifest.json')} />
+  <link rel="apple-touch-icon" href={gameAsset('apple-touch-icon.png')} />
   {#if robots}
     <meta name="robots" content={robots} />
   {/if}

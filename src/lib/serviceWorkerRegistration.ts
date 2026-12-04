@@ -27,14 +27,14 @@
 // gone; `base` from `$app/paths` is read directly where BASE_PATH was used (the same
 // substitution Home.svelte's clearCache()/delete-cache's +page.svelte already established) -
 // only one call site needs it here, `swUrl = \`${base}/service-worker.js\`` in register() below.
-// Kit emits the worker at exactly that path (svelte.config.js's `kit.serviceWorker.register:
+// Kit emits the worker at exactly that path (vite.config.ts's `serviceWorker.register:
 // false` + src/service-worker.ts's own header explain why Kit's default auto-registration is
 // disabled in favor of this file), and `navigator.serviceWorker.register(swUrl)`'s default scope
 // is the worker's own directory, i.e. `${base}/`, matching old's next.config.js
 // `scope: NEXT_PUBLIC_BASE_PATH ?? '/'`.
 //
 // SUBSTITUTION 2: old's shouldRegister() checked `process.env.NODE_ENV === 'production'`
-// (webpack/Next build-time env substitution); swapped for `!dev` from `$app/environment` - Kit's
+// (webpack/Next build-time env substitution); swapped for `!dev` from `$app/env` - Kit's
 // own equivalent production signal (the same module's `browser` export is already used the same
 // way by src/routes/composer/+page.svelte). The `'serviceWorker' in navigator` half is unchanged.
 //
@@ -53,8 +53,8 @@
 //   - register()'s origin check (`publicUrl.origin !== window.location.origin`) is dead code on a
 //     same-origin static host (this app has always been a single-origin deploy) but old shipped
 //     it, console.log and all, so it stays.
-import { base } from '$app/paths';
-import { dev } from '$app/environment';
+import { appBase } from '$lib/utils/appPathname';
+import { dev } from '$app/env';
 import {
   isServiceWorkerUpdateStatus,
   shouldPromptForServiceWorkerUpdate,
@@ -98,7 +98,7 @@ export async function register(config?: Config) {
       return console.log('public url is not the same as window location origin');
     }
     await waitForPageLoad();
-    const swUrl = `${base}/service-worker.js`;
+    const swUrl = `${appBase()}/service-worker.js`;
     if (isLocalhost()) {
       // This is running on localhost. Let's check if a service worker still exists or not.
       checkValidServiceWorker(swUrl, config);

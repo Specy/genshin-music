@@ -74,7 +74,7 @@
       ) {
         accountStore.redirectingToProfile = true;
         void goto(resolve('/[account=account]/profile', { account: 'account' }), {
-          replaceState: true,
+          replace: true,
         }).finally(() => {
           accountStore.redirectingToProfile = false;
         });

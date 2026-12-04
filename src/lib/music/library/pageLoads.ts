@@ -5,7 +5,7 @@
  * be on for this page load. Everything they read with is behind a dynamic import
  * (./serverPages.ts), so that a load that reads nothing loads nothing of the Song Library.
  */
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { appStarted } from '$lib/appStarted';
 import { musicExpected } from '../switch.svelte';
 import { LIBRARY_SHELL_MARK } from '$lib/offlinePage';

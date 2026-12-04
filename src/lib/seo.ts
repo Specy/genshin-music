@@ -1,7 +1,6 @@
-import { base } from '$app/paths';
 import { game } from '$game';
 import { CANONICAL_ORIGIN_OVERRIDE } from '$lib/env';
-import { appPathname } from '$lib/utils/appPathname';
+import { appPathname, gameAsset } from '$lib/utils/appPathname';
 
 /** The origin this build's pages declare as their own — see game.json's `canonicalOrigin`. */
 export const CANONICAL_ORIGIN = CANONICAL_ORIGIN_OVERRIDE || game.meta.canonicalOrigin;
@@ -10,11 +9,11 @@ export const CANONICAL_ORIGIN = CANONICAL_ORIGIN_OVERRIDE || game.meta.canonical
  * Social-preview image for pages that do not bring one of their own. Each game's static overlay
  * ships its own manifestData/main.webp (1440x900, the Zen Keyboard), so the default is the active game's screenshot.
  */
-export const DEFAULT_SOCIAL_IMAGE = `${base}/manifestData/main.webp`;
+export const DEFAULT_SOCIAL_IMAGE = gameAsset('manifestData/main.webp');
 
 /**
  * An absolute URL on the canonical origin for a path this app serves. The path may carry the
- * SvelteKit base (`${base}/assets/...`), which is stripped the same way RootMetadata strips it for
+ * SvelteKit base (asset('assets/...')), which is stripped the same way RootMetadata strips it for
  * the canonical link, so the subpath builds and the root build name the same image. A value that
  * is already absolute passes through unchanged.
  */

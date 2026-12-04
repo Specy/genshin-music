@@ -18,7 +18,7 @@ vi.mock('$app/paths', () => ({
         path
             .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
             .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
-    base: '',
+    asset: (file: string) => `/${file}`,
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))

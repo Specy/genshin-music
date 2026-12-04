@@ -15,7 +15,7 @@ vi.mock('$app/navigation', async () => {
 const paths = vi.hoisted(() => ({base: ''}))
 vi.mock('$app/paths', () => ({
     resolve: (path: string, params: Record<string, string> = {}) => paths.base + path.replace(/\[(\w+)=\w+\]/g, (_found, key: string) => params[key] ?? ''),
-    get base() { return paths.base },
+    asset: (file: string) => `${paths.base}/${file}`,
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))

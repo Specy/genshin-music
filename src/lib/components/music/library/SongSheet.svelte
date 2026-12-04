@@ -27,7 +27,7 @@
    * comes.
    */
   import { onMount, tick, untrack } from 'svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { MediaQuery, createSubscriber } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';

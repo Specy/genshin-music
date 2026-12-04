@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import type { PageLoad } from './$types';
 import { LIBRARY_PAGE_DEFAULT } from '$lib/music/contract';
 import { NOT_RENDERED, readsForServer } from '$lib/music/library/pageLoads';
@@ -6,7 +6,7 @@ import { readProfileIdParam } from '$lib/music/library/addresses';
 import { music } from '$lib/music/switch.svelte';
 
 // An author's profile, /library/author/<id>/<slug> (src/lib/music/library/addresses.ts), there only
-// where /library is (src/params/library.ts). Rendered on the server for each request, never
+// where /library is (src/lib/music/musicPagesBuilt.ts). Rendered on the server for each request, never
 // prerendered ($lib/music/library/serverPages.ts): an address with a missing or outdated slug is
 // sent to the canonical one.
 export const prerender = false;

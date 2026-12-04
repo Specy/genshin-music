@@ -16,7 +16,7 @@
    */
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
-  import { browser, building } from '$app/environment';
+  import { browser, building } from '$app/env';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -555,7 +555,7 @@
           songRoute(published, got.value.song.title)
         ),
         {
-          replaceState: true,
+          replace: true,
           state: { justPublished: { id: published, again: asked.published !== null } },
         }
       );
@@ -661,8 +661,8 @@
     if (sending) return;
     pickingSongId = null;
     await goto(resolve('/[library=library]/publish', { library: 'library' }), {
-      replaceState: true,
-      noScroll: true,
+      replace: true,
+      reset: false,
       state: page.state.publishOpenedInApp === true ? { publishOpenedInApp: true } : {},
     });
   }

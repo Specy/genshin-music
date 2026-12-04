@@ -5,7 +5,7 @@ import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 // it; with none to be had, in English, and the page says English.
 
 const loaded = vi.hoisted(() => ({answer: true, asked: [] as string[]}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 vi.mock('$i18n/i18n', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/lib/i18n/i18n')>()),
     i18n: {language: 'en'},

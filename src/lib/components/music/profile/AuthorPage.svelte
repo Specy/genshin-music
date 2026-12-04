@@ -16,7 +16,8 @@
   import { SvelteMap } from 'svelte/reactivity';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { base, resolve } from '$app/paths';
+  import { resolve } from '$app/paths';
+  import { appBase } from '$lib/utils/appPathname';
   import { game } from '$game';
   import IconDownload from '~icons/fa6-solid/download';
   import IconCheck from '~icons/fa6-solid/check';
@@ -475,7 +476,7 @@
           <SongMenuRow
             text={t('profile:share')}
             onclick={() =>
-              void copy(new URL(base + authorPageOf(author), window.location.origin).href)}
+              void copy(new URL(appBase() + authorPageOf(author), window.location.origin).href)}
           >
             {#snippet icon()}<IconShare />{/snippet}
           </SongMenuRow>

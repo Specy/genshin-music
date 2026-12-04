@@ -1,7 +1,7 @@
 import type { AppI18N, AppLanguage } from '$i18n/i18n';
 import { DbInstance } from '$core/Services/Database/Database';
 import type { Collection } from '$core/Services/Database/Collection';
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 
 export type SerializedLocale = {
   id: AppLanguage;
@@ -74,7 +74,7 @@ export class I18nCache {
 
   async fetchLocale(id: AppLanguage): Promise<AppI18N | null> {
     try {
-      const response = await this.#fetch(`${base}/locales/${id}.json`);
+      const response = await this.#fetch(asset(`locales/${id}.json`));
       if (!response.ok) return null;
       const locale: AppI18N = await response.json();
       return locale;

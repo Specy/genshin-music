@@ -11,14 +11,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 vi.mock('$app/navigation', async () => {
     const {goTo} = await import('./libraryAddress.svelte')
-    return {goto: vi.fn(goTo), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
+    return {goto: vi.fn(goTo), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}
 })
 vi.mock('$app/paths', () => ({
     resolve: (path: string, params: Record<string, string> = {}) =>
         path
             .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
             .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
-    base: '',
+    asset: (file: string) => `/${file}`,
 }))
 vi.mock('$app/state', async () => ({page: (await import('./libraryAddress.svelte')).testPage}))
 vi.mock('../src/lib/stores/SyncStore.svelte', async () => ({syncStore: (await import('./musicHarness.svelte')).testSync}))
@@ -55,7 +55,7 @@ import {songService} from '../src/lib/core/Services/SongService'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {listenStore} from '../src/lib/stores/ListenStore.svelte'
-import {goto, replaceState} from '$app/navigation'
+import {goto} from '$app/navigation'
 import {playHandedSong} from '../src/lib/stores/PlayerSongRoute'
 import {downloadsUnderWay} from '../src/lib/music/library/download'
 import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
@@ -185,7 +185,6 @@ afterEach(async () => {
     songsStore.songs.splice(0, songsStore.songs.length)
     vi.restoreAllMocks()
     vi.mocked(goto).mockClear()
-    vi.mocked(replaceState).mockClear()
 })
 
 describe('the view in the address', () => {
@@ -785,7 +784,7 @@ describe('a song handed to the Player', () => {
         const ready = new Promise<void>(resolve => { go = resolve })
         const played: string[] = []
         const playing = playHandedSong(handed, {ready, untouched: () => true, play: song => played.push(song.name)})
-        expect(replaceState).toHaveBeenCalledWith('', {})
+        expect(goto).toHaveBeenCalledWith('', {shallow: true, replace: true, state: {}})
         go()
         expect(await playing).toBe(true)
         expect(played).toEqual(['Mine'])

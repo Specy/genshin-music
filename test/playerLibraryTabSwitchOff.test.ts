@@ -19,7 +19,7 @@ vi.mock('../src/lib/music/library/kept', track('kept'))
 vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/player'), state: {}, status: 200}}))
 
 import PlayerMenu from '../src/lib/components/pages/Player/PlayerMenu.svelte'

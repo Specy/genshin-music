@@ -95,7 +95,7 @@ const runAfter = (ms = 0) => {
 }
 /** A navigation from `from` to `to`, by path, with the route id SvelteKit gives each. */
 function navigation(from: string, to: string): Navigating {
-    // The library's pages are under a matched address (src/params/library.ts), as their ids say.
+    // The library's pages are under a matched address (src/lib/music/musicPagesBuilt.ts), as their ids say.
     const routeOf = (path: string) => path.split('?')[0].replace(/^\/library(?=\/|$)/, '/[library=library]')
     const at = (path: string) => ({url: new URL('http://localhost' + path), route: {id: routeOf(path)}})
     return {from: at(from), to: at(to), complete: Promise.resolve()}

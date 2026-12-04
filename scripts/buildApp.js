@@ -51,7 +51,7 @@ async function execute() {
           ...musicBuildEnv,
           PUBLIC_GAME: id,
           PUBLIC_SW_VERSION: SW_VERSION,
-          // Kit's `version.name` (svelte.config.js). It MUST change per deploy: Kit's client
+          // Kit's `version.name` (vite.config.ts). It MUST change per deploy: Kit's client
           // compares the version baked into the bundle against `_app/version.json` whenever a
           // load fails, and hard-navigates instead of rendering the error page when they
           // differ - the recovery for a tab that was open across a deploy and imports a hashed

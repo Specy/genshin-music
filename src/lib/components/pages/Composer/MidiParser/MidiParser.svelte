@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { BASE_LAYER_LIMIT } from '$core/sharedConfig';
   import type { Pitch } from '$lib/games/types';
   import { basicPitchLoader } from '$lib/audio/BasicPitchLoader';
@@ -151,7 +151,7 @@
     warnedOfExperimental = true;
     const frames: number[][] = [];
     const onsets: number[][] = [];
-    const model = `${base}/assets/audio-midi-model.json`;
+    const model = asset('assets/audio-midi-model.json');
     logger.showPill(`${t('composer:midi_parser.detecting_notes')}...`, { spinner: true });
     const { BasicPitch, noteFramesToTime, outputToNotesPoly } = await basicPitchLoader();
     if (!ownsFileRequest(generation)) return;

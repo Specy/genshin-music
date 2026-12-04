@@ -24,15 +24,15 @@ vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('../src/lib/sync/engine', track('engine'))
 vi.mock('../src/lib/music/start', track('start'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn(), preloadData: vi.fn(async () => ({type: 'loaded', status: 200, data: {}}))}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/account'), state: {}, status: 200}}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
 import SimpleMenu from '../src/lib/components/shell/SimpleMenu.svelte'
 import SettingsPane from '../src/lib/components/settings/SettingsPane.svelte'
 import MusicOnly from '../src/lib/components/music/MusicOnly.svelte'
 import AccountRoute from '../src/routes/[account=account]/+page.svelte'
-import {match, musicPagesBuilt} from '../src/params/account'
+import {matchAccount as match, musicPagesBuilt} from '../src/lib/music/musicPagesBuilt'
 import * as accountRouteOptions from '../src/routes/[account=account]/+page'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'

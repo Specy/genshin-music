@@ -26,9 +26,9 @@ vi.mock('../src/lib/music/library/rowDownloads.svelte', track('rowDownloads'))
 vi.mock('../src/lib/music/library/unedited.svelte', track('unedited'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/publish?song=song-1'), state: {}, status: 200}}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
 import PublishRoute from '../src/routes/[library=library]/publish/+page.svelte'
 import * as publishRouteOptions from '../src/routes/[library=library]/publish/+page'

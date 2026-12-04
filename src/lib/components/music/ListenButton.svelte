@@ -11,6 +11,7 @@
    */
   import type { ClassValue } from 'svelte/elements';
   import { beforeNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
   import IconSpinner from '~icons/fa6-solid/spinner';
@@ -56,6 +57,7 @@
   $effect(() => listenStore.holdButton(song.key));
 
   beforeNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
     listenStore.leavePage({ to: navigation.to?.route.id ?? null, arrived: navigation.complete });
   });

@@ -4,7 +4,7 @@
  * The switch imports this file only when it is on, so that a build with it off loads none of it.
  */
 import { page } from '$app/state';
-import { replaceState } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { APP_NAME } from '$core/legacyConfig';
 import { MUSIC_SERVICE_ORIGIN, MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
 import { syncStore } from '$stores/SyncStore.svelte';
@@ -35,15 +35,13 @@ async function openMusicService(source: MusicSource): Promise<MusicAppService | 
 }
 
 function replaceBrowserAddress(address: URL): void {
-  try {
-    // The address is the page's own, as the browser opened it, with only a return's query taken
-    // out: no route to resolve, which is what the rule checks for.
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- see the comment above
-    replaceState(address, page.state);
-  } catch (error) {
+  // The address is the page's own, as the browser opened it, with only a return's query taken
+  // out: no route to resolve, which is what the rule checks for.
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- see the comment above
+  goto(address, { shallow: true, replace: true, state: page.state }).catch((error: unknown) => {
     // Before the router has started; the return is read already, and only stays in the address.
     console.error('music: the address keeps the return', error);
-  }
+  });
 }
 
 /** Starts accounts and sync for `source`; answers false when there is none, or it was stopped. */

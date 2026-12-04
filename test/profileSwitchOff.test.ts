@@ -49,15 +49,15 @@ vi.mock('../src/lib/stores/AccountStore.svelte', track('AccountStore'))
 vi.mock('../src/lib/stores/SyncStore.svelte', track('SyncStore'))
 vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), replaceState: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/author/profile-ana-00000001'), params: {library: 'library', id: 'profile-ana-00000001'}, state: {}, status: 200}}))
-vi.mock('$app/environment', () => ({browser: true, dev: true, building: false}))
+vi.mock('$app/env', () => ({browser: true, dev: true, building: false}))
 
 import AuthorRoute from '../src/routes/[library=library]/author/[id]/[[slug]]/+page.svelte'
 import * as authorRouteOptions from '../src/routes/[library=library]/author/[id]/[[slug]]/+page'
 import EditRoute from '../src/routes/[account=account]/profile/+page.svelte'
 import * as editRouteOptions from '../src/routes/[account=account]/profile/+page'
-import {musicPagesBuilt} from '../src/params/account'
+import {musicPagesBuilt} from '../src/lib/music/musicPagesBuilt'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {hasVisitedPage} from '../src/lib/stores/PageVisitStore.svelte'
 import {PAGES_VERSIONS} from '../src/lib/core/PagesVersions'

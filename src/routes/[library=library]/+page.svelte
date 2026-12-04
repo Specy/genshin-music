@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { game } from '$game';
   import { documentTitle, jsonLdScriptTag } from '$lib/seo';
   import { libraryLd } from '$lib/music/library/structuredData';
@@ -13,7 +13,7 @@
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // The address exists only in a build that can turn the music switch on (src/params/library.ts).
+  // The address exists only in a build that can turn the music switch on (src/lib/music/musicPagesBuilt.ts).
   // There, until the start ends the page shows the shape of its header and cards, and with the
   // switch off (the development server without the demo) it is the App's "page not found". The
   // page itself is loaded behind the switch (MusicOnly). The h1 is PageHeading's, off-screen in

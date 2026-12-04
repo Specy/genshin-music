@@ -41,7 +41,7 @@ export function musicExpected(inputs: SwitchInputs = BROWSER): boolean {
  * Whether a page of accounts or of the Song Library draws the shape of what it will show, as it does
  * until the start ends: in the browser while this page load may still turn the switch on, and always
  * where no browser draws it, on the server for a request and as the page is prerendered. Such a page
- * is there only in a build that can turn the switch on (src/params/account.ts), and only the browser
+ * is there only in a build that can turn the switch on (src/lib/music/musicPagesBuilt.ts), and only the browser
  * knows whether it does: a "page not found" written into the page the server gives would be the
  * first thing everyone sees, until the browser takes the page over.
  */

@@ -22,7 +22,6 @@
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
-  import { base } from '$app/paths';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { pwaStore } from '$stores/PwaStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -36,7 +35,7 @@
     readStoredAppScale,
     storeAppScale,
   } from './appScale';
-  import { appPathname } from '$lib/utils/appPathname';
+  import { appPathname, gameAsset } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
   import { IS_BETA } from '$lib/env';
   import type { PagesVersionsKeys } from '$core/PagesVersions';
@@ -48,7 +47,7 @@
   import LanguageSelector from '../i18n/LanguageSelector.svelte';
   import PromotionCard from '../PromotionCard.svelte';
   import { music, musicExpected } from '$lib/music/switch.svelte';
-  import { musicPagesBuilt } from '../../../params/account';
+  import { musicPagesBuilt } from '$lib/music/musicPagesBuilt';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconMobileScreenButton from '~icons/fa6-solid/mobile-screen-button';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
@@ -437,7 +436,7 @@
     >
       <div
         class="home-content-background"
-        style="background-image:url('{base}/manifestData/composer.webp')"
+        style="background-image:url('{gameAsset('manifestData/composer.webp')}')"
       ></div>
       <div class="home-content-main glass">
         <h2 class="home-content-title">
@@ -465,7 +464,7 @@
     >
       <div
         class="home-content-background"
-        style="background-image:url('{base}/manifestData/player.webp')"
+        style="background-image:url('{gameAsset('manifestData/player.webp')}')"
       ></div>
       <div class="home-content-main glass">
         <h2 class="home-content-title">

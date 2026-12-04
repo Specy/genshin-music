@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // heading with "See all", a page's header, a panel and the bar of a form's actions. What each says
 // and does, not how it looks.
 
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 
 import ComplexityBreakdown from '../src/lib/components/music/library/ComplexityBreakdown.svelte'
 import ComplexityMark from '../src/lib/components/music/library/ComplexityMark.svelte'

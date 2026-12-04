@@ -2,7 +2,7 @@ import i18next from 'i18next';
 import { i18n_en } from '$i18n/locales/en';
 import { IS_DEV } from '$core/legacyConfig';
 import { I18nCacheInstance } from '$i18n/i18nCache';
-import { base } from '$app/paths';
+import { appBase } from '$lib/utils/appPathname';
 import { cookieLanguage, languageCookie } from '$i18n/languageChoice';
 
 export type EngI18n = typeof i18n_en;
@@ -155,5 +155,5 @@ export async function setI18nLanguage(i18nInstance: typeof i18n, lang: AppLangua
 function rememberLanguage(lang: AppLanguage): void {
   if (typeof document === 'undefined') return;
   if (cookieLanguage(document.cookie) === lang) return;
-  document.cookie = languageCookie(lang, base, window.location.protocol === 'https:');
+  document.cookie = languageCookie(lang, appBase(), window.location.protocol === 'https:');
 }

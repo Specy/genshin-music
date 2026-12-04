@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
   import BlogImage from '$cmp/blog/BlogImage.svelte';
   import AppLink from '$cmp/AppLink.svelte';
@@ -25,7 +25,7 @@
   instead, visit the <AppLink href="/blog/posts/video-audio-transpose">
     Audio transpose guide
   </AppLink>.
-  <BlogImage src="{base}/assets/blog/midi-btn.webp" alt="MIDI button" />
+  <BlogImage src={asset('assets/blog/midi-btn.webp')} alt="MIDI button" />
   <Header type="h2" textSize="2rem" margin="1rem 0">Transpose a MIDI file</Header>
   <p class="blog-p">
     After having selected the file, you can start changing the import settings to best convert the
@@ -33,7 +33,7 @@
     will have to adjust the settings to best fit the song.
   </p>
 
-  <BlogImage src="{base}/assets/blog/midi-1.webp" alt="MIDI import settings" />
+  <BlogImage src={asset('assets/blog/midi-1.webp')} alt="MIDI import settings" />
   <ol class="blog-ol">
     <li>This is the button to press to select the MIDI file.</li>
     <li>
@@ -65,7 +65,7 @@
       global values.
     </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/midi-2.webp" alt="MIDI track settings" />
+  <BlogImage src={asset('assets/blog/midi-2.webp')} alt="MIDI track settings" />
   <ol class="blog-ol">
     <li>
       With this you can override the note offset that you wrote in the global settings, leave it

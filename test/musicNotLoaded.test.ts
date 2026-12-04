@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // which loads it again. With the switch off, nothing is shown and nothing is loaded.
 
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/author/x'), params: {library: 'library', id: 'x'}, state: {}, status: 500, error: {message: 'Internal Error'}, route: {id: '/[library=library]/author/[id]/[[slug]]'}}}))
 
 import MusicOnly from '../src/lib/components/music/MusicOnly.svelte'

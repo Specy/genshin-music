@@ -5,7 +5,7 @@
   import MenuButton from '../menu/MenuButton.svelte';
   import AccountButton from '../music/AccountButton.svelte';
   import { music, musicExpected } from '$lib/music/switch.svelte';
-  import { musicPagesBuilt } from '../../../params/account';
+  import { musicPagesBuilt } from '$lib/music/musicPagesBuilt';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';

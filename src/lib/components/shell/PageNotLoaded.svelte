@@ -30,7 +30,7 @@
     retry={() => {
       // The same address once more, in the place of this one: its code is asked for again.
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, as SvelteKit resolved it
-      void goto(page.url, { replaceState: true, invalidateAll: true });
+      void goto(page.url.href, { replace: true, refreshAll: true });
     }}
   />
 </DefaultPage>

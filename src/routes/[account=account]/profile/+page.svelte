@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { game } from '$game';
   import { documentTitle } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
@@ -11,7 +11,7 @@
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // Editing one's profile, /account/profile: there only where /account is (src/params/account.ts).
+  // Editing one's profile, /account/profile: there only where /account is (src/lib/music/musicPagesBuilt.ts).
   // Until the start ends the page shows the shape of its cards, and with the switch off it is the
   // App's "page not found". The page itself is loaded behind the switch (MusicOnly), and so is the
   // shape shown until the start ends, which a load with the switch off never asks for. The way back

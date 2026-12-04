@@ -1,6 +1,6 @@
-import type { Handle, HandleFetch } from '@sveltejs/kit';
+import type { Handle, HandleFetch } from '@sveltejs/kit/hooks';
 import { getRequestEvent } from '$app/server';
-import { building } from '$app/environment';
+import { workerEnv } from '$lib/server/workerEnv';
 import { answerPagesReadOf, isMusicPagesRead } from '$lib/server/musicPages';
 import { loadServerLanguage, staticReader } from '$lib/server/serverLanguage';
 import { chooseLanguage, LANGUAGE_COOKIE } from '$i18n/languageChoice';
@@ -30,7 +30,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.request.headers.get('accept-language')
   );
   // A page prerendered is English, and may not look at the Worker's environment at all.
-  const assets = () => (building ? null : (event.platform?.env?.ASSETS ?? null));
+  const assets = () => workerEnv()?.ASSETS ?? null;
   const readStatic = staticReader(assets, event.url.origin, event.fetch);
   const lang = (await loadServerLanguage(readStatic, chosen)) ? chosen : 'en';
   event.locals.lang = lang;

@@ -22,6 +22,7 @@
   import { onMount, type Snippet } from 'svelte';
   import { fly, slide, type TransitionConfig } from 'svelte/transition';
   import { beforeNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import IconPlay from '~icons/fa6-solid/play';
@@ -51,6 +52,7 @@
   onMount(() => listenStore.holdMini());
 
   beforeNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
     listenStore.leavePage({ to: navigation.to?.route.id ?? null, arrived: navigation.complete });
   });

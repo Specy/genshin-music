@@ -7,14 +7,14 @@ import {isHttpError, isRedirect} from '@sveltejs/kit'
 // and what goes to the service with a read.
 
 const where = vi.hoisted(() => ({browser: false}))
-vi.mock('$app/environment', () => ({
+vi.mock('$app/env', () => ({
     get browser() {
         return where.browser
     },
     dev: true,
     building: false,
 }))
-vi.mock('$app/paths', () => ({base: '', resolve: (path: string) => path}))
+vi.mock('$app/paths', () => ({asset: (file: string) => `/${file}`, resolve: (path: string) => path}))
 
 import {loadAuthorPage, loadLibraryPage, loadSongPage} from '../src/lib/music/library/serverPages'
 import {NOT_RENDERED, readsForServer} from '../src/lib/music/library/pageLoads'
@@ -239,7 +239,7 @@ describe('the library\'s home on the server', () => {
 describe('a read handed to the music service', () => {
     const read = new Request(publicReadAddress('songs/get', {id: 'song00000000000001'}), {headers: {cookie: 'session=1', authorization: 'Bearer x'}})
     const place = (more: Partial<PagesReadPlace>): PagesReadPlace => ({
-        platform: undefined,
+        env: null,
         pageUrl: new URL('https://sky-music.specy.app/library/song/song00000000000001'),
         visitor: () => '198.51.100.7',
         cookie: () => undefined,
@@ -262,7 +262,7 @@ describe('a read handed to the music service', () => {
                 return new Response('{"json":{}}', {status: 200, headers: {'set-cookie': 'x=1', 'content-type': 'application/json'}})
             },
         }
-        const answer = await answerPagesRead(read, place({platform: {env: {MUSIC: binding}} as App.Platform}))
+        const answer = await answerPagesRead(read, place({env: {MUSIC: binding}}))
         expect(seen).toHaveLength(1)
         const [sent] = seen
         expect(sent.url).toBe(`${MUSIC_BINDING_ORIGIN}${new URL(read.url).pathname}${new URL(read.url).search}`)
@@ -284,7 +284,7 @@ describe('a read handed to the music service', () => {
     it('says the service did not answer when the binding fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         const binding = {fetch: async () => { throw new Error('down') }}
-        const answer = await answerPagesRead(read, place({platform: {env: {MUSIC: binding}} as App.Platform}))
+        const answer = await answerPagesRead(read, place({env: {MUSIC: binding}}))
         expect(answer.status).toBe(503)
         expect(await answer.json()).toMatchObject({json: {code: 'NO_ANSWER'}})
     })

@@ -178,7 +178,7 @@
   $effect(() => {
     if (!music.ready || account.kind === 'signed-in') return;
     untrack(
-      () => void goto(resolve('/[account=account]', { account: 'account' }), { replaceState: true })
+      () => void goto(resolve('/[account=account]', { account: 'account' }), { replace: true })
     );
   });
 

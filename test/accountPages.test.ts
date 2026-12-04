@@ -13,7 +13,7 @@ vi.mock('$app/paths', () => ({
         path
             .replace(/\/\[\[(\w+)\]\]/g, (_found, key: string) => (params[key] === undefined ? '' : `/${params[key]}`))
             .replace(/\[(\w+)(?:=\w+)?\]/g, (_found, key: string) => params[key] ?? ''),
-    base: '',
+    asset: (file: string) => `/${file}`,
 }))
 const testPage = vi.hoisted(() => ({url: new URL('http://localhost/player'), state: {}}))
 vi.mock('$app/state', () => ({page: testPage}))
@@ -616,7 +616,7 @@ describe('what accounts say on every page', () => {
         try {
             harness = await startHarness({signInReturn: {kind: 'signed-in', first: true}})
             show(MusicShell)
-            expect(navigation.goto).toHaveBeenCalledWith('/account/profile', {replaceState: true})
+            expect(navigation.goto).toHaveBeenCalledWith('/account/profile', {replace: true})
             if (mounted !== null) unmount(mounted)
             mounted = null
             harness.stop()

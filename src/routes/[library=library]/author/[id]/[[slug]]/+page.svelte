@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { game } from '$game';
   import { documentTitle } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
@@ -14,7 +14,7 @@
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // An author's profile, /library/author/<id>/<slug>: there only where /library is (src/params/library.ts).
+  // An author's profile, /library/author/<id>/<slug>: there only where /library is (src/lib/music/musicPagesBuilt.ts).
   // Until the start ends the page shows the shape of its header, and with the switch off it is the
   // App's "page not found". The page itself is loaded behind the switch (MusicOnly), and reads the
   // profile's ID from the address there, never while it is prerendered; so is the shape shown

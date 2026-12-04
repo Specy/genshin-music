@@ -591,9 +591,8 @@
     pending = [...pending, query];
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the view's query after it
     void goto(query === '' ? path : `${path}?${query}`, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
+      replace: true,
+      reset: false,
     }).finally(() => {
       // A navigation that never arrived is waited for no more.
       if (!pending.includes(query) || viewKey(readLibraryAddress(page.url.searchParams)) === query)

@@ -17,7 +17,7 @@ const {loaded, track} = vi.hoisted(() => {
 vi.mock('../src/lib/components/music/library/LibraryPage.svelte', track('LibraryPage'))
 vi.mock('../src/lib/music/library/download', track('download'))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
-vi.mock('$app/paths', () => ({resolve: (path: string) => path, base: ''}))
+vi.mock('$app/paths', () => ({resolve: (path: string) => path, asset: (file: string) => `/${file}`}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/'), state: {}, status: 200}}))
 
 import HomeContent from '../src/lib/components/shell/HomeContent.svelte'

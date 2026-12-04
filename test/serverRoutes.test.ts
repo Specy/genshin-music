@@ -1,8 +1,8 @@
 import {readdirSync, readFileSync} from 'node:fs'
 import {join, relative, sep} from 'node:path'
 import {describe, expect, it} from 'vite-plus/test'
-import {musicPagesBuilt} from '../src/params/account'
-import {match as libraryMatch} from '../src/params/library'
+import {musicPagesBuilt} from '../src/lib/music/musicPagesBuilt'
+import {matchLibrary as libraryMatch} from '../src/lib/music/musicPagesBuilt'
 
 // Every page is prerendered and served as a static asset, save the Song Library's three pages, which
 // the Worker renders on the server (wrangler.jsonc). Those three are under [library=library], which

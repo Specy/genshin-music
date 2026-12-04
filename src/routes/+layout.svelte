@@ -3,6 +3,7 @@
   import '$lib/css/Utility.scss';
   import { onMount } from 'svelte';
   import { beforeNavigate, goto, onNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
@@ -21,7 +22,7 @@
   import { appPathname } from '$lib/utils/appPathname';
   import { t } from '$i18n/binding.svelte';
   import { markAppStarted } from '$lib/appStarted';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { renderInRequestLanguage } from '$i18n/renderLanguage';
 
   // BodyDropper is a leaf primitive with no children slot of its own, so it and the rest of the
@@ -42,6 +43,7 @@
   // background overlay (so HomePage skips re-fading its backdrop over a theme image): heard on
   // every navigation, before the outgoing page unmounts and before the incoming page is drawn.
   onNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     heardNavigation(navigation.from);
     browserHistoryStore.snapshotDimmedBackground();
   });
@@ -68,6 +70,8 @@
   // race SvelteKit's own restore, so it isn't attempted.
   let bypassOnce = false;
   beforeNavigate(async (nav) => {
+    // Only a new history entry for the page drawn: nothing is left, so nothing is asked.
+    if (onlyShallow(nav)) return;
     if (bypassOnce) {
       bypassOnce = false;
       return;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { game } from '$game';
   import { documentTitle } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
@@ -11,7 +11,7 @@
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  // The address exists only in a build that can turn the music switch on (src/params/account.ts).
+  // The address exists only in a build that can turn the music switch on (src/lib/music/musicPagesBuilt.ts).
   // There, until the start ends the page shows the shape of its cards, and with the switch off
   // (the development server without the demo) it is the App's "page not found". The page as it is
   // prerendered shows the shape too (musicStarting), never "page not found": the browser would show

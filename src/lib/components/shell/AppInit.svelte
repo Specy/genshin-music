@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
   import isMobile from 'is-mobile';
   import { game } from '$game';
@@ -364,6 +365,7 @@
   // lives on the store rather than here because HomePage.svelte reads it too,
   // to tell an in-app arrival from a cold load - see its `animateEntry`.
   afterNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     const url = navigation.to?.url;
     if (url) {
       // Raw url.pathname/url.search, not appPathname(): this becomes an
