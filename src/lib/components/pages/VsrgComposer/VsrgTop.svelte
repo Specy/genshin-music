@@ -268,6 +268,7 @@
         }, 50);
       }}
       ariaLabel={t('common:add_new_instrument')}
+      variant="flat"
       class="flex-centered"
       style="margin-top:auto;padding:0.3rem"
     >

@@ -4,9 +4,9 @@
   /**
    * A row of a "⋯" menu on the Song Library's pages (a song's page, an author's page, one's
    * Published Songs): it closes the menu as it is pressed, since what it does goes on elsewhere
-   * (the share sheet, the report's questions, the Player). A finger's height, its icon in gold and
-   * its words in the pages' type, inside the App's menu (FloatingDropdown) as it is; a row that
-   * cannot be pressed now says why on a quiet line under its words (`reason`).
+   * (the share sheet, the report's questions, the Player). Drawn as the Songs panel's own menu rows
+   * are, inside the App's menu (FloatingDropdown); a row that cannot be pressed now says why on a
+   * quiet line under its words (`reason`).
    */
   import type { Snippet } from 'svelte';
   import FloatingDropdownRow from '../../utility/FloatingDropdownRow.svelte';
@@ -30,11 +30,12 @@
   const menu = floatingDropdown();
 </script>
 
-<!-- The row's padding is given inline, as FloatingDropdownRow gives its own. The space before the
-     reason keeps its words apart from the row's in the row's name, whatever the line's display. -->
+<!-- Drawn exactly as the Songs panel's own "⋯" rows are (FloatingDropdownRow with its icon and a
+     FloatingDropdownText's size), so every menu in the App reads as one: only the closing and the
+     reason line are this row's own. The space before the reason keeps its words apart from the
+     row's in the row's name, whatever the line's display. -->
 <FloatingDropdownRow
   class="song-menu-row"
-  style="padding:0 1rem 0 0.75rem"
   {disabled}
   onclick={() => {
     menu?.close();
@@ -49,34 +50,29 @@
 </FloatingDropdownRow>
 
 <style>
-  /* Over the App's own .app-button and the menu row's. */
+  /* Over the menu row's centring: the icon and words start at the row's left, as in the Songs
+     panel's menu. */
   :global(.app-button.song-menu-row) {
     justify-content: flex-start;
-    gap: 0.625rem;
-    min-height: 2.75rem;
-    border-radius: 0.5rem;
-    font-size: 0.96875rem;
-    font-weight: 700;
     text-align: start;
   }
 
   .song-menu-icon {
     display: inline-flex;
     flex-shrink: 0;
-    justify-content: center;
-    width: 1.25rem;
-    color: var(--icon-color);
-    font-size: 1rem;
+    margin-right: 0.4rem;
   }
 
+  /* FloatingDropdownText's size. */
   .song-menu-text {
+    font-size: 0.8rem;
     white-space: nowrap;
   }
 
   .song-menu-reason {
     display: block;
     color: var(--text-quiet);
-    font-size: 0.84375rem;
+    font-size: 0.75rem;
     font-weight: 500;
   }
 
@@ -86,7 +82,6 @@
     .song-menu-text {
       width: max-content;
       max-width: 11rem;
-      padding: 0.375rem 0;
       white-space: normal;
     }
   }

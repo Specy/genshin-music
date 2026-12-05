@@ -45,6 +45,26 @@
   --font-reading: Vollkorn, serif;
   --font-controls: 'Source Sans 3', sans-serif;
   --font-weight-main: 700;
+  /* THE CONTROLS' LOOK, stated once: every button, select, field, song row, Composer tool and the
+     Composer's canvas edge reads these, so changing them here restyles the whole App.
+     The bevel is two 1px inset lines, light falling on the surface: a faint light line along the
+     top edge and a darker one along the bottom. Shades of white and black rather than theme
+     colours on purpose, so they read on whatever colour a theme gives the surface.
+       --bevel         a secondary button, or any surface drawn as one; its two lines alone are
+                       --bevel-light and --bevel-dark, for a surface that must draw them as
+                       borders (one that scrolls, whose content would cover an inset shadow)
+       --bevel-accent  a primary button (on the accent), its top line brighter
+       --bevel-sunken  the switch's track: the same lines turned over, so it reads as a groove the
+                       knob slides in (a text field is NOT sunken: it wears --bevel like a button)
+     The two radii: a button or a card drawn as one, and a smaller control (a chip, a select, a
+     stepper, a field). */
+  --bevel-light: rgb(255 255 255 / 0.06);
+  --bevel-dark: rgb(0 0 0 / 0.3);
+  --bevel: inset 0 1px 0 var(--bevel-light), inset 0 -1px 0 var(--bevel-dark);
+  --bevel-accent: inset 0 1px 0 rgb(255 255 255 / 0.15), inset 0 -1px 0 rgb(0 0 0 / 0.2);
+  --bevel-sunken: inset 0 1px 0 rgb(0 0 0 / 0.28), inset 0 -1px 0 rgb(255 255 255 / 0.06);
+  --control-radius: 0.5rem;
+  --control-radius-small: 0.4375rem;
 }
 
 /* The bundled Vollkorn files have normalized glyph and line metrics; see
@@ -244,7 +264,9 @@ body {
 
 .keyboard-key {
   padding: 0.2rem 0.4rem;
-  border-radius: 0.2rem;
+  /* a key drawn as the App's buttons are (the tokens at the top of this file) */
+  border-radius: var(--control-radius-small);
+  box-shadow: var(--bevel);
   min-width: 2rem;
   text-align: center;
   margin-bottom: 0.1rem;
@@ -324,15 +346,37 @@ p {
   z-index: 2;
 }
 
+/* THE BUTTON (the redesign's "bevel lines"): one look for every button, on the page and on the
+   panels' paper. No border and no outer shadow; the bevel is two 1px inset lines, a faint light one
+   along the top edge and a dark one along the bottom. A button on the theme's accent (AppButton's
+   `cssVar="accent"`, a toggled one) is a PRIMARY button, the main action of its view, and carries a
+   brighter top line; everything else is a secondary one on the theme's primary colour.
+
+   `.bevel` is the same two lines for any other surface drawn as a button (the home cards, the
+   steppers); `.bevel-accent` is a primary button's. The lines and radii themselves are the
+   `--bevel*` and `--control-radius*` tokens at the top of this file. */
+.app-button,
+.bevel {
+  box-shadow: var(--bevel);
+}
+
+.app-button.active,
+.app-button-accent,
+.bevel-accent {
+  box-shadow: var(--bevel-accent);
+}
+
 .app-button {
   background-color: var(--primary);
   color: var(--primary-text);
-  border-radius: 0.2rem;
+  border-radius: var(--control-radius);
   padding: 0.5rem 1rem;
+  min-height: 1.875rem;
   border: none;
   height: fit-content;
   cursor: pointer;
   min-width: 5rem;
+  font-weight: 700;
   /* `transform` is here for the RELEASE of the press below - a state rule's transition only runs on
      the way into it, so without this the button would snap back out of `scale(0.97)` the instant
      the finger left. 0.12s and not the 0.2s beside it: the settle reads as the button coming back,
@@ -344,13 +388,20 @@ p {
     transform 0.12s;
 }
 
-/* Only applied when AppButton is given an `icon` snippet: the icon sits closer
-   to the button's left edge than the label would, and the two need a gap. */
+/* Only applied when AppButton is given an `icon` snippet. THE LEADING ICON RULE: the space left of
+   the icon equals the space above it, (button height - icon height) / 2, so the icon sits in a
+   square of its own at the button's start; the label keeps the normal padding on its side. */
 .app-button-with-icon {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   padding-left: 0.5rem;
+}
+
+.app-button-with-icon > svg:first-child {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
 }
 
 .icon-app-button {
@@ -470,6 +521,130 @@ p {
   cursor: not-allowed;
 }
 
+/* AppButton's `variant="transparent"`: a see-through button (a close "X", a field's clear button,
+   "Delete layer"), drawn as its glyph or label alone on whatever is under it. No surface, so none of
+   a surface's light either: no bevel, and no hover brightening (there is no fill to brighten). The
+   press still shows. A caller may still give it a text colour of its own. */
+.app-button.app-button-transparent {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .app-button.app-button-transparent:hover {
+    filter: none;
+  }
+}
+
+/* AppButton's `variant="flat"`, and every button in the places that keep the look buttons had
+   before the bevel: a menu's rows (FloatingDropdownRow is always flat, in the song dropdown and in
+   the Player's sheet popover alike), any other button inside a dropdown (FloatingDropdown) and the
+   Composer's layer roster (InstrumentControls). The surface without the bevel, at the old small radius. `:where()` keeps
+   those two places at one class, so the rules there that size or round a particular button still
+   win as they always did. */
+.app-button-flat,
+:where(.floating-dropdown-children, .instruments-button-wrapper) .app-button {
+  border-radius: 0.2rem;
+  box-shadow: none;
+  min-height: unset;
+}
+
+.app-button-flat.active,
+:where(.floating-dropdown-children, .instruments-button-wrapper) .app-button.active {
+  box-shadow: none;
+}
+
+/* RECORDING: a record button's look while it records (the Player's Record and Record audio). The
+   accent is what a primary button already wears and a toggled one too, so it cannot also say "this
+   is running": a recording button turns the App's red instead, with the accent's brighter bevel,
+   and the round dot it leads with beats slowly, the way a recorder's light does. The dot is the
+   button's icon (`.record-dot`), drawn in its text colour whether it records or not. */
+.app-button.app-button-recording {
+  background-color: var(--red-bg);
+  color: var(--red-color);
+  box-shadow: var(--bevel-accent);
+}
+
+.record-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: 0 0.2rem;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.app-button-recording .record-dot {
+  animation: record-beat 1.2s ease-in-out infinite;
+}
+
+@keyframes record-beat {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* the beat is decoration: the red and the "Stop" already say it records */
+@media (prefers-reduced-motion: reduce) {
+  .app-button-recording .record-dot {
+    animation: none;
+  }
+}
+
+/* SELECTS AND TEXT FIELDS, the controls that stand beside the buttons: the same primary surface,
+   a smaller radius (they are smaller), and the controls' sans for the value they hold. Both carry
+   the button's bevel: a field drawn sunk in read as a hole in the surface beside the buttons.
+
+   `--select-chevron` is minted by ThemeVars.svelte in the primary surface's text colour. A caller
+   sizes the control (width) and may add room (min-height); nothing else should need restating. */
+.app-select,
+.app-input {
+  min-height: 1.625rem;
+  border: none;
+  border-radius: var(--control-radius-small);
+  background-color: var(--primary);
+  color: var(--primary-text);
+  font-family: var(--font-controls);
+  font-weight: 500;
+}
+
+.app-select {
+  padding: 0 1.5rem 0 0.625rem;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.3rem center;
+  background-size: 1rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow: var(--bevel);
+}
+
+.app-input {
+  padding: 0 0.5rem;
+  box-shadow: var(--bevel);
+}
+
+.app-select option,
+.app-select optgroup {
+  background-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.app-select:focus-visible,
+.app-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.app-select:disabled,
+.app-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .selected {
   transition: all 0.3s;
   background-color: var(--accent);
@@ -478,6 +653,33 @@ p {
 
 .hidden {
   display: none !important;
+}
+
+/* THE "NEW" MARKER: on anything the person has not opened yet (the home page's cards and chips,
+   the blog's posts), a small flat pill on the accent sitting on the element's top-right corner.
+   Its words are the element's `--new-text` (the translated "New!"), or "New!" when none is given.
+   Old: src/components/shared/PageVisit/pageVisit.module.scss, a rotated tag. */
+.non-visited {
+  position: relative;
+}
+
+.non-visited::after {
+  content: var(--new-text, 'New!');
+  position: absolute;
+  top: -0.4375rem;
+  right: -0.25rem;
+  z-index: 4;
+  height: 0.875rem;
+  padding: 0 0.3rem;
+  border-radius: 0.4375rem;
+  background-color: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--font-controls);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 0.875rem;
+  text-shadow: none;
+  pointer-events: none;
 }
 
 .red {
@@ -563,6 +765,32 @@ html:has(.default-page-scroll) {
 
 .default-content-column.default-content-narrow {
   max-width: 55rem;
+}
+
+/* A veil of the page's colour behind a page's text, as specy.dev's blog has it, so the text reads
+   over whatever is under it (the reading pattern, or the theme's own image). A shadow of the same
+   colour spreads past its edges, so the veil has no edge of its own, only a soft rise. Spelled by
+   the blog's posts (BaseBlogPost) and, through DefaultPage's `veil`, by the changelog and donate
+   pages. */
+.reading-veil {
+  --reading-veil: rgba(var(--background-rgb), 0.85);
+  background-color: var(--reading-veil);
+  box-shadow: 0 0 3rem 3rem var(--reading-veil);
+}
+
+/* On a DefaultPage the content column grows to the page's bottom edge; veiled, it stops at its own
+   text instead, so a short page (donate) is not a tall empty panel. */
+.default-content.reading-veil {
+  flex: none;
+}
+
+/* Once the column fills the window the wide spread has nowhere to fade out into, so it shrinks to
+   about a page's side padding, and the veil thins a little: the whole screen is text by then. */
+@media (max-width: 70rem) {
+  .reading-veil {
+    --reading-veil: rgba(var(--background-rgb), 0.7);
+    box-shadow: 0 0 1rem 1rem var(--reading-veil);
+  }
 }
 
 .appear-on-mount {
@@ -663,7 +891,11 @@ html:has(.default-page-scroll) {
   transform: scale(0.9) translateX(0);
   transition: all 0.3s;
   opacity: 0;
-  padding: 1rem;
+  /* No padding above or below: `--side-menu-pad-y` is the scroller's own (`.panel-content-wrapper`),
+     so content scrolled past it fades out at the panel's edge instead of being cut a padding short
+     of it. At rest everything sits where the panel's padding put it. */
+  --side-menu-pad-y: 1rem;
+  padding: 0 1rem;
   display: flex;
   left: calc(var(--panel-size) * -1);
   position: fixed;
@@ -672,6 +904,8 @@ html:has(.default-page-scroll) {
 .side-menu-open {
   transform: scale(1) translateX(calc(var(--panel-size) + var(--menu-size)));
   opacity: 1;
+  /* lifted off what it slides over, the shadow falling from its open edge */
+  box-shadow: 0.5rem 0 1.375rem rgb(0 0 0 / 0.35);
   --backdrop-amount: 4px;
   animation: delayBackdrop calc(0.3s * 1.2);
   animation-fill-mode: forwards;
@@ -733,6 +967,26 @@ html:has(.default-page-scroll) {
   margin-bottom: auto;
 }
 
+/* A Songs panel's foot, the same on every page that has one: the panel's help ("?") on the left,
+   what to do beyond the list (a backup, exporting the open song) on the right, pushed to the
+   panel's bottom. */
+.songs-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.songs-panel-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 .menu-panel {
   width: 100%;
   display: none;
@@ -750,9 +1004,18 @@ html:has(.default-page-scroll) {
   width: 100%;
   display: flex;
   justify-content: center;
-  margin-bottom: 1rem;
+  /* The panel's top padding, and its gap to the list less the scroller's own padding (which now
+     makes up the rest of that gap, so content fades out in it). */
+  padding-top: var(--side-menu-pad-y, 0);
+  margin-bottom: calc(1rem - var(--side-menu-pad-y, 0rem));
 }
 
+/* THE PANEL'S SCROLLER CARRIES THE PANEL'S TOP AND BOTTOM PADDING (`--side-menu-pad-y`, set on
+   `.side-menu`), so it reaches the panel's edges, and the mask fades content out across that
+   padding: scrolled past, it disappears above and below rather than being cut off. Scrolled to
+   either end nothing is in the padding, so nothing is faded. The scrollbar's track is held out of
+   the faded band (Chromium/Safari), so the thumb never fades; `scroll-padding` keeps focused
+   content clear of it too. */
 .panel-content-wrapper {
   display: flex;
   flex-direction: column;
@@ -762,6 +1025,19 @@ html:has(.default-page-scroll) {
   overflow-x: hidden;
   margin-right: -0.5rem;
   padding-right: 0.5rem;
+  padding-block: var(--side-menu-pad-y, 0);
+  scroll-padding-block: var(--side-menu-pad-y, 0);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--side-menu-pad-y, 0),
+    #000 calc(100% - var(--side-menu-pad-y, 0rem)),
+    transparent
+  );
+}
+
+.panel-content-wrapper::-webkit-scrollbar-track {
+  margin-block: var(--side-menu-pad-y, 0);
 }
 
 .menu-wrapper {
@@ -889,7 +1165,8 @@ html:has(.default-page-scroll) {
   }
 
   .side-menu {
-    padding: 0.5rem;
+    --side-menu-pad-y: 0.5rem;
+    padding: 0 0.625rem;
     --panel-size: 60vw;
   }
 
@@ -901,7 +1178,7 @@ html:has(.default-page-scroll) {
   .menu-title {
     display: none;
     font-size: 1rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: calc(0.5rem - var(--side-menu-pad-y, 0rem));
     justify-content: flex-start;
   }
 
@@ -1031,8 +1308,10 @@ html:has(.default-page-scroll) {
 
   .side-menu-open {
     min-height: 60vh;
-    padding: 1rem;
+    --side-menu-pad-y: 1rem;
+    padding: 0 1rem;
     transform: scale(1) translateY(calc(-100% - var(--menu-size)));
+    box-shadow: 0 -0.5rem 1.375rem rgb(0 0 0 / 0.35);
   }
 
   /* Page content must not end up under the bar. `.default-page` is the wrapper every de-warned
@@ -1094,15 +1373,22 @@ html:has(.default-page-scroll) {
   filter: invert(1);
 }
 
+/* THE SONG ROW of every Songs panel (Player, Composer, both VSRG pages), redesigned: the theme's
+   primary surface with the buttons' bevel, at least 2.5rem tall, the name first and clamped to two
+   lines, then the row's buttons. The buttons are outlined glyphs on the row's own colour, never the
+   accent - the accent is for what is ON (a ticked row, an open menu), and a row has nothing on. */
 .song-row {
   display: flex;
   flex: 1;
+  gap: 0.375rem;
+  min-height: 2.5rem;
   background-color: var(--primary);
-  border-radius: 0.3rem;
+  border-radius: var(--control-radius);
   color: var(--primary-text);
   justify-content: space-between;
-  align-items: flex-start;
-  padding: 0.4rem;
+  align-items: center;
+  padding: 0.3125rem 0.3125rem 0.3125rem 0.625rem;
+  box-shadow: var(--bevel);
   transition: all 0.2s;
 }
 
@@ -1138,13 +1424,24 @@ html:has(.default-page-scroll) {
 
 .song-name {
   flex: 1;
+  min-width: 0;
   cursor: pointer;
   word-break: break-word;
   display: flex;
   height: 100%;
   align-items: center;
   font-size: 1rem;
-  margin-right: 0.45rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* The name as read: two lines at most, then an ellipsis. */
+.song-name-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .song-name-input {
@@ -1171,8 +1468,59 @@ html:has(.default-page-scroll) {
 
 .song-buttons-wrapper {
   display: flex;
+  flex-shrink: 0;
+  gap: 0.375rem;
   justify-content: center;
   align-items: center;
+}
+
+/* A row's buttons: a 2rem glyph (the size they always had) in a 1px outline of the row's own text
+   colour, see-through. */
+.song-row .song-button {
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: var(--control-radius);
+  background-color: transparent;
+  color: inherit;
+}
+
+/* PlayerSongRow's three modes, Play, Practice and Approach, as ONE joined control: a single
+   outline round the three and a line of the same colour between them, the whole group 2rem tall. Not
+   clipped with overflow, which would cut off the buttons' own tooltips: each end button rounds its
+   own outer corners instead. */
+.song-action-group {
+  display: flex;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: var(--control-radius);
+}
+
+.song-row .song-action-group .song-button {
+  height: calc(2rem - 2px);
+  /* the three modes' glyphs quieter than the row's name: they are offers, the name is the row */
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  border: none;
+  border-radius: 0;
+}
+
+.song-row .song-action-group .song-button + .song-button {
+  border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.song-row .song-action-group .song-button:first-child {
+  border-radius: calc(var(--control-radius) - 1px) 0 0 calc(var(--control-radius) - 1px);
+}
+
+.song-row .song-action-group .song-button:last-child {
+  border-radius: 0 calc(var(--control-radius) - 1px) calc(var(--control-radius) - 1px) 0;
+}
+
+/* Pointer-only, as `.app-button:hover` explains. */
+@media (hover: hover) {
+  .song-row .song-button:hover {
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+  }
 }
 
 /* .keyboard: page-level styling for the keyboard surfaces. GEOMETRY (grid-template
@@ -1601,7 +1949,7 @@ html:has(.default-page-scroll) {
   min-height: max(calc(45vh + 14px), var(--composer-canvas-height, 0px));
   justify-content: space-between;
   display: flex;
-  border-radius: 0.4rem;
+  border-radius: var(--control-radius);
   align-items: center;
   flex-direction: column;
   /* the containing block for .timeline-controls, which floats over the mini-timeline the composer
@@ -1623,9 +1971,21 @@ html:has(.default-page-scroll) {
   /* ALL FOUR corners: this one element spans the notes region and the mini-timeline below it now
      that they share a canvas, so it carries the whole outer silhouette that used to be split
      between its top corners and .timeline-wrapper-bg's bottom ones. `overflow: hidden` is what
-     clips the canvas bitmap to it. */
-  border-radius: 0.4rem;
+     clips the canvas bitmap to it. The radius and the edge below are the buttons' own tokens (top of
+     this file), so the canvas reads as one more surface of the same kind. */
+  border-radius: var(--control-radius);
   overflow: hidden;
+}
+
+/* THE CANVAS' EDGE, the buttons' bevel lines: drawn over the canvas rather than on this element,
+   whose own inset shadow would be painted under the canvas bitmap. Takes no pointer. */
+.canvas-relative::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--bevel);
+  pointer-events: none;
 }
 
 .canvas-relative canvas {
@@ -1704,9 +2064,11 @@ select {
   justify-content: center;
   align-items: center;
   border: none;
-  border-radius: 0.3rem;
+  /* the App's button (the `--bevel`/`--control-radius` tokens at the top of this file) */
+  border-radius: var(--control-radius);
+  box-shadow: var(--bevel);
   color: var(--icon-color);
-  background-color: var(--primary-darken-10);
+  background-color: var(--primary);
   /* `transform` is the RELEASE of the press (`.tool:not(:disabled):active`, up beside
      `.app-button`'s own states): a state rule's transition only runs on the way INTO it, so without
      this the button snaps back out of the press the instant the finger leaves. */
@@ -1765,26 +2127,9 @@ select {
   /* THE LEFT AND RIGHT TERMS ARE LOAD-BEARING and must stay 0.2rem: composerCanvasGeometry's
      TIMELINE_INSET_LEFT/RIGHT are `padding + button + gap + ...` worked out by hand from these very
      numbers, and that is the band the pixi strip is drawn inside — widen either end here alone and
-     the strip runs under the buttons. The BOTTOM is free, and is 0.25rem (user request 2026-08-22)
-     because the row is not centred on what it looks centred against: `::before` puts a 1px boundary
-     line on ONE edge of this box, so equal padding leaves the icons visually low against it. */
-  padding: 0.2rem 0.2rem 0.25rem;
+     the strip runs under the buttons. */
+  padding: 0.2rem;
   gap: 0.2rem;
-}
-
-/* One continuous boundary between the scrolling note grid and the denser minimap panel. This DOM
-   overlay spans the full canvas, including the timeline buttons, which is the whole reason it is
-   drawn here and not by pixi: those three buttons stand ON TOP of the canvas, so a line drawn
-   underneath them would run behind them and break for their width. `z-index: 1` is what puts it
-   over them in turn. */
-.timeline-controls::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  z-index: 1;
-  pointer-events: none;
-  background-color: var(--primary-darken-10);
 }
 
 /* THE BUTTONS' OWN SURFACE, in the stylesheet (user revision 2026-08-22). It used to be an inline
@@ -1826,7 +2171,10 @@ select {
 .tools-button {
   background-color: var(--primary);
   color: var(--primary-text);
-  border-radius: 0.3rem;
+  /* the App's button (the tokens at the top of this file); the panel's own see-through-ness in Pro
+     View is the panel's opacity, which this leaves alone */
+  border-radius: var(--control-radius);
+  box-shadow: var(--bevel);
   border: none;
   justify-content: flex-start;
   cursor: pointer;
@@ -1856,6 +2204,7 @@ select {
 .tools-button-highlighted {
   background-color: var(--accent) !important;
   color: var(--accent-text);
+  box-shadow: var(--bevel-accent);
 }
 
 /* The selection scope sits ACROSS THE TOP of the panel rather than down its side, so its rule is the
@@ -2026,15 +2375,6 @@ select {
      default `stretch` would add the sliver band back onto it and `.canvas-relative`'s `flex: 1`
      would carry the rounded corners that much past the canvas' bottom edge. */
   align-self: flex-start;
-}
-
-/* THE SEPARATOR BETWEEN THE TWO REGIONS, MOVED TO THE OTHER EDGE. `.timeline-controls::before` is a
-   1px line along the boundary between the scrolling note grid and the denser minimap panel, drawn in
-   the DOM so it also crosses the opaque timeline buttons. That boundary is the row's TOP in the
-   Compressed View and its BOTTOM here, where the strip is above the notes instead of below them -
-   left alone it would draw along the canvas' own top edge and mark nothing. */
-.composer-grid-pro .timeline-controls::before {
-  inset: auto 0 0;
 }
 
 .composer-grid-pro .buttons-composer-wrapper-right {
@@ -2248,10 +2588,13 @@ select {
    full-window backdrop the raised sheet used to lay over the page; that element is gone - the sheet
    paints its own scrim, which is the keyboard's band inside the canvas' column, behind the keys and
    taking no pointers - so there is nothing left here to out-stack. The row paints in flow, where a
-   column of buttons beside the canvas belongs. */
+   column of buttons beside the canvas belongs. `auto` and not just no value: the base rule's 3 would
+   otherwise still stack the row over the tools above it, and a hovered tool's tooltip (lifted to
+   2 by Tooltip.svelte) hangs down into it - the View Lock's was drawn under the tempo buttons. */
 .composer-grid-pro .tempo-changers-wrapper {
   position: relative;
   inset: auto;
+  z-index: auto;
   width: 100%;
   align-self: end;
   /* ...and it never widens the column it now lives in. A grid item's automatic minimum size is its
@@ -2342,12 +2685,26 @@ select {
    grew 612 -> 817px and the tempo changers pinned to its last row landed 28px BELOW the card,
    where `overflow: hidden` takes them.
 
-   `100%` is the row this is placed in - the frame's row in the Pro View, the stretched auto row in
-   the Compressed one - so the column is the card either way.
+   `100%` is the area this is placed in, which ends at the grid's padding, 0.2rem above the card's
+   bottom - so the column is measured from the card either way.
+
+   MINUS THE ROUTE'S OWN BOTTOM RESERVE. The `- 5rem` was never slack: it is the band under the
+   column where the song's name and time and the app menu button stand. A plain `100%` ran the
+   roster down through that band, and with a few layers the last ones covered the song info and
+   ran on under the menu button (2026-12-05). 4.6rem here puts the column's foot 4.8rem above the
+   card's bottom, exactly where `100vh - 5rem` puts it above the window's on /composer.
+
+   `min-height: 0` IS WHAT LETS THAT HEIGHT HOLD IN THE COMPRESSED VIEW. There the column spans the
+   grid's two `auto` rows, and a grid item spanning `auto` rows gets its content as an automatic
+   minimum - so with a long roster the column grew back to its content, ignored the height above
+   and ran to the card's bottom anyway. The Pro View's `1fr` row already switches that minimum off,
+   which is why only that view looked fixed without it. At zero, the roster scrolls inside the
+   column the way it does on /composer.
 
    IN THE PREVIEW ONLY: the route's own `100vh - 5rem` is left exactly as it is. */
 .composer-grid-in-preview .composer-left-control {
-  height: 100%;
+  height: calc(100% - 4.6rem);
+  min-height: 0;
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -2557,6 +2914,8 @@ select {
   --glass-opacity: 0.7;
   --glass-blur: 2px;
   --glass-hover: color-mix(in srgb, var(--primary-lighten-20) 92%, transparent);
+  /* the see-through fill itself, for anything drawn as glass (`.glass`, `.glass-fill`) */
+  --glass-fill: rgba(var(--primary-rgb), var(--glass-opacity));
   --inner-tile: var(--primary-darken-20);
   --floating-bar: color-mix(in srgb, var(--background-darken-20) 94%, transparent);
   --text-quiet: color-mix(in srgb, currentColor 80%, transparent);
@@ -2565,7 +2924,7 @@ select {
 }
 .glass,
 .glass-plain {
-  background-color: rgba(var(--primary-rgb), var(--glass-opacity));
+  background-color: var(--glass-fill);
   color: var(--primary-text);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
@@ -2573,6 +2932,15 @@ select {
 }
 
 .glass {
+  -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+  backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+}
+
+/* THE GLASS AS A BUTTON'S FILL: the see-through primary and its blur, and nothing else, so it
+   pairs with `.bevel` for a button or a card drawn as one (the home page's cards, row, tools and
+   chips). `.glass` brings a shadow of its own, which would replace the bevel's lines. */
+.glass-fill {
+  background-color: var(--glass-fill);
   -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
   backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
 }

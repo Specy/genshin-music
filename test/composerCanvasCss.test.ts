@@ -608,13 +608,6 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         expect(declarationsOf('.composer-grid-pro .canvas-wrapper').get('align-self')).toBe(
             'flex-start'
         )
-        //...and the 1px boundary between the two regions is on the strip's OTHER edge here, since
-        //the notes are below it rather than above it. `0 0 auto` is the top edge, `auto 0 0` the
-        //bottom; left alone it would run along the canvas' own top edge and mark nothing.
-        expect(declarationsOf('.timeline-controls::before').get('inset')).toBe('0 0 auto')
-        expect(declarationsOf('.composer-grid-pro .timeline-controls::before').get('inset')).toBe(
-            'auto 0 0'
-        )
     })
 
     it('keeps the tempo changers a ROW of the tool column, not a corner of the window', () => {
@@ -877,13 +870,19 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //...measured by the page that owns the card, and handed to the composer as one prop - the
         //whole chain, since nothing inside that component can measure a box it does not own
         expect(THEME_PAGE).toContain('bind:clientHeight={previewHeight}')
-        expect(THEME_PAGE).toContain('<Composer inPreview {previewHeight} />')
+        expect(THEME_PAGE).toContain('bind:clientWidth={previewWidth}')
+        expect(THEME_PAGE).toContain('<Composer inPreview {previewHeight} {previewWidth} />')
         expect(COMPOSER).toContain('{previewHeight}')
+        expect(COMPOSER).toContain('{previewWidth}')
         expect(COMPOSER_CANVAS).toContain('previewHeight,')
+        expect(COMPOSER_CANVAS).toContain('previewWidth,')
         //...and the renderer, which holds the other end of it: the body rect stays the reading on
         //the route, and only the preview replaces the height the pro branch is measured against
         expect(COMPOSER_RENDERER).toContain(
             'frameHeight: this.state.inPreview ? this.state.previewHeight : undefined,'
+        )
+        expect(COMPOSER_RENDERER).toContain(
+            'frameWidth: this.state.inPreview ? this.state.previewWidth : undefined,'
         )
 
         const timelineHeight = 36.4
@@ -903,8 +902,27 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         expect(
             composerCanvasSize({...preview, proView: true, frameHeight: preview.bodyHeight}).height
         ).toBe(composerCanvasSize({...preview, inPreview: false, proView: true}).height)
-        //...while the WIDTH is shrunk in both views, because the Pro View changes nothing about it
+        //...while the WIDTH is the same in both views, because the Pro View changes nothing about it
         expect(composerCanvasSize({...preview, proView: true}).width).toBe(
+            composerCanvasSize(preview).width
+        )
+        //THE CARD'S WIDTH IS FILLED TOO (2026-12-05), on a desktop-width window: the canvas is the
+        //card less the composer's own two columns, its padding and gaps (no sidebar - the preview
+        //keeps its hamburger) and a 2px slack, to within nearestEven's 1px - in both views.
+        const columns = 0.2 * ROOT_FONT_SIZE * 4 + 6.2 * ROOT_FONT_SIZE
+        for (const frameWidth of [1072, 800, 1500]) {
+            for (const proView of [false, true]) {
+                const width = composerCanvasSize({...preview, proView, frameWidth}).width
+                const tool = Math.max(preview.bodyWidth * 0.04, 3.5 * ROOT_FONT_SIZE)
+                expect(Math.abs(frameWidth - (width + tool + columns + 2))).toBeLessThanOrEqual(1)
+            }
+        }
+        //...and a phone-width window, or a card not yet measured, keeps the old fraction
+        const phone = {...preview, bodyWidth: 900}
+        expect(composerCanvasSize({...phone, frameWidth: 860}).width).toBe(
+            composerCanvasSize(phone).width
+        )
+        expect(composerCanvasSize({...preview, frameWidth: 0}).width).toBe(
             composerCanvasSize(preview).width
         )
         //The PLACEHOLDER still declines the preview, which is unchanged and independent: the
@@ -934,9 +952,14 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //and in the Pro View the grid's `1fr` row takes its minimum from exactly this content - so
         //an over-tall column pushes the tool column and the tempo changers off the card's edge.
         expect(declarationsOf('.composer-left-control').get('height')).toBe('calc(100vh - 5rem)')
+        //...less the route's bottom band, where the song info and the menu button stand - and with
+        //no automatic minimum, so a long roster scrolls instead of growing the column back over them
         expect(declarationsOf('.composer-grid-in-preview .composer-left-control').get('height')).toBe(
-            '100%'
+            'calc(100% - 4.6rem)'
         )
+        expect(
+            declarationsOf('.composer-grid-in-preview .composer-left-control').get('min-height')
+        ).toBe('0')
     })
 
     it('puts the regions at opposite ends of the same canvas, and tiles it either way', () => {
@@ -1118,18 +1141,16 @@ describe('the desktop layout the canvas fills, and the chrome it fills around', 
 describe("the timeline buttons' declared size and the inset the strip is drawn at", () => {
     const button = declarationsOf('.timeline-button')
     const controls = declarationsOf('.timeline-controls')
-    const separator = declarationsOf('.timeline-controls::before')
 
     it('App.css still declares the rem values composerCanvasGeometry converts', () => {
         //THE ONLY BRIDGE between the stylesheet and the pixi side. The renderer draws its strip
         //inside `TIMELINE_INSET_LEFT..width - TIMELINE_INSET_RIGHT`, which is where these
         //declarations put the three buttons; edit either side alone and they overlap.
         expect(button.get('width')).toBe('2.2rem')
-        //THE HORIZONTAL TERMS ARE THE COUPLED ONES. The bottom grew to 0.25rem (user request
-        //2026-08-22, to centre the icons against the 1px `::before` boundary line) and the insets
-        //are unaffected by it, so the shorthand is pinned here as a whole rather than dropped: the
-        //left/right terms are still 0.2rem, and a change to either of THEM has to fail.
-        expect(controls.get('padding')).toBe('0.2rem 0.2rem 0.25rem')
+        //THE HORIZONTAL TERMS ARE THE COUPLED ONES, pinned through the shorthand: a change to the
+        //left or right term has to fail. (The bottom was 0.25rem while a 1px `::before` boundary
+        //line sat on the row's top edge; that line was removed 2026-12-05 and the row is even.)
+        expect(controls.get('padding')).toBe('0.2rem')
         expect(controls.get('gap')).toBe('0.2rem')
         //...at the 16px root font size composerCanvasGeometry assumes and states
         expect(TIMELINE_BUTTON_SIZE).toBe(2.2 * 16)
@@ -1148,14 +1169,6 @@ describe("the timeline buttons' declared size and the inset the strip is drawn a
         //No vertical dead band remains; its former 6.4px total is included in the timeline heights.
         expect(TIMELINE_BAND_PADDING).toBe(0)
         expect(36.4 - 30).toBeCloseTo(TIMELINE_BUTTON_MARGIN * 2, 6)
-    })
-
-    it('draws a dark full-width separator above the canvas and over the buttons', () => {
-        expect(separator.get('inset')).toBe('0 0 auto')
-        expect(separator.get('height')).toBe('1px')
-        expect(separator.get('z-index')).toBe('1')
-        expect(separator.get('background-color')).toBe('var(--primary-darken-10)')
-        expect(separator.get('pointer-events')).toBe('none')
     })
 })
 

@@ -115,8 +115,13 @@
     const room = () => {
       let bottom = innerHeight;
       for (let around = node.parentElement; around !== null; around = around.parentElement) {
-        if (getComputedStyle(around).overflowY === 'visible') continue;
-        bottom = Math.min(bottom, around.getBoundingClientRect().bottom);
+        const style = getComputedStyle(around);
+        if (style.overflowY === 'visible') continue;
+        // Inside its padding: the side menu's scroller fades its content out across it (App.css).
+        bottom = Math.min(
+          bottom,
+          around.getBoundingClientRect().bottom - parseFloat(style.paddingBottom)
+        );
         break;
       }
       const top = node.getBoundingClientRect().top;

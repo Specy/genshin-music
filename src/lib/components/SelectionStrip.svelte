@@ -91,7 +91,8 @@
      its menu colour one). */
   .selection-strip {
     position: sticky;
-    top: 0;
+    /* Below the side menu's faded top band (App.css, `.panel-content-wrapper`), not in it. */
+    top: var(--side-menu-pad-y, 0);
     z-index: 2;
     margin-top: 0.4rem;
     padding: 0.2rem 0 0.4rem;

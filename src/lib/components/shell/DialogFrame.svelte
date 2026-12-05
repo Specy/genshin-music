@@ -290,7 +290,8 @@
             ariaLabel={t('common:close')}
             tooltip={t('common:close')}
             tooltipPosition="left"
-            style="background-color:transparent;color:inherit"
+            variant="transparent"
+            style="color:inherit"
             disabled={close.disabled}
             onclick={close.onclose}
           >

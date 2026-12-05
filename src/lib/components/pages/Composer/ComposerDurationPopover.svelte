@@ -236,7 +236,9 @@
     flex-shrink: 0;
     padding: 0.15rem 0.2rem;
     border: none;
-    border-radius: 0.3rem;
+    //the App's text field (App.css's tokens): the buttons' bevel
+    border-radius: var(--control-radius-small);
+    box-shadow: var(--bevel);
     background-color: var(--primary);
     color: var(--primary-text);
     font-family: var(--font-controls);

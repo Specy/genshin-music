@@ -45,7 +45,8 @@
   const plain = $derived(
     `background-color:${layer.toString()};color:${ThemeProvider.getTextColorFromBackground(layer).toString()}`
   );
-  const accent = 'background-color:var(--accent);color:var(--accent-text)';
+  const accent =
+    'background-color:var(--accent);color:var(--accent-text);box-shadow:var(--bevel-accent)';
 
   /** The colours of a question's main (Ok, Yes) or safe (Cancel, No) answer. */
   function answerStyle(emphasis: AnswersLook['emphasis'], answer: 'main' | 'safe'): string {
@@ -308,12 +309,15 @@
 </DialogFrame>
 
 <style>
+  /* The App's button (App.css's `--bevel` and `--control-radius`); the emphasised answer's colours
+     and brighter bevel come inline from answerStyle. */
   .prompt-button {
     background-color: var(--primary);
     color: var(--primary-text);
     border: none;
     padding: 0.5rem 2rem;
-    border-radius: 0.3rem;
+    border-radius: var(--control-radius);
+    box-shadow: var(--bevel);
     cursor: pointer;
   }
 
@@ -322,7 +326,9 @@
     box-sizing: border-box;
     width: 100%;
     margin-top: 0.5rem;
-    border-radius: 0.3rem;
+    /* the App's text field (App.css's tokens): the buttons' bevel */
+    border-radius: var(--control-radius-small);
+    box-shadow: var(--bevel);
     border: none;
     cursor: text;
     padding: 0.3rem;

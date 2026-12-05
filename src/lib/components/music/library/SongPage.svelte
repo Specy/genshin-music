@@ -1467,9 +1467,12 @@
     font-weight: 800;
   }
 
+  /* An outlined button: the outline is its edge, so it wears none of the App's bevel lines (they
+     drew a second border inside the first). */
   .song-actions :global(.song-keep) {
     border: 2px solid var(--accent);
     background-color: transparent;
+    box-shadow: none;
     color: var(--primary-text);
     font-size: 1.125rem;
     font-weight: 700;
@@ -1479,6 +1482,7 @@
   .song-actions :global(.song-keep-again) {
     border-color: transparent;
     background-color: var(--inner-tile);
+    box-shadow: var(--bevel);
   }
 
   .song-actions :global(.song-keep svg) {

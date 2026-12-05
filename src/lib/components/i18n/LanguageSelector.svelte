@@ -88,27 +88,22 @@
   }
 </script>
 
-<select value={resolvedCurrentLanguage} onchange={handleChange} class="i18n-selector {cls}" {style}>
+<select
+  value={resolvedCurrentLanguage}
+  onchange={handleChange}
+  class="app-select i18n-selector {cls}"
+  {style}
+>
   {#each languages as lang (lang)}
     <option value={lang}>{flagsMap[lang]} {capitalize(getNameOfLocale(lang))}</option>
   {/each}
 </select>
 
 <style>
+  /* The look is App.css's `.app-select`; a language name is short, so the select is too. */
   .i18n-selector {
-    padding: 0.5rem;
-    gap: 0.2rem;
-    display: flex;
-    max-width: 6rem;
-    padding-right: 1.2rem;
-    border-radius: 0.4rem;
+    max-width: 8rem;
     min-width: unset;
-    background-color: var(--primary);
-    align-items: center;
-    appearance: none;
-    -webkit-appearance: none;
-    border: none;
-    color: var(--primary-text);
     font-size: 0.8rem;
   }
 </style>

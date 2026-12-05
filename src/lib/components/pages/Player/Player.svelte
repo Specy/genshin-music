@@ -834,7 +834,15 @@
 <div class="right-panel appear-on-mount">
   <div class="upper-right">
     {#if !hasSong}
-      <AppButton toggled={isRecording} onclick={() => toggleRecord()} style="margin-top:0.8rem">
+      <!-- The page's main action while no song runs, so a primary (accent) button; recording, it
+           turns red with its dot beating (App.css's `.app-button-recording`), and stops it. -->
+      <AppButton
+        cssVar={isRecording ? undefined : 'accent'}
+        class={{ 'app-button-recording': isRecording }}
+        onclick={() => toggleRecord()}
+        style="margin-top:0.8rem"
+      >
+        {#snippet icon()}<span class="record-dot" aria-hidden="true"></span>{/snippet}
         {isRecording ? t('common:stop') : t('common:record')}
       </AppButton>
     {/if}

@@ -210,17 +210,26 @@
   {/if}
   {#if canRecordAudio}
     <div>
-      <AppButton toggled={isRecordingAudio} onclick={() => onToggleRecordAudio(!isRecordingAudio)}>
+      <!-- Recording, red with its dot beating, as the page's Record is (App.css's
+           `.app-button-recording`). -->
+      <AppButton
+        class={{ 'app-button-recording': isRecordingAudio }}
+        onclick={() => onToggleRecordAudio(!isRecordingAudio)}
+      >
+        {#snippet icon()}<span class="record-dot" aria-hidden="true"></span>{/snippet}
         {isRecordingAudio ? t('player:finish_recording') : t('player:record_audio')}
       </AppButton>
     </div>
   {/if}
   <div class="column slider-wrapper" style={!hasActiveSong ? 'display:none' : ''}>
     <div class="row" style="width:100%;gap:0.4rem">
-      <div class={[hasTooltip(true), 'row']} style="flex:1">
+      <!-- As wide as the play/pause (or eye) button under it, so the two rows line up: the speed
+           over that button, Loop over Stop. -->
+      <div class={[hasTooltip(true), 'row']} style="flex:0 0 2.4rem">
         <!-- Deliberately a raw select, not the shared Select.svelte - that component
                      applies its own .select class and background-image arrow, which this one
-                     explicitly cancels via background-image:none. -->
+                     explicitly cancels via background-image:none. It wears the App's button
+                     edge (App.css's `--bevel` and `--control-radius`), as the Loop beside it. -->
         <select
           class="slider-select practice-mode-control"
           onchange={onRawSpeedChange}
@@ -243,6 +252,7 @@
       <AppButton
         style="flex:1;min-width:4rem"
         tooltip={t('player:loop_tooltip')}
+        tooltipPosition="left"
         toggled={loopEnabled}
         onclick={() => setLoopEnabled(!loopEnabled)}
       >
@@ -333,7 +343,9 @@
   .slider-select {
     font-size: 0.8rem;
     flex: 1;
+    min-width: 0;
     height: 2rem;
+    padding: 0;
     text-align: center;
     font-weight: bold;
     border: none;
@@ -341,7 +353,8 @@
     appearance: none;
     -webkit-appearance: none;
     background-image: none;
-    border-radius: 0.3rem;
+    border-radius: var(--control-radius);
+    box-shadow: var(--bevel);
     background-color: var(--primary);
     color: var(--primary-text);
   }

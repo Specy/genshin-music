@@ -22,7 +22,10 @@
 </script>
 
 {#if onclick}
+  <!-- flat: a menu's rows are not buttons standing on a surface but lines of the menu, so they
+       never carry the bevel (App.css's `.app-button-flat`), in whatever menu they are used -->
   <AppButton
+    variant="flat"
     class={['row', 'row-centered', cls]}
     style="padding:0.4rem;min-width:unset;{style}"
     {onclick}
@@ -32,7 +35,7 @@
   </AppButton>
 {:else}
   <div
-    class={['app-button', 'row', 'row-centered', cls]}
+    class={['app-button', 'app-button-flat', 'row', 'row-centered', cls]}
     style="padding:0.4rem;min-width:unset;{style}"
   >
     {@render children()}

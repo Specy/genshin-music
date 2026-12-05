@@ -63,7 +63,9 @@
   .theme-input {
     background-color: var(--primary);
     color: var(--primary-text);
-    border-radius: 0.2rem;
+    /* the App's text field (App.css's tokens): the buttons' bevel */
+    border-radius: var(--control-radius-small);
+    box-shadow: var(--bevel);
     padding: 0.5rem 1rem;
     border: none;
     height: fit-content;

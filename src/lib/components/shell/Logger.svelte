@@ -112,14 +112,18 @@
     z-index: 999;
   }
 
+  /* A toast is a DecoratedCard: its four stars sit on the corners of THIS border, so the border is
+     what joins them. Without it (the buttons' faint bevel in its place) the stars float on corners
+     with no line between them and the frame reads as broken. The App's radius, lifted off the page
+     by its drop shadow. */
   :global(.logger-toast) {
-    border-radius: 0.4rem;
+    border-radius: var(--control-radius);
     border: solid 2px var(--secondary);
     min-width: 15rem;
     background-color: var(--primary);
     box-shadow:
-      0 10px 15px -3px rgb(0 0 0 / 0.1),
-      0 4px 6px -4px rgb(0 0 0 / 0.1);
+      0 10px 15px -3px rgb(0 0 0 / 0.25),
+      0 4px 6px -4px rgb(0 0 0 / 0.2);
     color: var(--primary-text);
     display: flex;
     padding: 0.5rem;
@@ -149,23 +153,28 @@
     transform: scale(0.8) translateY(calc(-120% - 0.8rem));
   }
 
+  /* The status pill, in the App's glass (App.css's `--glass-fill`, blurred where the glass blurs)
+     with the buttons' bevel and radius: a floating bar like the mini player, not a coloured lozenge. */
   .pill {
     position: fixed;
-    border-radius: 1.5rem;
+    border-radius: var(--control-radius);
     padding: 0.5rem 1.5rem;
     gap: 0.6rem;
     transition: all 0.3s;
     min-height: 2.4rem;
-    background-color: rgba(var(--secondary-rgb), 0.9);
+    background-color: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
     top: 0.8rem;
     font-size: 0.8rem;
     right: 50vw;
     z-index: 998; /* Below logger */
     pointer-events: none;
     box-shadow:
-      0 10px 15px -3px rgb(0 0 0 / 0.1),
-      0 4px 6px -4px rgb(0 0 0 / 0.1);
-    color: var(--secondary-text);
+      var(--bevel),
+      0 10px 15px -3px rgb(0 0 0 / 0.25),
+      0 4px 6px -4px rgb(0 0 0 / 0.2);
+    color: var(--primary-text);
     opacity: 0;
     transform: translateX(50%) translateY(calc(-120% - 0.8rem));
   }
@@ -210,7 +219,8 @@
     background-color: var(--primary);
     color: var(--primary-text);
     border: none;
-    border-radius: 1rem;
+    border-radius: var(--control-radius-small);
+    box-shadow: var(--bevel);
     padding: 0.2rem 0.7rem;
     font-size: inherit;
     font-family: inherit;

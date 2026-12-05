@@ -16,7 +16,6 @@
 
 <script lang="ts">
   import type { ClassValue } from 'svelte/elements';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { capitalize } from '$core/utils/Utilities';
   import { language, tInstrument } from '$i18n/binding.svelte';
   import type { InstrumentName } from '$core/types';
@@ -45,17 +44,12 @@
   // `i18n.language`) reads the i18n binding's reactive tick, so switching language re-sorts.
   const sortedGroups = $derived(sortInstrumentGroups(groupEntries, language(), tInstrument));
 
-  // Same inline-SVG-chevron-from-theme-text-color mechanism as
-  // inputs/Select.svelte and settings/SettingsSelect.svelte - keep them in
-  // sync if this changes.
-  const backgroundImage = $derived(
-    `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' height='24' viewBox='0 0 24 24' width='24' fill='${theme.getText('primary').hex().replace('#', '%23')}'><path d='M0 0h24v24H0z' fill='none'/><path d='M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z'/></svg>")`
-  );
+  // The look, the theme-coloured chevron included, is App.css's `.app-select`.
 </script>
 
 <select
-  class={['select', cls]}
-  style="width:100%;padding:0.3rem;background-image:{backgroundImage};{style}"
+  class={['app-select', cls]}
+  style="width:100%;{style}"
   onchange={handleChange}
   value={selected}
   {disabled}
@@ -76,30 +70,8 @@
 </select>
 
 <style>
-  /* Duplicated, not shared/global: Svelte scopes <style> per component, so
-       nothing here carries across files automatically. Unlike
-       inputs/Select.svelte (whose <option>s arrive via a caller-supplied
-       snippet, needing :global()), this file's <option>/<optgroup> render
-       directly in its own template, so plain scoped CSS already reaches
-       them. */
-  .select {
-    background-color: var(--primary);
-    border-radius: 0.2rem;
-    border: none;
-    color: var(--primary-text);
-    padding: 0.5rem;
-  }
-
-  .select:focus {
-    outline: none;
-  }
-
-  .select:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .select option:checked {
+  /* This file's options render in its own template, so plain scoped CSS reaches them. */
+  .app-select option:checked {
     color: var(--accent);
   }
 </style>

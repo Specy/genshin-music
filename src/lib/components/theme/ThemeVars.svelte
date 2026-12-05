@@ -58,6 +58,43 @@
     // CSS relative colours, which older Safari cannot read.
     const primary = theme.get('primary');
     map.set('--menu-bar-background', primary.alpha(Math.max(primary.alpha(), 0.8)).toString());
+    // THE PAPER'S TONES: the side panels are drawn on the theme's menu_background (the "paper"),
+    // and what sits on it takes tones derived from that one colour, so a theme sets none of them:
+    //  --menu-card: the settings cards and the "Create folder" slot, a step brighter than the paper
+    //  --menu-card-border / --menu-hairline: the card's edge and the lines between its rows
+    //  --menu-line: a rule drawn straight on the paper (under the account row)
+    //  --menu-well: the folders and the search field, a deeper tone the song rows sit in; the
+    //    formula the Songs panel always used for them, moved here so CSS can read it
+    //  --menu-well-line / --menu-well-edge: a divider inside a well, and the dashed slot's border
+    // The card and its lines are a small step off the paper, worked out on its opaque colour and
+    // then given the paper's own alpha back, so a see-through menu_background stays see-through.
+    const menuValue = theme.get('menu_background');
+    const menuAlpha = menuValue.alpha();
+    const menu = menuValue.alpha(1);
+    const white = Color('#ffffff');
+    const menuIsDark = menu.isDark();
+    const menuCard = (menuIsDark ? menu.mix(white, 0.025) : menu.mix(white, 0.12)).alpha(menuAlpha);
+    const menuCardBorder = (menuIsDark ? menu.mix(white, 0.12) : menu.darken(0.07)).alpha(
+      menuAlpha
+    );
+    const menuWell = theme.layer('menu_background', 0.35).lighten(0.2).alpha(1);
+    map.set('--menu-card', menuCard.toString());
+    map.set('--menu-card-text', theme.getTextColorFromBackground(menuCard.alpha(1)).toString());
+    map.set('--menu-card-border', menuCardBorder.toString());
+    map.set('--menu-hairline', menuCardBorder.mix(menuCard, 0.35).toString());
+    map.set('--menu-line', (menuIsDark ? menu.mix(white, 0.26) : menu.darken(0.16)).toString());
+    map.set('--menu-well', menuWell.toString());
+    map.set('--menu-well-text', theme.getTextColorFromBackground(menuWell).toString());
+    map.set('--menu-well-line', menuWell.darken(0.12).toString());
+    map.set('--menu-well-edge', menuWell.darken(0.22).toString());
+    // THE SELECTS' CHEVRON (App.css's `.app-select`), in the text colour of the primary surface the
+    // selects are drawn on. Spelled fully percent-encoded and unquoted so it survives both places
+    // this map is written: the inline style here and the first paint's stylesheet (themeCopy.ts).
+    const chevronFill = encodeURIComponent(theme.getText('primary').hex());
+    map.set(
+      '--select-chevron',
+      `url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22${chevronFill}%22%3E%3Cpath%20d=%22M16.59%208.59L12%2013.17%207.41%208.59%206%2010l6%206%206-6z%22/%3E%3C/svg%3E)`
+    );
     // The glass blurs only under the App's own default theme (App.css's GLASS TOKENS): the built-in
     // one, whose ID is null. Editing it makes a copy with an ID of its own, which is not it.
     if (theme.getId() !== null) map.set('--glass-filter', 'none');
