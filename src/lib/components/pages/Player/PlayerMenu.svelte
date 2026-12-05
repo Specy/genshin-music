@@ -4,7 +4,7 @@
   import { resolve } from '$app/paths';
   import type { Midi } from '@tonejs/midi';
   import { APP_NAME } from '$core/legacyConfig';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -148,7 +148,7 @@
     }
     searchStatus = 'success';
     searchedSongs = fetchedSongs as SearchedSongType[];
-    Analytics.songSearch({ name: searchInput });
+    track('song_searched', {});
   }
 
   function toggleMenu(override?: boolean | null) {
@@ -185,7 +185,7 @@
     logger.success(t('logs:song_downloaded'));
     if (droppedNotes > 0)
       logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-    Analytics.userSongs('download', { page: 'player' });
+    track('song_downloaded', { page: 'player' });
   }
 
   async function createFolder() {

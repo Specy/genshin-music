@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => {
     return {
         pendingDelays,
         delay: vi.fn((ms: number) => new Promise<void>(resolve => pendingDelays.push({ms, resolve}))),
-        songEvent: vi.fn(),
+        track: vi.fn(),
     }
 })
 
@@ -38,7 +38,7 @@ vi.mock('$lib/providers/MIDIProvider', () => ({
     },
 }))
 
-vi.mock('$core/Analytics', () => ({default: {songEvent: mocks.songEvent}}))
+vi.mock('$lib/analytics', () => ({track: mocks.track}))
 
 // PLAY MODE runs on the audio clock now (ADR-0009), so the component needs both of the transport's
 // seams. jsdom has no AudioContext: the clock below is the (real or faked) wall clock in seconds,
@@ -123,7 +123,7 @@ describe('Player mode transition ownership', () => {
     beforeEach(() => {
         mocks.pendingDelays.splice(0)
         mocks.delay.mockClear()
-        mocks.songEvent.mockClear()
+        mocks.track.mockClear()
         playerStore.resetSong()
         playerControlsStore.clearPages()
         playerControlsStore.resetScore()
@@ -919,7 +919,7 @@ describe('Player mode switcher', () => {
         localStorage.clear()
         mocks.pendingDelays.splice(0)
         mocks.delay.mockClear()
-        mocks.songEvent.mockClear()
+        mocks.track.mockClear()
         playerStore.resetSong()
         playerControlsStore.clearPages()
         playerControlsStore.resetScore()

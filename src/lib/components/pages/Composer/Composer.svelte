@@ -41,7 +41,7 @@
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
   import { ComposerTransport, TRANSPORT_START_MARGIN_S } from '$lib/audio/ComposerTransport';
   import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
@@ -2098,7 +2098,7 @@
     selectedColumns = [];
     installHistory(added);
     midiPreviewLoaded = false;
-    Analytics.songEvent({ type: 'create' });
+    track('song_created', { source: 'composer' });
   }
 
   /** `opened`: the version a stored song was opened at, read through sync with it (editing). */
@@ -2680,7 +2680,7 @@
       midiPreviewLoaded = false;
       isMidiVisible = true;
       midiOpening = false;
-      Analytics.songEvent({ type: 'create_MIDI' });
+      track('song_created', { source: 'midi' });
       return true;
     }
 
@@ -2750,7 +2750,7 @@
         logger.success(t('logs:song_downloaded'));
         if (droppedNotes > 0)
           logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-        Analytics.userSongs('download', { page: 'composer' });
+        track('song_downloaded', { page: 'composer' });
       } else if (as === 'midi') {
         const agrees = await asyncConfirm(t('menu:midi_download_warning'));
         const parsed = songService.parseSong(songToDownload);

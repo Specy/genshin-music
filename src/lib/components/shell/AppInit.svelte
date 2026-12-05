@@ -26,7 +26,8 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { fileService } from '$core/Services/FileService';
   import { checkIfneedsUpdate } from '$core/needsUpdate';
-  import Analytics from '$core/Analytics';
+  import { setAnalyticsConsent, setAnalyticsSink, track } from '$lib/analytics';
+  import { googleAnalytics } from '$lib/analytics/googleAnalytics';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
@@ -307,49 +308,14 @@
     checkUpdate();
   });
 
-  // Injected via onMount + document.createElement, not <svelte:head> or a
-  // static tag in app.html: it must run after hydration (not at SSR/head
-  // time), and app.html is a single game-agnostic shell that can't carry a
-  // per-game analytics id.
-  //
-  // QUIRK: Genshin's tagId (script src, below) and configId (config call,
-  // below) are two different GA property ids - an upstream bug, not a
-  // transcription error. game.meta.analytics captures the split; Sky's two
-  // ids happen to be equal. Do not "fix" Genshin's split.
-  //
-  // QUIRK: no dev-environment guard - this fires in every environment,
-  // development included. A deliberate decision, not an oversight.
-  //
-  // `gtag` below is declared async only to satisfy Analytics.ts's existing
-  // Window.gtag ambient type - the body is still synchronous
-  // dataLayer.push(...) queueing; GA's own design tolerates that as a
-  // fire-and-forget queue.
-  type GtagWindow = Window & { dataLayer?: unknown[][] };
   onMount(() => {
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${game.meta.analytics.tagId}`;
-    document.head.appendChild(script);
-
-    const gaWindow = window as GtagWindow;
-    gaWindow.dataLayer = gaWindow.dataLayer || [];
-    // Must push the `arguments` object itself, exactly like Google's snippet:
-    // gtag.js only runs Arguments entries as gtag commands and treats plain
-    // arrays as GTM data-layer messages, so `(...args) => push(args)` makes
-    // 'js'/'config'/'event' all silent no-ops (the v5 launch lost ~95% of
-    // reported users this way).
-    gaWindow.gtag = async function () {
-      gaWindow.dataLayer?.push(arguments as unknown as unknown[]);
+    setAnalyticsSink(googleAnalytics(game.meta.analytics));
+    setAnalyticsConsent('granted');
+    track('app_version', { version: APP_VERSION });
+    return () => {
+      setAnalyticsSink(null);
+      setAnalyticsConsent('unknown');
     };
-    gaWindow.gtag?.('js', new Date());
-    gaWindow.gtag?.('config', game.meta.analytics.configId, {
-      send_page_view: false,
-      anonymize_ip: true,
-    });
-  });
-
-  onMount(() => {
-    Analytics.UIEvent('version', { version: APP_VERSION });
   });
 
   // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
@@ -372,7 +338,7 @@
       // analytics LABEL (GA page_title + the history-store entry), not
       // a route comparison, so base-path-stripping doesn't apply here.
       const pagePath = `${url.pathname}${url.search}`;
-      Analytics.pageView({ page_title: pagePath });
+      track('page_view', { path: pagePath });
       if (browserHistoryStore.hasSettledFirstNavigation) {
         browserHistoryStore.addPage(pagePath);
       }
