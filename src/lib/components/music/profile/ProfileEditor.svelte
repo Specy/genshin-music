@@ -33,7 +33,7 @@
   import IconOffline from '~icons/lucide/wifi-off';
   import Card from '../../layout/Card.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
-  import PanelCard from '../library/PanelCard.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import StickyActionBar from '../library/StickyActionBar.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';

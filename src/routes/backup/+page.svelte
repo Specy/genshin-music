@@ -9,8 +9,7 @@
   import AppLink from '$cmp/AppLink.svelte';
   import Row from '$cmp/layout/Row.svelte';
   import Column from '$cmp/layout/Column.svelte';
-  import Card from '$cmp/layout/Card.svelte';
-  import Header from '$cmp/header/Header.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import MultipleOptionSlider from '$cmp/MultipleOptionSlider.svelte';
   import BackupPlaceLine from '$cmp/music/BackupPlaceLine.svelte';
@@ -271,10 +270,7 @@
   <PageHeading text={t('home:backup_name')} />
   <div class="backup-page">
     <Column gap="1rem" style="padding-bottom:1rem">
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('backup:transfer_from_other_domain')}
-        </Header>
+      <PanelCard title={t('backup:transfer_from_other_domain')}>
         <Row class="backup-transfer-row">
           <div>
             {t('backup:transfer_data_notice')}
@@ -285,13 +281,10 @@
             </AppButton>
           </AppLink>
         </Row>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Row class="backup-format-row">
-          <Header type="h2">
-            {t('backup:backup_as')}
-          </Header>
+      <PanelCard title={t('backup:backup_as')}>
+        {#snippet actions()}
           <MultipleOptionSlider
             options={[
               {
@@ -308,7 +301,7 @@
             selected={downloadFormat}
             onChange={(v) => (downloadFormat = v)}
           />
-        </Row>
+        {/snippet}
         <div>
           {t('backup:backup_advice')}
         </div>
@@ -395,12 +388,9 @@
             {t('backup:download_themes_backup')}
           </AppButton>
         </Row>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('backup:import_backup')}
-        </Header>
+      <PanelCard title={t('backup:import_backup')}>
         <div>
           {t('backup:import_backup_description')}
         </div>
@@ -434,12 +424,9 @@
             </span>
           </Column>
         </Row>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('backup:delete_data')}
-        </Header>
+      <PanelCard title={t('backup:delete_data')}>
         <div>
           {t('backup:delete_data_description')}
         </div>
@@ -465,7 +452,7 @@
             {t('backup:delete_themes')}
           </AppButton>
         </Row>
-      </Card>
+      </PanelCard>
     </Column>
   </div>
 </DefaultPage>
@@ -484,11 +471,29 @@
      Row emits as an inline `style` - and an inline declaration outranks every rule that isn't
      `!important`, so the portrait block could never have restacked them. Same declarations, same
      landscape rendering; they just live somewhere a media query can reach now. */
-  .backup-page :global(.backup-transfer-row),
-  .backup-page :global(.backup-format-row) {
+  .backup-page :global(.backup-transfer-row) {
     align-items: center;
     flex-wrap: wrap;
     gap: 1rem;
+  }
+
+  /* THE SONG LIBRARY'S LOOK (its account and publishing pages): each section a see-through panel
+     with its title over a line (PanelCard), and the buttons on the glass as its dark tiles, a
+     finger's height; the main action (Transfer, Import) keeps its accent, the deletions their red. */
+  .backup-page :global(.panel-card .app-button) {
+    min-height: 2.75rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .backup-page :global(.panel-card .app-button:not(.app-button-accent)) {
+    background-color: var(--inner-tile);
+  }
+
+  /* The Zip/Json switch in the panel's title row: sized itself to that row (height: 100%), which
+     squashed it; it takes a button's height there instead. The extra `div` beats its own scoped rule. */
+  .backup-page :global(.panel-card-actions div.multiple-option-slider) {
+    height: 2.25rem;
   }
 
   .backup-page :global(.backup-import-row) {
@@ -517,7 +522,6 @@
        was survival, not a layout. A column of equal, full-width bars is what this page's cards are
        actually made of: one destination per row, each one a real thumb target. */
     .backup-page :global(.backup-transfer-row),
-    .backup-page :global(.backup-format-row),
     .backup-page :global(.backup-import-row),
     .backup-page :global(.backup-actions) {
       flex-direction: column;

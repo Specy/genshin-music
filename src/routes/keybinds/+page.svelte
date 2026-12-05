@@ -14,7 +14,7 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import ShapeKeyboard from '$lib/games/shapes/ShapeKeyboard.svelte';
   import Column from '$cmp/layout/Column.svelte';
-  import Card from '$cmp/layout/Card.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import Header from '$cmp/header/Header.svelte';
   import ShortcutEditor from '$cmp/pages/keybinds/ShortcutEditor.svelte';
   import { COMPOSER_WHEEL_SHORTCUTS, fixedShortcutsTable } from '$cmp/pages/ShortcutsTable.svelte';
@@ -99,17 +99,11 @@
   />
   <PageHeading text={t('home:keybinds_or_midi_name')} />
   <Column gap="1rem" style="padding-bottom:1rem">
-    <Card background="none" border="secondary" gap="0.8rem">
-      <Header type="h2">
-        {t('keybinds:midi_keybinds')}
-      </Header>
+    <PanelCard title={t('keybinds:midi_keybinds')}>
       <MidiSetup />
-    </Card>
+    </PanelCard>
     {#if !globalConfigStore.state.IS_MOBILE}
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('keybinds:keyboard_keybinds')}
-        </Header>
+      <PanelCard title={t('keybinds:keyboard_keybinds')}>
         <div>
           {t('keybinds:keyboard_keybinds_description')}
         </div>
@@ -140,12 +134,9 @@
             {/snippet}
           </ShapeKeyboard>
         </div>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('keybinds:composer_shortcuts')}
-        </Header>
+      <PanelCard title={t('keybinds:composer_shortcuts')}>
         <ShortcutEditor
           map={composerShortcuts}
           onChangeShortcut={(oldKey, newKey) => {
@@ -162,12 +153,9 @@
         <div class="table-scroller">
           {@render fixedShortcutsTable(COMPOSER_WHEEL_SHORTCUTS)}
         </div>
-      </Card>
+      </PanelCard>
 
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('keybinds:player_shortcuts')}
-        </Header>
+      <PanelCard title={t('keybinds:player_shortcuts')}>
         <ShortcutEditor
           map={playerShortcuts}
           onChangeShortcut={(oldKey, newKey) => {
@@ -176,16 +164,13 @@
             if (existing) logger.warn(shortcutInUseMessage(existing));
           }}
         />
-      </Card>
+      </PanelCard>
 
       <!-- One card, three h3 sections: the vsrg composer's shortcuts, the vsrg player's, and the
            lane keybinds both read, are three views of the same feature. `menu:vsrg` is the
            catalog's only standalone "VSRG" string - borrowed rather than adding a fourth key
            whose value would be that same word. -->
-      <Card background="none" border="secondary" gap="0.8rem">
-        <Header type="h2">
-          {t('menu:vsrg')}
-        </Header>
+      <PanelCard title={t('menu:vsrg')}>
         <Header type="h3">
           {t('keybinds:vsrg_composer_shortcuts')}
         </Header>
@@ -215,7 +200,7 @@
           {@render vsrgKeyGroup('k4', keyBinds.getVsrgKeybinds(4))}
           {@render vsrgKeyGroup('k6', keyBinds.getVsrgKeybinds(6))}
         </div>
-      </Card>
+      </PanelCard>
     {/if}
   </Column>
 </DefaultPage>
@@ -248,6 +233,13 @@
 {/snippet}
 
 <style>
+  /* THE SONG LIBRARY'S LOOK: each section a see-through panel with its title over a line
+     (PanelCard), its rows the dark tiles on the glass (ShortcutElement), its buttons a finger's
+     height. */
+  :global(.keybinds-page .panel-card .app-button:not(.shortcut-button, .midi-access-button)) {
+    min-height: 2.25rem;
+  }
+
   /* Outside portrait this element must not exist as far as layout is concerned: the table it
      wraps was a direct flex child of its Card, and `display:contents` keeps it one. */
   .table-scroller {

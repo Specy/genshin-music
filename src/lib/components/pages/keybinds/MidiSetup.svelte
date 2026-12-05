@@ -329,7 +329,7 @@
       {t('keybinds:midi_layout_preset')}:
       <div class="row midi-preset-controls">
         <select
-          class="midi-select"
+          class="app-select midi-select"
           value={currentPreset}
           onchange={(e) => loadPreset(e.currentTarget.value)}
         >
@@ -462,25 +462,21 @@
     border: solid 0.1rem var(--secondary);
   }
 
+  /* The label centred on the controls' line. */
   .midi-preset-row {
     gap: 0.5rem;
+    align-items: center;
   }
 
+  /* The select and the two buttons one height: stretched, the select takes the buttons'. */
   .midi-preset-controls {
     gap: 0.5rem;
+    align-items: stretch;
   }
 
+  /* The App's select (App.css's `.app-select`), as tall as the preset buttons beside it (above). */
   .midi-select {
     width: 10rem;
-    border: none;
-    background-color: var(--primary);
-    height: 1.9rem;
-    border-radius: 0.2rem;
-    color: var(--primary-text);
-    text-align: left;
-    outline: none;
-    padding: 0.2rem;
-    padding-left: 0.5rem;
   }
 
   .midi-preset-controls .midi-select {

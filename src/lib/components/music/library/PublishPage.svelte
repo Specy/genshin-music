@@ -37,7 +37,7 @@
   import ComplexityMark from './ComplexityMark.svelte';
   import FactPill from './FactPill.svelte';
   import PageHeader from './PageHeader.svelte';
-  import PanelCard from './PanelCard.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import StickyActionBar from './StickyActionBar.svelte';
   import { authorName } from './LibrarySongRow.svelte';
   import { songPageOf, songRoute } from '$lib/music/library/addresses';

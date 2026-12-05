@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import AppLink from '$cmp/AppLink.svelte';
+  import IconSignIn from '~icons/fa6-solid/right-to-bracket';
   import { LEGAL_TERMS } from '$lib/legal';
   /**
    * The account page (the interface study, 3.2 and 3.14). Signed out: one card that says what an
@@ -27,7 +28,7 @@
   import Card from '../layout/Card.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import BannerArt from '../theme/BannerArt.svelte';
-  import PanelCard from './library/PanelCard.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import ProfilePicture from './ProfilePicture.svelte';
   import AccountPlaceholder from './AccountPlaceholder.svelte';
   import RecentlyDeleted from './RecentlyDeleted.svelte';
@@ -200,6 +201,7 @@
             class="account-main-button"
             onclick={() => void signIn(undefined, { landOnAccount: true })}
           >
+            {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
             {t('music:sign_in')}
           </AppButton>
         </div>

@@ -22,7 +22,7 @@
   import IconTriangleAlert from '~icons/lucide/triangle-alert';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
-  import PanelCard from './PanelCard.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import OwnSongMenu, { copyNameOf, copyOf } from './OwnSongMenu.svelte';
   import { shownCount } from './LibrarySongRow.svelte';
   import { songPageOf } from '$lib/music/library/addresses';
