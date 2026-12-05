@@ -1,6 +1,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import TextCheckReview from '$cmp/music/TextCheckReview.svelte';
   /**
    * Editing one's own profile (the interface study, 3.11, 3.14 and 3.16; drawn as the Song
    * Library's redesign draws it): three see-through panels, the name, the handle and the picture,
@@ -379,6 +380,9 @@
     <div class="profile-problem" id={problemId(field)} role="alert">
       {problemText(problem, language())}
     </div>
+    {#if problem === problems.find((item) => item.kind === 'refused')}
+      <TextCheckReview />
+    {/if}
   {/if}
 {/snippet}
 

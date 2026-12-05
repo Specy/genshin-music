@@ -684,6 +684,9 @@ describe('editing one\'s profile', () => {
         ])
         expect(document.activeElement).toBe(nameInput())
         expect(description()?.value).toBe('Not rude at all')
+        const appeal = document.querySelectorAll('.text-check-review a')
+        expect(appeal).toHaveLength(1)
+        expect(appeal[0]?.getAttribute('href')).toBe('https://specy.app/legal/copyright#contest')
 
         h.standIn.refuseText(null)
         h.standIn.setTextCheck(false)

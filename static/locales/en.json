@@ -1243,6 +1243,8 @@
     "game_changed": "This song is in the Song Library for {{app}}. Publish it again from {{app}}, or change only its text.",
     "text_refused": "This can't be published as written. Change the wording and try again.",
     "profile_text_refused": "This can't be shown as written. Change the wording and try again.",
+    "automated_text_refused": "An automated check refused this text.",
+    "ask_human_review": "Ask for human review",
     "text_character": "This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.",
     "text_address": "Web and email addresses can't be used here. Remove the address.",
     "text_outside": "A description can't hold links, pictures, tags or web addresses. Remove them.",
@@ -1313,11 +1315,19 @@
     "notice_song_restored": "Your song \"{{title}}\" is in the Song Library again. {{reason}}",
     "notice_profile_hidden": "Your profile was hidden from the Song Library. {{reason}}",
     "notice_profile_restored": "Your profile is shown in the Song Library again. {{reason}}",
+    "notice_legal_basis": "Legal basis",
+    "notice_automated": "An automated tool was used.",
+    "notice_manual": "A person made this decision.",
+    "download_music_data": "Download my data",
+    "download_platform_data": "Download Platform account data",
+    "download_music_data_error": "Couldn’t download your music data. Try again.",
     "song_hidden_reason": {
       "broken": "It does not play as it should.",
       "misleading": "Its title or description does not match the song.",
       "offensive": "It has offensive content.",
       "copied": "It copies another person's song.",
+      "copyright": "The restriction followed a copyright notice.",
+      "legal": "A legal restriction applies.",
       "other": "It breaks the rules of the Song Library."
     },
     "profile_hidden_reason": {
@@ -1325,6 +1335,8 @@
       "offensive-description": "Its description is offensive.",
       "impersonation": "It pretends to be someone else.",
       "spam-links": "Its links are spam.",
+      "copyright": "The restriction followed a copyright notice.",
+      "legal": "A legal restriction applies.",
       "other": "It breaks the rules of the Song Library."
     },
     "restored_reason": {

@@ -1211,6 +1211,8 @@
         }
     },
     "music": {
+        "automated_text_refused": "Pemeriksaan otomatis menolak teks ini.",
+        "ask_human_review": "Minta peninjauan oleh manusia",
         "signed_out": "Sesi Anda telah berakhir.",
         "sign_in": "Masuk",
         "signed_in": "Berhasil masuk.",
@@ -1259,6 +1261,12 @@
         "handle_changed_recently": "Anda bisa mengganti nama pengguna lagi pada {{date}}."
     },
     "account": {
+        "notice_legal_basis": "Dasar hukum",
+        "notice_automated": "Alat otomatis digunakan.",
+        "notice_manual": "Keputusan ini dibuat oleh seseorang.",
+        "download_music_data": "Unduh data saya",
+        "download_platform_data": "Unduh data akun Platform",
+        "download_music_data_error": "Data musik Anda tidak dapat diunduh. Coba lagi.",
         "account": "Akun",
         "page_title": "Akun Anda",
         "page_description": "Akun Anda di {{app}}: siapa yang masuk, dan lagu yang disimpan di dalamnya.",
@@ -1313,6 +1321,8 @@
         "notice_profile_hidden": "Profil Anda disembunyikan dari Perpustakaan Lagu. {{reason}}",
         "notice_profile_restored": "Profil Anda kembali ditampilkan di Perpustakaan Lagu. {{reason}}",
         "song_hidden_reason": {
+            "copyright": "Pembatasan ini dilakukan setelah menerima pemberitahuan hak cipta.",
+            "legal": "Pembatasan ini berlaku atas dasar hukum.",
             "broken": "Lagu ini tidak berbunyi sebagaimana mestinya.",
             "misleading": "Judul atau deskripsinya tidak sesuai dengan lagunya.",
             "offensive": "Isinya menyinggung.",
@@ -1320,6 +1330,8 @@
             "other": "Melanggar aturan Perpustakaan Lagu."
         },
         "profile_hidden_reason": {
+            "copyright": "Pembatasan ini dilakukan setelah menerima pemberitahuan hak cipta.",
+            "legal": "Pembatasan ini berlaku atas dasar hukum.",
             "offensive-name": "Namanya menyinggung.",
             "offensive-description": "Deskripsinya menyinggung.",
             "impersonation": "Profil ini menyamar sebagai orang lain.",

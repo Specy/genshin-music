@@ -264,7 +264,11 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
   /** The owner's actions, each leaving the author a notice. */
   hideSong(id: string, reason: SongHidingReason): void;
   restoreSong(id: string, reason: RestoringReason): void;
-  hideProfile(id: string, reason: ProfileHidingReason): void;
+  hideProfile(
+    id: string,
+    reason: ProfileHidingReason,
+    statement?: Extract<Notice, { kind: 'profile-hidden' }>['statement']
+  ): void;
   restoreProfile(id: string, reason: RestoringReason): void;
   /** A public profile with this handle, as a first publishing makes one. */
   addAuthor(
@@ -1613,7 +1617,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         reason,
       }));
     },
-    hideProfile(id, reason) {
+    hideProfile(id, reason, statement) {
       profileOf(id).hiddenFor = reason;
       noticesOf(id).push({
         kind: 'profile-hidden',
@@ -1621,6 +1625,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         at: new Date(clock.now()),
         read: false,
         reason,
+        ...(statement === undefined ? {} : { statement }),
       });
     },
     restoreProfile(id, reason) {

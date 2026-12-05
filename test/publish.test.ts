@@ -454,6 +454,9 @@ describe('publishing a song', () => {
         expect(titleField()?.getAttribute('aria-invalid')).toBe('false')
         expect(document.activeElement).toBe(artistField())
         expect(artistField()?.value).toBe('A rude band')
+        const appeal = document.querySelectorAll('.text-check-review a')
+        expect(appeal).toHaveLength(1)
+        expect(appeal[0]?.getAttribute('href')).toBe('https://specy.app/legal/copyright#contest')
         expect(goto).not.toHaveBeenCalled()
     })
 

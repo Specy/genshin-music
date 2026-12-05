@@ -92,6 +92,7 @@
   import { workedOutFacts } from '$lib/music/library/publishFacts';
   import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
   import { LEGAL_COPYRIGHT, LEGAL_TERMS } from '$lib/legal';
+  import TextCheckReview from '$cmp/music/TextCheckReview.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
 
   /** The song a credit names, as the library shows it; null when it could not be read. */
@@ -783,6 +784,9 @@
     <div class="publish-problem" id={problemId(field)} role="alert">
       {problemText(problem)}
     </div>
+    {#if problem === problems.find((item) => item.kind === 'refused')}
+      <TextCheckReview />
+    {/if}
   {/if}
 {/snippet}
 
@@ -1290,6 +1294,9 @@
         bind:this={songMessage}
       >
         <div>{musicText(refused.message)}</div>
+        {#if refused.message.key === 'text_refused'}
+          <TextCheckReview />
+        {/if}
         {#if refused.help === 'text-only' && useSongNow}
           <div class="publish-song-message-buttons">
             <AppButton class="publish-tile-button" onclick={() => void textOnly()}>

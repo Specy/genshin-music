@@ -1211,6 +1211,8 @@
         }
     },
     "music": {
+        "automated_text_refused": "自動チェックでこのテキストが拒否されました。",
+        "ask_human_review": "担当者による見直しを依頼する",
         "signed_out": "サインアウトされました。",
         "sign_in": "サインイン",
         "signed_in": "サインインしました。",
@@ -1259,6 +1261,12 @@
         "handle_changed_recently": "ユーザー名は{{date}}に再び変更できます。"
     },
     "account": {
+        "notice_legal_basis": "法的根拠",
+        "notice_automated": "自動化ツールが使われました。",
+        "notice_manual": "担当者が判断しました。",
+        "download_music_data": "自分のデータをダウンロード",
+        "download_platform_data": "プラットフォームのアカウントデータをダウンロード",
+        "download_music_data_error": "音楽のデータをダウンロードできませんでした。もう一度お試しください。",
         "account": "アカウント",
         "page_title": "あなたのアカウント",
         "page_description": "{{app}} のアカウント：サインインしている人と、アカウントに保存されている曲。",
@@ -1313,6 +1321,8 @@
         "notice_profile_hidden": "あなたのプロフィールはソングライブラリで非表示になりました。{{reason}}",
         "notice_profile_restored": "あなたのプロフィールはソングライブラリに再び表示されています。{{reason}}",
         "song_hidden_reason": {
+            "copyright": "著作権侵害の申し立てを受けて制限しました。",
+            "legal": "法的な理由で制限しました。",
             "broken": "正しく再生されません。",
             "misleading": "タイトルや説明が曲の内容と合っていません。",
             "offensive": "不快な内容が含まれています。",
@@ -1320,6 +1330,8 @@
             "other": "ソングライブラリのルールに違反しています。"
         },
         "profile_hidden_reason": {
+            "copyright": "著作権侵害の申し立てを受けて制限しました。",
+            "legal": "法的な理由で制限しました。",
             "offensive-name": "名前が不快です。",
             "offensive-description": "説明が不快です。",
             "impersonation": "他人になりすましています。",

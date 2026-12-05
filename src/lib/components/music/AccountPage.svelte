@@ -1,6 +1,8 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import AppLink from '$cmp/AppLink.svelte';
+  import { LEGAL_TERMS } from '$lib/legal';
   /**
    * The account page (the interface study, 3.2 and 3.14). Signed out: one card that says what an
    * account adds. Signed in: a header card of who the person is, over the banner art, with their
@@ -16,6 +18,7 @@
   import { game } from '$game';
   import IconChevronDown from '~icons/lucide/chevron-down';
   import IconCircleCheck from '~icons/lucide/circle-check';
+  import IconDownload from '~icons/lucide/download';
   import IconLogOut from '~icons/lucide/log-out';
   import IconPencil from '~icons/lucide/pencil';
   import IconSettings from '~icons/lucide/settings';
@@ -44,7 +47,13 @@
     shownName,
   } from '$lib/music/accountView';
   import { messageOf, musicText } from '$lib/music/messages';
-  import { openAccountSettings, signIn, signOut } from '$lib/music/account';
+  import {
+    ACCOUNT_SETTINGS_ADDRESS,
+    openAccountSettings,
+    signIn,
+    signOut,
+  } from '$lib/music/account';
+  import { FileDownloader } from '$core/utils/Utilities';
   import { language, t } from '$i18n/binding.svelte';
 
   /** The newest notices shown at once; the earlier ones open in place under them. */
@@ -74,6 +83,9 @@
   const localSongs = $derived(localSongCount(songsStore.songs, sync.songs));
   const signedInId = $derived(account.kind === 'signed-in' ? account.profile.id : null);
   const notices = $derived(accountStore.notices);
+  let exportingSession = $state<number | null>(null);
+  let failedExportSession = $state<number | null>(null);
+  const exporting = $derived(exportingSession === music.session);
   // The lines that open in place remember the session they were opened in: another Account, or a
   // sign-in again, finds them closed.
   let earlierOpenIn = $state<number | null>(null);
@@ -101,6 +113,25 @@
   function viewProfile(profileId: string, handle: string | null) {
     void goto(resolve('/[library=library]/author/[id]/[[slug]]', authorRoute(profileId, handle)));
   }
+
+  async function downloadMusicData() {
+    const data = music.service?.accountData;
+    if (data === undefined || signedInId === null || exporting || offline) return;
+    const session = music.session;
+    const profileId = signedInId;
+    exportingSession = session;
+    failedExportSession = null;
+    try {
+      const answer = await data.download();
+      if (music.session !== session || signedInId !== profileId) return;
+      if (answer.ok) FileDownloader.download(answer.value, 'specy-music-data.json');
+      else failedExportSession = session;
+    } catch {
+      if (music.session === session && signedInId === profileId) failedExportSession = session;
+    } finally {
+      if (exportingSession === session) exportingSession = null;
+    }
+  }
 </script>
 
 {#snippet notice(one: (typeof notices)[number])}
@@ -112,6 +143,25 @@
     <div class="account-notice-text">
       <span class="account-notice-date">{dates.format(one.at)}</span>
       {noticeText(one)}
+      {#if 'statement' in one && one.statement !== undefined}
+        {@const statement = one.statement}
+        <p>{statement.facts}</p>
+        <p>
+          {#if statement.ground.kind === 'terms'}
+            <AppLink href={`${LEGAL_TERMS}#moderation`}>{t('common:terms_of_service')}</AppLink>
+            {#if statement.ground.reference !== `${LEGAL_TERMS}#moderation`}
+              {statement.ground.reference}
+            {/if}
+          {:else}
+            <strong>{t('account:notice_legal_basis')}</strong>
+            {statement.ground.reference}
+          {/if}
+        </p>
+        <p>{t(statement.automated ? 'account:notice_automated' : 'account:notice_manual')}</p>
+        <AppLink href={statement.contestUrl} target="_blank" rel="noreferrer">
+          {t('music:ask_human_review')}
+        </AppLink>
+      {/if}
     </div>
   </div>
 {/snippet}
@@ -228,6 +278,25 @@
         {/if}
       {/if}
     </div>
+
+    {#if signedInId !== null && music.service?.accountData !== undefined}
+      <div class="account-data-actions" aria-busy={exporting}>
+        <AppButton disabled={offline || exporting} onclick={downloadMusicData}>
+          {#snippet icon()}<IconDownload />{/snippet}
+          {t('account:download_music_data')}
+        </AppButton>
+        <AppLink
+          href={`${ACCOUNT_SETTINGS_ADDRESS}#download-data`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('account:download_platform_data')}
+        </AppLink>
+      </div>
+      {#if failedExportSession === music.session}
+        <p class="account-warning" role="alert">{t('account:download_music_data_error')}</p>
+      {/if}
+    {/if}
 
     {#if notices.length > 0}
       <section class="account-notices" aria-labelledby="{id}-notices">
@@ -582,6 +651,18 @@
     line-height: 1.45;
   }
 
+  .account-data-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+  }
+
+  .account-data-actions :global(a) {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
   .account-notices {
     display: flex;
     flex-direction: column;
@@ -634,6 +715,16 @@
     font-weight: 600;
     line-height: 1.35;
     overflow-wrap: anywhere;
+  }
+
+  .account-notice-text p {
+    margin: 0.4rem 0;
+  }
+
+  .account-notice-text :global(a) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 
   /* The date on a line of its own, over what the notice says. */

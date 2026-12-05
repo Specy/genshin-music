@@ -1213,6 +1213,8 @@
     }
   },
   "music": {
+    "automated_text_refused": "Uma verificação automatizada recusou este texto.",
+    "ask_human_review": "Peça uma revisão humana",
     "signed_out": "Sua sessão terminou.",
     "sign_in": "Entrar",
     "signed_in": "Você entrou.",
@@ -1261,6 +1263,12 @@
     "handle_changed_recently": "Você poderá mudar seu nome de usuário novamente em {{date}}."
   },
   "account": {
+    "notice_legal_basis": "Fundamento legal",
+    "notice_automated": "Foi usada uma ferramenta automatizada.",
+    "notice_manual": "Uma pessoa tomou essa decisão.",
+    "download_music_data": "Baixar meus dados",
+    "download_platform_data": "Baixar dados da conta da plataforma",
+    "download_music_data_error": "Não foi possível baixar seus dados de música. Tente novamente.",
     "account": "Conta",
     "page_title": "Sua conta",
     "page_description": "Sua conta no {{app}}: quem entrou e as músicas guardadas nela.",
@@ -1315,6 +1323,8 @@
     "notice_profile_hidden": "Seu perfil foi ocultado da Biblioteca de músicas. {{reason}}",
     "notice_profile_restored": "Seu perfil voltou a aparecer na Biblioteca de músicas. {{reason}}",
     "song_hidden_reason": {
+      "copyright": "A restrição foi aplicada após uma notificação de direitos autorais.",
+      "legal": "Há uma restrição por motivos legais.",
       "broken": "Ela não toca como deveria.",
       "misleading": "O título ou a descrição não corresponde à música.",
       "offensive": "Ela tem conteúdo ofensivo.",
@@ -1322,6 +1332,8 @@
       "other": "Ela não segue as regras da Biblioteca de músicas."
     },
     "profile_hidden_reason": {
+      "copyright": "A restrição foi aplicada após uma notificação de direitos autorais.",
+      "legal": "Há uma restrição por motivos legais.",
       "offensive-name": "O nome é ofensivo.",
       "offensive-description": "A descrição é ofensiva.",
       "impersonation": "Ele finge ser outra pessoa.",

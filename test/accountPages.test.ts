@@ -60,6 +60,8 @@ import AccountPage from '../src/lib/components/music/AccountPage.svelte'
 import MusicShell from '../src/lib/components/music/MusicShell.svelte'
 import {buildComposedSong} from './builders'
 import {game as currentGame} from '$game'
+import {music} from '../src/lib/music/switch.svelte'
+import {FileDownloader} from '$core/utils/Utilities'
 
 const APP = currentGame.id === 'sky' ? APP_NAMES.sky : APP_NAMES.genshin
 
@@ -346,6 +348,30 @@ describe('the account row in Settings', () => {
 })
 
 describe('the account page', () => {
+    it('saves the music archive and links to the Platform export', async () => {
+        harness = await startHarness()
+        const archive = new Blob(['{}'], {type: 'application/json'})
+        const download = vi.fn(async () => ({ok: true as const, value: archive}))
+        music.service = {...harness.standIn.service, accountData: {download}}
+        const save = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
+        show(AccountPage)
+        const platformLink = target.querySelector<HTMLAnchorElement>('.account-data-actions a')
+        expect(platformLink?.href).toBe(`${ACCOUNT_SETTINGS_ADDRESS}#download-data`)
+        button('Download my data').click()
+        await vi.waitFor(() => expect(save).toHaveBeenCalledWith(archive, 'specy-music-data.json'))
+        expect(download).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets the person retry a failed music archive request', async () => {
+        harness = await startHarness()
+        const download = vi.fn(async () => ({ok: false as const, error: {code: 'NO_ANSWER' as const}}))
+        music.service = {...harness.standIn.service, accountData: {download}}
+        show(AccountPage)
+        button('Download my data').click()
+        await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('Try again.'))
+        expect(button('Download my data').disabled).toBe(false)
+    })
+
     it('signed out: one card that says what an account adds, with Sign in', async () => {
         harness = await startHarness({signedIn: false})
         show(AccountPage)
@@ -463,6 +489,24 @@ describe('the account page', () => {
         flushSync()
         expect(earlier.getAttribute('aria-expanded')).toBe('true')
         expect(shownNotices()).toEqual(said)
+    })
+
+    it('shows the stated facts, legal basis, automation and appeal on a moderation notice', async () => {
+        const contestUrl = 'https://specy.app/legal/copyright#contest'
+        harness = await startHarness({before: standIn => standIn.hideProfile(ANA.id, 'legal', {
+            restriction: 'profile-hidden',
+            facts: 'Your profile included a protected logo.',
+            ground: {kind: 'legal', reference: 'Trademark rights in the logo'},
+            automated: false,
+            contestUrl,
+        })})
+        await testAccountStore.load()
+        show(AccountPage)
+        const notice = target.querySelector('.account-notice')
+        expect(notice?.textContent).toContain('Your profile included a protected logo.')
+        expect(notice?.textContent).toContain('Trademark rights in the logo')
+        expect(notice?.textContent).toContain('A person made this decision.')
+        expect(notice?.querySelector('a')?.getAttribute('href')).toBe(contestUrl)
     })
 
     it('an Account whose name is not checked yet is shown by its handle, as its name, in the picture too', async () => {

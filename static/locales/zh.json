@@ -1211,6 +1211,8 @@
         }
     },
     "music": {
+        "automated_text_refused": "自动检查拒绝了这段文字。",
+        "ask_human_review": "请求人工复核",
         "signed_out": "您已退出登录。",
         "sign_in": "登录",
         "signed_in": "已登录。",
@@ -1259,6 +1261,12 @@
         "handle_changed_recently": "您可以在 {{date}} 再次更改用户名。"
     },
     "account": {
+        "notice_legal_basis": "法律依据",
+        "notice_automated": "此决定使用了自动化工具。",
+        "notice_manual": "此决定由人工做出。",
+        "download_music_data": "下载我的数据",
+        "download_platform_data": "下载平台账号数据",
+        "download_music_data_error": "无法下载你的音乐数据，请重试。",
         "account": "账户",
         "page_title": "您的账户",
         "page_description": "您在 {{app}} 中的账户：谁已登录，以及账户中保存的歌曲。",
@@ -1313,6 +1321,8 @@
         "notice_profile_hidden": "您的个人资料已在曲库中被隐藏。{{reason}}",
         "notice_profile_restored": "您的个人资料已重新在曲库中显示。{{reason}}",
         "song_hidden_reason": {
+            "copyright": "收到版权通知后，内容受到了限制。",
+            "legal": "内容因法律原因受到限制。",
             "broken": "它无法正常播放。",
             "misleading": "它的标题或简介与歌曲不符。",
             "offensive": "它含有冒犯性内容。",
@@ -1320,6 +1330,8 @@
             "other": "它违反了曲库的规则。"
         },
         "profile_hidden_reason": {
+            "copyright": "收到版权通知后，内容受到了限制。",
+            "legal": "内容因法律原因受到限制。",
             "offensive-name": "名称具有冒犯性。",
             "offensive-description": "简介具有冒犯性。",
             "impersonation": "冒充他人。",

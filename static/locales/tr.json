@@ -1212,6 +1212,8 @@
         }
     },
     "music": {
+        "automated_text_refused": "Otomatik kontrol bu metni reddetti.",
+        "ask_human_review": "Bir kişinin incelemesini iste",
         "signed_out": "Oturumunuz kapandı.",
         "sign_in": "Giriş yap",
         "signed_in": "Giriş yapıldı.",
@@ -1260,6 +1262,12 @@
         "handle_changed_recently": "Kullanıcı adınızı {{date}} tarihinde yeniden değiştirebilirsiniz."
     },
     "account": {
+        "notice_legal_basis": "Yasal dayanak",
+        "notice_automated": "Otomatik bir araç kullanıldı.",
+        "notice_manual": "Bu kararı bir kişi verdi.",
+        "download_music_data": "Verilerimi indir",
+        "download_platform_data": "Platform hesabı verilerini indir",
+        "download_music_data_error": "Müzik verileriniz indirilemedi. Tekrar deneyin.",
         "account": "Hesap",
         "page_title": "Hesabınız",
         "page_description": "{{app}} hesabınız: kimin giriş yaptığı ve hesapta tutulan şarkılar.",
@@ -1314,6 +1322,8 @@
         "notice_profile_hidden": "Profiliniz Şarkı Kütüphanesinden gizlendi. {{reason}}",
         "notice_profile_restored": "Profiliniz Şarkı Kütüphanesinde yeniden görünüyor. {{reason}}",
         "song_hidden_reason": {
+            "copyright": "Kısıtlama, telif hakkı bildirimi üzerine uygulandı.",
+            "legal": "Yasal bir kısıtlama uygulanıyor.",
             "broken": "Olması gerektiği gibi çalmıyor.",
             "misleading": "Başlığı veya açıklaması şarkıyla uyuşmuyor.",
             "offensive": "Rahatsız edici içerik barındırıyor.",
@@ -1321,6 +1331,8 @@
             "other": "Şarkı Kütüphanesinin kurallarına uymuyor."
         },
         "profile_hidden_reason": {
+            "copyright": "Kısıtlama, telif hakkı bildirimi üzerine uygulandı.",
+            "legal": "Yasal bir kısıtlama uygulanıyor.",
             "offensive-name": "Adı rahatsız edici.",
             "offensive-description": "Açıklaması rahatsız edici.",
             "impersonation": "Başka biri gibi davranıyor.",

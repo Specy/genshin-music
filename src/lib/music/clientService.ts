@@ -15,7 +15,7 @@
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
 import { startSignIn } from '@specy/specy-client/sign-in';
 import type { MusicAppService } from './service';
-import { musicContract } from '@specy/specy-client/music';
+import { musicContract, musicDataArchive } from '@specy/specy-client/music';
 import {
   answersContract,
   listInput,
@@ -68,13 +68,14 @@ function isInputRefused(thrown: unknown): boolean {
  */
 async function settle<T, E>(
   call: Call<T, E>,
-  procedure: ContractProcedure
+  procedure: ContractProcedure,
+  stream = false
 ): Promise<Settled<T, E>> {
   const result = await safe(call);
   // Every answer of the Contract is an object of its output's shape; anything else, such as a page a
   // network put in the service's place, is no answer the Contract knows.
   if (result.isSuccess) {
-    if (isPlainObject(result.data) && (await answersContract(result.data, procedure)))
+    if ((stream || isPlainObject(result.data)) && (await answersContract(result.data, procedure)))
       return { ok: true, value: result.data };
     console.error('music: the service answered something else', result.data);
     return { ok: false, error: { code: 'NO_ANSWER' } };
@@ -120,6 +121,24 @@ export function openClientService(
     ...(fetch !== undefined && { fetch }),
   });
   return {
+    accountData: {
+      async download() {
+        const exportedAt = new Date();
+        const result = await settle(
+          client.accountData.download(),
+          musicContract.accountData.download,
+          true
+        );
+        if (!result.ok) return result;
+        try {
+          const parts: string[] = [];
+          for await (const part of musicDataArchive(result.value, exportedAt)) parts.push(part);
+          return { ok: true, value: new Blob(parts, { type: 'application/json' }) };
+        } catch {
+          return { ok: false, error: { code: 'NO_ANSWER' } };
+        }
+      },
+    },
     signIn: {
       // Through the sign-in part, which checks that the answer is a web page's address; the store
       // sends the browser there (AccountStore.signIn).

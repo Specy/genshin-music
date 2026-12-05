@@ -60,6 +60,8 @@ export function shownLineFault(text: string, max: number): TextFault | null {
 
 /** A description, holding nothing from outside the App (Description). */
 export function descriptionFault(text: string, max: number): TextFault | null {
+  const length = lengthFault(text.trim(), max);
+  if (length !== null) return length;
   if (Description(max).safeParse(text).success) return null;
   return plainTextFault(text, max) ?? 'outside';
 }

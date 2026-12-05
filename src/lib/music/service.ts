@@ -69,6 +69,10 @@ export type PublishingRefusal =
   | 'PUBLISHING_LIMIT_REACHED';
 
 export interface MusicAppService extends MusicService {
+  /** Available when this App talks to the service that holds the signed-in Account's data. */
+  readonly accountData?: {
+    download(): Promise<Answer<Blob, Signed>>;
+  };
   /** The Song Library as an author sees it, and counting a Download. */
   readonly library: {
     /**

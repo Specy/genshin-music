@@ -1213,6 +1213,8 @@
     }
   },
   "music": {
+    "automated_text_refused": "Una verifica automatica ha rifiutato questo testo.",
+    "ask_human_review": "Chiedi una revisione da parte di una persona",
     "signed_out": "La tua sessione è terminata.",
     "sign_in": "Accedi",
     "signed_in": "Accesso effettuato.",
@@ -1261,6 +1263,12 @@
     "handle_changed_recently": "Potrai cambiare di nuovo il tuo nome utente il {{date}}."
   },
   "account": {
+    "notice_legal_basis": "Fondamento giuridico",
+    "notice_automated": "È stato usato uno strumento automatico.",
+    "notice_manual": "La decisione è stata presa da una persona.",
+    "download_music_data": "Scarica i miei dati",
+    "download_platform_data": "Scarica i dati dell’account della piattaforma",
+    "download_music_data_error": "Impossibile scaricare i tuoi dati musicali. Riprova.",
     "account": "Account",
     "page_title": "Il tuo account",
     "page_description": "Il tuo account in {{app}}: chi ha effettuato l'accesso e i brani salvati.",
@@ -1315,6 +1323,8 @@
     "notice_profile_hidden": "Il tuo profilo è stato nascosto dalla Libreria dei brani. {{reason}}",
     "notice_profile_restored": "Il tuo profilo è di nuovo visibile nella Libreria dei brani. {{reason}}",
     "song_hidden_reason": {
+      "copyright": "La restrizione è stata applicata dopo una segnalazione per diritto d’autore.",
+      "legal": "Si applica una restrizione per motivi legali.",
       "broken": "Non suona come dovrebbe.",
       "misleading": "Il titolo o la descrizione non corrisponde al brano.",
       "offensive": "Ha contenuti offensivi.",
@@ -1322,6 +1332,8 @@
       "other": "Non rispetta le regole della Libreria dei brani."
     },
     "profile_hidden_reason": {
+      "copyright": "La restrizione è stata applicata dopo una segnalazione per diritto d’autore.",
+      "legal": "Si applica una restrizione per motivi legali.",
       "offensive-name": "Il nome è offensivo.",
       "offensive-description": "La descrizione è offensiva.",
       "impersonation": "Si spaccia per un'altra persona.",

@@ -1532,6 +1532,8 @@ export const i18n_en = {
     text_refused: "This can't be published as written. Change the wording and try again.",
     // The automatic check refused the words of a profile name or description.
     profile_text_refused: "This can't be shown as written. Change the wording and try again.",
+    automated_text_refused: 'An automated check refused this text.',
+    ask_human_review: 'Ask for human review',
     // Under a field the app checks before sending: what in the text cannot be taken, and what to do.
     // A tab, an invisible character or a character that changes the direction of text.
     text_character:
@@ -1656,11 +1658,19 @@ export const i18n_en = {
     notice_song_restored: 'Your song "{{title}}" is in the Song Library again. {{reason}}',
     notice_profile_hidden: 'Your profile was hidden from the Song Library. {{reason}}',
     notice_profile_restored: 'Your profile is shown in the Song Library again. {{reason}}',
+    notice_legal_basis: 'Legal basis',
+    notice_automated: 'An automated tool was used.',
+    notice_manual: 'A person made this decision.',
+    download_music_data: 'Download my data',
+    download_platform_data: 'Download Platform account data',
+    download_music_data_error: 'Couldn’t download your music data. Try again.',
     song_hidden_reason: {
       broken: 'It does not play as it should.',
       misleading: 'Its title or description does not match the song.',
       offensive: 'It has offensive content.',
       copied: "It copies another person's song.",
+      copyright: 'The restriction followed a copyright notice.',
+      legal: 'A legal restriction applies.',
       other: 'It breaks the rules of the Song Library.',
     },
     profile_hidden_reason: {
@@ -1668,6 +1678,8 @@ export const i18n_en = {
       'offensive-description': 'Its description is offensive.',
       impersonation: 'It pretends to be someone else.',
       'spam-links': 'Its links are spam.',
+      copyright: 'The restriction followed a copyright notice.',
+      legal: 'A legal restriction applies.',
       other: 'It breaks the rules of the Song Library.',
     },
     restored_reason: {

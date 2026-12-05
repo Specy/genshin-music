@@ -1211,6 +1211,8 @@
     }
   },
   "music": {
+    "automated_text_refused": "자동 검사에서 이 텍스트가 거부되었습니다.",
+    "ask_human_review": "담당자에게 재검토 요청",
     "signed_out": "로그아웃되었습니다.",
     "sign_in": "로그인",
     "signed_in": "로그인했습니다.",
@@ -1259,6 +1261,12 @@
     "handle_changed_recently": "사용자 이름은 {{date}}에 다시 변경할 수 있습니다."
   },
   "account": {
+    "notice_legal_basis": "법적 근거",
+    "notice_automated": "자동화 도구가 사용되었습니다.",
+    "notice_manual": "담당자가 이 결정을 내렸습니다.",
+    "download_music_data": "내 데이터 다운로드",
+    "download_platform_data": "플랫폼 계정 데이터 다운로드",
+    "download_music_data_error": "음악 데이터를 다운로드하지 못했습니다. 다시 시도해 주세요.",
     "account": "계정",
     "page_title": "내 계정",
     "page_description": "{{app}}의 내 계정: 로그인한 사람과 계정에 보관된 노래.",
@@ -1313,6 +1321,8 @@
     "notice_profile_hidden": "내 프로필이 노래 라이브러리에서 숨겨졌습니다. {{reason}}",
     "notice_profile_restored": "내 프로필이 다시 노래 라이브러리에 표시됩니다. {{reason}}",
     "song_hidden_reason": {
+      "copyright": "저작권 침해 신고가 접수되어 제한되었습니다.",
+      "legal": "법적 사유로 제한되었습니다.",
       "broken": "제대로 재생되지 않습니다.",
       "misleading": "제목이나 설명이 노래와 맞지 않습니다.",
       "offensive": "불쾌한 내용이 있습니다.",
@@ -1320,6 +1330,8 @@
       "other": "노래 라이브러리의 규칙을 어겼습니다."
     },
     "profile_hidden_reason": {
+      "copyright": "저작권 침해 신고가 접수되어 제한되었습니다.",
+      "legal": "법적 사유로 제한되었습니다.",
       "offensive-name": "이름이 불쾌합니다.",
       "offensive-description": "설명이 불쾌합니다.",
       "impersonation": "다른 사람을 사칭합니다.",
