@@ -35,7 +35,7 @@
 import { game } from '$game';
 import { noteLabelForDisplay } from '$lib/games/jianpu';
 import { isMobile } from 'is-mobile';
-import type { ColorInstance } from 'color';
+import Color, { type ColorInstance } from 'color';
 import {
   Application,
   Container,
@@ -114,7 +114,14 @@ import {
   proRowLabel,
   songNumberSpan,
 } from './proViewNotes';
-import { ComposerCache, noteTextureKey, type ComposerCacheData } from './ComposerCache';
+import {
+  ComposerCache,
+  GRID_BAR_LINE_WIDTH,
+  GRID_LINE_WIDTH,
+  noteTextureKey,
+  type ComposerCacheData,
+} from './ComposerCache';
+import { composerGridPalette, type ComposerGridPalette } from './composerGridPalette';
 import {
   CANVAS_SIDE_BUTTON_WIDTH,
   COLUMN_RULER_HEIGHT,
@@ -297,7 +304,7 @@ const PRO_FAINT_LABEL_ALPHA = 0.45;
 const PRO_STRIP_BACKGROUND_ALPHA = 0.94;
 
 /**
- * THE THREE ALPHAS OF THE EDITABLE ZONE'S DRAWING (CONTEXT.md: Editable Zone; spec §2).
+ * THE EDITABLE ZONE'S DRAWING (CONTEXT.md: Editable Zone; spec §2): two alphas, and the inert rows.
  *
  * `OUT_OF_ZONE` is the overlay over everything the current layer cannot reach — it DIMS and never
  * hides, which is the rule the whole view rests on: another track's note, and a stranded one, stay
@@ -305,8 +312,9 @@ const PRO_STRIP_BACKGROUND_ALPHA = 0.94;
  * phase D, deleted). It is lighter than it was (0.35, was 0.5) and, while the song plays, it may be
  * dropped altogether — see the flag under it.
  *
- * `INERT_ROW` is the DAW black-key pattern, on the rows INSIDE the band that map to no button —
- * they belong to the zone and accept no note, so they are marked rather than dimmed away.
+ * The INERT ROWS are the DAW black-key pattern, on the rows INSIDE the band that map to no button —
+ * they belong to the zone and accept no note, so they are marked rather than dimmed away. They take
+ * no alpha: each is a solid colour worked out from the column under it (composerGridPalette).
  *
  * There was a fourth, `OCTAVE_BAND` — a faint twelve-row alternation, retired 2026-08-29. See
  * paintProRowBands for the seam it drew across the middle of the zone and why nothing replaced it.
@@ -321,7 +329,6 @@ const PRO_OUT_OF_ZONE_ALPHA = 0.35;
  * are moving?" - is one to look at rather than to argue. Toggle it HERE.
  */
 const PRO_HIDE_OUT_OF_ZONE_OVERLAY_WHILE_PLAYING = true;
-const PRO_INERT_ROW_ALPHA = 0.2;
 const PRO_ZONE_LINE_ALPHA = 0.9;
 /** The zone's two boundary lines, in px. */
 const PRO_ZONE_LINE_WIDTH = 2;
@@ -402,7 +409,7 @@ const COLUMN_RULER_MAJOR_TICK_HEIGHT = 8;
 /**
  * The two ticks' alphas over `pro.stripText`. The minor tick is a subdivision mark and the major
  * one belongs to a reading, so the pair is legible as a hierarchy before either is legible as a
- * number - the same reason PRO_INERT_ROW_ALPHA is the faintest mark the zone draws.
+ * number - the same reason the inert rows are the faintest mark the zone draws.
  */
 const COLUMN_RULER_MINOR_TICK_ALPHA = 0.35;
 const COLUMN_RULER_MAJOR_TICK_ALPHA = 0.7;
@@ -511,23 +518,37 @@ function composerBreakpointMarkerColor(): ColorInstance {
 }
 
 /**
- * The Pro View's four theme-derived colours - see ComposerRendererTheme.pro for what each is and why
- * `shade` flips. One function rather than a repeated literal, because the two theme captures (the
- * constructor's placeholder and handleThemeChange's real one) must agree.
+ * THE THEME'S GRID COLOURS (composerGridPalette): the two beat columns, the lines and the unavailable
+ * rows. One function because generateCache bakes the columns and lines and composerProTheme takes
+ * the rows, and the two must come from the same palette.
+ */
+function composerGrid(): ComposerGridPalette {
+  return composerGridPalette(ThemeProvider.get('primary'));
+}
+
+/**
+ * The Pro View's theme-derived colours - see ComposerRendererTheme.pro for what each is. One
+ * function rather than a repeated literal, because the two theme captures (the constructor's
+ * placeholder and handleThemeChange's real one) must agree.
  */
 function composerProTheme(): ComposerRendererTheme['pro'] {
   const primary = ThemeProvider.get('primary');
+  const grid = composerGrid();
+  const stripBackground = ThemeProvider.layer('primary', 0.12);
   return {
-    //generateCache's own "is this theme already nearly black" test, so a band tints the columns the
-    //same direction their own bar colours were lightened or darkened in
-    shade: primary.luminosity() < 0.05 ? 0xffffff : 0x000000,
+    inertRows: {
+      standard: [grid.light, grid.dark].map((c) => grid.inertRow(c).rgbNumber()),
+      tempo: TEMPO_CHANGERS.map((t) => grid.inertRow(new Color(t.color), true).rgbNumber()),
+    },
+    stripInertRow: grid.inertRow(stripBackground).rgbNumber(),
+    stripEdge: grid.line(stripBackground).rgbNumber(),
     zoneLine: ThemeProvider.get('composer_main_layer').rgb().rgbNumber(),
     //the theme's own attention colour, for the offscreen-zone arrow - see PRO_ARROW_WIDTH
     accent: ThemeProvider.get('accent').rgb().rgbNumber(),
     //a LAYER of the primary rather than the primary itself, the way the mini-timeline's own bar is
     //(`ThemeProvider.layer('primary', 0.1)`): the canvas clears to primary, so a strip painted in it
     //would be invisible against the empty canvas beside the first column
-    stripBackground: ThemeProvider.layer('primary', 0.12).rgb().rgbNumber(),
+    stripBackground: stripBackground.rgb().rgbNumber(),
     //the theme's own readable-text answer for the strip's backing, the way the off-scale hint takes
     //it for the layer colour it is drawn over
     stripText: ThemeProvider.getTextColorFromBackground(primary).rgb().rgbNumber(),
@@ -721,13 +742,19 @@ interface ComposerRendererTheme {
    * per painted column and a reactive read besides. Built in both views - five Color reads on a
    * channel that already does a dozen - so the two theme literals stay one shape.
    *
-   * `shade` is the tint every band and the out-of-zone overlay is filled with, and it FLIPS with the
-   * theme: black over a light background reads as dimming, and so does white over a nearly-black
-   * one, where black would simply vanish. Same test generateCache uses for its bar colours, so a
-   * theme that makes the columns lighter makes these bands lighter too.
+   * The unavailable rows are a colour per column background rather than one tint over all of them
+   * (composerGridPalette): each is that column's own colour, sunk and greyed, so a row crossing a
+   * tempo column stays a tone of it. A white wash at 0.2 was the loudest mark on a dark theme's grid.
    */
   pro: {
-    shade: number;
+    /**
+     * An unavailable row's colour on each column background: `standard` by the beat alternation
+     * (light, dark - generateCache's bars 0 and 1) and `tempo` by tempo changer id.
+     */
+    inertRows: { standard: number[]; tempo: number[] };
+    /** The same row on the row-label strip's backing, and the strip's right edge. */
+    stripInertRow: number;
+    stripEdge: number;
     /** The two zone lines, in the CURRENT layer's own note colour - the zone is that layer's reach. */
     zoneLine: number;
     /** The offscreen-zone arrow's fill - the theme's attention colour (see PRO_ARROW_WIDTH). */
@@ -3434,6 +3461,7 @@ export class ComposerRenderer {
    */
   private paintProRowBands(
     graphics: Graphics,
+    index: number,
     sizes: { width: number; height: number },
     pro: ProPaintGeometry
   ): void {
@@ -3446,16 +3474,26 @@ export class ComposerRenderer {
       topBleed: pro.topBleed,
     });
     const zone = this.proZone;
-    const shade = this.theme.pro.shade;
     if (!zone) return;
+    //the colour of THIS column's background (paintColumn's choice, made again from the same
+    //inputs), so the row is a tone of the column it crosses
+    const { tempoChanger } = this.state.columns[index];
+    const limit = this.counterLimit();
+    const { inertRows } = this.theme.pro;
+    const color =
+      tempoChanger === 0
+        ? inertRows.standard[Number(index % (limit * 2) >= limit)]
+        : inertRows.tempo[tempoChanger];
+    //short of the column's edge line, which stays unbroken down the column
+    const lineWidth = (index + 1) % 4 === 0 ? GRID_BAR_LINE_WIDTH : GRID_LINE_WIDTH;
     let inert = false;
     for (let row = first; row <= last; row++) {
       const number = numberForRow(axis, row);
       if (number < zone.min || number > zone.max || isAddable(zone, number)) continue;
-      graphics.rect(0, row * rowHeight - cameraY, sizes.width, rowHeight);
+      graphics.rect(0, row * rowHeight - cameraY, sizes.width - lineWidth, rowHeight);
       inert = true;
     }
-    if (inert) graphics.fill({ color: shade, alpha: PRO_INERT_ROW_ALPHA });
+    if (inert) graphics.fill({ color, alpha: 1 });
   }
 
   /**
@@ -3534,8 +3572,8 @@ export class ComposerRenderer {
     //THE STRIP IS STRIPED LIKE THE CANVAS IS. A row that maps to no button is inert on the grid and
     //marked there (paintProRowBands' DAW black-key pattern); left uniform here, the strip was the
     //one place on the canvas where a key row and a row you cannot play looked alike - only the
-    //label's own faintness told them apart, at 10px. Same colour and same alpha as the grid's inert
-    //rows, so the two halves of a row read as one band.
+    //label's own faintness told them apart, at 10px. Worked out the way the grid's inert rows are,
+    //from the strip's own backing, so the two halves of a row read as one band.
     //
     //`isAddable` and not `numberToButton`: it is the zone's own Set, so this is a lookup per
     //visible row rather than a table walk, and it answers for the rows OUTSIDE the zone too - which
@@ -3550,18 +3588,19 @@ export class ComposerRenderer {
       }
     }
     if (striped) {
-      this.proStripBackground.fill({ color: this.theme.pro.shade, alpha: PRO_INERT_ROW_ALPHA });
+      this.proStripBackground.fill({ color: this.theme.pro.stripInertRow, alpha: 1 });
     }
     //...and an edge, so the strip reads as a strip rather than as a column whose notes went
     //missing: its backing is a layer of the primary colour, which on most themes is close to what
     //the empty canvas beside it already is
+    //(a grid line's colour, from the strip's backing)
     this.proStripBackground.rect(
       width - 1,
       -COLUMN_RULER_HEIGHT,
       1,
       this.height + COLUMN_RULER_HEIGHT
     );
-    this.proStripBackground.fill({ color: this.theme.pro.shade, alpha: 0.25 });
+    this.proStripBackground.fill({ color: this.theme.pro.stripEdge, alpha: 1 });
     const noteText = this.proNoteText(name, pitch);
     for (let row = first; row <= last; row++) {
       const number = numberForRow(axis, row);
@@ -4451,12 +4490,8 @@ export class ComposerRenderer {
     timelineHeight: number,
     breakpointColor: ColorInstance
   ): ComposerCache | null {
-    const colors = {
-      l: ThemeProvider.get('primary'), //light
-      d: ThemeProvider.get('primary'), //dark
-    };
-    colors.l = colors.l.luminosity() < 0.05 ? colors.l.lighten(0.4) : colors.l.lighten(0.1);
-    colors.d = colors.d.luminosity() < 0.05 ? colors.d.lighten(0.15) : colors.d.darken(0.03);
+    const grid = composerGrid();
+    const colors = { l: grid.light, d: grid.dark };
     if (!this.notesApp) return null;
     return new ComposerCache({
       width: columnWidth,
@@ -4481,6 +4516,7 @@ export class ComposerRenderer {
           { color: ThemeProvider.get('composer_accent').rgb().rgbNumber() }, //current
           { color: ThemeProvider.get('composer_accent').negate().rgb().rgbNumber() }, //selected
         ],
+        grid,
       },
     });
   }
@@ -7336,7 +7372,7 @@ export class ComposerRenderer {
     const { columns, instruments, currentLayer, songPitch } = this.state;
     //THE ROW BANDS RIDE ON THIS GRAPHICS, first, so they draw under the tails and under the notes -
     //see paintProRowBands for why this object is where they live
-    if (pro) this.paintProRowBands(graphics, sizes, pro);
+    if (pro) this.paintProRowBands(graphics, index, sizes, pro);
     const rowHeight = pro ? pro.rowHeight : sizes.height / NOTES_PER_COLUMN;
     const tailHeight = Math.max(2, rowHeight * 0.22);
     const accentColor = this.paintTailAccent;
