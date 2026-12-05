@@ -72,7 +72,7 @@
   </SimpleMenu>
 {/snippet}
 
-<DefaultPage excludeMenu={true} menu={changelogMenu}>
+<DefaultPage excludeMenu={true} menu={changelogMenu} veil>
   <PageMetadata
     text={documentTitle(
       t('home:changelog_title', { APP_NAME: game.display.name, version: APP_VERSION })

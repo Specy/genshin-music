@@ -30,6 +30,7 @@
     floatingBarRoom = false,
     scroll = false,
     showBack = false,
+    veil = false,
   }: {
     excludeMenu?: boolean;
     children?: Snippet;
@@ -54,6 +55,8 @@
      * opened cold shows none).
      */
     showBack?: boolean;
+    /** A veil of the page's colour behind the content (App.css's `.reading-veil`), for a page of text. */
+    veil?: boolean;
   } = $props();
 
   let fromApp = $state(false);
@@ -98,6 +101,7 @@
       !arrivedInApp && 'default-content-cold',
       cropped && 'default-content-column',
       cropped && narrow && 'default-content-narrow',
+      veil && 'reading-veil',
     ]}
     style={contentStyle}
     {@attach arrivedInApp && openPage}

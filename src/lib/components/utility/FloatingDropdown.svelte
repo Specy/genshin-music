@@ -68,6 +68,7 @@
   import { flushSync, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import SongActionButton from '../inputs/SongActionButton.svelte';
+  import AppButton from '../inputs/AppButton.svelte';
   import { provideFloatingDropdown } from './floatingDropdown';
   import { t } from '$i18n/binding.svelte';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
@@ -96,8 +97,13 @@
     tooltip,
     offset = 3,
     ignoreClickOutside = false,
+    label,
   }: {
     children: Snippet;
+    /** Words beside the icon: the toggle is then the App's button (AppButton), the icon at its
+     *  start, on the accent while the menu is open, and the menu hangs under it by its right edge
+     *  (offset aside). Without it, the toggle is the square icon button that becomes an X. */
+    label?: Snippet;
     /** What the toggle says on hover, and its name; "More options" where none is given. */
     tooltip?: string;
     Icon: Component;
@@ -213,7 +219,10 @@
     const width = ref.offsetWidth;
     const left = Math.max(
       room.left + MENU_MARGIN,
-      Math.min(button.left + offset * rem - width, room.right - MENU_MARGIN - width)
+      Math.min(
+        (label === undefined ? button.left + offset * rem : button.right) - width,
+        room.right - MENU_MARGIN - width
+      )
     );
     const top = up ? null : button.bottom;
     const bottom = up ? window.innerHeight - button.top : null;
@@ -281,33 +290,46 @@
        (e.g. the song rows' `background-color:...`), so without it the two run together into a
        single invalid declaration and the browser drops the accent background, leaving the X
        icon in --accent-text on the untouched default background. -->
-  <SongActionButton
-    style="margin:0;{style};{isActive
-      ? 'background-color:var(--accent);color:var(--accent-text);'
-      : ''}"
-    onclick={toggle}
-    ariaLabel={tooltip ?? t('settings:more_options')}
-    expanded={isActive}
-    {tooltip}
-  >
-    {#if isActive}
-      <svg
-        stroke="currentColor"
-        fill="currentColor"
-        stroke-width="0"
-        viewBox="0 0 352 512"
-        height="1em"
-        width="1em"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
-        />
-      </svg>
-    {:else}
-      <Icon />
-    {/if}
-  </SongActionButton>
+  {#if label !== undefined}
+    <AppButton
+      style="margin:0;{style}"
+      onclick={toggle}
+      toggled={isActive}
+      expanded={isActive}
+      {tooltip}
+    >
+      {#snippet icon()}<Icon aria-hidden="true" />{/snippet}
+      {@render label()}
+    </AppButton>
+  {:else}
+    <SongActionButton
+      style="margin:0;{style};{isActive
+        ? 'background-color:var(--accent);color:var(--accent-text);'
+        : ''}"
+      onclick={toggle}
+      ariaLabel={tooltip ?? t('settings:more_options')}
+      expanded={isActive}
+      {tooltip}
+    >
+      {#if isActive}
+        <svg
+          stroke="currentColor"
+          fill="currentColor"
+          stroke-width="0"
+          viewBox="0 0 352 512"
+          height="1em"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
+          />
+        </svg>
+      {:else}
+        <Icon />
+      {/if}
+    </SongActionButton>
+  {/if}
   <div
     bind:this={ref}
     popover="manual"

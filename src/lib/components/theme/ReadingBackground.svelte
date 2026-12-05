@@ -15,9 +15,15 @@
   // scrolls. Without it (Home, which draws the image itself) nothing is drawn then.
   import { ThemeProvider as theme, type BackgroundProps } from '$core/theme/ThemeProvider.svelte';
   import linesTile from '$lib/assets/images/background/tile-starsong-lines.svg';
-  import notesTile from '$lib/assets/images/background/tile-starsong-notes.svg';
+  import notesAccentTile from '$lib/assets/images/background/tile-starsong-notes-accent.svg';
+  import notesIconTile from '$lib/assets/images/background/tile-starsong-notes-icon.svg';
+  import notesTextTile from '$lib/assets/images/background/tile-starsong-notes-text.svg';
 
   let { page = 'Main', image = false }: { page?: BackgroundProps; image?: boolean } = $props();
+
+  // A tile's address as a quoted CSS url(): the small tiles are inlined as data: URIs, which an
+  // unquoted url() does not take.
+  const mask = (tile: string) => `url(${JSON.stringify(tile)})`;
 
   const themeImage = $derived(theme.getOther(`backgroundImage${page}`));
   // HomePage's veil, word for word: the image reads through the page's colour, faintly. From
@@ -29,15 +35,28 @@
   <div class="reading-background" aria-hidden="true">
     <div class="reading-background-glow"></div>
     <div class="reading-background-tiles">
-      <!-- The lines tile is one colour, so it is a mask over the page's text colour and follows
-           the theme; the notes tile keeps its own two colours. -->
+      <!-- Every tile is one colour of the pattern, drawn as a mask over a colour of the theme so
+           the pattern follows it: the lines and the notes' sparkles over the page's text colour,
+           the notes over the icon colour and the accent. -->
       <div
-        class="reading-background-tile reading-background-lines"
-        style="-webkit-mask-image:url({linesTile});mask-image:url({linesTile})"
+        class="reading-background-tile"
+        style:-webkit-mask-image={mask(linesTile)}
+        style:mask-image={mask(linesTile)}
       ></div>
       <div
-        class="reading-background-tile reading-background-notes"
-        style="background-image:url({notesTile})"
+        class="reading-background-tile reading-background-notes-icon"
+        style:-webkit-mask-image={mask(notesIconTile)}
+        style:mask-image={mask(notesIconTile)}
+      ></div>
+      <div
+        class="reading-background-tile reading-background-notes-accent"
+        style:-webkit-mask-image={mask(notesAccentTile)}
+        style:mask-image={mask(notesAccentTile)}
+      ></div>
+      <div
+        class="reading-background-tile"
+        style:-webkit-mask-image={mask(notesTextTile)}
+        style:mask-image={mask(notesTextTile)}
       ></div>
     </div>
   </div>
@@ -105,9 +124,6 @@
     position: absolute;
     inset: 0;
     opacity: 0.25;
-  }
-
-  .reading-background-lines {
     background-color: var(--background-text);
     -webkit-mask-repeat: repeat;
     mask-repeat: repeat;
@@ -117,10 +133,12 @@
     mask-size: 100rem 75rem;
   }
 
-  .reading-background-notes {
-    background-repeat: repeat;
-    background-position: center top;
-    background-size: 100rem 75rem;
+  .reading-background-notes-icon {
+    background-color: var(--icon-color);
+  }
+
+  .reading-background-notes-accent {
+    background-color: var(--accent);
   }
 
   @media print {

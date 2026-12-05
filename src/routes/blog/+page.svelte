@@ -27,7 +27,10 @@
   import AppLink from '$cmp/AppLink.svelte';
   import PromotionCard from '$cmp/PromotionCard.svelte';
   import Partners from '$cmp/blog/Partners.svelte';
-  import ComboBox, { comboBoxItem, comboBoxTitle } from '$cmp/inputs/ComboBox.svelte';
+  import FloatingDropdown from '$cmp/utility/FloatingDropdown.svelte';
+  import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
+  import TickBox from '$cmp/inputs/TickBox.svelte';
+  import IconFilter from '~icons/lucide/funnel';
   import { blogNavbar, hasVisitedBlogPost } from '$cmp/blog/BaseBlogPost.svelte';
   import { blogAuthorRenderer, blogTagsRenderer } from '$cmp/blog/BlogMetadataRenderers.svelte';
   import { game } from '$game';
@@ -49,6 +52,8 @@
 
   let selectedTags = $state(tags.map((item) => ({ item, selected: false })));
 
+  const chosenTags = $derived(selectedTags.filter((t) => t.selected).length);
+
   const filteredPosts = $derived(
     selectedTags.every((t) => !t.selected)
       ? posts
@@ -62,7 +67,14 @@
   <AppLink href="/composer">Composer</AppLink>
 {/snippet}
 
-{#snippet selectTagsLabel()}Select tags{/snippet}
+<!-- The tags button's words: how many are ticked, in the gold pill the Songs panel's Filters
+     button shows its own count in. -->
+{#snippet tagsLabel()}
+  Tags
+  {#if chosenTags > 0}
+    <span class="blog-tags-count">{chosenTags}</span>
+  {/if}
+{/snippet}
 
 {#snippet blogPostCard(metadata: BlogMetadata)}
   {@const visited = mounted && hasVisitedBlogPost(metadata.relativeUrl)}
@@ -70,11 +82,14 @@
     metadata.createdAt
   )}
   <AppLink href="/blog/posts/{metadata.relativeUrl}">
-    <!-- padding="0": the title strip is edge-to-edge; radius matches .blog-card-title's own -->
+    <!-- padding="0": the title strip is edge-to-edge; radius matches .blog-card-title's own.
+         A glass button outside (App.css's `.glass-fill` and `.bevel`), and the App's "New!" pill
+         (`.non-visited`) until the post is read. -->
     <Card
-      radius="0.4rem"
+      background="none"
+      radius="var(--control-radius)"
       padding="0"
-      class={['blog-card', !visited && 'blog-card-new']}
+      class={['blog-card', 'glass-fill', !visited && 'non-visited']}
       style="height:100%"
     >
       <Header type="h2" class="blog-card-title" style="margin-bottom:-1.5rem">
@@ -84,7 +99,7 @@
         </div>
         {#if metadata.author}
           <!-- Corner placed from CSS rather than inline: portrait has to move it out from under
-               the "New!" ribbon, which no stylesheet could do against an inline `right`. -->
+               the "New!" pill, which no stylesheet could do against an inline `right`. -->
           <div class="blog-card-author">
             {@render blogAuthorRenderer(metadata.author, '2rem', true)}
           </div>
@@ -136,19 +151,30 @@
       <Row justify="between" align="center" gap="1rem" style="flex-wrap:wrap">
         <Header type="h2" textSize="2rem">Posts</Header>
         <Row align="center" gap="0.5rem">
-          <ComboBox
-            items={selectedTags}
-            onChange={(newItems) => (selectedTags = newItems)}
-            style="z-index:3"
-          >
-            {#snippet title()}
-              {@render comboBoxTitle(selectTagsLabel)}
-            {/snippet}
-            {#snippet children(item, onClick)}
-              {#snippet tagLabel()}{item.item}{/snippet}
-              {@render comboBoxItem(item.selected, onClick, tagLabel)}
-            {/snippet}
-          </ComboBox>
+          <!-- The App's dropdown, its toggle the App's button: the menu stays open while tags are
+               ticked (a press inside it is no press outside); Back or a press beside it closes
+               it, as every dropdown. -->
+          <FloatingDropdown Icon={IconFilter} label={tagsLabel} tooltip="Filter the posts by tag">
+            {#each selectedTags as tag (tag.item)}
+              <FloatingDropdownRow style="padding:0">
+                <label class="blog-tag-row">
+                  <TickBox
+                    checked={tag.selected}
+                    ariaLabel={tag.item}
+                    onchange={() => (tag.selected = !tag.selected)}
+                  />
+                  {tag.item}
+                </label>
+              </FloatingDropdownRow>
+            {/each}
+            {#if chosenTags > 0}
+              <FloatingDropdownRow
+                onclick={() => selectedTags.forEach((tag) => (tag.selected = false))}
+              >
+                {t('library:clear_all')}
+              </FloatingDropdownRow>
+            {/if}
+          </FloatingDropdown>
         </Row>
       </Row>
 
@@ -197,35 +223,55 @@
     }
   }
 
+  .blog-tags-count {
+    min-width: 1.125rem;
+    padding: 0 0.25rem;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.75rem;
+    font-weight: 800;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1.125rem;
+    text-align: center;
+  }
+
+  /* The button is on the accent while its menu is open: the pill turns over to stay seen. */
+  :global(.app-button.active) .blog-tags-count {
+    background-color: var(--accent-text);
+    color: var(--accent);
+  }
+
+  /* A tag's line in the menu: the whole line is the tick box's label, so a press anywhere on it
+     ticks the tag. */
+  .blog-tag-row {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.75rem 0.4rem 0.5rem;
+    cursor: pointer;
+  }
+
   :global(.blog-card) {
     position: relative;
+    color: var(--primary-text);
     transition:
       transform 0.3s,
       box-shadow 0.3s;
-    box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.05);
+    box-shadow:
+      var(--bevel),
+      0 0.25rem 0.5rem rgba(0, 0, 0, 0.05);
     min-height: 8rem;
-  }
-
-  :global(.blog-card-new::after) {
-    content: 'New!';
-    position: absolute;
-    top: 0;
-    transform: rotate(45deg) translate(18%, -80%);
-    right: 0;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    font-size: 0.8rem;
-    z-index: 4;
-    border-radius: 0.2rem;
-    padding: 0.2rem 0.5rem;
   }
 
   :global(.blog-card-title) {
     position: relative;
     padding: 1rem 1.2rem;
     overflow: hidden;
-    border-top-left-radius: 0.4rem;
-    border-top-right-radius: 0.4rem;
+    border-top-left-radius: var(--control-radius);
+    border-top-right-radius: var(--control-radius);
   }
 
   :global(.blog-card-description) {
@@ -248,7 +294,9 @@
 
   :global(.blog-card:hover) {
     transform: translateY(-0.05rem);
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    box-shadow:
+      var(--bevel),
+      0 0.5rem 1rem rgba(0, 0, 0, 0.15);
   }
 
   :global(.blog-card:hover .blog-card-image) {
@@ -271,23 +319,20 @@
 
   /* ==================================================================================
      PORTRAIT. One column of full-width cards, so the card's right edge IS the page's right edge
-     and the two things the wide layout let hang past a card - the ribbon's corner and the promo
+     and the two things the wide layout let hang past a card - the "New!" pill and the promo
      button's line - have nowhere to hang any more.
      ================================================================================== */
   @media (orientation: portrait) and (max-width: 920px) {
-    /* Same corner, same angle, 19px further in. `translate(18%, -80%)` reads along the ROTATED
-       axes, where those two percentages resolve to "19px right, 6px up" - fine while a grid
-       gutter was there to absorb the overhang, but at one column the card's right edge IS the
-       page's: the badge pushed the document 3px past the viewport (a body that scrolls sideways)
-       and lost its exclamation mark off the screen edge. -9% / -20% are the same two axes chosen
-       so their sideways components cancel, leaving the 6px lift and nothing else. */
-    :global(.blog-card-new::after) {
-      transform: rotate(45deg) translate(-9%, -20%);
+    /* One column of full-width cards: the card's right edge is the page's, so the "New!" pill
+       (App.css's `.non-visited`) sits inside it instead of hanging 0.25rem past it, which would
+       push the page sideways. */
+    :global(.blog-index .non-visited::after) {
+      right: 0.5rem;
     }
 
-    /* Pulled inside the card, the ribbon lands on the corner the author's picture sits in, so
+    /* Pulled inside the card, the "New!" pill lands on the corner the author's picture sits in, so
        the picture moves to the other end of the same edge - still over the header image, still
-       out of the way. Every card, not just the ribboned ones: one column of cards reads as a
+       out of the way. Every card, not just the marked ones: one column of cards reads as a
        list, and a picture that hops corners down that list would look like a bug. The 1.9rem
        clears the title strip's own `margin-bottom: -1.5rem`, which pulls the description up
        under the strip's last 1.5rem - measuring from the strip's edge alone would drop the

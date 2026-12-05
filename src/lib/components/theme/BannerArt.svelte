@@ -9,7 +9,9 @@
   // Author and Account header). `strength` scales both tiles' opacity, 1 being the design's.
   import type { ClassValue } from 'svelte/elements';
   import linesTile from '$lib/assets/images/background/tile-starsong-lines.svg';
-  import notesTile from '$lib/assets/images/background/tile-starsong-notes.svg';
+  import notesAccentTile from '$lib/assets/images/background/tile-starsong-notes-accent.svg';
+  import notesIconTile from '$lib/assets/images/background/tile-starsong-notes-icon.svg';
+  import notesTextTile from '$lib/assets/images/background/tile-starsong-notes-text.svg';
 
   let {
     fade = 'corner',
@@ -24,6 +26,10 @@
     class?: ClassValue;
   } = $props();
 
+  // A tile's address as a quoted CSS url(): the small tiles are inlined as data: URIs, which an
+  // unquoted url() does not take.
+  const mask = (tile: string) => `url(${JSON.stringify(tile)})`;
+
   const lines = $derived((fade === 'corner' ? 0.55 : 0.6) * strength);
   const notes = $derived((fade === 'corner' ? 0.7 : 0.75) * strength);
 </script>
@@ -35,17 +41,23 @@
   style:bottom={height === undefined ? '0' : 'auto'}
 >
   <div
-    class="banner-art-tile banner-art-lines"
-    style="-webkit-mask-image:url({linesTile});mask-image:url({linesTile});opacity:{lines}"
+    class="banner-art-tile"
+    style:-webkit-mask-image={mask(linesTile)}
+    style:mask-image={mask(linesTile)}
+    style:opacity={lines}
   ></div>
-  <div
-    class="banner-art-tile banner-art-notes"
-    style="background-image:url({notesTile});opacity:{notes}"
-  ></div>
+  {#each [[notesIconTile, 'banner-art-notes-icon'], [notesAccentTile, 'banner-art-notes-accent'], [notesTextTile, '']] as [tile, colour] (tile)}
+    <div
+      class={['banner-art-tile', colour]}
+      style:-webkit-mask-image={mask(tile)}
+      style:mask-image={mask(tile)}
+      style:opacity={notes}
+    ></div>
+  {/each}
 </div>
 
 <style>
-  /* The fade is a mask on the wrapper, the lines' colour a mask on the tile itself: two elements,
+  /* The fade is a mask on the wrapper, a tile's colour a mask on the tile itself: two elements,
      so the two masks multiply without mask-composite. */
   .banner-art {
     position: absolute;
@@ -80,12 +92,12 @@
     mask-image: linear-gradient(to left, transparent 22%, #000 62%);
   }
 
+  /* Every tile is one colour of the pattern, a mask over a colour of the theme (ReadingBackground):
+     the lines and the notes' sparkles over the card's text colour, the notes over the icon colour
+     and the accent. */
   .banner-art-tile {
     position: absolute;
     inset: 0;
-  }
-
-  .banner-art-lines {
     background-color: currentColor;
     -webkit-mask-repeat: repeat;
     mask-repeat: repeat;
@@ -95,9 +107,11 @@
     mask-size: 100rem 75rem;
   }
 
-  .banner-art-notes {
-    background-repeat: repeat;
-    background-position: var(--banner-art-offset);
-    background-size: 100rem 75rem;
+  .banner-art-notes-icon {
+    background-color: var(--icon-color);
+  }
+
+  .banner-art-notes-accent {
+    background-color: var(--accent);
   }
 </style>

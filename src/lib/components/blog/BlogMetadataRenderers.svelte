@@ -29,7 +29,7 @@
   <div class="row" style="flex-wrap:wrap">
     {#each tags as tag (tag)}
       <div
-        style="padding:{padding};border-radius:2rem;background-color:var(--secondary);color:var(--secondary-text)"
+        style="padding:{padding};border-radius:var(--control-radius-small);box-shadow:var(--bevel);background-color:var(--secondary);color:var(--secondary-text)"
       >
         {tag}
       </div>
