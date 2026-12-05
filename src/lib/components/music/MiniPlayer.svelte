@@ -135,10 +135,14 @@
     if (drag?.pointerId === event.pointerId) drag = null;
   }
 
-  /** Stops the song, and gives the focus back to the control it was started from. */
+  /**
+   * Stops the song, and gives the focus back to the control it was started from, where the page
+   * stands: that control may be far up the page (the Sheet Visualizer's Listen, above its whole
+   * sheet), and focusing it must not scroll the person back to it.
+   */
   function close() {
     const from = listenStore.close();
-    if (from?.isConnected) from.focus();
+    if (from?.isConnected) from.focus({ preventScroll: true });
   }
 
   /**

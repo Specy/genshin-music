@@ -217,6 +217,14 @@
     opacity: 0.5;
   }
 
+  /* THE MARK OF A LISTEN (sheetFollow.svelte.ts puts data-heard on the cell being heard): the
+     frame is outlined in the accent, as the Player marks its current one, a rest's empty frame
+     too, its fill and its dot left as they are, so the mark is seen to wait through a rest for as
+     long as it lasts and the sheet shows the song's tempo. */
+  .frame-outer-background:global([data-heard]) .frame-outer {
+    border-color: var(--accent);
+  }
+
   @media print {
     .frame-outer-background {
       content-visibility: visible;

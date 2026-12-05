@@ -17,9 +17,9 @@
    * scroll neither meets blank frames nor moves rows as their sizes become known.
    *
    * While this song is the one listened to (`listenKey`), the sheet follows it as the Player's
-   * sheet card follows a run (ADR-0010): the frame being heard is marked as the Player marks its
-   * current one, and its row is centred inside the panel, never by scrolling the page. Paused,
-   * the mark stays; stopped, ended or another song's listen, the sheet is back at its start.
+   * sheet card follows a run (ADR-0010, SheetFollow): the frame being heard is marked, a rest as
+   * its time comes too, and its row is centred inside the panel, never by scrolling the page.
+   * Paused, the mark stays; stopped, ended or another song's listen, the sheet is back at its start.
    *
    * With no song yet (null: its file is read in the browser, after the page is drawn), the panel
    * is drawn with its first rows of empty frames, unseen and out of reach: the page keeps its
@@ -28,17 +28,27 @@
    */
   import { onMount, tick, untrack } from 'svelte';
   import { browser } from '$app/env';
-  import { MediaQuery, createSubscriber } from 'svelte/reactivity';
+  import { MediaQuery } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { settingsService } from '$core/Services/SettingsService';
-  import { listenStore } from '$stores/ListenStore.svelte';
-  import { TempoChunk, TempoChunkColumn, VisualSong } from '$core/Songs/VisualSong';
+  import { TempoChunk, TempoChunkColumn, VisualSong, sheetTimeline } from '$core/Songs/VisualSong';
+  import { SheetFollow } from '../../pages/SheetVisualizer/sheetFollow.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
   import SheetFrame2 from '../../pages/SheetVisualizer/SheetFrame2.svelte';
   import SectionHeading from './SectionHeading.svelte';
-  import { t } from '$i18n/binding.svelte';
+  import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
+  import Switch from '../../inputs/Switch.svelte';
+  import StepperButton from '../../inputs/StepperButton.svelte';
+  import IconGear from '~icons/fa6-solid/gear';
+  import type {
+    SettingUpdate,
+    SettingUpdateKey,
+    SettingsNumber,
+    SettingsPropriety,
+  } from '$core/types/SettingsPropriety';
+  import { t, tNoteNameType } from '$i18n/binding.svelte';
 
   /** How many rows of frames show before the whole sheet is asked for, the last fading out. */
   const FIRST_ROWS = 3;
@@ -62,14 +72,33 @@
   } = $props();
 
   // The person's own settings live in the browser; the server draws the placeholder with the
-  // defaults.
-  const settings = browser
-    ? settingsService.getSheetVisualizerSettings()
-    : settingsService.getDefaultSheetVisualizerSettings();
+  // defaults. They are the Sheet Visualizer's, changed here from the cog on the sheet's heading
+  // (and so on that page too) as there from its Settings panel.
+  let settings = $state(
+    browser
+      ? settingsService.getSheetVisualizerSettings()
+      : settingsService.getDefaultSheetVisualizerSettings()
+  );
   const DEFAULT_FRAMES_PER_ROW =
     settingsService.getDefaultSheetVisualizerSettings().framesPerRow.value;
-  const framesPerRow = settings.framesPerRow.value;
-  const keyboardLayout = settings.noteNameType.value;
+  const framesPerRow = $derived(settings.framesPerRow.value);
+  const keyboardLayout = $derived(settings.noteNameType.value);
+
+  function changeSetting({ key, data }: SettingUpdate) {
+    settings = { ...settings, [key]: { ...settings[key as keyof typeof settings], ...data } };
+    settingsService.updateSheetVisualizerSettings(settings);
+  }
+
+  /** The settings, in the order the Sheet Visualizer lists them, for the cog's menu. */
+  const settingEntries = $derived(
+    Object.entries(settings) as [SettingUpdateKey, SettingsPropriety][]
+  );
+
+  function stepSetting(key: SettingUpdateKey, setting: SettingsNumber, sign: number) {
+    const next = setting.value + setting.increment * sign;
+    if (next < setting.threshold[0] || next > setting.threshold[1]) return;
+    changeSetting({ key, data: { ...setting, value: next } });
+  }
   const dotColor = $derived(ThemeProvider.layer('primary', 0.2).toString());
   //read by the frames only while multiColorRows is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
@@ -123,16 +152,12 @@
   const more = $derived(first.more);
   const cut = $derived(more && !whole);
 
-  /**
-   * This song's listen, once it has begun: `playing`, or `paused` where it stands. Null while it
-   * loads, once it ended (the store leaves it paused at its start), and for another song's.
-   */
-  const listen = $derived.by(() => {
-    const current = listenStore.current;
-    if (current === null || current.key !== listenKey) return null;
-    if (current.phase === 'playing') return 'playing';
-    return current.phase === 'paused' && current.positionS > 0 ? 'paused' : null;
-  });
+  /** The frames as drawn, with when each begins; followed while this song is listened to. */
+  const follow = new SheetFollow(
+    () => sheetTimeline(sheet?.chunks ?? []),
+    () => listenKey
+  );
+  const listen = $derived(follow.listen);
   /**
    * While the song is read: the first rows, of empty frames. As many as the server drew until the
    * page is mounted, so that hydration meets the same frames; the person's own count after.
@@ -161,84 +186,18 @@
         : first.chunks
   );
 
-  /** The frames that hold notes, in drawing order, with when each begins: what is heard. */
-  const heard = $derived.by(() => {
-    const frames: number[] = [];
-    const starts: number[] = [];
-    let index = 0;
-    for (const chunk of sheet?.chunks ?? []) {
-      for (const column of chunk.columns) {
-        if (column.notes.length > 0 && column.startMs !== null) {
-          frames.push(index);
-          starts.push(column.startMs);
-        }
-        index++;
-      }
-    }
-    return { frames, starts };
-  });
-
-  /**
-   * The Player's rule for its sheet's current frame (PlayerControlsStore's `sounded`): the frame
-   * holding the last note heard, kept until the next one is heard to begin; before the first
-   * note, the first frame. -1 when no frame holds a note.
-   */
-  function frameAt(ms: number): number {
-    const { frames, starts } = heard;
-    if (frames.length === 0) return -1;
-    let low = 0;
-    let high = starts.length - 1;
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
-      if (starts[middle] <= ms) low = middle;
-      else high = middle - 1;
-    }
-    return frames[low];
-  }
-
-  /**
-   * The audio clock as a reactive read: it ticks each animation frame while something reads it,
-   * that is while the song plays, and stops with the last reader.
-   */
-  const everyFrame = createSubscriber((update) => {
-    let next = requestAnimationFrame(function tick() {
-      update();
-      next = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(next);
-  });
-
-  /**
-   * The frame being heard, in drawing order; -1 when the song is not followed. Playing, it is read
-   * off the audio clock each animation frame; paused, off where the listen stands, which a seek
-   * moves. A frame that has not changed is the same number, and nothing below runs again.
-   */
-  const heardFrame = $derived.by(() => {
-    if (listen === null) return -1;
-    if (listen === 'paused') return frameAt((listenStore.current?.positionS ?? 0) * 1000);
-    everyFrame();
-    return frameAt(listenStore.positionNow() * 1000);
-  });
+  /** The frame being heard, in drawing order; -1 when the song is not followed. */
+  const heardFrame = $derived(follow.frame);
 
   let panel: HTMLElement | undefined = $state();
   let view: HTMLDivElement | undefined = $state();
   let frames: HTMLDivElement | undefined = $state();
   let viewWidth = $state(0);
 
-  /**
-   * The mark, as an attribute on the frame's own cell: SheetFrame2 draws a chunk's columns as
-   * bare cells of this grid, so the cell at the frame's index is the frame, and the frames are
-   * neither drawn again nor told anything when the mark moves.
-   */
-  let marked: Element | null = null;
-  $effect(() => {
-    void shown;
-    const next = heardFrame < 0 ? null : (frames?.children[heardFrame] ?? null);
-    if (next === marked) return;
-    marked?.removeAttribute('data-heard');
-    next?.setAttribute('data-heard', '');
-    marked = next;
-  });
+  follow.markIn(
+    () => frames,
+    () => shown
+  );
 
   /**
    * Measured while the song is followed: where the rows begin in the box, under its title; a
@@ -343,7 +302,68 @@
       id="song-sheet-title"
       title={t('library_song:sheet')}
       class="song-sheet-heading"
-    />
+    >
+      {#snippet aside()}
+        <!-- The Sheet Visualizer's settings, in a dropdown drawn as a Settings panel is. -->
+        <FloatingDropdown
+          Icon={IconGear}
+          class="song-sheet-settings"
+          tooltip={t('menu:settings_menu')}
+          offset={2}
+        >
+          <!-- Its own rows, in the menu's colours: a label and its control, nothing of a Settings
+               panel's paper, cards or section titles. -->
+          <div class="sheet-settings">
+            {#each settingEntries as [key, setting] (key)}
+              <div class="sheet-setting">
+                <span class="sheet-setting-label">{t(`settings:props.${setting.name}`)}</span>
+                {#if setting.type === 'select'}
+                  <select
+                    class="app-select sheet-setting-control"
+                    aria-label={t(`settings:props.${setting.name}`)}
+                    value={setting.value}
+                    onchange={(e) =>
+                      changeSetting({
+                        key,
+                        data: {
+                          ...setting,
+                          value:
+                            typeof setting.options[0] === 'number'
+                              ? Number(e.currentTarget.value)
+                              : e.currentTarget.value,
+                        },
+                      })}
+                  >
+                    {#each setting.options as option (option)}
+                      <option value={option}>{tNoteNameType(option)}</option>
+                    {/each}
+                  </select>
+                {:else if setting.type === 'checkbox'}
+                  <Switch
+                    checked={setting.value}
+                    onchange={(value) => changeSetting({ key, data: { ...setting, value } })}
+                  />
+                {:else if setting.type === 'number'}
+                  <div class="sheet-setting-control sheet-setting-stepper">
+                    <StepperButton
+                      direction="decrement"
+                      disabled={setting.value <= setting.threshold[0]}
+                      onclick={() => stepSetting(key, setting, -1)}
+                    />
+                    <span class="sheet-setting-value">{setting.value}</span>
+                    <StepperButton
+                      direction="increment"
+                      disabled={setting.value >= setting.threshold[1]}
+                      onclick={() => stepSetting(key, setting, 1)}
+                    />
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        </FloatingDropdown>
+      {/snippet}
+    </SectionHeading>
   {/snippet}
   {#if sheet === null && !waiting}
     {@render heading()}
@@ -379,6 +399,53 @@
 </section>
 
 <style>
+  /* THE COG'S MENU: the App's dropdown as it is, holding a few rows of its own - a label and its
+     control (the App's select, switch and stepper), split by faint lines in the menu's own text
+     colour. */
+  .sheet-settings {
+    display: flex;
+    flex-direction: column;
+    width: min(19rem, calc(100vw - 2rem));
+    padding: 0.1rem 0.25rem;
+    font-size: 0.85rem;
+  }
+
+  .sheet-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.25rem;
+    padding: 0.25rem 0 0.25rem 0.25rem;
+  }
+
+  .sheet-setting + .sheet-setting {
+    border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  .sheet-setting-label {
+    min-width: 0;
+  }
+
+  .sheet-setting-control {
+    flex-shrink: 0;
+    width: 8rem;
+  }
+
+  .sheet-setting-stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.1875rem;
+  }
+
+  .sheet-setting-value {
+    flex: 1;
+    text-align: center;
+    font-family: var(--font-controls);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Holding its place until the song is read. */
   .song-sheet-waiting {
     visibility: hidden;
@@ -415,7 +482,7 @@
     width: 100%;
   }
 
-  /* Its frames sit in the panel as its inner tiles do; the one heard is marked as the Player's.
+  /* Its frames sit in the panel as its inner tiles do; the one heard is marked by SheetFrame2.
      All of them drawn: the frames are cheap, and drawn only near the screen they came in blank,
      and at a guessed height, under a fast scroll. */
   .song-sheet-frames :global(.frame-outer-background) {
@@ -425,10 +492,6 @@
   .song-sheet-frames :global(.frame-outer) {
     border-color: var(--inner-tile);
     background-color: var(--inner-tile);
-  }
-
-  .song-sheet-frames :global([data-heard] .frame-outer) {
-    border-color: var(--accent);
   }
 
   /* The box the sheet scrolls in while it is followed, the title first in it: positioned, for the
@@ -445,6 +508,14 @@
 
   .song-sheet-view :global(.section-heading.song-sheet-heading) {
     margin-bottom: var(--song-sheet-gap);
+  }
+
+  /* A sheet that can be opened whole keeps its scrollbar's room from the start: opening it brings
+     the scrollbar, and without the room kept every frame narrowed and the rows jumped. The room
+     and not an always-shown bar (overflow: scroll), which would draw an empty track on the folded
+     sheet with classic scrollbars; overlay scrollbars take no room either way. */
+  .song-sheet-pilled .song-sheet-view {
+    scrollbar-gutter: stable;
   }
 
   /* The whole sheet: a box of its own height, which the person scrolls too. */

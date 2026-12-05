@@ -1,8 +1,9 @@
 /**
  * What is being listened to (the interface study, 3.6): one song at a time in the whole App, played
  * through its own instruments on a page with no keyboard (src/lib/music/listen/playback.ts). The
- * Listen buttons and the mini player read it and call it; it is loaded only while the music switch
- * is on (src/lib/music/switch.svelte.ts), by the parts that use it.
+ * Listen buttons and the mini player read it and call it; the Song Library's parts load it only
+ * while the music switch is on (src/lib/music/switch.svelte.ts). The Sheet Visualizer loads it
+ * always, for the songs the App holds itself (ListenRequest.local), which need no switch.
  *
  * One at a time: a listen stops the one before it, and pauses the Player's song if one is playing;
  * the Player starting a song stops the listen, as the switch turning off does. Leaving the page stops
@@ -47,6 +48,12 @@ export interface ListenRequest {
    * player's title links to it wherever the listen goes on. Left out where the song has none.
    */
   readonly page?: string;
+  /**
+   * A song the App itself holds, as the Sheet Visualizer's (the person's own, or one they opened):
+   * nothing of the Song Library is needed to play it, so it plays, and goes on playing, with the
+   * music switch off too. Left out, a listen needs the switch on.
+   */
+  readonly local?: boolean;
 }
 
 export interface Listening {
@@ -131,6 +138,8 @@ export class ListenStore {
   private run = 0;
   /** Counts the presses of play and pause: a resume that sees a later one gives up. */
   private asks = 0;
+  /** Whether the listen is of a song the App holds (ListenRequest.local): the switch is not asked. */
+  private local = false;
   /** The control the listen was started from, which takes the focus back when it is closed. */
   private startedFrom: HTMLElement | null = null;
   private stopTicking: (() => void) | null = null;
@@ -151,9 +160,11 @@ export class ListenStore {
    * the control pressed, which takes the focus back when the mini player is closed.
    */
   async listen(request: ListenRequest, from: HTMLElement | null = null): Promise<void> {
-    if (!music.on) return;
+    const local = request.local === true;
+    if (!music.on && !local) return;
     // The instruments are kept: what the next song shares with this one is not loaded again.
     this.halt();
+    this.local = local;
     const run = this.run;
     const wanted = () => run === this.run;
     this.startedFrom = from;
@@ -411,7 +422,7 @@ export class ListenStore {
     const stopEffects = $effect.root(() => {
       $effect(() => {
         const othersPlay = playerPlays();
-        if (!music.on || othersPlay) untrack(() => this.stop());
+        if ((!music.on && !this.local) || othersPlay) untrack(() => this.stop());
       });
     });
     this.stopWatching = () => {

@@ -1,17 +1,19 @@
 <script lang="ts">
   import { documentTitle } from '$lib/seo';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { isComposedOrRecorded } from '$core/utils/Utilities';
   import { songService } from '$core/Services/SongService';
-  import { VisualSong } from '$core/Songs/VisualSong';
+  import { VisualSong, sheetTimeline } from '$core/Songs/VisualSong';
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { NoteNameType } from '$lib/games/types';
   import { track } from '$lib/analytics';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { settingsService } from '$core/Services/SettingsService';
   import type { SettingUpdate } from '$core/types/SettingsPropriety';
@@ -21,6 +23,9 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import SheetVisualizerMenu from '$cmp/pages/SheetVisualizer/SheetVisualizerMenu.svelte';
   import SheetFrame2 from '$cmp/pages/SheetVisualizer/SheetFrame2.svelte';
+  import { SheetFollow } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
+  import ListenButton from '$cmp/music/ListenButton.svelte';
+  import MiniPlayer from '$cmp/music/MiniPlayer.svelte';
 
   let sheet = $state<VisualSong | null>(null);
   let currentSong = $state<SerializedSong | null>(null);
@@ -33,6 +38,10 @@
   let settings = $state(settingsService.getDefaultSheetVisualizerSettings());
 
   const keyboardLayout = $derived(settings.noteNameType.value);
+  // THE TEXT UNDER THE SHEET is written in the frames' own note names, except when the frames show
+  // none ("No Text"): a text of no names is empty, so it is written in ABC then, and the sheet is
+  // still there to copy as text.
+  const textLayout: NoteNameType = $derived(keyboardLayout === 'No Text' ? 'ABC' : keyboardLayout);
   const flattenSpaces = $derived(settings.mergeEmptySpaces.value);
   const multiColor = $derived(settings.multiColorRows.value);
   const framesPerRow = $derived(settings.framesPerRow.value);
@@ -100,7 +109,67 @@
   }
 
   $effect(() => {
-    if (currentSong) loadSong(currentSong, keyboardLayout);
+    if (currentSong) loadSong(currentSong, textLayout);
+  });
+
+  /**
+   * LISTENING TO THE SHEET, as a song of the Song Library is listened to on its page: Listen by
+   * the title, the mini player at the page's foot, and the sheet following the listen
+   * (SheetFollow), its rests marked as their time comes. The song is the App's own, so it plays
+   * with the music switch off (ListenRequest.local). Another song opened stops it.
+   */
+  const listenRequest = $derived.by((): ListenRequest | null => {
+    if (currentSong === null) return null;
+    const song = $state.snapshot(currentSong) as SerializedSong;
+    return {
+      key: `sheet-visualizer:${song.id ?? song.name}`,
+      name: song.name,
+      author: null,
+      local: true,
+      song: () => Promise.resolve(song),
+    };
+  });
+  const listenKey = $derived(listenRequest?.key ?? null);
+  $effect(() => {
+    const key = listenKey;
+    if (key === null) return;
+    return () => {
+      if (untrack(() => listenStore.current?.key) === key) listenStore.stop();
+    };
+  });
+
+  const follow = new SheetFollow(
+    () => sheetTimeline(sheet?.chunks ?? []),
+    () => listenKey
+  );
+  follow.markIn(
+    () => ref,
+    () => sheet
+  );
+
+  /**
+   * The heard frame's row centred on the screen when the row changes, as the Player centres its
+   * current frame: the sheet is the page here, so the page scrolls. A row is told by where its
+   * cells stand, the grid's columns being the stylesheet's to choose upright.
+   */
+  const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
+  let followedRow: number | null = null;
+  $effect(() => {
+    const frame = follow.frame;
+    const grid = ref;
+    untrack(() => {
+      const cell = frame < 0 ? null : grid?.children[frame];
+      if (!(cell instanceof HTMLElement)) {
+        followedRow = null;
+        return;
+      }
+      if (cell.offsetTop === followedRow) return;
+      followedRow = cell.offsetTop;
+      cell.scrollIntoView({
+        block: 'center',
+        behavior: reducedMotion.current ? 'instant' : 'smooth',
+      });
+    });
   });
 
   const pageTitle = $derived(
@@ -136,37 +205,47 @@
         <h2 class="sheet-title text-ellipsis" style="margin-top:0.8rem">
           {currentSong ? currentSong.name : t('sheet_visualizer:no_song_selected')}
         </h2>
-        {#if currentSong}
+        {#if currentSong && listenRequest}
           <!-- The 0.4rem that used to be an inline margin-left is the .sheet-header gap now:
                identical spacing between the two while they sit side by side, and nothing inline
                for the portrait rule (which stacks them) to have to fight with !important. -->
-          <AppButton onclick={() => window.print()} style="min-width:fit-content">
-            {t('sheet_visualizer:print_as_pdf')}
-          </AppButton>
+          <div class="sheet-actions">
+            <ListenButton song={listenRequest} labelled />
+            <AppButton onclick={() => window.print()} style="min-width:fit-content">
+              {t('sheet_visualizer:print_as_pdf')}
+            </AppButton>
+          </div>
         {/if}
       </div>
       <div style="color:var(--background-text)">
         {t('sheet_visualizer:sheet_visualizer_instructions')}
       </div>
     </div>
-    <!-- framesPerRow rides in as a custom property rather than as an inline grid-template-columns,
+    <!-- THE SHEET ON A PANEL, under the frames and their text only, in the Song Library sheet's
+         glass. Only once there is a sheet; printing strips it away (the print block below). -->
+    <div class={['sheet-panel', sheet !== null && 'sheet-panel-shown']}>
+      <!-- framesPerRow rides in as a custom property rather than as an inline grid-template-columns,
          so the portrait rule below can restate the track list (clamping how narrow a frame may get)
          from the stylesheet instead of having to outrank an inline declaration. -->
-    <div
-      class="visualizer-frame-wrapper"
-      style="--frames-per-row:{framesPerRow};--sheet-cols:{game.notes
-        .perRow};--sheet-dot-color:{dotColor};--sheet-row-color-0:{rowColors[0]};--sheet-row-color-1:{rowColors[1]};--sheet-row-color-2:{rowColors[2]}"
-      bind:this={ref}
-    >
-      {#if sheet}
-        {#each sheet.chunks as chunk, i (i)}
-          <SheetFrame2 {chunk} rows={3} {keyboardLayout} colorByRow={multiColor} />
-        {/each}
+      <div
+        class="visualizer-frame-wrapper"
+        style="--frames-per-row:{framesPerRow};--sheet-cols:{game.notes
+          .perRow};--sheet-dot-color:{dotColor};--sheet-row-color-0:{rowColors[0]};--sheet-row-color-1:{rowColors[1]};--sheet-row-color-2:{rowColors[2]}"
+        bind:this={ref}
+      >
+        {#if sheet}
+          {#each sheet.chunks as chunk, i (i)}
+            <SheetFrame2 {chunk} rows={3} {keyboardLayout} colorByRow={multiColor} />
+          {/each}
+        {/if}
+      </div>
+      {#if songAsText.trim().length > 0}
+        <pre class="text-notation-wrapper">{songAsText}</pre>
       {/if}
     </div>
-    {#if songAsText.trim().length > 0}
-      <pre class="text-notation-wrapper">{songAsText}</pre>
-    {/if}
+  </div>
+  <div class="no-print">
+    <MiniPlayer />
   </div>
 </DefaultPage>
 
@@ -185,13 +264,38 @@
     gap: 0.4rem;
   }
 
-  .visualizer-frame-wrapper {
+  .sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  /* Under the sheet only, and only once there is one, in the Song Library sheet's fill (App.css's
+     `--glass-fill`, as its `glass-plain` panel), so the two sheets sit on the same surface. */
+  .sheet-panel {
     width: 100%;
     margin-top: 1rem;
+  }
+
+  .sheet-panel-shown {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1rem;
+    border-radius: var(--radius-panel);
+    background-color: var(--glass-fill);
+    color: var(--primary-text);
+    box-shadow:
+      var(--bevel),
+      0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
+  }
+
+  .visualizer-frame-wrapper {
+    width: 100%;
     display: grid;
     justify-items: center;
     row-gap: 0.2rem;
-    padding-top: 1rem;
     grid-template-columns: repeat(var(--frames-per-row, 5), 1fr);
     justify-content: center;
   }
@@ -207,7 +311,7 @@
     -webkit-user-select: text;
     user-select: text;
     cursor: text;
-    margin-top: 2rem;
+    margin: 0;
   }
 
   /* PORTRAIT. A phone held upright is roughly a third as wide as the layout this page was drawn
@@ -277,6 +381,12 @@
     .text-notation-wrapper {
       background-color: transparent;
       color: black;
+    }
+    /* the panel is the screen's: on paper the sheet stands alone */
+    .sheet-panel {
+      background: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
     }
   }
 </style>
