@@ -53,6 +53,7 @@
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import IconHardDrive from '~icons/fa6-solid/hard-drive';
   import IconCheck from '~icons/fa6-solid/check';
+  import IconHeart from '~icons/lucide/heart';
 
   let {
     // Popup only: every link closes the overlay it floats over. The page variant leaves this
@@ -180,14 +181,20 @@
   <AppLink
     {href}
     onclick={onNavigate}
-    class={['middle-size-page', 'glass', 'row', isCurrent && 'current-page']}
+    class={['middle-size-page', 'glass-fill', 'bevel', 'row', isCurrent && 'current-page']}
   >
     {@render icon()}
-    <span class="row-centered" style="font-size:1rem">{label}</span>
+    <span class="middle-size-page-label">{label}</span>
   </AppLink>
 {/snippet}
 
-{#snippet pageRedirect(pageKey: PagesVersionsKeys, href: string, isCurrent: boolean, label: string)}
+{#snippet pageRedirect(
+  pageKey: PagesVersionsKeys,
+  href: string,
+  isCurrent: boolean,
+  label: string,
+  icon?: Snippet
+)}
   {@const visited = hasVisitedPage(pageKey)}
   <AppLink
     {href}
@@ -195,8 +202,14 @@
     class={[!visited && 'non-visited', isCurrent && 'current-page']}
     style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
   >
+    {@render icon?.()}
     {label}
   </AppLink>
+{/snippet}
+
+<!-- Donate's heart, in the red-pink of specy.app's own donate heart. -->
+{#snippet donateHeart()}
+  <IconHeart class="home-donate-heart" aria-hidden="true" />
 {/snippet}
 
 {#snippet vsrgComposerIcon()}
@@ -316,36 +329,6 @@
   >
 {/snippet}
 
-{#snippet faCompactDiscIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 496 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M248 8C111 8 0 119 0 256s111 248 248 248 248-111 248-248S385 8 248 8zM88 256H56c0-105.9 86.1-192 192-192v32c-88.2 0-160 71.8-160 160zm160 96c-53 0-96-43-96-96s43-96 96-96 96 43 96 96-43 96-96 96zm0-128c-17.7 0-32 14.3-32 32s14.3 32 32 32 32-14.3 32-32-14.3-32-32-32z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet bsMusicPlayerFillIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 16 16"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path d="M8 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2" /><path
-      d="M4 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm1 2h6a1 1 0 0 1 1 1v2.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1m3 12a3 3 0 1 1 0-6 3 3 0 0 1 0 6"
-    /></svg
-  >
-{/snippet}
-
 <div class="home-padded column">
   {#if alwaysShowTitle || breakpoint || !hasVisited}
     <div class="home-top">
@@ -428,6 +411,8 @@
       class={[
         !hasVisitedPage('composer') && 'non-visited',
         'home-content-element',
+        'glass-fill',
+        'bevel',
         currentPage === '/composer' && 'current-page',
       ]}
       href="/composer"
@@ -438,16 +423,13 @@
         class="home-content-background"
         style="background-image:url('{gameAsset('manifestData/composer.webp')}')"
       ></div>
-      <div class="home-content-main glass">
-        <h2 class="home-content-title">
-          {@render faCompactDiscIcon()}
-          {t('home:composer_name')}
-        </h2>
+      <div class="home-content-main">
+        <div class="home-content-head">
+          <h2 class="home-content-title">{t('home:composer_name')}</h2>
+          <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
+        </div>
         <div class="home-content-text">
           {t('home:composer_description')}
-        </div>
-        <div class="home-content-open">
-          <button>{t('common:open').toUpperCase()}</button>
         </div>
       </div>
     </AppLink>
@@ -456,6 +438,8 @@
       class={[
         !hasVisitedPage('player') && 'non-visited',
         'home-content-element',
+        'glass-fill',
+        'bevel',
         currentPage === '/player' && 'current-page',
       ]}
       href="/player"
@@ -466,16 +450,13 @@
         class="home-content-background"
         style="background-image:url('{gameAsset('manifestData/player.webp')}')"
       ></div>
-      <div class="home-content-main glass">
-        <h2 class="home-content-title">
-          {@render bsMusicPlayerFillIcon()}
-          {t('home:player_name')}
-        </h2>
+      <div class="home-content-main">
+        <div class="home-content-head">
+          <h2 class="home-content-title">{t('home:player_name')}</h2>
+          <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
+        </div>
         <div class="home-content-text">
           {t('home:player_description')}
-        </div>
-        <div class="home-content-open">
-          <button>{t('common:open').toUpperCase()}</button>
         </div>
       </div>
     </AppLink>
@@ -485,7 +466,7 @@
   {#if libraryShown}
     {@const visited = hasVisitedPage('library')}
     <AppLink
-      class={['library-home-card', !visited && 'non-visited']}
+      class={['library-home-card', 'glass-fill', 'bevel', !visited && 'non-visited']}
       href="/library"
       style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
@@ -495,10 +476,10 @@
         <span class="library-home-title">{t('library:title')}</span>
         <span class="library-home-description">{t('library:home_text')}</span>
       </span>
-      <span class="library-home-open">{t('common:open').toUpperCase()}</span>
+      <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
     </AppLink>
   {/if}
-  <div class="row space-around middle-size-pages-wrapper">
+  <div class="middle-size-pages-wrapper">
     {@render middleSizePage(
       '/vsrg-composer',
       currentPage === '/vsrg-composer',
@@ -521,7 +502,13 @@
   <div class="home-separator"></div>
   <div class="page-redirect-wrapper">
     {#if !isTwa}
-      {@render pageRedirect('donate', '/donate', currentPage === '/donate', t('common:donate'))}
+      {@render pageRedirect(
+        'donate',
+        '/donate',
+        currentPage === '/donate',
+        t('common:donate'),
+        donateHeart
+      )}
     {/if}
 
     {@render pageRedirect(
@@ -556,7 +543,7 @@
       {t('home:other_apps_name')}
     </a>
     {#if pwaStore.state.installEvent}
-      <AppButton onclick={pwaStore.install} cssVar="accent">
+      <AppButton onclick={pwaStore.install} cssVar="accent" class="home-chip-accent">
         {@render faDownloadIcon()}
         {t('home:install_app')}
       </AppButton>
@@ -564,7 +551,7 @@
       <AppLink
         href="/blog/posts/add-to-home-screen"
         onclick={onNavigate}
-        style="background-color:var(--accent);color:var(--accent-text)"
+        class="home-chip-accent bevel-accent"
       >
         {@render faDownloadIcon()}
         {t('home:install_app')}
@@ -634,9 +621,12 @@
      `.middle-size-page` and `.middle-size-page:hover` deliberately stayed in App.css - see the
      note next to them there.
      ================================================================================== */
+  /* THE COLUMN: centred, at most 48rem wide (the width it always had, which the App's text sizes
+     are made for), sized so the whole page fits a 844 x 390 landscape phone without scrolling. */
   .home-padded {
-    padding: 0.6rem;
+    width: 100%;
     max-width: 48rem;
+    padding: 0.6rem 0 0.4rem;
     margin: 0 auto;
   }
 
@@ -652,29 +642,109 @@
     font-size: 0.8rem;
   }
 
+  /* THE TWO TOOL CARDS, side by side. Outside, each is a secondary button in glass (App.css's
+     `.glass-fill` and `.bevel`, in the markup); inside, a screenshot of the tool fills it from the top and fades
+     out down the card, so the card's own colour is behind the words at its foot. */
   .home-content {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr;
-    gap: 1rem;
-    justify-items: center;
+    gap: 0.625rem;
     width: 100%;
   }
 
   :global(.home-content-element) {
+    display: block;
     width: 100%;
-    min-height: 10rem;
+    /* the heights the cards always had: 10rem, 8.5rem on the phone tier (below) */
+    height: 10rem;
     color: var(--primary-text);
-    border-radius: 0.5rem;
+    border-radius: var(--control-radius);
     position: relative;
+    text-decoration: none;
     transition: all 0.15s ease-out;
-
     cursor: pointer;
   }
 
-  :global(.home-content-element:hover) {
-    transform: scale(1.02);
-    filter: brightness(1.1);
+  @media only screen and (max-width: 920px) {
+    :global(.home-content-element) {
+      height: 8.5rem;
+    }
+  }
+
+  @media (hover: hover) {
+    :global(.home-content-element:hover) {
+      filter: brightness(1.08);
+    }
+  }
+
+  :global(.home-content-element:active) {
+    transform: scale(0.98);
+    transition: all 0.1s ease-out;
+  }
+
+  /* Fully there down to 36% of the card, gone by 82%: the screenshot reads as a picture of the tool
+     and the words below it sit on the card's plain colour. */
+  .home-content-background {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-size: cover;
+    background-position: top center;
+    background-repeat: no-repeat;
+    -webkit-mask-image: linear-gradient(to bottom, #000 36%, transparent 82%);
+    mask-image: linear-gradient(to bottom, #000 36%, transparent 82%);
+  }
+
+  .home-content-main {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    padding: 0.75rem;
+  }
+
+  .home-content-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  /* The words carry a soft shadow of the card's own deepest tone, so they stay legible where the
+     screenshot has not quite faded out under them, on any theme. */
+  .home-content-title,
+  .home-content-text {
+    text-shadow: 0 1px 2px color-mix(in srgb, var(--primary-darken-20) 85%, transparent);
+  }
+
+  .home-content-title {
+    margin: 0;
+    min-width: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+
+  .home-content-text {
+    font-size: 0.8rem;
+    line-height: 1rem;
+  }
+
+  /* OPEN: a small primary button, drawn rather than nested (a button inside the card's link is not
+     valid markup, and the whole card is what is pressed). */
+  .home-open {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 0.4rem 1.5rem;
+    border-radius: var(--control-radius-small);
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-shadow: none;
   }
 
   .home-welcome {
@@ -795,72 +865,13 @@
     transform: scale(0.97);
   }
 
-  /* The blur over the page's screenshot is the glass's own, turned down from the utility's 2px so
-     the screenshot still reads as a picture of the page; the 0.7 fill is what keeps the text legible. */
-  .home-content-main {
-    --glass-blur: 0.5px;
-    padding: 0.5rem;
-    display: flex;
-    position: absolute;
-    flex-direction: column;
-    align-items: center;
-    border-radius: 0.5rem;
-    width: 100%;
-    height: 100%;
-    transition: all 0.2s ease-out;
-  }
-
-  :global(.home-content-element:active) {
-    transform: scale(0.97);
-    transition: all 0.1s ease-out;
-  }
-
-  .home-content-background {
-    position: absolute;
-    height: 100%;
-    border-radius: 0.5rem;
-    width: 100%;
-    background-size: cover;
-    overflow: hidden;
-  }
-
-  .home-content-title {
-    margin: 0;
-    font-size: inherit;
-    font-weight: inherit;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-bottom: solid 1px var(--secondary);
-    width: 94%;
-    padding-bottom: 0.3rem;
-    font-size: 1.2rem;
-  }
-
-  .home-content-title svg {
-    margin-right: 0.5rem;
-  }
-
-  .home-content-text {
-    font-size: 0.8rem;
-    margin-top: 0.25rem;
-    padding: 0.25rem;
-    text-align: center;
-    line-height: 1rem;
-  }
-
-  .home-content-open {
-    display: flex;
-    justify-content: center;
-    margin-top: auto;
-  }
-
   /* Was one rule with `.home-dont-show-again *`; that half moved to Home.svelte, which owns the
      hide-on-open button, and this half stayed with the Row it sits on here. */
   :global(.home-app-scaling *) {
     white-space: nowrap;
   }
 
+  /* The "Beta" corner ribbon, on the accent. */
   .top-right-home-label {
     background-color: var(--accent);
     color: var(--accent-text);
@@ -873,47 +884,61 @@
     padding: 0rem 3rem;
     height: 4rem;
     font-size: 1.5rem;
+    font-weight: 700;
     right: 0;
     /*kinda hacky way to make this but eh */
     transform: rotate(45deg) translate(20%, -70%);
   }
 
-  :global(.home-app-scaling button) {
-    margin-left: 0.2rem;
-    min-width: unset;
-    padding: 0rem;
-    width: 1.5rem;
-    font-size: 0.6rem;
-    font-weight: bold;
-    height: 1.5rem;
+  :global(.home-app-scaling) {
+    gap: 0.25rem;
   }
 
+  :global(.home-app-scaling button) {
+    min-width: unset;
+    min-height: unset;
+    padding: 0rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--control-radius-small);
+    font-size: 0.6rem;
+    font-weight: bold;
+  }
+
+  /* THE LINKS: a wrapping row of secondary chips - App.css's button look at a chip's size. */
   .page-redirect-wrapper {
-    margin-top: 0.8rem;
     display: flex;
     flex-wrap: wrap;
+    gap: 0.375rem;
     width: 100%;
   }
 
-  /* THE GLASS IS DRAWN BY `::before`, BEHIND THE BUTTON, and not by the button itself: a
-     backdrop-filter makes its element a stacking context, and a "New!" tag (`.non-visited::after`
-     below) inside one is drawn under the next button, which overlaps the corner it hangs over. With
-     the filter on a pseudo-element the button stays out of the stacking order and every tag is
-     above every button. The fill is App.css's `.glass`, spelled out because this rule outranks it. */
   .page-redirect-wrapper :global(a),
   .page-redirect-wrapper :global(button) {
     position: relative;
-    background-color: transparent;
-    margin: 0.2rem;
-    color: var(--primary-text);
-    border-radius: 0.5rem;
-    border: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: unset;
+    min-height: unset;
+    margin: 0;
     padding: 0.4rem 1rem;
+    border: none;
+    border-radius: var(--control-radius-small);
+    background-color: transparent;
+    color: var(--primary-text);
     font-size: 0.9rem;
+    font-weight: 700;
     cursor: pointer;
-    transition: all 0.1s linear;
+    box-shadow: var(--bevel);
+    transition: filter 0.1s linear;
   }
 
+  /* THE GLASS IS DRAWN BY `::before`, BEHIND THE CHIP, and not by the chip itself: a
+     backdrop-filter makes its element a stacking context, and a "New!" pill (`.non-visited::after`
+     below) inside one is drawn under the next chip, which overlaps the corner it sits on. With the
+     filter on a pseudo-element the chip stays out of the stacking order and every pill is above
+     every chip. The fill and blur are App.css's `--glass-fill` and `--glass-filter`. */
   .page-redirect-wrapper :global(a)::before,
   .page-redirect-wrapper :global(button)::before {
     content: '';
@@ -921,19 +946,52 @@
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
+    background-color: var(--glass-fill);
     -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
     backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
   }
 
+  /* A chip with a leading icon (Donate's heart, Install App's download): the space left of the icon
+     is the space above it, as App.css's LEADING ICON RULE has it, and 0.125rem more (user's call:
+     exactly equal read as a touch tight at a chip's size). The chip is its line plus 0.4rem above
+     and below, so the space above an icon of 1.2em (iconify's size) is 0.4rem plus half of what
+     the line is taller than the icon. */
+  .page-redirect-wrapper :global(a:has(> svg:first-child)),
+  .page-redirect-wrapper :global(button:has(> svg:first-child)) {
+    padding-left: calc(0.525rem + (1lh - 1.2em) / 2);
+  }
+
+  /* specy.app's donate heart colour (its BeatingHeart's fill). Lucide's heart, filled in: its
+     outline drawn and filled in the one colour gives round lobes on both sides, as specy.app's
+     heart has. Font Awesome's solid heart runs straight down its two sides, which at a chip's size
+     snaps to a pixel column and reads as the heart cut off at the edge. */
+  .page-redirect-wrapper :global(.home-donate-heart) {
+    flex-shrink: 0;
+    color: rgb(214 48 79);
+  }
+
+  .page-redirect-wrapper :global(.home-donate-heart path) {
+    fill: currentColor;
+  }
+
+  /* Install App, the one primary chip: solid on the accent, its download icon leading. */
+  .page-redirect-wrapper :global(.home-chip-accent) {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    box-shadow: var(--bevel-accent);
+  }
+
+  .page-redirect-wrapper :global(.home-chip-accent)::before {
+    display: none;
+  }
+
   /* Pointer-only (see App.css's `.app-button:hover`), and this one had to be guarded HERE: Svelte
-     scopes the wrapper half of the selector, so it lands at (0,3,1) and out-specifies the (0,2,0)
-     `.app-button:hover` guarded upstream - the Install button in the markup above is an AppButton,
-     so the upstream guard never reached it. Two controls in this wrapper survive their own tap and would
-     have kept the brightness afterwards: Install stays mounted when the native prompt is DISMISSED
+     scopes the wrapper half of the selector, so it out-specifies the `.app-button:hover` guarded
+     upstream - the Install button in the markup above is an AppButton, so the upstream guard never
+     reached it. Two controls in this wrapper survive their own tap and would have kept the
+     brightness afterwards: Install stays mounted when the native prompt is DISMISSED
      (PwaStore.install only clears `installEvent` on `accepted`), and the specy.app link
-     preventDefaults itself to raise a confirm instead of navigating. The rest are AppLinks that
-     navigate away and unmount, which is why only those two ever showed it. */
+     preventDefaults itself to raise a confirm instead of navigating. */
   @media (hover: hover) {
     .page-redirect-wrapper :global(a:hover),
     .page-redirect-wrapper :global(button:hover) {
@@ -941,22 +999,17 @@
     }
   }
 
-  /* Glass like the cards above it (App.css's `.glass`, spelled out because this rule outranks it). */
+  /* THE SONG LIBRARY ROW, under the two cards: the same glass button outside (`.glass-fill` and
+     `.bevel` in the markup), the book, and OPEN at its end. */
   :global(.library-home-card) {
     display: flex;
     align-items: center;
-    gap: 0.8rem;
+    gap: 0.6875rem;
     width: 100%;
     min-height: 3.6rem;
-    margin-top: 1rem;
+    margin-top: 0.625rem;
     padding: 0.5rem 0.8rem;
-    border-radius: 0.5rem;
-    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
-    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
-    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
+    border-radius: var(--control-radius);
     color: var(--primary-text);
     text-decoration: none;
     transition: all 0.15s ease-out;
@@ -964,8 +1017,7 @@
 
   @media (hover: hover) {
     :global(.library-home-card:hover) {
-      transform: scale(1.01);
-      filter: brightness(1.1);
+      filter: brightness(1.08);
     }
   }
 
@@ -987,32 +1039,12 @@
 
   .library-home-title {
     font-size: 1.1rem;
+    font-weight: 700;
   }
 
   .library-home-description {
     font-size: 0.8rem;
     opacity: 0.8;
-  }
-
-  .library-home-open {
-    flex-shrink: 0;
-    padding: 0.4rem 1.2rem;
-    border-radius: 0.5rem;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    font-size: 0.8rem;
-  }
-
-  @media only screen and (max-width: 920px) {
-    :global(.library-home-card) {
-      margin-top: 0.8rem;
-    }
-  }
-
-  @media screen and (orientation: portrait) {
-    :global(.library-home-card) {
-      margin-top: 0.5rem;
-    }
   }
 
   /* On a phone in portrait, place the smaller icon inline with the heading so the description below
@@ -1025,6 +1057,8 @@
       align-items: center;
       column-gap: 0.45rem;
       row-gap: 0.2rem;
+      padding-top: 0.4rem;
+      padding-bottom: 0.4rem;
     }
 
     :global(.library-home-card) :global(.library-home-icon) {
@@ -1047,37 +1081,64 @@
       grid-row: 2;
     }
 
-    .library-home-open {
+    :global(.library-home-card) .home-open {
+      padding: 0.4rem 1.2rem;
       grid-column: 3;
       grid-row: 1 / -1;
       margin-left: 0.35rem;
     }
   }
 
+  /* The library row's OPEN, a little narrower than the cards' as it always was. */
+  :global(.library-home-card) .home-open {
+    padding: 0.4rem 1.2rem;
+  }
+
+  /* THE OTHER TOOLS: three equal glass buttons, the icon leading, the label
+     left-aligned. */
   .middle-size-pages-wrapper {
-    margin-top: 1rem;
-    gap: 1rem;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.625rem;
+    margin-top: 0.625rem;
+  }
+
+  .middle-size-pages-wrapper :global(.middle-size-page) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: unset;
+    /* as much room left of the icon as above it */
+    padding: 0.6rem 1rem 0.6rem 0.6rem;
+    border-radius: var(--control-radius);
+  }
+
+  @media (hover: hover) {
+    .middle-size-pages-wrapper :global(.middle-size-page:hover) {
+      transform: none;
+      filter: brightness(1.08);
+    }
   }
 
   .middle-size-page-icon {
+    flex-shrink: 0;
     color: var(--primary-text);
     font-size: 1.6rem;
+  }
+
+  .middle-size-page-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: 700;
   }
 
   :global(.current-page) {
     /* Could be added */
     outline: var(--accent) solid 2px;
     filter: none;
-  }
-
-  .home-content-open button {
-    padding: 0.4rem 1.5rem;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    border-radius: 0.5rem;
-    font-size: 0.8rem;
-    border: none;
-    cursor: pointer;
   }
 
   .home-top {
@@ -1089,9 +1150,7 @@
      and its one-line description - while everything under it is navigation, so on a window too short
      to hold both (a phone held in landscape is ~390px tall) the cards win. Height, not width or
      orientation: the same 2.5rem of title is the problem on a short landscape phone and on a desktop
-     window dragged flat, and neither of the other two axes tells those apart. HomeContent renders
-     this block whenever the page variant asks for it (`alwaysShowTitle`), so the room has to be
-     bought back here. */
+     window dragged flat. */
   @media (max-height: 460px) {
     .home-top {
       display: none;
@@ -1107,99 +1166,49 @@
 
   .home-top-text {
     font-size: 0.8rem;
-    color: #b0ada8;
+    /* The page's text, faded: a fixed grey vanished on a light theme's background. */
+    color: color-mix(in srgb, currentColor 72%, transparent);
   }
 
   .home-separator {
-    border-top: 1px solid var(--secondary);
-    margin-top: 1rem;
-    font-size: 1.1rem;
+    border-top: 1px solid color-mix(in srgb, var(--background-text) 16%, transparent);
+    margin: 0.625rem 0;
     width: 100%;
   }
 
-  /* pageVisit "new" badge. Old: src/components/shared/PageVisit/pageVisit.module.scss. Consumed
-     by this file's nav cards via hasVisitedPage() (PageVisitStore.svelte.ts, ported ahead of
-     this task - see that file's own comment deferring this exact badge CSS/markup to Task 8). */
-  :global(.non-visited) {
-    position: relative;
-  }
+  /* The "New!" marker on a card, the library row or a chip is App.css's `.non-visited`. */
 
-  :global(.non-visited)::after {
-    content: var(--new-text);
-    position: absolute;
-    top: 0;
-    transform: rotate(45deg) translate(20%, -80%);
-    right: 0;
-    background-color: var(--accent);
-    color: var(--accent-text);
-    font-size: 0.7rem;
-    z-index: 4;
-    border-radius: 0.2rem;
-    padding: 0.1rem 0.3rem;
-  }
-
-  /* Home.css's own mobile block. It has to stay AFTER every base rule above and BEFORE the
-     portrait block below - that is the order it had in App.css, and `.home-content`'s `gap` is
-     set by both, so a portrait phone narrower than 920px depends on the portrait one landing
-     last. `.home-dont-show-again` shared the font-size rule here; that half is gone, because
-     Home.svelte's own scoped `.home-dont-show-again` already out-specifies it. */
+  /* The phone tier's sizes and the chips' padding, as they were. */
   @media only screen and (max-width: 920px) {
-    .home-padded {
-      padding: 0.6rem 0.6rem 0.2rem 3.6rem;
+    .page-redirect-wrapper :global(a),
+    .page-redirect-wrapper :global(button) {
+      padding: 0.4rem 0.7rem;
     }
 
     :global(.home-app-scaling) {
       font-size: 0.8rem;
     }
 
-    .home-separator {
-      margin-top: 0.6rem;
-    }
-
-    :global(.home-content-element) {
-      min-height: 8.5rem;
-    }
-
     .home-content-title {
       font-size: 1.1rem;
-    }
-
-    .page-redirect-wrapper {
-      margin-top: 0.4rem;
-    }
-
-    .middle-size-pages-wrapper {
-      margin-top: 0.8rem;
-      gap: 0.8rem;
-    }
-
-    .home-content {
-      gap: 0.8rem;
-    }
-
-    .home-top {
-      margin: 1rem 0;
     }
 
     .home-bottom {
       font-size: 0.6rem;
     }
-
-    .page-redirect-wrapper :global(a),
-    .page-redirect-wrapper :global(button) {
-      padding: 0.4rem 0.7rem;
-    }
   }
 
-  /* The orientation half of the old rotate-screen media block in App.css - only the two home
-     rules came along, `.rotate-screen` itself is still there. */
+  /* PORTRAIT: the two cards and the three tools stack (HomePage.svelte makes the same call for the
+     grid). */
   @media screen and (orientation: portrait) {
-    .home-content,
     .middle-size-pages-wrapper {
+      grid-template-columns: 1fr;
       gap: 0.5rem;
-    }
-    .middle-size-pages-wrapper {
       margin-top: 0.5rem;
+    }
+
+    .home-content {
+      gap: 0.5rem;
     }
   }
 </style>
