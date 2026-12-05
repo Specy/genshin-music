@@ -68,6 +68,9 @@
     "confirm_import_opened_file": "Você abriu os arquivos \"{{files_names}}\", deseja importá-los?"
   },
   "common": {
+    "legal_links": "Informações legais",
+    "terms_of_service": "Termos de Serviço",
+    "copyright_and_legal": "Direitos autorais e remoções por motivos legais",
     "warning": "Aviso",
     "error": "Erro",
     "success": "Sucesso",
@@ -1716,6 +1719,7 @@
     "filters_working_out": "Calculando a Complexidade e a duração das suas músicas. Músicas restantes: {{number}}"
   },
   "publish": {
+    "rights_confirmation": "Tenho o direito de publicar esta música e concedo a licença descrita nos Termos de Serviço.",
     "page_title": "Publicar uma música",
     "page_description": "Publique na Biblioteca de músicas uma música que você fez no {{app}}, para outras pessoas ouvirem e tocarem.",
     "publish_to_library": "Publicar na Biblioteca de músicas",
@@ -1968,6 +1972,7 @@
     "show_remixes_of": "Mostrar as músicas feitas a partir de \"{{title}}\""
   },
   "report": {
+    "legal_takedown": "Direitos autorais ou remoção por motivos legais?",
     "step": "Passo {{at}} de {{of}}",
     "continue": "Continuar",
     "change_reason": "Mudar o motivo"

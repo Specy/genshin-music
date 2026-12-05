@@ -9,6 +9,7 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import SongPage from '$cmp/music/library/SongPage.svelte';
+  import LibraryFooter from '$cmp/music/library/LibraryFooter.svelte';
   import SongPlaceholder from '$cmp/music/library/SongPlaceholder.svelte';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
@@ -31,6 +32,7 @@
 {#if rendered !== null || music.on}
   <DefaultPage scroll showBack>
     <SongPage initial={rendered?.page ?? null} />
+    <LibraryFooter />
   </DefaultPage>
 {:else if starting}
   <DefaultPage scroll showBack>

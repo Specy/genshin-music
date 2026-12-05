@@ -66,6 +66,9 @@
     "confirm_import_opened_file": "파일: \"{{files_names}}\"을 열었습니다. 이 파일들을 불러오고 싶으십니까?"
   },
   "common": {
+    "legal_links": "법적 정보",
+    "terms_of_service": "서비스 이용약관",
+    "copyright_and_legal": "저작권 및 법적 삭제 요청",
     "warning": "경고",
     "error": "에러",
     "success": "성공",
@@ -1702,6 +1705,7 @@
     "filters_working_out": "노래의 복잡도와 길이를 계산하는 중입니다. 남은 노래: {{number}}"
   },
   "publish": {
+    "rights_confirmation": "이 곡을 게시할 권리가 있으며 서비스 이용약관에 명시된 라이선스를 부여합니다.",
     "page_title": "노래 게시",
     "page_description": "{{app}}에서 만든 노래를 노래 라이브러리에 게시해 다른 사람들이 듣고 연주할 수 있게 하세요.",
     "publish_to_library": "노래 라이브러리에 게시",
@@ -1916,6 +1920,7 @@
     "show_remixes_of": "\"{{title}}\"(으)로 만든 노래 보기"
   },
   "report": {
+    "legal_takedown": "저작권 또는 법적 삭제 요청인가요?",
     "step": "{{at}}/{{of}}단계",
     "continue": "계속",
     "change_reason": "사유 바꾸기"

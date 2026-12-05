@@ -8,6 +8,7 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import { resolve } from '$app/paths';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
+  import LibraryFooter from '$cmp/music/library/LibraryFooter.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import AuthorPage from '$cmp/music/profile/AuthorPage.svelte';
   import AuthorPlaceholder from '$cmp/music/profile/AuthorPlaceholder.svelte';
@@ -48,6 +49,7 @@
       />
       {#if rendered !== null || music.on}
         <AuthorPage initial={rendered?.page ?? null} />
+        <LibraryFooter />
       {:else}
         <AuthorPlaceholder />
       {/if}

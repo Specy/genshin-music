@@ -66,6 +66,9 @@
         "confirm_import_opened_file": "Anda membuka file \"{{files_names}}\", apakah Anda ingin mengimpornya?"
     },
     "common": {
+        "legal_links": "Informasi hukum",
+        "terms_of_service": "Ketentuan Layanan",
+        "copyright_and_legal": "Hak cipta dan penghapusan konten atas dasar hukum",
         "warning": "Peringatan",
         "error": "Error",
         "success": "Sukses",
@@ -1702,6 +1705,7 @@
         "filters_working_out": "Menghitung Kerumitan dan durasi lagu Anda. Lagu tersisa: {{number}}"
     },
     "publish": {
+        "rights_confirmation": "Saya berhak menerbitkan lagu ini dan memberikan lisensi sebagaimana dijelaskan dalam Ketentuan Layanan.",
         "page_title": "Terbitkan lagu",
         "page_description": "Terbitkan lagu yang Anda buat di {{app}} ke Perpustakaan Lagu, agar orang lain bisa mendengarkan dan memainkannya.",
         "publish_to_library": "Terbitkan ke Perpustakaan Lagu",
@@ -1916,6 +1920,7 @@
         "show_remixes_of": "Tampilkan lagu yang dibuat dari \"{{title}}\""
     },
     "report": {
+        "legal_takedown": "Hak cipta atau penghapusan konten atas dasar hukum?",
         "step": "Langkah {{at}} dari {{of}}",
         "continue": "Lanjutkan",
         "change_reason": "Ganti alasan"

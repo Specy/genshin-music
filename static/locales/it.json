@@ -68,6 +68,9 @@
     "confirm_import_opened_file": "Hai aperto i file \"{{files_names}}\". Vuoi importarli?"
   },
   "common": {
+    "legal_links": "Informazioni legali",
+    "terms_of_service": "Termini di servizio",
+    "copyright_and_legal": "Diritto d’autore e rimozioni per motivi legali",
     "warning": "Avviso",
     "error": "Errore",
     "success": "Operazione riuscita",
@@ -1716,6 +1719,7 @@
     "filters_working_out": "Calcolo della Complessità e della durata dei tuoi brani. Brani rimasti: {{number}}"
   },
   "publish": {
+    "rights_confirmation": "Ho il diritto di pubblicare questo brano e concedo la licenza descritta nei Termini di servizio.",
     "page_title": "Pubblica un brano",
     "page_description": "Pubblica nella Libreria dei brani un brano che hai creato in {{app}}, perché altri lo ascoltino e lo suonino.",
     "publish_to_library": "Pubblica nella Libreria dei brani",
@@ -1968,6 +1972,7 @@
     "show_remixes_of": "Mostra i brani creati da \"{{title}}\""
   },
   "report": {
+    "legal_takedown": "Diritto d’autore o rimozione per motivi legali?",
     "step": "Passo {{at}} di {{of}}",
     "continue": "Continua",
     "change_reason": "Cambia motivo"

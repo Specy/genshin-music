@@ -93,6 +93,9 @@
     "confirm": "Confirm",
     "loading": "Loading",
     "privacy": "Privacy",
+    "legal_links": "Legal",
+    "terms_of_service": "Terms of Service",
+    "copyright_and_legal": "Copyright & Legal Takedown",
     "donate": "Donate",
     "open": "Open",
     "play": "Play",
@@ -1713,6 +1716,7 @@
     "page_description": "Publish a song you made in {{app}} to the Song Library, for others to listen to and play.",
     "publish_to_library": "Publish to the Song Library",
     "publish_again": "Publish again",
+    "rights_confirmation": "I have the right to publish this song and grant the license described in the Terms of Service.",
     "title_first": "Publish \"{{title}}\"",
     "title_again": "Publish \"{{title}}\" again",
     "copy_line": "A copy goes in the Song Library. Your song stays yours, and the library changes only when you publish again.",
@@ -1881,7 +1885,8 @@
   "report": {
     "step": "Step {{at}} of {{of}}",
     "continue": "Continue",
-    "change_reason": "Change reason"
+    "change_reason": "Change reason",
+    "legal_takedown": "Copyright or legal takedown?"
   },
   "own_songs": {
     "page_title": "Your published songs",

@@ -67,6 +67,9 @@
         "confirm_import_opened_file": "\"{{files_names}}\" isimli dosyayı açtın, onu içe aktarmak ister misin?"
     },
     "common": {
+        "legal_links": "Yasal bilgiler",
+        "terms_of_service": "Hizmet Koşulları",
+        "copyright_and_legal": "Telif hakkı ve yasal içerik kaldırma",
         "warning": "Uyarı",
         "error": "Hata",
         "success": "Tamamlandı",
@@ -1709,6 +1712,7 @@
         "filters_working_out": "Şarkılarınızın Karmaşıklığı ve süresi hesaplanıyor. Kalan şarkı: {{number}}"
     },
     "publish": {
+        "rights_confirmation": "Bu şarkıyı yayımlama hakkına sahibim ve Hizmet Koşulları’nda belirtilen lisansı veriyorum.",
         "page_title": "Şarkı yayınla",
         "page_description": "{{app}} uygulamasında yaptığınız bir şarkıyı, başkaları dinleyip çalsın diye Şarkı Kütüphanesinde yayınlayın.",
         "publish_to_library": "Şarkı Kütüphanesinde yayınla",
@@ -1942,6 +1946,7 @@
         "show_remixes_of": "\"{{title}}\" şarkısından yapılan şarkıları göster"
     },
     "report": {
+        "legal_takedown": "Telif hakkı veya yasal içerik kaldırma talebi mi?",
         "step": "Adım {{at}}/{{of}}",
         "continue": "Devam et",
         "change_reason": "Nedeni değiştir"

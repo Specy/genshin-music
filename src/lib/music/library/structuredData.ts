@@ -67,7 +67,10 @@ export function songLd(page: LibrarySongPage, description: string) {
     name: withoutEmoji(song.title) || song.title,
     url: canonicalUrl(songPageOf(song)),
     ...(description !== '' && { description }),
-    author: personLd(song.author),
+    // The credit can name an artist or a source, without identifying a composer.
+    ...(song.artist
+      ? { creditText: song.artist, contributor: personLd(song.author) }
+      : { author: personLd(song.author) }),
     datePublished: day(song.publishedAt),
     dateModified: day(song.updatedAt),
     ...(song.categories.length > 0 && { genre: song.categories }),

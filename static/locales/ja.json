@@ -66,6 +66,9 @@
         "confirm_import_opened_file": "ファイル \"{{files_names}}\" を開きました。インポートしますか？"
     },
     "common": {
+        "legal_links": "法的情報",
+        "terms_of_service": "利用規約",
+        "copyright_and_legal": "著作権と法的な削除申請",
         "warning": "警告",
         "error": "エラー",
         "success": "成功",
@@ -1702,6 +1705,7 @@
         "filters_working_out": "曲の複雑さと長さを計算しています。残りの曲：{{number}}"
     },
     "publish": {
+        "rights_confirmation": "私はこの曲を公開する権利を持ち、利用規約に記載されたライセンスを許諾します。",
         "page_title": "曲を公開",
         "page_description": "{{app}} で作った曲をソングライブラリで公開して、ほかの人に聴いたり弾いたりしてもらいましょう。",
         "publish_to_library": "ソングライブラリで公開",
@@ -1916,6 +1920,7 @@
         "show_remixes_of": "「{{title}}」から作られた曲を表示"
     },
     "report": {
+        "legal_takedown": "著作権や法的な削除申請について",
         "step": "ステップ {{at}}/{{of}}",
         "continue": "次へ",
         "change_reason": "理由を変更"

@@ -130,6 +130,12 @@ const titleField = () => field<HTMLInputElement>('input[id$="-title"]')
 const artistField = () => field<HTMLInputElement>('input[id$="-artist"]')
 const descriptionField = () => field<HTMLTextAreaElement>('textarea')
 const publishButton = () => field<HTMLButtonElement>('.publish-button')
+const rightsCheckbox = () => field<HTMLInputElement>('.publish-rights input[type="checkbox"]')
+function confirmPublishingRights() {
+    const checkbox = rightsCheckbox()
+    if (checkbox !== null && !checkbox.checked) checkbox.click()
+    flushSync()
+}
 const problems = () => [...target.querySelectorAll('.publish-field .publish-problem')].map(problem => text(problem))
 const songMessage = () => field('.publish-song-message')
 const toasts = () => logger.toasts.map(toast => toast.text)
@@ -182,11 +188,12 @@ async function stored(id: string): Promise<SerializedSong> {
     return song
 }
 
-/** Opens the page that publishes the person's song `songId`, and waits for its form. */
-async function openForm(songId: string) {
+/** Opens the form and confirms the publishing rights for tests of the rest of the flow. */
+async function openForm(songId: string, confirmRights = true) {
     openAt(`/library/publish?song=${songId}`)
     show(PublishPage, {})
     await vi.waitFor(() => expect(titleField()).not.toBeNull())
+    if (confirmRights) confirmPublishingRights()
 }
 
 /**
@@ -243,6 +250,38 @@ afterEach(async () => {
 })
 
 describe('publishing a song', () => {
+    it('requires an explicit publishing rights confirmation on each form', async () => {
+        harness = await startHarness()
+        const publish = vi.spyOn(harness.standIn.service.library, 'publish')
+        const id = await ownSong(longSong('Starfall Overture'))
+        await openForm(id, false)
+
+        expect(rightsCheckbox()?.checked).toBe(false)
+        expect(rightsCheckbox()?.required).toBe(true)
+        expect(publishButton()?.disabled).toBe(true)
+        expect([...target.querySelectorAll('.publish-rights a')].map(link => link.getAttribute('href'))).toEqual([
+            'https://specy.app/legal/terms',
+            'https://specy.app/legal/copyright',
+        ])
+        publishButton()?.dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        expect(publish).not.toHaveBeenCalled()
+
+        confirmPublishingRights()
+        expect(publishButton()?.disabled).toBe(false)
+        rightsCheckbox()?.click()
+        flushSync()
+        expect(publishButton()?.disabled).toBe(true)
+        confirmPublishingRights()
+        const nextId = await ownSong(longSong('Moonlit Path', 21))
+        openAt(`/library/publish?song=${nextId}`)
+        await vi.waitFor(() => expect(titleField()?.value).toBe('Moonlit Path'))
+        expect(rightsCheckbox()?.checked).toBe(false)
+        expect(publishButton()?.disabled).toBe(true)
+        confirmPublishingRights()
+        publishButton()?.click()
+        await vi.waitFor(() => expect(publish).toHaveBeenCalledOnce())
+    })
+
     it('starts from the song: its name as the title, the line that a copy is published, and what is worked out from it, in its panel', async () => {
         harness = await startHarness()
         const id = await ownSong(longSong('Starfall Overture'))
@@ -568,7 +607,8 @@ describe('publishing a song', () => {
         release()
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Second Song"'))
         expect(publish).not.toHaveBeenCalled()
-        expect(publishButton()?.disabled).toBe(false)
+        expect(rightsCheckbox()?.checked).toBe(false)
+        expect(publishButton()?.disabled).toBe(true)
     })
 
     it('stays busy until the person\'s song remembers what it was published as', async () => {
@@ -812,7 +852,7 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture"'))
         expect(titleField()?.value).toBe('Starfall Overture')
         expect(text(field('.action-bar-status'))).toBe('Starfall Overture')
-        expect(publishButton()?.disabled).toBe(false)
+        expect(publishButton()?.disabled).toBe(true)
         closePage()
 
         // Opened by the App: the form keeps the mark, so that its Cancel goes back there.
@@ -863,7 +903,7 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         // Opened by the App: the list keeps the mark, for the form picked from it.
         show(PublishPage, {})
         await openPublishPage(id)
-        await vi.waitFor(() => expect(publishButton()?.disabled).toBe(false))
+        await vi.waitFor(() => expect(titleField()).not.toBeNull())
         button('Change song').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/library/publish', {replace: true, reset: false, state: {publishOpenedInApp: true}}))
     })
@@ -1111,6 +1151,7 @@ describe('publishing again', () => {
         const publish = vi.spyOn(harness.standIn.service.library, 'publish')
         button('Publish as a new song').click()
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture"'))
+        confirmPublishingRights()
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
         expect(publish).toHaveBeenCalledTimes(1)

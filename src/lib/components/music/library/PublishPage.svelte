@@ -91,6 +91,7 @@
   } from '$lib/music/library/publish.svelte';
   import { workedOutFacts } from '$lib/music/library/publishFacts';
   import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
+  import { LEGAL_COPYRIGHT, LEGAL_TERMS } from '$lib/legal';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
 
   /** The song a credit names, as the library shows it; null when it could not be read. */
@@ -167,6 +168,10 @@
     void music.service;
     void music.ready;
     return ++requests;
+  });
+  let rightsConfirmed: boolean = $derived.by(() => {
+    void request;
+    return false;
   });
   let answer = $state.raw<{ readonly request: number; readonly shown: Shown } | null>(null);
   /** The song just clicked in the picker: keeps the picker mounted until `prepare` settles so
@@ -477,6 +482,7 @@
       await signInFromForm();
       return;
     }
+    if (!rightsConfirmed) return;
     if (withoutCredit) change({ remixOf: null }, 'credit');
     const sent = form;
     refused = null;
@@ -819,7 +825,10 @@
     </AppButton>
     <button
       class={['app-button', 'app-button-with-icon', 'publish-button']}
-      disabled={name === null || sending || !online || (account !== null && found.length > 0)}
+      disabled={name === null ||
+        sending ||
+        !online ||
+        (account !== null && (!rightsConfirmed || found.length > 0))}
       aria-busy={sending}
       onclick={() => void publish()}
     >
@@ -1262,7 +1271,7 @@
             {#if form.remixOf !== null}
               <AppButton
                 class="publish-without publish-tile-button"
-                disabled={sending || !online || found.length > 0}
+                disabled={sending || !online || !rightsConfirmed || found.length > 0}
                 onclick={() => void publish(true)}
               >
                 {t('publish:publish_without_credit')}
@@ -1318,6 +1327,23 @@
       </div>
     {/if}
 
+    {#if account !== null}
+      <div class="publish-rights glass">
+        <label class="publish-rights-confirmation">
+          <input type="checkbox" required disabled={sending} bind:checked={rightsConfirmed} />
+          <span>{t('publish:rights_confirmation')}</span>
+        </label>
+        <div class="publish-rights-links">
+          <AppLink href={LEGAL_TERMS} target="_blank" rel="noreferrer">
+            {t('common:terms_of_service')}
+          </AppLink>
+          <AppLink href={LEGAL_COPYRIGHT} target="_blank" rel="noreferrer">
+            {t('common:copyright_and_legal')}
+          </AppLink>
+        </div>
+      </div>
+    {/if}
+
     <!-- Said to a screen reader while sending, when the fields are read-only. -->
     <div class="publish-hidden-status" role="status">
       {sending ? t('publish:sending') : ''}
@@ -1357,6 +1383,40 @@
     font-size: 0.90625rem;
     font-weight: 500;
     line-height: 1.35;
+  }
+
+  .publish-rights {
+    padding: 0.875rem 1rem;
+    line-height: 1.4;
+  }
+
+  .publish-rights-confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    cursor: pointer;
+  }
+
+  .publish-rights-confirmation input {
+    flex-shrink: 0;
+    margin: 0.125em 0 0;
+    width: 1.15em;
+    height: 1.15em;
+    accent-color: var(--accent);
+  }
+
+  .publish-rights-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem 1rem;
+    margin: 0.35rem 0 0 1.8em;
+  }
+
+  .publish-rights-links :global(a) {
+    padding-block: 0.4rem;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 
   /* The buttons on the panels' inner tiles: "Change song", "Remove" and the like. */

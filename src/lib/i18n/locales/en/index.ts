@@ -117,6 +117,9 @@ export const i18n_en = {
     confirm: 'Confirm',
     loading: 'Loading',
     privacy: 'Privacy',
+    legal_links: 'Legal',
+    terms_of_service: 'Terms of Service',
+    copyright_and_legal: 'Copyright & Legal Takedown',
     donate: 'Donate',
     open: 'Open',
     play: 'Play',
@@ -2278,6 +2281,8 @@ export const i18n_en = {
     // In the "⋯" menu of a song in the person's songs, and for the song open in the composer.
     publish_to_library: 'Publish to the Song Library',
     publish_again: 'Publish again',
+    rights_confirmation:
+      'I have the right to publish this song and grant the license described in the Terms of Service.',
     // The page's heading; title is the song's name.
     title_first: 'Publish "{{title}}"',
     title_again: 'Publish "{{title}}" again',
@@ -2635,6 +2640,7 @@ export const i18n_en = {
     continue: 'Continue',
     // Goes back from the note to the reasons, keeping the note.
     change_reason: 'Change reason',
+    legal_takedown: 'Copyright or legal takedown?',
   },
   own_songs: {
     // The person's own songs published in the Song Library, with their figures. The card on the

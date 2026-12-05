@@ -66,6 +66,9 @@
         "confirm_import_opened_file": "您打开了文件“{{files_names}}”，是否要导入它？"
     },
     "common": {
+        "legal_links": "法律信息",
+        "terms_of_service": "服务条款",
+        "copyright_and_legal": "版权与依法移除内容",
         "warning": "警告",
         "error": "错误",
         "success": "确认",
@@ -1702,6 +1705,7 @@
         "filters_working_out": "正在计算您歌曲的复杂度和时长。剩余歌曲：{{number}}"
     },
     "publish": {
+        "rights_confirmation": "我有权发布这首曲目，并授予《服务条款》中所述的许可。",
         "page_title": "发布歌曲",
         "page_description": "把您在 {{app}} 中制作的歌曲发布到曲库，让其他人收听和演奏。",
         "publish_to_library": "发布到曲库",
@@ -1916,6 +1920,7 @@
         "show_remixes_of": "查看由“{{title}}”改编的歌曲"
     },
     "report": {
+        "legal_takedown": "要提交版权或法律移除请求吗？",
         "step": "第 {{at}} 步，共 {{of}} 步",
         "continue": "继续",
         "change_reason": "更改原因"

@@ -14,6 +14,8 @@
    * buttons a finger's height.
    */
   import { tick } from 'svelte';
+  import AppLink from '$cmp/AppLink.svelte';
+  import { LEGAL_COPYRIGHT } from '$lib/legal';
   import { REPORT_NOTE_MAX } from '$lib/music/contract';
   import { reportDialog } from '$lib/music/report.svelte';
   import { language, t } from '$i18n/binding.svelte';
@@ -141,6 +143,11 @@
             bind:value={note}></textarea>
         </div>
       {/if}
+      <p class="report-legal-link">
+        <AppLink href={LEGAL_COPYRIGHT} target="_blank" rel="noreferrer">
+          {t('report:legal_takedown')}
+        </AppLink>
+      </p>
       {#snippet actions()}
         <AppButton
           class={['report-note-button', 'report-note-cancel']}
@@ -172,6 +179,17 @@
 {/if}
 
 <style>
+  .report-legal-link {
+    margin: 0.5rem 0 0;
+  }
+
+  .report-legal-link :global(a) {
+    display: inline-block;
+    padding-block: 0.4rem;
+    color: var(--primary-text);
+    text-decoration: underline;
+  }
+
   /* The Song Library's buttons (HANDOFF.md, section 4): a finger's height, the main one heavier;
      the other on an inner tile, which stands off the dialog's card in every theme. */
   :global(.report-note) :global(.report-note-button) {

@@ -7,6 +7,7 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import PublishPage from '$cmp/music/library/PublishPage.svelte';
+  import LibraryFooter from '$cmp/music/library/LibraryFooter.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -26,6 +27,9 @@
     />
     <PageHeading text={t('publish:page_title')} />
     <PublishPage />
+    {#if music.on}
+      <LibraryFooter />
+    {/if}
   </DefaultPage>
 {:else}
   <NotFound />

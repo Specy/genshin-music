@@ -9,6 +9,7 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import LibraryPage from '$cmp/music/library/LibraryPage.svelte';
+  import LibraryFooter from '$cmp/music/library/LibraryFooter.svelte';
   import LibraryPlaceholder from '$cmp/music/library/LibraryPlaceholder.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -41,6 +42,7 @@
     <PageHeading text={t('library:title')} />
     {#if rendered !== null || music.on}
       <LibraryPage initial={rendered?.initial ?? null} />
+      <LibraryFooter />
     {:else}
       <LibraryPlaceholder head />
     {/if}

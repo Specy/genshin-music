@@ -56,6 +56,21 @@ afterEach(() => {
 })
 
 describe('the reasons of a report', () => {
+    it('offers the legal takedown page on both steps', () => {
+        open()
+        const legalLink = () => dialog()?.querySelector<HTMLAnchorElement>('.report-legal-link a')
+        expect(legalLink()?.textContent?.trim()).toBe('Copyright or legal takedown?')
+        expect(legalLink()?.href).toBe('https://specy.app/legal/copyright')
+        radios()[0].click()
+        flushSync()
+        const next = [...(dialog()?.querySelectorAll('button') ?? [])]
+            .find(button => button.textContent?.trim() === 'Continue')
+        next?.click()
+        flushSync()
+        expect(dialog()?.querySelector('textarea')).not.toBeNull()
+        expect(legalLink()?.href).toBe('https://specy.app/legal/copyright')
+    })
+
     it('are one radio group, named by the question, each a radio that says whether it is chosen', () => {
         open()
         const group = target.querySelector('[role="radiogroup"]')

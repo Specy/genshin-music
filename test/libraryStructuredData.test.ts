@@ -33,6 +33,17 @@ describe('a description', () => {
 })
 
 describe('the structured data', () => {
+    it('credits the named artist or source and lists the uploader as a contributor', () => {
+        const linked = songLd({...page, song: {...page.song, artist: 'The Night Orchestra'}}, '')
+        expect(linked).toMatchObject({
+            '@type': 'MusicComposition',
+            creditText: 'The Night Orchestra',
+            contributor: {'@type': 'Person', name: 'Ana', alternateName: '@ana_plays'},
+        })
+        expect(linked).not.toHaveProperty('composer')
+        expect(linked).not.toHaveProperty('author')
+    })
+
     it('of a song\'s page is a MusicComposition at its canonical address, by its author, with its figures', () => {
         const ld = songLd(page, 'Slow.')
         expect(ld).toMatchObject({
