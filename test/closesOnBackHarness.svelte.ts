@@ -3,15 +3,16 @@ import {flushSync} from 'svelte'
 import {closesOnBack} from '../src/lib/components/shell/closesOnBack.svelte'
 
 /** Something that opens and closes over the page, as a dialog or a menu does. */
-export function openable() {
-    const s = $state({open: false, closedByBack: 0})
+export function openable({open = false, openWithPage = false} = {}) {
+    const s = $state({open, closedByBack: 0})
     const stop = $effect.root(() => {
         closesOnBack(
             () => s.open,
             () => {
                 s.open = false
                 s.closedByBack += 1
-            }
+            },
+            {openWithPage}
         )
     })
     return {

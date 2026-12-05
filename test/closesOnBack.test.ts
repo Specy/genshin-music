@@ -70,6 +70,23 @@ describe('Back closes what is open over the page', () => {
         dialog.destroy()
     })
 
+    it('gives a menu that starts open with its page no entry, and one once it is opened again', async () => {
+        const menu = openable({open: true, openWithPage: true})
+        flushSync()
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(depth()).toBe(0)
+        expect(goto).not.toHaveBeenCalled()
+        menu.set(false)
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(window.history.go).not.toHaveBeenCalled()
+        menu.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        await pressBack()
+        expect(menu.open).toBe(false)
+        expect(menu.closedByBack).toBe(1)
+        menu.destroy()
+    })
+
     it('takes its own entry off as it is closed any other way, so Back goes where it went before', async () => {
         const dialog = openable()
         dialog.set(true)

@@ -190,12 +190,26 @@ function release(layer: Layer): void {
  * Gives what `isOpen` says is open an entry in the history while it is, for Back to close it with
  * `close`. Called once as a component starts; it lets go of the entry as `isOpen` turns false and
  * as the component is destroyed.
+ *
+ * `openWithPage`: what is already open as the component starts was opened by the page, not by the
+ * person (a page's menu that starts open), and gets no entry until it is closed and opened again.
+ * Without it, the click that went to the page still counts as the person acting, the menu would
+ * get an entry, and the first Back would only close the menu instead of leaving the page. Not for
+ * what is drawn only once it is open (a dialog under an `{#if}`): its start IS its opening.
  */
-export function closesOnBack(isOpen: () => boolean, close: () => void): void {
+export function closesOnBack(
+  isOpen: () => boolean,
+  close: () => void,
+  { openWithPage = false }: { openWithPage?: boolean } = {}
+): void {
   let layer: Layer | null = null;
+  let starting = openWithPage;
   $effect(() => {
     const now = isOpen();
     untrack(() => {
+      const first = starting;
+      starting = false;
+      if (now && first) return;
       if (now && layer === null) layer = open(close);
       else if (!now && layer !== null) {
         release(layer);
