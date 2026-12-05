@@ -318,6 +318,27 @@ const PRO_CANVAS_HEIGHT_VH = 100;
  */
 const PRO_MIN_NOTES_HEIGHT_PX = 2;
 
+/**
+ * THE PREVIEW'S DESKTOP INSET: DESKTOP_CANVAS_INSET_PX without the sidebar's two terms. /theme's
+ * preview keeps its hamburger instead of the pinned strip (ComposerMenu.svelte drops
+ * `composer-menu-sidebar` there), so the row it lays out is the card less only the composer's own
+ * columns, padding and gaps.
+ *
+ * PLUS A 2px SLACK, which the route does not need. `.tool`'s `4vw` is the VIEWPORT's width and
+ * /theme scrolls, so its classic scrollbar makes the column a fraction of a px wider than
+ * `bodyWidth * 4%` says; with nearestEven on top, an exact fill could come out a px past the card,
+ * whose `overflow: hidden` would shave the tool column's edge. Two px of gap is invisible.
+ */
+const PREVIEW_CANVAS_INSET_PX =
+  Math.round(
+    (0.2 * ROOT_FONT_SIZE * 2 + //.composer-grid padding, both sides
+      6.2 * ROOT_FONT_SIZE + //.composer-left-control
+      0.2 * ROOT_FONT_SIZE + //.composer-grid gap
+      0.2 * ROOT_FONT_SIZE) * //.buttons-composer-wrapper-right margin-left
+      1000
+  ) / 1000;
+const PREVIEW_FILL_SLACK_PX = 2;
+
 /** Below this body width the theme preview shrinks the canvas less aggressively - see below. */
 const PREVIEW_NARROW_BODY = 900;
 const PREVIEW_WIDTH_FACTOR_NARROW = 0.8;
@@ -487,6 +508,13 @@ export function composerCanvasSize(input: {
    * measurement lands.
    */
   frameHeight?: number;
+  /**
+   * THE SAME CARD'S WIDTH, and only the preview reads it: with it, the preview's canvas fills the
+   * card's width the way the route's fills the window's, instead of being a fixed fraction of the
+   * window. Only on a desktop-width window, where the card is laid out with the desktop column
+   * widths this subtracts; below that (and until the card is measured) the old fractions stand.
+   */
+  frameWidth?: number;
   rowHeightScale?: number;
   timelineHeight?: number;
   /** The live root font size over 16px - rootFontScale() unless a test pins it. */
@@ -529,7 +557,19 @@ export function composerCanvasSize(input: {
   }
   if (input.inPreview) {
     const narrow = input.bodyWidth < PREVIEW_NARROW_BODY;
-    width = nearestEven(width * (narrow ? PREVIEW_WIDTH_FACTOR_NARROW : PREVIEW_WIDTH_FACTOR_WIDE));
+    //THE CARD'S WIDTH, FILLED (2026-12-05): the same statement the desktop route makes about the
+    //window - the canvas is what the composer's own columns leave of the row - with the card as the
+    //row. The fraction below was a stand-in from before the card was measured, and left a wide
+    //empty band on both sides of the composer.
+    const fillsCard = (input.frameWidth ?? 0) > 0 && isComposerDesktopWidth(input.bodyWidth);
+    width = fillsCard
+      ? nearestEven(
+          input.frameWidth! -
+            desktopToolColumnWidth(input.bodyWidth, remScale) -
+            PREVIEW_CANVAS_INSET_PX * remScale -
+            PREVIEW_FILL_SLACK_PX
+        )
+      : nearestEven(width * (narrow ? PREVIEW_WIDTH_FACTOR_NARROW : PREVIEW_WIDTH_FACTOR_WIDE));
     //...AND THE HEIGHT SHRINK IS THE COMPRESSED VIEW'S ALONE. These factors are what fits a
     //window-sized card into the preview's box; the pro branch above was handed the box itself, so
     //shrinking it again would leave the canvas short of the frame it is defined as filling - with

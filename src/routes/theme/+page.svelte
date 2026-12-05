@@ -48,6 +48,8 @@
    * what `.theme-app-preview :global(.app) { height: 100% }` below sizes the composer against.
    */
   let previewHeight = $state(0);
+  /** ...and its width, which the composer preview's canvas fills (`previewWidth`). */
+  let previewWidth = $state(0);
 
   async function handleChange(name: ThemeKeys, value: string) {
     if (!theme.isEditable()) {
@@ -234,26 +236,34 @@
     </Card>
 
     <div>
-      <Header type="h2">
-        {t('theme:preview')}
-      </Header>
-      <div class="theme-app-preview" bind:clientHeight={previewHeight}>
+      <!-- THE PLAYER/COMPOSER SWITCH STANDS BESIDE THE HEADING, not in the card's corner: the
+           composer preview fills the card's width now, and a button pinned over its top-right
+           corner covered the first tool. -->
+      <div class="preview-heading">
+        <Header type="h2">
+          {t('theme:preview')}
+        </Header>
         <AppButton
           class="box-shadow"
           toggled={true}
-          style="position:absolute;right:0;top:0;z-index:90"
           onclick={() =>
             (selectedPagePreview = selectedPagePreview === 'composer' ? 'player' : 'composer')}
         >
           {selectedPagePreview === 'composer' ? t('theme:view_player') : t('theme:view_composer')}
         </AppButton>
+      </div>
+      <div
+        class="theme-app-preview"
+        bind:clientHeight={previewHeight}
+        bind:clientWidth={previewWidth}
+      >
         {#if selectedPagePreview === 'player'}
           <AppBackground page="Main">
             <Player inPreview />
           </AppBackground>
         {:else}
           <AppBackground page="Composer">
-            <Composer inPreview {previewHeight} />
+            <Composer inPreview {previewHeight} {previewWidth} />
           </AppBackground>
         {/if}
       </div>
@@ -280,6 +290,14 @@
 </DefaultPage>
 
 <style>
+  .preview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
   .theme-app-preview {
     position: relative;
     margin-top: 1.25rem;

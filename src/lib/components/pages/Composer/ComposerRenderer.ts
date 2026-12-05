@@ -859,6 +859,9 @@ export interface ComposerRendererState {
    * recalculateCacheAndSizes for it, which re-reads the state this holds.
    */
   previewHeight?: number;
+  /** ...and its width, which the preview's canvas fills in both views (composerCanvasSize's
+   * `frameWidth`). Handled exactly like `previewHeight`: a resize, not an update. */
+  previewWidth?: number;
   /** ComposerSettings' `beatMarks`, as a number: decides the light/dark bar-group alternation. */
   beatMarks: number;
   /**
@@ -2648,6 +2651,7 @@ export class ComposerRenderer {
       //there it is the card, whose height only that page can measure (see the state field). Left
       //undefined off the preview so the body rect above stays the single reading on the route.
       frameHeight: this.state.inPreview ? this.state.previewHeight : undefined,
+      frameWidth: this.state.inPreview ? this.state.previewWidth : undefined,
       //the strip's band - and, in the Pro View, the Column Ruler's with it - comes off the window
       //before the notes region gets what is left, so this and canvasHeight() below must be handed
       //the same timeline height AND the same view, or the region and the canvas disagree by a band

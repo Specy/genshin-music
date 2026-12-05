@@ -107,6 +107,7 @@
     showMidi = false,
     inPreview = false,
     previewHeight = 0,
+    previewWidth = 0,
   }: {
     songId?: string | null;
     showMidi?: boolean;
@@ -118,6 +119,8 @@
      * `frameHeight`). 0 off the preview, and 0 until the first measurement lands.
      */
     previewHeight?: number;
+    /** ...and its width, which the preview's canvas fills (composerCanvasGeometry's `frameWidth`). */
+    previewWidth?: number;
   } = $props();
 
   let settings: ComposerSettingsDataType = $state(settingsService.getDefaultComposerSettings());
@@ -446,7 +449,11 @@
         togglePlay(event.data === 'play');
       });
     }
-    cleanup.push(registerLeaveHandler(prepareToLeave));
+    // /theme's preview never asks before the page is left - neither the in-app "save changes?"
+    // question nor the browser's own leave prompt below (user request 2026-12-05). The preview is a
+    // look at the theme, and a question about a song on the way out of the theme page reads as the
+    // theme page holding you back.
+    if (!inPreview) cleanup.push(registerLeaveHandler(prepareToLeave));
     // A file only the MIDI importer can read - picked or dropped anywhere while this page is up -
     // opens the importer here instead of asking to navigate to the page we are already on. The
     // /theme preview leaves the route alone: there, a dropped MIDI asks to open the real composer.
@@ -463,7 +470,8 @@
         if (playbackActive || transport.isRunning) void togglePlay(false);
       })
     );
-    if (window.location.hostname !== 'localhost') {
+    const asksBeforeUnload = !inPreview && window.location.hostname !== 'localhost';
+    if (asksBeforeUnload) {
       window.addEventListener('beforeunload', handleUnload);
     }
     return () => {
@@ -492,7 +500,7 @@
       KeyboardProvider.unregisterById('composer_keyboard');
       MIDIProvider.removeListener(handleMidi);
       MIDIProvider.removeInputsListener(handleMidiInputsChange);
-      if (window.location.hostname !== 'localhost') {
+      if (asksBeforeUnload) {
         window.removeEventListener('beforeunload', handleUnload);
       }
     };
@@ -3111,6 +3119,7 @@
           currentLayer={layer}
           {inPreview}
           {previewHeight}
+          {previewWidth}
           {settings}
           breakpoints={song.breakpoints}
           {selectedColumns}

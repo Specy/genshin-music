@@ -60,6 +60,8 @@
      * the page has measured it, and 0 off the preview entirely.
      */
     previewHeight?: number;
+    /** ...and its width, which the preview's canvas fills in both views (`frameWidth`). */
+    previewWidth?: number;
     settings: ComposerSettingsDataType;
     breakpoints: number[];
     selectedColumns: number[];
@@ -151,6 +153,7 @@
     currentLayer,
     inPreview,
     previewHeight = 0,
+    previewWidth = 0,
     settings,
     breakpoints,
     selectedColumns,
@@ -295,6 +298,7 @@
           currentLayer,
           inPreview,
           previewHeight,
+          previewWidth,
           beatMarks: Number(settings.beatMarks.value),
           columnsPerCanvas: Number(settings.columnsPerCanvas.value),
           proView,
@@ -421,6 +425,7 @@
       // The preview card's height, read HERE per this effect's dependency rule. update() does
       // nothing with it - a moved frame is a resize, which the effect below asks the renderer for.
       previewHeight,
+      previewWidth,
       beatMarks: Number(settings.beatMarks.value),
       columnsPerCanvas: Number(settings.columnsPerCanvas.value),
       // Read here like every other scalar, per the rule above, even though the renderer only takes
@@ -465,9 +470,13 @@
   //
   // It asks for a re-size without passing anything because the effect above has already written the
   // new height onto the state object that computeCanvasSize reads.
+  //
+  // The card's WIDTH is read too (2026-12-05): the preview's canvas fills it in both views, so a
+  // narrower or wider card is as much a resize as a shorter one.
   $effect(() => {
     const frame = previewHeight;
-    if (!renderer || !inPreview || frame <= 0) return;
+    const frameWidth = previewWidth;
+    if (!renderer || !inPreview || frame <= 0 || frameWidth <= 0) return;
     renderer.recalculateCacheAndSizes();
   });
 </script>
