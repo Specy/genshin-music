@@ -795,18 +795,27 @@ export const i18n_en = {
       'If something went wrong, download the logs and send them to us on Discord.',
   },
   donate: {
-    donate_message: `Each App I make takes months of learning and development. Added to that
-            are also the costs of hosting. With a higher budget I can afford to not
-            worry so much about how much I spend on the server, giving you the best
-            possible experience.
-
-            I care about giving users all features without
-            having to pay for it, neither having intrusive ads which can be annoying.
-            For this same reason, there is no source of income except donations.
-
-
-            I would be really thankful if you could consider donating in order to fund
-            development and costs.`,
+    title: 'Support {{APP_NAME}} Music',
+    lede: 'Your donations help pay for the servers {{APP_NAME}} Music runs on and for the time that goes into every update.',
+    promise_open_source: 'Open source',
+    support_title: 'Support the App',
+    frequency_label: 'How often',
+    once: 'Once',
+    monthly: 'Monthly',
+    once_hint: 'You choose how much to give on PayPal or Ko-fi.',
+    donate_with_paypal: 'Donate with PayPal',
+    or_kofi: 'Or donate with Ko-fi',
+    monthly_hint: 'On Ko-fi you choose the amount and make it monthly. You can cancel at any time.',
+    monthly_with_kofi: 'Support monthly on Ko-fi',
+    pays_title: 'What your support pays for',
+    pays_servers: 'The servers behind accounts, sync and the Song Library',
+    pays_development: 'New instruments, features and fixes',
+    help_title: 'Other ways to help',
+    help_text: "Can't donate? Telling a friend about the App helps too.",
+    copy_link: 'Copy the link',
+    link_copied: 'The link to the App was copied.',
+    join_discord: 'Join the Discord',
+    star_github: 'Star it on GitHub',
   },
   cache: {
     cache: 'Cache',

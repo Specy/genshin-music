@@ -593,7 +593,27 @@
         "report_instructions": "Jika terjadi masalah, unduh log dan kirimkan kepada kami melalui Discord."
     },
     "donate": {
-        "donate_message": "Setiap Aplikasi yang saya buat membutuhkan waktu berbulan-bulan untuk belajar dan mengembangkannya. Ditambah lagi dengan biaya hosting. Dengan anggaran yang lebih tinggi, saya tidak perlu terlalu khawatir tentang berapa banyak yang saya habiskan untuk server, sehingga bisa memberikan Anda pengalaman terbaik.\n            Saya peduli untuk memberikan semua fitur kepada pengguna tanpa harus membayarnya, juga tidak ada iklan yang mengganggu yang dapat mengganggu. Untuk alasan yang sama, tidak ada sumber pendapatan kecuali donasi.\n            Saya akan sangat berterima kasih jika Anda dapat mempertimbangkan untuk menyumbang guna mendanai pengembangan dan biaya."
+        "title": "Dukung {{APP_NAME}} Music",
+        "lede": "Donasimu membantu membayar server tempat {{APP_NAME}} Music berjalan dan waktu yang dihabiskan di setiap pembaruan.",
+        "promise_open_source": "Sumber terbuka",
+        "support_title": "Dukung Aplikasi",
+        "frequency_label": "Seberapa sering",
+        "once": "Sekali",
+        "monthly": "Bulanan",
+        "once_hint": "Kamu memilih jumlah donasinya di PayPal atau Ko-fi.",
+        "donate_with_paypal": "Donasi dengan PayPal",
+        "or_kofi": "Atau donasi dengan Ko-fi",
+        "monthly_hint": "Di Ko-fi kamu memilih jumlahnya dan bisa menjadikannya bulanan. Bisa dibatalkan kapan saja.",
+        "monthly_with_kofi": "Dukung tiap bulan di Ko-fi",
+        "pays_title": "Dukunganmu digunakan untuk",
+        "pays_servers": "Server untuk akun, sinkronisasi, dan Perpustakaan Lagu",
+        "pays_development": "Instrumen, fitur, dan perbaikan baru",
+        "help_title": "Cara lain untuk membantu",
+        "help_text": "Tidak bisa berdonasi? Memberi tahu teman tentang Aplikasi ini juga membantu.",
+        "copy_link": "Salin tautan",
+        "link_copied": "Tautan ke Aplikasi telah disalin.",
+        "join_discord": "Gabung ke Discord",
+        "star_github": "Beri bintang di GitHub"
     },
     "cache": {
         "cache": "Cache",

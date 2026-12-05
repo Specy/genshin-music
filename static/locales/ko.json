@@ -593,7 +593,27 @@
     "report_instructions": "문제가 발생했다면 로그를 다운로드하여 Discord로 보내 주세요."
   },
   "donate": {
-    "donate_message": "앱을 만들 떄 마다 기술을 배우고 개발하는데 몇달을 씁니다.\n            게다가, 서버를 만드는 비용도 포함됩니다. \n            예산이 충분이 있었다면, 당신에게 가능한 최고의 사용자 경험을 제공하기 위해 서버를 만들고 관리하는 것의 비용에 대해 걱정하지 않아도 됐을 것입니다.\n            \n            저는 사용자들이 모든 기능을 돈을 지불하지 않고 사용할 수 있게 하며, \n            거슬리는 광고를 추가시키지 않도록 하는 것을 중요하게 생각합니다.\n            이러한 이유로, 이 프로젝트는 기부에만 의존하고 있습니다.\n\n\n            개발과 운영 비용을 지원하기 위해 기부하는 것을 고려해 주신다면 정말로 감사하겠습니다."
+    "title": "{{APP_NAME}} Music 후원하기",
+    "lede": "기부금은 {{APP_NAME}} Music이 돌아가는 서버 비용과 업데이트마다 드는 시간에 쓰입니다.",
+    "promise_open_source": "오픈 소스",
+    "support_title": "앱 후원하기",
+    "frequency_label": "주기",
+    "once": "한 번",
+    "monthly": "매월",
+    "once_hint": "금액은 PayPal이나 Ko-fi에서 직접 정할 수 있습니다.",
+    "donate_with_paypal": "PayPal로 기부",
+    "or_kofi": "또는 Ko-fi로 기부",
+    "monthly_hint": "Ko-fi에서 금액을 고르고 매월 후원으로 설정할 수 있습니다. 언제든 취소할 수 있습니다.",
+    "monthly_with_kofi": "Ko-fi에서 매월 후원",
+    "pays_title": "후원금이 쓰이는 곳",
+    "pays_servers": "계정, 동기화, 노래 라이브러리를 위한 서버",
+    "pays_development": "새 악기, 기능, 수정",
+    "help_title": "다른 방법으로 돕기",
+    "help_text": "기부가 어렵다면 친구에게 앱을 알려 주는 것도 큰 도움이 됩니다.",
+    "copy_link": "링크 복사",
+    "link_copied": "앱 링크를 복사했습니다.",
+    "join_discord": "Discord 참여",
+    "star_github": "GitHub에서 스타 누르기"
   },
   "cache": {
     "cache": "캐시",

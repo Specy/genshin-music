@@ -595,7 +595,27 @@
     "report_instructions": "Se algo deu errado, baixe os registros e envie para nós pelo Discord."
   },
   "donate": {
-    "donate_message": "Cada aplicativo que faço leva meses de aprendizado e desenvolvimento. Além disso,\n            também existem os custos de hospedagem do site. Com sua ajuda, posso não me\n            preocupar tanto com os gastos do servidor, e oferecer a você a melhor\n            experiência possível.\n            \n            Me importo em oferecer recursos completos para todos os usuários gratuitamente, \n            e não incluo anúncios intrusivos, pois sei que podem ser irritantes.\n            Por esses motivos, não há fonte de renda além das doações.\n\n\n            Eu ficaria verdadeiramente agradecido se você considerasse doar para me ajudar com o\n            desenvolvimento e custos do site."
+    "title": "Apoie o {{APP_NAME}} Music",
+    "lede": "Suas doações ajudam a pagar os servidores em que o {{APP_NAME}} Music funciona e o tempo de cada atualização.",
+    "promise_open_source": "Código aberto",
+    "support_title": "Apoie o app",
+    "frequency_label": "Frequência",
+    "once": "Uma vez",
+    "monthly": "Mensal",
+    "once_hint": "Você escolhe quanto doar no PayPal ou no Ko-fi.",
+    "donate_with_paypal": "Doe com PayPal",
+    "or_kofi": "Ou doe com Ko-fi",
+    "monthly_hint": "No Ko-fi você escolhe o valor e pode torná-lo mensal. Dá para cancelar quando quiser.",
+    "monthly_with_kofi": "Apoie todo mês no Ko-fi",
+    "pays_title": "Para que serve o seu apoio",
+    "pays_servers": "Os servidores das contas, da sincronização e da Biblioteca de músicas",
+    "pays_development": "Novos instrumentos, recursos e correções",
+    "help_title": "Outras formas de ajudar",
+    "help_text": "Não pode doar? Contar do app para um amigo também ajuda.",
+    "copy_link": "Copiar o link",
+    "link_copied": "O link do app foi copiado.",
+    "join_discord": "Entre no Discord",
+    "star_github": "Dê uma estrela no GitHub"
   },
   "cache": {
     "cache": "Cache",

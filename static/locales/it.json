@@ -595,7 +595,27 @@
     "report_instructions": "Se si è verificato un problema, scarica i registri e inviaceli su Discord."
   },
   "donate": {
-    "donate_message": "Ogni app che realizzo richiede mesi di studio e sviluppo, a cui si aggiungono i costi di hosting. Con un budget maggiore posso preoccuparmi meno delle spese per il server e offrirti la migliore esperienza possibile.\n\nTengo a offrire agli utenti tutte le funzionalità senza farle pagare e senza pubblicità invasive che possono risultare fastidiose. Proprio per questo, le donazioni sono l'unica fonte di entrate.\n\nTi sarei davvero grato se prendessi in considerazione una donazione per sostenere lo sviluppo e le relative spese."
+    "title": "Sostieni {{APP_NAME}} Music",
+    "lede": "Le tue donazioni aiutano a pagare i server su cui gira {{APP_NAME}} Music e il tempo che serve per ogni aggiornamento.",
+    "promise_open_source": "Open source",
+    "support_title": "Sostieni l'app",
+    "frequency_label": "Frequenza",
+    "once": "Una volta",
+    "monthly": "Ogni mese",
+    "once_hint": "Scegli tu quanto donare su PayPal o Ko-fi.",
+    "donate_with_paypal": "Dona con PayPal",
+    "or_kofi": "Oppure dona con Ko-fi",
+    "monthly_hint": "Su Ko-fi scegli l'importo e puoi renderlo mensile. Puoi annullare quando vuoi.",
+    "monthly_with_kofi": "Sostieni ogni mese su Ko-fi",
+    "pays_title": "A cosa serve il tuo sostegno",
+    "pays_servers": "I server di account, sincronizzazione e Libreria dei brani",
+    "pays_development": "Nuovi strumenti, funzioni e correzioni",
+    "help_title": "Altri modi per aiutare",
+    "help_text": "Non puoi donare? Anche parlare dell'app a un amico aiuta.",
+    "copy_link": "Copia il link",
+    "link_copied": "Il link all'app è stato copiato.",
+    "join_discord": "Entra nel Discord",
+    "star_github": "Metti una stella su GitHub"
   },
   "cache": {
     "cache": "Cache",

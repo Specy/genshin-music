@@ -593,7 +593,27 @@
         "report_instructions": "如果遇到问题，请下载日志并通过Discord发送给我们。"
     },
     "donate": {
-        "donate_message": "我制作的每个应用程序都需要数月的学习和开发时间，此外还有托管成本。有了更高的预算，我就可以不必太担心在服务器上花费了多少钱，从而为您提供最佳的体验。\n我关心的是让使用者享受所有功能而免于付费或是烦人的侵入性广告。因此除了捐赠之外，项目没有任何收入来源。\n如果您可以考虑捐赠以支持开发和成本，我将非常感激。"
+        "title": "支持 {{APP_NAME}} Music",
+        "lede": "你的捐赠用于支付 {{APP_NAME}} Music 运行所需的服务器费用，以及每次更新投入的时间。",
+        "promise_open_source": "开源",
+        "support_title": "支持本应用",
+        "frequency_label": "频率",
+        "once": "一次",
+        "monthly": "每月",
+        "once_hint": "捐赠金额由你在 PayPal 或 Ko-fi 上自行决定。",
+        "donate_with_paypal": "通过 PayPal 捐赠",
+        "or_kofi": "或通过 Ko-fi 捐赠",
+        "monthly_hint": "在 Ko-fi 上可以自选金额并设为每月捐赠，随时可以取消。",
+        "monthly_with_kofi": "在 Ko-fi 上每月支持",
+        "pays_title": "你的支持用于",
+        "pays_servers": "账户、同步和曲库所用的服务器",
+        "pays_development": "新乐器、新功能和修复",
+        "help_title": "其他帮助方式",
+        "help_text": "无法捐赠？把本应用介绍给朋友也是一种帮助。",
+        "copy_link": "复制链接",
+        "link_copied": "已复制本应用的链接。",
+        "join_discord": "加入 Discord",
+        "star_github": "在 GitHub 上点个星"
     },
     "cache": {
         "cache": "缓存",

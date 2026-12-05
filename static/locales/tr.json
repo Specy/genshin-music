@@ -594,7 +594,27 @@
         "report_instructions": "Bir sorun oluştuysa hata kayıtlarını indirin ve Discord üzerinden bize gönderin."
     },
     "donate": {
-        "donate_message": "Her uygulama geliştirme süreci aylar alır ve bu süre çok fazla öğrenme ve iyileştirme içerir. \n  Bunun yanı sıra, site yayınlama maliyetleri de göz önünde bulundurulmalıdır. \n  Ne kadar para harcadığımızı umursamaksızın, size en iyi deneyimi sunmaya odaklanıyoruz. \n  Kullanıcılar için tüm özellikleri ücretsiz sunmak ve onlardan herhangi bir ücret talep etmemek veya rahatsız edici reklamlarla karşılaştırmamak önemlidir.\n  Ancak bu nedenle, gelir kaynağımız sadece bağışlara dayanmaktadır. \n  Geliştirme ve diğer masrafları karşılamak için bağış yapmayı düşünürseniz, bu büyük bir yardım olur ve bunun için gerçekten minnettar oluruz."
+        "title": "{{APP_NAME}} Music'i destekle",
+        "lede": "Bağışların, {{APP_NAME}} Music'in çalıştığı sunucuları ve her güncellemeye harcanan zamanı karşılamaya yardımcı oluyor.",
+        "promise_open_source": "Açık kaynak",
+        "support_title": "Uygulamayı destekle",
+        "frequency_label": "Sıklık",
+        "once": "Bir kez",
+        "monthly": "Aylık",
+        "once_hint": "Ne kadar bağışlayacağını PayPal'da ya da Ko-fi'de sen seçersin.",
+        "donate_with_paypal": "PayPal ile bağışla",
+        "or_kofi": "Ya da Ko-fi ile bağışla",
+        "monthly_hint": "Ko-fi'de tutarı sen seçer ve aylık yapabilirsin. İstediğin zaman iptal edebilirsin.",
+        "monthly_with_kofi": "Ko-fi'de aylık destekle",
+        "pays_title": "Desteğin neye gidiyor",
+        "pays_servers": "Hesapların, eşitlemenin ve Şarkı Kütüphanesi'nin sunucuları",
+        "pays_development": "Yeni enstrümanlar, özellikler ve düzeltmeler",
+        "help_title": "Yardım etmenin başka yolları",
+        "help_text": "Bağış yapamıyor musun? Uygulamayı bir arkadaşına anlatmak da yardımcı olur.",
+        "copy_link": "Bağlantıyı kopyala",
+        "link_copied": "Uygulamanın bağlantısı kopyalandı.",
+        "join_discord": "Discord'a katıl",
+        "star_github": "GitHub'da yıldız ver"
     },
     "cache": {
         "cache": "Önbellek",

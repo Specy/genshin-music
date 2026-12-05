@@ -596,7 +596,27 @@
         "report_instructions": "Если что-то пошло не так, скачайте журнал и отправьте его нам в Discord."
     },
     "donate": {
-        "donate_message": "Each App I make takes months of learning and development. Added to that\n            are also the costs of hosting. With a higher budget I can afford to not\n            worry so much about how much I spend on the server, giving you the best\n            possible experience.\n            \n            I care about giving users all features without\n            having to pay for it, neither having intrusive ads which can be annoying.\n            For this same reason, there is no source of income except donations.\n\n\n            I would be really thankful if you could consider donating in order to fund\n            development and costs."
+        "title": "Поддержите {{APP_NAME}} Music",
+        "lede": "Ваши донаты помогают оплачивать серверы, на которых работает {{APP_NAME}} Music, и время, которое уходит на каждое обновление.",
+        "promise_open_source": "Открытый код",
+        "support_title": "Поддержать приложение",
+        "frequency_label": "Как часто",
+        "once": "Один раз",
+        "monthly": "Ежемесячно",
+        "once_hint": "Сумму вы выбираете сами на PayPal или Ko-fi.",
+        "donate_with_paypal": "Задонатить через PayPal",
+        "or_kofi": "Или задонатить через Ko-fi",
+        "monthly_hint": "На Ko-fi вы сами выбираете сумму и можете сделать её ежемесячной. Отменить можно в любой момент.",
+        "monthly_with_kofi": "Поддерживать ежемесячно на Ko-fi",
+        "pays_title": "На что идёт ваша поддержка",
+        "pays_servers": "Серверы для аккаунтов, синхронизации и Библиотеки мелодий",
+        "pays_development": "Новые инструменты, функции и исправления",
+        "help_title": "Другие способы помочь",
+        "help_text": "Не можете задонатить? Расскажите о приложении другу, это тоже помогает.",
+        "copy_link": "Скопировать ссылку",
+        "link_copied": "Ссылка на приложение скопирована.",
+        "join_discord": "Присоединиться к Discord",
+        "star_github": "Поставить звезду на GitHub"
     },
     "cache": {
         "cache": "Кэш",

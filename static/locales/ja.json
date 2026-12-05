@@ -593,7 +593,27 @@
         "report_instructions": "問題が発生した場合は、ログをダウンロードしてDiscordで送信してください。"
     },
     "donate": {
-        "donate_message": "私が作る各アプリには数ヶ月の学習と開発時間、そしてホスティングコストがかかります。より多くの予算があれば、サーバーにいくら費やしているかをあまり心配することなく、最高の体験を提供できます。\n私が気にかけているのは、ユーザーが煩わしい侵入型広告や支払いなしですべての機能を楽しめるようにすることです。したがって、寄付以外に収入源はありません。\n開発とコストをサポートするために寄付を検討していただければ、大変感謝します。"
+        "title": "{{APP_NAME}} Music を支援する",
+        "lede": "寄付は {{APP_NAME}} Music のサーバー代と、アップデートにかかる時間に役立てられます。",
+        "promise_open_source": "オープンソース",
+        "support_title": "アプリを支援する",
+        "frequency_label": "頻度",
+        "once": "1回",
+        "monthly": "毎月",
+        "once_hint": "金額は PayPal または Ko-fi で自由に決められます。",
+        "donate_with_paypal": "PayPal で寄付",
+        "or_kofi": "Ko-fi で寄付する",
+        "monthly_hint": "Ko-fi では金額を選んで毎月の寄付にできます。いつでも解約できます。",
+        "monthly_with_kofi": "Ko-fi で毎月支援する",
+        "pays_title": "支援の使い道",
+        "pays_servers": "アカウント、同期、ソングライブラリのサーバー",
+        "pays_development": "新しい楽器、機能、修正",
+        "help_title": "ほかにできること",
+        "help_text": "寄付できなくても、友達にアプリを紹介してもらえると助かります。",
+        "copy_link": "リンクをコピー",
+        "link_copied": "アプリのリンクをコピーしました。",
+        "join_discord": "Discord に参加",
+        "star_github": "GitHub でスターをつける"
     },
     "cache": {
         "cache": "キャッシュ",
