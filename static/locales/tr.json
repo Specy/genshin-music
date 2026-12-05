@@ -1265,6 +1265,7 @@
         "notice_legal_basis": "Yasal dayanak",
         "notice_automated": "Otomatik bir araç kullanıldı.",
         "notice_manual": "Bu kararı bir kişi verdi.",
+        "notice_contest": "Bu karara itiraz et",
         "download_music_data": "Verilerimi indir",
         "download_platform_data": "Platform hesabı verilerini indir",
         "download_music_data_error": "Müzik verileriniz indirilemedi. Tekrar deneyin.",

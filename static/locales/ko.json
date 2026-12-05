@@ -1264,6 +1264,7 @@
     "notice_legal_basis": "법적 근거",
     "notice_automated": "자동화 도구가 사용되었습니다.",
     "notice_manual": "담당자가 이 결정을 내렸습니다.",
+    "notice_contest": "이 결정에 이의 제기",
     "download_music_data": "내 데이터 다운로드",
     "download_platform_data": "플랫폼 계정 데이터 다운로드",
     "download_music_data_error": "음악 데이터를 다운로드하지 못했습니다. 다시 시도해 주세요.",

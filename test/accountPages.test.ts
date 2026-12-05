@@ -506,7 +506,30 @@ describe('the account page', () => {
         expect(notice?.textContent).toContain('Your profile included a protected logo.')
         expect(notice?.textContent).toContain('Trademark rights in the logo')
         expect(notice?.textContent).toContain('A person made this decision.')
-        expect(notice?.querySelector('a')?.getAttribute('href')).toBe(contestUrl)
+        // A person decided: the link contests the decision, it does not ask for a person to look.
+        const appeal = notice?.querySelector('a')
+        expect(appeal?.getAttribute('href')).toBe(contestUrl)
+        expect(appeal?.textContent?.trim()).toBe('Contest this decision')
+        expect(notice?.textContent).not.toContain('Ask for human review')
+    })
+
+    it('asks for a human review on a moderation notice an automated tool decided', async () => {
+        const contestUrl = 'https://specy.app/legal/copyright#contest'
+        harness = await startHarness({before: standIn => standIn.hideProfile(ANA.id, 'legal', {
+            restriction: 'profile-hidden',
+            facts: 'Your profile included a protected logo.',
+            ground: {kind: 'legal', reference: 'Trademark rights in the logo'},
+            automated: true,
+            contestUrl,
+        })})
+        await testAccountStore.load()
+        show(AccountPage)
+        const notice = target.querySelector('.account-notice')
+        expect(notice?.textContent).toContain('An automated tool was used.')
+        const appeal = notice?.querySelector('a')
+        expect(appeal?.getAttribute('href')).toBe(contestUrl)
+        expect(appeal?.textContent?.trim()).toBe('Ask for human review')
+        expect(notice?.textContent).not.toContain('Contest this decision')
     })
 
     it('an Account whose name is not checked yet is shown by its handle, as its name, in the picture too', async () => {

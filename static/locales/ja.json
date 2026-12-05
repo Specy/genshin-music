@@ -1264,6 +1264,7 @@
         "notice_legal_basis": "法的根拠",
         "notice_automated": "自動化ツールが使われました。",
         "notice_manual": "担当者が判断しました。",
+        "notice_contest": "この判断に異議を申し立てる",
         "download_music_data": "自分のデータをダウンロード",
         "download_platform_data": "プラットフォームのアカウントデータをダウンロード",
         "download_music_data_error": "音楽のデータをダウンロードできませんでした。もう一度お試しください。",

@@ -1266,6 +1266,7 @@
     "notice_legal_basis": "Fundamento legal",
     "notice_automated": "Se utilizó una herramienta automatizada.",
     "notice_manual": "Una persona tomó esta decisión.",
+    "notice_contest": "Impugna esta decisión",
     "download_music_data": "Descargar mis datos",
     "download_platform_data": "Descargar los datos de la cuenta de la plataforma",
     "download_music_data_error": "No se pudieron descargar tus datos de música. Inténtalo de nuevo.",

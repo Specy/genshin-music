@@ -159,7 +159,7 @@
         </p>
         <p>{t(statement.automated ? 'account:notice_automated' : 'account:notice_manual')}</p>
         <AppLink href={statement.contestUrl} target="_blank" rel="noreferrer">
-          {t('music:ask_human_review')}
+          {t(statement.automated ? 'music:ask_human_review' : 'account:notice_contest')}
         </AppLink>
       {/if}
     </div>

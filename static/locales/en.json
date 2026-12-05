@@ -1318,6 +1318,7 @@
     "notice_legal_basis": "Legal basis",
     "notice_automated": "An automated tool was used.",
     "notice_manual": "A person made this decision.",
+    "notice_contest": "Contest this decision",
     "download_music_data": "Download my data",
     "download_platform_data": "Download Platform account data",
     "download_music_data_error": "Couldn’t download your music data. Try again.",

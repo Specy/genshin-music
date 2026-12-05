@@ -1264,6 +1264,7 @@
         "notice_legal_basis": "法律依据",
         "notice_automated": "此决定使用了自动化工具。",
         "notice_manual": "此决定由人工做出。",
+        "notice_contest": "对此决定提出异议",
         "download_music_data": "下载我的数据",
         "download_platform_data": "下载平台账号数据",
         "download_music_data_error": "无法下载你的音乐数据，请重试。",

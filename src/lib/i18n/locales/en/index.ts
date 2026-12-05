@@ -1661,6 +1661,9 @@ export const i18n_en = {
     notice_legal_basis: 'Legal basis',
     notice_automated: 'An automated tool was used.',
     notice_manual: 'A person made this decision.',
+    // The link under a moderation notice when a person made the decision: it opens the page to
+    // contest it. When an automated tool decided, the link asks for a human review instead.
+    notice_contest: 'Contest this decision',
     download_music_data: 'Download my data',
     download_platform_data: 'Download Platform account data',
     download_music_data_error: 'Couldn’t download your music data. Try again.',

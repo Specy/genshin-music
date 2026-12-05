@@ -1264,6 +1264,7 @@
         "notice_legal_basis": "法律依據",
         "notice_automated": "這項決定用了自動化工具。",
         "notice_manual": "這項決定由人員作出。",
+        "notice_contest": "對這項決定提出異議",
         "download_music_data": "下載我的資料",
         "download_platform_data": "下載平台帳戶資料",
         "download_music_data_error": "未能下載你的音樂資料，請再試一次。",
