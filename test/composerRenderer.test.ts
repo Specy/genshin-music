@@ -468,6 +468,17 @@ const pixi = vi.hoisted(() => {
         constructor(_x: number, _y: number, _width: number, _height: number) {}
     }
 
+    //the hatch fill's tile offset (ComposerRenderer.hatchFill)
+    class FakeMatrix {
+        tx = 0
+        ty = 0
+        translate(x: number, y: number) {
+            this.tx += x
+            this.ty += y
+            return this
+        }
+    }
+
     const applications: FakeApplication[] = []
 
     /**
@@ -652,6 +663,7 @@ const pixi = vi.hoisted(() => {
         Application: FakeApplication,
         Container: FakeContainer,
         Graphics: FakeGraphics,
+        Matrix: FakeMatrix,
         Rectangle: FakeRectangle,
         Sprite: FakeSprite,
         Text: FakeText,

@@ -12,6 +12,12 @@ const horizontalLineBreak = game.notes.perColumn / 3;
 /** The line at a column's right edge, in px; the column that ends a bar draws the wider one. */
 export const GRID_LINE_WIDTH = 1;
 export const GRID_BAR_LINE_WIDTH = 2;
+/**
+ * THE HATCH ON THE PRO VIEW'S UNAVAILABLE ROWS: one tile, a 45 degree line every this many px,
+ * repeated over each row. Sparse on purpose - those rows are nearly half of a diatonic instrument's
+ * grid, and a band on every one of them washed the whole grid out.
+ */
+export const GRID_HATCH_SPACING = 7;
 
 interface ComposerCacheProps {
   width: number;
@@ -106,6 +112,8 @@ export type ComposerCacheData = {
   columnsLarger: Texture[];
   standardLarger: Texture[];
   breakpoints: Texture[];
+  /** The hatch tile (see GRID_HATCH_SPACING), white, to be tinted by the fill that repeats it. */
+  hatch: Texture | null;
 };
 
 export class ComposerCache {
@@ -145,6 +153,7 @@ export class ComposerCache {
       columnsLarger: [],
       standardLarger: [],
       breakpoints: [],
+      hatch: null,
     };
     this.width = width;
     this.height = height;
@@ -167,10 +176,32 @@ export class ComposerCache {
     this.cache.columnsLarger.forEach((e) => e.destroy(true));
     this.cache.standardLarger.forEach((e) => e.destroy(true));
     this.cache.breakpoints.forEach((e) => e.destroy(true));
+    this.cache.hatch?.destroy(true);
     Object.values(this.cache.notes).forEach((e) => e.destroy(true));
     this.app = null;
   };
+  /**
+   * The hatch tile: a white diagonal and its two neighbours, so the tile meets itself at every edge.
+   * Repeating (addressMode) because a fill tiles it over a whole row.
+   */
+  private drawHatch = (): Texture | null => {
+    if (!this.app) return null;
+    const size = GRID_HATCH_SPACING;
+    const g = new Graphics();
+    for (const k of [-1, 0, 1]) g.moveTo(k * size, size).lineTo(k * size + size, 0);
+    g.stroke({ width: 1, color: 0xffffff });
+    const texture = this.app.renderer.generateTexture({
+      target: g,
+      resolution: window?.devicePixelRatio || 1,
+      frame: new Rectangle(0, 0, size, size),
+      textureSourceOptions: { scaleMode: 'linear', addressMode: 'repeat' },
+    });
+    g.destroy(true);
+    return texture;
+  };
+
   generate = () => {
+    this.cache.hatch = this.drawHatch();
     TEMPO_CHANGERS.forEach((tempoChanger) => {
       const texture = this.drawColumn(tempoChanger, false);
       if (texture) this.cache.columns.push(texture);

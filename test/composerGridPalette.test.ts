@@ -58,7 +58,10 @@ describe('composer grid palette', () => {
         expect(step(grid.line(color))).toBeLessThan(GRID_LINE_STEP + ROUNDING)
         expect(step(grid.line(color, true))).toBeGreaterThan(step(grid.line(color)) - ROUNDING)
         expect(step(grid.line(color, true))).toBeLessThan(GRID_BAR_LINE_STEP + ROUNDING)
-        expect(Math.abs(step(grid.inertRow(color, ownColour)) - GRID_INERT_ROW_STEP)).toBeLessThan(ROUNDING)
+        //the hatch sinks as deep as the column has room for, never deeper than its line
+        expect(step(grid.inertRow(color, ownColour))).toBeGreaterThan(GRID_LINE_MIN_STEP - ROUNDING)
+        expect(step(grid.inertRow(color, ownColour))).toBeLessThan(GRID_INERT_ROW_STEP + ROUNDING)
+        expect(step(grid.inertRow(color, ownColour))).toBeLessThan(step(grid.line(color)) + ROUNDING)
     })
 
     //the built-in themes, all dark: near white, WCAG's heavier glare reads the same seen step as less
@@ -69,7 +72,6 @@ describe('composer grid palette', () => {
             expect(grid.line(color).contrast(color)).toBeGreaterThan(LINE_WCAG_MIN)
             expect(grid.line(color).contrast(color)).toBeLessThan(LINE_WCAG_MAX)
             expect(grid.inertRow(color).contrast(color)).toBeGreaterThan(1.1)
-            expect(grid.inertRow(color).contrast(color)).toBeLessThan(grid.line(color).contrast(color))
         }
     )
 

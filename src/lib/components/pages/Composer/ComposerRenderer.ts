@@ -40,6 +40,7 @@ import {
   Application,
   Container,
   Graphics,
+  Matrix,
   Rectangle,
   Sprite,
   type FederatedPointerEvent,
@@ -117,6 +118,7 @@ import {
 import {
   ComposerCache,
   GRID_BAR_LINE_WIDTH,
+  GRID_HATCH_SPACING,
   GRID_LINE_WIDTH,
   noteTextureKey,
   type ComposerCacheData,
@@ -312,9 +314,10 @@ const PRO_STRIP_BACKGROUND_ALPHA = 0.94;
  * phase D, deleted). It is lighter than it was (0.35, was 0.5) and, while the song plays, it may be
  * dropped altogether — see the flag under it.
  *
- * The INERT ROWS are the DAW black-key pattern, on the rows INSIDE the band that map to no button —
- * they belong to the zone and accept no note, so they are marked rather than dimmed away. They take
- * no alpha: each is a solid colour worked out from the column under it (composerGridPalette).
+ * The INERT ROWS are the rows INSIDE the band that map to no button — they belong to the zone and
+ * accept no note, so they are marked rather than dimmed away. The mark is a faint hatch (the usual
+ * sign of "cannot use this") in a colour worked out from the column under it (composerGridPalette):
+ * a solid band on each of them covered nearly half a diatonic instrument's grid and washed it out.
  *
  * There was a fourth, `OCTAVE_BAND` — a faint twelve-row alternation, retired 2026-08-29. See
  * paintProRowBands for the seam it drew across the middle of the zone and why nothing replaced it.
@@ -3493,7 +3496,20 @@ export class ComposerRenderer {
       graphics.rect(0, row * rowHeight - cameraY, sizes.width - lineWidth, rowHeight);
       inert = true;
     }
-    if (inert) graphics.fill({ color, alpha: 1 });
+    if (inert) graphics.fill(this.hatchFill(color, index * sizes.width, cameraY));
+  }
+
+  /**
+   * A fill that repeats the cache's hatch tile in `color`, or the plain colour when there is no tile
+   * yet. The tile is laid in the SONG's coordinates rather than each Graphics' own: `x` and `y` are
+   * where this Graphics' origin sits in the song (its column's left edge, the camera's top), so the
+   * diagonals run on unbroken from column to column and move with the rows they mark.
+   */
+  private hatchFill(color: number, x: number, y: number) {
+    const texture = this.cache?.cache.hatch;
+    if (!texture) return { color, alpha: 1 };
+    const matrix = new Matrix().translate(-(x % GRID_HATCH_SPACING), -(y % GRID_HATCH_SPACING));
+    return { texture, color, alpha: 1, matrix, textureSpace: 'global' as const };
   }
 
   /**
@@ -3588,7 +3604,7 @@ export class ComposerRenderer {
       }
     }
     if (striped) {
-      this.proStripBackground.fill({ color: this.theme.pro.stripInertRow, alpha: 1 });
+      this.proStripBackground.fill(this.hatchFill(this.theme.pro.stripInertRow, 0, this.cameraY));
     }
     //...and an edge, so the strip reads as a strip rather than as a column whose notes went
     //missing: its backing is a layer of the primary colour, which on most themes is close to what

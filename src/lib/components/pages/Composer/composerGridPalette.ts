@@ -46,8 +46,12 @@ export const GRID_LINE_STEP = 6.4;
 export const GRID_LINE_MIN_STEP = 4;
 /** The line after every fourth column, where a bar ends. */
 export const GRID_BAR_LINE_STEP = 8.8;
-/** A row inside the Editable Zone that maps to no button. Fainter than a line on purpose. */
-export const GRID_INERT_ROW_STEP = 3;
+/**
+ * The hatch lines on a row inside the Editable Zone that maps to no button. A 1px diagonal every
+ * GRID_HATCH_SPACING px covers a fraction of the row, so this step is bigger than a band's would be
+ * and the row still reads fainter than a line.
+ */
+export const GRID_INERT_ROW_STEP = 5;
 
 /**
  * How much of the colour under it each kept: the beats Classic's (its lighter beat 8% more colourful;
@@ -57,7 +61,7 @@ export const GRID_INERT_ROW_STEP = 3;
 const LIGHT_BEAT_CHROMA = 1.08;
 const DARK_BEAT_CHROMA = 1;
 const LINE_CHROMA = 0.8;
-const INERT_ROW_CHROMA = 0.35;
+const INERT_ROW_CHROMA = 0.5;
 /** OKLab lightness above which a canvas counts as light, and its beats step down from it. */
 const LIGHT_THEME_LIGHTNESS = 62;
 
@@ -73,7 +77,8 @@ export interface ComposerGridPalette {
   /** The line at the right edge of a column drawn on `background`; `bar` for a bar's last column. */
   line(background: ColorInstance, bar?: boolean): ColorInstance;
   /**
-   * An unavailable row over `background`: the column's own colour, sunk (or lifted) and greyed.
+   * An unavailable row's hatch lines over `background`: the column's own colour, sunk (or lifted)
+   * and greyed.
    * `ownColour` for a column whose colour is not the theme's (a tempo changer), which sinks when it can.
    */
   inertRow(background: ColorInstance, ownColour?: boolean): ColorInstance;
@@ -191,31 +196,30 @@ export function composerGridPalette(primary: ColorInstance): ComposerGridPalette
   const dark = beat(GRID_DARK_BEAT_STEP, DARK_BEAT_CHROMA);
   //the darker of the two (on a light theme that is the one the beats call `light`)
   const darkest = seenLightness(light) < seenLightness(dark) ? light : dark;
-  //LINES ARE GROOVES: darker than their column, the way the Classic theme's fixed #333333 always
-  //drew them - light lines over every column read as a haze. A theme too dark for that (its darkest
-  //beat has less than GRID_LINE_MIN_STEP of room below it) lifts them instead.
-  const linesSink = seenRoom(darkest, LINE_CHROMA, DARKER) >= GRID_LINE_MIN_STEP;
-  const line = (background: ColorInstance, bar = false) => {
-    const step = bar ? GRID_BAR_LINE_STEP : GRID_LINE_STEP;
-    const room = seenRoom(background, LINE_CHROMA, DARKER);
-    if (!linesSink || room < GRID_LINE_MIN_STEP) {
-      return stepSeenOrFlip(background, step, LINE_CHROMA, LIGHTER);
-    }
-    return stepSeenOrFlip(background, Math.min(step, room), LINE_CHROMA, DARKER);
+  //sinks by `step`, or as deep as the column has room for, when the theme's darkest beat has at
+  //least `least` of room below it; otherwise (a near-black theme) lifts by the whole step - decided
+  //for the theme, so both beats always agree. `own` (a tempo column) decides by its own room alone.
+  const sinkOrLift = (least: number, chroma: number) => {
+    const themeSinks = seenRoom(darkest, chroma, DARKER) >= least;
+    return (background: ColorInstance, step: number, own = false) => {
+      const room = seenRoom(background, chroma, DARKER);
+      if ((!themeSinks && !own) || room < least) {
+        return stepSeenOrFlip(background, step, chroma, LIGHTER);
+      }
+      return stepSeenOrFlip(background, Math.min(step, room), chroma, DARKER);
+    };
   };
-  //rows sink unless the theme's darkest beat has no seen room below it for a whole row step
-  const rowSide: Direction =
-    stepSeen(darkest, GRID_INERT_ROW_STEP, INERT_ROW_CHROMA, DARKER) === null ? LIGHTER : DARKER;
+  //LINES ARE GROOVES: darker than their column, the way the Classic theme's fixed #333333 always
+  //drew them - light lines over every column read as a haze.
+  const lineStep = sinkOrLift(GRID_LINE_MIN_STEP, LINE_CHROMA);
+  //...and the hatch on unavailable rows follows them down, never deeper than they go
+  const hatchStep = sinkOrLift(GRID_LINE_MIN_STEP, INERT_ROW_CHROMA);
   return {
     light,
     dark,
-    line,
+    line: (background, bar = false) =>
+      lineStep(background, bar ? GRID_BAR_LINE_STEP : GRID_LINE_STEP),
     inertRow: (background, ownColour = false) =>
-      stepSeenOrFlip(
-        background,
-        GRID_INERT_ROW_STEP,
-        INERT_ROW_CHROMA,
-        ownColour ? DARKER : rowSide
-      ),
+      hatchStep(background, GRID_INERT_ROW_STEP, ownColour),
   };
 }
