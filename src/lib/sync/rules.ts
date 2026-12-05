@@ -66,8 +66,9 @@ export interface NewSongPlace {
 /**
  * The place of a new song [0037]. Where a prompt asks the song's name, "in my account" while the
  * Allowance has room; with the Allowance full it cannot be picked, and the device is preselected.
- * Where no prompt appears (a file read from disk, a copy, a Download), the person's last choice,
- * or the device when that is the Account and it is full (chosen: the song would only be refused).
+ * Where no prompt appears (a file read from disk, a copy), the person's last choice, or the device
+ * when that is the Account and it is full (chosen: the song would only be refused). A Download
+ * from the Song Library starts on this device without changing the person's last choice.
  */
 export function placeForNewSong(input: {
   readonly signedIn: boolean;

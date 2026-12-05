@@ -1,10 +1,10 @@
 /**
  * A Download (CONTEXT.md): a Published Song taken into the person's own songs. Its file is fetched
- * at the version the list named, converted when it was made for the other game, and added as any
- * new song is (songsStore.addSong, where sync's rule for a song added with no question decides its
- * place: a Local Song signed out, the account's when the rule says so signed in). The song
- * remembers the Published Song and the version it came from (libraryOfDownload), and the service
- * counts the Download, signed in or not.
+ * at the version the list named, converted when it was made for the other game, and kept on this
+ * device by default (songsStore.addSong with `'device'`, leaving the person's Allowance and last
+ * choice untouched; they can still move it to their account later). The song remembers the
+ * Published Song and the version it came from (libraryOfDownload), and the service counts the
+ * Download, signed in or not.
  */
 import { SvelteSet } from 'svelte/reactivity';
 import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
@@ -128,7 +128,7 @@ async function downloadOnce(
   const made = form === 'composed' && parsed instanceof RecordedSong ? composedOf(parsed) : parsed;
   made.name = song.title;
   made.library = libraryOfDownload({ id: song.id, version: song.version });
-  const songId = await songsStore.addSong(made);
+  const songId = await songsStore.addSong(made, 'device');
   try {
     const counted = await service.library.countDownload({ id: song.id });
     if (!counted.ok) console.warn('library: the Download was not counted', counted.error.code);

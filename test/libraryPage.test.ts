@@ -48,6 +48,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
     return {...real, listenStore}
 })
 
+import {listenToLibrary} from '../src/lib/sync/hooks'
 import {clearLibraryKept, startHarness, type Harness} from './musicHarness.svelte'
 import {openAt, testPage, visits} from './libraryAddress.svelte'
 import LibraryPage from '../src/lib/components/music/library/LibraryPage.svelte'
@@ -411,6 +412,26 @@ describe('a Download', () => {
         download?.click()
         await vi.waitFor(() => expect(visits).toContain('/player'))
         expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: kept[0].id}}})
+    })
+
+    it('keeps a Download only on this device while signed in without changing the last choice or using Allowance', async () => {
+        harness = await startHarness({signedIn: true})
+        const stop = listenToLibrary(harness.engine)
+        try {
+            const ids = await seed(harness, [{title: 'Moonlit Path'}])
+            show(LibraryPage)
+            await vi.waitFor(() => expect(cards()).toHaveLength(1))
+            cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.song-card-download')?.click()
+            await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.\nKept only on this device.'))
+            await harness.engine.syncNow()
+            const kept = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])
+            expect(kept).toHaveLength(1)
+            expect(harness.engine.state.songs.has(kept[0].id ?? '')).toBe(false)
+            expect(harness.standIn.allowance().used).toBe(0)
+            expect(harness.engine.state.lastPlace).toBe('account')
+        } finally {
+            stop()
+        }
     })
 
     it('converts another game\'s song into this game\'s', async () => {

@@ -338,6 +338,13 @@ export interface ChosenPlace extends AccountQuestion {
   readonly place: SongPlace;
 }
 
+/**
+ * Where a song added on this device is asked to go: the person's choice in a prompt (ChosenPlace),
+ * or `'device'` for a song that defaults to this device without changing the person's last choice
+ * (a Download from the Song Library).
+ */
+export type AddedPlace = ChosenPlace | 'device';
+
 /** Why a new song was not kept where the person chose: it stays on this device. */
 export type NotKept = Extract<MoveOutcome, { readonly kind: 'no-room' | 'account-changed' }>;
 
@@ -854,21 +861,23 @@ export class SyncEngine {
   }
 
   /**
-   * A song was added on this device, with the place the person chose, or none where no prompt
-   * asked. Answers where it went, or null when nobody is signed in and nobody was asked about it.
-   * A choice holds only for the Account it was asked for, and "In my account" only while the
-   * Allowance has room for the song and what moves with it: otherwise the song stays on this
-   * device, and the answer says why.
+   * A song was added on this device, with the place the person chose, `'device'` for a song that
+   * defaults to this device (a Download from the Song Library) without changing the person's last
+   * choice, or none where no prompt asked. Answers where it went, or null when nobody is signed in
+   * and nobody was asked about it. A choice holds only for the Account it was asked for, and "In my
+   * account" only while the Allowance has room for the song and what moves with it: otherwise the
+   * song stays on this device, and the answer says why.
    */
-  async songAdded(id: string, chosen?: ChosenPlace): Promise<AddedSong | null> {
+  async songAdded(id: string, chosen?: AddedPlace): Promise<AddedSong | null> {
     // One after another, in the order they were added, so that each counts the songs before it.
     const placed = await this.lock.run(() => this.placeNewSong(id, chosen));
     if (placed !== null) await this.publish();
     return placed;
   }
 
-  private async placeNewSong(id: string, chosen?: ChosenPlace): Promise<AddedSong | null> {
+  private async placeNewSong(id: string, chosen?: AddedPlace): Promise<AddedSong | null> {
     const profile = await this.signedInProfile();
+    if (chosen === 'device') return profile === null ? null : { place: 'device', notKept: null };
     if (chosen !== undefined && chosen.account !== profile)
       return { place: 'device', notKept: { kind: 'account-changed' } };
     if (profile === null) return null;

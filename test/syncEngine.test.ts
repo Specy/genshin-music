@@ -932,6 +932,20 @@ describe('an answer holds only for the Account it was asked for', () => {
         expect(await a.engine.songAdded('s1', {place: 'device', account: null})).toBeNull()
     })
 
+    it('a song defaulted to this device stays local without changing the last choice', async () => {
+        const {a, standIn} = await signedIn()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'Downloaded', folderId: null})
+        expect(await a.engine.songAdded('s1', 'device')).toEqual({place: 'device', notKept: null})
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(standIn.song('s1')).toBeNull()
+        expect(a.engine.state.lastPlace).toBe('account')
+        // Signed out: nothing to say about a place.
+        await a.engine.signOut()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's2', name: 'Downloaded Signed Out', folderId: null})
+        expect(await a.engine.songAdded('s2', 'device')).toBeNull()
+    })
+
     it('songs chosen to move for another Account do not move', async () => {
         const {a} = await signedIn()
         await a.add('s1', 'One', 'device')

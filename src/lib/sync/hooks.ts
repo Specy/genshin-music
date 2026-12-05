@@ -2,12 +2,12 @@
  * What the app tells sync when a person changes a song or a folder. Inert until sync starts:
  * with no service configured, nothing listens and every song stays as it is.
  */
-import type { AddedSong, ChosenPlace, SongSeen } from './engine';
+import type { AddedPlace, AddedSong, SongSeen } from './engine';
 import type { SongPlace } from './memory';
 
 export interface SyncListener {
   /** Answers where the song went, or null when nobody is signed in. */
-  songAdded(id: string, place?: ChosenPlace): Promise<AddedSong | null>;
+  songAdded(id: string, place?: AddedPlace): Promise<AddedSong | null>;
   songSaved(id: string): Promise<void>;
   /** Runs `write`, a write of the song `id`, and notes it as songSaved, as one step with sync's. */
   songWritten(id: string, write: () => Promise<unknown>, content: boolean): Promise<void>;
@@ -65,10 +65,11 @@ const PLACED_KEPT = 500;
 
 export const syncHooks = {
   /**
-   * `place` is the place a prompt asked for; with none, the song follows the last choice. Answers
-   * where sync put it, once it has: null when nobody was signed in, or sync was not listening.
+   * `place` is the place a prompt asked for, or `'device'` for a song that defaults to this device
+   * without changing the last choice; with none, the song follows the last choice. Answers where
+   * sync put it, once it has: null when nobody was signed in, or sync was not listening.
    */
-  songAdded: (id: string, place?: ChosenPlace): Promise<AddedSong | null> => {
+  songAdded: (id: string, place?: AddedPlace): Promise<AddedSong | null> => {
     if (listener === null) return Promise.resolve(null);
     const answer = listener.songAdded(id, place).catch((error: unknown) => {
       console.error('sync', error);

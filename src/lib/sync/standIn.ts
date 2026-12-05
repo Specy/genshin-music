@@ -188,7 +188,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
   const calls: string[] = [];
   let profile: MusicProfile | null = null;
   let refused: RefusalReason | null = null;
-  let allowed = 100;
+  let allowed = 8;
   let limitedUntil = 0;
   const callsLimitedUntil = new Map<string, number>();
   let noticesKept = STAND_IN_NOTICES_KEPT_MAX;
