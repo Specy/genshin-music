@@ -260,7 +260,9 @@ input {
   cursor: pointer;
 }
 
+input:not([type]),
 input[type='text'],
+input[type='search'],
 input[type='number'] {
   cursor: text;
 }
@@ -521,13 +523,30 @@ a {
   background: #555;
 }
 
+/* THE READING PAGES' SHELL (DefaultPage.svelte): a centred column, 67.5rem wide or 55rem with
+   DefaultPage's `narrow`, in the room right of the rail. `--page-rail` is set inline by
+   DefaultPage: the rail's width when the page shows one, 0 when it does not. `position: relative`
+   makes the page the box ReadingBackground covers, its whole scroll height; it creates no stacking
+   context, so nothing inside the page changes how it layers against the shell. */
 .default-page {
+  position: relative;
   display: flex;
   max-height: 100%;
   width: 100%;
-  padding: 2rem 20vw;
+  padding: 2.75rem 2rem 2rem calc(var(--page-rail, 0rem) + 2rem);
   flex-direction: column;
   color: var(--background-text);
+}
+
+/* DefaultPage's `floatingBarRoom`: the end of the page scrolls clear of a bar held over it. */
+.default-page.default-page-floating-bar {
+  padding-bottom: 7.5rem;
+}
+
+/* DefaultPage's `scroll`: keep the viewport's vertical scrollbar shown so async content loading or
+   expanding never shifts the centred column sideways. */
+html:has(.default-page-scroll) {
+  overflow-y: scroll;
 }
 
 .default-content {
@@ -535,6 +554,15 @@ a {
   display: flex;
   flex-direction: column;
   flex: 1;
+}
+
+.default-content-column {
+  max-width: 67.5rem;
+  margin: 0 auto;
+}
+
+.default-content-column.default-content-narrow {
+  max-width: 55rem;
 }
 
 .appear-on-mount {
@@ -552,7 +580,11 @@ a {
 
 @media only screen and (max-width: 920px) {
   .default-page {
-    padding: 1rem var(--right-mobile-padding, 1.4rem) 1rem var(--left-mobile-padding, 5rem);
+    padding: 0.875rem 0.875rem 0.875rem calc(var(--page-rail, 0rem) + 0.875rem);
+  }
+
+  .default-page.default-page-floating-bar {
+    padding-bottom: 5.25rem;
   }
 }
 
@@ -934,6 +966,9 @@ a {
     border-left: none;
     border-right: none;
     border-top: solid 2px var(--secondary);
+    /* The theme's primary, at least 80% opaque (ThemeVars.svelte): the bar lies over the page the
+       way the landscape rail does not, and a see-through theme let the page read through it. */
+    background-color: var(--menu-bar-background);
     margin-left: 0;
     margin-bottom: calc(var(--menu-size) * -1);
     /* The column's end (bottom) is the row's end (right), so `.menu`'s own `justify-content:
@@ -1004,19 +1039,22 @@ a {
      route renders through (DefaultPage.svelte, including the blog posts and the blog index), and
      it is the one place the reserve can be stated once. */
   .default-page {
+    padding-left: 2rem;
     padding-bottom: calc(var(--menu-size) + 1rem);
+  }
+
+  .default-page.default-page-floating-bar {
+    padding-bottom: calc(var(--menu-size) + 5.25rem);
   }
 }
 
-/* The phone tier's `.default-page` padding reserves 5rem on the LEFT for the icon rail
-   (`--left-mobile-padding`, set inline by DefaultPage). In portrait the rail is at the bottom and
-   that reserve is just a gutter down the side of every page, so the two sides go back to even.
-   Its own block rather than a rule in the portrait section above, because it must not touch the
-   wide-window portrait layout (a tablet keeps `.default-page`'s 20vw desktop margins). */
+/* The phone tier's gutters in portrait: the rail is the bottom bar there, so no side reserves it
+   (the portrait block above already drops it from the left), and the phone's 0.875rem replaces
+   the 2rem a portrait tablet keeps. */
 @media only screen and (max-width: 920px) and (orientation: portrait) {
   .default-page {
-    padding-left: 1rem;
-    padding-right: 1rem;
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
   }
 }
 
@@ -1256,39 +1294,53 @@ a {
   stroke: white !important;
 }
 
-.note-red {
-  background-color: #f06565;
-  border-color: #d75c5c;
+/* LAYER COLOURS: a song note from the first layer (-main) or a later one (-other). The colours
+   themselves are set in ThemeVars.svelte; these rules only read them. */
+.click-event-main {
+  background-color: var(--layer-main-clicked);
+}
+
+.click-event-other {
+  background-color: var(--layer-other-clicked);
+  border-color: var(--layer-other);
+}
+
+.note-to-click-main {
+  background-color: var(--layer-main-to-click);
+  border-color: var(--layer-main-to-click-border);
   color: white;
 }
 
-.note-red .svg-b {
-  stroke: #f06565 !important;
+.note-to-click-main .svg-b {
+  stroke: var(--layer-main-to-click) !important;
 }
 
-.note-red .svg-note {
+.note-to-click-other {
+  background-color: var(--layer-other-to-click);
+  border-color: var(--layer-other-to-click-border);
+  color: white;
+}
+
+.note-to-click-other .svg-b {
+  stroke: var(--layer-other-to-click) !important;
+}
+
+.note-to-click .svg-note {
   fill: white !important;
   stroke: white !important;
 }
 
-/* practice-mode note to click on a track after the first (the other hand on a two-layer sheet) */
-.note-blue {
-  background-color: #5b8ff0;
-  border-color: #4f7dd6;
-  color: white;
-}
-
-.note-blue .svg-b {
-  stroke: #5b8ff0 !important;
-}
-
-.note-blue .svg-note {
-  fill: white !important;
-  stroke: white !important;
-}
-
-.note-border-click {
-  border-color: var(--accent);
+/* NEXT-NOTE RING on a key with no frame (a framed key draws it on GenshinNoteBorder): laid over
+   the key's own edge band, --ring-gap in from the outside, so a hairline of the key's colour
+   still parts it from the page (colour in ThemeVars.svelte). An inset OUTLINE rather than a
+   positioned ::after: it is measured from the key's outer edge, so the vw border's rounding to
+   whole pixels can't eat the gap on one side, and browsers bend it concentric with the key's
+   border-radius. */
+.note-next-ring {
+  --ring-gap: 0.3vw;
+  --ring-width: 0.3vw;
+  outline: var(--ring-width) solid var(--next-ring);
+  outline-offset: calc(-1 * (var(--ring-width) + var(--ring-gap)));
 }
 
 .note-name {
@@ -1461,6 +1513,10 @@ a {
     width: 8.5vw;
     height: 8.5vw;
     border-radius: 1.8vw;
+  }
+
+  .note-next-ring {
+    --ring-width: 0.42vw;
   }
 
   .note-name-sky {
@@ -2472,6 +2528,73 @@ select {
   .tempo-changers-wrapper {
     gap: 0.6vh;
   }
+}
+
+/* ==================================================================================
+   GLASS TOKENS AND UTILITIES: the reading pages' see-through cards, the inner tiles inside them,
+   the floating bars (mini player, sticky action bar) and the two radii they share.
+
+   Declared on `.theme-vars-root`, not `:root`, because ThemeVars publishes the theme variables
+   these derive from as an inline style on that element; a `:root` declaration would resolve them
+   before they exist. `--glass-opacity` and `--glass-blur` are the two knobs to tune the look.
+
+   `--text-quiet` is built from `currentColor`, so it fades whatever text colour the element
+   inherits: the page's on the background, the card's on a card.
+
+   The classes are utilities (rule 2 of this file's header): any component may add them. They sit
+   at the end of the file so they win a tie with an earlier one-class rule that paints the same
+   element (`.middle-size-page`, say); a component's own scoped rule still outranks them.
+   `.glass-plain` drops the blur for long lists of cards, where one backdrop-filter per card
+   costs more than the 2px of blur is worth.
+
+   THE BLUR IS THE DEFAULT THEME'S ONLY (the owner's call). Over a theme's background image it
+   lags, and over any other theme's flat colour it adds nothing; so with any theme but the App's
+   own default ThemeVars publishes `--glass-filter: none` and nothing of the glass carries a
+   backdrop-filter. A component that draws the glass itself writes its filter as
+   `var(--glass-filter, blur(...))` to follow the same rule.
+   ================================================================================== */
+.theme-vars-root {
+  --glass-opacity: 0.7;
+  --glass-blur: 2px;
+  --glass-hover: color-mix(in srgb, var(--primary-lighten-20) 92%, transparent);
+  --inner-tile: var(--primary-darken-20);
+  --floating-bar: color-mix(in srgb, var(--background-darken-20) 94%, transparent);
+  --text-quiet: color-mix(in srgb, currentColor 80%, transparent);
+  --radius-panel: 1rem;
+  --radius-card: 0.75rem;
+}
+.glass,
+.glass-plain {
+  background-color: rgba(var(--primary-rgb), var(--glass-opacity));
+  color: var(--primary-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
+}
+
+.glass {
+  -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+  backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+}
+
+.glass-pressable {
+  transition: background-color 120ms;
+}
+
+@media (hover: hover) {
+  .glass-pressable:hover {
+    background-color: var(--glass-hover);
+  }
+}
+
+.floating-bar {
+  background-color: var(--floating-bar);
+  color: var(--background-text);
+  border: 1px solid var(--secondary);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 1.25rem 2.75rem -0.875rem rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: var(--glass-filter, blur(6px));
+  backdrop-filter: var(--glass-filter, blur(6px));
 }
 
 /* pulled from sheet-visualizer/SheetVisualizer.css (old: globally imported in app/layout.tsx,

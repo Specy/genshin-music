@@ -13,13 +13,14 @@
   import Header from '$cmp/header/Header.svelte';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import MultipleOptionSlider from '$cmp/MultipleOptionSlider.svelte';
+  import BackupPlaceLine from '$cmp/music/BackupPlaceLine.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import { songService } from '$core/Services/SongService';
   import { _themeService } from '$core/Services/ThemeService';
   import { _folderService } from '$core/Services/FolderService';
   import { fileService, type UnknownFileTypes } from '$core/Services/FileService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { Folder, type SerializedFolder } from '$core/Folder';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -295,12 +296,12 @@
             options={[
               {
                 value: 'zip',
-                color: theme.getValue('accent').toString(),
+                color: 'var(--accent)',
                 text: 'zip',
               },
               {
                 value: 'json',
-                color: theme.getValue('accent').toString(),
+                color: 'var(--accent)',
                 text: 'json',
               },
             ]}
@@ -311,6 +312,9 @@
         <div>
           {t('backup:backup_advice')}
         </div>
+        {#if music.on && music.signedIn}
+          <BackupPlaceLine />
+        {/if}
         <Row class="backup-actions">
           <AppButton
             tooltip={t('backup:download_all_backup_tooltip')}

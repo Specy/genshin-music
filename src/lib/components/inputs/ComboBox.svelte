@@ -12,6 +12,7 @@
 <script lang="ts" generics="T">
   import type { ClassValue } from 'svelte/elements';
   import { clickOutside } from '$lib/utils/clickOutside';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   interface ComboBoxItemData<T> {
     item: T;
@@ -45,6 +46,12 @@
   }: ComboBoxProps<T> = $props();
 
   let open = $state(false);
+
+  // Back closes the choices the person opened, as a press beside them does.
+  closesOnBack(
+    () => open,
+    () => (open = false)
+  );
 </script>
 
 {#snippet comboBoxItem(selected: boolean, onClick: () => void, children: Snippet)}

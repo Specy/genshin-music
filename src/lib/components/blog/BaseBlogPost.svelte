@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import {
     breadcrumbLd,
@@ -17,7 +17,7 @@
   // Svelte 5.5+ mechanism for exporting a snippet from a module block.
   export const SpecyAuthor: BlogAuthor = {
     name: 'Specy',
-    picture: `${base}/assets/images/specy.png`,
+    picture: asset('assets/images/specy.png'),
     person: SPECY_PERSON,
   };
 

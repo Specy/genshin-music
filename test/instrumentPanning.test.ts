@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   ComposedSong,
   INSTRUMENTS,

@@ -22,7 +22,6 @@
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
-  import { base } from '$app/paths';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { pwaStore } from '$stores/PwaStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -36,18 +35,20 @@
     readStoredAppScale,
     storeAppScale,
   } from './appScale';
-  import { appPathname } from '$lib/utils/appPathname';
+  import { appPathname, gameAsset } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
   import { IS_BETA } from '$lib/env';
   import type { PagesVersionsKeys } from '$core/PagesVersions';
   import { game } from '$game';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import AppLink from '../AppLink.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import Row from '../layout/Row.svelte';
   import LanguageSelector from '../i18n/LanguageSelector.svelte';
   import PromotionCard from '../PromotionCard.svelte';
+  import { music, musicExpected } from '$lib/music/switch.svelte';
+  import { musicPagesBuilt } from '$lib/music/musicPagesBuilt';
+  import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconMobileScreenButton from '~icons/fa6-solid/mobile-screen-button';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import IconHardDrive from '~icons/fa6-solid/hard-drive';
@@ -99,12 +100,21 @@
   let showInstallGuide = $state(false);
   let breakpoint = $state(false);
   let appScale = $state(100);
+  // THE SONG LIBRARY'S CARD IS PLAIN MARKUP, prerendered in every build that can turn the music
+  // switch on (musicPagesBuilt, the same test by which /library exists at all): it is only a link,
+  // so nothing of the music part is loaded to draw it, and it is there at the first paint instead
+  // of pushing the rows under it down when the switch turns on. `musicOff` is the one load that
+  // could turn the switch on and does not - the development server without the demo chosen - and
+  // only the browser knows it (musicExpected is false on the server), so it is read at mount, after
+  // a first render that matches the prerendered HTML. A build with a service always expects the
+  // switch, so the card never goes there; only in development does it show for a moment and go.
+  let musicOff = $state(false);
+  const libraryShown = $derived(musicPagesBuilt() && (music.on || !musicOff));
 
   // page.url.pathname includes the SvelteKit base prefix on no-root builds
   // - appPathname() strips it before the route-literal comparisons below.
   // Empty when highlighting is off, so no route literal below can match.
   const currentPage = $derived(highlightCurrentPage ? appPathname(page.url.pathname) : '');
-  const cardBackground = $derived(ThemeProvider.layer('primary', 0.15, 0.2).fade(0.15).toString());
 
   function closeWelcomeScreen() {
     localStorage.setItem(APP_NAME + '_Visited', JSON.stringify(true));
@@ -155,6 +165,7 @@
       !window.matchMedia('(display-mode: standalone)').matches &&
       !(navigator as Navigator & { standalone?: boolean }).standalone;
     appScale = readStoredAppScale();
+    musicOff = !musicExpected();
 
     breakpoint = window.innerWidth > 1000;
   });
@@ -169,7 +180,7 @@
   <AppLink
     {href}
     onclick={onNavigate}
-    class={['middle-size-page', 'row', isCurrent && 'current-page']}
+    class={['middle-size-page', 'glass', 'row', isCurrent && 'current-page']}
   >
     {@render icon()}
     <span class="row-centered" style="font-size:1rem">{label}</span>
@@ -425,9 +436,9 @@
     >
       <div
         class="home-content-background"
-        style="background-image:url('{base}/manifestData/composer.webp')"
+        style="background-image:url('{gameAsset('manifestData/composer.webp')}')"
       ></div>
-      <div class="home-content-main" style="background-color:{cardBackground}">
+      <div class="home-content-main glass">
         <h2 class="home-content-title">
           {@render faCompactDiscIcon()}
           {t('home:composer_name')}
@@ -453,9 +464,9 @@
     >
       <div
         class="home-content-background"
-        style="background-image:url('{base}/manifestData/player.webp')"
+        style="background-image:url('{gameAsset('manifestData/player.webp')}')"
       ></div>
-      <div class="home-content-main" style="background-color:{cardBackground}">
+      <div class="home-content-main glass">
         <h2 class="home-content-title">
           {@render bsMusicPlayerFillIcon()}
           {t('home:player_name')}
@@ -469,6 +480,24 @@
       </div>
     </AppLink>
   </div>
+  <!-- The Song Library's card (the owner's choice 1), wide and short under the two big ones, with
+       the "New!" mark until the library is first opened: see `libraryShown` for when it is here. -->
+  {#if libraryShown}
+    {@const visited = hasVisitedPage('library')}
+    <AppLink
+      class={['library-home-card', !visited && 'non-visited']}
+      href="/library"
+      style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
+      onclick={onNavigate}
+    >
+      <IconBookOpen class="library-home-icon" />
+      <span class="library-home-text">
+        <span class="library-home-title">{t('library:title')}</span>
+        <span class="library-home-description">{t('library:home_text')}</span>
+      </span>
+      <span class="library-home-open">{t('common:open').toUpperCase()}</span>
+    </AppLink>
+  {/if}
   <div class="row space-around middle-size-pages-wrapper">
     {@render middleSizePage(
       '/vsrg-composer',
@@ -766,15 +795,16 @@
     transform: scale(0.97);
   }
 
+  /* The blur over the page's screenshot is the glass's own, turned down from the utility's 2px so
+     the screenshot still reads as a picture of the page; the 0.7 fill is what keeps the text legible. */
   .home-content-main {
+    --glass-blur: 0.5px;
     padding: 0.5rem;
     display: flex;
     position: absolute;
     flex-direction: column;
     align-items: center;
     border-radius: 0.5rem;
-    background-color: var(--primary);
-    color: var(--primary-text);
     width: 100%;
     height: 100%;
     transition: all 0.2s ease-out;
@@ -783,13 +813,6 @@
   :global(.home-content-element:active) {
     transform: scale(0.97);
     transition: all 0.1s ease-out;
-  }
-
-  /* BOTH HALVES GLOBAL, not `:global(.home-content-element) > .home-content-main`: the direct
-     parent of `.home-content-main` in this file's markup is the <AppLink> COMPONENT, and Svelte
-     cannot follow a child combinator across that boundary - it prunes the rule as unused. */
-  :global(.home-content-element > .home-content-main) {
-    background-color: rgba(53, 58, 70, 0.9);
   }
 
   .home-content-background {
@@ -872,9 +895,15 @@
     width: 100%;
   }
 
+  /* THE GLASS IS DRAWN BY `::before`, BEHIND THE BUTTON, and not by the button itself: a
+     backdrop-filter makes its element a stacking context, and a "New!" tag (`.non-visited::after`
+     below) inside one is drawn under the next button, which overlaps the corner it hangs over. With
+     the filter on a pseudo-element the button stays out of the stacking order and every tag is
+     above every button. The fill is App.css's `.glass`, spelled out because this rule outranks it. */
   .page-redirect-wrapper :global(a),
   .page-redirect-wrapper :global(button) {
-    background-color: var(--primary);
+    position: relative;
+    background-color: transparent;
     margin: 0.2rem;
     color: var(--primary-text);
     border-radius: 0.5rem;
@@ -883,6 +912,18 @@
     font-size: 0.9rem;
     cursor: pointer;
     transition: all 0.1s linear;
+  }
+
+  .page-redirect-wrapper :global(a)::before,
+  .page-redirect-wrapper :global(button)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
+    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
   }
 
   /* Pointer-only (see App.css's `.app-button:hover`), and this one had to be guarded HERE: Svelte
@@ -897,6 +938,119 @@
     .page-redirect-wrapper :global(a:hover),
     .page-redirect-wrapper :global(button:hover) {
       filter: brightness(1.1);
+    }
+  }
+
+  /* Glass like the cards above it (App.css's `.glass`, spelled out because this rule outranks it). */
+  :global(.library-home-card) {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    width: 100%;
+    min-height: 3.6rem;
+    margin-top: 1rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: 0.5rem;
+    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
+    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
+    color: var(--primary-text);
+    text-decoration: none;
+    transition: all 0.15s ease-out;
+  }
+
+  @media (hover: hover) {
+    :global(.library-home-card:hover) {
+      transform: scale(1.01);
+      filter: brightness(1.1);
+    }
+  }
+
+  :global(.library-home-card:active) {
+    transform: scale(0.98);
+  }
+
+  :global(.library-home-card) :global(.library-home-icon) {
+    flex-shrink: 0;
+    font-size: 1.4rem;
+  }
+
+  .library-home-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .library-home-title {
+    font-size: 1.1rem;
+  }
+
+  .library-home-description {
+    font-size: 0.8rem;
+    opacity: 0.8;
+  }
+
+  .library-home-open {
+    flex-shrink: 0;
+    padding: 0.4rem 1.2rem;
+    border-radius: 0.5rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.8rem;
+  }
+
+  @media only screen and (max-width: 920px) {
+    :global(.library-home-card) {
+      margin-top: 0.8rem;
+    }
+  }
+
+  @media screen and (orientation: portrait) {
+    :global(.library-home-card) {
+      margin-top: 0.5rem;
+    }
+  }
+
+  /* On a phone in portrait, place the smaller icon inline with the heading so the description below
+     can span the full width the icon previously occupied. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    :global(.library-home-card) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      align-items: center;
+      column-gap: 0.45rem;
+      row-gap: 0.2rem;
+    }
+
+    :global(.library-home-card) :global(.library-home-icon) {
+      grid-column: 1;
+      grid-row: 1;
+      font-size: 1.05rem;
+    }
+
+    .library-home-text {
+      display: contents;
+    }
+
+    .library-home-title {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .library-home-description {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+
+    .library-home-open {
+      grid-column: 3;
+      grid-row: 1 / -1;
+      margin-left: 0.35rem;
     }
   }
 

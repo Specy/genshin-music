@@ -4,7 +4,7 @@
 // them is only for a fixture not pinned yet (UPDATE_FIXTURES=true, as in the app's golden.ts).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { complexity, readSong, songFacts } from '../src/index.ts';
 import { currentFormatFixtures } from './helpers.ts';
 

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { documentTitle } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
+  import { on } from 'svelte/events';
+  import { page } from '$app/state';
   import { game } from '$game';
   import { SPEED_CHANGERS } from '$core/legacyConfig';
   import { t } from '$i18n/binding.svelte';
@@ -17,11 +19,14 @@
   import { metronome } from '$lib/audio/Metronome';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { askSongName, sayWithPlace } from '$lib/music/songPlaces.svelte';
+  import { music } from '$lib/music/switch.svelte';
+  import type { ChosenPlace } from '$lib/sync/engine';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { delay } from '$core/utils/Utilities';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { InstrumentData, Recording } from '$core/Songs/SongClasses';
   import type { PlannedEvent, PlannedTrack } from '$lib/audio/OfflineSongRenderer';
   import { RecordedSong } from '$core/Songs/RecordedSong';
@@ -140,7 +145,41 @@
     // before any await, or Svelte throws effect_orphan. Fire-and-forget is safe here since
     // playerStore.state.song is always null this early - nothing can call play/practice/
     // approaching before the user interacts with the now-visible page.
-    init(settings);
+    const ready = init(settings);
+    // A song the Song Library handed to this navigation (src/lib/stores/PlayerSongRoute.ts), only
+    // while the music switch is on and never in the Theme page's preview: with the switch off,
+    // nothing of it is loaded. Anything the person does here first keeps it from playing.
+    const handedSong = music.on && !inPreview ? (page.state.handedSong ?? null) : null;
+    if (handedSong !== null) {
+      let touched = false;
+      const touch = () => (touched = true);
+      cleanup.push(
+        on(window, 'pointerdown', touch, { capture: true }),
+        on(window, 'keydown', touch, { capture: true })
+      );
+      import('$stores/PlayerSongRoute')
+        .then(({ playHandedSong }) =>
+          playHandedSong(handedSong, {
+            ready,
+            untouched: () =>
+              mounted &&
+              !touched &&
+              !isRecording &&
+              !isRecordingAudio &&
+              playerStore.eventType === 'stop',
+            play: (song, mode) => {
+              // As the Songs panel's rows start each mode (PlayerSongRow).
+              const notes = song instanceof RecordedSong ? song.notes.length : 0;
+              if (mode === 'practice') playerStore.practice(song, 0, notes);
+              else if (mode === 'approaching') playerStore.approaching(song, 0, notes);
+              else playerStore.play(song, 0);
+            },
+          })
+        )
+        .catch((error: unknown) =>
+          console.error('player: the song handed over did not open', error)
+        );
+    }
 
     $effect(() => {
       // Read (and discard) key/playId so this effect reruns on every play/practice/
@@ -640,17 +679,19 @@
     );
   }
 
-  async function addSong(song: RecordedSong | ComposedSong) {
+  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
+  async function addSong(song: RecordedSong | ComposedSong, place?: ChosenPlace) {
     try {
-      const id = await songsStore.addSong(song);
+      const id = await songsStore.addSong(song, place);
       song.id = id;
       const type = song.type ?? (song.data.isComposedVersion ? 'composed' : 'recorded');
-      logger.success(
+      sayWithPlace(
         t('logs:song_added_to_folder', {
           song_name: song.name,
           folder_name: t(`menu:${type}`),
         }),
-        4000
+        (text) => logger.success(text, 4000),
+        [id]
       );
     } catch (e) {
       console.error(e);
@@ -659,12 +700,12 @@
   }
 
   async function removeSong(name: string, id: string) {
-    const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
-    if (!mounted) return;
-    if (result) {
-      await songsStore.removeSong(id);
-      Analytics.userSongs('delete', { page: 'player' });
-    }
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    const removed = await songsStore.removeAsked(id, name, async () => {
+      const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
+      return mounted && result === true;
+    });
+    if (removed) track('song_deleted', { page: 'player' });
   }
 
   async function renameSong(newName: string, id: string) {
@@ -704,10 +745,10 @@
     if (!newState && recording.notes.length > 0) {
       //if there was a song recording — keys still held at stop count as released now
       recording.closeAllOpenNotes();
-      const songName = await asyncPrompt(t('question:ask_song_name_cancellable'));
+      const answer = await askSongName(t('question:ask_song_name_cancellable'));
       if (!mounted) return;
-      if (songName !== null) {
-        const song = new RecordedSong(songName, recording.notes, [instruments[0].name]);
+      if (answer !== null) {
+        const song = new RecordedSong(answer.name, recording.notes, [instruments[0].name]);
         //the recorded track sounds as the keyboard did: its Instrument Settings (the Variant) too
         song.instruments = song.instruments.map((ins, i) =>
           i === 0 ? ins.clone().set({ settings: { ...instruments[0].settings } }) : ins
@@ -715,8 +756,8 @@
         song.bpm = settings.bpm.value;
         song.pitch = settings.pitch.value;
         song.reverb = settings.reverb.value;
-        addSong(song);
-        Analytics.userSongs('record', { page: 'player' });
+        addSong(song, answer.place);
+        track('song_recorded', { page: 'player' });
       }
     } else {
       recording = new Recording();
@@ -788,6 +829,7 @@
   }}
   data={{ settings }}
   {inPreview}
+  recording={isRecording}
 />
 <div class="right-panel appear-on-mount">
   <div class="upper-right">

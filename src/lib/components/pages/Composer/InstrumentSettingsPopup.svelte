@@ -64,6 +64,7 @@
   import IconArrowsUpToLine from '~icons/fa6-solid/arrows-up-to-line';
   import IconArrowsDownToLine from '~icons/fa6-solid/arrows-down-to-line';
   import IconTrash from '~icons/fa6-solid/trash';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     instrument,
@@ -100,6 +101,12 @@
     onEditGroupEnd?: () => void;
     disabled?: boolean;
   } = $props();
+
+  // Back closes the panel, which is drawn only while it is open, as "Done" does.
+  closesOnBack(
+    () => true,
+    () => onClose()
+  );
 
   seedSections();
 

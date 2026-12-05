@@ -2,7 +2,7 @@
 // classes build and serialize in the running game is a song to the package, and the facts the
 // package works out are the ones the app's own model gives. It runs once per game, like every test.
 import {readFileSync} from 'node:fs'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {complexity, GAMES, KEY_PATTERN, LIMITS, readSong, songFacts, type SongFile} from '@specy/song-format'
 import {
     APP_NAME,
@@ -19,6 +19,7 @@ import {serializeForDownload} from '$core/Songs/legacySheetExport'
 import {generateChart} from '$core/Songs/vsrgGenerate'
 import {VSRG_TRACK_COLORS} from '$core/sharedConfig'
 import type {InstrumentNoteIcon} from '$core/Songs/SongClasses'
+import {libraryAfterPublishing, libraryOfCopy, libraryOfDownload, readSongLibrary} from '$core/Songs/songLibrary'
 
 const ICONS: InstrumentNoteIcon[] = ['border', 'circle', 'line']
 
@@ -177,6 +178,57 @@ describe('the song format package reads what the app writes', () => {
         const file = chart.serialize()
         expect(new Set(file.tracks.map(track => track.color))).toEqual(new Set(VSRG_TRACK_COLORS))
         expect(songFacts(read(file))).toMatchObject({kind: 'vsrg', noteCount: 2, lengthMs: held.timestamp + held.holdDuration, bpm: 180})
+    })
+
+    it('songs of every kind that remember the Song Library, with the same facts', () => {
+        const library = libraryAfterPublishing(libraryOfDownload({id: 'Downloaded_from-0123', version: 12}), 'Published_as-012345')
+        const chart = new VsrgSong('Chart')
+        chart.addTrack(Object.keys(INSTRUMENTS_DATA)[0])
+        chart.createHitObjectInTrack(0, 250, 0)
+        for (const song of [buildEveryInstrumentSong(), buildRecordedSong(), chart]) {
+            const plain = read(song.serialize())
+            song.library = library
+            const remembering = read(song.serialize())
+            expect(remembering.library).toEqual(library)
+            expect(songFacts(remembering)).toEqual(songFacts(plain))
+            expect(read(serializeForDownload(song, true).file).library).toEqual(library)
+            song.library = libraryOfCopy(library)
+            expect(read(song.serialize()).library).toEqual({downloadedFrom: library.downloadedFrom})
+        }
+    })
+
+    it('the App keeps of a library field what the package accepts, and nothing it refuses', () => {
+        const id = 'AbCdEfGh_-012345'
+        const candidates: unknown[] = [
+            {downloadedFrom: {id, version: 1}},
+            {publishedAs: {id}},
+            {downloadedFrom: {id, version: Number.MAX_SAFE_INTEGER}, publishedAs: {id: 'x'.repeat(64)}},
+            {},
+            {extra: 1},
+            {publishedAs: {id, extra: 1}},
+            {publishedAs: {id: 'x'.repeat(15)}},
+            {publishedAs: {id: 'x'.repeat(65)}},
+            {publishedAs: {id: 'a b c d e f g h i'}},
+            {publishedAs: {id: 'AbCdEfGh_-01234е'}},
+            {downloadedFrom: {id, version: 0}},
+            {downloadedFrom: {id, version: 1.5}},
+            {downloadedFrom: {id, version: '1'}},
+            {downloadedFrom: {id, version: Number.MAX_SAFE_INTEGER + 2}},
+            {downloadedFrom: {id}},
+            {publishedAs: null},
+            null,
+            [],
+            id,
+        ]
+        const base = buildRecordedSong().serialize()
+        for (const library of candidates) {
+            const kept = readSongLibrary(library)
+            const accepted = readSong({...base, library}).ok
+            //what the App keeps of a value is the value itself exactly when the package accepts it
+            expect(JSON.stringify(kept) === JSON.stringify(library), JSON.stringify(library)).toBe(accepted)
+            //and whatever it keeps, the package accepts
+            if (kept !== undefined) expect(readSong({...base, library: kept}).ok, JSON.stringify(library)).toBe(true)
+        }
     })
 
     it('a chart the app generated over a song', () => {

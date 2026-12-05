@@ -5,6 +5,8 @@ function makePageVersion<T extends string>(id: T, version: number, changes: stri
 }
 
 export const PAGES_VERSIONS = {
+    account: makePageVersion('account', 0),
+    author: makePageVersion('author', 0),
     backup: makePageVersion('backup', 1, ["Redesigned the page"]),
     blog: makePageVersion('blog', 0),
     changelog: makePageVersion('changelog', 0),
@@ -16,6 +18,10 @@ export const PAGES_VERSIONS = {
     donate: makePageVersion('donate', 0),
     error: makePageVersion('error', 0),
     keybinds: makePageVersion('keybinds', 1, ['Fixed bug not allowing MIDI connection']),
+    // Version 1 with nothing to tell: Home marks the Song Library "New!" until it is first opened.
+    library: makePageVersion('library', 1),
+    librarySong: makePageVersion('librarySong', 0),
+    ownSongs: makePageVersion('ownSongs', 0),
     player: makePageVersion('player', 9, [
         "Hold a note to sustain it, on the instruments that support it",
         ...(APP_NAME === "Sky"
@@ -26,6 +32,8 @@ export const PAGES_VERSIONS = {
             : []),
     ]),
     privacy: makePageVersion('privacy', 0),
+    profile: makePageVersion('profile', 0),
+    publish: makePageVersion('publish', 0),
     sheetVisualizer: makePageVersion('sheetVisualizer', 3, [
         "Sustained notes are now shown in the sheet",
         "Redesigned the page",

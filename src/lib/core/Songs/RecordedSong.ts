@@ -23,6 +23,7 @@ import type {Midi} from "@tonejs/midi"
 import {Midi as MidiConstructor} from "./midiConstructor"
 import type {InstrumentName} from "$core/types"
 import {assertKnownSongVersion, type SerializedSong, Song} from "./Song.svelte"
+import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary"
 import type {OldFormat, OldNote} from "$core/types"
 import {isLegacyAppName, LEGACY_NOTE_TABLES, type LegacyAppName, legacyIndexToId} from "./legacyNoteTables"
 import {type ConversionGame, findSimilarInstrument} from "./instrumentSimilarity"
@@ -306,7 +307,8 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
             reverb: this.reverb,
             data: {...this.data},
             tracks,
-            id: this.id
+            id: this.id,
+            ...libraryField(this.library)
         }
     }
 
@@ -342,6 +344,8 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
         song.bpm = this.bpm
         song.pitch = this.pitch
         song.reverb = this.reverb
+        //a new song beside this one, not this one: a copy (songLibrary.ts)
+        song.library = libraryOfCopy(this.library)
         const notes = this.notes.map(note => note.clone())
         // Column layout has to be known before a millisecond duration can become a
         // span: the conversion below may insert columns with different tempo changers.
@@ -656,6 +660,7 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
         }
         const sourceGame = clone.data.appName
         clone.data.appName = target
+        clone.library = libraryOfCopy(clone.library)
         clone.instruments = clone.instruments.map(ins => {
             const similar = findSimilarInstrument(sourceGame, ins.name, target)
             //withInstrument, never a bare rename: the new game's instrument starts on its own
@@ -693,6 +698,7 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
         clone.timestamp = this.timestamp
         clone.instruments = this.instruments.map(ins => ins.clone())
         clone.data = {...this.data}
+        clone.library = copySongLibrary(this.library)
         clone.notes = this.notes.map(note => note.clone())
         return clone
     }

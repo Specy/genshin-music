@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
   import BlogImage from '$cmp/blog/BlogImage.svelte';
   import AppLink from '$cmp/AppLink.svelte';
@@ -27,7 +27,7 @@
     When creating a beatmap, you first have to choose which song the beatmap is for, and set some
     settings related to it. Let's start off exploring all the settings in the VSRG composer!
   </p>
-  <BlogImage src="{base}/assets/blog/help-vsrg-composer-2.webp" alt="VSRG composer settings" />
+  <BlogImage src={asset('assets/blog/help-vsrg-composer-2.webp')} alt="VSRG composer settings" />
   <ol class="blog-ol">
     <li>
       <b class="blog-b">Keys</b>: This is the number of tracks you want the beatmap to have, choose
@@ -76,7 +76,7 @@
     beatmap instrument, making the song seem more interctive. You can also "show" the notes of the
     layers inside of the editor, to more easily guide you where to place notes
   </p>
-  <BlogImage src="{base}/assets/blog/help-vsrg-composer-3.webp" alt="VSRG song settings" />
+  <BlogImage src={asset('assets/blog/help-vsrg-composer-3.webp')} alt="VSRG song settings" />
   <ol class="blog-ol">
     <li>Deselects this song from the beatmap</li>
     <li>Hides the layer in the editor</li>
@@ -91,7 +91,7 @@
     to do by pressing the selector on the bottom left.
   </p>
   <BlogImage
-    src="{base}/assets/blog/help-vsrg-composer.webp"
+    src={asset('assets/blog/help-vsrg-composer.webp')}
     alt="tutorial for the vsrg composer page"
   />
   <ol class="blog-ol">

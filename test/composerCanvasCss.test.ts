@@ -25,7 +25,7 @@
  * adds is the other half: that the renderer's hitarea and its drawn strip both stop at exactly
  * those two numbers.
  */
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {readFileSync} from 'node:fs'
 import {nearestEven} from '$core/utils/Utilities'
 import {

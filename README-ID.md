@@ -13,15 +13,15 @@ Saya sedang mencari orang yang dapat membantu saya menerjemahkan aplikasi ini ke
 # Cara menjalankan dalam mode dev
 
 Anda memerlukan node.js terinstal di komputer Anda, Anda bisa mendapatkannya [disini](https://nodejs.org/en/).
-kemudian kloning repo ke sebuah folder dan instal dependensi dengan `npm i`, setelah terinstal, jalankan server developernya dengan skrip game tertentu (lihat di bawah)
+kemudian kloning repo ke sebuah folder dan instal dependensi dengan `pnpm install`, setelah terinstal, jalankan server developernya dengan skrip game tertentu (lihat di bawah)
 
 Ada 4 script lain yang mungkin berguna, dijalankan sebagai aplikasi tertentu dan dibangun sebagai aplikasi tertentu.
 
-Anda dapat menjalankan `npm run dev:sky` atau `npm run dev:genshin`, ini akan menjalankan aplikasi web untuk game tertentu dan menukar aset.
+Anda dapat menjalankan `pnpm run dev:sky` atau `pnpm run dev:genshin`, ini akan menjalankan aplikasi web untuk game tertentu dan menukar aset.
 
 # Cara membuild
 
-Anda dapat menggunakan skrip `npm run build:genshin` dan `npm run build:sky` yang akan membuild aplikasi yang benar, atau `npm run build:all` untuk membuild keduanya
+Anda dapat menggunakan skrip `pnpm run build:genshin` dan `pnpm run build:sky` yang akan membuild aplikasi yang benar, atau `pnpm run build:all` untuk membuild keduanya
 
 # Dokumentasi
 

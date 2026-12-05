@@ -76,13 +76,11 @@ export const LIMITS = {
 export const PUBLISHED_SONG_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
 /**
- * The shape of an instrument name, a setting id and an option id. The package does not know which
- * instruments a game has, or what each declares: the games gain instruments often, and the app
- * decides what it can play, so a new instrument ships without a new release of this package. What
- * it does hold a name to is a shape every name the app has today fits (Lyre, Old-Zither,
- * SFX_TR-909, variant, ah): an ASCII letter, then ASCII letters, digits, `-` and `_`. No space,
- * dot, slash, quote or angle bracket, so a name is safe as a path or URL segment, in HTML and in a
- * log line, and none looks like another; the first letter keeps out names such as `__proto__` and
- * `-x`. The length is LIMITS.keyLength.
+ * The shape of a setting id, an option id, and every shipped instrument name (Lyre, Old-Zither,
+ * SFX_TR-909, variant, ah): an ASCII letter, then ASCII letters, digits, `-` and `_`. Instrument
+ * names themselves are additionally validated against each game's generated roster (ADR-0020),
+ * while settings remain checked by this shape alone so new settings need no package release.
+ * No space, dot, slash, quote or angle bracket keeps names safe as path/URL/log segments, and the
+ * leading letter excludes names such as `__proto__` and `-x`. Length is capped by LIMITS.keyLength.
  */
 export const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;

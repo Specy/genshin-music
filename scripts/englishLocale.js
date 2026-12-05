@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { createServer } from 'vite';
+import { createServer } from 'vite-plus';
 
 /**
  * Loads the English locale - the source of truth for every other language, and the only one that

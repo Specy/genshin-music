@@ -3,7 +3,7 @@
 // EXCEPTION (ADR-0003): the Shape registry is code, not adapter data — it rides on the
 // GameDefinition itself, so `game` is imported for `game.shapes` (and game.id for the
 // URL-locked audio path, which equals the old APP_NAME.toLowerCase()).
-import { base } from '$app/paths';
+import { gameAsset } from '$lib/utils/appPathname';
 import { game } from '$game';
 import {
   DEFAULT_NOTE_ICON,
@@ -234,7 +234,8 @@ export class Instrument {
   }
 
   get sustainConfig():
-    (InstrumentSustain & { loopMode: Exclude<SustainLoopMode, 'one-shot'> }) | null {
+    | (InstrumentSustain & { loopMode: Exclude<SustainLoopMode, 'one-shot'> })
+    | null {
     const sustain = this.instrumentData.sustain;
     // 'one-shot' = "ignores note-off": behaviorally identical to omitting `sustain`,
     // so the whole sustain machinery (Voice, hold/duration UX, recorded durations)
@@ -289,7 +290,7 @@ export class Instrument {
       // URL-locked path (§5.3 / ADR-0003): game id = the old APP_NAME.toLowerCase().
       // A Variant owns every sample (ADR-0017); otherwise the note's own file.
       const file = files?.[i] ?? configNote.file;
-      const url = `${base}/assets/audio/${game.id}/${this.name}/${file}`;
+      const url = gameAsset(`assets/audio/${game.id}/${this.name}/${file}`);
       const note = new ObservableNote(
         i,
         { keyboard: '' },
@@ -432,19 +433,29 @@ export class Instrument {
    * at the absolute AudioContext time `at`. A number this instrument cannot voice at this
    * Basepoint is silent. `pitch` decides BOTH the button and the playback rate, which is what
    * makes the same stored number sound its own pitch at every Basepoint.
+   *
+   * `through` is a node of the caller's, already connected on to this engine, that the one-shot
+   * goes through instead of straight in: a listen fades its hits there (appListenAudio).
+   * The started source is answered so that such a caller can stop it; null when nothing started,
+   * and for a sustaining instrument, whose taps are voices it fades itself.
    */
-  play = (number: number, pitch: Pitch, at?: number) => {
+  play = (
+    number: number,
+    pitch: Pitch,
+    at?: number,
+    through?: AudioNode
+  ): AudioBufferSourceNode | null => {
     // A sustaining instrument has no meaningful whole-file one-shot: plain triggers
     // (composer previews and span-1 columns, recorded taps, VSRG hits, MIDI-setup
     // auditions) become a tap — press + immediate release, so the authored
     // minLength/release define the sound instead of the raw multi-second sample.
     if (this.supportsSustain) {
       this.pressNote(number, pitch, { at, durationMs: 0 });
-      return;
+      return null;
     }
-    if (this.isDeleted || !this.volumeNode || !this.audioContext) return;
+    if (this.isDeleted || !this.volumeNode || !this.audioContext) return null;
     const button = this.getButtonOfNumber(number, pitch);
-    if (button === -1) return;
+    if (button === -1) return null;
     const now = this.audioContext.currentTime;
     // Lazy retention prune (Metronome's BEAT_RETENTION_S rationale): an entry this far
     // past its start time can no longer be cancelled, so dropping it costs nothing —
@@ -455,7 +466,7 @@ export class Instrument {
     const pitchChanger = getPitchChanger(pitch);
     const player = this.audioContext.createBufferSource();
     player.buffer = this.buffers[button];
-    player.connect(this.volumeNode);
+    player.connect(through ?? this.volumeNode);
     //player.detune.value = pitch * 100, pitch should be 0 indexed from C
     player.playbackRate.value = pitchChanger;
     // Only a FUTURE start is committed on the absolute audio clock and registered as
@@ -479,6 +490,7 @@ export class Instrument {
     };
 
     player.addEventListener('ended', handleEnd, { once: true });
+    return player;
   };
 
   /**
@@ -905,11 +917,19 @@ export type NoteDataState = {
   /** Bumped per press so the ring's CSS animation restarts on a re-press of the same button. */
   holdTimerId: number;
   /**
-   * Practice-mode: the note to click comes from a track after the first (layer 2+), drawn in the
-   * second highlight colour - sheets split by hand put each hand on its own layer. Only read while
-   * `status` is a to-click one; every write of 'toClick' sets it.
+   * The song note this state shows comes from a layer after the first (track 1+), drawn in the
+   * other layer colour (ThemeVars' LAYER COLOURS) - sheets split by hand put each hand on its own
+   * layer. Read while `status` is a to-click one or 'clicked'; every write of 'toClick' and of
+   * 'clicked' sets it. A live press is drawn in the main layer colour whatever this says.
    */
-  laterTrack: boolean;
+  otherLayer: boolean;
+  /**
+   * The player's own press, kept APART from `status`: the key flashes while this is true, over
+   * whatever the song wants of it. One field could not hold both - in practice the press that
+   * finishes a chunk repaints the next chunk in the same handler, and when that chunk wants the
+   * same key its 'toClick' overwrote the 'clicked' before the press was ever drawn.
+   */
+  pressed: boolean;
 };
 
 /**
@@ -951,7 +971,8 @@ export class ObservableNote {
     holdMs: 0,
     holdTimerMs: 0,
     holdTimerId: 0,
-    laterTrack: false,
+    otherLayer: false,
+    pressed: false,
   });
 
   constructor(

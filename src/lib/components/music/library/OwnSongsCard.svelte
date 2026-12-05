@@ -1,0 +1,490 @@
+<svelte:options css="injected" />
+
+<script lang="ts">
+  /**
+   * The account page's panel of one's Published Songs (the interface study, 3.2 and 3.9; the owner's
+   * choice 12): their number beside the heading, a button to the page of their figures and "Publish a
+   * song" (the Publish page, which then lists the person's songs to pick from); then
+   * the newest first, each a row with its title, a Public or Hidden pill, the average of its Reviews
+   * once it has one and its Downloads, and its "⋯". A hidden song is outlined in orange, with a strip
+   * under it that says why and, while the person's song it was published from is on this device,
+   * "Publish again" (the "⋯"'s own). With none, how a song is published. MusicPart places it only
+   * while the music switch is on and someone is signed in.
+   */
+  import { onMount, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import IconChart from '~icons/lucide/chart-no-axes-column';
+  import IconDownload from '~icons/lucide/download';
+  import IconGlobe from '~icons/lucide/globe';
+  import IconPencil from '~icons/lucide/pencil';
+  import IconStar from '~icons/fa6-solid/star';
+  import IconTriangleAlert from '~icons/lucide/triangle-alert';
+  import AppButton from '../../inputs/AppButton.svelte';
+  import AppLink from '../../AppLink.svelte';
+  import PanelCard from './PanelCard.svelte';
+  import OwnSongMenu, { copyNameOf, copyOf } from './OwnSongMenu.svelte';
+  import { shownCount } from './LibrarySongRow.svelte';
+  import { songPageOf } from '$lib/music/library/addresses';
+  import { guarded } from '$lib/music/songGuard';
+  import { music } from '$lib/music/switch.svelte';
+  import { openPublishPage } from '$lib/music/library/publish.svelte';
+  import { downloadsOf, OwnFigures, signedInAccount } from '$lib/music/library/figures.svelte';
+  import { changesOf } from '$lib/music/library/publishedChanges.svelte';
+  import { language, t } from '$i18n/binding.svelte';
+
+  /** How many songs the card lists; the page lists them all. */
+  const SHOWN = 5;
+
+  // On the server (Node's and the Worker's navigator have no onLine) it is online.
+  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
+  const figures = new OwnFigures(() => online);
+  const account = $derived(signedInAccount());
+  const shown = $derived(figures.shown);
+  /** Raised to read again: "Try again", back online. */
+  let reads = $state(0);
+
+  const numbers = $derived({
+    average: new Intl.NumberFormat(language(), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }),
+    whole: new Intl.NumberFormat(language()),
+    short: new Intl.NumberFormat(language(), { notation: 'compact', maximumFractionDigits: 1 }),
+  });
+  const away = $derived(online ? null : t('publish:offline'));
+  const songsPath = resolve('/[account=account]/songs', { account: 'account' });
+  const publishPath = resolve('/[library=library]/publish', { library: 'library' });
+
+  onMount(() => () => figures.stop());
+
+  /** Set while the Publish page opens from a hidden song's strip: a second press does nothing. */
+  let opening = false;
+
+  /** "Publish again" from the person's song `own`, as the "⋯" does it: after the guard. */
+  function publishAgain(own: string, song: { readonly id: string; readonly title: string }) {
+    if (opening || away !== null) return;
+    guarded(own, copyNameOf(own, song.title), () => {
+      opening = true;
+      void openPublishPage(own, song.id).finally(() => (opening = false));
+    });
+  }
+
+  /** What the last reading was asked for: a change of the Published Songs alone reads quietly. */
+  let asked: { readonly session: number; readonly reads: number } | null = null;
+
+  // Read on opening, again when asked, in each session while the card is there, and quietly
+  // whenever this Account's Published Songs changed, here or in another tab.
+  $effect(() => {
+    const now = {
+      session: music.session,
+      reads,
+      changes: account === null ? 0 : changesOf(account),
+    };
+    const service = music.service;
+    if (account === null || service === null) return;
+    untrack(() => {
+      const quiet = asked !== null && asked.session === now.session && asked.reads === now.reads;
+      asked = now;
+      void figures.read(service, quiet);
+    });
+  });
+</script>
+
+<svelte:window
+  ononline={() => {
+    online = true;
+    if (shown.kind === 'offline' || shown.kind === 'failed') reads += 1;
+  }}
+  onoffline={() => (online = false)}
+/>
+
+<!-- Signed out on the service's side: nothing of the figures stays, and the account page says the rest. -->
+{#if shown.kind !== 'signed-out'}
+  <PanelCard
+    title={t('own_songs:page_title')}
+    count={shown.kind === 'ready' && shown.songs.length > 0
+      ? numbers.whole.format(shown.songs.length)
+      : undefined}
+    divided={false}
+    class="own-songs-card"
+  >
+    {#snippet actions()}
+      <div class="own-songs-head">
+        {#if shown.kind !== 'ready' || shown.songs.length > 0}
+          <AppButton onclick={() => void goto(songsPath)}>
+            {#snippet icon()}<IconChart />{/snippet}
+            {t('own_songs:see_figures')}
+          </AppButton>
+        {/if}
+        <!-- The Publish page with no song picked: it lists the person's songs to pick from. -->
+        <AppLink class="own-songs-publish" href={publishPath}>
+          <IconGlobe aria-hidden="true" />
+          {t('library:publish_song')}
+        </AppLink>
+      </div>
+    {/snippet}
+    {#if shown.kind === 'loading'}
+      <div class="own-songs-placeholder" aria-busy="true">
+        {#each [0, 1] as line (line)}
+          <div class="own-songs-placeholder-line"></div>
+        {/each}
+      </div>
+    {:else if shown.kind === 'offline' || shown.kind === 'failed'}
+      <div class="own-songs-line">
+        <div class="own-songs-muted" role="status">
+          {shown.kind === 'offline' ? t('own_songs:offline') : shown.text}
+        </div>
+        {#if shown.kind === 'failed'}
+          <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+        {/if}
+      </div>
+    {:else if shown.songs.length === 0}
+      <div class="own-songs-muted">
+        {t('own_songs:none', { action: t('publish:publish_to_library') })}
+      </div>
+    {:else}
+      <ul class="own-songs-list" aria-label={t('own_songs:page_title')}>
+        {#each shown.songs.slice(0, SHOWN) as song (song.id)}
+          {@const downloads = downloadsOf(song)}
+          {@const average = song.reviews.count > 0 ? song.reviews.overall : null}
+          {@const hidden = song.state === 'hidden'}
+          {@const copy = hidden ? copyOf(song.id) : null}
+          <li class={['own-songs-row', { 'own-songs-row-hidden': hidden }]}>
+            <div class="own-songs-top">
+              <div class="own-songs-main">
+                {#if song.state === 'public'}
+                  <AppLink class="own-songs-title" href={songPageOf(song)}>{song.title}</AppLink>
+                {:else}
+                  <span class="own-songs-title">{song.title}</span>
+                {/if}
+                <span class="own-songs-state">
+                  {#if hidden}
+                    <IconTriangleAlert aria-hidden="true" />
+                  {/if}
+                  {hidden ? t('own_songs:state_hidden') : t('own_songs:state_public')}
+                </span>
+              </div>
+              <div class="own-songs-figures">
+                {#if average !== null}
+                  <span
+                    role="img"
+                    aria-label={t('own_songs:review_label', {
+                      count: song.reviews.count,
+                      number: numbers.whole.format(song.reviews.count),
+                      average: numbers.average.format(average),
+                    })}
+                  >
+                    <span class="own-songs-star"><IconStar /></span>
+                    {numbers.average.format(average)}
+                  </span>
+                {:else}
+                  <span class="own-songs-quiet">{t('own_songs:no_reviews')}</span>
+                {/if}
+                <span
+                  class={['own-songs-quiet', { 'own-songs-none': downloads === 0 }]}
+                  role="img"
+                  aria-label={t('library:downloads', {
+                    count: shownCount(downloads),
+                    number: numbers.short.format(downloads),
+                  })}
+                >
+                  <IconDownload />
+                  {numbers.short.format(downloads)}
+                </span>
+              </div>
+              <OwnSongMenu {song} unavailable={away} onGone={() => figures.remove(song.id)} />
+            </div>
+            {#if hidden}
+              <div class="own-songs-why">
+                <p class="own-songs-why-text">
+                  {#if song.hiddenFor !== null}
+                    <strong>{t('own_songs:why_hidden')}</strong>
+                    {t(`account:song_hidden_reason.${song.hiddenFor}`)}
+                  {/if}
+                  {t('own_songs:hidden_until')}
+                </p>
+                <!-- Only while the person's song it was published from is on this device, as the "⋯"
+                     can do it; the "⋯" says why when it is not. -->
+                {#if copy !== null}
+                  <AppButton
+                    class="own-songs-again"
+                    disabled={away !== null}
+                    ariaLabel={t('own_songs:publish_again_named', { title: song.title })}
+                    onclick={() => publishAgain(copy, song)}
+                  >
+                    {#snippet icon()}<IconPencil />{/snippet}
+                    {t('publish:publish_again')}
+                  </AppButton>
+                {/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+      {#if shown.songs.length > SHOWN}
+        <div class="own-songs-muted">
+          {t('own_songs:more_songs', {
+            count: shown.songs.length - SHOWN,
+            number: numbers.whole.format(shown.songs.length - SHOWN),
+          })}
+        </div>
+      {/if}
+    {/if}
+  </PanelCard>
+{/if}
+
+<style>
+  /* The account's header is the one 26px heading on a desktop page of 22px ones. */
+  @media not all and (max-width: 920px) {
+    :global(.own-songs-card.panel-card .panel-card-title) {
+      font-size: 1.625rem;
+    }
+
+    :global(.own-songs-card.panel-card .panel-card-count) {
+      font-size: inherit;
+    }
+  }
+
+  .own-songs-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+  }
+
+  /* A link drawn as the page's main action. */
+  .own-songs-head :global(.own-songs-publish) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 1rem;
+    border-radius: 0.625rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1.15;
+    text-decoration: none;
+  }
+
+  .own-songs-head :global(.own-songs-publish svg) {
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+  }
+
+  .own-songs-head :global(.own-songs-publish:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .own-songs-head :global(.own-songs-publish:hover) {
+      filter: brightness(1.1);
+    }
+  }
+
+  @media only screen and (max-width: 920px) {
+    .own-songs-head :global(.own-songs-publish) {
+      padding: 0.375rem 0.875rem;
+      font-size: 0.9375rem;
+    }
+  }
+
+  .own-songs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Not clipped: the "⋯" menu opens out of the row. The strip under a hidden song takes the
+     row's bottom corners itself. */
+  .own-songs-row {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+  }
+
+  .own-songs-row-hidden {
+    border-color: color-mix(in srgb, var(--orange) 80%, transparent);
+  }
+
+  .own-songs-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0.625rem 0.75rem 1rem;
+  }
+
+  .own-songs-main {
+    display: flex;
+    flex: 1 1 16.25rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    min-width: 0;
+  }
+
+  .own-songs-main :global(.own-songs-title) {
+    min-width: 0;
+    color: inherit;
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .own-songs-main :global(a.own-songs-title:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+  }
+
+  @media (hover: hover) {
+    .own-songs-main :global(a.own-songs-title:hover) {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+
+  .own-songs-state {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.625rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--accent) 55%, white);
+    font-size: 0.84375rem;
+    font-weight: 700;
+  }
+
+  .own-songs-row-hidden .own-songs-state {
+    border-color: var(--orange);
+    background-color: var(--orange);
+    color: var(--text-dark);
+  }
+
+  .own-songs-figures {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 1rem;
+    font-size: 0.96875rem;
+    font-weight: 700;
+    font-variant-numeric: lining-nums tabular-nums;
+    white-space: nowrap;
+  }
+
+  .own-songs-figures > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+  }
+
+  .own-songs-star {
+    display: flex;
+    color: var(--icon-color);
+    font-size: 0.8125rem;
+  }
+
+  .own-songs-quiet {
+    color: var(--text-quiet);
+  }
+
+  .own-songs-why {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+    padding: 0.625rem 0.625rem 0.625rem 1rem;
+    border-top: 1px solid color-mix(in srgb, var(--orange) 55%, transparent);
+    border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
+    background-color: color-mix(in srgb, var(--orange) 14%, transparent);
+  }
+
+  .own-songs-why-text {
+    flex: 1 1 18.75rem;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.96875rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .own-songs-why-text strong {
+    font-weight: 800;
+  }
+
+  .own-songs-why :global(.own-songs-again) {
+    background-color: var(--orange);
+    color: var(--text-dark);
+    font-weight: 800;
+  }
+
+  .own-songs-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
+  .own-songs-muted {
+    color: var(--text-quiet);
+  }
+
+  .own-songs-placeholder {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .own-songs-placeholder-line {
+    height: 4.25rem;
+    border-radius: var(--radius-card);
+    background-color: var(--inner-tile);
+    opacity: 0.6;
+    animation: own-songs-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes own-songs-pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .own-songs-placeholder-line {
+      animation: none;
+    }
+  }
+
+  @media only screen and (max-width: 920px) {
+    .own-songs-top {
+      padding: 0.625rem 0.375rem 0.625rem 0.75rem;
+    }
+
+    .own-songs-main :global(.own-songs-title) {
+      font-size: 1.09375rem;
+    }
+
+    .own-songs-why {
+      padding: 0.625rem 0.75rem;
+    }
+
+    .own-songs-why-text {
+      font-size: 0.9375rem;
+    }
+  }
+</style>

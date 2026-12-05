@@ -7,11 +7,8 @@
       "name": "HoYoverse",
       "shortName": "HoYoverse"
     },
-    "transferOrigins": [
-      "https://genshin-music.specy.app",
-      "https://beta.genshin-music.specy.app",
-      "https://specy.github.io/genshinMusic"
-    ]
+    "transferOrigins": ["https://specy.github.io/genshinMusic"],
+    "appOrigins": ["https://genshin-music.specy.app", "https://beta.genshin-music.specy.app"]
   },
   "meta": {
     "title": "Genshin Music Nightly",

@@ -53,39 +53,39 @@
   "screenshots": [
     {
       "src": "manifestData/player.webp",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "narrow",
-      "sizes": "1280x720"
+      "sizes": "1440x900"
     },
     {
       "src": "manifestData/composer.webp",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "narrow",
-      "sizes": "1280x720"
+      "sizes": "1440x900"
     },
     {
       "src": "manifestData/zenkeyboard.webp",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "narrow",
-      "sizes": "1280x720"
+      "sizes": "1440x900"
     },
     {
       "src": "manifestData/player.webp",
       "form_factor": "wide",
-      "type": "image/png",
-      "sizes": "1280x720"
+      "type": "image/webp",
+      "sizes": "1440x900"
     },
     {
       "src": "manifestData/composer.webp",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "wide",
-      "sizes": "1280x720"
+      "sizes": "1440x900"
     },
     {
       "src": "manifestData/zenkeyboard.webp",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "wide",
-      "sizes": "1280x720"
+      "sizes": "1440x900"
     }
   ],
   "start_url": ".",

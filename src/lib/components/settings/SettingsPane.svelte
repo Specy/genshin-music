@@ -1,5 +1,7 @@
 <script lang="ts">
   import SettingsRow from './SettingsRow.svelte';
+  import AccountRow from '../music/AccountRow.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
   import type {
     SettingInstrumentSettingsUpdate,
@@ -51,6 +53,11 @@
   });
 </script>
 
+<!-- At the top of every Settings panel: the pages it is in have no room on their rail for the
+     account button. -->
+{#if music.on}
+  <AccountRow />
+{/if}
 {#each groups as group (group.category)}
   <div class="column">
     <h2 class="settings-group-title">

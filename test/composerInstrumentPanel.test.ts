@@ -12,7 +12,7 @@
 // (the call site reads fine): the popup mutated the live roster entry, so `previous.name` was
 // already the new name and the whole rewrite branch was dead from the UI.
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 import InstrumentSettingsPopup from '../src/lib/components/pages/Composer/InstrumentSettingsPopup.svelte'
 import {ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, InstrumentData} from './imports'
 import {getSoundingTable, gridRowForNumber, nominalToNumber, noteIdToButton, numberToButton} from '$core/Songs/noteIds'

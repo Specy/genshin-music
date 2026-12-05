@@ -1,7 +1,9 @@
 <script lang="ts">
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { beforeNavigate, goto, onNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
@@ -10,18 +12,41 @@
   import BodyDropper from '$lib/components/utility/BodyDropper.svelte';
   import AppInit from '$lib/components/shell/AppInit.svelte';
   import Home from '$lib/components/shell/Home.svelte';
+  import MusicOnly from '$lib/components/music/MusicOnly.svelte';
+  import { heardNavigation } from '$lib/components/music/MusicNotLoaded.svelte';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { composerImporter } from '$stores/ComposerImportRoute';
   import { canLeave, navigationGuard, type NavigationTarget } from '$stores/navigationGuard.svelte';
   import { appPathname } from '$lib/utils/appPathname';
   import { t } from '$i18n/binding.svelte';
+  import { markAppStarted } from '$lib/appStarted';
+  import { browser } from '$app/env';
+  import { renderInRequestLanguage } from '$i18n/renderLanguage';
 
   // BodyDropper is a leaf primitive with no children slot of its own, so it and the rest of the
   // provider stack sit as siblings inside ThemeVars rather than nested further. Home here is the
   // DORMANT popup variant (never auto-opened since the '/' home page took over — see the revert
   // note in HomeContent.svelte); it stays mounted only so the popup path keeps compiling.
   let { children } = $props();
+
+  // On the server, the page is rendered in the language the request chose ($i18n/renderLanguage.ts).
+  if (!browser) renderInRequestLanguage();
+
+  // The first page is drawn: what comes after it reads the music service from the browser
+  // ($lib/appStarted.ts).
+  onMount(markAppStarted);
+
+  // Whether the page before is the App's own, for the way back from a page that could not be
+  // loaded (PageNotLoaded), and whether the outgoing page already painted the dimmed reading
+  // background overlay (so HomePage skips re-fading its backdrop over a theme image): heard on
+  // every navigation, before the outgoing page unmounts and before the incoming page is drawn.
+  onNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
+    heardNavigation(navigation.from);
+    browserHistoryStore.snapshotDimmedBackground();
+  });
 
   // AppLink leave-guard, wired at the shell level. SvelteKit's beforeNavigate fires for a
   // navigation that has ALREADY started and must decide SYNCHRONOUSLY whether to cancel it -
@@ -45,6 +70,8 @@
   // race SvelteKit's own restore, so it isn't attempted.
   let bypassOnce = false;
   beforeNavigate(async (nav) => {
+    // Only a new history entry for the page drawn: nothing is left, so nothing is asked.
+    if (onlyShallow(nav)) return;
     if (bypassOnce) {
       bypassOnce = false;
       return;
@@ -111,6 +138,7 @@
   <Logger />
   <AsyncPrompt />
   <AppInit />
+  <MusicOnly load={() => import('$lib/components/music/MusicShell.svelte')} />
   <Home />
   <svelte:boundary onerror={handleShellError}>
     {@render children()}

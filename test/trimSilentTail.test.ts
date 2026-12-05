@@ -1,7 +1,7 @@
 // Tail trimming for one-shot samples (trimSilentTail.ts): pure Float32 DSP on real signals, like
 // loopCrossfade.test.ts. What is held here is the promise the user asked for: the cut is never
 // audible - nothing removed or faded is louder than the gate, and the sound never stops abruptly.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { TAIL_FADE_S, TAIL_GATE_DB, trimSilentTail } from '../src/lib/audio/trimSilentTail';
 
 const RATE = 48000;

@@ -30,7 +30,7 @@
 //
 // Written game-independently, since the suite runs under PUBLIC_GAME=sky and =genshin: `DunDun` is
 // a 2x4 instrument in both, and the default instrument is 3x5 (sky) / 3x7 (genshin).
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {displayInstrumentNameFor} from '../src/lib/core/Songs/displayInstrument'
 import {
     basepointOffset, buttonToNumber, displayButtonForNumber, getNoteIdTable, getSoundingTable,

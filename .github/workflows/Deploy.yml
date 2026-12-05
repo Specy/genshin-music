@@ -16,23 +16,33 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # pnpm, at the version package.json's packageManager names.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
-          cache: 'npm'
+          cache: 'pnpm'
       - name: Build
-        run: npm install && npm run build:all
+        run: pnpm install --frozen-lockfile && pnpm run build:all
         env:
           CI: false
+          # The music Apps' Turnstile site key for production (src/lib/sync/config.ts), printed by
+          # specy-services' infra:apply; empty until it is set, when a stand-in check is used.
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.MUSIC_TURNSTILE_SITE_KEY }}
+          # The music App Service's address (src/lib/sync/config.ts), the music Worker's SERVICE_ORIGIN,
+          # https://music-api.specy.app; empty until the variable is set, which keeps accounts, sync and the Song Library off.
+          PUBLIC_MUSIC_SERVICE_ORIGIN: ${{ vars.MUSIC_SERVICE_ORIGIN }}
       - name: Publish Genshin Music Nightly
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/genshinMusic --project-name=genshin-music-nightly
+          # With no music service (MUSIC_SERVICE_ORIGIN unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN != '' && 'genshin' || 'genshin-off' }}
       - name: Publish Sky Music Nightly
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_PAGES_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
-          command: pages deploy ./build/skyMusic --project-name=sky-music-nightly
+          # With no music service (MUSIC_SERVICE_ORIGIN unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
+          command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN != '' && 'sky' || 'sky-off' }}

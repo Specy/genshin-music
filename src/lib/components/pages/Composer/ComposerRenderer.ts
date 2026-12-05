@@ -605,8 +605,8 @@ const FLICK_MIN_SPEED_PX_PER_MS = 0.4;
 const FLICK_MAX_SPEED_PX_PER_MS = 3;
 
 /**
- * λ of the Coast's exponential decay, per ms: position(t) = to − (to − from)·e^(−λ·elapsed),
- * which departs at λ·(to − from) columns per ms - and `to` is CHOSEN as the release position plus
+ * λ of the Coast's exponential decay, per ms: position(t) = to − (to − from) * e^(−λ * elapsed),
+ * which departs at λ * (to − from) columns per ms - and `to` is CHOSEN as the release position plus
  * v/λ (rounded, clamped), so the Coast leaves at the release's own speed and the handoff from the
  * finger has no jerk in it. The same λ fixes the feel: ~63% of the remaining distance is gone
  * every 1/λ ≈ 286ms.
@@ -1250,7 +1250,7 @@ type Motion =
    */
   | { kind: 'easing'; from: number; to: number; startMs: number; durationMs: number }
   /**
-   * A Flick's Coast: position(t) = to − (to − from)·e^(−COAST_DECAY_PER_MS·elapsed), leaving at
+   * A Flick's Coast: position(t) = to − (to − from) * e^(−COAST_DECAY_PER_MS * elapsed), leaving at
    * the release's own speed and landing on the whole column `to` once `durationMs` is up - see
    * motionPositionAt for the curve and coastFromRelease for how `to` and `durationMs` are fixed
    * at birth. Entered only by settleStageDrag's Flick test, so only while smooth scrolling is on,

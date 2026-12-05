@@ -20,12 +20,22 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
+  import PlaceMenuRow from '$cmp/music/PlaceMenuRow.svelte';
+  import SelectMenuRow from '$cmp/music/SelectMenuRow.svelte';
+  import DownloadMark from '$cmp/music/library/DownloadMark.svelte';
+  import DownloadMenuRows from '$cmp/music/library/DownloadMenuRows.svelte';
+  import PublishMenuRow from '$cmp/music/library/PublishMenuRow.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import IconMusic from '~icons/fa6-solid/music';
   import IconCrosshairs from '~icons/fa6-solid/crosshairs';
   import IconCircle from '~icons/fa6-regular/circle';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
   import AppLink from '$cmp/AppLink.svelte';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
 
   let {
     data,
@@ -86,14 +96,23 @@
     functions.toggleMenu(false);
   }
 
+  // A song changed on another device is renamed, moved, edited or deleted only once the person has
+  // picked a version (src/lib/music/songGuard.ts); any other, at once, as before.
   function toggleRename() {
-    const wasRenaming = isRenaming;
-    if (wasRenaming) functions.renameSong(songName, data.id!);
-    isRenaming = !wasRenaming;
+    guarded(data.id, data.name, () => {
+      const wasRenaming = isRenaming;
+      if (wasRenaming) functions.renameSong(songName, data.id!);
+      isRenaming = !wasRenaming;
+    });
   }
 
   async function changeFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const id = e.currentTarget.value;
+    const select = e.currentTarget;
+    const id = select.value;
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name))) {
+      select.value = data.folderId || '_None';
+      return;
+    }
     const song = await songService.getOneSerializedFromStorable(data);
     if (!song) return logger.error(t('logs:could_not_find_song'));
     songsStore.addSongToFolder(song, id !== '_None' ? id : null);
@@ -102,6 +121,17 @@
   function onEditClick() {
     if (data?.type === 'recorded')
       logger.warn(t('logs:converting_recorded_to_composed_warning'), 5000);
+  }
+
+  /** "Edit song" opens the Composer on the song once the person picked, when they must first. */
+  function onEditLink(event: MouseEvent) {
+    const { id, name } = data;
+    if (id === null || !mustPickFirst(id)) return;
+    event.preventDefault();
+    void pickFirst(id, name).then((go) => {
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s; only the song's ID is added after it, as the link's own href does
+      if (go) void goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+    });
   }
 
   async function downloadSheet() {
@@ -201,6 +231,16 @@
   </div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. Signed
+         in, it has a slot of its own size from the row's first paint, so that neither the mark
+         loading a moment later nor a mark changing to a wider icon moves the name. -->
+    {#if music.on && music.signedIn}
+      <span
+        style="display:inline-flex;flex-shrink:0;align-self:center;align-items:center;justify-content:center;width:1.8rem"
+      >
+        <PlaceMark id={data.id} name={data.name} />
+      </span>
+    {/if}
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={playSong}
@@ -226,6 +266,9 @@
         {isRenaming ? t('menu:song_name') : t('menu:play_song')}
       </Tooltip>
     </div>
+    {#if music.on}
+      <DownloadMark id={data.id} />
+    {/if}
     <div class="song-buttons-wrapper">
       <!-- ONE BUTTON PER MODE, play included: clicking the song's name starts it in play mode and
            always has, but that is a target nothing marks as a button next to two that are - so the
@@ -263,13 +306,19 @@
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}
       >
+        <SelectMenuRow id={data.id} />
         <FloatingDropdownRow onclick={toggleRename}>
           {@render faPenIcon()}
           <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
         </FloatingDropdownRow>
         <FloatingDropdownRow style="padding:0 0.4rem">
           {@render faFolderIcon()}
-          <select class="dropdown-select" value={data.folderId || '_None'} onchange={changeFolder}>
+          <select
+            class="dropdown-select"
+            aria-label={t('menu:song_folder')}
+            value={data.folderId || '_None'}
+            onchange={changeFolder}
+          >
             <option value="_None">
               {t('common:none')}
             </option>
@@ -278,7 +327,20 @@
             {/each}
           </select>
         </FloatingDropdownRow>
-        <AppLink href={'/composer?songId=' + encodeURIComponent(data.id ?? '')} style="width:100%">
+        {#if music.on && music.signedIn}
+          <PlaceMenuRow id={data.id} name={data.name} />
+        {/if}
+        {#if music.on}
+          <DownloadMenuRows id={data.id} />
+        {/if}
+        {#if music.on}
+          <PublishMenuRow id={data.id} name={data.name} type={data.type} />
+        {/if}
+        <AppLink
+          href={'/composer?songId=' + encodeURIComponent(data.id ?? '')}
+          style="width:100%"
+          onclick={onEditLink}
+        >
           <FloatingDropdownRow style="width:100%" onclick={onEditClick}>
             {@render faEditIcon()}
             <FloatingDropdownText text={t('common:edit_song')} />
@@ -296,7 +358,10 @@
           {@render faDownloadIcon()}
           <FloatingDropdownText text={t('menu:export_as_audio')} />
         </FloatingDropdownRow>
-        <FloatingDropdownRow onclick={() => functions.removeSong(data.name, data.id!)}>
+        <FloatingDropdownRow
+          onclick={() =>
+            guarded(data.id, data.name, () => functions.removeSong(data.name, data.id!))}
+        >
           {@render faTrashIcon()}
           <FloatingDropdownText text={t('common:delete')} />
         </FloatingDropdownRow>

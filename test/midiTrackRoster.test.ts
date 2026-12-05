@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { Midi } from '$core/Songs/midiConstructor';
 import { InstrumentData } from '$core/Songs/SongClasses';
 import { BASE_LAYER_LIMIT } from '$core/sharedConfig';

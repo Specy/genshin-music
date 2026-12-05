@@ -1,6 +1,7 @@
 import {APP_NAME, type Pitch, PITCHES} from "$core/legacyConfig"
 import {InstrumentData, type SerializedInstrumentData, type SongData} from "./SongClasses"
 import {AppError} from "../Errors"
+import {readSongLibrary, type SongLibrary} from "./songLibrary"
 
 //bad thing i need to do to fix type infer
 export interface SongStorable {
@@ -25,6 +26,8 @@ export interface SerializedSong {
     // Absent in composed v4 / recorded v3, where each serialized track embeds its own
     // instrument; still present in vsrg and every legacy version.
     instruments?: SerializedInstrumentData[]
+    /** What the song remembers of the Song Library (songLibrary.ts); absent when nothing. */
+    library?: SongLibrary
 }
 
 /**
@@ -95,6 +98,13 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
      */
     legacyDroppedNotes = 0
 
+    /**
+     * What the song remembers of the Song Library (songLibrary.ts): plain, since nothing shows it
+     * yet. clone() keeps it whole, being the same song; a copy, a conversion and an export for
+     * another person forget `publishedAs` through libraryOfCopy.
+     */
+    library: SongLibrary | undefined = undefined
+
     constructor(name: string, version: T3, type: SongType, data?: SongData) {
         this.name = name
         this.version = version
@@ -133,6 +143,7 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
         to.bpm = Number.isFinite(sanitizedBpm) ? sanitizedBpm : 220
         to.pitch = PITCHES.includes(fromSong.pitch!) ? fromSong.pitch! : "C"
         to.instruments = instruments
+        to.library = readSongLibrary(fromSong.library)
         return to
     }
 

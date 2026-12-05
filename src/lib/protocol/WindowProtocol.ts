@@ -1,9 +1,7 @@
-// old: src/lib/WindowProtocol.ts - VERBATIM port (Phase-4a Task 8), zero React/DOM-specific code
-// in the original (a plain generic postMessage RPC class), so nothing needed adapting on the
-// import side. Only change: the 3 bare `//@ts-ignore` (banned by `@typescript-eslint/ban-ts-comment`
-// outside `src/lib/core/`) converted to `// @ts-expect-error <reason>`, same pattern as
-// KeyboardProvider.ts (Task 1) / AudioProvider/index.ts (Task 2); one `let intervalTime = 500`
-// (never reassigned in `connect()` below) changed to `const` (prefer-const, compiler-forced).
+// A generic ask-and-answer protocol over postMessage. Every message goes to one named origin,
+// never '*': a reply to the origin that asked, an ask to the origin the asker connected to. An
+// answer counts only when it comes from the window the asker connected to. What is answered, and
+// to whom, is appProtocol.ts's choice.
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars --
    this file is a from-scratch generic RPC/postMessage library (old: src/lib/WindowProtocol.ts);
    `any` is used throughout as the necessary type-level bound wherever a concrete Ask<P,R>/Tell<P>
@@ -75,6 +73,7 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
   askPool = new Map<number, PendingAskRequest<any>>();
   private validDomains;
   private target: Window | null = null;
+  private targetOrigin: string | null = null;
   private connectionPromise: {
     resolve: () => void;
     reject: (error: any) => void;
@@ -83,8 +82,6 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
 
   constructor(validDomains: string[]) {
     this.validDomains = new Set(validDomains);
-    // @ts-expect-error "ping" isn't statically known to be a key of the generic A (AskEvents<P>) here - P is unresolved inside the class body itself, only concrete at each instantiation site
-    this.registerAskHandler('ping', async () => 'pong');
   }
 
   async init() {
@@ -95,10 +92,11 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
     console.log(`window ${window.location.href} ready to listen for messages`);
   }
 
-  connect = async (to: Window, timeout = 6000): Promise<void> => {
+  connect = async (to: Window, origin: string, timeout = 6000): Promise<void> => {
     if (window === to) return console.warn('cannot connect to self');
-    console.log(`connecting from ${window.location.href} to`, to);
+    console.log(`connecting from ${window.location.href} to`, origin);
     this.target = to;
+    this.targetOrigin = origin;
     if (this.connectionPromise) this.connectionPromise.reject('reconnecting');
     return new Promise((resolve, reject) => {
       this.connectionPromise = { resolve, reject };
@@ -115,8 +113,8 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
             return;
           }
 
-          // @ts-expect-error same generic-A limitation as the constructor's registerAskHandler("ping", ...) above
-          const pong = await this.ask('ping', undefined, to);
+          // @ts-expect-error "ping" isn't statically known to be a key of the generic A (AskEvents<P>) here - P is unresolved inside the class body itself; the answering side registers it
+          const pong = await this.ask('ping', undefined);
           if (pong === 'pong') {
             resolved = true;
             clearInterval(interval);
@@ -143,6 +141,7 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
     this.connectionPromise?.reject('disposed');
     this.connectionPromise = null;
     this.target = null;
+    this.targetOrigin = null;
   }
 
   public registerAskHandler<K extends keyof A>(key: K, handler: AskHandler<A[K]>) {
@@ -153,12 +152,11 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
     this.tellHandlers.set(key, handler);
   }
 
-  public ask<K extends keyof A>(
-    key: K,
-    payload: Payload<A[K]>,
-    to?: Window
-  ): Promise<AskResponse<A[K]>> {
+  public ask<K extends keyof A>(key: K, payload: Payload<A[K]>): Promise<AskResponse<A[K]>> {
     return new Promise((resolve, reject) => {
+      const to = this.target;
+      const origin = this.targetOrigin;
+      if (!to || !origin) return reject('not connected');
       this._id++;
       this.askPool.set(this._id, {
         id: this._id,
@@ -172,18 +170,21 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
         id: this._id,
         eventName: key,
       } satisfies PayloadMessage<keyof A | keyof T>;
-      this.send(message, to ?? this.target!);
+      this.send(message, to, origin);
     });
   }
 
-  public tell<K extends keyof T>(key: K, message: Message<T[K]>, to?: Window) {
+  public tell<K extends keyof T>(key: K, message: Message<T[K]>) {
+    const to = this.target;
+    const origin = this.targetOrigin;
+    if (!to || !origin) return console.warn('not connected');
     const payload = {
       type: 'tell',
       payload: message,
       eventName: key,
       id: this._id++,
     } satisfies PayloadMessage<keyof A | keyof T>;
-    this.send(payload, to ?? this.target!);
+    this.send(payload, to, origin);
   }
 
   private receive = async (message: MessageEvent<PayloadMessage<keyof A | keyof T>>) => {
@@ -192,7 +193,8 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
     const data = message.data;
     if (data.type === 'ask') {
       const handler = this.askHandlers.get(data.eventName as keyof A);
-      if (!handler) return;
+      const source = message.source;
+      if (!handler || !source) return;
       try {
         const result = await handler(data.payload);
         const response = {
@@ -201,7 +203,7 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
           id: data.id,
           eventName: data.eventName,
         } satisfies PayloadMessage<keyof A | keyof T>;
-        this.send(response, message.source!);
+        this.send(response, source, message.origin);
       } catch (e) {
         console.error(e);
         const response = {
@@ -210,12 +212,14 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
           id: data.id,
           eventName: data.eventName,
         } satisfies PayloadMessage<keyof A | keyof T>;
-        this.send(response, message.source!);
+        this.send(response, source, message.origin);
       }
     } else if (data.type === 'tell') {
       const handler = this.tellHandlers.get(data.eventName as keyof T);
       if (!handler) return;
       handler(data.payload);
+    } else if (message.source !== this.target) {
+      return;
     } else if (data.type === 'response') {
       const pending = this.askPool.get(data.id);
       if (!pending) return;
@@ -228,10 +232,10 @@ export class WindowProtocol<P extends ProtocolDescriptor, A = AskEvents<P>, T = 
       pending.reject(data.error);
     }
   };
-  private send = async (payload: any, to: Window | MessageEventSource) => {
+  private send = async (payload: any, to: Window | MessageEventSource, targetOrigin: string) => {
     try {
       // @ts-expect-error MessageEventSource (Window | MessagePort | ServiceWorker) has no single postMessage(msg, targetOrigin: string) overload common to all three members
-      to.postMessage(payload, '*');
+      to.postMessage(payload, targetOrigin);
     } catch {
       console.warn('failed to send message to', to);
     }

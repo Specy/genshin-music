@@ -1,0 +1,240 @@
+/**
+ * The music App Service as the sync engine calls it: the procedures of its Contract (specy-services,
+ * packages/specy-client/src/music), with every limit, list and shape taken from its package,
+ * @specy/specy-client/music, as the App holds them (View). The real client is behind this interface
+ * in src/lib/music/clientService.ts; the tests use the stand-in in ./standIn.ts.
+ *
+ * Every call answers instead of throwing. An error is the Contract's code with its data, and two
+ * codes are the App's own: NO_ANSWER stands for a call that got no answer at all (offline, the
+ * service down, or an answer that is not the Contract's), and INPUT_REFUSED for a call the service
+ * answered it could not take as it was sent (BAD_REQUEST: its input schema refused it).
+ */
+import type * as z from 'zod';
+import type * as Contract from '@specy/specy-client/music';
+import type { MusicClientError } from '@specy/specy-client/music/client';
+import { SongId as SongIdSchema } from '@specy/specy-client/music';
+
+export {
+  SONG_FILE_MAX_BYTES,
+  SONG_FILE_MAX_UNPACKED_BYTES,
+  SONG_FILE_REFUSALS,
+  FOLDER_NAME_MAX,
+  SONG_NAME_MAX,
+  CHANGES_PAGE_MAX,
+  CHANGES_PAGE_DEFAULT,
+  CHANGES_KEPT_DAYS,
+  DELETED_SONGS_LIST_MAX,
+  FOLDER_SORT_ORDERS,
+  REFUSAL_REASONS,
+} from '@specy/specy-client/music';
+
+/**
+ * A value of the Contract as the App holds it: read-only all through, an ID or a version a plain
+ * string or number (the package brands the service's answers alone, so an answer is one of these
+ * too), dates as Date and files as File.
+ */
+export type View<T> = T extends z.core.$brand
+  ? T extends string
+    ? string
+    : T extends number
+      ? number
+      : T
+  : T extends Date | Blob
+    ? T
+    : T extends object
+      ? { readonly [K in keyof T]: View<T[K]> }
+      : T;
+
+/** A schema's value as the App holds it. */
+type Of<S extends z.ZodType> = View<z.input<S>>;
+
+/**
+ * Whether an ID is one the service takes for a song or a folder that a device made: the
+ * Contract's shape of SongId, which FolderId shares.
+ */
+export function isServiceId(id: string): boolean {
+  return SongIdSchema.safeParse(id).success;
+}
+
+export type SongFileRefusal = Of<typeof Contract.SongFileRefusal>;
+export type FolderSortOrder = Of<typeof Contract.FolderSortOrder>;
+/** A song's ID, chosen by the device that made it: the song's own `id`. */
+export type SongId = Of<typeof Contract.SongId>;
+/** A folder's ID, chosen by the device that made it: the folder's own `id`. */
+export type FolderId = Of<typeof Contract.FolderId>;
+/** The public ID of the music profile of the Account signed in: the only ID the app is told. */
+export type ProfileId = Of<typeof Contract.ProfileId>;
+/** The version of a Synced Song, which the service raises by one on every change; 0 for none. */
+export type SongVersion = Of<typeof Contract.SongVersion>;
+/** A place in the order of changes of an Account's collection for one game; 0 is the start. */
+export type ChangePosition = Of<typeof Contract.ChangePosition>;
+/** How many Synced Songs the Account may have across the music Apps, and how many it has. */
+export type Allowance = Of<typeof Contract.Allowance>;
+/**
+ * One change in the order of an Account's collection for this game, at its place. Each song and
+ * each folder appears once, as it is now, at the place of its last change.
+ */
+export type Change = Of<typeof Contract.Change>;
+export type SongChange = Extract<Change, { readonly version: SongVersion }>;
+export type FolderChange = Exclude<Change, SongChange>;
+/** A Synced Song deleted and kept, which can be brought back until `keptUntil`. */
+export type DeletedSong = Of<typeof Contract.DeletedSong>;
+export type RefusalReason = Of<typeof Contract.RefusalReason>;
+export type MusicProfile = Of<typeof Contract.MusicProfile>;
+export type SignInState = Of<typeof Contract.SignInState>;
+
+/**
+ * An error the Contract declares, as the App holds it: its code, with its data spread in. Read
+ * from the client's own error types, so that each code carries exactly the data the Contract says.
+ */
+export type ContractErrorView<E> = E extends {
+  readonly code: infer C extends string;
+  readonly data: infer D;
+  readonly defined: boolean;
+}
+  ? unknown extends D
+    ? { readonly code: C }
+    : { readonly code: C } & View<D>
+  : never;
+
+/** The App's own codes: a call that got no answer the Contract knows, and one whose input was refused. */
+export type AppOwnError =
+  | { readonly code: 'NO_ANSWER' }
+  /**
+   * The service could not take what was sent (BAD_REQUEST): a fault of what the App sent, which the
+   * App checks first; never a sign of being offline.
+   */
+  | { readonly code: 'INPUT_REFUSED' };
+
+/** The codes of the Contract's part that the sync engine calls. */
+type SyncCode =
+  | 'SIGNED_OUT'
+  | 'ACCOUNT_REFUSED'
+  | 'RETURN_NOT_ALLOWED'
+  | 'SONG_NOT_FOUND'
+  | 'VERSION_MOVED_ON'
+  | 'FILE_TOO_LARGE'
+  | 'NOT_A_SONG'
+  | 'ALLOWANCE_FULL'
+  | 'FOLDER_LIMIT_REACHED'
+  | 'RATE_LIMITED'
+  /**
+   * The place a device read changes from is older than the oldest change the service still keeps:
+   * a deletion after it may have been removed for good. Nothing is answered; the device reads
+   * again from 0, the start, and settles what it holds against the whole collection.
+   */
+  | 'PLACE_FORGOTTEN';
+
+export type ServiceError =
+  | Extract<ContractErrorView<MusicClientError>, { readonly code: SyncCode }>
+  | AppOwnError;
+
+export type ServiceErrorCode = ServiceError['code'];
+
+/** What any call can end with, whatever it asks: a limit on calls, its input refused, or no answer. */
+type AnyCall = 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER';
+/** What a call that needs a sign-in can end with besides. */
+type Signed = 'SIGNED_OUT' | 'ACCOUNT_REFUSED';
+
+export type Answer<T, C extends ServiceErrorCode = never> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: Extract<ServiceError, { readonly code: C | AnyCall }> };
+
+export interface SongFileAnswer {
+  readonly id: SongId;
+  readonly version: SongVersion;
+  readonly file: File;
+}
+
+export interface MusicService {
+  readonly signIn: {
+    start(input: {
+      readonly returnTo: string;
+    }): Promise<Answer<{ readonly authorizeUrl: string }, 'RETURN_NOT_ALLOWED'>>;
+    current(): Promise<Answer<SignInState, 'ACCOUNT_REFUSED'>>;
+    end(): Promise<Answer<{ readonly ended: boolean }>>;
+  };
+  readonly songs: {
+    put(input: {
+      readonly id: SongId;
+      readonly startedFrom: SongVersion;
+      readonly file: File;
+    }): Promise<
+      Answer<
+        { readonly id: SongId; readonly version: SongVersion },
+        Signed | 'VERSION_MOVED_ON' | 'FILE_TOO_LARGE' | 'NOT_A_SONG' | 'ALLOWANCE_FULL'
+      >
+    >;
+    /** `changedAt` is when the service wrote this version. */
+    get(input: {
+      readonly id: SongId;
+    }): Promise<Answer<SongFileAnswer & { readonly changedAt: Date }, Signed | 'SONG_NOT_FOUND'>>;
+    delete(input: {
+      readonly id: SongId;
+      readonly startedFrom: SongVersion;
+    }): Promise<
+      Answer<
+        { readonly id: SongId; readonly version: SongVersion; readonly keptUntil: Date },
+        Signed | 'VERSION_MOVED_ON' | 'SONG_NOT_FOUND'
+      >
+    >;
+    makeLocal(input: {
+      readonly id: SongId;
+      readonly startedFrom: SongVersion;
+    }): Promise<
+      Answer<
+        { readonly id: SongId; readonly version: SongVersion },
+        Signed | 'VERSION_MOVED_ON' | 'SONG_NOT_FOUND'
+      >
+    >;
+  };
+  readonly deletedSongs: {
+    list(): Promise<Answer<{ readonly songs: readonly DeletedSong[] }, Signed>>;
+    get(input: {
+      readonly id: SongId;
+    }): Promise<Answer<SongFileAnswer & { readonly keptUntil: Date }, Signed | 'SONG_NOT_FOUND'>>;
+    restore(input: {
+      readonly id: SongId;
+    }): Promise<
+      Answer<
+        { readonly id: SongId; readonly version: SongVersion },
+        Signed | 'SONG_NOT_FOUND' | 'ALLOWANCE_FULL'
+      >
+    >;
+  };
+  readonly folders: {
+    put(input: {
+      readonly id: FolderId;
+      readonly name: string;
+      readonly sortOrder: FolderSortOrder;
+    }): Promise<Answer<{ readonly id: FolderId }, Signed | 'FOLDER_LIMIT_REACHED'>>;
+    remove(input: {
+      readonly id: FolderId;
+    }): Promise<Answer<{ readonly removed: boolean }, Signed>>;
+  };
+  readonly changes: {
+    /**
+     * `reading` is what the page before of this read answered, sent again with the next page: what
+     * the service noted when the read began, which it seals. A read from the start needs it, to be
+     * answered to its end however many pages it takes; a read's first page sends none, and so does
+     * a read taken up again after it was cut off, which is a new read from the place it reached.
+     */
+    read(input: {
+      readonly after: ChangePosition;
+      readonly reading?: string;
+      readonly limit?: number;
+    }): Promise<
+      Answer<
+        {
+          readonly changes: readonly Change[];
+          readonly next: ChangePosition;
+          readonly more: boolean;
+          readonly allowance: Allowance;
+          /** To send with the next page of this read. */
+          readonly reading: string;
+        },
+        Signed | 'PLACE_FORGOTTEN'
+      >
+    >;
+  };
+}

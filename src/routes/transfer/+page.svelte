@@ -7,7 +7,7 @@
   import Select from '$cmp/inputs/Select.svelte';
   import Row from '$cmp/layout/Row.svelte';
   import Column from '$cmp/layout/Column.svelte';
-  import { protocol, setupProtocol } from '$lib/protocol/appProtocol';
+  import { askForAppData, transferSources } from '$lib/protocol/appProtocol';
   import { logger } from '$stores/LoggerStore.svelte';
   import { fileService, type UnknownFileTypes } from '$core/Services/FileService';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
@@ -15,11 +15,8 @@
   import { game } from '$game';
   import { t } from '$i18n/binding.svelte';
 
-  // game.display.transferOrigins (the dropdown list below) and appProtocol.ts's own
-  // validDomains allowlist are two separate lists for two separate purposes - this page's
-  // dropdown is env-independent GameDefinition data, while validDomains is a wider,
-  // IS_DEV-derived list. Both are correct for their own purpose, not a duplicate to merge.
-  const domains = [...game.display.transferOrigins, ...(IS_DEV ? ['http://localhost:3000'] : [])];
+  // Only the old addresses: a production or Beta App answers nobody (appProtocol.ts).
+  const domains = transferSources(IS_DEV);
 
   let selectedDomain = $state('');
   let validDomains = $state<string[]>([]);
@@ -27,8 +24,10 @@
   let importedData = $state<UnknownFileTypes[] | null>(null);
 
   async function fetchData() {
+    if (!selectedDomain) return;
+    const address = selectedDomain;
     const frame = document.createElement('iframe');
-    frame.src = selectedDomain;
+    frame.src = address;
     frame.style.display = 'none';
     document.body.appendChild(frame);
     logger.showPill(t('transfer:connecting_please_wait'), { spinner: true });
@@ -39,9 +38,9 @@
       });
       error = '';
       importedData = null;
-      await protocol.connect(frame.contentWindow!);
-      console.warn('connected');
-      const data = await protocol.ask('getAppData', undefined);
+      const target = frame.contentWindow;
+      if (!target) throw new Error('the frame has no window');
+      const data = await askForAppData(target, address);
       importedData = Array.isArray(data) ? data : [data];
     } catch (e) {
       logger.error(t('transfer:error_connecting'));
@@ -59,10 +58,9 @@
 
   onMount(() => {
     setPageVisited('transfer');
-    const filtered = domains.filter((d) => d !== window.location.origin);
-    selectedDomain = filtered[0];
+    const filtered = domains.filter((d) => new URL(d).origin !== window.location.origin);
+    selectedDomain = filtered[0] ?? '';
     validDomains = filtered;
-    setupProtocol().catch(console.error);
   });
 
   // UnknownFileTypes's non-theme members don't uniformly carry a `.name` field TS can prove

@@ -15,6 +15,7 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import VsrgTrackSettings from './VsrgTrackSettings.svelte';
   import VsrgComposerKeyboard from './VsrgComposerKeyboard.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // TrackSelector is folded into this file as the trackSelector snippet below rather than a
   // separate sibling file: it's called directly here, never handed to a generic
@@ -57,6 +58,12 @@
   const keyboardElements = new Array(game.notes.perColumn).fill(0).map((_, index) => index);
 
   let isTrackSettingsOpen = $state(false);
+
+  // Back closes the track's settings the person opened, as their Save button does.
+  closesOnBack(
+    () => isTrackSettingsOpen,
+    () => (isTrackSettingsOpen = false)
+  );
 
   /**
    * THE RULE THIS FILE FOLLOWS, since the 2026-08-06 reactive-model plan's phase 2 replaced the

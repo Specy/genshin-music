@@ -16,6 +16,7 @@
   import { documentTitle } from '$lib/seo';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
   import { APP_NAME } from '$core/legacyConfig';
@@ -23,6 +24,7 @@
   import { t } from '$i18n/binding.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
   import MidiParser from './MidiParser/MidiParser.svelte';
   import ComposerTools from './ComposerTools.svelte';
   import ComposerKeyboard from './ComposerKeyboard.svelte';
@@ -39,7 +41,7 @@
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
   import { ComposerTransport, TRANSPORT_START_MARGIN_S } from '$lib/audio/ComposerTransport';
   import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
@@ -66,7 +68,13 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { songService } from '$core/Services/SongService';
   import { fileService } from '$core/Services/FileService';
-  import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { EditorSession, addressNaming, writtenAsBegun } from '$lib/music/editorSession.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { music } from '$lib/music/switch.svelte';
+  import type { ChosenPlace } from '$lib/sync/engine';
+  import type { OpenedVersion } from '$lib/sync/rules';
   import {
     createKeyboardListener,
     createReleaseGuard,
@@ -92,6 +100,7 @@
   import { spanForHeldMs } from '$core/Songs/sustainQuantize';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import { calculateSongLength, clamp, formatMs } from '$core/utils/Utilities';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     songId = null,
@@ -177,6 +186,14 @@
   type ComposerClipboard = { columns: NoteColumn[]; pitches: Pitch[] };
   let clipboard: ComposerClipboard = $state.raw({ columns: [], pitches: [] });
   let isToolsVisible = $state(false);
+
+  // Back closes the tools the person opened, as their button does, which ends the copy session.
+  closesOnBack(
+    () => isToolsVisible,
+    () => {
+      if (isToolsVisible) toggleTools();
+    }
+  );
   // One-time seed from the prop; later showMidi changes (callers never send any) are not tracked.
   // svelte-ignore state_referenced_locally
   let isMidiVisible = $state(showMidi || false);
@@ -203,6 +220,24 @@
    * song.
    */
   const songIsDirty = $derived(history.isDirty || midiPreviewLoaded);
+  /**
+   * The song open here as sync knows it, while the switch is on (decision 0037 of specy-services):
+   * the version it was opened at, which each save says it was made from, so that a save never
+   * replaces unseen a version sync took meanwhile; and, with no unsaved work, a newer version that
+   * comes is opened in its place. With the switch off the Composer saves as it always did.
+   */
+  const editing = new EditorSession({
+    songId: () => song.id,
+    clean: () => !songIsDirty && !songLocked,
+    reload: (serialized, opened) => void loadSong(serialized, { opened }),
+    // A save went to a new song, which the Composer goes on with: its address names that one, so
+    // that a reload opens it rather than the song it was made from.
+    moved: (from, to) => {
+      const next = addressNaming(new URL(window.location.href), from, to);
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, with only its song changed
+      if (next !== null) void goto(next, { shallow: true, replace: true, state: page.state });
+    },
+  });
   // The file MidiParser parses on mount. Seeded from the pending slot only when this page was
   // opened by a hand-off (?showMidi=true, ComposerImportRoute's navigation): that is the one moment
   // the slot is valid. Later, a file handed over on this page arrives through openImporterWith, and
@@ -484,6 +519,7 @@
     });
     try {
       if (!songId) return;
+      if (music.on) return await openStoredSong(songId, () => song === initialSong);
       const loadedSong = await songService.getSongById(songId);
       if (!loadedSong || song !== initialSong) return;
       loadSong(loadedSong);
@@ -1951,8 +1987,9 @@
     }
   }
 
-  async function addSong(songToAdd: ComposedSong | RecordedSong) {
-    const id = await songsStore.addSong(songToAdd);
+  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
+  async function addSong(songToAdd: ComposedSong | RecordedSong, place?: ChosenPlace) {
+    const id = await songsStore.addSong(songToAdd, place);
     songToAdd.id = id;
     return songToAdd;
   }
@@ -1962,6 +1999,10 @@
    * Savepoint): the song is clean exactly while its history sits where markSavepoint left it, so
    * undoing back to a save un-dirties the song and nothing prompts about work that was undone.
    *
+   * Each marks where the history stood as the write took the song, not where it stands once the
+   * write has ended (writtenAsBegun; a new song is marked just before its write takes it): an edit
+   * made while the write is under way stays unsaved, and is asked about on leaving.
+   *
    * Marked on the SAVED song's own history rather than this component's field: `songToSave` is the
    * open song at every call site today, and a save of some other song must not clean this one.
    * `changes` is reset with it as the autosave cadence, which is all it still is.
@@ -1969,12 +2010,22 @@
   async function updateSong(songToSave: ComposedSong): Promise<boolean> {
     //if it is the default song, ask for name and add it
     if (songToSave.name === 'Untitled') {
-      const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-      if (name === null || !mounted) return false;
-      songToSave.name = name;
+      const answer = await askSongName(t('question:ask_song_name_cancellable'));
+      if (answer === null || !mounted) return false;
+      songToSave.name = answer.name;
       changes = 0;
       songToSave.history?.markSavepoint();
-      await addSong(songToSave);
+      await addSong(songToSave, answer.place);
+      editing.added(songToSave);
+      midiPreviewLoaded = false;
+      return true;
+    }
+    //with the switch on, the save says which version it was made from (editing, above): it never
+    //writes over what anyone wrote meanwhile, and is never dropped. It marks the savepoint itself,
+    //at the history's position as the save began, which is what it writes: an edit made while it
+    //is under way stays unsaved
+    if (editing.tracks(songToSave.id) && (await editing.save(songToSave, songToSave.history))) {
+      changes = 0;
       midiPreviewLoaded = false;
       return true;
     }
@@ -1982,20 +2033,19 @@
     const existingSong = await songService.getSongById(songToSave.id!);
     if (existingSong) {
       songToSave.folderId = existingSong.folderId;
-      await songsStore.updateSong(songToSave);
+      await writtenAsBegun(songToSave.history, () => songsStore.updateSong(songToSave));
       console.log('song saved:', songToSave.name);
       changes = 0;
-      songToSave.history?.markSavepoint();
       midiPreviewLoaded = false;
     } else {
       //if it doesn't exist, add it
       if (songToSave.name.includes('- Composed')) {
-        const name = await asyncPrompt(t('composer:ask_song_name_for_composed_song_version'));
-        if (name === null) return false;
-        songToSave.name = name;
-        await addSong(songToSave);
+        const answer = await askSongName(t('composer:ask_song_name_for_composed_song_version'));
+        if (answer === null) return false;
+        songToSave.name = answer.name;
+        await writtenAsBegun(songToSave.history, () => addSong(songToSave, answer.place));
+        editing.added(songToSave);
         changes = 0;
-        songToSave.history?.markSavepoint();
         midiPreviewLoaded = false;
         return true;
       }
@@ -2025,9 +2075,9 @@
         if (!(await updateSong(song))) return;
       }
     }
-    const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-    if (name === null) return;
-    const newSong = new ComposedSong(name, [
+    const answer = await askSongName(t('question:ask_song_name_cancellable'));
+    if (answer === null) return;
+    const newSong = new ComposedSong(answer.name, [
       game.instruments.list[0],
       game.instruments.list[0],
       game.instruments.list[0],
@@ -2040,11 +2090,12 @@
     newSong.pitch = settings.pitch.value;
     changes = 0;
     if (!mounted) return;
-    const added = (await addSong(newSong)) as ComposedSong;
+    const added = (await addSong(newSong, answer.place)) as ComposedSong;
     if (!mounted) return;
     //same reason as loadSong's guard: creating replaces the song under a running transport
     if (playbackActive || transport.isRunning) void togglePlay(false);
     song = added;
+    editing.added(added);
     layer = 0;
     // The roster above drives the controls, but notes sound through the separate loaded
     // Instrument array. Rebuild it when the song is replaced just as loadSong does; otherwise a
@@ -2056,12 +2107,13 @@
     selectedColumns = [];
     installHistory(added);
     midiPreviewLoaded = false;
-    Analytics.songEvent({ type: 'create' });
+    track('song_created', { source: 'composer' });
   }
 
+  /** `opened`: the version a stored song was opened at, read through sync with it (editing). */
   async function loadSong(
     songToLoad: SerializedSong | ComposedSong,
-    { preview = false }: { preview?: boolean } = {}
+    { preview = false, opened }: { preview?: boolean; opened?: OpenedVersion } = {}
   ) {
     //loading replaces the song under a running transport, and the committed window, the
     //sounding position and the play-run promise all belong to the song being replaced — playing
@@ -2110,6 +2162,7 @@
       console.log('song loaded');
       layer = 0;
       song = parsed;
+      editing.hold(opened ?? null, songToLoad instanceof ComposedSong ? null : songToLoad);
       midiPreviewLoaded = preview;
       selectedColumns = [];
       // A HISTORY BELONGS TO ONE SONG (ADR-0013): its deltas hold notes and columns of the song
@@ -2129,8 +2182,31 @@
 
   /** Song-menu loads close the importer explicitly; mount-time loads deliberately do not. */
   async function loadSongFromMenu(songToLoad: SerializedSong) {
+    const { id } = songToLoad;
+    if (music.on && id !== null) {
+      if (mustPickFirst(id) && !(await pickFirst(id, songToLoad.name))) return;
+      if (isMidiVisible) await changeMidiVisibility(false);
+      return openStoredSong(id, () => true, songToLoad);
+    }
     if (isMidiVisible) await changeMidiVisibility(false);
     await loadSong(songToLoad);
+  }
+
+  /**
+   * Opens the stored song `id` while the switch is on: one changed on another device once the person
+   * picked a version (src/lib/music/songGuard.ts), and read with the version it is opened at.
+   * `still` says whether it is still wanted once read; `read` is the song as the menu read it, for
+   * when sync is not running.
+   */
+  async function openStoredSong(id: string, still: () => boolean, read?: SerializedSong) {
+    if (mustPickFirst(id)) {
+      const name = read?.name ?? (await songService.getSongById(id))?.name ?? '';
+      if (!(await pickFirst(id, name))) return;
+    }
+    const opened = await editing.open(id);
+    const loaded = opened?.song ?? read ?? (await songService.getSongById(id));
+    if (loaded === null || !still() || !mounted) return;
+    await loadSong(loaded, { opened: opened?.opened });
   }
 
   // In both functions the funnel (and its resync) runs BEFORE the selection move, not after.
@@ -2291,14 +2367,21 @@
     // installed preview clean - `songIsDirty` carries the preview flag for exactly that reason, and
     // route navigation can unmount the composer without ever taking the importer's close path.
     if (!songIsDirty) return true;
-    if (settings.autosave.value) return updateSong(song);
-    const shouldSave = await asyncConfirm(
-      t('question:unsaved_song_save', { song_name: song.name }),
-      true
-    );
-    if (shouldSave === null) return false;
-    if (!shouldSave) return true;
-    return updateSong(song);
+    // Looked at again after each save: a save marks only what it wrote, so an edit made while it
+    // was under way is still unsaved when it ends, and is saved too; the question comes back only
+    // should edits keep coming.
+    for (let saves = 0; songIsDirty; saves++) {
+      if ((saves === 0 && !settings.autosave.value) || saves >= 3) {
+        const shouldSave = await asyncConfirm(
+          t('question:unsaved_song_save', { song_name: song.name }),
+          true
+        );
+        if (shouldSave === null) return false;
+        if (!shouldSave) return true;
+      }
+      if (!(await updateSong(song))) return false;
+    }
+    return true;
   }
 
   async function changePage(pageName: string) {
@@ -2606,7 +2689,7 @@
       midiPreviewLoaded = false;
       isMidiVisible = true;
       midiOpening = false;
-      Analytics.songEvent({ type: 'create_MIDI' });
+      track('song_created', { source: 'midi' });
       return true;
     }
 
@@ -2676,7 +2759,7 @@
         logger.success(t('logs:song_downloaded'));
         if (droppedNotes > 0)
           logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-        Analytics.userSongs('download', { page: 'composer' });
+        track('song_downloaded', { page: 'composer' });
       } else if (as === 'midi') {
         const agrees = await asyncConfirm(t('menu:midi_download_warning'));
         const parsed = songService.parseSong(songToDownload);
@@ -3233,7 +3316,11 @@
      under the keyboard sheet, which may cover it (App.css, user revision 2026-08-22). -->
 <div class={['song-info', proView && 'song-info-pro']}>
   <div class="text-ellipsis">
-    {song.name}
+    {song.name}{#if music.on && music.signedIn}<PlaceMark
+        id={song.id}
+        name={song.name}
+        tooltipPosition="top"
+      />{/if}
   </div>
   <div>
     {formatMs(songLength.current)}

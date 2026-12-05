@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 import { fetchAudioBuffer } from './Instrument.svelte';
 import * as workerTimers from 'worker-timers';
 
@@ -193,10 +193,10 @@ export class Metronome {
       this.audioContext.sampleRate
     );
     const promises = [
-      fetchAudioBuffer(`${base}/assets/audio/MetronomeSFX/bar.mp3`, this.audioContext).catch(
+      fetchAudioBuffer(asset('assets/audio/MetronomeSFX/bar.mp3'), this.audioContext).catch(
         () => this.emptyBuffer
       ),
-      fetchAudioBuffer(`${base}/assets/audio/MetronomeSFX/quarter.mp3`, this.audioContext).catch(
+      fetchAudioBuffer(asset('assets/audio/MetronomeSFX/quarter.mp3'), this.audioContext).catch(
         () => this.emptyBuffer
       ),
     ];

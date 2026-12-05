@@ -13,6 +13,7 @@
   // dismissal listens for pointerDOWN outside, and the opening gesture has none left.
   import { t } from '$i18n/binding.svelte';
   import type { ComposerPopoverAnchor } from './composerInput';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     span,
@@ -43,6 +44,12 @@
     onClose: () => void;
     disabled?: boolean;
   } = $props();
+
+  // Back closes the popover, which is drawn only while it is open, as a press beside it does.
+  closesOnBack(
+    () => true,
+    () => onClose()
+  );
 
   let popoverElement: HTMLDivElement | undefined = $state();
   //measured by bind:offsetWidth (the CSS width is viewport-relative)

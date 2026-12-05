@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import { NoteLayer } from '$core/Songs/Layer';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
@@ -30,7 +30,7 @@
       The images below are from the genshin version of the app, but the functionality is the same
     </p>
   {/if}
-  <BlogImage src="{base}/assets/blog/help-composer.webp" alt="Composer UI" />
+  <BlogImage src={asset('assets/blog/help-composer.webp')} alt="Composer UI" />
   <ol class="blog-ol">
     <li>
       Go to the next / previous breakpoint, a breakpoint can be added from the button in the
@@ -75,7 +75,7 @@
     This next tools are the ones available by clicking the "tools" button on the right of the
     composer
   </p>
-  <BlogImage src="{base}/assets/blog/help-composer-2.webp" alt="Composer tools UI" />
+  <BlogImage src={asset('assets/blog/help-composer-2.webp')} alt="Composer tools UI" />
   <ol class="blog-ol">
     <li>
       This is the currently selected columns, the initial operations like copy/erase/delete will be
@@ -107,7 +107,10 @@
       changer of that whole selection.
     </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-composer-3.webp" alt="Composer tools selected notes UI" />
+  <BlogImage
+    src={asset('assets/blog/help-composer-3.webp')}
+    alt="Composer tools selected notes UI"
+  />
   <p class="blog-p">Once having copied the notes you want, you will be inside the "insert" mode.</p>
   <ol class="blog-ol">
     <li>
@@ -121,7 +124,7 @@
       selection" button, this will also make you exit the insert mode.
     </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-composer-4.webp" alt="Composer settings" />
+  <BlogImage src={asset('assets/blog/help-composer-4.webp')} alt="Composer settings" />
   <p class="blog-p">
     Those are the settings of the composer, you can open it by pressing the settings button in the
     side menu
@@ -179,7 +182,7 @@
       and background used by the composer and the rest of the app.
     </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-composer-5.webp" alt="Instrument settings" />
+  <BlogImage src={asset('assets/blog/help-composer-5.webp')} alt="Instrument settings" />
   <p class="blog-p">
     This is the layer settings, on the left there is the layer selection, the highlighted one is the
     currently selected layer, to create a new layer, press the "+" button. The icon on the top right

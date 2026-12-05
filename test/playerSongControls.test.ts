@@ -1,5 +1,5 @@
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import PlayerSongControls from '../src/lib/components/pages/Player/PlayerSongControls.svelte'
 import {SPEED_CHANGERS} from '../src/lib/core/legacyConfig'
 import {playerStore} from '../src/lib/stores/PlayerStore.svelte'

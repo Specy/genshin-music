@@ -9,6 +9,7 @@ import {basepointDelta, migrateTrackNotes, rewriteForSwap, rewriteNumbersForBase
 import type {InstrumentName} from "$core/types";
 import {RecordedSong} from "./RecordedSong";
 import {assertKnownSongVersion, type SerializedSong, Song} from "./Song.svelte";
+import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary";
 import {InstrumentData, RecordedNote, type SerializedInstrumentData} from "./SongClasses";
 
 // VsrgSongKeys hoisted into $core/types.ts by Task 6 (BaseSettings.ts needs it before this file
@@ -395,6 +396,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         if (song.data.appName === target) return song
         const sourceGame = song.data.appName
         song.data.appName = target
+        song.library = libraryOfCopy(song.library)
         song.tracks.forEach(t => {
             const similar = findSimilarInstrument(sourceGame, t.instrument.name, target)
             //a swap, never a bare rename: the new game's instrument starts on its own default
@@ -835,6 +837,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
             breakpoints: [...this.breakpoints],
             difficulty: this.difficulty,
             snapPoint: this.snapPoint,
+            ...libraryField(this.library),
         }
     }
 
@@ -868,6 +871,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         //initTracksForConstruction, not set(): #tracks is private and its installer is the
         //construction-only one, because a clone is a song nobody is watching yet
         clone.initTracksForConstruction(this.tracks.map(track => track.clone()))
+        clone.library = copySongLibrary(this.library)
         return clone
     }
 }

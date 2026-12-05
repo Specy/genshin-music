@@ -12,7 +12,7 @@
  * The rule is a pure exported helper so this file can state it without a pixi Application; what
  * that buys is only meaningful because `drawNote` is its one production caller.
  */
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {noteCircleRadius} from '$cmp/pages/Composer/ComposerCache'
 
 //the margin both shipped caches are built with (ComposerCache's own default; the Pro View passes

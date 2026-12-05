@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {KeyboardProvider} from '../src/lib/providers/KeyboardProvider'
 import {createKeyboardListener, createShortcutListener, keyBinds} from '../src/lib/stores/KeybindsStore.svelte'
 

@@ -1,5 +1,6 @@
 import ZangoDb from "@insertish/zangodb"
 import {APP_NAME} from "$core/legacyConfig"
+import {storageNameOf} from "$lib/music/demoChoice"
 import {type Collection, ZangoCollection} from "./Collection"
 import type {SerializedSong} from "../../Songs/Song.svelte"
 import type {SerializedTheme} from "../../theme/ThemeProvider.svelte"
@@ -30,7 +31,8 @@ class DB {
 
     constructor() {
         //@ts-ignore
-        this.instance = new ZangoDb.Db(APP_NAME, 4, {
+        // The demo of accounts and sync keeps a database of its own, in development only.
+        this.instance = new ZangoDb.Db(storageNameOf(APP_NAME), 4, {
             songs: [],
             themes: [],
             folders: [],

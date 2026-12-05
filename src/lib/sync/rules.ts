@@ -1,0 +1,672 @@
+/**
+ * The rules of sync as plain functions, with no storage, network or clock of their own: the engine
+ * (./engine.ts) runs them against the device's memory and the service. Decision 0037 of
+ * specy-services is where they come from; each choice the plan left open is marked "(chosen)".
+ */
+import type { SerializedSong } from '$core/Songs/Song.svelte';
+import type {
+  CatchUp,
+  HeldVersion,
+  SongDetails,
+  SongPlace,
+  SongRecord,
+  SongRefusal,
+  SongWrites,
+  FolderRecord,
+} from './memory';
+import { cutToLength, withoutRefusedCharacters } from '$lib/music/textFit';
+import {
+  FOLDER_NAME_MAX,
+  FOLDER_SORT_ORDERS,
+  SONG_NAME_MAX,
+  type Allowance,
+  type Change,
+  type FolderChange,
+  type FolderSortOrder,
+  type ProfileId,
+  type SongChange,
+  type SongVersion,
+} from './service';
+import { sameContent, sameSong } from './songFile';
+import { readSongLibrary } from '$core/Songs/songLibrary';
+
+/**
+ * How long an edit is held back before it is sent, so that the composer's automatic saves, a few
+ * edits apart, become one call rather than one each (chosen: 10 seconds).
+ */
+export const SEND_HOLD_MS = 10_000;
+
+/** How often the device asks what changed while nothing else makes it ask (chosen: 5 minutes). */
+export const READ_EVERY_MS = 5 * 60_000;
+
+/** How long to wait after a pass got no answer, by how many in a row did (chosen). */
+export const NO_ANSWER_WAITS_MS = [5_000, 15_000, 60_000, 5 * 60_000] as const;
+
+export function waitAfterNoAnswer(failures: number): number {
+  return NO_ANSWER_WAITS_MS[Math.min(Math.max(failures, 1), NO_ANSWER_WAITS_MS.length) - 1];
+}
+
+/** Whether the Allowance has room for `more` songs new to the count; unknown counts as room. */
+export function hasRoom(allowance: Allowance | null, more = 1): boolean {
+  return allowance === null || allowance.used + more <= allowance.allowed;
+}
+
+/** How many more songs the Allowance has room for, less the new songs still on their way. */
+export function roomLeft(allowance: Allowance, onTheirWay: number): number {
+  return Math.max(0, allowance.allowed - allowance.used - onTheirWay);
+}
+
+export interface NewSongPlace {
+  /** The place a prompt preselects, or a song that arrives with no prompt gets. */
+  readonly place: SongPlace;
+  /** Whether "in my account" can be picked: signed in, with room in the Allowance. */
+  readonly accountAvailable: boolean;
+}
+
+/**
+ * The place of a new song [0037]. Where a prompt asks the song's name, "in my account" while the
+ * Allowance has room; with the Allowance full it cannot be picked, and the device is preselected.
+ * Where no prompt appears (a file read from disk, a copy), the person's last choice, or the device
+ * when that is the Account and it is full (chosen: the song would only be refused). A Download
+ * from the Song Library starts on this device without changing the person's last choice.
+ */
+export function placeForNewSong(input: {
+  readonly signedIn: boolean;
+  readonly prompted: boolean;
+  readonly lastPlace: SongPlace;
+  readonly allowance: Allowance | null;
+}): NewSongPlace {
+  if (!input.signedIn) return { place: 'device', accountAvailable: false };
+  const room = hasRoom(input.allowance);
+  if (!room) return { place: 'device', accountAvailable: false };
+  return { place: input.prompted ? 'account' : input.lastPlace, accountAvailable: true };
+}
+
+/** A record for a song that is to go to the Account, put at once or after the hold. */
+export function newSongRecord(id: string, account: ProfileId, editedAt: number): SongRecord {
+  return {
+    id,
+    account,
+    intent: 'synced',
+    version: 0,
+    changed: true,
+    edit: 1,
+    editedAt,
+    other: null,
+    refusal: null,
+    versionChangedAt: null,
+  };
+}
+
+/** What a song change read from the service does to the device, before anything is fetched. */
+export type SongEffect =
+  | { readonly kind: 'nothing' }
+  /** Fetch the Account's version; fetchedEffect says what to do with it. */
+  | { readonly kind: 'fetch' }
+  /** Remove the song from the device, and its record. */
+  | { readonly kind: 'remove' }
+  /** Forget the record: the song stays on the device as a Local Song. */
+  | { readonly kind: 'forget' }
+  /** Forget the record and keep the song as a Local Song, because it has an edit not sent. */
+  | { readonly kind: 'keep-as-local' }
+  /** The service moved on while a move back to the device waits: send it from this version. */
+  | { readonly kind: 'raise'; readonly version: SongVersion };
+
+export function songChangeEffect(record: SongRecord | undefined, change: SongChange): SongEffect {
+  // A change the device already agrees with, or one older than it: its own put coming back.
+  if (record !== undefined && change.version <= record.version) return { kind: 'nothing' };
+  switch (change.kind) {
+    case 'song-synced':
+      if (record === undefined) return { kind: 'fetch' };
+      // The person moved it back to this device: the move goes ahead from the new version, and
+      // the other device's edit stays there as a Local Song, so nothing is lost (chosen).
+      if (record.intent === 'local') return { kind: 'raise', version: change.version };
+      // Waiting or not, with an edit of its own or not, the device looks at the new version;
+      // a deletion here comes back when another device changed the song meanwhile (chosen).
+      return { kind: 'fetch' };
+    case 'song-deleted':
+      if (record === undefined) return { kind: 'nothing' };
+      if (record.intent !== 'synced') return { kind: 'forget' };
+      // Deleted on another device while this one has an edit not sent: the edit is kept, as a
+      // Local Song, rather than lost (chosen).
+      if (record.changed || record.other !== null) return { kind: 'keep-as-local' };
+      return { kind: 'remove' };
+    case 'song-made-local':
+      // Every other device keeps its copy as a Local Song [0037].
+      return record === undefined ? { kind: 'nothing' } : { kind: 'forget' };
+  }
+}
+
+export type FetchedEffect =
+  /** Write the Account's version to the device, and agree with it. */
+  | { readonly kind: 'take' }
+  /** Keep the device's song and hold the Account's beside it: changed on another device. */
+  | { readonly kind: 'hold' }
+  /** The device already holds what the Account has: agree with its version, write nothing. */
+  | { readonly kind: 'adopt' };
+
+/**
+ * What the Account's version of a song does to the device [0037]: a device that is only behind
+ * takes it without asking; one with an edit of its own keeps it and holds the Account's beside it.
+ * A device that holds the very same song is not in conflict with it, whoever wrote it (chosen: it
+ * also settles a put whose answer was lost).
+ */
+export function fetchedEffect(
+  record: SongRecord | undefined,
+  deviceSong: SerializedSong | null,
+  fetched: SerializedSong
+): FetchedEffect {
+  if (deviceSong === null) return { kind: 'take' };
+  if (sameSong(deviceSong, fetched)) return { kind: 'adopt' };
+  // A Local Song under the same ID, left when an earlier sign-out kept it: the two are the same
+  // song apart, so the person picks as for any song changed on another device (chosen).
+  if (record === undefined) return { kind: 'hold' };
+  if (record.intent === 'deleted') return { kind: 'take' };
+  return record.changed || record.other !== null ? { kind: 'hold' } : { kind: 'take' };
+}
+
+/** The record once the device agrees with the Account's `version`, holding the same song. */
+export function agreed(
+  record: SongRecord | undefined,
+  account: ProfileId,
+  id: string,
+  version: SongVersion,
+  seenEdit: number
+): SongRecord {
+  const base = record ?? { ...newSongRecord(id, account, 0), edit: 0 };
+  return {
+    ...base,
+    account,
+    intent: 'synced',
+    version,
+    // An edit made after the decision is still to be sent, from the version agreed now.
+    changed: base.edit !== seenEdit,
+    other: null,
+    refusal: null,
+  };
+}
+
+/** The record once the Account's version is held beside the device's own. */
+export function holding(
+  record: SongRecord | undefined,
+  account: ProfileId,
+  id: string,
+  other: HeldVersion
+): SongRecord {
+  const base = record ?? newSongRecord(id, account, 0);
+  return { ...base, account, intent: 'synced', changed: true, other, refusal: null };
+}
+
+/** What the device sends for one record now, if anything. */
+export type Send =
+  | { readonly kind: 'none' }
+  /** A put held back after an edit, until this time. */
+  | { readonly kind: 'later'; readonly at: number }
+  | { readonly kind: 'put'; readonly startedFrom: SongVersion; readonly edit: number }
+  | { readonly kind: 'delete'; readonly startedFrom: SongVersion }
+  | { readonly kind: 'make-local'; readonly startedFrom: SongVersion }
+  /** The record is missing its song on the device: fetch the Account's again. */
+  | { readonly kind: 'fetch' }
+  /** Nothing ever reached the service: forget the record. */
+  | { readonly kind: 'forget' };
+
+/** Whether a refusal still holds for the song as it is now. */
+export function refusalHolds(
+  refusal: SongRefusal | null,
+  edit: number,
+  allowance: Allowance | null
+): boolean {
+  if (refusal === null) return false;
+  switch (refusal.code) {
+    case 'ALLOWANCE_FULL':
+      return !hasRoom(allowance);
+    case 'FILE_TOO_LARGE':
+    case 'NOT_A_SONG':
+    case 'INPUT_REFUSED':
+      return refusal.edit === edit;
+    case 'ID_NOT_TAKEN':
+      return true;
+  }
+}
+
+/**
+ * What the device sends for a song [0037]: a deletion or a move back to the device from the
+ * version it last agreed with, and a put from that version once the edit has been held back,
+ * unless the person has to pick between two versions first. `flush` sends without holding back,
+ * as signing out does. A Synced Song missing on the device is fetched again rather than deleted
+ * (chosen): a database cleared or broken on one device must never delete songs everywhere.
+ */
+export function whatToSend(
+  record: SongRecord,
+  onDevice: boolean,
+  allowance: Allowance | null,
+  now: number,
+  flush: boolean
+): Send {
+  switch (record.intent) {
+    case 'deleted':
+      return record.version === 0
+        ? { kind: 'forget' }
+        : { kind: 'delete', startedFrom: record.version };
+    case 'local':
+      return record.version === 0
+        ? { kind: 'forget' }
+        : { kind: 'make-local', startedFrom: record.version };
+    case 'synced':
+      break;
+  }
+  if (!onDevice) return record.version === 0 ? { kind: 'forget' } : { kind: 'fetch' };
+  if (record.other !== null || !record.changed) return { kind: 'none' };
+  if (refusalHolds(record.refusal, record.edit, allowance)) return { kind: 'none' };
+  const at = record.editedAt + SEND_HOLD_MS;
+  if (!flush && now < at) return { kind: 'later', at };
+  return { kind: 'put', startedFrom: record.version, edit: record.edit };
+}
+
+/** The record once a put from `sentEdit` was written as `version`. */
+export function afterPut(record: SongRecord, version: SongVersion, sentEdit: number): SongRecord {
+  return {
+    ...record,
+    version: Math.max(record.version, version),
+    // The service answers a put with no time.
+    versionChangedAt: version > record.version ? null : record.versionChangedAt,
+    changed: record.edit !== sentEdit,
+    refusal: null,
+  };
+}
+
+export const CONFLICT_CHOICES = ['device', 'account', 'both'] as const;
+export type ConflictChoice = (typeof CONFLICT_CHOICES)[number];
+
+/**
+ * The song that keeping the Account's version (or both) writes over the device's: the Account's,
+ * with the name and folder this device gave it since it took that version (HeldVersion.local).
+ */
+export function takenVersion(id: string, other: HeldVersion): SerializedSong {
+  return other.local === null
+    ? { ...other.song, id }
+    : { ...other.song, id, name: other.local.name, folderId: other.local.folderId };
+}
+
+/** Whether keeping the Account's version keeps a name or folder of this device's own, to send. */
+function keepsLocalDetails(other: HeldVersion): boolean {
+  return (
+    other.local !== null &&
+    (other.local.name !== other.song.name || other.local.folderId !== other.song.folderId)
+  );
+}
+
+/**
+ * The record once the person picked between this device's version and the Account's [0037].
+ * Keeping this device's sends it from the Account's version, so that it replaces it; keeping the
+ * Account's, or both, agrees with the Account's, which sync has written over the device's song,
+ * the device's own going to a copy with keepBoth, and sends only the name and folder this device
+ * gave the song since (takenVersion), when it gave any. The held version is only ever a version
+ * the Account holds, so nothing else of this device's own is in it to send.
+ */
+export function resolved(
+  record: SongRecord,
+  other: HeldVersion,
+  choice: ConflictChoice
+): SongRecord {
+  if (choice === 'device')
+    return {
+      ...record,
+      version: other.version,
+      versionChangedAt: other.changedAt,
+      changed: true,
+      edit: record.edit + 1,
+      editedAt: 0,
+      other: null,
+      refusal: null,
+    };
+  const local = keepsLocalDetails(other);
+  return {
+    ...record,
+    version: other.version,
+    versionChangedAt: other.changedAt,
+    changed: local,
+    edit: local ? record.edit + 1 : record.edit,
+    editedAt: local ? 0 : record.editedAt,
+    other: null,
+    refusal: null,
+  };
+}
+
+/**
+ * What an editor (the Composer, the VSRG Composer) holds of the song it opened, which each of its
+ * saves says it was made from: the mark of the last write of the song's content then (SongWrites),
+ * and its name and folder then, which a save leaves as the device has them unless the editor
+ * changed them itself.
+ */
+export interface OpenedVersion {
+  readonly id: string;
+  /** null when no write of the song's content had been noted. */
+  readonly content: string | null;
+  readonly name: string;
+  readonly folderId: string | null;
+  /**
+   * The song as it was opened, while no write of its content had been noted (`content` null): with
+   * no mark to compare, a save compares it with what the device holds (contentSince). null otherwise.
+   */
+  readonly base: SerializedSong | null;
+}
+
+export function openedVersion(
+  id: string,
+  song: SerializedSong,
+  writes: SongWrites | undefined
+): OpenedVersion {
+  const content = writes?.content ?? null;
+  return {
+    id,
+    content,
+    name: song.name,
+    folderId: song.folderId,
+    base: content === null ? song : null,
+  };
+}
+
+/**
+ * Whether the song's content was written since an editor opened it at `opened`, by anyone: its
+ * mark moved; or, with no write noted then nor since, the device holds (`deviceSong`) another
+ * content than the editor opened, written by what notes no mark.
+ */
+export function contentSince(
+  opened: OpenedVersion,
+  writes: SongWrites | undefined,
+  deviceSong: SerializedSong | null
+): boolean {
+  const now = writes?.content ?? null;
+  if (now !== opened.content) return true;
+  if (now !== null || deviceSong === null) return false;
+  return opened.base === null || !sameContent(opened.base, deviceSong);
+}
+
+/**
+ * The song an editor's save writes over the device's (`deviceSong`): what the editor holds, with
+ * the name and the folder the device has now, unless the editor changed them itself since it
+ * opened the song: a rename or a move made meanwhile elsewhere is kept ("no folder" is a folder).
+ * What the song remembers of the Song Library is the device's always: an editor never changes it,
+ * and publishing the song or taking it down may have, while it was open (songLibrary.ts).
+ */
+export function mergedSave(
+  edited: SerializedSong,
+  opened: OpenedVersion,
+  deviceSong: SerializedSong
+): SerializedSong {
+  const merged: SerializedSong = {
+    ...edited,
+    id: opened.id,
+    name: edited.name === opened.name ? deviceSong.name : edited.name,
+    folderId: edited.folderId === opened.folderId ? deviceSong.folderId : edited.folderId,
+  };
+  const library = readSongLibrary(deviceSong.library);
+  if (library === undefined) delete merged.library;
+  else merged.library = library;
+  return merged;
+}
+
+/** Why an editor's save went to a separate Local Song rather than over the song it opened. */
+export type CopyReason =
+  /** The song's content was written since the editor opened it: what the device holds stays. */
+  | 'changed'
+  /** The device no longer holds the song: sync took it off because it was deleted elsewhere. */
+  | 'deleted-elsewhere'
+  /** The device no longer holds the song: deleted here, or taken off at a sign-out. */
+  | 'gone';
+
+/** What an editor's save does to the device and to the song's record (SyncEngine.saveEdited). */
+export type EditorSaveEffect =
+  /** Write it, with mergedSave: nothing but a name or a folder was written since it was opened. */
+  | { readonly kind: 'write' }
+  /**
+   * Write it, and hold what the device holds now beside it as the Account's version: sync took
+   * that version from the Account since the editor opened the song, and nothing was written over
+   * it since, so it is what the Account holds; the person picks [0037].
+   */
+  | { readonly kind: 'hold'; readonly other: HeldVersion }
+  /** Write it as a separate Local Song, under a new ID, and leave what the device holds as it is. */
+  | { readonly kind: 'copy'; readonly why: CopyReason };
+
+/**
+ * What an editor's save of `edited`, made from `opened`, does: nothing anyone wrote meanwhile is
+ * written over [0037]. A save made from what the device holds is written; one made from an older
+ * content is written beside the newer one: as this device's version against the Account's, when the
+ * newer one is exactly a version sync took from the Account, and as a separate Local Song
+ * otherwise; and a song no longer on the device is kept as a new Local Song. `deletedElsewhere`:
+ * whether sync took the song off this device, or kept it as a Local Song, because it was deleted
+ * on another device.
+ */
+export function editorSaveEffect(
+  opened: OpenedVersion,
+  edited: SerializedSong,
+  record: SongRecord | undefined,
+  deviceSong: SerializedSong | null,
+  writes: SongWrites | undefined,
+  deletedElsewhere: boolean
+): EditorSaveEffect {
+  if (deviceSong === null)
+    return { kind: 'copy', why: deletedElsewhere ? 'deleted-elsewhere' : 'gone' };
+  if (!contentSince(opened, writes, deviceSong) || sameContent(edited, deviceSong))
+    return { kind: 'write' };
+  const account = writes?.account ?? null;
+  if (
+    account !== null &&
+    record?.intent === 'synced' &&
+    record.version > 0 &&
+    !record.changed &&
+    record.other === null
+  ) {
+    // Only the name and folder can have been written since the version was taken: the Account's
+    // version is the device's song with the Account's name and folder.
+    const local: SongDetails = { name: deviceSong.name, folderId: deviceSong.folderId };
+    const same = local.name === account.name && local.folderId === account.folderId;
+    return {
+      kind: 'hold',
+      other: {
+        version: record.version,
+        song: { ...deviceSong, name: account.name, folderId: account.folderId },
+        changedAt: record.versionChangedAt,
+        local: same ? null : local,
+      },
+    };
+  }
+  return { kind: 'copy', why: 'changed' };
+}
+
+/** Whether a song's own content is not in the Account yet: it would be lost by removing it. */
+export function contentWaiting(record: SongRecord): boolean {
+  return record.intent === 'synced' && (record.changed || record.other !== null);
+}
+
+/** Whether anything about a song waits to be sent: its content, a deletion or a move. */
+export function anythingWaiting(record: SongRecord): boolean {
+  return record.intent !== 'synced' || contentWaiting(record);
+}
+
+export interface SignOutPlan {
+  /** Songs removed from the device: the Account has them. */
+  readonly remove: readonly string[];
+  /** Songs kept on the device as Local Songs. */
+  readonly keep: readonly string[];
+}
+
+/**
+ * What signing out does to an Account's songs on the device [0037]: its Synced Songs leave the
+ * device, and Local Songs stay. A song whose content could not be sent leaves only when the person
+ * chose to remove it as it was when they were asked: `removable` holds those, each with the edit
+ * it had then. Any other, an edit made since included, stays as a Local Song.
+ */
+export function signOutPlan(
+  records: readonly SongRecord[],
+  removable: ReadonlyMap<string, number>
+): SignOutPlan {
+  const remove: string[] = [];
+  const keep: string[] = [];
+  for (const record of records) {
+    if (record.intent === 'deleted') continue;
+    const waitingKept = contentWaiting(record) && removable.get(record.id) !== record.edit;
+    if (record.intent === 'local' || waitingKept) keep.push(record.id);
+    else remove.push(record.id);
+  }
+  return { remove, keep };
+}
+
+/** The song a chart is played over, which travels with it [0037]. */
+export function chartSongOf(song: SerializedSong): string | null {
+  if (song.type !== 'vsrg' || !('audioSongId' in song)) return null;
+  return typeof song.audioSongId === 'string' ? song.audioSongId : null;
+}
+
+/**
+ * The songs that move together with `ids`: to the Account, each chart's song goes with it; back to
+ * the device, the charts played over a song go with it, so that no Synced chart is left without
+ * its song (chosen).
+ */
+export function movingTogether(
+  ids: readonly string[],
+  songs: readonly SerializedSong[],
+  to: SongPlace
+): string[] {
+  const moving = new Set(ids);
+  for (const song of songs) {
+    const chartSong = chartSongOf(song);
+    if (chartSong === null || song.id === null) continue;
+    if (to === 'account' && moving.has(song.id)) moving.add(chartSong);
+    if (to === 'device' && moving.has(chartSong)) moving.add(song.id);
+  }
+  return [...moving];
+}
+
+/**
+ * A folder's name as the service takes it (the Contract's FolderName, a typed text of one line): the
+ * characters it refuses taken out, a tab or a break between words made a space, and cut to
+ * FOLDER_NAME_MAX by whole characters; the name on the device stays as the person typed it. Null
+ * when nothing that shows is left, and the folder is set aside (chosen).
+ */
+export function folderNameForService(name: string): string | null {
+  const fitted = cutToLength(withoutRefusedCharacters(name, false), FOLDER_NAME_MAX);
+  return fitted.trim() === '' ? null : fitted;
+}
+
+/**
+ * A song's name as it goes to the service in its file: cut to SONG_NAME_MAX by whole characters,
+ * the song format's bound, so that a long name does not make the file no song. The song on the
+ * device keeps its name.
+ */
+export function songNameForService(name: string): string {
+  return cutToLength(name, SONG_NAME_MAX);
+}
+
+export function folderSortOrder(filterType: string): FolderSortOrder {
+  return FOLDER_SORT_ORDERS.find((order) => order === filterType) ?? 'date-created';
+}
+
+/**
+ * What a folder change read from the service does to the device. The last write to reach the
+ * service wins, so a change of this device's own that waits to be sent wins over it. A removal of
+ * a folder the device has no record of touches nothing: it is this device's own removal read back,
+ * or one of a folder the device keeps as its own (one it never sent, or kept when it signed out).
+ */
+export function folderChangeEffect(
+  record: FolderRecord | undefined,
+  change: FolderChange
+): 'write' | 'remove' | 'nothing' {
+  if (record?.pending === 'put' || record?.pending === 'remove') return 'nothing';
+  if (change.kind === 'folder-put') return 'write';
+  return record === undefined ? 'nothing' : 'remove';
+}
+
+/**
+ * A catch-up's list once the read from the start has named `change`: its song or folder is in
+ * the Account still, whatever the change says of it.
+ */
+export function catchUpAfter(catchUp: CatchUp, change: Change): CatchUp {
+  const { id } = change;
+  return change.kind === 'folder-put' || change.kind === 'folder-removed'
+    ? { ...catchUp, folders: catchUp.folders.filter((folder) => folder !== id) }
+    : { ...catchUp, songs: catchUp.songs.filter((song) => song !== id) };
+}
+
+export type UnnamedSongEffect = Extract<
+  SongEffect,
+  { readonly kind: 'nothing' | 'remove' | 'forget' | 'keep-as-local' }
+>;
+
+/**
+ * What becomes of a song the device has a record of when a read of the whole collection, from the
+ * start, does not name it. The service removes a deletion's notice for good CHANGES_KEPT_DAYS
+ * after it, so the song was deleted on another device while this one was away: it goes as a
+ * deletion read in time would, and one with an edit here not sent stays as a Local Song rather
+ * than being lost (chosen, as for a deletion read in time). A song that never reached the service
+ * is on its way, not gone.
+ */
+export function unnamedSongEffect(record: SongRecord): UnnamedSongEffect {
+  if (record.version === 0) return { kind: 'nothing' };
+  if (record.intent !== 'synced') return { kind: 'forget' };
+  if (contentWaiting(record)) return { kind: 'keep-as-local' };
+  return { kind: 'remove' };
+}
+
+/**
+ * The same for a folder: removed on another device while this one was away, so it leaves this
+ * device too, unless a change of this device's own waits to be sent, which wins as the last write
+ * to reach the service (chosen, as for a removal read in time).
+ */
+export function unnamedFolderEffect(record: FolderRecord): 'remove' | 'nothing' {
+  return record.pending === null ? 'remove' : 'nothing';
+}
+
+/** The IDs of the Synced Songs of `profile` this device has a record of, on their way ones too. */
+export function syncedSongIds(records: readonly SongRecord[], profile: ProfileId): Set<string> {
+  return new Set(
+    records.flatMap((record) =>
+      record.account === profile && record.intent === 'synced' ? [record.id] : []
+    )
+  );
+}
+
+/**
+ * The folders a Synced Song is in on this device: the only folders that go to the Account, so that
+ * a folder that holds only Local Songs stays this device's own and never shows, empty, on another
+ * (chosen). A folder the Account keeps already stays there until it is emptied (SyncEngine).
+ */
+export function foldersOfSyncedSongs(
+  songs: readonly SerializedSong[],
+  synced: ReadonlySet<string>
+): Set<string> {
+  return new Set(
+    songs.flatMap((song) =>
+      song.id !== null && song.folderId !== null && synced.has(song.id) ? [song.folderId] : []
+    )
+  );
+}
+
+/**
+ * What a folder the Account no longer keeps does to this device, `inIt` the device's songs in it:
+ * it stays, as this device's own, while a Local Song is in it, which the device that took it off
+ * never knew of (chosen); otherwise it goes. Either way the Synced Songs leave it.
+ */
+export function folderLeftEffect(
+  inIt: readonly SerializedSong[],
+  synced: ReadonlySet<string>
+): 'keep' | 'remove' {
+  return inIt.some((song) => song.id === null || !synced.has(song.id)) ? 'keep' : 'remove';
+}
+
+export type SongStatus = 'up-to-date' | 'waiting' | 'changed-elsewhere' | 'refused';
+
+/** A Synced Song's state as the interface marks it; a song with no mark is a Local Song. */
+export interface SongMark {
+  readonly status: SongStatus;
+  readonly refusal: SongRefusal | null;
+}
+
+export function songMark(record: SongRecord, allowance: Allowance | null): SongMark | null {
+  if (record.intent !== 'synced') return null;
+  if (record.other !== null) return { status: 'changed-elsewhere', refusal: null };
+  if (record.changed && refusalHolds(record.refusal, record.edit, allowance))
+    return { status: 'refused', refusal: record.refusal };
+  return { status: record.changed ? 'waiting' : 'up-to-date', refusal: null };
+}

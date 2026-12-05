@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
-  import { base } from '$app/paths';
+  import { gameAsset } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
   import { game } from '$game';
   import { t } from '$i18n/binding.svelte';
@@ -16,7 +16,7 @@
     id: '1',
     title: `Help fund ${game.meta.title}!`,
     description: `Donate to help us with the development of ${game.meta.title}!`,
-    image: `${base}/manifestData/main.webp`,
+    image: gameAsset('manifestData/main.webp'),
     url: '/donate',
   };
 

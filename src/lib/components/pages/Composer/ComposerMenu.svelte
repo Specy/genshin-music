@@ -3,7 +3,7 @@
   import { isMobile } from 'is-mobile';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
@@ -37,6 +37,8 @@
   import IconPlus from '~icons/fa6-solid/plus';
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
+  import PublishOpenSong from '$cmp/music/library/PublishOpenSong.svelte';
+  import { music } from '$lib/music/switch.svelte';
 
   let {
     data,
@@ -166,11 +168,13 @@
   }
 
   async function removeSong(name: string, id: string) {
-    const confirm = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
-    if (confirm) {
-      await songsStore.removeSong(id);
-      Analytics.userSongs('delete', { page: 'composer' });
-    }
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    const removed = await songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+    );
+    if (removed) track('song_deleted', { page: 'composer' });
   }
 
   async function createFolder() {
@@ -392,6 +396,7 @@
           songs={songsStore.songs}
           exclude={excludedSongs}
           SongComponent={ComposerSongRow}
+          selectable
           style="margin-top:0.6rem"
           onCreateFolder={createFolder}
           componentProps={{
@@ -433,6 +438,9 @@
           >
             {t('composer:export_audio')}
           </AppButton>
+          {#if music.on}
+            <PublishOpenSong id={data.currentSongId} />
+          {/if}
         </div>
       </MenuPanel>
       <MenuPanel id="Settings">

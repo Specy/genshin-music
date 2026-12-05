@@ -4,12 +4,18 @@
   // Every string here reaches the DOM as an escaped text node; nothing is ever inserted as markup.
   //
   // Unstyled, like AppLink: the caller styles what this renders through its own :global() rules.
+  // `marks` says which marks are kept (markdown.ts): the App's own texts', or a person's description.
   import AppLink from '../AppLink.svelte';
-  import { parseMarkdown, type MarkdownBlock, type MarkdownInline } from './markdown';
+  import {
+    parseMarkdown,
+    type MarkdownBlock,
+    type MarkdownInline,
+    type MarkdownMarks,
+  } from './markdown';
 
-  let { source }: { source: string } = $props();
+  let { source, marks = 'translated' }: { source: string; marks?: MarkdownMarks } = $props();
 
-  const blocks = $derived(parseMarkdown(source));
+  const blocks = $derived(parseMarkdown(source, marks));
 </script>
 
 {#snippet inlines(nodes: MarkdownInline[])}
@@ -40,6 +46,8 @@
       <p>{@render inlines(node.children)}</p>
     {:else if node.kind === 'text'}
       {@render inlines(node.children)}
+    {:else if node.kind === 'quote'}
+      <blockquote>{@render blockList(node.children)}</blockquote>
     {:else if node.ordered}
       <ol start={node.start}>
         {#each node.items as item, j (j)}

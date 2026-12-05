@@ -1,6 +1,6 @@
 // Pre-rendered crossfade looping (loopCrossfade.ts): pure Float32 DSP, so unlike the
 // Voice tests this is real math on real signals — no Web Audio surface involved.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {crossfadeLoopRegion, DEFAULT_LOOP_CROSSFADE_S} from '../src/lib/audio/loopCrossfade'
 
 const RATE = 48000

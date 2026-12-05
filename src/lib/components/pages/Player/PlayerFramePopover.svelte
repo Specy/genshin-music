@@ -6,6 +6,7 @@
   import IconForwardStep from '~icons/fa6-solid/forward-step';
   import IconPlay from '~icons/fa6-solid/play';
   import IconXmark from '~icons/fa6-solid/xmark';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // Anchored to one Sheet Frame. Neither FloatingDropdown nor FloatingSelection fits: both are flow
   // siblings of their own trigger button, and this one is opened by whichever of dozens of frames
@@ -42,6 +43,12 @@
     onGoTo: () => void;
     onClose: () => void;
   } = $props();
+
+  // Back closes the frame's menu, which is drawn only while it is open, as a press beside it does.
+  closesOnBack(
+    () => true,
+    () => onClose()
+  );
 
   let popoverElement: HTMLDivElement | undefined = $state();
   let popoverWidth = $state(0);

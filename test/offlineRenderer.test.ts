@@ -9,7 +9,7 @@
 // Instruments are picked out of the running game's config rather than named, because the suite
 // runs once per game (PUBLIC_GAME) and the two rosters have nothing in common - the same idiom
 // audioParity.test.ts uses for its WIDE/NARROW/TUNED instruments.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, TEMPO_CHANGERS} from './imports'
 import {Instrument} from '../src/lib/audio/Instrument.svelte'
 import {

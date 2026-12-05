@@ -30,6 +30,7 @@ import {
     type SerializedTrackNote,
 } from "./SongClasses"
 import {assertKnownSongVersion, type SerializedSong, Song} from "./Song.svelte"
+import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary"
 import {UndoHistory, type UndoStep} from "./UndoHistory.svelte"
 import {clamp} from "../utils/Utilities"
 import {isFixedBreakpoint} from "./breakpoints"
@@ -820,6 +821,8 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         //sheet exports are built from, so dropping it meant a song saved with reverb ON played
         //and exported without it. The golden fixture captured that bug and was corrected with it.
         recordedSong.reverb = this.reverb
+        //a new song beside this one, not this one: a copy (songLibrary.ts)
+        recordedSong.library = libraryOfCopy(this.library)
         const msPerBeat = 60000 / this.bpm
         //Per-column real durations, needed to turn spans into ms. Kept EXACT and rounded only
         //where a time is emitted: accumulating rounded ones drifts. At bpm 220 a column is
@@ -1303,7 +1306,8 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
             breakpoints: [...this.breakpoints],
             columnTempos: this.columns.map(column => column.tempoChanger),
             tracks,
-            id: this.id
+            id: this.id,
+            ...libraryField(this.library)
         }
     }
     // ─── LEGACY SHEET FIELDS (ADR-0007 addendum, 2026-10-02) ──────────────────────────────
@@ -2122,6 +2126,7 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         }
         const sourceGame = clone.data.appName
         clone.data.appName = target
+        clone.library = libraryOfCopy(clone.library)
         clone.instruments = clone.instruments.map(ins => {
             const similar = findSimilarInstrument(sourceGame, ins.name, target)
             //withInstrument, never a bare rename: the new game's instrument starts on its own
@@ -2195,6 +2200,7 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         clone.folderId = this.folderId
         clone.bpm = this.bpm
         clone.data = {...this.data}
+        clone.library = copySongLibrary(this.library)
         clone.version = this.version
         clone.pitch = this.pitch
         //`reverb` used to be dropped here, which was real data loss rather than a style point.

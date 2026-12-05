@@ -1,5 +1,5 @@
 // SvelteKit auto-detects this exact path, bundles it separately with `lib: webworker` and emits
-// it to `${base}/service-worker.js`. svelte.config.js's `kit.serviceWorker.register: false` is
+// it to `${base}/service-worker.js`. vite.config.ts's `serviceWorker: { register: false }` is
 // deliberate: the app registers the worker itself ($lib/serviceWorkerRegistration.ts) so it can
 // drive its own install/update prompt — see the SKIP_WAITING listener below.
 //
@@ -17,20 +17,30 @@
 // installs. Nothing enforces this; keep this file's import graph to erased `import type`s, virtual
 // modules and npm packages.
 //
-// PUBLIC_SW_VERSION must come from $env/static/public, not `import.meta.env`: Kit builds this
-// file in a second, isolated Vite build that never loads the project's vite.config.ts, so its
-// `envPrefix` does not apply there and `import.meta.env.PUBLIC_SW_VERSION` bakes in `undefined` —
-// a cache name frozen across every deploy, which defeats the only thing the version exists for.
-// $env/static/public is populated by Kit's own env scan, which that isolated build does run.
+// PUBLIC_SW_VERSION must come from $app/env/public (declared static and public in src/env.ts), not
+// `import.meta.env`: Kit builds this file in a second, isolated Vite build that never loads the
+// project's vite.config.ts, so its `envPrefix` does not apply there and
+// `import.meta.env.PUBLIC_SW_VERSION` bakes in `undefined` - a cache name frozen across every
+// deploy, which defeats the only thing the version exists for. $app/env/public is populated by
+// Kit's own env handling, which that isolated build does run.
 //
 // `svelte-check` cannot see this file: it needs `lib: webworker` while the app project uses
 // `lib: DOM` and there is no per-file override — hence tsconfig.json's "exclude", and the
 // standalone type-check that covers it instead.
 /// <reference lib="webworker" />
 import { GAME_IDENTITY } from '$game/identity';
-import { PUBLIC_SW_VERSION } from '$env/static/public';
-import { CacheFirst, NetworkFirst, Serwist } from 'serwist';
+import { PUBLIC_SW_VERSION } from '$app/env/public';
+import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
+import { isMusicServiceAddress, MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
+import {
+  answersWithLibraryShell,
+  answersWithOfflinePage,
+  isLibraryRenderedPage,
+  keepShell,
+  keptShell,
+  offlinePage,
+} from '$lib/offlinePage';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -41,8 +51,11 @@ const PRECACHE_CACHE = `${MAJOR_VERSION}-precache-${CACHE}`;
 const RUNTIME_CACHE = `${MAJOR_VERSION}-runtime-${CACHE}`;
 console.log(`CACHE NAME: "${CACHE}"`);
 
+// The music App Service's answers are a person's own songs and sign-in: kept by no cache, so that
+// none outlives a sign-out. Its address comes from $lib/sync/config, which imports nothing.
 function forbiddenCachedItems(url: URL): boolean {
   return (
+    isMusicServiceAddress(url) ||
     url.pathname.includes('service-worker') ||
     url.pathname.includes('manifestData') ||
     url.pathname.endsWith('.json')
@@ -56,7 +69,15 @@ const serwist = new Serwist({
   clientsClaim: true,
   runtimeCaching: [
     {
-      // Catch-all (evaluated first): everything not explicitly forbidden.
+      // The Song Library's pages rendered on the server for each request: from the network only,
+      // kept by no cache, so that an answer of before (a song since taken down) is never shown in the
+      // place of what the App kept since; with no connection the catch handler answers with the
+      // library's shell, which draws them from what the App kept ($lib/offlinePage).
+      matcher: ({ request }) => isLibraryRenderedPage(request, workerPlace()),
+      handler: new NetworkOnly(),
+    },
+    {
+      // Catch-all: everything not explicitly forbidden.
       matcher: ({ url }) => {
         try {
           if (forbiddenCachedItems(new URL(url))) return false;
@@ -83,6 +104,45 @@ const serwist = new Serwist({
       handler: new CacheFirst({ cacheName: RUNTIME_CACHE }),
     },
   ],
+});
+
+function workerPlace() {
+  return { scope: self.registration.scope, script: self.location.href };
+}
+
+// The Song Library's shell, kept as the worker installs where the library is (a build with a music
+// service), with every file it needs to start with no connection: the scripts and stylesheets its
+// page names, and the code of the library's pages and of the music switch, which the build lists
+// beside it (LIBRARY_SHELL_FILES). Its three pages are rendered on the server for each request and
+// kept by no cache: with no connection the shell stands for each ($lib/offlinePage).
+async function keepLibraryShell(): Promise<void> {
+  if (MUSIC_SERVICE_ORIGIN === '') return;
+  // Beside the pages the catch-all keeps; not in the precache, whose entries serwist clears to its
+  // own list (empty) as it activates. Nothing here fails the worker's install.
+  try {
+    const cache = await caches.open(RUNTIME_CACHE);
+    await keepShell(cache, (request) => fetch(request), self.registration.scope);
+  } catch (error) {
+    console.error('[ServiceWorker] the library shell was not kept', error);
+  }
+}
+
+// Only once a route above has failed, from the network and from its cache: a page of the Song
+// Library is answered with its shell, which the App draws the page in from what it kept; any other
+// top-level navigation of the App with the page this worker carries, which says that the page could
+// not be loaded with no connection ($lib/offlinePage). Anything else fails as it did, a network error.
+serwist.setCatchHandler(async ({ request }) => {
+  const place = workerPlace();
+  const scope = place.scope;
+  if (answersWithLibraryShell(request, place)) {
+    const shell = await keptShell(
+      (url) => caches.match(url, { cacheName: RUNTIME_CACHE }),
+      place.scope
+    ).catch(() => null);
+    if (shell !== null) return shell;
+  }
+  if (!answersWithOfflinePage(request, place)) throw new Error(`No answer for ${request.url}`);
+  return offlinePage({ scope, storageId: APP_NAME });
 });
 
 serwist.addEventListeners();
@@ -127,6 +187,7 @@ let refreshClientsOnActivate = false;
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      await keepLibraryShell();
       const cacheKeys = await caches.keys();
       if (!cacheKeys.length) return console.log('Fresh install');
       const appKeys = cacheKeys.filter((e) => e.includes(APP_NAME));

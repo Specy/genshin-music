@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 type FakeInstrumentHandle = {
     name: string

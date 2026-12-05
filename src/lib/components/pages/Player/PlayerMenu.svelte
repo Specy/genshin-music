@@ -4,7 +4,7 @@
   import { resolve } from '$app/paths';
   import type { Midi } from '@tonejs/midi';
   import { APP_NAME } from '$core/legacyConfig';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -56,6 +56,8 @@
   import ComposerShortcuts from '$cmp/pages/HelpTab/ComposerShortcuts.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
   import LibrarySearchedSong, { type SearchedSongType } from '$cmp/LibrarySearchedSong.svelte';
+  import PlayerLibraryTab from '$cmp/music/library/PlayerLibraryTab.svelte';
+  import { music } from '$lib/music/switch.svelte';
 
   type MenuFunctions = {
     addSong: (song: RecordedSong | ComposedSong) => void;
@@ -71,10 +73,13 @@
     functions,
     data,
     inPreview = false,
+    recording = false,
   }: {
     functions: MenuFunctions;
     data: { settings: PlayerSettingsDataType };
     inPreview?: boolean;
+    /** Whether notes are being recorded: the Song Library's tab plays nothing over a recording. */
+    recording?: boolean;
   } = $props();
 
   const excludedSongs: SongType[] = ['vsrg'];
@@ -143,7 +148,7 @@
     }
     searchStatus = 'success';
     searchedSongs = fetchedSongs as SearchedSongType[];
-    Analytics.songSearch({ name: searchInput });
+    track('song_searched', {});
   }
 
   function toggleMenu(override?: boolean | null) {
@@ -180,7 +185,7 @@
     logger.success(t('logs:song_downloaded'));
     if (droppedNotes > 0)
       logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-    Analytics.userSongs('download', { page: 'player' });
+    track('song_downloaded', { page: 'player' });
   }
 
   async function createFolder() {
@@ -192,7 +197,8 @@
   async function downloadAllSongs() {
     try {
       const songs = await songService.getSongs();
-      // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4.
+      // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4,
+      // but keep what each song was published as: they are the person's own songs, to restore.
       const downloads = songs.map((song) => serializeForDownload(songService.parseSong(song)));
       const toDownload = downloads.map((download) => download.file);
       const droppedNotes = downloads.reduce((total, download) => total + download.droppedNotes, 0);
@@ -490,6 +496,7 @@
           onCreateFolder={createFolder}
           style="margin-top:0.6rem"
           SongComponent={PlayerSongRow}
+          selectable
           componentProps={{
             folders: folderStore.folders,
             currentSongId: playerStore.song?.id ?? null,
@@ -559,65 +566,74 @@
         <DonateButton />
       </MenuPanel>
 
-      <MenuPanel title={t('menu:song_library')} id="Library">
-        <div>
-          {t('player:song_search_description')}
-        </div>
-        <div class="column">
-          <div class="library-search-row">
-            <input
-              class="library-search-input"
-              style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-              placeholder={t('menu:song_name')}
-              onkeydown={(e) => {
-                if (e.code === 'Enter') searchSongs();
-              }}
-              oninput={(e) => (searchInput = e.currentTarget.value)}
-              value={searchInput}
-            />
-            <button
-              class="library-search-btn"
-              onclick={clearSearch}
-              style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-            >
-              {@render faTimesIcon()}
-            </button>
-            <button
-              class="library-search-btn"
-              onclick={searchSongs}
-              style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-            >
-              {@render faSearchIcon()}
-            </button>
+      <!-- With the music switch on, a quick search of the Song Library under its own compact head;
+           off, the old library under the panel's title. -->
+      <MenuPanel title={music.on ? undefined : t('menu:song_library')} id="Library">
+        {#if music.on}
+          <PlayerLibraryTab
+            open={isOpen && selectedMenu === 'Library'}
+            play={playerStore.play}
+            {recording}
+          />
+        {:else}
+          <div>
+            {t('player:song_search_description')}
           </div>
-          {#if searchStatus || searchedSongs.length > 0}
-            <div
-              class="library-search-songs-wrapper"
-              style="background-color:{layer2Color.toString()};color:{layer2ColorText.toString()};margin-bottom:0.5rem"
-            >
-              {#if searchStatus === 'success'}
-                {#if searchedSongs.length > 0}
-                  {#each searchedSongs as song (song.file)}
-                    <LibrarySearchedSong
-                      data={song}
-                      importSong={functions.addSong}
-                      onClick={playerStore.play}
-                    />
-                  {/each}
+          <div class="column">
+            <div class="library-search-row">
+              <input
+                class="library-search-input"
+                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
+                placeholder={t('menu:song_name')}
+                onkeydown={(e) => {
+                  if (e.code === 'Enter') searchSongs();
+                }}
+                oninput={(e) => (searchInput = e.currentTarget.value)}
+                value={searchInput}
+              />
+              <button
+                class="library-search-btn"
+                onclick={clearSearch}
+                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
+              >
+                {@render faTimesIcon()}
+              </button>
+              <button
+                class="library-search-btn"
+                onclick={searchSongs}
+                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
+              >
+                {@render faSearchIcon()}
+              </button>
+            </div>
+            {#if searchStatus || searchedSongs.length > 0}
+              <div
+                class="library-search-songs-wrapper"
+                style="background-color:{layer2Color.toString()};color:{layer2ColorText.toString()};margin-bottom:0.5rem"
+              >
+                {#if searchStatus === 'success'}
+                  {#if searchedSongs.length > 0}
+                    {#each searchedSongs as song (song.file)}
+                      <LibrarySearchedSong
+                        data={song}
+                        importSong={functions.addSong}
+                        onClick={playerStore.play}
+                      />
+                    {/each}
+                  {:else}
+                    <div class="library-search-result-text">
+                      {t('player:song_search_no_results')}
+                    </div>
+                  {/if}
                 {:else}
                   <div class="library-search-result-text">
-                    {t('player:song_search_no_results')}
+                    {searchStatus}
                   </div>
                 {/if}
-              {:else}
-                <div class="library-search-result-text">
-                  {searchStatus}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-
+              </div>
+            {/if}
+          </div>
+        {/if}
         <DonateButton style="margin-top:auto" />
       </MenuPanel>
       <MenuPanel title={t('common:help')} id="Help">

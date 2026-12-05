@@ -11,7 +11,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.77,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.4,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.86,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/composed-song-v5.json.roundtrip": {
@@ -26,7 +40,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.77,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.4,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.86,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/composed-song-v5.json.fromV4": {
@@ -41,7 +69,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.77,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.4,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.86,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/composed-song-v5.json.fromLegacyV1": {
@@ -55,7 +97,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.44,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.44,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/composed-song-v5.json.fromLegacyV2": {
@@ -69,7 +125,21 @@
     "bpm": 200,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.32,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.16,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/composed-song-v5.json.fromLegacyV3": {
@@ -84,7 +154,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.77,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.4,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.86,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/composed-song-v5.json.toRecorded": {
@@ -99,7 +183,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.77,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.4,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.86,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/conversion-v5.json.skyComposedToGenshin": {
@@ -113,7 +211,21 @@
     "bpm": 240,
     "complexity": {
       "level": 1,
-      "pressRate": 0.625
+      "score": 0.55,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.47,
+          "chords": 0.39,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/example-import-v5.json.composed[0]": {
@@ -126,8 +238,25 @@
     "noteCount": 481,
     "bpm": 294,
     "complexity": {
-      "level": 5,
-      "pressRate": 6.125
+      "level": 4,
+      "score": 5.98,
+      "breakdown": {
+        "pillars": {
+          "pace": 3.86,
+          "chords": 2.09,
+          "jumps": 0,
+          "hands": 6.28,
+          "rhythm": 1.36
+        },
+        "drivers": [
+          "hands",
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/example-import-v5.json.recorded[0]": {
@@ -141,7 +270,23 @@
     "bpm": 240,
     "complexity": {
       "level": 2,
-      "pressRate": 2.25
+      "score": 1.95,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.39,
+          "chords": 0.87,
+          "jumps": 0.1,
+          "hands": 1.2,
+          "rhythm": 1.66
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/new-format-conversion.json": {
@@ -156,7 +301,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.75
+      "score": 0.55,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.44,
+          "chords": 0,
+          "jumps": 0.47,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/old-format-import-v5.json.recorded": {
@@ -170,7 +329,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.25
+      "score": 1.49,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.44,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.71,
+          "rhythm": 0.06
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/old-format-import-v5.json.composed": {
@@ -183,8 +356,24 @@
     "noteCount": 6,
     "bpm": 220,
     "complexity": {
-      "level": 1,
-      "pressRate": 1.25
+      "level": 2,
+      "score": 1.81,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.77,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.71,
+          "rhythm": 0.06
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/primitives-v5.json.fromLegacyColumn": {
@@ -198,7 +387,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.375
+      "score": 0.54,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.28,
+          "chords": 0.35,
+          "jumps": 0,
+          "hands": 0.55,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/recorded-song-v4.json.serialized": {
@@ -213,7 +416,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.59,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/recorded-song-v4.json.roundtrip": {
@@ -228,7 +445,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.59,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/recorded-song-v4.json.fromV3": {
@@ -243,7 +474,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.59,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/recorded-song-v4.json.fromLegacyV1": {
@@ -257,7 +502,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.32,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.16,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/recorded-song-v4.json.fromLegacyV2": {
@@ -272,7 +531,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.59,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "genshin-3x7",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-conversion-v3.json": {
@@ -286,7 +559,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.2,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.composed-easy-4keys.song": {
@@ -299,8 +586,22 @@
     "noteCount": 12,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.59,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.48,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.42,
+          "rhythm": 1.08
+        },
+        "drivers": [],
+        "handStyle": "either",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.composed-normal-4keys.song": {
@@ -313,8 +614,24 @@
     "noteCount": 17,
     "bpm": 220,
     "complexity": {
-      "level": 3,
-      "pressRate": 3.75
+      "level": 2,
+      "score": 2.36,
+      "breakdown": {
+        "pillars": {
+          "pace": 2.26,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.56,
+          "rhythm": 1.07
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "either",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.composed-hard-4keys.song": {
@@ -328,7 +645,23 @@
     "bpm": 220,
     "complexity": {
       "level": 3,
-      "pressRate": 4.5
+      "score": 3.57,
+      "breakdown": {
+        "pillars": {
+          "pace": 3.55,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 1.01
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.composed-easy-6keys.song": {
@@ -342,7 +675,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.5
+      "score": 1.12,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.05,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0.85
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.composed-normal-6keys.song": {
@@ -355,8 +702,24 @@
     "noteCount": 17,
     "bpm": 220,
     "complexity": {
-      "level": 3,
-      "pressRate": 3.75
+      "level": 2,
+      "score": 2.34,
+      "breakdown": {
+        "pillars": {
+          "pace": 2.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.99
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.composed-hard-6keys.song": {
@@ -370,7 +733,23 @@
     "bpm": 220,
     "complexity": {
       "level": 3,
-      "pressRate": 4.5
+      "score": 3.57,
+      "breakdown": {
+        "pillars": {
+          "pace": 3.55,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 1.01
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.recorded-easy-4keys.song": {
@@ -384,7 +763,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.25
+      "score": 0.87,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.65,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.36,
+          "rhythm": 1.12
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.recorded-normal-4keys.song": {
@@ -397,8 +790,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.3,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.3,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.13
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.recorded-hard-4keys.song": {
@@ -411,8 +818,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.3,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.3,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.13
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.recorded-easy-6keys.song": {
@@ -425,8 +846,22 @@
     "noteCount": 8,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2
+      "level": 1,
+      "score": 1.13,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.1,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.71
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.recorded-normal-6keys.song": {
@@ -439,8 +874,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.31,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.19
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-generated-charts.json.recorded-hard-6keys.song": {
@@ -453,8 +902,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.31,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.19
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-song-v3.json.serialized": {
@@ -468,7 +931,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-song-v3.json.roundtrip": {
@@ -482,7 +959,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-song-v3.json.fromV2": {
@@ -496,7 +987,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-song-v3.json.fromLegacyV1": {
@@ -510,7 +1015,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Genshin/vsrg-song-v3.json.defaults": {
@@ -522,7 +1041,21 @@
     "bpm": 100,
     "complexity": {
       "level": 1,
-      "pressRate": 0
+      "score": 0,
+      "breakdown": {
+        "pillars": {
+          "pace": 0,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.serialized": {
@@ -537,7 +1070,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.78,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.39,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.9,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.roundtrip": {
@@ -552,7 +1099,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.78,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.39,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.9,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.fromV4": {
@@ -567,7 +1128,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.78,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.39,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.9,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.fromLegacyV1": {
@@ -581,7 +1156,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.47,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.44,
+          "chords": 0,
+          "jumps": 0.26,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.fromLegacyV2": {
@@ -595,7 +1184,21 @@
     "bpm": 200,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.41,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.41,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.fromLegacyV3": {
@@ -610,7 +1213,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.78,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.39,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.9,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/composed-song-v5.json.toRecorded": {
@@ -625,7 +1242,21 @@
     "bpm": 160,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.78,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.39,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.9,
+          "rhythm": 0.08
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/example-import-v5.json.composed[0]": {
@@ -638,8 +1269,25 @@
     "noteCount": 481,
     "bpm": 294,
     "complexity": {
-      "level": 5,
-      "pressRate": 6.125
+      "level": 4,
+      "score": 6.05,
+      "breakdown": {
+        "pillars": {
+          "pace": 3.92,
+          "chords": 2.19,
+          "jumps": 0,
+          "hands": 6.37,
+          "rhythm": 1.36
+        },
+        "drivers": [
+          "hands",
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/example-import-v5.json.recorded[0]": {
@@ -653,7 +1301,23 @@
     "bpm": 240,
     "complexity": {
       "level": 2,
-      "pressRate": 2.25
+      "score": 2.02,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.5,
+          "chords": 0.82,
+          "jumps": 0.81,
+          "hands": 1.12,
+          "rhythm": 1.66
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/old-format-import-v5.json.recorded": {
@@ -667,7 +1331,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.25
+      "score": 1.61,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.54,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.82,
+          "rhythm": 0.06
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/old-format-import-v5.json.composed": {
@@ -680,8 +1358,24 @@
     "noteCount": 6,
     "bpm": 220,
     "complexity": {
-      "level": 1,
-      "pressRate": 1.25
+      "level": 2,
+      "score": 1.95,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.9,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.82,
+          "rhythm": 0.06
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/primitives-v5.json.fromLegacyColumn": {
@@ -695,7 +1389,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.375
+      "score": 0.4,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.12,
+          "chords": 0.46,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/recorded-song-v4.json.serialized": {
@@ -710,7 +1418,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.58,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/recorded-song-v4.json.roundtrip": {
@@ -725,7 +1447,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.58,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/recorded-song-v4.json.fromV3": {
@@ -740,7 +1476,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.58,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/recorded-song-v4.json.fromLegacyV1": {
@@ -754,7 +1504,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.41,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.41,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/recorded-song-v4.json.fromLegacyV2": {
@@ -769,7 +1533,21 @@
     "bpm": 180,
     "complexity": {
       "level": 1,
-      "pressRate": 0.875
+      "score": 0.84,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.58,
+          "chords": 0.29,
+          "jumps": 0,
+          "hands": 0.84,
+          "rhythm": 0.03
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "sky-3x5",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.composed-easy-4keys.song": {
@@ -783,7 +1561,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.5
+      "score": 0.91,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.88,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.54
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.composed-normal-4keys.song": {
@@ -796,8 +1588,24 @@
     "noteCount": 14,
     "bpm": 220,
     "complexity": {
-      "level": 3,
-      "pressRate": 3.125
+      "level": 2,
+      "score": 1.81,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.66,
+          "chords": 0.43,
+          "jumps": 0,
+          "hands": 0.74,
+          "rhythm": 0.75
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "two-hands",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.composed-hard-4keys.song": {
@@ -810,8 +1618,25 @@
     "noteCount": 18,
     "bpm": 220,
     "complexity": {
-      "level": 3,
-      "pressRate": 4
+      "level": 2,
+      "score": 2.76,
+      "breakdown": {
+        "pillars": {
+          "pace": 2.38,
+          "chords": 0.46,
+          "jumps": 0,
+          "hands": 2.07,
+          "rhythm": 0.82
+        },
+        "drivers": [
+          "pace",
+          "hands"
+        ],
+        "handStyle": "two-hands",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.composed-easy-6keys.song": {
@@ -825,7 +1650,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.5
+      "score": 0.82,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.77,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.18,
+          "rhythm": 0.54
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.composed-normal-6keys.song": {
@@ -838,8 +1677,22 @@
     "noteCount": 14,
     "bpm": 220,
     "complexity": {
-      "level": 3,
-      "pressRate": 3.125
+      "level": 1,
+      "score": 1.78,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.72,
+          "chords": 0.41,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.75
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.composed-hard-6keys.song": {
@@ -852,8 +1705,24 @@
     "noteCount": 15,
     "bpm": 220,
     "complexity": {
-      "level": 3,
-      "pressRate": 3.375
+      "level": 2,
+      "score": 2.07,
+      "breakdown": {
+        "pillars": {
+          "pace": 2.04,
+          "chords": 0.37,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.7
+        },
+        "drivers": [
+          "pace"
+        ],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.recorded-easy-4keys.song": {
@@ -867,7 +1736,21 @@
     "bpm": 220,
     "complexity": {
       "level": 1,
-      "pressRate": 1.25
+      "score": 0.87,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.65,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.36,
+          "rhythm": 1.12
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.recorded-normal-4keys.song": {
@@ -880,8 +1763,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.3,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.3,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.13
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.recorded-hard-4keys.song": {
@@ -894,8 +1791,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.3,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.3,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.13
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.recorded-easy-6keys.song": {
@@ -908,8 +1819,22 @@
     "noteCount": 8,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2
+      "level": 1,
+      "score": 1.13,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.1,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.71
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.recorded-normal-6keys.song": {
@@ -922,8 +1847,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.31,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.19
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-generated-charts.json.recorded-hard-6keys.song": {
@@ -936,8 +1875,22 @@
     "noteCount": 10,
     "bpm": 220,
     "complexity": {
-      "level": 2,
-      "pressRate": 2.5
+      "level": 1,
+      "score": 1.31,
+      "breakdown": {
+        "pillars": {
+          "pace": 1.31,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0.19
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-song-v3.json.serialized": {
@@ -951,7 +1904,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-song-v3.json.roundtrip": {
@@ -965,7 +1932,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-song-v3.json.fromV2": {
@@ -979,7 +1960,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-song-v3.json.fromLegacyV1": {
@@ -993,7 +1988,21 @@
     "bpm": 140,
     "complexity": {
       "level": 1,
-      "pressRate": 0.5
+      "score": 0.2,
+      "breakdown": {
+        "pillars": {
+          "pace": 0.19,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0.09,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "two-hands",
+        "layout": "vsrg-6k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   },
   "Sky/vsrg-song-v3.json.defaults": {
@@ -1005,7 +2014,21 @@
     "bpm": 100,
     "complexity": {
       "level": 1,
-      "pressRate": 0
+      "score": 0,
+      "breakdown": {
+        "pillars": {
+          "pace": 0,
+          "chords": 0,
+          "jumps": 0,
+          "hands": 0,
+          "rhythm": 0
+        },
+        "drivers": [],
+        "handStyle": "one-hand",
+        "layout": "vsrg-4k",
+        "beyondHuman": false,
+        "beyondHumanReasons": []
+      }
     }
   }
 }

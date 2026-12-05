@@ -6,6 +6,404 @@ export const GAME_IDS = ['genshin', 'sky'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export const GAMES: Readonly<Record<GameId, GameRules>> = {
-  genshin: { storageId: 'Genshin', tempoChangers: [1, 0.5, 0.25, 0.125] },
-  sky: { storageId: 'Sky', tempoChangers: [1, 0.5, 0.25, 0.125] },
+  genshin: {
+    storageId: 'Genshin',
+    tempoChangers: [1, 0.5, 0.25, 0.125],
+    canonicalShape: 'genshin-3x7',
+    gridColumns: 7,
+    canonicalNoteIds: [
+      72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+    ],
+    shapes: {
+      'genshin-3x7': { capacity: 21, columns: 7 },
+      'genshin-2x7': { capacity: 14, columns: 7 },
+      'genshin-2x7-high': { capacity: 14, columns: 7 },
+      'genshin-2x4': { capacity: 8, columns: 4 },
+    },
+    instruments: {
+      DjemDjemDrum: {
+        shape: 'genshin-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      DunDun: {
+        shape: 'genshin-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      HarmonicKey: {
+        shape: 'genshin-3x7',
+        sustain: true,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+      },
+      LeapingSpiritPiano: {
+        shape: 'genshin-3x7',
+        sustain: true,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+      },
+      LingeringEuphonia: {
+        shape: 'genshin-3x7',
+        sustain: false,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+      },
+      Lyre: {
+        shape: 'genshin-3x7',
+        sustain: false,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+      },
+      NightwindHorn: {
+        shape: 'genshin-2x7',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59],
+      },
+      'Old-Zither': {
+        shape: 'genshin-3x7',
+        sustain: false,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+      },
+      Ukulele: {
+        shape: 'genshin-3x7',
+        sustain: false,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          84, 86, 88, 89, 91, 93, 95, 72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71,
+        ],
+      },
+      'Vintage-Lyre': {
+        shape: 'genshin-3x7',
+        sustain: false,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 73, 75, 77, 79, 80, 82, 60, 62, 63, 65, 67, 69, 70, 48, 50, 51, 53, 55, 57, 58,
+        ],
+      },
+      Vodyanitsa: {
+        shape: 'genshin-2x7-high',
+        sustain: true,
+        nominals: [72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71],
+        soundings: [72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71],
+      },
+      Zither: {
+        shape: 'genshin-3x7',
+        sustain: false,
+        nominals: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+        soundings: [
+          72, 74, 76, 77, 79, 81, 83, 60, 62, 64, 65, 67, 69, 71, 48, 50, 52, 53, 55, 57, 59,
+        ],
+      },
+    },
+  },
+  sky: {
+    storageId: 'Sky',
+    tempoChangers: [1, 0.5, 0.25, 0.125],
+    canonicalShape: 'sky-3x5',
+    gridColumns: 5,
+    canonicalNoteIds: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+    shapes: {
+      'sky-3x5': { capacity: 15, columns: 5 },
+      'sky-2x4': { capacity: 8, columns: 4 },
+      'sky-2x3': { capacity: 6, columns: 3 },
+      'sky-2x2': { capacity: 4, columns: 2 },
+    },
+    instruments: {
+      Aurora: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Bells: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 67, 69, 72, 74, 79, 81],
+        soundings: [60, 62, 67, 69, 72, 74, 79, 81],
+      },
+      Cello: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [36, 38, 40, 41, 43, 45, 47, 48, 50, 52, 53, 55, 57, 59, 60],
+      },
+      Contrabass: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [24, 26, 28, 29, 31, 33, 35, 36, 38, 40, 41, 43, 45, 47, 48],
+      },
+      Cymbals: {
+        shape: 'sky-2x2',
+        sustain: false,
+        nominals: [60, 62, 64, 65],
+        soundings: [60, 62, 64, 65],
+      },
+      Drum: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      DunDun: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      Flute: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      FortuneDrum: {
+        shape: 'sky-2x2',
+        sustain: false,
+        nominals: [60, 62, 64, 65],
+        soundings: [60, 62, 64, 65],
+      },
+      GrandPiano: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Guitar: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      HandPan: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [62, 69, 72, 74, 77, 79, 81, 84],
+        soundings: [50, 57, 60, 62, 65, 67, 69, 72],
+      },
+      Harmonica: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Harp: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      Horn: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [36, 38, 40, 41, 43, 45, 47, 48, 50, 52, 53, 55, 57, 59, 60],
+      },
+      Kalimba: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      KrillHorn: {
+        shape: 'sky-2x4',
+        sustain: true,
+        nominals: [65, 67, 69, 71, 72, 74, 76, 77],
+        soundings: [53, 55, 57, 59, 60, 62, 64, 65],
+      },
+      LightGuitar: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      MantaOcarina: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Ocarina: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Panflute: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Piano: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Pipa: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      SFX_BassSynth: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [36, 38, 40, 41, 43, 45, 47, 48],
+      },
+      SFX_BirdCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      SFX_ChimeSynth: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [84, 86, 88, 89, 91, 93, 95, 96],
+      },
+      SFX_CrabCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      SFX_Dance: {
+        shape: 'sky-2x3',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69],
+        soundings: [60, 62, 64, 65, 67, 69],
+      },
+      SFX_FishCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      SFX_JellyCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      SFX_MantaCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      SFX_MothCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      SFX_SineSynth: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      SFX_SpiritMantaCall: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      'SFX_TR-909': {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      Saxophone: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      SmallBell: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [60, 62, 67, 69, 72, 74, 79, 81],
+        soundings: [60, 62, 67, 69, 72, 74, 79, 81],
+      },
+      ToyUkulele: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+      },
+      TransverseFlute: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      TriumphHandPan: {
+        shape: 'sky-2x4',
+        sustain: false,
+        nominals: [62, 69, 72, 74, 77, 79, 81, 84],
+        soundings: [50, 57, 60, 62, 65, 67, 69, 72],
+      },
+      Trumpet: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      Violin: {
+        shape: 'sky-3x5',
+        sustain: true,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+      },
+      WinterPiano: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96],
+      },
+      Xylophone: {
+        shape: 'sky-3x5',
+        sustain: false,
+        nominals: [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84],
+        soundings: [72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96],
+      },
+    },
+  },
 };

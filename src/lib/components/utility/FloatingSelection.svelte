@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { clickOutside } from '$lib/utils/clickOutside';
   import IconButton from '../inputs/IconButton.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // The icon-triggered floating value picker ZenKeyboardMenu.svelte uses
   // for its pitch/instrument pickers.
@@ -21,14 +22,23 @@
     value,
     onChange,
     Icon,
+    label,
   }: {
     items: { value: T; label: string; key?: string }[];
     value: T;
     Icon: Snippet;
+    /** The name of the toggle, which shows only an icon, in the person's language. */
+    label: string;
     onChange: (val: T) => void;
   } = $props();
 
   let open = $state(false);
+
+  // Back closes the choices the person opened, as a press beside them does.
+  closesOnBack(
+    () => open,
+    () => (open = false)
+  );
 
   function selectItem(item: T) {
     onChange(item);
@@ -45,6 +55,7 @@
     onclick={() => (open = !open)}
     style="z-index:2;border-radius:1rem;border:solid 0.1rem var(--secondary)"
     toggled={open}
+    ariaLabel={label}
   >
     {@render Icon()}
   </IconButton>

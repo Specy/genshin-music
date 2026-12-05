@@ -3,7 +3,7 @@
 // The oracle everywhere is the SOURCE song: what went out as a .mid has to come back as the same
 // song, because nothing shows the user the result before it is saved. Every trip goes through
 // real bytes (toArray + re-parse), since the tick grid is where timing defects live.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, INSTRUMENTS, PITCHES, TEMPO_CHANGERS} from './imports'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'

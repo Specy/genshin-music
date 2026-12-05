@@ -1,5 +1,5 @@
 // Files from strangers: each kind of bad file is refused with its own code, and none throws.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { LIMITS, readSong, type RefusalCode } from '../src/index.ts';
 import { fixtureSong } from './helpers.ts';
 
@@ -223,17 +223,18 @@ describe('readSong accepts', () => {
     expect(refusedWith({ ...song, isEncrypted: true })).toBe('invalid-value');
   });
 
-  it('a well-formed instrument name, whether or not a game has it', () => {
+  it('accepts shipped instruments of the song game and refuses unknown or cross-game instruments', () => {
     const named = (make: () => Song, name: string, settings?: Record<string, string>) =>
       changed(make, (s) => Object.assign(at(track(s), 'instrument'), { name }, settings && { settings }));
-    expect(refusedWith(named(composed, 'Theremin'))).toBe('accepted');
-    expect(refusedWith(named(composed, 'Lyre'))).toBe('accepted');
-    expect(refusedWith(named(vsrg, 'Piano'))).toBe('accepted');
+    // Unknown or cross-game instruments are refused (ADR-0020).
+    expect(refusedWith(named(composed, 'Theremin'))).toBe('invalid-value');
+    expect(refusedWith(named(composed, 'Lyre'))).toBe('invalid-value');
+    expect(refusedWith(named(vsrg, 'Piano'))).toBe('invalid-value');
+    expect(refusedWith(named(composed, 'constructor'))).toBe('invalid-value');
+    // Shipped instruments (including Unlisted Instruments and settings) are accepted.
     expect(refusedWith(named(recorded, 'SFX_TR-909'))).toBe('accepted');
-    expect(refusedWith(named(recorded, 'x'.repeat(LIMITS.keyLength)))).toBe('accepted');
-    expect(refusedWith(named(composed, 'constructor'))).toBe('accepted');
     expect(refusedWith(named(composed, 'Aurora', { variant: 'ee', reverbTail: 'long' }))).toBe('accepted');
-    expect(refusedWith(named(composed, 'Lyre', { variant: 'ah' }))).toBe('accepted');
+    expect(refusedWith(named(composed, 'Piano', { variant: 'ah' }))).toBe('accepted');
   });
 
   it('a Note Number a Basepoint change took past the MIDI axis', () => {

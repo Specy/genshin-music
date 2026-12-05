@@ -6,12 +6,13 @@
   "description": "The song file format of Sky Music and Genshin Music: its schema, and facts about a song.",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./complexity": "./src/complexity.ts"
   },
   "scripts": {
-    "generate": "node scripts/generateGames.ts && prettier --write src/games.generated.ts",
-    "check": "tsc -p tsconfig.json && tsc -p tsconfig.src.json",
-    "test": "vitest run"
+    "generate": "node scripts/generateGames.ts && vp fmt src/games.generated.ts",
+    "check": "vp lint --type-aware --type-check && tsc -p tsconfig.src.json",
+    "test": "vp test run"
   },
   "dependencies": {
     "zod": "4.6.7"

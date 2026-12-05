@@ -16,7 +16,7 @@
  */
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   COMPOSER_LONG_PRESS_MS,
   PRO_ZOOM_WHEEL_RATE,

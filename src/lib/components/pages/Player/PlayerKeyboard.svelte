@@ -13,7 +13,7 @@
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { playerControlsStore } from '$stores/PlayerControlsStore.svelte';
   import { Array2d, clamp, delay, groupArrayEvery, type Timer } from '$core/utils/Utilities';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { ApproachingNote, type RecordedNote } from '$core/Songs/SongClasses';
   import type { NoteStatus } from '$core/types';
   import { effectiveTrackPitch, resolvePlayerNoteButtons } from '$core/Songs/noteIds';
@@ -429,6 +429,9 @@
       note,
       setTimeout(() => {
         timeouts.delete(note);
+        //a key still held down stays pressed: its release schedules the reset that unlights it
+        if (note.data.pressed && !heldVisualPresses.has(note))
+          playerStore.setNoteState(note, { pressed: false });
         if (!['clicked', 'approach-wrong', 'approach-correct'].includes(note.status)) return;
         if (prevStatus === 'toClickNext')
           return playerStore.setNoteState(note, { status: prevStatus });
@@ -674,7 +677,7 @@
       if (!keyboardNote) return;
       playerStore.setNoteState(keyboardNote, {
         status: 'toClick',
-        laterTrack: note.trackIndex > 0,
+        otherLayer: note.trackIndex > 0,
         delay: game.notes.animationDelayMs,
         holdMs:
           sustainingTracks[note.trackIndex] && note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
@@ -832,6 +835,14 @@
         //in-chunk advance and the finished-run cursor below are clamped to it
         const clearingChunkLast = songToPractice[0].lastNoteIndex;
         const [clicked] = songToPractice[0].notes.splice(clickedNoteIndex, 1);
+        //the press no longer writes the key's status, so the cleared note takes its own to-click
+        //colour off - unless the chunk wants this key once more. A key that is also in the next
+        //chunk keeps its next ring; the repaint below takes over if this chunk is now done.
+        if (!songToPractice[0].notes.some((e) => e.keyboardButton === button)) {
+          playerStore.setNoteState(note, {
+            status: note.status === 'toClickAndNext' ? 'toClickNext' : '',
+          });
+        }
         if (songToPractice[0].notes.length === 0) {
           songToPractice.shift();
           //CHUNK DONE: the cursor jumps to the next queue chunk's first absolute note, rather than
@@ -856,7 +867,7 @@
             if (!keyboardNote) return;
             playerStore.setNoteState(keyboardNote, {
               status: 'toClick',
-              laterTrack: note.trackIndex > 0,
+              otherLayer: note.trackIndex > 0,
               delay: nextChunk.delay,
               holdMs:
                 sustainingTracks[note.trackIndex] && note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
@@ -895,6 +906,7 @@
     const prevStatus = note.status;
     playerStore.setNoteState(note, {
       status: 'clicked',
+      otherLayer: songNote.trackIndex > 0,
       delay: 0,
       holdMs: 0,
       holdTimerMs: 0,
@@ -917,8 +929,12 @@
     //the press below wipes the read-ahead hold hint, so carry its length into the release
     //ring first - that ring is what tells the player when to lift the finger back off
     const holdTimerMs = mode === 'practice' ? note.data.holdMs : 0;
+    //the press lights the key through `pressed`, never `status`: what the song wants of this key
+    //(practice's to-click colours, a song flash in play) stays where it is underneath, so a
+    //practice repaint in this same handler can no longer swallow the press. `delay` is the fade
+    //back out once the press ends.
     playerStore.setNoteState(note, {
-      status: 'clicked',
+      pressed: true,
       delay: playerStore.eventType !== 'play' ? game.notes.animationDelayMs : 0,
       holdMs: 0,
       holdTimerMs,
@@ -944,13 +960,12 @@
       if (status === 'approach-wrong') playerControlsStore.increaseScore(false);
     }
     //TODO could add this to the player store
+    //a re-press before the previous one's reset ran: that older timer would unlight THIS press early
     const pendingReset = timeouts.get(note);
-    if (pendingReset && playerStore.eventType === 'play') clearTimeout(pendingReset);
+    if (pendingReset) clearTimeout(pendingReset);
     if (data.instrument.supportsSustain) {
       //live press on a sustaining instrument: the button stays visually pressed until
-      //handleRelease lifts it — clear any pending reset from a previous tap so it
-      //can't unlight the hold
-      if (pendingReset) clearTimeout(pendingReset);
+      //handleRelease lifts it (the pending reset cleared above can't unlight the hold)
       timeouts.delete(note);
       heldVisualPresses.set(note, { prevStatus, pressedAt: Date.now() });
     } else {
@@ -1124,7 +1139,7 @@
           //pause, and is what the next un-pause edge resumes
           if (startsPaused && type !== 'practice') pausedRunKey = runKey;
           functions.setHasSong(true);
-          Analytics.songEvent({ type });
+          track('song_played', { mode: type });
           playerControlsStore.setState({
             size: lostReference.notes.length,
             ...section,

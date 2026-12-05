@@ -190,6 +190,7 @@
     value={settings.pitch.value}
     items={pitchesLabels}
     Icon={ioMdMusicalNoteIcon}
+    label={t('common:pitch')}
     onChange={(pitch) =>
       handleSettingChange({
         key: 'pitch',
@@ -202,6 +203,7 @@
     value={settings.instrument.value}
     items={instrumentLabels}
     Icon={mdPianoIcon}
+    label={t('common:instrument')}
     onChange={(instrument) =>
       handleSettingChange({
         key: 'instrument',

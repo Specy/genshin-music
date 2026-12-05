@@ -4,6 +4,8 @@
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
   import { colorToRGB } from '$core/utils/Utilities';
+  import { APP_NAME } from '$core/legacyConfig';
+  import { keptImage, removeThemeCopy, themeCopy, themeCopyKey } from './themeCopy';
 
   let { children } = $props();
 
@@ -24,6 +26,41 @@
       : backgroundDesaturate.darken(0.18).toString();
     map.set('--clicked-note', clickColor.toString());
     map.set('--note-border-fill', borderFill);
+    // LAYER COLOURS. Sheets are often split by hand, one hand on each layer, so a song's first
+    // layer (the main hand) and all of its later layers are drawn in two colours wherever the
+    // player shows its notes: the practice keyboard's notes to press, the keyboard's flash in
+    // playback, and the sheet frames (player, Sheet Visualizer, a library song's page). Every
+    // colour of that split is set here and nowhere else; the stylesheets only read these names.
+    // The main layer is the theme's accent and every later layer its complement, in all three.
+    const accent = theme.get('accent');
+    const layerOther = accent.rotate(180);
+    const layerOtherClicked = layerOther.isDark()
+      ? layerOther.mix(theme.get('note_background')).lighten(0.1)
+      : layerOther.mix(theme.get('note_background')).lighten(0.2);
+    // sheet frames
+    map.set('--layer-main', accent.toString());
+    map.set('--layer-main-text', theme.getText('accent').toString());
+    map.set('--layer-other', layerOther.toString());
+    map.set('--layer-other-text', theme.getTextColorFromBackground(layerOther).toString());
+    // the keyboard's flash when a song note sounds in playback
+    map.set('--layer-main-clicked', clickColor.toString());
+    map.set('--layer-other-clicked', layerOtherClicked.toString());
+    // the practice keyboard's note to press: the same pair as the sheet frames
+    map.set('--layer-main-to-click', accent.toString());
+    map.set('--layer-main-to-click-border', accent.darken(0.1).toString());
+    map.set('--layer-other-to-click', layerOther.toString());
+    map.set('--layer-other-to-click-border', layerOther.darken(0.1).toString());
+    // NEXT-NOTE RING: practice's ring on the key to press next. It sits inside the key, so a band
+    // of the key's own colour parts it from the page around the keyboard.
+    map.set('--next-ring', '#151414');
+    // The portrait bottom bar (App.css's PORTRAIT SHELL) lies over the page it scrolls, so a theme's
+    // see-through primary is drawn there at no less than 80% opaque. Clamped here rather than with
+    // CSS relative colours, which older Safari cannot read.
+    const primary = theme.get('primary');
+    map.set('--menu-bar-background', primary.alpha(Math.max(primary.alpha(), 0.8)).toString());
+    // The glass blurs only under the App's own default theme (App.css's GLASS TOKENS): the built-in
+    // one, whose ID is null. Editing it makes a copy with an ID of its own, which is not it.
+    if (theme.getId() !== null) map.set('--glass-filter', 'none');
     for (const e of theme.toArray()) {
       const layers = [10, 20];
       const layersMore = [10, 15, 20];
@@ -58,9 +95,32 @@
     return map;
   });
   const styleString = $derived([...vars].map(([k, v]) => `${k}:${v}`).join(';'));
-  const rootBlock = $derived(
-    `:root{--html-background:${theme.get('background').alpha(1).toString()};--background:${theme.get('background').toString()};--primary:${theme.get('primary').toString()};--background-text:${theme.getText('background')};}`
-  );
+  const rootVars = $derived([
+    ['--html-background', theme.get('background').alpha(1).toString()],
+    ['--background', theme.get('background').toString()],
+    ['--primary', theme.get('primary').toString()],
+    ['--background-text', theme.getText('background').toString()],
+  ] as const);
+  const rootBlock = $derived(`:root{${rootVars.map(([k, v]) => `${k}:${v}`).join(';')};}`);
+
+  // Once the saved theme is applied, and each time a theme is: its copy for the next first paint,
+  // and the first paint's copy taken away, the theme being the App's own now (./themeCopy.ts).
+  $effect(() => {
+    if (!theme.loaded) return;
+    const image = keptImage(theme.getOther('backgroundImageMain'));
+    const copy = themeCopy(
+      rootVars,
+      vars,
+      theme.get('primary').toString(),
+      image === null ? null : { address: image, veil: theme.get('background').fade(0.1).toString() }
+    );
+    try {
+      localStorage.setItem(themeCopyKey(APP_NAME), JSON.stringify(copy));
+    } catch (error) {
+      console.error('theme: the copy for the first paint was not kept', error);
+    }
+    removeThemeCopy(document);
+  });
 </script>
 
 <svelte:head>

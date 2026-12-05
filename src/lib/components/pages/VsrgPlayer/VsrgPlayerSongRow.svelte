@@ -18,8 +18,13 @@
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
+  import PlaceMenuRow from '$cmp/music/PlaceMenuRow.svelte';
+  import SelectMenuRow from '$cmp/music/SelectMenuRow.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
 
   let {
     data,
@@ -62,16 +67,25 @@
     openSong();
   }
 
+  // A chart changed on another device is renamed, moved or deleted only once the person has picked a
+  // version (src/lib/music/songGuard.ts); any other, at once, as before.
   function toggleRename() {
-    const wasRenaming = isRenaming;
-    if (wasRenaming) {
-      songsStore.renameSong(data.id!, songName);
-    }
-    isRenaming = !wasRenaming;
+    guarded(data.id, data.name, () => {
+      const wasRenaming = isRenaming;
+      if (wasRenaming) {
+        songsStore.renameSong(data.id!, songName);
+      }
+      isRenaming = !wasRenaming;
+    });
   }
 
   async function changeFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const id = e.currentTarget.value;
+    const select = e.currentTarget;
+    const id = select.value;
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name))) {
+      select.value = data.folderId || '_None';
+      return;
+    }
     const song = await songService.getOneSerializedFromStorable(data);
     if (!song) return logger.error(t('logs:could_not_find_song'));
     songsStore.addSongToFolder(song, id !== '_None' ? id : null);
@@ -84,9 +98,16 @@
   }
 
   async function deleteSong() {
-    const confirm = await asyncConfirm(t('confirm:delete_song', { song_name: data.name }));
-    if (!confirm) return;
-    songsStore.removeSong(data.id!);
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name)))
+      return;
+    const { id, name } = data;
+    if (id === null) return;
+    // Removed only as the person was asked about it: with sync running, not once it changed since.
+    void songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+    );
   }
 </script>
 
@@ -160,6 +181,10 @@
   </div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. -->
+    {#if music.on && music.signedIn}
+      <PlaceMark id={data.id} name={data.name} />
+    {/if}
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openSong}
@@ -193,13 +218,19 @@
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}
       >
+        <SelectMenuRow id={data.id} />
         <FloatingDropdownRow onclick={toggleRename}>
           {@render faPenIcon()}
           <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
         </FloatingDropdownRow>
         <FloatingDropdownRow style="padding:0 0.4rem">
           {@render faFolderIcon()}
-          <select class="dropdown-select" value={data.folderId || '_None'} onchange={changeFolder}>
+          <select
+            class="dropdown-select"
+            aria-label={t('menu:song_folder')}
+            value={data.folderId || '_None'}
+            onchange={changeFolder}
+          >
             <option value="_None">
               {t('common:none')}
             </option>
@@ -208,6 +239,9 @@
             {/each}
           </select>
         </FloatingDropdownRow>
+        {#if music.on && music.signedIn}
+          <PlaceMenuRow id={data.id} name={data.name} />
+        {/if}
         <FloatingDropdownRow onclick={downloadSong}>
           {@render faDownloadIcon()}
           <FloatingDropdownText text={t('common:download')} />

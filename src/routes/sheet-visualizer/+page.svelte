@@ -10,7 +10,7 @@
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { NoteNameType } from '$lib/games/types';
-  import Analytics from '$core/Analytics';
+  import { track } from '$lib/analytics';
   import { logger } from '$stores/LoggerStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { settingsService } from '$core/Services/SettingsService';
@@ -37,8 +37,8 @@
   const multiColor = $derived(settings.multiColorRows.value);
   const framesPerRow = $derived(settings.framesPerRow.value);
   const dotColor = $derived(theme.layer('primary', 0.2).toString());
+  //read by the frames only while multiColor is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
-    if (!multiColor) return ['var(--accent)', 'var(--accent)', 'var(--accent)'];
     const base = theme.get('accent');
     return [base.hue(90).toString(), base.toString(), base.hue(-30).toString()];
   });
@@ -96,7 +96,7 @@
       console.error(e);
       logger.error(t('sheet_visualizer:error_converting_to_visual_song'));
     }
-    Analytics.songEvent({ type: 'visualize' });
+    track('sheet_visualized', {});
   }
 
   $effect(() => {
@@ -160,7 +160,7 @@
     >
       {#if sheet}
         {#each sheet.chunks as chunk, i (i)}
-          <SheetFrame2 {chunk} rows={3} {keyboardLayout} />
+          <SheetFrame2 {chunk} rows={3} {keyboardLayout} colorByRow={multiColor} />
         {/each}
       {/if}
     </div>
