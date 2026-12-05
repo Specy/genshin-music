@@ -57,6 +57,7 @@
     type LibraryView,
   } from '$lib/music/library/view';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   /** How many instruments show before "All instruments": a game has dozens. */
   const INSTRUMENTS_FOLDED = 10;
@@ -177,6 +178,12 @@
     onClose();
     button?.focus();
   }
+
+  // Back closes the panel, which the page draws only while it is open, as "Done" does.
+  closesOnBack(
+    () => true,
+    () => close()
+  );
 
   /** Clears every chip, the game and the order; the search stays. Its button goes with them. */
   async function clearAll() {

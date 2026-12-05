@@ -1,6 +1,7 @@
 /**
- * Back closes what is open over the page: a dialog of its own (DialogFrame), a page's menu
- * (MenuPanelWrapper). As one opens, it gives the browser's history an entry for the page drawn,
+ * Back closes what is open over the page: a dialog (DialogFrame), one of the App's questions that
+ * can be closed unanswered (AsyncPrompt), a page's menu (MenuPanelWrapper), a dropdown, a panel of
+ * filters, a popover, the Composer's tools. As one opens, it gives the browser's history an entry for the page drawn,
  * SvelteKit's shallow `goto`, holding its token in `page.state.layers`; Back (the button, a
  * phone's back gesture) takes that entry off, and what held the token closes. Closed any other way
  * (its close button, Escape, the backdrop, the page closing it) it takes its own entry off, so Back
@@ -11,6 +12,11 @@
  *   (no `navigator.userActivation`), nothing gets one, and Back is as it always was.
  * - Each opening has a token of its own, so that Forward to an entry of something closed since
  *   holds nothing open, and Back from a later opening of it still closes it.
+ * - A question asked while the App decides whether to leave a page (canLeave) gets none: it is
+ *   asked in the middle of a navigation, Back's own among them (withoutEntries).
+ * - What closes as something else opens over it, by the same press (a dropdown's row that opens a
+ *   dialog, one dropdown opened while another was), takes its entry off and puts back the entries
+ *   of what opened over it, which stays open: the history then holds only what is open.
  * - Every change to the history goes through one queue, in order: SvelteKit's `goto` and
  *   `history.back()` both finish later, and the next one reads the entry the last one left.
  * - What closes with the page, as another page is gone to, leaves its entry where it is: the page
@@ -20,7 +26,7 @@
  * - After a reload the entries are still there with nothing open in them: Back then goes through
  *   them one by one with nothing to close (SvelteKit does not restore `page.state` on a reload).
  */
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -41,6 +47,36 @@ let count = 0;
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, see the comment above
 const layers = new Set<Layer>();
 let queue: Promise<void> = Promise.resolve();
+/** What a release takes off the history only to put back on: the watch leaves it open. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, as `layers` is
+const keeping = new Set<Layer>();
+/** How many askings are under way in which what opens gets no entry (withoutEntries). */
+let passingOver = 0;
+
+/**
+ * Runs `ask` with nothing that opens meanwhile given an entry: for the questions asked while a
+ * navigation is decided, which an entry of their own would get in the way of.
+ */
+export function withoutEntries<T>(ask: () => Promise<T>): Promise<T> {
+  passingOver += 1;
+  const done = () => {
+    passingOver -= 1;
+  };
+  let asked: Promise<T>;
+  try {
+    asked = ask();
+  } catch (error) {
+    done();
+    throw error;
+  }
+  // Its own promise, as it is: whoever waits on it resumes when they would have without this.
+  asked.then(done, done);
+  return asked;
+}
+
+function personActed(): boolean {
+  return navigator.userActivation?.isActive ?? false;
+}
 
 function inOrder(step: () => Promise<void>): void {
   queue = queue.then(step).catch((error: unknown) => {
@@ -80,7 +116,8 @@ function watch(): void {
       const held = new Set(stateLayers());
       untrack(() => {
         for (const layer of [...layers].reverse()) {
-          if (!layer.entry || !layer.pushed || held.has(layer.token)) continue;
+          if (!layer.entry || !layer.pushed || held.has(layer.token) || keeping.has(layer))
+            continue;
           layer.entry = false;
           layers.delete(layer);
           layer.close();
@@ -90,21 +127,25 @@ function watch(): void {
   });
 }
 
+/** Gives `layer` its entry, on top of the page's: called in the queue. */
+async function push(layer: Layer): Promise<void> {
+  // The page's own address, as it is: no route to resolve, which is what the rule checks for.
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- see the comment above
+  await goto('', {
+    shallow: true,
+    state: { ...page.state, layers: [...stateLayers(), layer.token] },
+  });
+  layer.pushed = stateLayers().includes(layer.token);
+}
+
 function open(close: () => void): Layer {
   const layer: Layer = { token: `layer-${(count += 1)}`, close, entry: false, pushed: false };
-  if (!(navigator.userActivation?.isActive ?? false)) return layer;
+  if (passingOver > 0 || !personActed()) return layer;
   watch();
   layer.entry = true;
   layers.add(layer);
   inOrder(async () => {
-    if (!layer.entry) return;
-    // The page's own address, as it is: no route to resolve, which is what the rule checks for.
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- see the comment above
-    await goto('', {
-      shallow: true,
-      state: { ...page.state, layers: [...stateLayers(), layer.token] },
-    });
-    layer.pushed = stateLayers().includes(layer.token);
+    if (layer.entry) await push(layer);
   });
   return layer;
 }
@@ -118,8 +159,30 @@ function release(layer: Layer): void {
     const at = held.lastIndexOf(layer.token);
     // Not on this page's entries any more: another page was gone to, or Back took it already.
     if (at === -1) return;
-    // Taking this one's entry off takes off those of what opened over it, which then close.
-    await goBack(held.length - at);
+    // Taking this one's entry off takes off those of what opened over it. What of that is still
+    // open is kept open, and its entries go back on in the order they were in.
+    const over = held
+      .slice(at + 1)
+      .map((token) => [...layers].find((one) => one.token === token))
+      .filter((one): one is Layer => one !== undefined && one.entry);
+    for (const one of over) keeping.add(one);
+    try {
+      await goBack(held.length - at);
+      for (const one of over) {
+        if (!one.entry) continue;
+        if (personActed()) {
+          await push(one);
+          continue;
+        }
+        // Put back without a press behind it, Back would pass it over: it stays open without one.
+        one.entry = false;
+        layers.delete(one);
+      }
+      // The watch reads the history as it is now before they are its to close again.
+      await tick();
+    } finally {
+      for (const one of over) keeping.delete(one);
+    }
   });
 }
 

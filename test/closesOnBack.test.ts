@@ -18,6 +18,7 @@ vi.mock('$app/navigation', () => ({
 
 import {goto} from '$app/navigation'
 import {openable} from './closesOnBackHarness.svelte'
+import {withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
 import {testPage} from './closesOnBackPage.svelte'
 
 /** Moves through the history as the browser does: later, then saying so with popstate. */
@@ -100,7 +101,7 @@ describe('Back closes what is open over the page', () => {
         dialog.destroy()
     })
 
-    it('closes only the last opened on Back, and both when the one under it is closed', async () => {
+    it('closes only the last opened on Back, and keeps what is over the one closed open, with its entry', async () => {
         const menu = openable()
         const dialog = openable()
         menu.set(true)
@@ -112,10 +113,81 @@ describe('Back closes what is open over the page', () => {
         dialog.set(true)
         await vi.waitFor(() => expect(depth()).toBe(2))
         menu.set(false)
-        await vi.waitFor(() => expect(depth()).toBe(0))
+        // Opened twice, the dialog, and its entry put back on.
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(4))
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(depth()).toBe(1)
+        expect(dialog.open).toBe(true)
+        expect(dialog.closedByBack).toBe(1)
+        await pressBack()
         expect(dialog.open).toBe(false)
+        expect(depth()).toBe(0)
         menu.destroy()
         dialog.destroy()
+    })
+
+    it('leaves one entry, the new one\'s, when one closes as another opens by the same press', async () => {
+        const first = openable()
+        const second = openable()
+        first.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        // A dropdown's row that opens a dialog: the dialog opens as the dropdown closes.
+        second.set(true)
+        first.set(false)
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(3))
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(depth()).toBe(1)
+        expect(second.open).toBe(true)
+        expect(first.closedByBack).toBe(0)
+        expect(second.closedByBack).toBe(0)
+        await pressBack()
+        expect(second.open).toBe(false)
+        expect(depth()).toBe(0)
+        first.destroy()
+        second.destroy()
+    })
+
+    it('keeps what is over the one closed open, without an entry, once the press is no longer active', async () => {
+        const menu = openable()
+        const dialog = openable()
+        menu.set(true)
+        dialog.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(2))
+        activation(false)
+        menu.set(false)
+        await vi.waitFor(() => expect(depth()).toBe(0))
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(dialog.open).toBe(true)
+        dialog.set(false)
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(window.history.go).toHaveBeenCalledTimes(1)
+        menu.destroy()
+        dialog.destroy()
+    })
+
+    it('gives nothing opened while a navigation is decided an entry', async () => {
+        const question = openable()
+        let answer: (value: boolean) => void = () => {}
+        const asked = withoutEntries(
+            () =>
+                new Promise<boolean>(resolve => {
+                    answer = resolve
+                    question.set(true)
+                    flushSync()
+                })
+        )
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(goto).not.toHaveBeenCalled()
+        question.set(false)
+        answer(true)
+        await asked
+        const later = openable()
+        later.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        later.set(false)
+        await vi.waitFor(() => expect(depth()).toBe(0))
+        question.destroy()
+        later.destroy()
     })
 
     it('holds nothing open from an entry Forward goes back to, and closes the opening after it on Back', async () => {

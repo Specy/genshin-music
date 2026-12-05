@@ -100,6 +100,7 @@
   import { spanForHeldMs } from '$core/Songs/sustainQuantize';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import { calculateSongLength, clamp, formatMs } from '$core/utils/Utilities';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     songId = null,
@@ -185,6 +186,14 @@
   type ComposerClipboard = { columns: NoteColumn[]; pitches: Pitch[] };
   let clipboard: ComposerClipboard = $state.raw({ columns: [], pitches: [] });
   let isToolsVisible = $state(false);
+
+  // Back closes the tools the person opened, as their button does, which ends the copy session.
+  closesOnBack(
+    () => isToolsVisible,
+    () => {
+      if (isToolsVisible) toggleTools();
+    }
+  );
   // One-time seed from the prop; later showMidi changes (callers never send any) are not tracked.
   // svelte-ignore state_referenced_locally
   let isMidiVisible = $state(showMidi || false);

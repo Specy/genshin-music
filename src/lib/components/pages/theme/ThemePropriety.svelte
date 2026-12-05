@@ -5,6 +5,7 @@
   import { ThemeProvider as theme, type ThemeKeys } from '$core/theme/ThemeProvider.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     name,
@@ -44,6 +45,12 @@
     color = Color(value);
     setSelectedProp('');
   }
+
+  // Back closes the colour picker the person opened, as its cancel button does.
+  closesOnBack(
+    () => isSelected,
+    () => cancel()
+  );
 
   // Wider than inputs/ColorPicker.svelte's own HEX_DIGITS (which deliberately excludes the
   // 8-digit form) - this picker handles alpha, so 8-digit (RRGGBBAA) hex must be accepted here.

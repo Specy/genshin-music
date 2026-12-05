@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { clickOutside } from '$lib/utils/clickOutside';
   import IconButton from '../inputs/IconButton.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // The icon-triggered floating value picker ZenKeyboardMenu.svelte uses
   // for its pitch/instrument pickers.
@@ -32,6 +33,12 @@
   } = $props();
 
   let open = $state(false);
+
+  // Back closes the choices the person opened, as a press beside them does.
+  closesOnBack(
+    () => open,
+    () => (open = false)
+  );
 
   function selectItem(item: T) {
     onChange(item);

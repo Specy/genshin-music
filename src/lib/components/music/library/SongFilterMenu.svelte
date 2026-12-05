@@ -35,6 +35,7 @@
     type FactsFilterChoice,
   } from '$lib/music/library/songFacts.svelte';
   import { language, t } from '$i18n/binding.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     place,
@@ -130,6 +131,12 @@
     open = false;
     button?.focus();
   }
+
+  // Back closes the panel the person opened, as "Done" does.
+  closesOnBack(
+    () => open,
+    () => close()
+  );
 
   /** Clears every filter; the search stays. "Clear all" goes with them, and the focus to the button. */
   async function clearAll() {

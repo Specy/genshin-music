@@ -70,6 +70,7 @@
   import SongActionButton from '../inputs/SongActionButton.svelte';
   import { provideFloatingDropdown } from './floatingDropdown';
   import { t } from '$i18n/binding.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. `.dropdown-select` - the dropdown some callers put inside a
@@ -157,6 +158,12 @@
     releaseIfOpen(instance);
     onClose?.();
   }
+
+  // Back closes the menu the person opened, as a press beside it does.
+  closesOnBack(
+    () => isActive,
+    () => close()
+  );
 
   function handleClickOutside(e: MouseEvent) {
     if (ignoreClickOutside) return;

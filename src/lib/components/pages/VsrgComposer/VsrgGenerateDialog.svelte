@@ -24,6 +24,7 @@
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import MultipleOptionSlider, { type Option } from '$cmp/MultipleOptionSlider.svelte';
   import IconWandMagicSparkles from '~icons/fa6-solid/wand-magic-sparkles';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // Mounted and unmounted with the modal, like MidiParser: the `{#if}` in the page IS this
   // dialog's lifecycle, which is also how "closing releases ownership" is implemented - the id of
@@ -52,6 +53,12 @@
       onOpenGenerated: (song: VsrgSong) => Promise<void>;
     };
   } = $props();
+
+  // Back closes the dialog, which is drawn only while it is open, as its Close button does.
+  closesOnBack(
+    () => true,
+    () => functions.onClose()
+  );
 
   type LaneChoice = '4' | '6';
 

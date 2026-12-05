@@ -135,10 +135,12 @@
   const keysHeld = $derived(modal !== undefined && modal.keysStayInside !== false);
 
   // Back closes a dialog of the caller's own that can be closed, as its close button does; one
-  // closed while it cannot be (busy) stays, and Back is spent. The App's questions are not given
-  // an entry: the leave guard asks one in the middle of Back itself.
+  // closed while it cannot be (busy) stays, and Back is spent. A question closes with Back where it
+  // can be closed unanswered (cancellable, which is what lets a press beside it close it), as that
+  // press would; the questions the leave guard asks in the middle of a navigation get no entry
+  // (canLeave).
   closesOnBack(
-    () => modal !== undefined && close !== undefined && isOpen,
+    () => close !== undefined && isOpen && (modal !== undefined || close.backdrop === true),
     () => {
       if (close !== undefined && !close.disabled) close.onclose();
     }

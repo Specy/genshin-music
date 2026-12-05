@@ -8,6 +8,8 @@
 // and must decide synchronously whether to cancel it. Without this synchronous check,
 // +layout.svelte would have to cancel+reissue every in-app navigation just to await canLeave()
 // and find out it didn't need to.
+import { withoutEntries } from '$cmp/shell/closesOnBack.svelte';
+
 export type NavigationTarget = string | '__back__';
 
 export type LeaveHandler = (target: NavigationTarget) => Promise<boolean>;
@@ -37,6 +39,10 @@ export function registerLeaveHandler(handler: LeaveHandler): () => void {
   return navigationGuard.register(handler);
 }
 
+/**
+ * The questions it asks get no entry in the history for Back to close them with
+ * (closesOnBack.svelte.ts): they are asked in the middle of a navigation, Back's own among them.
+ */
 export function canLeave(target: NavigationTarget): Promise<boolean> {
-  return navigationGuard.canLeave(target);
+  return withoutEntries(() => navigationGuard.canLeave(target));
 }
