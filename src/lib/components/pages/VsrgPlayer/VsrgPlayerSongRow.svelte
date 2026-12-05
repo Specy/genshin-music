@@ -11,7 +11,6 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { fileService } from '$core/Services/FileService';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { APP_NAME } from '$core/legacyConfig';
   import { t } from '$i18n/binding.svelte';
   import FloatingDropdown from '$cmp/utility/FloatingDropdown.svelte';
@@ -40,10 +39,6 @@
       setMenuVisible: (override: boolean) => void;
     };
   } = $props();
-
-  const buttonStyle = $derived(
-    `background-color:${ThemeProvider.layer('primary', 0.15).toString()}`
-  );
 
   let isRenaming = $state(false);
   let songName = $derived(data.name);
@@ -202,9 +197,7 @@
           {@attach (el) => el.focus()}
         />
       {:else}
-        <div style="margin-left:0.3rem">
-          {songName}
-        </div>
+        <div class="song-name-text">{songName}</div>
       {/if}
       <Tooltip>
         {isRenaming ? t('menu:song_name') : t('menu:play_song')}
@@ -213,7 +206,6 @@
     <div class="song-buttons-wrapper">
       <FloatingDropdown
         Icon={FaEllipsisH}
-        style={buttonStyle}
         ignoreClickOutside={isRenaming}
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}

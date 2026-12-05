@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import type {
     SettingUpdate,
     SettingUpdateKey,
@@ -13,9 +12,7 @@
   // No separate `type` prop: `data.options[0]`'s typeof (below) tells this
   // whether to parseInt the changed value, since `data` already carries it.
   //
-  // Same inline-SVG-chevron-from-theme-text-color mechanism as
-  // inputs/Select.svelte and InstrumentSelect.svelte - keep them in sync
-  // if this changes.
+  // The look, chevron included, is App.css's `.app-select`, like every other select's.
   let {
     value,
     onChange,
@@ -43,12 +40,8 @@
     });
     e.currentTarget.blur();
   }
-
-  const backgroundImage = $derived(
-    `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' height='24' viewBox='0 0 24 24' width='24' fill='${theme.getText('primary').hex().replace('#', '%23')}'><path d='M0 0h24v24H0z' fill='none'/><path d='M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z'/></svg>")`
-  );
 </script>
 
-<select {value} onchange={handleChange} style="background-image:{backgroundImage}">
+<select {value} onchange={handleChange} class="app-select">
   {@render children()}
 </select>

@@ -9,11 +9,14 @@
     parentStyle = '',
     width,
     position = 'right',
+    above = false,
   }: {
     children: Snippet;
     maxWidth?: number;
     width?: number;
     position?: 'left' | 'right' | 'middle';
+    /** Opens the content over the button rather than under it, for a button at a panel's foot. */
+    above?: boolean;
     buttonStyle?: string;
     parentStyle?: string;
   } = $props();
@@ -43,7 +46,7 @@
     </svg>
   </button>
   <div
-    class="help-tooltip-content"
+    class={['help-tooltip-content', above && 'help-tooltip-content-above']}
     style="translate:{positionMap[position]};max-width:{maxWidth}rem;width:{width !== undefined
       ? `${width}rem`
       : 'max-content'}"
@@ -106,6 +109,12 @@
        it still has to lose to the app's own layers, which start at the side menu's 15. */
     z-index: 4;
     pointer-events: none;
+  }
+
+  .help-tooltip-content-above {
+    bottom: 100%;
+    transform: translateY(-0.4rem);
+    --existing-transform: translateY(-0.4rem);
   }
 
   .help-tooltip-button:focus + .help-tooltip-content {

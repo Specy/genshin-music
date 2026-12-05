@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { hasTooltip } from '../utility/tooltip';
   import Tooltip from '../utility/Tooltip.svelte';
   import Switch from '../inputs/Switch.svelte';
@@ -53,8 +52,6 @@
     }
   }
 
-  const rowBackground = $derived(theme.layer('menu_background', 0.15).toString());
-
   // The notes for the value as SAVED (`data.value`), not for an edit still in progress in
   // `currentValue`: a note describes what the setting does, and an edit does nothing until it is
   // committed. Widened to `unknown` because each setting type types its own notes' `when`.
@@ -101,7 +98,7 @@
 {#if data.type === 'instrument' && changeVolume}
   <!-- A block, not a row: the instrument on top, then what tunes it under a divider - the settings
        every instrument has, and below those the ones only this instrument declares. -->
-  <div class="settings-row settings-row-block" style="background-color:{rowBackground}">
+  <div class="settings-row settings-row-block">
     <InstrumentInput
       title={label}
       {volume}
@@ -116,7 +113,7 @@
     {@render notes()}
   </div>
 {:else}
-  <div class="settings-row" style="background-color:{rowBackground}">
+  <div class="settings-row">
     {@render label()}
     {#if data.type === 'select'}
       <SettingsSelect {data} onChange={update} value={data.value} objectKey={objKey}>
@@ -149,21 +146,29 @@
 {/if}
 
 <style>
+  /* A row of its section's card (SettingsPane.svelte draws the card and the lines between rows):
+     2.125rem tall, the label on the left and a 7.5rem control on the right. The right padding is
+     the 1.625rem control's own distance from the top of the row, so the control sits as far from
+     the card's edge as from the row's top; the label gets the wider left padding. */
   .settings-row {
     display: flex;
     /* lets the notes list take a line of its own under the label and the control */
     flex-wrap: wrap;
     justify-content: space-between;
-    padding: 0.4rem;
-    border-radius: 0.2rem;
-    color: var(--menu-background-text);
+    column-gap: 0.5rem;
+    min-height: 2.125rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.625rem;
+    color: var(--menu-card-text);
+    font-weight: 700;
+    line-height: 1.2;
     align-items: center;
-    margin-bottom: 0.3rem;
   }
 
   .settings-row-notes {
     /* a whole line in the wrapping row, the whole width in the instrument's column block */
     width: 100%;
+    padding-right: 0.375rem;
+    font-weight: 500;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -204,26 +209,27 @@
   .settings-row-block {
     flex-direction: column;
     align-items: stretch;
+    padding-top: 0.25rem;
+    padding-bottom: 0.375rem;
   }
 
   /* :global() because the input/select this reaches is rendered by a child
        component's own template (SettingsInput, SettingsSelect, SettingsSlider,
        InstrumentInput) - not by this component's, so scoped CSS can't cross
        that component boundary on its own. */
-  .settings-row :global(:is(input, select)) {
-    background-color: var(--primary);
-    color: var(--primary-text);
-    border: none;
-    text-align: center;
-    width: 8rem;
-    padding: 0.2rem;
-    border-radius: 0.2rem;
+  .settings-row :global(.app-select) {
+    width: 7.5rem;
   }
 
-  /* Same cross-component reason as above, for SettingsSlider/InstrumentInput's range input. */
+  /* Same cross-component reason as above, for SettingsSlider/InstrumentInput's range input: the
+     control's width, its filled part and thumb in the composer accent, the theme's deeper accent
+     (the plain accent is the switches' "on", and a slider is not on or off). */
   .settings-row :global(input[type='range']) {
+    flex-shrink: 0;
+    width: 7.5rem;
     padding: 0;
     margin: 0;
+    accent-color: var(--composer-accent);
   }
 
   /* QUIRK: `.invalid` below is unused - no current template applies that

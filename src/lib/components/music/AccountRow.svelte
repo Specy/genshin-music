@@ -11,6 +11,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import IconUser from '~icons/fa6-solid/user';
+  import IconSignIn from '~icons/fa6-solid/right-to-bracket';
   import AppButton from '../inputs/AppButton.svelte';
   import ProfilePicture from './ProfilePicture.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
@@ -68,6 +69,7 @@
       cssVar="accent"
       onclick={() => void signIn(undefined, { landOnAccount: true })}
     >
+      {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
       {t('music:sign_in')}
     </AppButton>
   {:else}
@@ -91,14 +93,16 @@
 </div>
 
 <style>
+  /* The panel redesign's account row: a 2.75rem picture, the name over a quiet line, the button
+     at the end, and a rule on the paper under it (ThemeVars.svelte's PAPER'S TONES). */
   .account-row {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    min-height: 3.5rem;
-    padding: 0.375rem 0 0.75rem;
-    margin-bottom: 0.25rem;
-    border-bottom: 1px solid var(--secondary);
+    gap: 0.625rem;
+    min-height: 2.75rem;
+    padding: 0.25rem 0 0.5rem;
+    margin-bottom: 0.125rem;
+    border-bottom: 1px solid var(--menu-line);
   }
 
   .account-row-icon {
@@ -135,9 +139,10 @@
 
   .account-row-handle,
   .account-row-detail {
-    color: var(--text-quiet);
+    color: color-mix(in srgb, currentColor 78%, transparent);
     font-size: 0.84375rem;
     font-weight: 500;
+    line-height: 1.25;
     font-variant-numeric: lining-nums tabular-nums;
   }
 
@@ -147,9 +152,10 @@
 
   .account-row :global(.account-row-button) {
     flex-shrink: 0;
-    min-height: 2.75rem;
-    padding: 0 1rem;
-    border-radius: 0.625rem;
+    min-width: unset;
+    min-height: 1.75rem;
+    padding: 0 1.0625rem 0 0.625rem;
+    border-radius: var(--control-radius-small);
     font-size: 1rem;
     font-weight: 700;
   }

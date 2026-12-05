@@ -22,7 +22,7 @@
   import Separator from '$cmp/Separator.svelte';
   import AppLink from '$cmp/AppLink.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
-  import Header from '$cmp/header/Header.svelte';
+  import IconPlus from '~icons/fa6-solid/plus';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import IconUpload from '~icons/fa6-solid/upload';
   import { fileService } from '$core/Services/FileService';
@@ -204,20 +204,9 @@
   {#snippet panel()}
     <MenuPanelWrapper>
       <MenuPanel id="Songs">
-        <div class="songs-title-row">
-          <Header type="h2" style="margin:0">
-            {t('common:select_song')}
-          </Header>
-          <AppLink href="/vsrg-composer" style="margin-left:auto">
-            <AppButton>
-              {t('common:create_song')}
-            </AppButton>
-          </AppLink>
-        </div>
         <SongMenu
           songs={songsStore.songs}
           exclude={excludedSongs}
-          style="margin-top:0.6rem"
           SongComponent={VsrgPlayerSongRow}
           selectable
           componentProps={{
@@ -229,7 +218,7 @@
             },
           }}
         >
-          {#snippet importButton()}
+          {#snippet actions()}
             <FilePicker onPick={importSong} as="file" multiple={true}>
               <AppButton>
                 {#snippet icon()}
@@ -238,6 +227,15 @@
                 {t('menu:import_song_sheet')}
               </AppButton>
             </FilePicker>
+            <!-- The panel's main action, so its primary (accent) button. -->
+            <AppLink href="/vsrg-composer">
+              <AppButton cssVar="accent">
+                {#snippet icon()}
+                  <IconPlus />
+                {/snippet}
+                {t('common:create_song')}
+              </AppButton>
+            </AppLink>
           {/snippet}
         </SongMenu>
       </MenuPanel>
@@ -255,16 +253,3 @@
     </MenuPanelWrapper>
   {/snippet}
 </MenuSidebar>
-
-<style>
-  /* Title and its two actions on ONE row, the actions pushed right by the link's margin-left:auto.
-     Wraps rather than shrinking: the panel is narrow on mobile and the buttons carry text, so at
-     small widths they drop under the title instead of squeezing it into an ellipsis. */
-  .songs-title-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-bottom: 0.6rem;
-  }
-</style>

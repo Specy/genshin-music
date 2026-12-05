@@ -28,6 +28,7 @@
   import SettingsPane from '$cmp/settings/SettingsPane.svelte';
   import Row from '$cmp/layout/Row.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import IconPlus from '~icons/fa6-solid/plus';
   import SongActionButton from '$cmp/inputs/SongActionButton.svelte';
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import Separator from '$cmp/Separator.svelte';
@@ -276,15 +277,9 @@
         <VsrgComposerHelp />
       </MenuPanel>
       <MenuPanel id="Songs">
-        <div class="row">
-          <AppButton onclick={functions.onCreateSong}>
-            {t('common:create_song')}
-          </AppButton>
-        </div>
         <SongMenu
           songs={songsStore.songs}
           exclude={excludedSongsForSongsList}
-          style="margin-top:0.6rem"
           SongComponent={VsrgComposerSongRow}
           selectable
           componentProps={{
@@ -295,7 +290,17 @@
               toggleMenu: (v) => (isVisible = v),
             },
           }}
-        />
+        >
+          {#snippet actions()}
+            <!-- The panel's main action, so its primary (accent) button. -->
+            <AppButton cssVar="accent" onclick={functions.onCreateSong}>
+              {#snippet icon()}
+                <IconPlus />
+              {/snippet}
+              {t('common:create_song')}
+            </AppButton>
+          {/snippet}
+        </SongMenu>
       </MenuPanel>
       <MenuPanel id="Settings">
         <SettingsPane settings={data.settings} onUpdate={functions.handleSettingChange} />

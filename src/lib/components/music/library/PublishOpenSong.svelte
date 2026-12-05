@@ -39,7 +39,7 @@
   {@const song = stored.id}
   {@const name = stored.name}
   <AppButton
-    style="margin-top:0.5rem;width:fit-content"
+    style="width:fit-content"
     onclick={() => guarded(song, name, () => void openPublishPage(song))}
   >
     {#snippet icon()}

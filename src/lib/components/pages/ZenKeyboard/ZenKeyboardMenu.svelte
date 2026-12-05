@@ -251,7 +251,7 @@
 
   {#snippet panel()}
     <MenuPanelWrapper>
-      <MenuPanel title={t('menu:settings')} id="Settings">
+      <MenuPanel id="Settings">
         <SettingsPane
           {settings}
           onUpdate={handleSettingChange}

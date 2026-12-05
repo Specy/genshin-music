@@ -362,33 +362,6 @@
   {#snippet panel()}
     <MenuPanelWrapper style={inPreview ? 'position:absolute' : ''}>
       <MenuPanel id="Songs">
-        <div class="songs-buttons-wrapper">
-          <HelpTooltip>
-            <ul>
-              <li>{t('tutorials:composer.li_1')}</li>
-              <li>{t('tutorials:composer.li_2')}</li>
-              <li>{t('tutorials:composer.li_3')}</li>
-              <li>{t('tutorials:composer.li_4')}</li>
-              <li>{t('tutorials:composer.li_5')}</li>
-              <li>{t('tutorials:composer.li_6')}</li>
-            </ul>
-          </HelpTooltip>
-          <AppButton
-            onclick={() => {
-              functions.changeMidiVisibility(true);
-              toggleMenu();
-            }}
-            style="margin-left:auto"
-          >
-            {t('composer:create_from_midi_or_audio')}
-          </AppButton>
-          <AppButton onclick={functions.createNewSong}>
-            {#snippet icon()}
-              <IconPlus />
-            {/snippet}
-            {t('composer:create_new_song')}
-          </AppButton>
-        </div>
         <!-- functions.loadSong/.downloadSong/.renameSong are read inline here, not
                      destructured into a top-level const: that would only capture $props()'s
                      initial functions reference and go stale on later updates. -->
@@ -397,7 +370,6 @@
           exclude={excludedSongs}
           SongComponent={ComposerSongRow}
           selectable
-          style="margin-top:0.6rem"
           onCreateFolder={createFolder}
           componentProps={{
             folders: folderStore.folders,
@@ -413,7 +385,7 @@
             },
           }}
         >
-          {#snippet importButton()}
+          {#snippet actions()}
             <FilePicker onPick={importFile} as="file" multiple={true}>
               <AppButton>
                 {#snippet icon()}
@@ -422,25 +394,53 @@
                 {t('menu:import_song_sheet')}
               </AppButton>
             </FilePicker>
+            <AppButton
+              onclick={() => {
+                functions.changeMidiVisibility(true);
+                toggleMenu();
+              }}
+            >
+              {t('composer:create_from_midi_or_audio')}
+            </AppButton>
+            <!-- The panel's main action, so the one primary (accent) button in it. -->
+            <AppButton cssVar="accent" onclick={functions.createNewSong}>
+              {#snippet icon()}
+                <IconPlus />
+              {/snippet}
+              {t('composer:create_new_song')}
+            </AppButton>
           {/snippet}
         </SongMenu>
-        <div class="songs-buttons-wrapper" style="margin-top:auto">
-          <!-- Closing the panel is still worth doing (the format dialog would otherwise open over
-               an open menu), but not behind a timer any more: the old recorder waited 300 ms so
-               the panel had finished sliding away before it started capturing the performance,
-               and an offline render has nothing to be disturbed by. -->
-          <AppButton
-            style="margin-top:0.5rem;width:fit-content"
-            onclick={() => {
-              isOpen = false;
-              functions.exportCurrentSongAudio();
-            }}
-          >
-            {t('composer:export_audio')}
-          </AppButton>
-          {#if music.on}
-            <PublishOpenSong id={data.currentSongId} />
-          {/if}
+        <!-- The panel's foot (App.css's `.songs-panel-foot`): how the panel works on the left, what
+             to do with the open song on the right. -->
+        <div class="songs-panel-foot">
+          <HelpTooltip above>
+            <ul>
+              <li>{t('tutorials:composer.li_1')}</li>
+              <li>{t('tutorials:composer.li_2')}</li>
+              <li>{t('tutorials:composer.li_3')}</li>
+              <li>{t('tutorials:composer.li_4')}</li>
+              <li>{t('tutorials:composer.li_5')}</li>
+              <li>{t('tutorials:composer.li_6')}</li>
+            </ul>
+          </HelpTooltip>
+          <div class="songs-panel-foot-actions">
+            <!-- Closing the panel is still worth doing (the format dialog would otherwise open over
+                 an open menu), but not behind a timer any more: the old recorder waited 300 ms so
+                 the panel had finished sliding away before it started capturing the performance,
+                 and an offline render has nothing to be disturbed by. -->
+            <AppButton
+              onclick={() => {
+                isOpen = false;
+                functions.exportCurrentSongAudio();
+              }}
+            >
+              {t('composer:export_audio')}
+            </AppButton>
+            {#if music.on}
+              <PublishOpenSong id={data.currentSongId} />
+            {/if}
+          </div>
         </div>
       </MenuPanel>
       <MenuPanel id="Settings">

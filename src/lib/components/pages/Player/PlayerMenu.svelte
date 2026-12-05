@@ -44,6 +44,7 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import IconUpload from '~icons/fa6-solid/upload';
+  import IconDownload from '~icons/fa6-solid/download';
   //the composer's own icon, and the same one the Home menu's composer card wears
   //(Home.svelte's `faCompactDiscIcon`) - this button goes to the same place, so it says so
   //with the same glyph
@@ -468,33 +469,10 @@
         {t('menu:select_menu')}
       </MenuPanel>
       <MenuPanel id="Songs">
-        <div class="songs-buttons-wrapper">
-          <HelpTooltip>
-            <ul>
-              <li>{t('tutorials:player.li_1')}</li>
-              <li>{t('tutorials:player.li_2')}</li>
-              <li>{t('tutorials:player.li_3')}</li>
-              <li>{@render faCrosshairsListIcon()}: {t('tutorials:player.li_4')}</li>
-              <li>{@render faRegCircleListIcon()}: {t('tutorials:player.li_5')}</li>
-              {#if globalConfigStore.state.IS_MIDI_AVAILABLE}
-                <li>{t('tutorials:player.li_6')}</li>
-              {/if}
-            </ul>
-          </HelpTooltip>
-          <AppLink href="/composer" style="margin-left:auto">
-            <AppButton>
-              {#snippet icon()}
-                <IconCompactDisc />
-              {/snippet}
-              {t('menu:compose_song')}
-            </AppButton>
-          </AppLink>
-        </div>
         <SongMenu
           songs={songsStore.songs}
           exclude={excludedSongs}
           onCreateFolder={createFolder}
-          style="margin-top:0.6rem"
           SongComponent={PlayerSongRow}
           selectable
           componentProps={{
@@ -509,7 +487,7 @@
             },
           }}
         >
-          {#snippet importButton()}
+          {#snippet actions()}
             <FilePicker onPick={importSong} as="file" multiple={true}>
               <AppButton>
                 {#snippet icon()}
@@ -518,12 +496,36 @@
                 {t('menu:import_song_sheet')}
               </AppButton>
             </FilePicker>
+            <!-- The panel's main action, so the one primary (accent) button in it. -->
+            <AppLink href="/composer">
+              <AppButton cssVar="accent">
+                {#snippet icon()}
+                  <IconCompactDisc />
+                {/snippet}
+                {t('menu:compose_song')}
+              </AppButton>
+            </AppLink>
           {/snippet}
         </SongMenu>
-        <div
-          style="margin-top:auto;padding-top:0.5rem;width:100%;display:flex;justify-content:flex-end"
-        >
-          <AppButton style="margin-left:auto" onclick={downloadAllSongs}>
+        <!-- The panel's foot (App.css's `.songs-panel-foot`): how the panel works on the left, the
+             backup on the right. -->
+        <div class="songs-panel-foot">
+          <HelpTooltip above>
+            <ul>
+              <li>{t('tutorials:player.li_1')}</li>
+              <li>{t('tutorials:player.li_2')}</li>
+              <li>{t('tutorials:player.li_3')}</li>
+              <li>{@render faCrosshairsListIcon()}: {t('tutorials:player.li_4')}</li>
+              <li>{@render faRegCircleListIcon()}: {t('tutorials:player.li_5')}</li>
+              {#if globalConfigStore.state.IS_MIDI_AVAILABLE}
+                <li>{t('tutorials:player.li_6')}</li>
+              {/if}
+            </ul>
+          </HelpTooltip>
+          <AppButton onclick={downloadAllSongs}>
+            {#snippet icon()}
+              <IconDownload />
+            {/snippet}
             {t('menu:download_all_songs_backup')}
           </AppButton>
         </div>

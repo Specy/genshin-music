@@ -57,7 +57,7 @@
     align-items: center;
     justify-content: center;
     width: 1.8rem;
-    margin-left: 0.4rem;
+    margin-left: 0.625rem;
   }
 
   .selection-row-label {
@@ -65,26 +65,31 @@
     flex: 1;
     min-width: 0;
     align-items: center;
-    padding: 0.4rem;
+    gap: 0.375rem;
+    padding: 0.3125rem 0.3125rem 0.3125rem 0.625rem;
     cursor: pointer;
   }
 
   .selection-row-mark + .selection-row-label {
-    padding-left: 0;
+    padding-left: 0.375rem;
   }
 
   /* The margins of a page row's name. */
   .selection-row-name {
     flex: 1;
     min-width: 0;
-    margin-left: 0.3rem;
-    margin-right: 0.45rem;
     word-break: break-word;
     font-size: 1rem;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
 
-  /* The size of a page row's button, flush with the row's end as its "⋯" is: the row is as tall
-     as it was. */
+  /* The size of a page row's "⋯" button and in its place, at the row's end inside its padding:
+     the row is as tall as it was. */
   .selection-row-box {
     display: flex;
     flex-shrink: 0;

@@ -14,6 +14,7 @@
    * The page leaves the card out on the author's own song.
    */
   import IconSpinner from '~icons/fa6-solid/spinner';
+  import IconSignIn from '~icons/fa6-solid/right-to-bracket';
   import AppButton from '../../inputs/AppButton.svelte';
   import ScoreInput from './ScoreInput.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -135,7 +136,10 @@
           <div>{t('library_song:sign_in_to_review')}</div>
           <div class="your-review-note">{t('library_song:score_kept')}</div>
         </div>
-        <AppButton cssVar="accent" onclick={() => onSignIn(score)}>{t('music:sign_in')}</AppButton>
+        <AppButton cssVar="accent" onclick={() => onSignIn(score)}>
+          {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
+          {t('music:sign_in')}
+        </AppButton>
       </div>
     {:else if draft !== null && draft.hasSaved}
       <div class="your-review-end">

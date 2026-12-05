@@ -171,8 +171,8 @@
         stroke-width="2"
         viewBox="0 0 16 16"
         style="transform:rotate({expanded ? 90 : 0}deg);transition:all 0.2s"
-        height="18"
-        width="18"
+        height="14"
+        width="14"
         xmlns="http://www.w3.org/2000/svg"
         ><path
           fill-rule="evenodd"
@@ -326,15 +326,15 @@
 </div>
 
 <style>
+  /* A well in the panel's paper (SongMenu passes ThemeVars.svelte's --menu-well). Its padding is
+     the header button's and SongFolderContent's own, as it always was. */
   .folder {
     display: flex;
     flex-direction: column;
-    border-radius: 0.4rem;
-    margin: 0.4rem 0;
+    border-radius: 0.625rem;
   }
 
   .folder-header {
-    border-radius: 0.4rem 0.4rem 0 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -355,7 +355,7 @@
   .folder-header-button input {
     min-width: 0;
     background-color: transparent;
-    color: var(--menu-background-text);
+    color: inherit;
     border: none;
     outline: solid 2px var(--secondary);
     font-family: var(--font-main);
@@ -364,22 +364,37 @@
 
   .folder-name {
     font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.2;
     padding: 0;
     max-width: 20rem;
     padding-left: 0.3rem;
   }
 
+  /* The folder's own "⋯" (FloatingDropdown's SongActionButton): plain on the well, the header's
+     height, rather than a filled square standing out of it. Its open state paints itself inline. */
+  .folder-header :global(.song-button) {
+    width: 1.75rem;
+    height: 1.625rem;
+    margin: 0;
+    background-color: transparent;
+    color: inherit;
+  }
+
   /* While selecting: the folder's checkbox (TickBox, a component of its own), last in the header
      and outside its own button, over the checkboxes of its rows. */
+  /* Centred over the rows' checkboxes (SelectionRow.svelte), which are centred 1.3125rem in from
+     the row's end; the rows end SongFolderContent's padding in from the folder's edge, and this
+     header's own padding-right is 0.5rem. */
   .folder-header :global(.folder-tick-box) {
-    margin: 0 0.775rem 0 0.4rem;
+    margin: 0 0.6875rem 0 0.4rem;
   }
 
   /* SongFolderContent's padding is 0.1rem less here, and the rows' checkboxes that much nearer
      the folder's edge. */
   @media only screen and (max-width: 920px) {
     .folder-header :global(.folder-tick-box) {
-      margin-right: 0.675rem;
+      margin-right: 0.5875rem;
     }
   }
 
@@ -387,7 +402,7 @@
   .folder-tick-count {
     flex-shrink: 0;
     margin-left: auto;
-    padding: 0.1rem 0.55rem;
+    padding: 0.05rem 0.45rem;
     border-radius: 1rem;
     background-color: var(--accent);
     color: var(--accent-text);

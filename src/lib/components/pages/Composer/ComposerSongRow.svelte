@@ -6,7 +6,6 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { sayWithPlace } from '$lib/music/songPlaces.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import FloatingDropdown from '$cmp/utility/FloatingDropdown.svelte';
@@ -44,10 +43,6 @@
       exportSongAudio: (song: SerializedSong) => void;
     };
   } = $props();
-
-  const buttonStyle = $derived(
-    `background-color:${ThemeProvider.layer('primary', 0.15).toString()}`
-  );
 
   let isRenaming = $state(false);
   // songName is a $derived directly overridden by the rename input below (Svelte 5.25+ allows
@@ -272,9 +267,7 @@
           {@attach (el) => el.focus()}
         />
       {:else}
-        <div style="margin-left:0.3rem">
-          {songName}
-        </div>
+        <div class="song-name-text">{songName}</div>
       {/if}
       <Tooltip>
         {isRenaming ? t('menu:song_name') : t('menu:open_in_composer')}
@@ -287,7 +280,6 @@
       <FloatingDropdown
         Icon={FaEllipsisH}
         ignoreClickOutside={isRenaming}
-        style={buttonStyle}
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}
       >

@@ -13,7 +13,6 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import SongActionButton from '$cmp/inputs/SongActionButton.svelte';
   import FloatingDropdown from '$cmp/utility/FloatingDropdown.svelte';
@@ -58,9 +57,6 @@
   // functions.xxx is read inline at each call site (not destructured into local consts at setup
   // time): a top-level destructure of a $props() field only captures its initial value, so it
   // would go stale if the parent later passes new functions.
-  const buttonStyle = $derived(
-    `background-color:${ThemeProvider.layer('primary', 0.15).toString()}`
-  );
 
   let isRenaming = $state(false);
   // songName is a $derived directly overridden by the rename input below (Svelte 5.25+ allows
@@ -258,9 +254,7 @@
           {@attach (el) => el.focus()}
         />
       {:else}
-        <div style="margin-left:0.3rem">
-          {songName}
-        </div>
+        <div class="song-name-text">{songName}</div>
       {/if}
       <Tooltip>
         {isRenaming ? t('menu:song_name') : t('menu:play_song')}
@@ -273,35 +267,33 @@
       <!-- ONE BUTTON PER MODE, play included: clicking the song's name starts it in play mode and
            always has, but that is a target nothing marks as a button next to two that are - so the
            three modes are offered as three glyphs, and this one calls the very same `playSong`. -->
-      <SongActionButton
-        onclick={playSong}
-        tooltip={t('menu:play_song')}
-        ariaLabel={t('menu:play_song')}
-        style={buttonStyle}
-      >
-        <IconMusic />
-      </SongActionButton>
+      <div class="song-action-group">
+        <SongActionButton
+          onclick={playSong}
+          tooltip={t('menu:play_song')}
+          ariaLabel={t('menu:play_song')}
+        >
+          <IconMusic style="transform:scale(0.95)" />
+        </SongActionButton>
 
-      <SongActionButton
-        onclick={practiceSong}
-        ariaLabel={t('player:practice_mode_description', { song_name: data.name })}
-        tooltip={t('player:practice_mode')}
-        style={buttonStyle}
-      >
-        <IconCrosshairs />
-      </SongActionButton>
+        <SongActionButton
+          onclick={practiceSong}
+          ariaLabel={t('player:practice_mode_description', { song_name: data.name })}
+          tooltip={t('player:practice_mode')}
+        >
+          <IconCrosshairs />
+        </SongActionButton>
 
-      <SongActionButton
-        onclick={approachSong}
-        tooltip={t('player:approach_mode')}
-        ariaLabel={t('player:approach_mode_description', { song_name: data.name })}
-        style={buttonStyle}
-      >
-        <IconCircle />
-      </SongActionButton>
+        <SongActionButton
+          onclick={approachSong}
+          tooltip={t('player:approach_mode')}
+          ariaLabel={t('player:approach_mode_description', { song_name: data.name })}
+        >
+          <IconCircle />
+        </SongActionButton>
+      </div>
       <FloatingDropdown
         Icon={FaEllipsisH}
-        style={buttonStyle}
         ignoreClickOutside={isRenaming}
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}

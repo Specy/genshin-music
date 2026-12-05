@@ -12,6 +12,7 @@
    * only, with "Sign in", which a cross hides for good on this device.
    */
   import { tick } from 'svelte';
+  import IconSignIn from '~icons/fa6-solid/right-to-bracket';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
   import IconXmark from '~icons/fa6-solid/xmark';
   import AppButton from '../inputs/AppButton.svelte';
@@ -127,6 +128,7 @@
             style="min-width:auto;padding:0.25rem 0.65rem;border-radius:0.35rem;font-size:0.8rem;line-height:1.2"
             onclick={() => void signIn(undefined, { landOnAccount: true })}
           >
+            {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
             {t('music:sign_in')}
           </AppButton>
           {#if line.kind === 'signed-out'}
@@ -135,7 +137,8 @@
               ariaLabel={t('places:hide_line')}
               tooltip={t('places:hide_line')}
               tooltipPosition="left"
-              style="background-color:transparent;color:inherit;font-size:0.8rem"
+              variant="transparent"
+              style="color:inherit;font-size:0.8rem"
               onclick={() => {
                 localStorage.setItem(HIDDEN, 'yes');
                 hidden = true;
@@ -166,8 +169,10 @@
     color: var(--menu-background-text);
   }
 
+  /* At the bottom of the Songs panel (SongMenu fills the panel), not under the last folder. */
   .place-status-bottom {
-    margin-top: 0.45rem;
+    margin-top: auto;
+    padding-top: 0.45rem;
     margin-bottom: 0;
   }
 

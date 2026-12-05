@@ -709,9 +709,9 @@ describe('the filter by place, in the Songs panel search', () => {
         switchOn(signedIn({songs: new Map([['song-a', UP_TO_DATE]])}))
         panel()
         await vi.waitFor(() => expect(filtersButton()).not.toBeNull(), {timeout: 10000})
-        // In the search field, which takes the row's free width; the Filters are closed to begin with.
+        // In the search field (which always takes the row's free width); the Filters are closed to
+        // begin with.
         expect(filtersButton()?.closest('.search')).not.toBeNull()
-        expect(target.querySelector('.search')?.classList.contains('search-grow')).toBe(true)
         expect(target.querySelector('.song-filters')).toBeNull()
         filtersButton()?.click()
         flushSync()
