@@ -36,7 +36,14 @@
     <p>
       The music App Service at music-api.specy.app stores Synced Songs and folders you sync, songs
       you publish, reviews you leave and changes you make to your music profile. Publishing a song
-      makes its title, notes and other published details available in the Song Library.
+      makes its title, notes and other published details available in the Song Library. When you
+      download a song from the Song Library, the App Service records the download, with its date, in
+      your account.
+    </p>
+    <p>
+      If you report a song or a profile, the App Service keeps the report: what it is about, the
+      reason you chose and any note you write. A report you send while signed in is kept with your
+      account.
     </p>
     <p>
       The music App Service sets its own <code>{signInCookie}</code> cookie to keep you signed in to {appName}.
