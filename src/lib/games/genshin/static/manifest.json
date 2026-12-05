@@ -91,6 +91,6 @@
   "start_url": ".",
   "display": "fullscreen",
   "orientation": "landscape",
-  "theme_color": "#63aea7",
-  "background_color": "#495466"
+  "theme_color": "#222b40",
+  "background_color": "#151b2b"
 }

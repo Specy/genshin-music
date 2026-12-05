@@ -331,10 +331,10 @@ export async function keptShell(
 
 /** The App's default theme (ThemeSettings in $core/BaseSettings): background, buttons, edge, text. */
 const COLOURS = {
-  background: '#394248',
-  primary: '#495466',
-  secondary: '#8c7063',
-  accent: '#63aea7',
+  background: '#151b2b',
+  primary: '#222b40',
+  secondary: '#9e8961',
+  accent: '#d9b26a',
   text: '#eae8e6',
 } as const;
 

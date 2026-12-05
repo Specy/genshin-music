@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { game } from '$game';
   import { IS_BETA } from '$lib/env';
   import { CANONICAL_ORIGIN, NOINDEX_PATHS } from '$lib/seo';
   import { appPathname, gameAsset } from '$lib/utils/appPathname';
@@ -60,5 +61,5 @@
   {/if}
   <!-- This is the SECOND theme-color meta in document order (see header) -
          the dynamic FIRST one comes from ThemeVars.svelte. -->
-  <meta name="theme-color" content="#63aea7" />
+  <meta name="theme-color" content={game.meta.themeColor} />
 </svelte:head>

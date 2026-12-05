@@ -400,6 +400,10 @@ export const MIDISettings = {
 export type MidiSettingsType = typeof MIDISettings
 
 
+/**
+ * The App's default theme, Midnight Gold. The theme it replaced is still offered as "Classic"
+ * (defaultThemes.ts), and a theme a person makes starts from this one (BaseTheme).
+ */
 export const ThemeSettings = {
     editable: false,
     id: null,
@@ -407,67 +411,67 @@ export const ThemeSettings = {
     other: {
         backgroundImageMain: '',
         backgroundImageComposer: '',
-        name: 'Default',
+        name: 'Midnight Gold',
     },
     data: {
         background: {
             name: 'background',
             css: 'background',
-            value: '#394248',
+            value: '#151b2b',
             text: BASE_THEME_CONFIG.text.light
         },
         primary: {
             name: 'primary',
             css: 'primary',
-            value: '#495466',
+            value: '#222b40',
             text: BASE_THEME_CONFIG.text.light
         },
         secondary: {
             name: 'secondary',
             css: 'secondary',
-            value: '#8c7063',
-            text: BASE_THEME_CONFIG.text.light
+            value: '#9e8961',
+            text: BASE_THEME_CONFIG.text.dark
         },
         accent: {
             name: 'accent',
             css: 'accent',
-            value: '#63aea7',
+            value: '#d9b26a',
             text: BASE_THEME_CONFIG.text.dark
         },
         composer_accent: {
             name: 'composer_accent',
             css: 'composer-accent',
-            value: '#2A8C84',
+            value: '#3a9e98',
             text: BASE_THEME_CONFIG.text.dark
         },
         icon_color: {
             name: 'icon_color',
             css: 'icon-color',
-            value: '#d3bd8e',
+            value: '#e8cf96',
             text: BASE_THEME_CONFIG.text.dark
         },
         menu_background: {
             name: 'menu_background',
             css: 'menu-background',
-            value: 'rgba(237, 229, 216, 0.95)',
+            value: '#efe6d4',
             text: BASE_THEME_CONFIG.text.dark
         },
         note_background: {
             name: 'note_background',
             css: 'note-background',
-            value: APP_NAME === 'Genshin' ? '#fff9ef' : '#495466',
-            text: BASE_THEME_CONFIG.text.note
+            value: game.features.hasNoteFrame ? '#1f2940' : '#2a3550',
+            text: BASE_THEME_CONFIG.text.light
         },
         composer_main_layer: {
             name: "composer_main_layer",
             css: "composer-main-layer",
-            value: "#d3bd8e",
+            value: "#e8cf96",
             text: BASE_THEME_CONFIG.text.dark
         },
         composer_secondary_layer: {
             name: "composer_secondary_layer",
             css: "composer-secondary-layer",
-            value: "#de6b45",
+            value: "#7fb0d9",
             text: BASE_THEME_CONFIG.text.dark
         }
     }
