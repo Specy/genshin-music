@@ -1478,9 +1478,12 @@
     font-weight: 700;
   }
 
-  /* The border kept, unseen, so that the label does not move as the state changes. */
+  /* A tile, so the outline goes: the bevel lines are drawn inside a border, and a transparent one left
+     a band of tile outside them that read as a second edge. Its width moves into the padding so that
+     the label does not move as the state changes (the height is fixed). */
   .song-actions :global(.song-keep-again) {
-    border-color: transparent;
+    border: 0;
+    padding: 0 calc(1.375rem + 2px);
     background-color: var(--inner-tile);
     box-shadow: var(--bevel);
   }
