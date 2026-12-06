@@ -42,7 +42,7 @@ jobs:
       - name: Publish Genshin/Sky Music Nightly Beta as single domain
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CF_PAGES_TOKEN }}
+          apiToken: ${{ secrets.CF_BETA_WORKERS_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           # With no music service (MUSIC_SERVICE_ORIGIN_BETA unset) the Worker goes with no MUSIC binding (wrangler.jsonc).
           command: deploy --env ${{ vars.MUSIC_SERVICE_ORIGIN_BETA != '' && 'single-domain-beta' || 'single-domain-beta-off' }}
