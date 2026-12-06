@@ -114,7 +114,6 @@
   const opened = new SvelteSet<string>();
   const away = $derived(online ? null : t('publish:offline'));
   const libraryPath = resolve('/[library=library]', { library: 'library' });
-  const accountPath = resolve('/[account=account]', { account: 'account' });
 
   onMount(() => {
     setPageVisited('ownSongs');
@@ -165,7 +164,7 @@
 
   /** The library's page showing only the Remixes made directly from the song `id`, of every game. */
   function remixesOf(id: string): string {
-    return `${libraryPath}?games=all&madeFrom=${encodeURIComponent(id)}`;
+    return `/library?games=all&madeFrom=${encodeURIComponent(id)}`;
   }
 </script>
 
@@ -189,7 +188,7 @@
 {#snippet heading()}
   <PageHeader
     class="own-figures-heading"
-    back={{ href: accountPath, label: t('account:page_title') }}
+    back={{ href: '/account', label: t('account:page_title') }}
     title={t('own_songs:page_title')}
   />
 {/snippet}

@@ -6,7 +6,6 @@
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
-  import { resolve } from '$app/paths';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import LibraryFooter from '$cmp/music/library/LibraryFooter.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
@@ -44,7 +43,7 @@
     <div class="author-route">
       <PageHeader
         back={{
-          href: resolve('/[library=library]', { library: 'library' }),
+          href: '/library',
           label: t('library:title'),
         }}
       />

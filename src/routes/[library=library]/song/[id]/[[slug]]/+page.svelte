@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { browser } from '$app/env';
-  import { resolve } from '$app/paths';
   import { game } from '$game';
   import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
@@ -45,7 +44,7 @@
     <div class="song-starting">
       <PageHeader
         back={{
-          href: resolve('/[library=library]', { library: 'library' }),
+          href: '/library',
           label: t('library:title'),
         }}
       />

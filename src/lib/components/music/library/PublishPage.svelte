@@ -860,7 +860,7 @@
 <div class="publish-page" bind:this={pageElement}>
   <PageHeader
     back={{
-      href: resolve('/[library=library]', { library: 'library' }),
+      href: '/library',
       label: t('library:title'),
     }}
     title={shown.kind === 'form'

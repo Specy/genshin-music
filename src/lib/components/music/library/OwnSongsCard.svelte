@@ -57,7 +57,6 @@
   });
   const away = $derived(online ? null : t('publish:offline'));
   const songsPath = resolve('/[account=account]/songs', { account: 'account' });
-  const publishPath = resolve('/[library=library]/publish', { library: 'library' });
 
   onMount(() => () => figures.stop());
 
@@ -121,7 +120,7 @@
           </AppButton>
         {/if}
         <!-- The Publish page with no song picked: it lists the person's songs to pick from. -->
-        <AppLink class="own-songs-publish" href={publishPath}>
+        <AppLink class="own-songs-publish" href="/library/publish">
           <IconGlobe aria-hidden="true" />
           {t('library:publish_song')}
         </AppLink>

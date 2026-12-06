@@ -838,7 +838,7 @@
 {/snippet}
 
 <div class="song-page">
-  <PageHeader class="song-back" back={{ href: libraryPath, label: t('library:title') }} />
+  <PageHeader class="song-back" back={{ href: '/library', label: t('library:title') }} />
   {#if shown.kind === 'ready' && song !== null}
     {@const view = shown.page}
     {@const named = authorName(song.author)}
