@@ -590,6 +590,7 @@
     "logs_copied": "로그가 클립보드에 복사되었습니다",
     "logs_copy_failed": "로그를 복사할 수 없습니다. 대신 다운로드해 보세요.",
     "no_logs": "기록된 오류가 없습니다",
+    "error_code": "오류 코드: {{code}}",
     "report_instructions": "문제가 발생했다면 로그를 다운로드하여 Discord로 보내 주세요."
   },
   "donate": {

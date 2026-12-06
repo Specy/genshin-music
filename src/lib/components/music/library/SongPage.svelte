@@ -856,6 +856,7 @@
           <div class="song-title-row" bind:this={titleRow}>
             <h1 class="song-title">{song.title}</h1>
             <FloatingDropdown
+              surface="library.song-menu"
               Icon={FaEllipsisH}
               class="song-more"
               offset={2.75}

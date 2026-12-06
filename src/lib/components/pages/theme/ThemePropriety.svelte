@@ -81,6 +81,7 @@
 
   // Back closes the colour picker the person opened, as its cancel button does.
   closesOnBack(
+    'theme.color-picker',
     () => isSelected,
     () => cancel()
   );

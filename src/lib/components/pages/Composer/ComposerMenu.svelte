@@ -362,7 +362,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper style={inPreview ? 'position:absolute' : ''}>
+    <MenuPanelWrapper surface="composer.menu" style={inPreview ? 'position:absolute' : ''}>
       <MenuPanel id="Songs">
         <!-- functions.loadSong/.downloadSong/.renameSong are read inline here, not
                      destructured into a top-level const: that would only capture $props()'s

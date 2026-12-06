@@ -110,6 +110,7 @@
 {#if open !== null}
   {#key open}
     <DialogFrame
+      surface="sync.move-songs"
       class="move-songs"
       look={{ width: 'wide', actions: 'end' }}
       head={{

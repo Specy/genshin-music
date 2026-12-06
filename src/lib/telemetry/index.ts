@@ -12,10 +12,13 @@
  * Collector for everyone when an address is configured, Google Analytics for its old events, the
  * console in development. A caller never knows which.
  *
- * Seams for the work after this module (each documented where it lives):
- * - surfaces: `emit('surface.open' | 'surface.close', ...)` from closesOnBack.svelte.ts;
- * - error reports: `report()` below, with `lastRequestId()` (./requestIds.ts);
- * - web vitals and timings: `emit('perf.*')` and `span('timing.*')`;
+ * What is counted by itself (each documented where it lives):
+ * - surfaces and tabs: ./surfaces.ts, through closesOnBack.svelte.ts (every surface named by its
+ *   caller) and MenuPanelWrapper's panels;
+ * - error reports: the App's logs (LogsStore) through ./errorReports.ts and `report()` below, with
+ *   the request ID a failed music call tagged its failure with (./requestIds.ts, withRequestId);
+ * - web vitals: ./webVitals.ts, as the page first hides; timings: `span('timing.*')` where each
+ *   thing starts and ends (./catalog/ui.ts lists them);
  * - the consent question: `telemetryConsent.state` (reactive) and `setConsent()`;
  * - new events: a name in its domain's file under ./catalog.
  */
@@ -71,6 +74,17 @@ function now(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
+/**
+ * A name from configuration (an instrument's, such as `Vintage-Lyre` or `SFX_TR-909`) made the
+ * detail of an event: lower-cased, and only where it then has the Collector's shape of a word
+ * (EVENT_WORD_PATTERN in @specy/specy-client/events, at most 48 characters); undefined otherwise.
+ * Never for text a person typed.
+ */
+export function eventWord(name: string): string | undefined {
+  const word = name.toLowerCase();
+  return word.length <= 48 && /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(word) ? word : undefined;
+}
+
 /** Keeps the person's answer about telemetry (./consent.svelte.ts) and tells every sink. */
 export function setConsent(next: Consent): void {
   try {
@@ -89,8 +103,8 @@ export function flush(): void {
 /**
  * Sends an Error Report of `failure` to the Collector at once and gives the code to show the
  * person, or null when none is sent (no Collector, or the visit's allowance is spent). The report
- * never carries the visit ID; give it `requestId: lastRequestId()` for a failed call. Nothing calls
- * it yet: the error reports are the next piece of work (the spec's "Errors and logs").
+ * never carries the visit ID; give it the request ID of the failed call where it is known. The
+ * App's logs go through ./errorReports.ts, which sends each error once and at most five a visit.
  */
 export function report(failure: unknown, context?: { requestId?: string }): string | null {
   try {

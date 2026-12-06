@@ -591,6 +591,7 @@
         "logs_copied": "Hata kayıtları panoya kopyalandı",
         "logs_copy_failed": "Hata kayıtları kopyalanamadı. Bunun yerine indirmeyi deneyin.",
         "no_logs": "Kaydedilmiş hata yok",
+        "error_code": "Hata kodu: {{code}}",
         "report_instructions": "Bir sorun oluştuysa hata kayıtlarını indirin ve Discord üzerinden bize gönderin."
     },
     "donate": {

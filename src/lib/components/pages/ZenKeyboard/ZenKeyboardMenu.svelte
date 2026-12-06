@@ -187,6 +187,7 @@
 </IconButton>
 <div style="position:absolute;top:0.5rem;right:2.8rem">
   <FloatingSelection
+    surface="zen-keyboard.pitch"
     value={settings.pitch.value}
     items={pitchesLabels}
     Icon={ioMdMusicalNoteIcon}
@@ -200,6 +201,7 @@
 </div>
 <div style="position:absolute;top:0.5rem;right:0.5rem">
   <FloatingSelection
+    surface="zen-keyboard.instrument"
     value={settings.instrument.value}
     items={instrumentLabels}
     Icon={mdPianoIcon}
@@ -250,7 +252,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper>
+    <MenuPanelWrapper surface="zen-keyboard.menu">
       <MenuPanel id="Settings">
         <SettingsPane
           {settings}

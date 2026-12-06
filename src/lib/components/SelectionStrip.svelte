@@ -78,7 +78,12 @@
     >
       {allTicked ? t('menu:select_none') : t('menu:select_all')}
     </button>
-    <FloatingDropdown Icon={FaEllipsisH} style={buttonStyle} tooltip={t('menu:selection_actions')}>
+    <FloatingDropdown
+      surface="songs.selection-menu"
+      Icon={FaEllipsisH}
+      style={buttonStyle}
+      tooltip={t('menu:selection_actions')}
+    >
       <SelectionActions {songs} {busy} run={(action) => void run(action)} />
     </FloatingDropdown>
   </div>

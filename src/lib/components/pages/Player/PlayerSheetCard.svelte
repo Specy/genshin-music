@@ -185,7 +185,8 @@
   const isFullscreen = $derived.by(() => fullscreenPhase === 'open');
 
   // Back closes the expanded sheet the person opened, as Escape does.
-  closesOnBack(
+  const surface = closesOnBack(
+    'player.sheet-fullscreen',
     () => isFullscreen,
     () => collapseFullscreen()
   );
@@ -738,7 +739,9 @@
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (isFullscreen && e.code === 'Escape') collapseFullscreen();
+    if (!isFullscreen || e.code !== 'Escape') return;
+    surface.closing('escape');
+    collapseFullscreen();
   }
 
   function handleWindowPointerDown(e: PointerEvent) {
@@ -748,6 +751,7 @@
     //the frame popover is a SIBLING of the card (the containing-block trap) - a press on one of
     //its items belongs to this surface, and "Go to here" must not also collapse the view
     if (target.closest?.('.frame-popover')) return;
+    surface.closing('backdrop');
     collapseFullscreen();
   }
 </script>

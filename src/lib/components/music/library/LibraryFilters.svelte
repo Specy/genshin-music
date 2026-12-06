@@ -180,7 +180,8 @@
   }
 
   // Back closes the panel, which the page draws only while it is open, as "Done" does.
-  closesOnBack(
+  const surface = closesOnBack(
+    'library.filters',
     () => true,
     () => close()
   );
@@ -202,6 +203,7 @@
       (button !== null && path.includes(button))
     )
       return;
+    surface.closing('backdrop');
     onClose();
     // The press moved the focus to whatever it pressed; a press on nothing that takes it, or a
     // focus left in the panel, goes back to the button.
@@ -215,6 +217,7 @@
   onkeydown={(event) => {
     if (event.key !== 'Escape' || event.defaultPrevented || panel?.inert) return;
     event.preventDefault();
+    surface.closing('escape');
     close();
   }}
 />

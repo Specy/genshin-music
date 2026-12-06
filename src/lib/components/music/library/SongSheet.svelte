@@ -301,6 +301,7 @@
       {#snippet aside()}
         <!-- The Sheet Visualizer's settings, in a dropdown drawn as a Settings panel is. -->
         <FloatingDropdown
+          surface="library.sheet-settings"
           Icon={IconGear}
           class="song-sheet-settings"
           tooltip={t('menu:settings_menu')}

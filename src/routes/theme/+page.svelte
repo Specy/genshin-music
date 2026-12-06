@@ -34,6 +34,7 @@
   import IconPlus from '~icons/fa6-solid/plus';
   import FoldPill from '$cmp/inputs/FoldPill.svelte';
   import IconUpload from '~icons/fa6-solid/upload';
+  import { tabChosen } from '$lib/telemetry/surfaces';
 
   onMount(() => {
     setPageVisited('theme');
@@ -276,8 +277,10 @@
         <AppButton
           class="box-shadow"
           toggled={true}
-          onclick={() =>
-            (selectedPagePreview = selectedPagePreview === 'composer' ? 'player' : 'composer')}
+          onclick={() => {
+            selectedPagePreview = selectedPagePreview === 'composer' ? 'player' : 'composer';
+            tabChosen('theme.preview', selectedPagePreview);
+          }}
         >
           {selectedPagePreview === 'composer' ? t('theme:view_player') : t('theme:view_composer')}
         </AppButton>

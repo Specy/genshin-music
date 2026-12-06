@@ -793,6 +793,7 @@ export const i18n_en = {
     logs_copied: 'Logs copied to the clipboard',
     logs_copy_failed: 'Could not copy the logs, try downloading them instead',
     no_logs: 'No errors logged',
+    error_code: 'Error code: {{code}}',
     report_instructions:
       'If something went wrong, download the logs and send them to us on Discord.',
   },

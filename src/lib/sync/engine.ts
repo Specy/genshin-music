@@ -84,6 +84,7 @@ import { decodeSongFile, encodeSongFile, sameContent, sameSong } from './songFil
 import { serializedCopy } from '$core/Songs/songLibrary';
 import { inTabLock, type SyncLock, type TabChannel } from './tabs';
 import { MemoryReplaced } from './replaced';
+import { span } from '$lib/telemetry';
 
 export interface SyncClock {
   now(): number;
@@ -1243,6 +1244,8 @@ export class SyncEngine {
       const profile = session.profile.id;
       if ((await this.memory.account(profile)).retryAt > this.clock.now()) return;
       this.busy = true;
+      // A round that ends well is timed; one stopped by a failure is not.
+      const round = span('timing.sync.round');
       try {
         this.sent = false;
         await this.leaveEmptiedFolders(profile);
@@ -1259,6 +1262,7 @@ export class SyncEngine {
         }));
         this.offline = false;
         this.limited = false;
+        round();
       } catch (error) {
         // A newer build took the memory over: nothing more is noted, and the person is asked to
         // reload (SyncStore).

@@ -70,13 +70,13 @@
 </script>
 
 <script lang="ts">
-  import { flushSync, type Component, type Snippet } from 'svelte';
+  import { flushSync, untrack, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import SongActionButton from '../inputs/SongActionButton.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import { provideFloatingDropdown } from './floatingDropdown';
   import { t } from '$i18n/binding.svelte';
-  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. `.dropdown-select` - the dropdown some callers put inside a
@@ -103,6 +103,7 @@
     offset = 3,
     ignoreClickOutside = false,
     label,
+    surface,
   }: {
     children: Snippet;
     /** Words beside the icon: the toggle is then the App's button (AppButton), the icon at its
@@ -118,6 +119,8 @@
     style?: string;
     ignoreClickOutside?: boolean;
     onClose?: () => void;
+    /** Its name in the counts of what opens over the pages (closesOnBack), read once. */
+    surface: SurfaceName;
   } = $props();
 
   let isActive = $state(false);
@@ -180,7 +183,8 @@
   }
 
   // Back closes the menu the person opened, as a press beside it does.
-  closesOnBack(
+  const counted = closesOnBack(
+    untrack(() => surface),
     () => isActive,
     () => close()
   );
@@ -190,6 +194,7 @@
     const clickedOutside = !(panel?.contains(e.target as Node) ?? false);
     if (clickedOutside) {
       if (hasFocusable(e)) return;
+      counted.closing('backdrop');
       close();
     }
   }

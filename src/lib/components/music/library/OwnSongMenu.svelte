@@ -87,7 +87,12 @@
   }
 </script>
 
-<FloatingDropdown Icon={FaEllipsisH} class="own-song-more" tooltip={t('settings:more_options')}>
+<FloatingDropdown
+  surface="library.own-song-menu"
+  Icon={FaEllipsisH}
+  class="own-song-more"
+  tooltip={t('settings:more_options')}
+>
   {#if song.state === 'public'}
     <SongMenuRow
       text={t('common:open')}

@@ -590,6 +590,7 @@
         "logs_copied": "Log disalin ke papan klip",
         "logs_copy_failed": "Tidak dapat menyalin log. Coba unduh log sebagai gantinya.",
         "no_logs": "Tidak ada kesalahan yang tercatat",
+        "error_code": "Kode kesalahan: {{code}}",
         "report_instructions": "Jika terjadi masalah, unduh log dan kirimkan kepada kami melalui Discord."
     },
     "donate": {

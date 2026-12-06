@@ -67,6 +67,7 @@
   import { authorLd, shortDescription } from '$lib/music/library/structuredData';
   import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
   import { language, t } from '$i18n/binding.svelte';
+  import { tabChosen } from '$lib/telemetry/surfaces';
 
   type Author = AuthorPage['author'];
   type Listed =
@@ -468,6 +469,7 @@
           </AppButton>
         {/if}
         <FloatingDropdown
+          surface="library.author-menu"
           Icon={FaEllipsisH}
           class="author-menu"
           tooltip={t('settings:more_options')}
@@ -531,7 +533,10 @@
           { value: 'newest', text: t('library:sort_newest'), color: accent },
         ]}
         selected={order}
-        onChange={(chosen) => (order = chosen)}
+        onChange={(chosen) => {
+          order = chosen;
+          tabChosen('author', chosen);
+        }}
       />
     </div>
     <div class="author-list" aria-busy={shown.kind === 'loading'} bind:this={list}>

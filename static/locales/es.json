@@ -592,6 +592,7 @@
     "logs_copied": "Registros copiados al portapapeles",
     "logs_copy_failed": "No se pudieron copiar los registros. Prueba a descargarlos.",
     "no_logs": "No hay errores registrados",
+    "error_code": "Código de error: {{code}}",
     "report_instructions": "Si algo salió mal, descarga los registros y envíanoslos por Discord."
   },
   "donate": {

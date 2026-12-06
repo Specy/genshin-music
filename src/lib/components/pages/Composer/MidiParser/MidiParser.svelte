@@ -31,6 +31,7 @@
   // import for users in the built app.
   import type { Midi } from '@tonejs/midi';
   import { Midi as MidiConstructor } from '$core/Songs/midiConstructor';
+  import { span } from '$lib/telemetry';
 
   let {
     data,
@@ -99,6 +100,8 @@
     // FilePicker's `file` mode calls us at selection time. Reading the bytes here, after claiming
     // ownership, matters for two quickly selected files: a large older read may finish last.
     const generation = claimFileRequest();
+    // From the file picked to its song shown in the preview; detail = what kind of file it was.
+    const imported = span('timing.midi.import');
     try {
       const pickedFile = files[0];
       const name = pickedFile.file.name;
@@ -108,14 +111,15 @@
       if (isVideoFormat(name)) {
         const audio = await extractAudio(file);
         if (!ownsFileRequest(generation)) return;
-        return await parseAudioToMidi(audio, name, generation);
+        if (await parseAudioToMidi(audio, name, generation)) imported('video');
       } else if (isAudioFormat(name)) {
         const audio = await extractAudio(file);
         if (!ownsFileRequest(generation)) return;
-        return await parseAudioToMidi(audio, name, generation);
+        if (await parseAudioToMidi(audio, name, generation)) imported('audio');
       } else {
         const midi = new MidiConstructor(file.data);
-        if (ownsFileRequest(generation)) return mandleMidiFile(midi, name, generation);
+        if (!ownsFileRequest(generation)) return;
+        if (mandleMidiFile(midi, name, generation)) imported('midi');
       }
     } catch (e) {
       if (!ownsFileRequest(generation)) return;
@@ -145,8 +149,13 @@
     return buffer;
   }
 
-  async function parseAudioToMidi(audio: AudioBuffer, name: string, generation: number) {
-    if (!ownsFileRequest(generation)) return;
+  /** Whether the audio's notes were read into the importer's preview. */
+  async function parseAudioToMidi(
+    audio: AudioBuffer,
+    name: string,
+    generation: number
+  ): Promise<boolean> {
+    if (!ownsFileRequest(generation)) return false;
     if (!warnedOfExperimental) logger.warn(t('composer:midi_parser.audio_conversion_warning'));
     warnedOfExperimental = true;
     const frames: number[][] = [];
@@ -154,7 +163,7 @@
     const model = asset('assets/audio-midi-model.json');
     logger.showPill(`${t('composer:midi_parser.detecting_notes')}...`, { spinner: true });
     const { BasicPitch, noteFramesToTime, outputToNotesPoly } = await basicPitchLoader();
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     const basicPitch = new BasicPitch(model);
     const mono = audio.getChannelData(0);
     await basicPitch.evaluateModel(
@@ -172,10 +181,10 @@
         );
       }
     );
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     logger.showPill(t('composer:midi_parser.converting_audio_to_midi'), { spinner: true });
     await delay(300);
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     const notes = noteFramesToTime(
       outputToNotesPoly(
         frames, //frames
@@ -199,14 +208,15 @@
         velocity: note.amplitude,
       });
     });
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     logger.hidePill();
-    mandleMidiFile(midi, name, generation);
+    return mandleMidiFile(midi, name, generation);
   }
 
   // QUIRK: mandleMidiFile (not handleMidiFile) is an intentional preserved typo.
-  function mandleMidiFile(midi: Midi, name: string, generation: number) {
-    if (!ownsFileRequest(generation)) return;
+  /** Whether the file's song was converted into the importer's preview. */
+  function mandleMidiFile(midi: Midi, name: string, generation: number): boolean {
+    if (!ownsFileRequest(generation)) return false;
     try {
       const midiBpm = midi.header.tempos[0]?.bpm;
       const key = midi.header.keySignatures[0]?.key;
@@ -229,12 +239,17 @@
       //a file whose every track was filtered out above has nothing to convert, and both the track
       //list and the summary table are gated on `tracks.length` - without this the screen would
       //show the filename and then say nothing at all, which reads as a broken importer
-      if (tracks.length === 0) return logger.warn(t('composer:midi_parser.there_are_no_notes'));
+      if (tracks.length === 0) {
+        logger.warn(t('composer:midi_parser.there_are_no_notes'));
+        return false;
+      }
       if (tracks.length > BASE_LAYER_LIMIT) warnTrackLimit();
       convertMidi();
+      return true;
     } catch (e) {
       console.error(e);
       logger.error(t('composer:midi_parser.error_is_file_midi'));
+      return false;
     }
   }
 

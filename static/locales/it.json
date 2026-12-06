@@ -592,6 +592,7 @@
     "logs_copied": "Registri copiati negli appunti",
     "logs_copy_failed": "Impossibile copiare i registri. Prova a scaricarli.",
     "no_logs": "Nessun errore registrato",
+    "error_code": "Codice errore: {{code}}",
     "report_instructions": "Se si è verificato un problema, scarica i registri e inviaceli su Discord."
   },
   "donate": {

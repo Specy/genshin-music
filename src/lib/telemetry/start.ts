@@ -13,6 +13,7 @@ import { readContext } from './context';
 import { devSink } from './devSink';
 import { googleAnalytics } from './googleAnalytics';
 import { currentScreen, ScreenFollower, setCurrentScreen } from './screen';
+import { watchWebVitals } from './webVitals';
 
 const screens = new ScreenFollower(emit, undefined, setCurrentScreen);
 
@@ -28,16 +29,20 @@ export function screenNavigated(routeId: string | null, path: string): void {
 /** Starts telemetry in the browser; gives back what stops it. */
 export function startTelemetry(): () => void {
   telemetryConsent.load();
+  // Measured from now; emitted once, as the page first hides (./webVitals.ts).
+  const vitals = watchWebVitals(emit);
 
   // As the page hides, the screen's leave is emitted and every sink flushed: this listener flushes
   // by itself, so that it does not matter whether the Collector's client hears the hiding first.
   const onHidden = () => {
     if (document.visibilityState !== 'hidden') return;
     screens.hidden();
+    vitals.report();
     flush();
   };
   const onPageHide = () => {
     screens.hidden();
+    vitals.report();
     flush();
   };
   document.addEventListener('visibilitychange', onHidden);
@@ -74,6 +79,7 @@ export function startTelemetry(): () => void {
     document.removeEventListener('visibilitychange', onShown);
     window.removeEventListener('pagehide', onPageHide);
     screens.reset();
+    vitals.stop();
     setSinks([]);
   };
 }

@@ -9,6 +9,7 @@ import { i18n } from '$i18n/i18n';
 import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { renderSongToAudioBuffer, SongRenderCancelledError } from './OfflineSongRenderer';
+import { span } from '$lib/telemetry';
 
 /** Written out rather than derived from a table: the two formats ARE the dialog below. */
 type AudioExportFormat = 'wav' | 'mp3';
@@ -48,6 +49,8 @@ export async function exportSongAudio(song: RecordedSong | ComposedSong, songNam
     );
 
   showProgress(0);
+  // From the render's start to the file handed over, encoding included; not sent when cancelled.
+  const rendered = span('timing.export.render');
   try {
     const buffer = await renderSongToAudioBuffer(recorded, {
       onProgress: showProgress,
@@ -61,6 +64,7 @@ export async function exportSongAudio(song: RecordedSong | ComposedSong, songNam
     } else {
       await fileService.downloadAudioBufferAsWav(buffer, songName);
     }
+    rendered(format);
     logger.success(i18n.t('logs:song_audio_exported'));
   } catch (e) {
     if (e instanceof SongRenderCancelledError) return;

@@ -590,6 +590,7 @@
         "logs_copied": "日志已复制到剪贴板",
         "logs_copy_failed": "无法复制日志，请尝试下载日志。",
         "no_logs": "没有错误记录",
+        "error_code": "错误代码：{{code}}",
         "report_instructions": "如果遇到问题，请下载日志并通过Discord发送给我们。"
     },
     "donate": {

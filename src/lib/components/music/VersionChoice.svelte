@@ -128,6 +128,7 @@
   {@const named = versions.device.song.name !== versions.held.song.name}
   {#key open}
     <DialogFrame
+      surface="sync.version-choice"
       class="version-dialog"
       look={{ width: 'wide', actions: 'end' }}
       head={{

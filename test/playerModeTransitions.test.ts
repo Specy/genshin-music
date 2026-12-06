@@ -38,7 +38,7 @@ vi.mock('$lib/providers/MIDIProvider', () => ({
     },
 }))
 
-vi.mock('$lib/telemetry', () => ({emit: mocks.emit}))
+vi.mock('$lib/telemetry', () => ({emit: mocks.emit, span: () => () => {}}))
 
 // PLAY MODE runs on the audio clock now (ADR-0009), so the component needs both of the transport's
 // seams. jsdom has no AudioContext: the clock below is the (real or faked) wall clock in seconds,

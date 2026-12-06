@@ -293,6 +293,7 @@
         </SongActionButton>
       </div>
       <FloatingDropdown
+        surface="player.song-menu"
         Icon={FaEllipsisH}
         ignoreClickOutside={isRenaming}
         tooltip={t('settings:more_options')}

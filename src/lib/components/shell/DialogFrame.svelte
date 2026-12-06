@@ -59,7 +59,7 @@
   import DecoratedCard from '../layout/DecoratedCard.svelte';
   import IconButton from '../inputs/IconButton.svelte';
   import { giveFocusBack, keepTabInside } from '../utility/focus';
-  import { closesOnBack } from './closesOnBack.svelte';
+  import { closesOnBack, type SurfaceClosing, type SurfaceName } from './closesOnBack.svelte';
   import type {
     DialogBack,
     DialogClose,
@@ -87,6 +87,7 @@
     mounted = true,
     overlay = $bindable(),
     class: cls,
+    surface,
   }: {
     head: DialogHead;
     look?: DialogLook;
@@ -116,6 +117,11 @@
     overlay?: HTMLDivElement;
     /** On the element that is the dialog. */
     class?: ClassValue;
+    /**
+     * The dialog's name in the counts of what opens over the pages (closesOnBack), read once, such
+     * as `music.version-choice`. Counted whenever it is shown, whether or not it can be closed.
+     */
+    surface: SurfaceName;
   } = $props();
 
   const uid = $props.id();
@@ -139,12 +145,22 @@
   // can be closed unanswered (cancellable, which is what lets a press beside it close it), as that
   // press would; the questions the leave guard asks in the middle of a navigation get no entry
   // (canLeave).
-  closesOnBack(
+  const counted = closesOnBack(
+    untrack(() => surface),
     () => close !== undefined && isOpen && (modal !== undefined || close.backdrop === true),
     () => {
       if (close !== undefined && !close.disabled) close.onclose();
-    }
+    },
+    { shown: () => isOpen }
   );
+
+  /**
+   * Says how the close about to be made is made, for the counts (closesOnBack): for a caller that
+   * closes it by a key of its own, as AsyncPrompt does on Escape.
+   */
+  export function closing(how: Parameters<SurfaceClosing['closing']>[0]): void {
+    counted.closing(how);
+  }
 
   // Open while it is shown: in the list of the frames open, before focus is given below.
   $effect(() => {
@@ -173,7 +189,9 @@
     if (modal === undefined) return;
     if (event.key === 'Escape') {
       if (keysHeld) event.stopPropagation();
-      if (close !== undefined && !close.disabled) close.onclose();
+      if (close === undefined || close.disabled) return;
+      counted.closing('escape');
+      close.onclose();
       return;
     }
     if (!keysHeld) return;
@@ -211,6 +229,7 @@
 
   function onBackdrop(event: MouseEvent) {
     if (event.target !== event.currentTarget || !close?.backdrop || close.disabled) return;
+    counted.closing('backdrop');
     close.onclose();
   }
 

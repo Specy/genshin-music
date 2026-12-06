@@ -210,6 +210,7 @@
     </div>
     <div class="song-buttons-wrapper">
       <FloatingDropdown
+        surface="vsrg-composer.song-menu"
         Icon={FaEllipsisH}
         ignoreClickOutside={isRenaming}
         tooltip={t('settings:more_options')}

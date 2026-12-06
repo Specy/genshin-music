@@ -278,6 +278,7 @@
     {/if}
     <div class="song-buttons-wrapper">
       <FloatingDropdown
+        surface="composer.song-menu"
         Icon={FaEllipsisH}
         ignoreClickOutside={isRenaming}
         tooltip={t('settings:more_options')}

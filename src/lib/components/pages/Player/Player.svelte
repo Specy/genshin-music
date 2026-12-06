@@ -26,7 +26,7 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { delay } from '$core/utils/Utilities';
-  import { emit } from '$lib/telemetry';
+  import { emit, span } from '$lib/telemetry';
   import { InstrumentData, Recording } from '$core/Songs/SongClasses';
   import type { PlannedEvent, PlannedTrack } from '$lib/audio/OfflineSongRenderer';
   import { RecordedSong } from '$core/Songs/RecordedSong';
@@ -224,14 +224,14 @@
           //the setting can be switched on under a song that already swapped its values in: the
           //user's go back first, since they are what this run is moved onto
           restoreSettingsBeforeSong();
-          loadInstruments(playbackInstruments(song));
+          timeSongLoad(song, loadInstruments(playbackInstruments(song)));
         } else if (isSongEvent) {
           //remember the user's own values before the first song overrides them (a second song
           //replacing the first must not snapshot the previous song's values)
           settingsBeforeSong ??= { pitch: settings.pitch.value, reverb: settings.reverb.value };
           applySetting({ data: { ...settings.pitch, value: song.pitch }, key: 'pitch' });
           applySetting({ data: { ...settings.reverb, value: song.reverb }, key: 'reverb' });
-          loadInstruments(song.instruments);
+          timeSongLoad(song, loadInstruments(song.instruments));
         } else if (eventType === 'stop') {
           //song stopped: the branch above swapped the song's pitch/reverb/instruments in, so
           //put all three back to the user's own (queued, so a stop right after play cannot
@@ -450,6 +450,17 @@
     )
       return;
     restartSong();
+  }
+
+  /** The song last timed: a restart or a change of mode of the same song is not a load. */
+  let timedSong: object | null = null;
+
+  /** `timing.song.load` of a song given to the Player, from then to its instruments loaded. */
+  function timeSongLoad(song: object, loaded: Promise<unknown>) {
+    if (song === timedSong) return;
+    timedSong = song;
+    const timed = span('timing.song.load');
+    void loaded.then(() => timed('player'));
   }
 
   function loadInstruments(toLoad: InstrumentData[]) {

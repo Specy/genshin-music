@@ -56,6 +56,7 @@
 
   // Back closes the dialog, which is drawn only while it is open, as its Close button does.
   closesOnBack(
+    'vsrg-composer.generate',
     () => true,
     () => functions.onClose()
   );

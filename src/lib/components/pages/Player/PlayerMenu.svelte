@@ -466,7 +466,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper style={inPreview ? 'position:absolute' : ''}>
+    <MenuPanelWrapper surface="player.menu" style={inPreview ? 'position:absolute' : ''}>
       <MenuPanel title="No selection" id="No selection">
         {t('menu:select_menu')}
       </MenuPanel>

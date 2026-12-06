@@ -83,6 +83,7 @@
     type LibraryView,
   } from '$lib/music/library/view';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
+  import { tabChosen } from '$lib/telemetry/surfaces';
 
   /** How long the search waits after the last key before it runs. */
   const SEARCH_WAIT_MS = 400;
@@ -484,6 +485,7 @@
 
   /** "See all" of a section: the one list of its order, with the focus on its heading. */
   async function seeAll(order: LibraryView['order']) {
+    tabChosen('library', `all-${order}`);
     if (order === view.order) {
       allOf = key;
       await tick();
@@ -500,6 +502,7 @@
    * once; the newest order is a view of its own, so the focus waits for its answer (focusNewest).
    */
   async function backToSections() {
+    tabChosen('library', 'sections');
     if (allOf === key) {
       allOf = null;
       await tick();

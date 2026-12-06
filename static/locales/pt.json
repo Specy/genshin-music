@@ -592,6 +592,7 @@
     "logs_copied": "Registros copiados para a área de transferência",
     "logs_copy_failed": "Não foi possível copiar os registros. Tente baixá-los.",
     "no_logs": "Nenhum erro registrado",
+    "error_code": "Código do erro: {{code}}",
     "report_instructions": "Se algo deu errado, baixe os registros e envie para nós pelo Discord."
   },
   "donate": {

@@ -590,6 +590,7 @@
         "logs_copied": "日誌已複製到剪貼簿",
         "logs_copy_failed": "無法複製日誌，請嘗試下載日誌。",
         "no_logs": "沒有錯誤記錄",
+        "error_code": "錯誤代碼：{{code}}",
         "report_instructions": "如果遇到問題，請下載日誌並透過Discord傳送給我們。"
     },
     "donate": {

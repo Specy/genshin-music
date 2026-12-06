@@ -12,3 +12,22 @@ export const requestIds = createRequestIds();
 export function lastRequestId(): string | null {
   return requestIds.last();
 }
+
+/** The request ID each failure of a call was tagged with, held without changing the failure. */
+const tagged = new WeakMap<object, string>();
+
+/**
+ * Gives back `failure`, tagged with the request ID of the call it came from (when it is an object
+ * and the ID is known), for the Error Report made of it later to carry (requestIdOf).
+ */
+export function withRequestId<T>(failure: T, requestId: string | null): T {
+  if (requestId !== null && typeof failure === 'object' && failure !== null) {
+    tagged.set(failure, requestId);
+  }
+  return failure;
+}
+
+/** The request ID `failure` was tagged with (withRequestId), or undefined. */
+export function requestIdOf(failure: unknown): string | undefined {
+  return typeof failure === 'object' && failure !== null ? tagged.get(failure) : undefined;
+}

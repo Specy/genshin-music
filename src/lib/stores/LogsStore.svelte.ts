@@ -1,4 +1,5 @@
 import { APP_NAME, APP_VERSION } from '$core/legacyConfig';
+import { reportError } from '$lib/telemetry/errorReports';
 
 export type LogSource = 'console' | 'uncaught' | 'rejection';
 
@@ -12,6 +13,8 @@ export type Log = {
   page: string;
   // how many times this same log repeated back to back
   count: number;
+  // the code of its Error Report ($lib/telemetry/errorReports.ts), which the person can quote
+  code?: string;
 };
 
 type StoredLog = Omit<Log, 'error'>;
@@ -71,6 +74,8 @@ class LogsStore {
       log.message.length > MAX_MESSAGE_LENGTH
         ? `${log.message.slice(0, MAX_MESSAGE_LENGTH)}… (truncated)`
         : log.message;
+    // Each error also goes to the Collector as an Error Report (once, at most a few a visit).
+    const code = reportError(log.error, message) ?? undefined;
     // The same error object is often reported twice (console.error + the window error event),
     // and a broken render loop repeats one message many times: fold both into a count.
     const duplicate = log.error && this.logs.find((l) => l.error === log.error);
@@ -79,6 +84,7 @@ class LogsStore {
     if (repeat) {
       repeat.count++;
       repeat.time = Date.now();
+      if (repeat.code === undefined && code !== undefined) repeat.code = code;
     } else {
       this.logs.push({
         error: log.error,
@@ -87,6 +93,7 @@ class LogsStore {
         time: Date.now(),
         page: `${location.pathname}${location.search}`,
         count: 1,
+        ...(code !== undefined && { code }),
       });
       if (this.logs.length > MAX_LOGS) this.logs.splice(0, this.logs.length - MAX_LOGS);
     }
@@ -111,11 +118,12 @@ class LogsStore {
       language: navigator.language,
       standalone,
       screen: `${screen.width}x${screen.height}@${devicePixelRatio}`,
-      logs: this.logs.map(({ message, source, time, page, count }) => ({
+      logs: this.logs.map(({ message, source, time, page, count, code }) => ({
         time: new Date(time).toISOString(),
         page,
         source,
         count,
+        ...(code !== undefined && { code }),
         message,
       })),
     };
@@ -123,12 +131,13 @@ class LogsStore {
 
   private persist() {
     try {
-      const stored: StoredLog[] = this.logs.map(({ message, source, time, page, count }) => ({
+      const stored: StoredLog[] = this.logs.map(({ message, source, time, page, count, code }) => ({
         message,
         source,
         time,
         page,
         count,
+        ...(code !== undefined && { code }),
       }));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     } catch {

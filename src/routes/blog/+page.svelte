@@ -154,7 +154,12 @@
           <!-- The App's dropdown, its toggle the App's button: the menu stays open while tags are
                ticked (a press inside it is no press outside); Back or a press beside it closes
                it, as every dropdown. -->
-          <FloatingDropdown Icon={IconFilter} label={tagsLabel} tooltip="Filter the posts by tag">
+          <FloatingDropdown
+            surface="blog.tags"
+            Icon={IconFilter}
+            label={tagsLabel}
+            tooltip="Filter the posts by tag"
+          >
             {#each selectedTags as tag (tag.item)}
               <FloatingDropdownRow style="padding:0">
                 <label class="blog-tag-row">

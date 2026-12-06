@@ -41,7 +41,7 @@
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
   import { ComposerTransport, TRANSPORT_START_MARGIN_S } from '$lib/audio/ComposerTransport';
   import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import { emit } from '$lib/telemetry';
+  import { emit, span } from '$lib/telemetry';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
@@ -192,6 +192,7 @@
 
   // Back closes the tools the person opened, as their button does, which ends the copy session.
   closesOnBack(
+    'composer.tools',
     () => isToolsVisible,
     () => {
       if (isToolsVisible) toggleTools();
@@ -2127,6 +2128,9 @@
     //sounding position and the play-run promise all belong to the song being replaced — playing
     //the incoming song from a stale index would be an accident, not a behavior. Stop first.
     if (playbackActive || transport.isRunning) void togglePlay(false);
+    // From the song chosen to its instruments loaded, ready to edit; the importer's previews are
+    // not timed, nor the wait for the person's answer below.
+    let timed = preview ? null : span('timing.song.load');
     try {
       let parsed: ComposedSong | null = null;
       if (songToLoad instanceof ComposedSong) {
@@ -2156,6 +2160,7 @@
           confirm = promptResult;
         }
         if (confirm && !(await updateSong(song))) return;
+        timed = span('timing.song.load');
       }
       if (!mounted) return;
       // The confirmation/save awaits above leave the page interactive (and synced-tab messages
@@ -2181,7 +2186,7 @@
       // they are safe to carry across songs and serve as the tools panel's clipboard — and it
       // carries the Basepoints they were copied at, which is what lets the incoming song restate
       // them rather than paste another song's numbers verbatim (see its declaration).
-      syncInstruments();
+      void syncInstruments().then(() => timed?.('composer'));
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_loading_song'));
