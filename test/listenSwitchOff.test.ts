@@ -5,7 +5,9 @@ import {join, relative} from 'node:path'
 
 // With the switch off (src/lib/music/switch.svelte.ts) nothing of listening is loaded: not the
 // Listen button nor the mini player, not the store of what is listened to, and not the playback
-// and the audio behind it. Each module below says when it is.
+// and the audio behind it. Each module below says when it is. The one page that listens with the
+// switch off is the Sheet Visualizer, whose songs are the App's own (ListenRequest.local): it
+// loads listening with its own route, and no other page loads it.
 
 const {loaded, track} = vi.hoisted(() => {
     const loaded = new Set<string>()
@@ -87,12 +89,23 @@ describe('listening, with the switch off', () => {
             .sort()
         expect(importers).toContain('lib/components/music/ListenButton.svelte')
         expect(importers).toContain('lib/components/music/MiniPlayer.svelte')
+        // The Sheet Visualizer's page and the follower of its sheet, which the Song Library's sheet
+        // shares: they listen to the App's own songs, with the switch on or off.
+        const sheetVisualizer = ['lib/components/pages/SheetVisualizer/sheetFollow.svelte.ts', 'routes/sheet-visualizer/+page.svelte']
+        for (const importer of sheetVisualizer) expect(importers).toContain(importer)
         // The music parts, each loaded behind the switch (MusicOnly, which imports none of it), and
         // the store they share.
-        for (const importer of importers) {
+        for (const importer of importers.filter(importer => !sheetVisualizer.includes(importer))) {
             expect(importer === 'lib/stores/ListenStore.svelte.ts' || importer.startsWith('lib/components/music/'), importer).toBe(true)
             expect(importer).not.toBe('lib/components/music/MusicOnly.svelte')
         }
+        // The follower brings the store with it: only that page and the Song Library's sheet, a
+        // music part, import it.
+        const followers = sources(root)
+            .map(path => relative(root, path).replaceAll('\\', '/'))
+            .filter(path => /from '[^']*sheetFollow\.svelte'/.test(readFileSync(join(root, path), 'utf8')))
+            .sort()
+        expect(followers).toEqual(['lib/components/music/library/SongSheet.svelte', 'routes/sheet-visualizer/+page.svelte'])
     })
 
     it('and the mini player loads, once the switch is on', async () => {

@@ -66,5 +66,7 @@ describe('the demo', () => {
         expect(await databases()).not.toContain(`${APP_NAME}_sync`)
         expect(await databases()).toEqual(expect.arrayContaining([`${APP_NAME}_music-demo`, `${APP_NAME}_music-demo_sync`]))
         window.localStorage.clear()
-    })
+        // Five page loads, each the App's modules read anew: about two seconds alone, and past the
+        // default five with the whole suite running beside it.
+    }, 30000)
 })

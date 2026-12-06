@@ -86,16 +86,21 @@ describe('the reading pages\' background', () => {
         const background = one('.default-page > .reading-background')
         expect(one('.default-page').firstElementChild).toBe(background)
         expect(background.getAttribute('aria-hidden')).toBe('true')
-        expect(background.querySelectorAll('.reading-background-glow, .reading-background-lines, .reading-background-notes')).toHaveLength(3)
+        // The glow and the pattern's four tiles.
+        expect(background.querySelectorAll('.reading-background-glow, .reading-background-tile')).toHaveLength(5)
         expect(target.querySelector('.reading-background-image')).toBeNull()
     })
 
-    it('holds its two tiles in a layer of their own, which scrolls with the page rather than being fixed to the window', () => {
+    it('holds its four tiles in a layer of their own, which scrolls with the page rather than being fixed to the window', () => {
         show(DefaultPage, {menu, children: snippet('<p>Changelog</p>')})
         const tiles = one('.reading-background > .reading-background-tiles')
         withOwnStyles(tiles)
-        expect(tiles.children).toHaveLength(2)
-        expect(tiles.querySelectorAll(':scope > .reading-background-lines, :scope > .reading-background-notes')).toHaveLength(2)
+        // One tile for each colour of the pattern: the lines and the notes' sparkles in the page's
+        // text colour, the notes in the icon colour and in the accent.
+        expect(tiles.children).toHaveLength(4)
+        expect(tiles.querySelectorAll(':scope > .reading-background-tile')).toHaveLength(4)
+        expect(tiles.querySelectorAll(':scope > .reading-background-notes-icon')).toHaveLength(1)
+        expect(tiles.querySelectorAll(':scope > .reading-background-notes-accent')).toHaveLength(1)
         // The glow is not part of the tiles' layer.
         expect(tiles.querySelector('.reading-background-glow')).toBeNull()
         expect(getComputedStyle(tiles).position).toBe('absolute')
@@ -118,7 +123,7 @@ describe('the reading pages\' background', () => {
         ThemeProvider.setOther('backgroundImageMain', '')
         flushSync()
         expect(target.querySelector('.reading-background-image')).toBeNull()
-        expect(target.querySelectorAll('.reading-background .reading-background-tiles > .reading-background-tile')).toHaveLength(2)
+        expect(target.querySelectorAll('.reading-background .reading-background-tiles > .reading-background-tile')).toHaveLength(4)
     })
 
     it('without `image`, draws nothing when the theme has its own image: the page draws that image itself', () => {
@@ -138,7 +143,7 @@ describe('the reading pages\' background', () => {
 
     it('on Home, is the pattern as before, and leaves a theme\'s image to Home', () => {
         show(HomePage, {})
-        expect(target.querySelectorAll('.home-page-body > .reading-background .reading-background-tile')).toHaveLength(2)
+        expect(target.querySelectorAll('.home-page-body > .reading-background .reading-background-tile')).toHaveLength(4)
         const home = mounted.pop()
         if (home !== undefined) unmount(home)
 

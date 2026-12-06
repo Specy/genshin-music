@@ -91,11 +91,14 @@ describe('VisualSong frames carry startMs, the time each begins in the song (wha
     /** Every frame of `vs`, in drawing order. */
     const framesOf = (vs: VisualSong) => vs.chunks.flatMap(chunk => chunk.columns)
 
-    it('a recorded song: each frame starts at its first note, in order; the empty frames a pause is drawn as start nowhere', () => {
+    it('a recorded song: each frame starts at its first note, in order; the empty frames a pause is drawn as share its silence out evenly', () => {
         // buildRecordedSong(): notes at 100ms, 350ms (two, joined into one frame) and 900ms, one
-        // pause filler before the last (see the chunk-grouping trace above).
+        // pause filler before the last (see the chunk-grouping trace above). The 550ms of silence
+        // from 350 to 900 is shared between the notes' frame and the filler: the filler starts
+        // half-way, at 625, so a listen's mark waits on each as long as the rest lasts.
         const vs = VisualSong.from(buildRecordedSong(), false)
-        expect(framesOf(vs).map(frame => frame.startMs)).toEqual([100, 350, null, 900])
+        expect(framesOf(vs).map(frame => frame.startMs)).toEqual([100, 350, 625, 900])
+        expect(framesOf(vs).map(frame => frame.notes.length > 0)).toEqual([true, true, false, true])
         // Flattened, the filler is gone and the others keep theirs.
         expect(framesOf(VisualSong.from(buildRecordedSong(), true)).map(frame => frame.startMs)).toEqual([100, 350, 900])
     })

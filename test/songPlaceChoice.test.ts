@@ -154,6 +154,28 @@ function watch<T>(promise: Promise<T>): {readonly settled: boolean} {
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 
+// The Songs store reads the library again a moment after a song is added or removed: its
+// debounce, then the database. Left to itself that read can end several tests later, with the
+// whole suite running beside it, and put the library's songs in place of the ones a later test
+// gave the store (the list for choosing songs lost its rows that way). So every test waits, as
+// it ends, for the reads asked for while it ran.
+const reloads = new Set<Promise<void>>()
+const debounced = songsStore.debouncer
+let replaced = () => {}
+songsStore.debouncer = callback => {
+    // The store's debouncer drops the read still to come as it takes this one.
+    replaced()
+    const reload = new Promise<void>(resolve => {
+        replaced = resolve
+        debounced(() => {
+            replaced = () => {}
+            void Promise.resolve((callback as () => unknown)()).finally(resolve)
+        })
+    })
+    reloads.add(reload)
+    void reload.then(() => reloads.delete(reload))
+}
+
 beforeEach(() => {
     target = document.createElement('div')
     document.body.append(target)
@@ -164,12 +186,13 @@ beforeEach(() => {
     switchOff()
 })
 
-afterEach(() => {
+afterEach(async () => {
     hide()
     target.remove()
     moveList.open?.close(null)
     harness?.stop()
     harness = null
+    await Promise.all(reloads)
     switchOff()
     asyncPromptStore.clearAll()
     localStorage.clear()

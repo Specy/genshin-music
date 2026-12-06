@@ -513,7 +513,9 @@ describe('refusals, silence and failures half way', () => {
         await b.engine.syncNow()
         expect(standIn.calls.filter(call => call === 'changes.read').length - before).toBe(2)
         expect(b.library.songsById.size).toBe(205)
-    })
+        // 205 songs added and synced one by one: under two seconds alone, and past the default
+        // five with the whole suite running beside it.
+    }, 30000)
 
     it('a sign-in the service ended removes nothing', async () => {
         const {a, standIn} = await signedIn()
