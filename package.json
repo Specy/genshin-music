@@ -44,7 +44,7 @@
     "@insertish/zangodb": "^1.0.12-nomemo",
     "@mediabunny/mp3-encoder": "1.60.0",
     "@specy/song-format": "workspace:*",
-    "@specy/specy-client": "link:../specy-services/packages/specy-client",
+    "@specy/specy-client": "0.2.0-beta.7",
     "@spotify/basic-pitch": "^1.0.1",
     "@tonejs/midi": "^2.0.28",
     "@types/fuzzy-search": "^2.1.5",
