@@ -126,6 +126,9 @@
           <span>{log.page}</span>
           <span>{log.source}</span>
           {#if log.count > 1}<span>×{log.count}</span>{/if}
+          {#if log.code !== undefined}
+            <span class="error-log-code">{t('error:error_code', { code: log.code })}</span>
+          {/if}
         </div>
         <pre class="error-log-message">{log.message}</pre>
       </div>
@@ -198,6 +201,11 @@
     gap: 0 1rem;
     font-size: 0.8rem;
     opacity: 0.7;
+  }
+
+  /* The code of the log's report, which the person quotes: selected whole with one press. */
+  .error-log-code {
+    user-select: all;
   }
 
   .error-log-message {

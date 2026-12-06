@@ -100,7 +100,7 @@
 
   function selectSongs() {
     isRenaming = false;
-    selection?.start(listedIds);
+    selection?.start(listedIds, 'folder');
   }
 
   function toggleExpanded() {
@@ -217,6 +217,7 @@
     {/if}
     {#if !isDefault && !selecting}
       <FloatingDropdown
+        surface="songs.folder-menu"
         offset={2.3}
         ignoreClickOutside={isRenaming}
         onClose={() => (isRenaming = false)}

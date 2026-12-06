@@ -160,7 +160,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper>
+    <MenuPanelWrapper surface="sheet-visualizer.menu">
       <MenuPanel id="Songs">
         <SongMenu
           songs={songsStore.songs}

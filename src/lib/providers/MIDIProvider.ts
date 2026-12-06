@@ -2,6 +2,7 @@ import { settingsService } from '$core/Services/SettingsService';
 import type { MidiSettingsType } from '$core/BaseSettings';
 import { debounce, MIDINote, type MIDINoteStatus } from '$core/utils/Utilities';
 import { MIDI_PRESETS, type MIDIPreset } from '$core/legacyConfig';
+import { emit } from '$lib/telemetry';
 
 export enum PresetMidi {
   Start = 250,
@@ -21,6 +22,8 @@ export class MIDIListener {
   settings: MidiSettingsType;
   notes: MIDINote[] = [];
   inputs: MIDIInput[] = [];
+  /** The inputs seen in this visit, by id, so that `midi.device.connected` counts each one once. */
+  private seenInputIds = new Set<string>();
 
   constructor() {
     this.settings = settingsService.getDefaultMIDISettings();
@@ -73,6 +76,15 @@ export class MIDIListener {
     const midiInputs = Array.from(this.MIDIAccess.inputs.values());
     this.setSourcesAndConnect(midiInputs);
     this.setAndDispatchInputs(midiInputs);
+    this.countNewInputs(midiInputs);
+  };
+  /** Sends `midi.device.connected` when an input not seen before in this visit is among `inputs`. */
+  private countNewInputs = (inputs: MIDIInput[]) => {
+    const connected = inputs.filter((input) => input.state !== 'disconnected');
+    const fresh = connected.filter((input) => !this.seenInputIds.has(input.id));
+    if (fresh.length === 0) return;
+    fresh.forEach((input) => this.seenInputIds.add(input.id));
+    emit('midi.device.connected', { value: connected.length });
   };
   reloadMidiAccess = () => {
     if (this.MIDIAccess) this.handleMIDIState(this.MIDIAccess);

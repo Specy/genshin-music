@@ -12,6 +12,7 @@
   import PlayerSlider from './PlayerSlider.svelte';
   import PlayerSheetCard from './PlayerSheetCard.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { emit } from '$lib/telemetry';
 
   let {
     onRestart,
@@ -67,6 +68,23 @@
   function handleSectionChange() {
     if (hasActiveSong) onRestart();
     else toggleNeedsRefresh();
+  }
+
+  /** A Section committed, from the slider or a sheet frame's popover (player.section.set). */
+  function commitSection(from: 'slider' | 'sheet') {
+    emit('player.section.set', { detail: from });
+    handleSectionChange();
+  }
+
+  /** "Go to here" in a sheet frame's popover. */
+  function jumpToFrame(noteIndex: number) {
+    emit('player.frame.jumped');
+    onSeek(noteIndex);
+  }
+
+  function togglePause() {
+    emit('player.pause.toggled', { detail: isPaused ? 'resumed' : 'paused' });
+    playerStore.togglePause();
   }
 
   // ONE SLOT, TWO CONTROLS - and which one is in it is the mode's own question. Practice is the
@@ -264,7 +282,7 @@
         <IconButton
           class="play-pause-control"
           style="width:2.4rem"
-          onclick={() => playerStore.togglePause()}
+          onclick={togglePause}
           tooltip={isPaused ? t('common:play') : t('common:pause')}
           ariaLabel={isPaused ? t('common:play') : t('common:pause')}
         >
@@ -304,7 +322,7 @@
       </IconButton>
     </div>
 
-    <PlayerSlider onChange={toggleNeedsRefresh} onCommit={handleSectionChange} />
+    <PlayerSlider onChange={toggleNeedsRefresh} onCommit={() => commitSection('slider')} />
     <IconButton
       toggled={needsRefresh}
       onclick={onRestart}
@@ -325,7 +343,11 @@
   </IconButton>
 </div>
 {#if isVisualSheetVisible}
-  <PlayerSheetCard columns={visualSheetColumns} {onSeek} onSectionChange={handleSectionChange} />
+  <PlayerSheetCard
+    columns={visualSheetColumns}
+    onSeek={jumpToFrame}
+    onSectionChange={() => commitSection('sheet')}
+  />
 {/if}
 
 <style>

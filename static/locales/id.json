@@ -132,7 +132,7 @@
         "add_to_home_screen": "Untuk membuat aplikasi web dalam layar penuh, tambahkan situs web ke layar beranda.",
         "clear_cache_warning": "Menghapus cache/penyimpanan browser Anda dapat menghapus lagu-lagu Anda, pastikan Anda membuat cadangan",
         "persistent_storage_button": "Klik tombol di bawah ini untuk memastikan bahwa browser Anda tidak akan menghapus lagu Anda jika Anda kekurangan penyimpanan",
-        "privacy_policy": "Kami menggunakan cookie untuk analisis, dengan terus menggunakan aplikasi ini, Anda menyetujui penggunaan cookie kami, pelajari lebih lanjut:",
+        "privacy_policy": "Untuk meningkatkan aplikasi, kami menghitung secara anonim layar yang Anda buka dan apa yang Anda lakukan di sana, dihubungkan oleh ID kunjungan yang tidak pernah disimpan. Untuk saat ini kami juga menggunakan Google Analytics, yang memasang cookie. Pelajari lebih lanjut:",
         "no_affiliation": "Aplikasi ini tidak berafiliasi dengan {{company_name}}, ini adalah aplikasi buatan penggemar.",
         "composer_description": "Membuat atau mengedit lagu dengan komposer musik yang lengkap. Juga dengan MIDI.",
         "player_description": "Memutar, mengunduh, merekam, dan mengimpor lagu. Mempelajari lagu dengan mode lingkaran pendekatan dan mode latihan.",
@@ -254,6 +254,8 @@
         "memory_not_persisted": "Penyimpanan tidak dipertahankan",
         "memory_persisted_description": " Data Anda akan tersimpan di browser, browser tidak akan secara otomatis menghapusnya.\n                            Selalu pastikan untuk mengunduh cadangan sesekali, terutama ketika Anda tidak akan menggunakan aplikasi\n                            untuk waktu yang lama",
         "memory_not_persisted_description": "Browser tidak memungkinkan untuk menyimpan data secara persisten, mungkin saja Anda akan kehilangan\n                            data\n                            ketika cache dihapus secara otomatis. Untuk mendapatkan penyimpanan yang persisten, tambahkan aplikasi ke halaman\n                            beranda.\n                            Jika masih tidak berhasil, pastikan Anda melakukan pencadangan sesering mungkin",
+        "remember_device": "Ingat perangkat ini",
+        "remember_device_note": "Dengan ini aplikasi tahu bahwa Anda kembali, tetapi tidak pernah tahu siapa Anda. Pilihan ini mati sendiri setelah 13 bulan.",
         "select_language": "Pilih Bahasa",
         "props": {
             "composer_bpm": "Tempo (BPM)",
@@ -590,6 +592,7 @@
         "logs_copied": "Log disalin ke papan klip",
         "logs_copy_failed": "Tidak dapat menyalin log. Coba unduh log sebagai gantinya.",
         "no_logs": "Tidak ada kesalahan yang tercatat",
+        "error_code": "Kode kesalahan: {{code}}",
         "report_instructions": "Jika terjadi masalah, unduh log dan kirimkan kepada kami melalui Discord."
     },
     "donate": {

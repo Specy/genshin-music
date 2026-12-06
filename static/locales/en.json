@@ -133,7 +133,7 @@
     "add_to_home_screen": "To have the webapp in fullscreen, please add the website to the home screen.",
     "clear_cache_warning": "Clearing your browser cache / storage might delete your songs, make sure you make backups",
     "persistent_storage_button": "Click the button below to make sure that your browser won't delete your songs if you lack storage",
-    "privacy_policy": "We use cookies for analytics, by continuing to use this app, you agree to our use of cookies, learn more:",
+    "privacy_policy": "To improve the app, we anonymously count the screens you open and what you do there, linked by a visit ID that is never saved. For now we also use Google Analytics, which sets cookies. Learn more:",
     "no_affiliation": "This app is not affiliated with {{company_name}}, it is a fan made app.",
     "composer_description": "Create or edit songs with a fully fledged music composer. Also with MIDI.",
     "player_description": "Play, download, record and import songs. Learn a song with approaching circle mode and practice mode.",
@@ -255,6 +255,8 @@
     "memory_not_persisted": "Storage is not persisted",
     "memory_persisted_description": " Your data is persisted in the browser, the browser should not automatically clear it.\n                            Always make sure to download a backup sometimes, especially when you will not use the app\n                            for a long time",
     "memory_not_persisted_description": "The browser didn't allow to store data persistently, it might happen that you will lose\n                            data when cache is automatically cleared. To get persistent storage, add the app to the home\n                            screen. If that still doesn't work, make sure you do a backup often",
+    "remember_device": "Remember this device",
+    "remember_device_note": "This lets the app see that you came back, but never who you are. It turns itself off after 13 months.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Beats per minute, the speed of the song. Usually the BPM inside the app should be 4 times the BPM of the song you are trying to compose",
@@ -593,6 +595,7 @@
     "logs_copied": "Logs copied to the clipboard",
     "logs_copy_failed": "Could not copy the logs, try downloading them instead",
     "no_logs": "No errors logged",
+    "error_code": "Error code: {{code}}",
     "report_instructions": "If something went wrong, download the logs and send them to us on Discord."
   },
   "donate": {

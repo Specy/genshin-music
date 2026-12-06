@@ -132,7 +132,7 @@
         "add_to_home_screen": "要使网络应用程序全屏显示，请将网站添加到主屏幕。",
         "clear_cache_warning": "清除浏览器缓存/存储可能会删除你的歌曲，请确保进行备份。",
         "persistent_storage_button": "点击下面的按钮，确保您的浏览器不会在存储空间不足时删除您的歌曲。",
-        "privacy_policy": "我们使用cookie进行分析，如果继续使用此应用程序，则表示您同意我们使用cookie，了解更多信息: ",
+        "privacy_policy": "为了改进应用，我们会匿名统计您打开的页面以及在其中的操作，这些记录只由一个从不保存的访问ID关联。目前我们也使用Google Analytics，它会设置cookie。了解更多信息: ",
         "no_affiliation": "此应用不隶属于{{company_name}}，它是一个由粉丝制作的程序。",
         "composer_description": "使用功能完善的作曲软件创建或编辑歌曲。也可以使用 MIDI。",
         "player_description": "播放、下载、录制和导入歌曲。通过节奏判定圈模式和练习模式来学习歌曲。",
@@ -254,6 +254,8 @@
         "memory_not_persisted": "存储未持久化",
         "memory_persisted_description": "您的数据保留在浏览器中，浏览器不应自动清除它。始终确保时常下载备份，尤其是当您长时间不使用该应用程序的情况下。",
         "memory_not_persisted_description": "浏览器不允许持久存储数据，当缓存自动清除时，可能会丢失数据。要获得持久存储，请将应用程序添加到主屏幕。如果仍然不起作用，请确保经常进行备份。",
+        "remember_device": "记住此设备",
+        "remember_device_note": "这样应用能知道您回来了，但永远不知道您是谁。13个月后会自动关闭。",
         "select_language": "语言选择",
         "props": {
             "composer_bpm": "速度（BPM）",
@@ -590,6 +592,7 @@
         "logs_copied": "日志已复制到剪贴板",
         "logs_copy_failed": "无法复制日志，请尝试下载日志。",
         "no_logs": "没有错误记录",
+        "error_code": "错误代码：{{code}}",
         "report_instructions": "如果遇到问题，请下载日志并通过Discord发送给我们。"
     },
     "donate": {

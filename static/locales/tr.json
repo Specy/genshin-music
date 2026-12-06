@@ -133,7 +133,7 @@
         "add_to_home_screen": "Uygulamayı tam ekranda kullanmak için ana ekrana ekleyin.",
         "clear_cache_warning": "Tarayıcı önbelleğini/verilerini temizlemek şarkılarınızı silebilir, yedeklerinizi almayı unutmayın.",
         "persistent_storage_button": "Depolama alanınız yetersizse tarayıcınızın şarkılarınızı silmemesi için Onayla butonuna tıklayın.",
-        "privacy_policy": "Analizler için çerezleri kullanıyoruz. Bu uygulamayı kullanmaya devam ederek çerez kullanımımızı kabul etmiş olursunuz, daha fazlası için: ",
+        "privacy_policy": "Uygulamayı geliştirmek için açtığınız ekranları ve orada yaptıklarınızı anonim olarak sayıyoruz; bunları yalnızca hiç kaydedilmeyen bir ziyaret kimliği birbirine bağlar. Şimdilik çerez kullanan Google Analytics'i de kullanıyoruz, daha fazlası için: ",
         "no_affiliation": "Bu uygulama {{company_name}} ile ilişkili değildir, hayranlar tarafından geliştirilmiş bir uygulamadır.",
         "composer_description": "Tam teşekküllü bir müzik besteleyici ile şarkı oluşturun veya düzenleyin. Ayrıca MIDI desteği de bulunmaktadır.",
         "player_description": "Şarkıları çal, indir, kaydet ve içe aktar. Nota yakalama modu ve pratik modu ile bir şarkıyı öğren.",
@@ -255,6 +255,8 @@
         "memory_not_persisted": "Depolama kalıcı hale getirilemedi",
         "memory_persisted_description": "Verileriniz tarayıcıda kalıcı olarak saklanır, tarayıcı verilerinizi otomatik olarak silmez. \n  Uygulamayı uzun süre kullanmayacaksanız, ara sıra yedekleri indirmeyi unutmayın.",
         "memory_not_persisted_description": "Tarayıcı kalıcı depolamaya izin vermedi. \n  Önbellek otomatik olarak temizlendiğinde verilerinizi kaybedebilirsiniz.\n  Kalıcı depolama için uygulamayı ana ekrana ekleyin.\n  Bu hâlâ işe yaramazsa, sık sık yedekleme yaptığınızdan emin olun.",
+        "remember_device": "Bu cihazı hatırla",
+        "remember_device_note": "Böylece uygulama geri döndüğünüzü görür ama kim olduğunuzu asla bilmez. 13 ay sonra kendiliğinden kapanır.",
         "props": {
             "composer_bpm": "Tempo (BPM)",
             "composer_bpm_description": "Dakikadaki vuruş sayısı (BPM), şarkının hızını belirtir. Genellikle uygulamadaki BPM, bestelemek istediğiniz şarkının BPM'inin 4 katı olmalıdır.",
@@ -591,6 +593,7 @@
         "logs_copied": "Hata kayıtları panoya kopyalandı",
         "logs_copy_failed": "Hata kayıtları kopyalanamadı. Bunun yerine indirmeyi deneyin.",
         "no_logs": "Kaydedilmiş hata yok",
+        "error_code": "Hata kodu: {{code}}",
         "report_instructions": "Bir sorun oluştuysa hata kayıtlarını indirin ve Discord üzerinden bize gönderin."
     },
     "donate": {

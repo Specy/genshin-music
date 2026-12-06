@@ -284,7 +284,7 @@
   {@attach selection !== null &&
     longPress({
       enabled: () => !selection.active,
-      onLongPress: (id) => selection.start([id]),
+      onLongPress: (id) => selection.start([id], 'long-press'),
     })}
 >
   {#if places && music.on}

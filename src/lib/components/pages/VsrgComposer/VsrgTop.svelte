@@ -61,6 +61,7 @@
 
   // Back closes the track's settings the person opened, as their Save button does.
   closesOnBack(
+    'vsrg-composer.track-settings',
     () => isTrackSettingsOpen,
     () => (isTrackSettingsOpen = false)
   );

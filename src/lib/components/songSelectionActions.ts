@@ -2,7 +2,8 @@
  * The five actions of a Songs Panel's Selection (CONTEXT.md, "Selection"), the same on every page:
  * move to a folder, move to the account, keep only on this device, download, delete. Each answers
  * true once it finished, when the Selection ends, and false when the person cancelled it or it
- * failed outright, when the Selection stays with its ticks.
+ * failed outright, when the Selection stays with its ticks. Each one that finishes is counted as
+ * `selection.action`, with the songs it acted on.
  *
  * Every song changed on another device waits for the person to pick a version first, as deleting a
  * folder does (pickAllFirst): a choice closed cancels the action. A download changes nothing, so
@@ -19,10 +20,11 @@ import { syncStore } from '$stores/SyncStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { pickAllFirst } from '$lib/music/songGuard';
-import { moving } from '$lib/music/places';
+import { moving, movedCount } from '$lib/music/places';
 import { musicText } from '$lib/music/messages';
 import { music } from '$lib/music/switch.svelte';
 import { language, t } from '$i18n/binding.svelte';
+import { emit } from '$lib/telemetry';
 
 /** A ticked song, as the panel lists it. */
 export type TickedSong = Pick<SongStorable, 'name' | 'type'> & { readonly id: string };
@@ -43,6 +45,7 @@ export async function moveToFolder(
     folderId
   );
   logger.success(t('menu:songs_moved_to_folder', { number: format(songs.length) }));
+  emit('selection.action', { detail: 'folder', value: songs.length });
   return true;
 }
 
@@ -83,6 +86,8 @@ export async function moveToAccount(songs: readonly TickedSong[]): Promise<boole
       const { sayMovedSongs } = await import('$lib/music/moveSongs.svelte');
       const outcome = await signedIn.engine.moveToAccount(ids, { account: signedIn.account });
       sayMovedSongs(outcome, 'account');
+      if (outcome.kind === 'moved')
+        emit('selection.action', { detail: 'account', value: movedCount(outcome) });
       return outcome.kind === 'moved';
     });
   } catch (error) {
@@ -122,6 +127,8 @@ export async function keepOnDevice(songs: readonly TickedSong[]): Promise<boolea
       if (keep !== true || !music.on || syncStore.engine !== engine) return false;
       const outcome = await engine.moveToDevice(ids, ask.question);
       sayMovedSongs(outcome, 'device');
+      if (outcome.kind === 'moved')
+        emit('selection.action', { detail: 'device', value: movedCount(outcome) });
       return outcome.kind === 'moved';
     });
   } catch (error) {
@@ -162,6 +169,7 @@ export async function downloadSongs(songs: readonly TickedSong[]): Promise<boole
         : `${APP_NAME}_Songs_${date}.${extension}`;
     await fileService.downloadSong(files, name);
     logger.success(t('menu:songs_downloaded', { number: format(songs.length) }));
+    emit('selection.action', { detail: 'download', value: songs.length });
     if (droppedNotes > 0)
       logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
     return true;
@@ -185,5 +193,6 @@ export async function deleteSongs(songs: readonly TickedSong[]): Promise<boolean
   );
   if (removed === null) return false;
   if (removed > 0) logger.success(t('menu:songs_deleted', { number: format(removed) }));
+  emit('selection.action', { detail: 'delete', value: removed });
   return true;
 }

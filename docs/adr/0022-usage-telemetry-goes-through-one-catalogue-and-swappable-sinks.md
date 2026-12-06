@@ -1,0 +1,39 @@
+# Usage telemetry goes through one catalogue and swappable sinks
+
+We want to know how people use the App: which screens they reach, what they open and do there, where they stop, what fails and what is slow (the agreed plan: `docs/superpowers/specs/2026-12-06-usage-telemetry-design.md`). Until now the App had `$lib/analytics`: nine events typed as GA parameters, one Google Analytics sink, and a page view per navigation titled with the address. That is too little to answer those questions, and it tied every call site to GA's shape.
+
+We decided (`2026-12-06`): **every Usage Event is a name from one catalogue, emitted through `$lib/telemetry`, and where it goes is decided in one place by sinks** (`src/lib/telemetry/`, replacing `$lib/analytics`).
+
+**The catalogue.** `src/lib/telemetry/catalog/` has one file per domain (ui, player, composer, midi, vsrg, zen, library, account, settings, app, money). Each exports a readonly list of names, each with a one-line comment saying when it fires and what its detail and numbers hold. A name is `domain.object.verb` in the Collector's word shape (`^[a-z][a-z0-9]*([._-][a-z0-9]+)*$`, at most 48 characters), and no two domains share one; `test/telemetryCatalog.test.ts` checks both. `emit(name, { detail?, value?, value2?, value3? })` is typed against the catalogue, never throws and never waits. A feature adds names to its own domain's file and calls `emit()`; nothing else changes. Volume rules: never one event per note, key press, frame or slider tick (summarise into a session event as the person leaves the thing); a detail is a word from a fixed set in code, never text a person typed.
+
+**Sinks.** `emit()` hands each event to the sinks `src/lib/telemetry/start.ts` adds as the App's shell mounts, behind one interface (`TelemetrySink`):
+
+- **The Collector**, through `createEvents` of `@specy/specy-client/events`, for everyone whenever a Collector address is configured (`PUBLIC_COLLECTOR_ORIGIN`, set like `PUBLIC_MUSIC_SERVICE_ORIGIN`). The client batches (one request per 30 s at most while the page is shown, the rest at once as it hides), numbers the events, holds the visit and the trail, and backs off when refused.
+- **Google Analytics**, only for the nine events it had, mapped from their new names back to GA's old names and parameters, so that GA's numbers stay comparable until it is dropped.
+- **Development**: a console group per event and `window.__telemetry` for the browser tests.
+
+Moving to another destination (PostHog was named) is a change at the Collector or one new sink, never at the call sites.
+
+**Screens.** Every event carries the screen: the SvelteKit route id made into a word with no part of the address (`/[library=library]/song/[id]/[[slug]]` is `library.song`, every blog post is `blog.post`). `screen.view` fires after a navigation to another path, and `screen.leave` carries the milliseconds the screen was visible; hiding the page ends that stretch, so hidden time is never counted.
+
+**Privacy boundaries:**
+
+- **The visit ID is held in memory only**, by the Collector's client, and renewed after 30 minutes hidden. It goes to the Collector with Usage Events and nowhere else: never to the music service or the Platform, never in an Error Report (a report carries a request ID, which the server's Log ties to an Account for 7 days; a visit ID beside it would tie the whole visit to that Account).
+- **The device ID only with the person's agreement** (`setConsent('granted')`), kept in localStorage with the date of agreement, deleted 13 months later (the answer goes back to `unknown` and the person is asked again), and deleted at once on `denied` or `unknown`.
+- **No typed text, no address, no Account ID**: details are fixed words, the screen is the route's word, and signed-in is a yes or no.
+- **No per-note events**, nor anything else at the rate of input.
+- **Request IDs** (`requestIds.next`, given to every music client) are the only link from the App to a server's Log, one call at a time.
+
+## Considered Options
+
+- **Keep `$lib/analytics` and add a Collector sink to it** - rejected: its events were typed as GA's parameters (`{ page: 'player' }`), so each new event would have been shaped for a sink we are about to remove.
+- **Automatic click capture or session replay** - rejected in the plan: noisy, heavy, and it reads what people type.
+- **A device ID for everyone** - rejected: a return visit is only seen for people who agree to it.
+
+## Consequences
+
+- The answer is given with a "Remember this device" switch, off until the person turns it on, at the bottom of every Settings panel and on `/privacy` (`RememberDeviceRow.svelte`); nothing pops up to ask. Google Analytics does not follow it: it runs whatever the answer (`googleAnalyticsAllowed`), under the welcome screen's notice, so that its numbers stay comparable while both run. Making GA follow `granted` would have stopped it for everyone who never turned the switch on.
+- GA's `page_view` is now sent on `screen.view`, which fires only when the path changes: a navigation that changes only the query (the Song Library's filters) is no longer a page view. The pages released before the Song Library navigate between paths, so GA's numbers should barely move; compare them across the change before trusting a difference.
+- Every new navigation hook still passes shallow navigations by with `onlyShallow()` (ADR-0021).
+- Surfaces (named through `closesOnBack`, with how each closed), Error Reports (a code to quote and the failing call's request ID, never the visit ID), web vitals and timings are built on the module's seams (`surface.*`, `perf.*` and `timing.*` in `ui.ts`, `report()`, `span()`).
+- `plan` is in every batch's context from the start and reads `free` until paid plans exist; `plan()` in `src/lib/telemetry/config.ts` is the one place to change then.

@@ -26,7 +26,8 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { delay } from '$core/utils/Utilities';
-  import { track } from '$lib/analytics';
+  import { emit, eventWord, span } from '$lib/telemetry';
+  import { noteNamesWord, PlayerSession } from './playerTelemetry';
   import { InstrumentData, Recording } from '$core/Songs/SongClasses';
   import type { PlannedEvent, PlannedTrack } from '$lib/audio/OfflineSongRenderer';
   import { RecordedSong } from '$core/Songs/RecordedSong';
@@ -104,6 +105,18 @@
 
   let { inPreview = false }: { inPreview?: boolean } = $props();
 
+  /**
+   * The Player's usage summaries (playerTelemetry.ts): one event per stretch of a loaded song and
+   * one for the keys pressed with none, never one per key or run. Not in the Theme page's preview.
+   */
+  const session = new PlayerSession();
+  $effect(() => {
+    const { song, eventType, paused } = playerStore.state;
+    untrack(() => {
+      if (!inPreview) session.observe(song, eventType, paused);
+    });
+  });
+
   onMount(() => {
     const loadedSettings = settingsService.getPlayerSettings();
     //for now reset this to prevent users from being confused
@@ -118,6 +131,17 @@
       if (name === 'toggle_record') toggleRecord();
     });
     cleanup.push(disposeShortcuts);
+    if (!inPreview) {
+      // Capture on window, so that these run BEFORE telemetry's own listeners (on the document, and
+      // on window without capture) flush the sinks as the page hides or closes: the stretch sent
+      // here goes out with that flush instead of waiting for a next one that may never come.
+      const onVisibility = () =>
+        document.visibilityState === 'hidden' ? session.hidden() : session.shown();
+      cleanup.push(
+        on(window, 'visibilitychange', onVisibility, { capture: true }),
+        on(window, 'pagehide', () => session.hidden(), { capture: true })
+      );
+    }
     //missed key-up guard: leaving the tab releases only LIVE held keys (their key-up is
     //delivered elsewhere) and closes their recording entries. Scheduled playback voices
     //are deliberately untouched — music keeps playing in a background tab.
@@ -168,6 +192,9 @@
               !isRecordingAudio &&
               playerStore.eventType === 'stop',
             play: (song, mode) => {
+              emit('player.song.opened', {
+                detail: 'unsaved' in handedSong ? 'library-unsaved' : 'library',
+              });
               // As the Songs panel's rows start each mode (PlayerSongRow).
               const notes = song instanceof RecordedSong ? song.notes.length : 0;
               if (mode === 'practice') playerStore.practice(song, 0, notes);
@@ -224,14 +251,14 @@
           //the setting can be switched on under a song that already swapped its values in: the
           //user's go back first, since they are what this run is moved onto
           restoreSettingsBeforeSong();
-          loadInstruments(playbackInstruments(song));
+          timeSongLoad(song, loadInstruments(playbackInstruments(song)));
         } else if (isSongEvent) {
           //remember the user's own values before the first song overrides them (a second song
           //replacing the first must not snapshot the previous song's values)
           settingsBeforeSong ??= { pitch: settings.pitch.value, reverb: settings.reverb.value };
           applySetting({ data: { ...settings.pitch, value: song.pitch }, key: 'pitch' });
           applySetting({ data: { ...settings.reverb, value: song.reverb }, key: 'reverb' });
-          loadInstruments(song.instruments);
+          timeSongLoad(song, loadInstruments(song.instruments));
         } else if (eventType === 'stop') {
           //song stopped: the branch above swapped the song's pitch/reverb/instruments in, so
           //put all three back to the user's own (queued, so a stop right after play cannot
@@ -250,6 +277,7 @@
     });
 
     return () => {
+      if (!inPreview) session.leave();
       playerStore.resetSong();
       playerStore.resetKeyboardLayout();
       playerControlsStore.clearPages();
@@ -302,6 +330,11 @@
     if (update.key !== 'instrument') return;
     settings.instrument = { ...settings.instrument, settings: update.settings };
     updateSettings();
+    const instrumentWord = eventWord(settings.instrument.value);
+    emit(
+      'player.variant.changed',
+      instrumentWord === undefined ? undefined : { detail: instrumentWord }
+    );
     if (playerStore.eventType === 'stop') {
       loadInstrument(settings.instrument.value, settings.instrument.settings);
     } else if (settings.dontSyncSongData.value && isPlayingSong()) {
@@ -383,6 +416,8 @@
     const changer = SPEED_CHANGERS.find((el) => el.name === e.currentTarget.value);
     if (!changer) return;
     speedChanger = changer;
+    const detail = eventWord(changer.name);
+    emit('player.speed.changed', detail === undefined ? undefined : { detail });
     restartSong();
   }
 
@@ -429,12 +464,14 @@
     //`eventType !== 'stop'` already implies a loaded song; this is the type's version of that
     if (!song) return;
     const { position, end } = playerControlsStore;
+    emit('player.mode.changed', { detail: mode });
     if (mode === 'play') playerStore.play(song, position, end);
     else if (mode === 'practice') playerStore.practice(song, position, end);
     else playerStore.approaching(song, position, end);
   }
 
   async function onSongFinished() {
+    session.finished();
     if (!settings.loopPractice.value) return;
     const finishedKey = playerStore.state.key;
     const finishedType = playerStore.eventType;
@@ -450,6 +487,17 @@
     )
       return;
     restartSong();
+  }
+
+  /** The song last timed: a restart or a change of mode of the same song is not a load. */
+  let timedSong: object | null = null;
+
+  /** `timing.song.load` of a song given to the Player, from then to its instruments loaded. */
+  function timeSongLoad(song: object, loaded: Promise<unknown>) {
+    if (song === timedSong) return;
+    timedSong = song;
+    const timed = span('timing.song.load');
+    void loaded.then(() => timed('player'));
   }
 
   function loadInstruments(toLoad: InstrumentData[]) {
@@ -531,6 +579,7 @@
    * clock ahead of time (ADR-0009) — see commitSongNote.
    */
   function playSound(number: number) {
+    session.press(instruments[0].name);
     if (isRecording) handleRecording(number);
     instruments[0].pressNote(number, settings.pitch.value);
   }
@@ -628,6 +677,7 @@
 
   //TODO make method to sync settings to the song
   function handleSettingChange(setting: SettingUpdate) {
+    countSettingChange(setting);
     applySetting(setting);
     //a deliberate change by the user outranks the song's value: it is what gets persisted and
     //what the stop-time restore puts back
@@ -671,6 +721,28 @@
     }
   }
 
+  /**
+   * The settings whose choice is counted (catalog/player.ts), each only when it changes; the rest
+   * are the settings' own to count, and the sliders among them are never counted per move.
+   */
+  function countSettingChange({ key, data }: SettingUpdate) {
+    const before = (settings as Record<string, { value: unknown } | undefined>)[key]?.value;
+    if (before === data.value) return;
+    let detail: string | undefined;
+    if (key === 'instrument') {
+      detail = eventWord(String(data.value));
+      emit('player.instrument.changed', detail === undefined ? undefined : { detail });
+    } else if (key === 'pitch') {
+      detail = eventWord(String(data.value));
+      emit('player.pitch.changed', detail === undefined ? undefined : { detail });
+    } else if (key === 'noteNameType') {
+      detail = noteNamesWord(String(data.value));
+      emit('player.note-names.changed', detail === undefined ? undefined : { detail });
+    } else if (key === 'showVisualSheet') {
+      emit('player.visual-sheet.toggled', { detail: data.value ? 'on' : 'off' });
+    }
+  }
+
   /** Is a song loaded AND running - i.e. is there a resolved note queue a change could invalidate? */
   function isPlayingSong() {
     return (
@@ -705,7 +777,7 @@
       const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
       return mounted && result === true;
     });
-    if (removed) track('song_deleted', { page: 'player' });
+    if (removed) emit('player.song.deleted');
   }
 
   async function renameSong(newName: string, id: string) {
@@ -730,6 +802,7 @@
   function toggleMetronome() {
     const wasPlaying = isMetronomePlaying;
     isMetronomePlaying = !wasPlaying;
+    emit('player.metronome.toggled', { detail: wasPlaying ? 'off' : 'on' });
     if (wasPlaying) {
       metronome.stop();
     } else {
@@ -757,7 +830,7 @@
         song.pitch = settings.pitch.value;
         song.reverb = settings.reverb.value;
         addSong(song, answer.place);
-        track('song_recorded', { page: 'player' });
+        emit('player.recording.saved', { value: recording.notes.length });
       }
     } else {
       recording = new Recording();
@@ -767,15 +840,20 @@
     isRecording = newState;
     // Only the actual off -> on edge is a new recording origin. In particular, stopping an empty
     // recording also takes the branch which replaces `recording` above and must not reset the beat.
-    if (newState && !wasRecording) restartMetronome(settings.bpm.value);
+    if (newState && !wasRecording) {
+      restartMetronome(settings.bpm.value);
+      emit('player.recording.started');
+    }
   }
 
   function enableLoop(enabled: boolean) {
+    emit('player.loop.toggled', { detail: enabled ? 'on' : 'off' });
     settings.loopPractice.value = enabled;
     updateSettings();
   }
 
   function setHidePracticeNotes(hide: boolean) {
+    emit('player.practice-notes.toggled', { detail: hide ? 'hidden' : 'shown' });
     settings.hidePracticeMode.value = hide;
     updateSettings();
   }
@@ -799,12 +877,16 @@
     isRecordingAudio = newState;
     if (newState) {
       AudioProvider.startRecording();
+      emit('player.audio-recording.started');
     } else {
       const audioRecording = await AudioProvider.stopRecording();
       const fileName = await asyncPrompt(t('question:ask_audio_recording_name_cancellable'));
       if (!mounted || !audioRecording) return;
       try {
-        if (fileName) await AudioRecorder.downloadBlob(audioRecording.data, fileName + '.wav');
+        if (fileName) {
+          await AudioRecorder.downloadBlob(audioRecording.data, fileName + '.wav');
+          emit('player.audio-recording.saved');
+        }
       } catch (e) {
         console.error(e);
         logger.error(t('logs:error_downloading_audio'));

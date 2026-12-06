@@ -17,10 +17,23 @@
 //          (?music-demo) as before.
 // PUBLIC_MUSIC_SERVICE_ORIGIN set in the environment is used as it is, whatever the choice.
 
+// `collector` is the Collector the run sends Usage Events to (src/lib/telemetry/config.ts): the local
+// one, which specy-services' `pnpm start` runs beside the local music service; none against Beta's
+// service, whose Collector takes only the Beta Apps' own addresses, nor with no service.
 export const MUSIC_SERVICES = {
-  local: { origin: 'http://music-api.specy.localhost:8601', worker: 'specy-music', remote: false },
-  beta: { origin: 'https://beta.music-api.specy.app', worker: 'specy-music-beta', remote: true },
-  none: { origin: '', worker: null, remote: false },
+  local: {
+    origin: 'http://music-api.specy.localhost:8601',
+    worker: 'specy-music',
+    remote: false,
+    collector: 'http://collector.specy.localhost:8705',
+  },
+  beta: {
+    origin: 'https://beta.music-api.specy.app',
+    worker: 'specy-music-beta',
+    remote: true,
+    collector: '',
+  },
+  none: { origin: '', worker: null, remote: false, collector: '' },
 };
 
 /**
@@ -56,6 +69,19 @@ export function musicEnv(choice, env = process.env) {
     MUSIC_SERVICE: choice,
     PUBLIC_MUSIC_SERVICE_ORIGIN: origin,
     PUBLIC_MUSIC_SIGN_IN: origin === MUSIC_SERVICES.beta.origin ? 'off' : 'on',
+  };
+}
+
+/**
+ * The environment a command runs with for the Collector of that choice: PUBLIC_COLLECTOR_ORIGIN, the
+ * one set in the environment where it is (even empty, which keeps the Collector off), else the
+ * choice's `collector`. Nothing for no choice: a build for people takes it from the deploy
+ * workflows' variables.
+ */
+export function collectorEnv(choice, env = process.env) {
+  if (choice === null) return {};
+  return {
+    PUBLIC_COLLECTOR_ORIGIN: env.PUBLIC_COLLECTOR_ORIGIN ?? MUSIC_SERVICES[choice].collector,
   };
 }
 

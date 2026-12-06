@@ -162,7 +162,7 @@ export const i18n_en = {
     persistent_storage_button:
       "Click the button below to make sure that your browser won't delete your songs if you lack storage",
     privacy_policy:
-      'We use cookies for analytics, by continuing to use this app, you agree to our use of cookies, learn more:',
+      'To improve the app, we anonymously count the screens you open and what you do there, linked by a visit ID that is never saved. For now we also use Google Analytics, which sets cookies. Learn more:',
     no_affiliation: 'This app is not affiliated with {{company_name}}, it is a fan made app.',
     composer_description:
       'Create or edit songs with a fully fledged music composer. Also with MIDI.',
@@ -379,6 +379,11 @@ export const i18n_en = {
     memory_not_persisted_description: `The browser didn't allow to store data persistently, it might happen that you will lose
                             data when cache is automatically cleared. To get persistent storage, add the app to the home
                             screen. If that still doesn't work, make sure you do a backup often`,
+    // The Privacy section at the bottom of every Settings panel (RememberDeviceRow.svelte), whose
+    // title is common:privacy.
+    remember_device: 'Remember this device',
+    remember_device_note:
+      'This lets the app see that you came back, but never who you are. It turns itself off after 13 months.',
     props: {
       composer_bpm: 'Tempo (BPM)',
       composer_bpm_description:
@@ -793,6 +798,7 @@ export const i18n_en = {
     logs_copied: 'Logs copied to the clipboard',
     logs_copy_failed: 'Could not copy the logs, try downloading them instead',
     no_logs: 'No errors logged',
+    error_code: 'Error code: {{code}}',
     report_instructions:
       'If something went wrong, download the logs and send them to us on Discord.',
   },

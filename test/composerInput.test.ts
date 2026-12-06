@@ -634,7 +634,7 @@ describe('a press made to dismiss a composer overlay is not an edit', () => {
     //`true` because the one root now also carries the "no layer selected" card, which never took
     //outside clicks: the root sits outside that {#if} so that its outro stays local.)
     expect(instrumentSettingsPopup).toContain(
-      'use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: onClose }}'
+      'use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: closeByPressBeside }}'
     );
     //...on the one root, so there is no second clickOutside that could answer differently
     expect(instrumentSettingsPopup.match(/use:clickOutside/g)).toHaveLength(1);

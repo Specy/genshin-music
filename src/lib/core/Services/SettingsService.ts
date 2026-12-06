@@ -17,9 +17,30 @@ import {
 } from "$core/BaseSettings"
 import {MIDIShortcut} from "$core/utils/Utilities"
 import {reconcileSettings} from "./reconcileSettings"
+import {SettingChanges, type SettingsPage} from "./settingChanges"
 
 
 class SettingsService {
+    /** Counts the settings the person changes (`setting.changed`): only the update* writes, never a load's. */
+    private readonly changes = new SettingChanges()
+
+    /** Writes a page's settings, as a load reconciled them: nothing counted. */
+    private write(keyName: string, other: object, data: object) {
+        localStorage.setItem(keyName, JSON.stringify({other, data}))
+    }
+
+    /** Writes a page's settings as the page changed them, counting what changed from what was stored. */
+    private writeChanged(page: SettingsPage, keyName: string, base: BaseSettings<object>, data: object) {
+        let before: unknown = null
+        try {
+            before = (JSON.parse(localStorage.getItem(keyName) || 'null') as {data?: unknown} | null)?.data ?? null
+        } catch {
+            before = null
+        }
+        // Nothing stored yet is the defaults, which the page started from.
+        this.changes.written(page, before ?? base.data, data)
+        this.write(keyName, base.other, data)
+    }
 
     public setLastBackupWarningTime(time: number) {
         localStorage.setItem(APP_NAME + "_LastBackupWarningTime", time.toString())
@@ -83,7 +104,7 @@ class SettingsService {
     getComposerSettings(): ComposerSettingsDataType {
         const {data, hadUpdate} = this.getLatestSettings(ComposerSettings, APP_NAME + "_Composer_Settings")
         if (hadUpdate) {
-            this.updateComposerSettings(data)
+            this.write(APP_NAME + "_Composer_Settings", ComposerSettings.other, data)
         }
         return data
     }
@@ -95,7 +116,7 @@ class SettingsService {
     getZenKeyboardSettings(): ZenKeyboardSettingsDataType {
         const {data, hadUpdate} = this.getLatestSettings<ZenKeyboardSettingsDataType>(ZenKeyboardSettings, APP_NAME + "_ZenKeyboard_Settings")
         if (hadUpdate) {
-            this.updateZenKeyboardSettings(data)
+            this.write(APP_NAME + "_ZenKeyboard_Settings", ZenKeyboardSettings.other, data)
         }
         return data
     }
@@ -107,7 +128,7 @@ class SettingsService {
     getSheetVisualizerSettings(): SheetVisualizerSettingsDataType {
         const {data, hadUpdate} = this.getLatestSettings(SheetVisualizerSettings, APP_NAME + "_SheetVisualizer_Settings")
         if (hadUpdate) {
-            this.updateSheetVisualizerSettings(data)
+            this.write(APP_NAME + "_SheetVisualizer_Settings", SheetVisualizerSettings.other, data)
         }
         return data
     }
@@ -119,7 +140,7 @@ class SettingsService {
     getVsrgComposerSettings(): VsrgComposerSettingsDataType {
         const {data, hadUpdate} = this.getLatestSettings(VsrgComposerSettings, APP_NAME + "_VsrgComposer_Settings")
         if (hadUpdate) {
-            this.updateVsrgComposerSettings(data)
+            this.write(APP_NAME + "_VsrgComposer_Settings", VsrgComposerSettings.other, data)
         }
         return data
     }
@@ -131,7 +152,7 @@ class SettingsService {
     getVsrgPlayerSettings(): VsrgPlayerSettingsDataType {
         const {data, hadUpdate} = this.getLatestSettings(VsrgPlayerSettings, APP_NAME + "_VsrgPlayer_Settings")
         if (hadUpdate) {
-            this.updateVsrgPlayerSettings(data)
+            this.write(APP_NAME + "_VsrgPlayer_Settings", VsrgPlayerSettings.other, data)
         }
         return data
     }
@@ -143,7 +164,7 @@ class SettingsService {
     getPlayerSettings(): PlayerSettingsDataType {
         const {data, hadUpdate} = this.getLatestSettings(PlayerSettings, APP_NAME + "_Player_Settings")
         if (hadUpdate) {
-            this.updatePlayerSettings(data)
+            this.write(APP_NAME + "_Player_Settings", PlayerSettings.other, data)
         }
         return data
     }
@@ -189,51 +210,27 @@ class SettingsService {
     }
 
     updateVsrgComposerSettings(settings: VsrgComposerSettingsDataType) {
-        const state = {
-            other: VsrgComposerSettings.other,
-            data: settings
-        }
-        localStorage.setItem(APP_NAME + "_VsrgComposer_Settings", JSON.stringify(state))
+        this.writeChanged('vsrg-composer', APP_NAME + "_VsrgComposer_Settings", VsrgComposerSettings, settings)
     }
 
     updateZenKeyboardSettings(settings: ZenKeyboardSettingsDataType) {
-        const state = {
-            other: ZenKeyboardSettings.other,
-            data: settings
-        }
-        localStorage.setItem(APP_NAME + "_ZenKeyboard_Settings", JSON.stringify(state))
+        this.writeChanged('zen-keyboard', APP_NAME + "_ZenKeyboard_Settings", ZenKeyboardSettings, settings)
     }
 
     updateSheetVisualizerSettings(settings: SheetVisualizerSettingsDataType) {
-        const state = {
-            other: SheetVisualizerSettings.other,
-            data: settings
-        }
-        localStorage.setItem(APP_NAME + "_SheetVisualizer_Settings", JSON.stringify(state))
+        this.writeChanged('sheet-visualizer', APP_NAME + "_SheetVisualizer_Settings", SheetVisualizerSettings, settings)
     }
 
     updatePlayerSettings(settings: PlayerSettingsDataType) {
-        const state = {
-            other: PlayerSettings.other,
-            data: settings
-        }
-        localStorage.setItem(APP_NAME + "_Player_Settings", JSON.stringify(state))
+        this.writeChanged('player', APP_NAME + "_Player_Settings", PlayerSettings, settings)
     }
 
     updateComposerSettings(settings: ComposerSettingsDataType) {
-        const state = {
-            other: ComposerSettings.other,
-            data: settings
-        }
-        localStorage.setItem(APP_NAME + "_Composer_Settings", JSON.stringify(state))
+        this.writeChanged('composer', APP_NAME + "_Composer_Settings", ComposerSettings, settings)
     }
 
     updateVsrgPlayerSettings(settings: VsrgPlayerSettingsDataType) {
-        const state = {
-            other: VsrgPlayerSettings.other,
-            data: settings
-        }
-        localStorage.setItem(APP_NAME + "_VsrgPlayer_Settings", JSON.stringify(state))
+        this.writeChanged('vsrg-player', APP_NAME + "_VsrgPlayer_Settings", VsrgPlayerSettings, settings)
     }
 
     updateMIDISettings(settings: MidiSettingsType) {

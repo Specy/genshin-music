@@ -134,7 +134,7 @@
     "add_to_home_screen": "Para usar la aplicación web a pantalla completa, añade el sitio a la pantalla de inicio.",
     "clear_cache_warning": "Borrar la caché o el almacenamiento del navegador puede eliminar tus canciones; asegúrate de hacer copias de seguridad",
     "persistent_storage_button": "Pulsa el botón de abajo para evitar que el navegador elimine tus canciones si falta espacio de almacenamiento",
-    "privacy_policy": "Usamos cookies con fines analíticos. Al seguir usando esta aplicación, aceptas su uso. Más información:",
+    "privacy_policy": "Para mejorar la aplicación, contamos de forma anónima las pantallas que abres y lo que haces en ellas, enlazadas por un ID de visita que nunca se guarda. Por ahora también usamos Google Analytics, que establece cookies. Más información:",
     "no_affiliation": "Esta aplicación no está afiliada a {{company_name}}, es una aplicación creada por fans.",
     "composer_description": "Crea o edita canciones con un compositor musical completo. También con MIDI.",
     "player_description": "Reproduce, descarga, graba e importa canciones. Aprende una canción con el modo de círculos de aproximación y el modo Práctica.",
@@ -256,6 +256,8 @@
     "memory_not_persisted": "El almacenamiento no es persistente",
     "memory_persisted_description": "Tus datos se conservan en el navegador y no deberían borrarse automáticamente. Aun así, descarga una copia de seguridad de vez en cuando, sobre todo si no vas a usar la aplicación durante mucho tiempo.",
     "memory_not_persisted_description": "El navegador no ha permitido almacenar los datos de forma persistente, por lo que podrías perderlos cuando se borre la caché automáticamente. Para conseguir almacenamiento persistente, añade la aplicación a la pantalla de inicio. Si aun así no funciona, haz copias de seguridad con frecuencia.",
+    "remember_device": "Recordar este dispositivo",
+    "remember_device_note": "Así la aplicación puede saber que has vuelto, pero nunca quién eres. Se desactiva sola a los 13 meses.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Pulsaciones por minuto, es decir, la velocidad de la canción. Normalmente, los BPM de la aplicación deben ser cuatro veces los de la canción que intentas componer.",
@@ -592,6 +594,7 @@
     "logs_copied": "Registros copiados al portapapeles",
     "logs_copy_failed": "No se pudieron copiar los registros. Prueba a descargarlos.",
     "no_logs": "No hay errores registrados",
+    "error_code": "Código de error: {{code}}",
     "report_instructions": "Si algo salió mal, descarga los registros y envíanoslos por Discord."
   },
   "donate": {

@@ -202,7 +202,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper>
+    <MenuPanelWrapper surface="vsrg-player.menu">
       <MenuPanel id="Songs">
         <SongMenu
           songs={songsStore.songs}

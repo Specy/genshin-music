@@ -15,6 +15,8 @@ export const EXPERIMENT = {
   subdomain: SUBDOMAIN,
   /** The experiment music Worker, its SERVICE_ORIGIN. */
   musicOrigin: at('specy-music-experiment'),
+  /** The experiment Collector, where the Apps send Usage Events (src/lib/telemetry/config.ts). */
+  collectorOrigin: at('specy-collector-experiment'),
   apps: [
     { app: 'Sky', environment: 'sky-experiment', origin: at('sky-music-experiment') },
     { app: 'Genshin', environment: 'genshin-experiment', origin: at('genshin-music-experiment') },
@@ -46,12 +48,13 @@ export function experimentProblem(env, deploying) {
 }
 
 /**
- * What the build is given: the experiment music service, the site key, and PUBLIC_IS_BETA, which
- * keeps the pages out of search engines as a beta's are (src/lib/env.ts).
+ * What the build is given: the experiment music service and Collector, the site key, and
+ * PUBLIC_IS_BETA, which keeps the pages out of search engines as a beta's are (src/lib/env.ts).
  */
 export function experimentBuildEnv(env) {
   return {
     PUBLIC_MUSIC_SERVICE_ORIGIN: EXPERIMENT.musicOrigin,
+    PUBLIC_COLLECTOR_ORIGIN: EXPERIMENT.collectorOrigin,
     PUBLIC_TURNSTILE_SITE_KEY: (env.PUBLIC_TURNSTILE_SITE_KEY ?? '').trim(),
     PUBLIC_IS_BETA: 'true',
   };

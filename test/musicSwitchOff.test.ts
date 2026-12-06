@@ -77,7 +77,8 @@ describe('with the switch off', () => {
         show(SettingsPane, {settings: {}, onUpdate: () => {}})
         await settle()
         expect(target.querySelector('.account-row')).toBeNull()
-        expect(target.innerHTML.replace(/<!---->/g, '').trim()).toBe('')
+        // With no settings of its own, only the App's Privacy section is left.
+        expect(target.querySelector('.settings-pane')?.firstElementChild?.querySelector('.remember-device-row')).not.toBeNull()
         expect(loaded.has('MusicShell')).toBe(false)
         expect(loaded.has('start')).toBe(false)
     })

@@ -272,7 +272,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper>
+    <MenuPanelWrapper surface="vsrg-composer.menu">
       <MenuPanel id="Help">
         <VsrgComposerHelp />
       </MenuPanel>

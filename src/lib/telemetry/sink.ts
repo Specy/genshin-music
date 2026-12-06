@@ -1,0 +1,30 @@
+import type { EventName } from './catalog';
+import type { Consent } from './consent.svelte';
+
+/** What an event may carry beside its name; what each holds is said by its name's comment in the catalogue. */
+export interface EventExtra {
+  /** A word from a fixed set in code, of an event name's shape, such as the mode a song is played in. */
+  readonly detail?: string;
+  readonly value?: number;
+  readonly value2?: number;
+  readonly value3?: number;
+}
+
+/** One event as every sink receives it. */
+export interface TelemetryEvent extends EventExtra {
+  readonly name: EventName;
+}
+
+/**
+ * Where events go (ADR-0022): the Collector, Google Analytics while it lasts, the console in
+ * development. A sink never throws into the App; the module catches each call anyway.
+ */
+export interface TelemetrySink {
+  send(event: TelemetryEvent): void;
+  /** The person's answer about telemetry, once as the sink is added and again whenever it changes. */
+  consent?(consent: Consent): void;
+  /** Sends what waits now: the page is about to hide or close. */
+  flush?(): void;
+  /** The sink is removed. */
+  stop?(): void;
+}

@@ -11,12 +11,12 @@ without touching the App's code.
 
 ## Decisions taken (2026-12-06)
 
-| Question | Decision |
-| --- | --- |
+| Question              | Decision                                                                                                                                                                                                             |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | How events are linked | A **visit ID** for everyone, random, made when the page loads and kept only in memory. A **device ID** only for people who opt in, kept on the device, so that return visits can be seen. Still never an Account ID. |
-| Where the data goes | **Analytics Engine for now**, through the Collector. The machinery is built so that a PostHog forwarder can be added at the Collector later. |
-| How much UI detail | **Screens + named actions**: every screen, dialog, menu, dropdown, tab and tool opened, and every meaningful action, as typed events from one catalogue. No automatic click capture, no session replay. |
-| Google Analytics | **Run both, then drop GA** once the new numbers have been checked against it in production. |
+| Where the data goes   | **Analytics Engine for now**, through the Collector. The machinery is built so that a PostHog forwarder can be added at the Collector later.                                                                         |
+| How much UI detail    | **Screens + named actions**: every screen, dialog, menu, dropdown, tab and tool opened, and every meaningful action, as typed events from one catalogue. No automatic click capture, no session replay.              |
+| Google Analytics      | **Run both, then drop GA** once the new numbers have been checked against it in production.                                                                                                                          |
 
 The first decision changes specy-services' ADR 0012, which today says a Usage Event carries no ID
 of a visit or a device, no time and no page. See [Changes to the privacy rules](#changes-to-the-privacy-rules).
@@ -97,14 +97,14 @@ minute at most while active. The limit was checked and is fine as it is (2026-12
 
 Added by `emit`, never by the caller:
 
-| Field | Where it comes from |
-| --- | --- |
-| `visit` | `crypto.randomUUID()` at page load, in memory. A new one after 30 minutes hidden, so a tab left open overnight is not one visit (decided 2026-12-06). |
-| `seq` | Counter within the visit, so order survives batching. |
-| `at` | ms since the visit started. No wall-clock time from the browser; the Collector stamps the time it received the batch. |
-| `screen` | The SvelteKit route id made into an event word, with no parameters: `/[library=library]/song/[id]/[[slug]]` → `library.song`. Never the URL. |
+| Field                      | Where it comes from                                                                                                                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `visit`                    | `crypto.randomUUID()` at page load, in memory. A new one after 30 minutes hidden, so a tab left open overnight is not one visit (decided 2026-12-06).                                                                                                               |
+| `seq`                      | Counter within the visit, so order survives batching.                                                                                                                                                                                                               |
+| `at`                       | ms since the visit started. No wall-clock time from the browser; the Collector stamps the time it received the batch.                                                                                                                                               |
+| `screen`                   | The SvelteKit route id made into an event word, with no parameters: `/[library=library]/song/[id]/[[slug]]` → `library.song`. Never the URL.                                                                                                                        |
 | `context` (once per batch) | game, language, layout (portrait / landscape), primary input (touch / mouse / MIDI connected), installed as PWA, signed in (yes/no), plan (free / paid; always `free` until paid tiers exist), build. Read from config and stores, never by branching on a game id. |
-| `device` | Only with consent. |
+| `device`                   | Only with consent.                                                                                                                                                                                                                                                  |
 
 ### Screens and surfaces, automatically
 
@@ -129,18 +129,18 @@ shape and that no two events share a name.
 
 First pass, to be completed per domain during implementation:
 
-| Domain | Examples |
-| --- | --- |
-| player | `player.song.opened` (detail = origin: own / library / import), `player.mode.changed` (practice / approaching / sheet), `player.session.ended` (value = seconds played), `player.recording.saved`, `player.section.set` |
-| composer | `composer.song.created` (detail = blank / midi / duplicate), `composer.song.saved`, `composer.layer.added`, `composer.instrument.changed`, `composer.proview.toggled`, `composer.undo` (counted per session, not per press), `composer.export.started` / `.finished` (detail = wav / mp3 / midi / json) |
-| midi | `midi.import.started` / `.finished` / `.abandoned`, `midi.device.connected` |
-| vsrg | `vsrg.chart.generated` (value = rating), `vsrg.play.finished` (value = accuracy), `vsrg.composer.saved` |
-| zen | `zen.session.ended` (value = seconds) |
-| library | `library.search` (value = result count, never the text), `library.filter.changed` (detail = filter name), `library.song.viewed`, `library.song.downloaded`, `library.song.reviewed`, `library.publish.started` / `.finished` |
-| account + sync | `account.sign-in.started` / `.finished` / `.failed` (detail = provider), `sync.enabled`, `sync.conflict.shown`, `sync.move-songs.finished` (value = count), `selection.action` (detail = which of the five) |
-| settings | `theme.changed`, `theme.editor.opened`, `keybind.changed`, `language.changed`, `setting.changed` (detail = setting key, never its value unless it is an enum) |
-| app | `app.started` (detail = cold / warm), `pwa.install.prompted` / `.accepted`, `app.update.applied`, `blog.post.viewed` |
-| money | `upgrade.prompt.shown` (detail = where), `upgrade.started`, `upgrade.finished`, `paid-feature.blocked` (detail = feature) |
+| Domain         | Examples                                                                                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| player         | `player.song.opened` (detail = origin: own / library / import), `player.mode.changed` (practice / approaching / sheet), `player.session.ended` (value = seconds played), `player.recording.saved`, `player.section.set`                                                                                 |
+| composer       | `composer.song.created` (detail = blank / midi / duplicate), `composer.song.saved`, `composer.layer.added`, `composer.instrument.changed`, `composer.proview.toggled`, `composer.undo` (counted per session, not per press), `composer.export.started` / `.finished` (detail = wav / mp3 / midi / json) |
+| midi           | `midi.import.started` / `.finished` / `.abandoned`, `midi.device.connected`                                                                                                                                                                                                                             |
+| vsrg           | `vsrg.chart.generated` (value = rating), `vsrg.play.finished` (value = accuracy), `vsrg.composer.saved`                                                                                                                                                                                                 |
+| zen            | `zen.session.ended` (value = seconds)                                                                                                                                                                                                                                                                   |
+| library        | `library.search` (value = result count, never the text), `library.filter.changed` (detail = filter name), `library.song.viewed`, `library.song.downloaded`, `library.song.reviewed`, `library.publish.started` / `.finished`                                                                            |
+| account + sync | `account.sign-in.started` / `.finished` / `.failed` (detail = provider), `sync.enabled`, `sync.conflict.shown`, `sync.move-songs.finished` (value = count), `selection.action` (detail = which of the five)                                                                                             |
+| settings       | `theme.changed`, `theme.editor.opened`, `keybind.changed`, `language.changed`, `setting.changed` (detail = setting key, never its value unless it is an enum)                                                                                                                                           |
+| app            | `app.started` (detail = cold / warm), `pwa.install.prompted` / `.accepted`, `app.update.applied`, `blog.post.viewed`                                                                                                                                                                                    |
+| money          | `upgrade.prompt.shown` (detail = where), `upgrade.started`, `upgrade.finished`, `paid-feature.blocked` (detail = feature)                                                                                                                                                                               |
 
 Volume rules, so the data stays useful and inside the Collector's limits:
 

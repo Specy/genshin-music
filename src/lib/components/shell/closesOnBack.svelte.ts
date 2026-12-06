@@ -34,10 +34,18 @@
  * - Back to such an entry before anything new opened is, to SvelteKit, a navigation to the page
  *   drawn, with the hooks run: the App's pass that by too (onlyShallow), or the leave guard of a
  *   page that has one would undo every Back and the page could not be left.
+ *
+ * Each thing that closes on Back is named (its `surface`, an event word such as
+ * `composer.layer-settings`), and counted as it opens and closes (`surface.open`, `surface.close`
+ * with the ms it was open and how it closed: $lib/telemetry/surfaces.ts). Every opening is counted,
+ * with an entry or without one; the counting changes nothing of the history.
  */
 import { tick, untrack } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
+import { SurfaceWatch, type CloseHow, type SurfaceName } from '$lib/telemetry/surfaces';
+
+export type { CloseHow, SurfaceName } from '$lib/telemetry/surfaces';
 
 interface Layer {
   readonly token: string;
@@ -231,22 +239,43 @@ export function backToPagesOwnEntry(): void {
   });
 }
 
+/** What a caller of closesOnBack tells of a closing it makes, for the count of how it closed. */
+export interface SurfaceClosing {
+  /**
+   * Says how the close the caller is about to make is made: `escape`, `backdrop` (a press beside
+   * it) or `button`; call it just before closing. Back is known without it, and a close nothing is
+   * said of counts as `button` (or `replaced`, when something opens over it by the same press).
+   */
+  closing(how: Exclude<CloseHow, 'back' | 'replaced' | 'page'>): void;
+}
+
 /**
  * Gives what `isOpen` says is open an entry in the history while it is, for Back to close it with
  * `close`. Called once as a component starts; it lets go of the entry as `isOpen` turns false and
  * as the component is destroyed.
  *
+ * `surface` names it for the counts of what opens over the pages (the header says how); every
+ * caller names its own. `shown`, where it is wider than `isOpen`, is what counts as open for them:
+ * a dialog that cannot be closed still opened (DialogFrame).
+ *
  * `openWithPage`: what is already open as the component starts was opened by the page, not by the
  * person (a page's menu that starts open), and gets no entry until it is closed and opened again.
  * Without it, the click that went to the page still counts as the person acting, the menu would
  * get an entry, and the first Back would only close the menu instead of leaving the page. Not for
- * what is drawn only once it is open (a dialog under an `{#if}`): its start IS its opening.
+ * what is drawn only once it is open (a dialog under an `{#if}`): its start IS its opening. It is
+ * not counted as opened either until it is opened again.
  */
 export function closesOnBack(
+  surface: SurfaceName,
   isOpen: () => boolean,
   close: () => void,
-  { openWithPage = false }: { openWithPage?: boolean } = {}
-): void {
+  { openWithPage = false, shown }: { openWithPage?: boolean; shown?: () => boolean } = {}
+): SurfaceClosing {
+  const watch = new SurfaceWatch(surface);
+  const closeByBack = () => {
+    watch.closing('back');
+    close();
+  };
   let layer: Layer | null = null;
   let starting = openWithPage;
   $effect(() => {
@@ -255,17 +284,31 @@ export function closesOnBack(
       const first = starting;
       starting = false;
       if (now && first) return;
-      if (now && layer === null) layer = open(close);
+      if (now && layer === null) layer = open(closeByBack);
       else if (!now && layer !== null) {
         release(layer);
         layer = null;
       }
     });
   });
+  // The counts follow what is shown, apart from the entry: one opening each, entry or not.
+  let countStarting = openWithPage;
+  $effect(() => {
+    const now = (shown ?? isOpen)();
+    untrack(() => {
+      const first = countStarting;
+      countStarting = false;
+      if (now && first) return;
+      if (now) watch.opened();
+      else watch.closed();
+    });
+  });
   // No dependency: its cleanup runs once, as the component is destroyed.
   $effect(() => () => {
+    watch.closed();
     if (layer === null) return;
     release(layer);
     layer = null;
   });
+  return { closing: (how) => watch.closing(how) };
 }

@@ -23,6 +23,13 @@ function chosenGame(): string {
   return requested !== undefined && discovered.includes(requested) ? requested : 'genshin';
 }
 
+// Where @specy/specy-client really is, for `server.fs.allow` below while it is a `link:`; read from
+// this file's own folder, and nothing where it is not installed (`vp lint` from packages/song-format).
+function linkedSpecyClient(): string[] {
+  const installed = new URL('./node_modules/@specy/specy-client', import.meta.url);
+  return fs.existsSync(installed) ? [fs.realpathSync(installed)] : [];
+}
+
 // '' for production build:all; '/skyMusic' | '/genshinMusic' for *-no-root builds
 const basePath = (process.env.PUBLIC_BASE_PATH ?? '') as '' | `/${string}`;
 
@@ -314,6 +321,14 @@ export default defineConfig({
   // 'PUBLIC_' prefix registered here too or it's always undefined. Verified empirically:
   // without this line, a PUBLIC_IS_BETA=true build still inlined IS_BETA as false.
   envPrefix: ['VITE_', 'PUBLIC_'],
+  // TEMPORARY, with package.json's `link:` to specy-services' unpublished @specy/specy-client v2:
+  // a linked package is served from where it really is, outside this folder, which the development
+  // server refuses unless it is allowed here. Inside node_modules (a published version) this is
+  // what Vite allows anyway; remove it when the link goes.
+  // A list here replaces Vite's own (the project), so the project is named again beside the linked client.
+  server: {
+    fs: { allow: [fs.realpathSync(new URL('.', import.meta.url)), ...linkedSpecyClient()] },
+  },
   // Golden-fixture suite (live since Phase 2; fixtures are ground truth — never regenerate).
   // jsdom's default UA is desktop — REQUIRED: settings fixtures were
   // captured with desktop defaults (see test/README.md).

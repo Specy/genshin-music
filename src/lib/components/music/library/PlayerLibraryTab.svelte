@@ -48,6 +48,8 @@
     searchTooShort,
   } from '$lib/music/library/view';
   import { language, t } from '$i18n/binding.svelte';
+  import { emit } from '$lib/telemetry';
+  import { SearchCount } from '$lib/music/library/libraryEvents';
 
   /** How many songs the tab shows: the library's page has the rest. */
   const QUICK_SONGS = 10;
@@ -91,6 +93,8 @@
   });
   /** The request last sent, so that opening the tab again does not send it twice. */
   let sent = 0;
+  /** Each search answered, counted once per new text (library.search). */
+  const searches = new SearchCount();
   let answer = $state.raw<{
     readonly request: number;
     readonly search: string;
@@ -172,6 +176,7 @@
     }
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, search: asked.search, listed };
+    if (listed.kind === 'ready') searches.answered(asked.search, listed.songs.length);
   }
 
   async function readDownloads(): Promise<ReadonlyMap<string, string> | null> {
@@ -231,6 +236,7 @@
       }
       if (playerStore.state.key !== pressed) return;
       play(loaded, 0);
+      emit('library.song.opened', { detail: 'play' });
     } finally {
       playing = null;
       logger.hidePill();

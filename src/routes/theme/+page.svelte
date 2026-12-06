@@ -34,6 +34,8 @@
   import IconPlus from '~icons/fa6-solid/plus';
   import FoldPill from '$cmp/inputs/FoldPill.svelte';
   import IconUpload from '~icons/fa6-solid/upload';
+  import { tabChosen } from '$lib/telemetry/surfaces';
+  import { emit } from '$lib/telemetry';
 
   onMount(() => {
     setPageVisited('theme');
@@ -56,6 +58,11 @@
   /** ...and its width, which the composer preview's canvas fills (`previewWidth`). */
   let previewWidth = $state(0);
 
+  /** Whether a colour of the editor was opened on this visit (theme.editor.opened, once). */
+  let editorOpened = false;
+  /** Whether the theme's name was typed in since its field was last left (theme.editor.saved). */
+  let nameTyped = false;
+
   /** A colour on the theme for a look while it is picked: not saved (ThemePropriety). */
   function previewColor(name: ThemeKeys, value: string) {
     theme.set(name, value);
@@ -77,11 +84,13 @@
     }
     theme.set(name, value);
     await theme.save();
+    emit('theme.editor.saved', { detail: 'color' });
   }
 
   async function handlePropReset(key: ThemeKeys) {
     theme.reset(key);
     await theme.save();
+    emit('theme.editor.saved', { detail: 'reset' });
   }
 
   async function handleImport(files: FileElement<SerializedTheme>[]) {
@@ -106,6 +115,7 @@
     newTheme.state.other.name = name;
     newTheme.state.editable = true;
     await addNewTheme(newTheme);
+    emit('theme.created', { detail: 'copy' });
   }
 
   async function handleNewThemeClick() {
@@ -113,6 +123,7 @@
     if (name !== null && name !== undefined) {
       const newTheme = new BaseTheme(name);
       await addNewTheme(newTheme);
+      emit('theme.created', { detail: 'new' });
     }
   }
 
@@ -214,6 +225,10 @@
               onPreview={previewColor}
               setSelectedProp={(name) => {
                 selectedProp = name;
+                if (name !== '' && !editorOpened) {
+                  editorOpened = true;
+                  emit('theme.editor.opened');
+                }
                 // The picker drops below its tile, past the folded panel's edge, which would cut it.
                 if (name !== '') showAllSettings = true;
               }}
@@ -226,8 +241,15 @@
             name={t('theme:theme_prop.theme_name')}
             value={theme.getOther('name')}
             disabled={!theme.isEditable()}
-            onChange={(e) => theme.setOther('name', e)}
-            onLeave={() => theme.save()}
+            onChange={(e) => {
+              theme.setOther('name', e);
+              nameTyped = true;
+            }}
+            onLeave={() => {
+              void theme.save();
+              if (nameTyped && theme.isEditable()) emit('theme.editor.saved', { detail: 'name' });
+              nameTyped = false;
+            }}
           />
           <ThemeInput
             name={t('theme:theme_prop.background_image')}
@@ -276,8 +298,10 @@
         <AppButton
           class="box-shadow"
           toggled={true}
-          onclick={() =>
-            (selectedPagePreview = selectedPagePreview === 'composer' ? 'player' : 'composer')}
+          onclick={() => {
+            selectedPagePreview = selectedPagePreview === 'composer' ? 'player' : 'composer';
+            tabChosen('theme.preview', selectedPagePreview);
+          }}
         >
           {selectedPagePreview === 'composer' ? t('theme:view_player') : t('theme:view_composer')}
         </AppButton>

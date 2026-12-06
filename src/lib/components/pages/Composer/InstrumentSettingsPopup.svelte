@@ -104,10 +104,16 @@
   } = $props();
 
   // Back closes the panel, which is drawn only while it is open, as "Done" does.
-  closesOnBack(
+  const surface = closesOnBack(
+    'composer.layer-settings',
     () => true,
     () => onClose()
   );
+
+  function closeByPressBeside() {
+    surface.closing('backdrop');
+    onClose();
+  }
 
   seedSections();
 
@@ -240,7 +246,7 @@
      transition, which also holds the panel on screen while the whole page navigates away. -->
 <div
   class="floating-instrument-settings"
-  use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: onClose }}
+  use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: closeByPressBeside }}
   out:fadeOut
 >
   {#if !instrument}

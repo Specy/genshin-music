@@ -40,6 +40,7 @@ import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
 import type { KeyboardCode } from '$lib/providers/KeyboardProvider/KeyboardTypes';
 import { keyBinds } from '$stores/KeybindsStore.svelte';
 import { DEFAULT_ENG_KEYBOARD_MAP } from '$i18n/i18n';
+import { eventWord, span } from '$lib/telemetry';
 
 type Layouts = {
   keyboard: string[];
@@ -745,6 +746,8 @@ export class Instrument {
     if (isLive) LIVE_INSTRUMENTS.add(this);
     let loadedCorrectly = true;
     if (!INSTRUMENT_BUFFER_POOL.has(this.identityKey)) {
+      // Timed only where samples are fetched and decoded for the App's own playing.
+      const timed = isLive ? span('timing.instrument.load') : null;
       const emptyBuffer = this.audioContext.createBuffer(
         2,
         this.audioContext.sampleRate,
@@ -772,6 +775,7 @@ export class Instrument {
       this.renderLoopCrossfades();
       this.trimSilentTails(audioContext);
       if (loadedCorrectly) INSTRUMENT_BUFFER_POOL.set(this.identityKey, this.buffers);
+      if (loadedCorrectly) timed?.(eventWord(this.name));
     } else {
       if (
         this.isDeleted ||

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { logger, LoggerStatus } from '$stores/LoggerStore.svelte';
+  import { t } from '$i18n/binding.svelte';
   import DecoratedCard from '../layout/DecoratedCard.svelte';
 
   // The Toast sub-component is inlined into the {#each} below rather than
@@ -67,7 +68,12 @@
             {/if}
           </div>
         {/if}
-        <div class="logger-text">{toast.text}</div>
+        <div class="logger-text">
+          {toast.text}
+          {#if toast.code !== undefined}
+            <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
+          {/if}
+        </div>
       </div>
       <div class="logger-progress-outer">
         <div
@@ -318,8 +324,18 @@
   .logger-text {
     flex: 1;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     white-space: pre-line;
     font-size: 0.9rem;
+  }
+
+  /* The code of the error's report, on a line of its own under the text, to be quoted. */
+  .logger-code {
+    flex-basis: 100%;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    opacity: 0.8;
+    user-select: all;
   }
 </style>

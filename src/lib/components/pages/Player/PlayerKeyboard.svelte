@@ -13,7 +13,7 @@
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { playerControlsStore } from '$stores/PlayerControlsStore.svelte';
   import { Array2d, clamp, delay, groupArrayEvery, type Timer } from '$core/utils/Utilities';
-  import { track } from '$lib/analytics';
+  import { emit } from '$lib/telemetry';
   import { ApproachingNote, type RecordedNote } from '$core/Songs/SongClasses';
   import type { NoteStatus } from '$core/types';
   import { effectiveTrackPitch, resolvePlayerNoteButtons } from '$core/Songs/noteIds';
@@ -1139,7 +1139,7 @@
           //pause, and is what the next un-pause edge resumes
           if (startsPaused && type !== 'practice') pausedRunKey = runKey;
           functions.setHasSong(true);
-          track('song_played', { mode: type });
+          emit('player.song.played', { detail: type });
           playerControlsStore.setState({
             size: lostReference.notes.length,
             ...section,

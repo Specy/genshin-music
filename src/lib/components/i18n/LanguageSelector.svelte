@@ -5,6 +5,7 @@
   import { capitalize } from '$core/utils/Utilities';
   import { LANG_PREFERENCE_KEY_NAME } from '$core/legacyConfig';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { emit } from '$lib/telemetry';
 
   // All three props below are optional: a bare `<LanguageSelector/>` is a
   // fully self-contained selector (AVAILABLE_LANGUAGES, the current i18n
@@ -62,6 +63,7 @@
       return;
     }
     localStorage.setItem(LANG_PREFERENCE_KEY_NAME, lang);
+    emit('language.changed', { detail: lang.toLowerCase() });
   }
 
   let {

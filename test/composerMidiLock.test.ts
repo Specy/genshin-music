@@ -170,7 +170,7 @@ describe('the MIDI import lifecycle has one save boundary', () => {
     expect(midiParser.indexOf('if (!componentAlive) return;')).toBeLessThan(
       midiParser.indexOf('functions.loadSong(song, { preview: true })')
     );
-    expect(midiParser).toContain('return await parseAudioToMidi(audio, name, generation)');
+    expect(midiParser).toContain('await parseAudioToMidi(audio, name, generation)');
   });
 });
 

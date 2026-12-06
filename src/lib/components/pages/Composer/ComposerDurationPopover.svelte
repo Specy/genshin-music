@@ -46,7 +46,8 @@
   } = $props();
 
   // Back closes the popover, which is drawn only while it is open, as a press beside it does.
-  closesOnBack(
+  const surface = closesOnBack(
+    'composer.duration',
     () => true,
     () => onClose()
   );
@@ -86,7 +87,10 @@
 
   function handleOutsidePointerDown(e: PointerEvent) {
     if (holdActive) return;
-    if (popoverElement && e.target instanceof Node && !popoverElement.contains(e.target)) onClose();
+    if (popoverElement && e.target instanceof Node && !popoverElement.contains(e.target)) {
+      surface.closing('backdrop');
+      onClose();
+    }
   }
 </script>
 

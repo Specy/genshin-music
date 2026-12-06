@@ -45,7 +45,8 @@
   } = $props();
 
   // Back closes the frame's menu, which is drawn only while it is open, as a press beside it does.
-  closesOnBack(
+  const surface = closesOnBack(
+    'player.frame-menu',
     () => true,
     () => onClose()
   );
@@ -121,6 +122,7 @@
     //the anchor is exempt so its own click can close this one; any OTHER frame closes it here and
     //then opens its own, which is what keeps a single popover open at a time
     if (popoverElement?.contains(target) || anchor.contains(target)) return;
+    surface.closing('backdrop');
     onClose();
   }
 </script>

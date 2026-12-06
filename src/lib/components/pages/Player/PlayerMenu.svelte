@@ -4,7 +4,7 @@
   import { resolve } from '$app/paths';
   import type { Midi } from '@tonejs/midi';
   import { APP_NAME } from '$core/legacyConfig';
-  import { track } from '$lib/analytics';
+  import { emit } from '$lib/telemetry';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -149,7 +149,15 @@
     }
     searchStatus = 'success';
     searchedSongs = fetchedSongs as SearchedSongType[];
-    track('song_searched', {});
+    emit('player.song.searched', { value: searchedSongs.length });
+  }
+
+  /** Plays a song the Song Library tab or the old search picked, counted by where it came from. */
+  function playPicked(from: 'library-tab' | 'search') {
+    return (song: RecordedOrComposed, start: number) => {
+      emit('player.song.opened', { detail: from });
+      playerStore.play(song, start);
+    };
   }
 
   function toggleMenu(override?: boolean | null) {
@@ -186,7 +194,7 @@
     logger.success(t('logs:song_downloaded'));
     if (droppedNotes > 0)
       logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-    track('song_downloaded', { page: 'player' });
+    emit('player.song.downloaded');
   }
 
   async function createFolder() {
@@ -466,7 +474,7 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper style={inPreview ? 'position:absolute' : ''}>
+    <MenuPanelWrapper surface="player.menu" style={inPreview ? 'position:absolute' : ''}>
       <MenuPanel title="No selection" id="No selection">
         {t('menu:select_menu')}
       </MenuPanel>
@@ -576,7 +584,7 @@
         {#if music.on}
           <PlayerLibraryTab
             open={isOpen && selectedMenu === 'Library'}
-            play={playerStore.play}
+            play={playPicked('library-tab')}
             {recording}
           />
         {:else}
@@ -621,7 +629,7 @@
                       <LibrarySearchedSong
                         data={song}
                         importSong={functions.addSong}
-                        onClick={playerStore.play}
+                        onClick={playPicked('search')}
                       />
                     {/each}
                   {:else}

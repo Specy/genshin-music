@@ -5,6 +5,8 @@
   import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
   import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { backToPagesOwnEntry } from '$lib/components/shell/closesOnBack.svelte';
+  import { pageChanging } from '$lib/telemetry/surfaces';
+  import { emit } from '$lib/telemetry';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
@@ -36,13 +38,18 @@
   if (!browser) renderInRequestLanguage();
 
   // The first page is drawn: what comes after it reads the music service from the browser
-  // ($lib/appStarted.ts).
-  onMount(markAppStarted);
+  // ($lib/appStarted.ts). Every component under the layout has mounted by now (telemetry's sinks
+  // too, in AppInit): `timing.app.ready` is the time from the page starting to load to here.
+  onMount(() => {
+    markAppStarted();
+    emit('timing.app.ready', { value: Math.round(performance.now()) });
+  });
 
   // Loaded on the entry of something that was open over the page (a reload with a menu open):
   // nothing is open now, so the history goes back to the page's own entry (closesOnBack).
   afterNavigate((navigation) => {
     if (navigation.type === 'enter') backToPagesOwnEntry();
+    pageChanging(false);
   });
 
   // Whether the page before is the App's own, for the way back from a page that could not be
@@ -51,6 +58,8 @@
   // every navigation, before the outgoing page unmounts and before the incoming page is drawn.
   onNavigate((navigation) => {
     if (onlyShallow(navigation)) return;
+    // What closes as another page is gone to is counted as closed with its page (surfaces.ts).
+    if (navigation.from?.url.pathname !== navigation.to?.url.pathname) pageChanging(true);
     heardNavigation(navigation.from);
     browserHistoryStore.snapshotDimmedBackground();
   });

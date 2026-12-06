@@ -138,7 +138,8 @@
   }
 
   // Back closes the panel the person opened, as "Done" does.
-  closesOnBack(
+  const surface = closesOnBack(
+    'songs.filters',
     () => open,
     () => close()
   );
@@ -156,6 +157,7 @@
     if (!open || panel === null) return;
     const path = event.composedPath();
     if (path.includes(panel) || (button !== null && path.includes(button))) return;
+    surface.closing('backdrop');
     open = false;
     const now = document.activeElement;
     if (now === null || now === document.body || panel.contains(now)) button?.focus();
@@ -167,6 +169,7 @@
   onkeydown={(event) => {
     if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
+    surface.closing('escape');
     close();
   }}
 />

@@ -12,7 +12,12 @@ import { accountStore } from '$stores/AccountStore.svelte';
 import type { MusicAppService } from './service';
 import type { MusicSource, SwitchInputs } from './switch.svelte';
 import { storageNameOf } from './demoChoice';
-import { readSignInMark, readSignInReturn, withoutSignInReturn } from './signInReturn';
+import {
+  countSignInReturn,
+  readSignInMark,
+  readSignInReturn,
+  withoutSignInReturn,
+} from './signInReturn';
 
 /** What the switch knows of this start: whether it was stopped since, and what to stop then. */
 export interface Running {
@@ -54,8 +59,10 @@ export async function startRunning(
   if (service === null || running.stopped()) return false;
   const address = inputs.address?.() ?? new URL(window.location.href);
   const { result: signInReturn } = readSignInReturn(address);
-  if (signInReturn !== null)
+  if (signInReturn !== null) {
+    countSignInReturn(signInReturn);
     (inputs.replaceAddress ?? replaceBrowserAddress)(withoutSignInReturn(address));
+  }
   running.started(service, () => {
     syncStore.stop();
     accountStore.stop();

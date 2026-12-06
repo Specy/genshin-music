@@ -80,6 +80,7 @@
 {#if open !== null}
   {#key open}
     <DialogFrame
+      surface="library.report"
       class="report-note"
       look={{ width: 'wide', actions: 'end' }}
       head={{

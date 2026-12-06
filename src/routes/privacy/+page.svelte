@@ -4,9 +4,13 @@
   import AppLink from '$cmp/AppLink.svelte';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
+  import Switch from '$cmp/inputs/Switch.svelte';
   import { LANGUAGE_COOKIE } from '$i18n/languageChoice';
   import { LEGAL_COPYRIGHT, LEGAL_PRIVACY, LEGAL_TERMS } from '$lib/legal';
   import { documentTitle } from '$lib/seo';
+  import { setConsent } from '$lib/telemetry';
+  import { ANSWER_KEPT_MONTHS } from '$lib/telemetry/answerExpiry';
+  import { telemetryConsent } from '$lib/telemetry/consent.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
 
   const appName = `${game.display.name} Music`;
@@ -58,11 +62,64 @@
       search, that search also sends your search text to its search service.
     </p>
 
+    <h2>Usage counts</h2>
+    <p>
+      To learn how {appName} is used and where it goes wrong, the App sends usage events to Specy’s own
+      collector, which stores them with Cloudflare. This happens for everyone. An event says which screen,
+      dialog, menu or tab you opened, or which action you took, such as playing a song, with its order
+      and time within your visit. Some events say how long a step took, such as loading an instrument.
+      With the events, the App sends the game, the language, the App’s version, the layout (portrait or
+      landscape), whether you use touch or a mouse and whether a MIDI device is connected, whether the
+      App is installed, whether you are signed in, and your plan.
+    </p>
+    <p>
+      The events of one visit are linked by a random visit ID that the App keeps only in memory. It
+      is gone when you close the page, and the App makes a new one after you have been away from the
+      page for 30 minutes. The events carry no account ID and nothing you type. The App sets no
+      cookie for them, and your IP address is not kept.
+    </p>
+
+    <h2>Remember this device</h2>
+    <p>
+      If you turn on Remember this device, here or at the bottom of the Settings on any page, the
+      App also keeps a random device ID in this browser and sends it with the events. It lets us see
+      that a visit came back, never who you are. The App keeps the device ID for {ANSWER_KEPT_MONTHS}
+      months from the day you turned it on, then deletes it and turns the switch off, so that you can
+      choose again. Turning it off deletes the device ID at once. It is off until you turn it on.
+    </p>
+    <div class="remember-device">
+      <span>Remember this device</span>
+      <Switch
+        checked={telemetryConsent.state === 'granted'}
+        onchange={(on) => setConsent(on ? 'granted' : 'denied')}
+      />
+    </div>
+
+    <h2>Error reports</h2>
+    <p>
+      When something goes wrong, the App sends an error report to the same collector. It holds the
+      error’s message and where in the App’s code it happened, the address of the page without
+      anything after a <code>?</code> or <code>#</code>, the screen, the names of the last events
+      before it, and a short code that the App shows you so that you can quote it when you ask for
+      help. A report never carries the visit ID. Each report also has the ID of the request that
+      failed, if one did. The music App Service’s logs can link that request ID to your account for
+      7 days.
+    </p>
+
+    <h2>How long it is kept</h2>
+    <p>
+      Usage events are kept for about three months, and error reports for 7 days. Daily totals made
+      from the events, such as how many visits each screen had, are kept longer. They hold no visit
+      ID or device ID.
+    </p>
+
     <h2>Google Analytics</h2>
     <p>
-      {appName} currently loads Google Analytics automatically. It uses analytics cookies and sends Google
-      information about page views and actions such as playing a song. The song search event records that
-      a search happened without including the text you typed.
+      For now, {appName} also loads Google Analytics automatically, so that its numbers can be compared
+      with the usage counts above. It will be removed after that. It uses analytics cookies and sends
+      Google information about page views and actions such as playing a song. The song search event records
+      that a search happened without including the text you typed. The Remember this device switch does
+      not change it.
     </p>
     <p>
       This app uses Google Analytics property <code>{game.meta.analytics.configId}</code>. Google
@@ -99,6 +156,21 @@
     color: var(--primary-text);
     text-decoration: underline;
     text-underline-offset: 0.15em;
+  }
+
+  /* The switch itself, under the paragraph that says what it does (RememberDeviceRow.svelte has
+     the same in every Settings panel). */
+  .remember-device {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: 22rem;
+    margin: 0.75rem 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--secondary);
+    border-radius: 0.5rem;
+    font-weight: 700;
   }
 
   .legal-links {

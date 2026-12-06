@@ -17,6 +17,7 @@ import { PickFailed, type HeldVersions, type SyncEngine } from '$lib/sync/engine
 import type { ConflictChoice } from '$lib/sync/rules';
 import type { ProfileId } from '$lib/sync/service';
 import { t } from '$i18n/binding.svelte';
+import { emit } from '$lib/telemetry';
 import { dialogTurn } from './noticeDialogs.svelte';
 import { copyName } from './places';
 import { music } from './switch.svelte';
@@ -188,6 +189,7 @@ export class OpenChoice {
         case 'resolved':
           break;
       }
+      emit('sync.conflict.resolved', { detail: choice });
       const name = this.name;
       if (choice === 'device') logger.success(t('places:kept_device', { song_name: name }));
       else if (choice === 'account')
@@ -301,6 +303,7 @@ async function openChoice(id: string, name: string): Promise<ChoiceEnd> {
   return new Promise<ChoiceEnd>((resolve) => {
     const open = new OpenChoice(id, shownOf(versions), engine, resolve, release);
     versionChoice.open = open;
+    emit('sync.conflict.shown');
     open.follow();
   });
 }

@@ -10,9 +10,10 @@
 </script>
 
 <script lang="ts" generics="T">
+  import { untrack } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import { clickOutside } from '$lib/utils/clickOutside';
-  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
 
   interface ComboBoxItemData<T> {
     item: T;
@@ -27,6 +28,8 @@
     children: Snippet<[ComboBoxItemData<T>, () => void]>;
     style?: string;
     class?: ClassValue;
+    /** Its name in the counts of what opens over the pages (closesOnBack), read once. */
+    surface: SurfaceName;
   }
 
   const positionMap = {
@@ -43,12 +46,14 @@
     position = 'left',
     style = '',
     class: cls = '',
+    surface,
   }: ComboBoxProps<T> = $props();
 
   let open = $state(false);
 
   // Back closes the choices the person opened, as a press beside them does.
-  closesOnBack(
+  const counted = closesOnBack(
+    untrack(() => surface),
     () => open,
     () => (open = false)
   );
@@ -67,7 +72,13 @@
 {/snippet}
 
 <div
-  use:clickOutside={{ active: open, onOutside: () => (open = false) }}
+  use:clickOutside={{
+    active: open,
+    onOutside: () => {
+      counted.closing('backdrop');
+      open = false;
+    },
+  }}
   class={['combo-box-wrapper', cls]}
   {style}
 >

@@ -15,6 +15,7 @@
   import { game } from '$game';
   import { gameAsset } from '$lib/utils/appPathname';
   import { DONATION } from '$lib/donation';
+  import { emit } from '$lib/telemetry';
   import IconCode from '~icons/fa6-solid/code';
   import IconMug from '~icons/fa6-solid/mug-hot';
   import IconServer from '~icons/fa6-solid/server';
@@ -35,6 +36,11 @@
   onMount(() => {
     setPageVisited('donate');
   });
+
+  /** A way to donate pressed, leaving for it (money.donate.started). */
+  function donateWith(way: 'paypal' | 'kofi') {
+    emit('money.donate.started', { detail: way, ...(monthly && { value: 1 }) });
+  }
 
   async function copyLink() {
     try {
@@ -81,8 +87,13 @@
           {monthly ? t('donate:monthly_hint') : t('donate:once_hint')}
         </p>
 
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an address outside the App -->
-        <a href={mainAddress} {...outside} class="app-button app-button-accent donate-main">
+        <!-- eslint-disable svelte/no-navigation-without-resolve -- addresses outside the App -->
+        <a
+          href={mainAddress}
+          {...outside}
+          class="app-button app-button-accent donate-main"
+          onclick={() => donateWith(monthly ? 'kofi' : 'paypal')}
+        >
           {#if monthly}
             <IconMug aria-hidden="true" />{t('donate:monthly_with_kofi')}
           {:else}
@@ -90,11 +101,16 @@
           {/if}
         </a>
         {#if !monthly}
-          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an address outside the App -->
-          <a href={DONATION.kofi} {...outside} class="donate-other">
+          <a
+            href={DONATION.kofi}
+            {...outside}
+            class="donate-other"
+            onclick={() => donateWith('kofi')}
+          >
             <IconMug aria-hidden="true" />{t('donate:or_kofi')}
           </a>
         {/if}
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </PanelCard>
 
       <PanelCard title={t('donate:pays_title')} class="donate-pays">

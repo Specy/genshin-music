@@ -1,4 +1,5 @@
 import { isTWA } from '$core/utils/Utilities';
+import { emit } from '$lib/telemetry';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => void;
@@ -36,7 +37,9 @@ class PwaStore {
       const event = this.state.installEvent;
       if (!event) return rej('Install not promptable');
       event.prompt();
+      emit('pwa.install.prompted');
       event.userChoice.then((choice) => {
+        emit(choice.outcome === 'accepted' ? 'pwa.install.accepted' : 'pwa.install.dismissed');
         if (choice.outcome === 'accepted') {
           console.warn('User accepted the A2HS prompt');
           this.setState({ installEvent: null });

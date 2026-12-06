@@ -46,6 +46,7 @@
   import { blogAuthorRenderer, blogTagsRenderer } from './BlogMetadataRenderers.svelte';
   import type { BlogMetadata } from './types';
   import { blogPostingLd, blogPostPath } from './structuredData';
+  import { emit, eventWord } from '$lib/telemetry';
 
   interface BaseBlogPostProps {
     metadata: BlogMetadata;
@@ -59,6 +60,8 @@
     const visited = JSON.parse(localStorage.getItem(visitedBlogPostsKey) ?? '{}');
     visited[metadata.relativeUrl] = true;
     localStorage.setItem(visitedBlogPostsKey, JSON.stringify(visited));
+    // The slug is the post's own, fixed in code: the detail when it is a word.
+    emit('blog.post.viewed', { detail: eventWord(metadata.relativeUrl) });
   });
 
   // Locale-dependent (Intl.DateTimeFormat with the runtime's own locale), so
