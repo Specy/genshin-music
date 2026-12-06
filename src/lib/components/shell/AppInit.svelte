@@ -4,7 +4,6 @@
   import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
   import isMobile from 'is-mobile';
-  import { game } from '$game';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { formatError, formatLogArgs, logsStore } from '$stores/LogsStore.svelte';
   import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
@@ -26,8 +25,7 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { fileService } from '$core/Services/FileService';
   import { checkIfneedsUpdate } from '$core/needsUpdate';
-  import { setAnalyticsConsent, setAnalyticsSink, track } from '$lib/analytics';
-  import { googleAnalytics } from '$lib/analytics/googleAnalytics';
+  import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
@@ -308,15 +306,9 @@
     checkUpdate();
   });
 
-  onMount(() => {
-    setAnalyticsSink(googleAnalytics(game.meta.analytics));
-    setAnalyticsConsent('granted');
-    track('app_version', { version: APP_VERSION });
-    return () => {
-      setAnalyticsSink(null);
-      setAnalyticsConsent('unknown');
-    };
-  });
+  // Usage telemetry ($lib/telemetry, ADR-0022): the person's answer, the sinks, `app.started`.
+  // Before the first afterNavigate below runs, so that the first screen's view has somewhere to go.
+  onMount(startTelemetry);
 
   // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
   // otherwise, and then nothing of them starts or is fetched.
@@ -325,8 +317,9 @@
     return stopMusic;
   });
 
-  // pageView fires unconditionally on every navigation (including the
-  // first); addPage is deliberately gated by hasSettledFirstNavigation so the
+  // The screen's view fires on every navigation to another path (including the first; a shallow
+  // one, or one that only changes the query, is the same screen - $lib/telemetry/screen.ts); addPage
+  // is deliberately gated by hasSettledFirstNavigation so the
   // very first (already-current) page isn't added to history again. That flag
   // lives on the store rather than here because HomePage.svelte reads it too,
   // to tell an in-app arrival from a cold load - see its `animateEntry`.
@@ -334,11 +327,11 @@
     if (onlyShallow(navigation)) return;
     const url = navigation.to?.url;
     if (url) {
-      // Raw url.pathname/url.search, not appPathname(): this becomes an
-      // analytics LABEL (GA page_title + the history-store entry), not
+      screenNavigated(navigation.to?.route.id ?? null, url.pathname);
+      // Raw url.pathname/url.search, not appPathname(): this becomes a
+      // LABEL (the history-store entry), not
       // a route comparison, so base-path-stripping doesn't apply here.
       const pagePath = `${url.pathname}${url.search}`;
-      track('page_view', { path: pagePath });
       if (browserHistoryStore.hasSettledFirstNavigation) {
         browserHistoryStore.addPage(pagePath);
       }

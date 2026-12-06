@@ -36,6 +36,9 @@ jobs:
           # The music App Service's address (src/lib/sync/config.ts), the music Worker's SERVICE_ORIGIN,
           # https://beta.music-api.specy.app; empty until the variable is set, which keeps accounts, sync and the Song Library off.
           PUBLIC_MUSIC_SERVICE_ORIGIN: ${{ vars.MUSIC_SERVICE_ORIGIN_BETA }}
+          # The Collector's address (src/lib/telemetry/config.ts), where Usage Events go, https://beta.collector.specy.app;
+          # empty until the variable is set, which keeps every event in the page.
+          PUBLIC_COLLECTOR_ORIGIN: ${{ vars.COLLECTOR_ORIGIN_BETA }}
       - name: Publish Genshin Music Nightly Beta
         uses: cloudflare/wrangler-action@v3
         with:

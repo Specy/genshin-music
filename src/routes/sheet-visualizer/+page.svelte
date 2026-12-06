@@ -11,7 +11,7 @@
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { NoteNameType } from '$lib/games/types';
-  import { track } from '$lib/analytics';
+  import { emit } from '$lib/telemetry';
   import { logger } from '$stores/LoggerStore.svelte';
   import { listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
@@ -105,7 +105,7 @@
       console.error(e);
       logger.error(t('sheet_visualizer:error_converting_to_visual_song'));
     }
-    track('sheet_visualized', {});
+    emit('sheet.visualized');
   }
 
   $effect(() => {

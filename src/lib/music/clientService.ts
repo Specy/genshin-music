@@ -15,6 +15,7 @@
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
 import { startSignIn } from '@specy/specy-client/sign-in';
 import type { MusicAppService } from './service';
+import { requestIds } from '$lib/telemetry/requestIds';
 import { musicContract, musicDataArchive } from '@specy/specy-client/music';
 import {
   answersContract,
@@ -117,7 +118,8 @@ export function openClientService(
 ): MusicAppService {
   const client = createMusicClient({
     origin,
-    requestId: () => crypto.randomUUID(),
+    // A fresh ID per call, the last one kept for a report of a failed call ($lib/telemetry).
+    requestId: requestIds.next,
     ...(fetch !== undefined && { fetch }),
   });
   return {

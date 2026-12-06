@@ -3,6 +3,7 @@ import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
 import {
   BETA_FROM_LOCAL_NOTE,
+  collectorEnv,
   LOCAL_APP_ADDRESSES,
   musicChoice,
   musicEnv,
@@ -30,7 +31,7 @@ async function execute() {
   // otherwise (scripts/musicService.js). The App then runs at the local address the service
   // accepts it at, http://<game>-music.specy.localhost:<port>.
   const music = musicChoice();
-  const env = musicEnv(music);
+  const env = { ...musicEnv(music), ...collectorEnv(music) };
   const { host, port } = LOCAL_APP_ADDRESSES[id];
   await prepareGameStatic(id, '');
   console.log(clc.yellow.bold(`Starting ${chosenApp} dev server`));
@@ -39,6 +40,8 @@ async function execute() {
       ? clc.yellow('Music service: none (the switch is off; ?music-demo opens the demo)')
       : clc.yellow(`Music service: ${music}, ${env.PUBLIC_MUSIC_SERVICE_ORIGIN}`)
   );
+  if (env.PUBLIC_COLLECTOR_ORIGIN)
+    console.log(clc.yellow(`Usage events: ${env.PUBLIC_COLLECTOR_ORIGIN}`));
   console.log(clc.yellow(`Open http://${host}:${port}`));
   if (music === 'local')
     console.log(clc.yellow("Start the local servers first: specy-services' pnpm start."));

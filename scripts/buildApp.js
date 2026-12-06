@@ -2,7 +2,7 @@ import clc from 'cli-color';
 import { execSync } from 'child_process';
 import { prepareGameStatic } from './gameStatic.js';
 import { packageGame, startPackaging, writeSingleDomain } from './packageWorker.js';
-import { musicChoice, musicEnv } from './musicService.js';
+import { collectorEnv, musicChoice, musicEnv } from './musicService.js';
 import { writeLibraryShellFiles } from './libraryShellFiles.js';
 
 const GAMES = {
@@ -31,7 +31,9 @@ if (!['Genshin', 'Sky', 'All'].includes(chosenApp)) {
 // the deploy workflows set PUBLIC_MUSIC_SERVICE_ORIGIN from the repository's variables, and has
 // none without it; --music=local|beta|none (scripts/musicService.js) is for a local build, such as
 // one to preview with pnpm run preview:*.
-const musicBuildEnv = musicEnv(musicChoice(process.argv, {}, null));
+// The same for the Collector (PUBLIC_COLLECTOR_ORIGIN, src/lib/telemetry/config.ts).
+const buildChoice = musicChoice(process.argv, {}, null);
+const musicBuildEnv = { ...musicEnv(buildChoice), ...collectorEnv(buildChoice) };
 
 async function execute() {
   const toBuild = chosenApp === 'All' ? ['Sky', 'Genshin'] : [chosenApp];

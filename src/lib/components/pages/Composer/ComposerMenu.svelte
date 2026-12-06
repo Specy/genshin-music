@@ -3,7 +3,7 @@
   import { isMobile } from 'is-mobile';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { track } from '$lib/analytics';
+  import { emit } from '$lib/telemetry';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
@@ -174,7 +174,7 @@
       name,
       async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
     );
-    if (removed) track('song_deleted', { page: 'composer' });
+    if (removed) emit('composer.song.deleted');
   }
 
   async function createFolder() {

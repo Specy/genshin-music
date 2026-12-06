@@ -1,0 +1,124 @@
+/**
+ * USAGE TELEMETRY (ADR-0022, docs/superpowers/specs/2026-12-06-usage-telemetry-design.md): how the
+ * App learns which screens people reach, what they open and do there, what fails and what is slow.
+ *
+ * - `emit(name, extra?)` counts one named action from the catalogue (./catalog). It never throws
+ *   and never waits: a failing sink costs the event, never the App.
+ * - `span(name)` times something: call the function it gives back when the thing is done.
+ * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts)
+ *   and Google Analytics while it lasts (./googleAnalytics.ts).
+ *
+ * Where events go is decided once, as the App's shell starts (./start.ts adds the sinks): the
+ * Collector for everyone when an address is configured, Google Analytics for its old events, the
+ * console in development. A caller never knows which.
+ *
+ * Seams for the work after this module (each documented where it lives):
+ * - surfaces: `emit('surface.open' | 'surface.close', ...)` from closesOnBack.svelte.ts;
+ * - error reports: `report()` below, with `lastRequestId()` (./requestIds.ts);
+ * - web vitals and timings: `emit('perf.*')` and `span('timing.*')`;
+ * - the consent question: `telemetryConsent.state` (reactive) and `setConsent()`;
+ * - new events: a name in its domain's file under ./catalog.
+ */
+import type { EventName } from './catalog';
+import { telemetryConsent, type Consent } from './consent.svelte';
+import type { EventExtra, TelemetryEvent, TelemetrySink } from './sink';
+
+export type { EventName } from './catalog';
+export type { Consent } from './consent.svelte';
+export type { EventExtra, TelemetryEvent, TelemetrySink } from './sink';
+export { telemetryConsent } from './consent.svelte';
+export { currentScreen, screenOf } from './screen';
+export { lastRequestId, requestIds } from './requestIds';
+
+let sinks: readonly TelemetrySink[] = [];
+let reporter: ((failure: unknown, context?: { requestId?: string }) => string | null) | null = null;
+
+function each(call: (sink: TelemetrySink) => void): void {
+  for (const sink of sinks) {
+    try {
+      call(sink);
+    } catch {
+      // Telemetry never breaks the App.
+    }
+  }
+}
+
+/** Counts one Usage Event of the catalogue. Never throws, never waits. */
+export function emit(name: EventName, extra?: EventExtra): void {
+  try {
+    const event: TelemetryEvent = { ...extra, name };
+    each((sink) => sink.send(event));
+  } catch {
+    // Telemetry never breaks the App.
+  }
+}
+
+/**
+ * Starts timing `name`; the function it gives back emits it with the ms elapsed as `value` (and
+ * `detail` when given), once: a second call does nothing.
+ */
+export function span(name: EventName): (detail?: string) => void {
+  const start = now();
+  let ended = false;
+  return (detail) => {
+    if (ended) return;
+    ended = true;
+    emit(name, { ...(detail !== undefined && { detail }), value: Math.round(now() - start) });
+  };
+}
+
+function now(): number {
+  return typeof performance === 'undefined' ? Date.now() : performance.now();
+}
+
+/** Keeps the person's answer about telemetry (./consent.svelte.ts) and tells every sink. */
+export function setConsent(next: Consent): void {
+  try {
+    telemetryConsent.set(next);
+  } catch {
+    // Kept nowhere, but the sinks still follow it.
+  }
+  each((sink) => sink.consent?.(next));
+}
+
+/** Sends what the sinks hold now: the page is about to hide or close. */
+export function flush(): void {
+  each((sink) => sink.flush?.());
+}
+
+/**
+ * Sends an Error Report of `failure` to the Collector at once and gives the code to show the
+ * person, or null when none is sent (no Collector, or the visit's allowance is spent). The report
+ * never carries the visit ID; give it `requestId: lastRequestId()` for a failed call. Nothing calls
+ * it yet: the error reports are the next piece of work (the spec's "Errors and logs").
+ */
+export function report(failure: unknown, context?: { requestId?: string }): string | null {
+  try {
+    return reporter?.(failure, context) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Puts these sinks in the place of the ones there (each old one is stopped, each new one told the
+ * answer now), and the function that sends a report. For ./start.ts and the tests.
+ */
+export function setSinks(
+  next: readonly TelemetrySink[],
+  nextReporter: typeof reporter = null
+): void {
+  const old = sinks;
+  sinks = [];
+  for (const sink of old) {
+    try {
+      sink.stop?.();
+    } catch {
+      // Telemetry never breaks the App.
+    }
+  }
+  sinks = [...next];
+  reporter = nextReporter;
+  const answer = telemetryConsent.state;
+  each((sink) => sink.consent?.(answer));
+}

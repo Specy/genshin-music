@@ -26,7 +26,7 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { delay } from '$core/utils/Utilities';
-  import { track } from '$lib/analytics';
+  import { emit } from '$lib/telemetry';
   import { InstrumentData, Recording } from '$core/Songs/SongClasses';
   import type { PlannedEvent, PlannedTrack } from '$lib/audio/OfflineSongRenderer';
   import { RecordedSong } from '$core/Songs/RecordedSong';
@@ -705,7 +705,7 @@
       const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
       return mounted && result === true;
     });
-    if (removed) track('song_deleted', { page: 'player' });
+    if (removed) emit('player.song.deleted');
   }
 
   async function renameSong(newName: string, id: string) {
@@ -757,7 +757,7 @@
         song.pitch = settings.pitch.value;
         song.reverb = settings.reverb.value;
         addSong(song, answer.place);
-        track('song_recorded', { page: 'player' });
+        emit('player.recording.saved');
       }
     } else {
       recording = new Recording();

@@ -25,7 +25,7 @@
 // that was missing, `resolve: {conditions: ['browser']}`, and Svelte 5's own `mount()` from 'svelte'
 // does initialise a component under this jsdom setup - verified by mounting ShapeKeyboard, which got
 // as far as Svelte's own snippet validation. What is left is the scope: PlayerKeyboard takes a wide
-// `data`/`functions` prop pair, and Player.svelte pulls in audio, stores and analytics. That is a
+// `data`/`functions` prop pair, and Player.svelte pulls in audio, stores and telemetry. That is a
 // harness, not a test, and it was judged too large to add alongside three bug fixes.
 //
 // Written game-independently, since the suite runs under PUBLIC_GAME=sky and =genshin: `DunDun` is
