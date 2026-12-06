@@ -87,6 +87,7 @@
       class="account-row-button"
       onclick={() => goto(resolve('/[account=account]', { account: 'account' }))}
     >
+      {#snippet icon()}<IconUser aria-hidden="true" />{/snippet}
       {t('account:account')}
     </AppButton>
   {/if}

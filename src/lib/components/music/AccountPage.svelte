@@ -20,6 +20,7 @@
   import IconChevronDown from '~icons/lucide/chevron-down';
   import IconCircleCheck from '~icons/lucide/circle-check';
   import IconDownload from '~icons/lucide/download';
+  import IconExternalLink from '~icons/lucide/external-link';
   import IconLogOut from '~icons/lucide/log-out';
   import IconPencil from '~icons/lucide/pencil';
   import IconSettings from '~icons/lucide/settings';
@@ -314,8 +315,10 @@
           href={`${ACCOUNT_SETTINGS_ADDRESS}#download-data`}
           target="_blank"
           rel="noreferrer"
+          class="account-data-link"
         >
           {t('account:download_platform_data')}
+          <IconExternalLink aria-hidden="true" />
         </AppLink>
       </div>
       {#if exportFailure?.kind === 'signed-out'}
@@ -702,9 +705,36 @@
     gap: 0.6rem 1rem;
   }
 
-  .account-data-actions :global(a) {
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
+  /* The Platform's own page for its data, opened in a new tab: a quiet line in the page's text
+     colour (not the browser's link blue), underlined on hover, with the mark of a link that leaves. */
+  .account-data-actions :global(.account-data-link) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-quiet);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-decoration: none;
+    text-underline-offset: 0.2em;
+  }
+
+  .account-data-actions :global(.account-data-link svg) {
+    flex-shrink: 0;
+    width: 0.9em;
+    height: 0.9em;
+  }
+
+  @media (hover: hover) {
+    .account-data-actions :global(.account-data-link:hover) {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
+  .account-data-actions :global(.account-data-link:focus-visible) {
+    border-radius: 0.25rem;
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .account-notices {
