@@ -333,7 +333,7 @@ export async function keptShell(
 const COLOURS = {
   background: '#151b2b',
   primary: '#222b40',
-  secondary: '#9e8961',
+  secondary: '#8e7c58',
   accent: '#d9b26a',
   text: '#eae8e6',
 } as const;

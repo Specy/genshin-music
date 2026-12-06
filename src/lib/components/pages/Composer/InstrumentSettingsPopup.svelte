@@ -122,9 +122,9 @@
   /**
    * THE WAY OUT IS THE WAY IN, BACKWARDS: the root's `fadeIn` (Utility.scss) played in reverse,
    * the same fade and the same 0.95 scale, but quicker than its 200ms (user call 2026-12-05): a
-   * panel being dismissed should get out of the way. An outro's `t` runs `1 - easing(progress)`, so the
-   * ease-IN curve is what mirrors the opening's ease-out. A leaving panel takes no presses: a
-   * second tap on Done, or on a control under the cursor, would land on a layer already let go.
+   * panel being dismissed should get out of the way. An outro's `t` runs `1 - easing(progress)`,
+   * so the ease-IN curve is what mirrors the opening's ease-out. A leaving panel takes no presses:
+   * a second tap on Done, or on a control under the cursor, would land on a layer already let go.
    */
   const fadeOut: (node: Element) => TransitionConfig = () => ({
     duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 120,

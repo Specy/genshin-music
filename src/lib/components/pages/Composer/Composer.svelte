@@ -3203,7 +3203,6 @@
                the View Lock. As a row of the same grid they cannot overlap at any height - the
                tools shrink toward it instead (App.css's `repeat(5, ...) 1fr`). -->
           <ComposerTempoChangers
-            {isPlaying}
             currentColumn={song.selectedColumn}
             {handleTempoChanger}
             {songLocked}

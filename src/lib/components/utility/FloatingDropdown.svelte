@@ -15,6 +15,11 @@
   const MENU_MARGIN = 8;
   /** The least a bounded menu is tall, in pixels: a row or two, whatever the screen. */
   const MENU_MIN = 96;
+  /** Space between a menu and its button, in rem: the arrow's tip spans it. */
+  const MENU_GAP = 0.5;
+  /** How far, in pixels, the arrow's middle keeps from the menu's sides: its half-width (8px in
+   *  the CSS) past the menu's rounded corners. */
+  const ARROW_INSET = 15;
 
   /** The part of the window a menu may cover, in pixels: the whole window, less the App's rail. */
   interface Room {
@@ -127,7 +132,15 @@
   let at: { left: number; top: number | null; bottom: number | null } | null = $state(null);
   let up = $state(false);
   let bound: number | null = $state(null);
+  // The panel is the popover: the menu's box (border, colours, shadow), placed and animated, with
+  // the arrow on its edge facing the button drawn as part of it (so that the two are rounded to the
+  // screen's pixels, and animated, as one). The rows are in the list (ref) inside it, which
+  // scrolls where the menu is bounded; the arrow outside the list is not clipped by that.
+  let panel: HTMLDivElement | undefined = $state();
   let ref: HTMLDivElement | undefined = $state();
+  /** Where the arrow's tip is, in pixels from the panel's left edge: the button's middle, kept off
+   *  the menu's corners. */
+  let arrowX: number | null = $state(null);
 
   // Own local click-outside handling below (hasFocusable + the $effect
   // further down), not the shared `clickOutside` action from
@@ -159,6 +172,7 @@
     hide();
     // Measured anew as it opens again.
     at = null;
+    arrowX = null;
     up = false;
     bound = null;
     releaseIfOpen(instance);
@@ -173,7 +187,7 @@
 
   function handleClickOutside(e: MouseEvent) {
     if (ignoreClickOutside) return;
-    const clickedOutside = !(ref?.contains(e.target as Node) ?? false);
+    const clickedOutside = !(panel?.contains(e.target as Node) ?? false);
     if (clickedOutside) {
       if (hasFocusable(e)) return;
       close();
@@ -194,14 +208,24 @@
 
   /** Measures where the open menu goes (above). Called from events and frames, never from an effect. */
   function place() {
-    const holder = ref?.parentElement;
-    if (!isActive || ref === undefined || holder === null || holder === undefined) return;
+    const holder = panel?.parentElement;
+    if (
+      !isActive ||
+      ref === undefined ||
+      panel === undefined ||
+      holder === null ||
+      holder === undefined
+    )
+      return;
     const button = holder.getBoundingClientRect();
     const room = freeRoom();
-    // Its whole height, borders included, also while a bound holds it shorter.
-    const height = ref.scrollHeight + (ref.offsetHeight - ref.clientHeight);
-    const below = room.bottom - MENU_MARGIN - button.bottom;
-    const above = button.top - room.top - MENU_MARGIN;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const gap = MENU_GAP * rem;
+    // Its whole height, the panel's borders included, also while a bound holds it shorter.
+    const borders = panel.offsetHeight - panel.clientHeight;
+    const height = ref.scrollHeight + borders;
+    const below = room.bottom - MENU_MARGIN - gap - button.bottom;
+    const above = button.top - gap - room.top - MENU_MARGIN;
     if (height <= below) {
       up = false;
       bound = null;
@@ -210,29 +234,39 @@
       bound = null;
     } else {
       up = above > below;
-      bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below)));
+      bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below))) - borders;
     }
+    // Whole screen pixels: the browser draws the panel's border on whole pixels, the arrow (turned)
+    // where it falls, so a panel placed between two would leave the arrow a fraction off its border.
+    const scale = window.devicePixelRatio || 1;
+    const snap = (value: number) => Math.round(value * scale) / scale;
     // Leftward from its button; moved right where it would pass the rail or the window's left
     // edge, and left where it would pass the right one. The left edge wins on a menu wider than
     // the room.
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const width = ref.offsetWidth;
-    const left = Math.max(
-      room.left + MENU_MARGIN,
-      Math.min(
-        (label === undefined ? button.left + offset * rem : button.right) - width,
-        room.right - MENU_MARGIN - width
+    const width = panel.offsetWidth;
+    const left = snap(
+      Math.max(
+        room.left + MENU_MARGIN,
+        Math.min(
+          (label === undefined ? button.left + offset * rem : button.right) - width,
+          room.right - MENU_MARGIN - width
+        )
       )
     );
-    const top = up ? null : button.bottom;
-    const bottom = up ? window.innerHeight - button.top : null;
+    const top = up ? null : snap(button.bottom + gap);
+    const bottom = up ? snap(window.innerHeight - button.top + gap) : null;
     // Written only when it moved: this runs on every frame while the menu is open.
     if (at?.left !== left || at.top !== top || at.bottom !== bottom) at = { left, top, bottom };
+    // On a whole pixel too, so that its two sides are drawn alike.
+    const middle = snap(
+      Math.max(ARROW_INSET, Math.min(button.left + button.width / 2 - left, width - ARROW_INSET))
+    );
+    if (arrowX !== middle) arrowX = middle;
   }
 
   /** Whether the menu's button is hidden, or out of the room the rail leaves (scrolled away). */
   function buttonGone(): boolean {
-    const holder = ref?.parentElement;
+    const holder = panel?.parentElement;
     if (holder === null || holder === undefined) return true;
     const button = holder.getBoundingClientRect();
     const room = freeRoom();
@@ -247,7 +281,7 @@
 
   function hide() {
     try {
-      if (ref?.matches(':popover-open')) ref.hidePopover();
+      if (panel?.matches(':popover-open')) panel.hidePopover();
     } catch {
       // A browser without popovers draws the menu where it is, under what stacks above it.
     }
@@ -277,7 +311,7 @@
     // Shown at once, so that it is measured before it is first drawn.
     flushSync();
     try {
-      if (ref !== undefined && !ref.matches(':popover-open')) ref.showPopover();
+      if (panel !== undefined && !panel.matches(':popover-open')) panel.showPopover();
     } catch {
       // No popovers in this browser: the menu is drawn in the page (hide()).
     }
@@ -296,7 +330,7 @@
       onclick={toggle}
       toggled={isActive}
       expanded={isActive}
-      {tooltip}
+      tooltip={isActive ? undefined : tooltip}
     >
       {#snippet icon()}<Icon aria-hidden="true" />{/snippet}
       {@render label()}
@@ -309,7 +343,7 @@
       onclick={toggle}
       ariaLabel={tooltip ?? t('settings:more_options')}
       expanded={isActive}
-      {tooltip}
+      tooltip={isActive ? undefined : tooltip}
     >
       {#if isActive}
         <svg
@@ -331,34 +365,40 @@
     </SongActionButton>
   {/if}
   <div
-    bind:this={ref}
+    bind:this={panel}
     popover="manual"
-    class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
+    class={['floating-dropdown-panel', up && 'floating-dropdown-panel-up']}
     style:left={at === null ? undefined : `${at.left}px`}
     style:top={at === null ? undefined : at.top === null ? 'auto' : `${at.top}px`}
     style:bottom={at?.bottom == null ? undefined : `${at.bottom}px`}
-    style:max-height={bound === null ? undefined : `${bound}px`}
-    style:transform-origin={up ? 'bottom' : 'top'}
+    style:--arrow-x={arrowX === null ? undefined : `${arrowX}px`}
+    style:transform-origin={`${arrowX === null ? 'center' : `${arrowX}px`} ${up ? 'bottom' : 'top'}`}
   >
-    {@render children()}
+    <div
+      bind:this={ref}
+      class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
+      style:max-height={bound === null ? undefined : `${bound}px`}
+    >
+      {@render children()}
+    </div>
   </div>
 </div>
 
 <style>
-  .floating-dropdown-children {
-    flex-direction: column;
+  .floating-dropdown-panel {
     box-shadow:
       0 20px 25px -5px rgb(0 0 0 / 0.2),
       0 8px 10px -6px rgb(0 0 0 / 0.2);
     display: none;
     /* In the top layer, placed in the window's pixels (place()); its own width whatever its
-       place, so that it is measured the same wherever it goes. The popover's own inset, margin
-       and overflow are taken back: a row's tooltip reaches out of it. */
+       place, so that it is measured the same wherever it goes. The popover's own inset, margin,
+       padding and overflow are taken back: the arrow and a row's tooltip reach out of it. */
     position: fixed;
     inset: auto;
     left: 0;
     top: 0;
     margin: 0;
+    padding: 0;
     width: max-content;
     max-width: calc(100vw - 16px);
     overflow: visible;
@@ -366,11 +406,60 @@
     /* Its opening animation (fadeIn) scales it with nothing more. */
     --existing-transform: scale(1);
     z-index: 100;
-    padding: 0.2rem;
     background-color: var(--primary);
     color: var(--primary-text);
     border: solid 1px var(--secondary);
     border-radius: 0.4rem;
+  }
+
+  .floating-dropdown-children {
+    display: flex;
+    flex-direction: column;
+    padding: 0.2rem;
+    /* Inside the panel's border, so that a bounded list's scrollbar keeps to its rounded corners. */
+    border-radius: calc(0.4rem - 1px);
+  }
+
+  /* The arrow on the panel's edge facing the button, its tip at --arrow-x (place()): upright, 16px
+     wide, its tip (rounded a little) 7px out from the panel's border. Two shapes: the outline in
+     the border's colour (::before), its base on the inner edge of the panel's border, so that its
+     bottom row is the border itself; and over it the fill in the menu's colour (::after), 1px in
+     from each side and reaching 1px into the panel, so that it covers the border where it stands
+     and the border runs on round the tip. Drawn upright, its base is a straight edge on a whole
+     screen pixel (the panel is placed on whole pixels): a shape turned on its corner leaves a soft
+     edge there. A part of the panel, it is rounded to the screen's pixels, and animated, with it.
+     --arrow-x is from the panel's outer left edge; the shapes are placed from the inner one, 1px
+     (its border) further in, 8px (half their width) to its left. */
+  .floating-dropdown-panel::before,
+  .floating-dropdown-panel::after {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: calc(var(--arrow-x, 50%) - 9px);
+    width: 16px;
+    pointer-events: none;
+  }
+
+  .floating-dropdown-panel::before {
+    height: 8px;
+    background-color: var(--secondary);
+    clip-path: path('M 0 8 L 6.5 1.5 Q 8 0 9.5 1.5 L 16 8 Z');
+  }
+
+  /* 1px in from a 45 degree side is 1.414px across: its sides run 1.414px inside the outline's. */
+  .floating-dropdown-panel::after {
+    height: 9px;
+    background-color: var(--primary);
+    clip-path: path('M 1.414 8 L 6.6 2.81 Q 8 1.1 9.4 2.81 L 14.586 8 L 14.586 9 L 1.414 9 Z');
+  }
+
+  /* Above its button, the arrow is on the panel's bottom edge, pointing down: the same shapes
+     turned over, the fill's 1px into the panel now at its top. */
+  .floating-dropdown-panel-up::before,
+  .floating-dropdown-panel-up::after {
+    top: auto;
+    bottom: -8px;
+    transform: scaleY(-1);
   }
 
   /* Bounded by the screen (bound, above): the rows scroll inside, the menu's own colours kept. Only a
@@ -406,8 +495,8 @@
     position: relative;
   }
 
-  .floating-dropdown-active .floating-dropdown-children {
-    display: flex;
+  .floating-dropdown-active .floating-dropdown-panel {
+    display: block;
     animation:
       fadeIn 0.2s,
       delayBackdrop 0.2s;

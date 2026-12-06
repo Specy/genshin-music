@@ -272,6 +272,11 @@
     height: 100%;
     min-width: 0;
     border-radius: var(--song-card-radius);
+    /* The App's buttons' bevel lines (App.css's --bevel) in place of the glass's own top line, the
+       glass's drop shadow kept under it. */
+    box-shadow:
+      var(--bevel),
+      0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
     font-variant-numeric: lining-nums tabular-nums;
   }
 
@@ -495,7 +500,7 @@
     gap: 0.5rem;
     margin-top: auto;
     padding: var(--song-card-strip-pad);
-    border-top: 1px solid color-mix(in srgb, var(--secondary) 60%, transparent);
+    border-top: 1px solid var(--bevel-dark);
     border-radius: 0 0 var(--song-card-radius) var(--song-card-radius);
     background-color: color-mix(in srgb, var(--inner-tile) 50%, transparent);
     font-size: var(--song-card-strip-size);

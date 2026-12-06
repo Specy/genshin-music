@@ -3,14 +3,14 @@
   import { game } from '$game';
   import { onMount } from 'svelte';
   import cloneDeep from 'lodash.clonedeep';
+  import Color from 'color';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import Column from '$cmp/layout/Column.svelte';
-  import Row from '$cmp/layout/Row.svelte';
-  import Card from '$cmp/layout/Card.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
   import Header from '$cmp/header/Header.svelte';
   import AppBackground from '$cmp/theme/AppBackground.svelte';
   import Player from '$cmp/pages/Player/Player.svelte';
@@ -31,12 +31,17 @@
   import { fileService } from '$core/Services/FileService';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { t } from '$i18n/binding.svelte';
+  import IconPlus from '~icons/fa6-solid/plus';
+  import FoldPill from '$cmp/inputs/FoldPill.svelte';
+  import IconUpload from '~icons/fa6-solid/upload';
 
   onMount(() => {
     setPageVisited('theme');
   });
 
   let selectedProp = $state<ThemeKeys | ''>('');
+  /** Folded, the editor shows its first rows, fading out; open, all of it. */
+  let showAllSettings = $state(false);
   let selectedPagePreview = $state<'player' | 'composer'>('player');
   /**
    * THE PREVIEW CARD'S OWN HEIGHT, and the composer preview is the only thing that needs it: the
@@ -51,13 +56,23 @@
   /** ...and its width, which the composer preview's canvas fills (`previewWidth`). */
   let previewWidth = $state(0);
 
-  async function handleChange(name: ThemeKeys, value: string) {
+  /** A colour on the theme for a look while it is picked: not saved (ThemePropriety). */
+  function previewColor(name: ThemeKeys, value: string) {
+    theme.set(name, value);
+  }
+
+  async function handleChange(name: ThemeKeys, value: string, original: string) {
     if (!theme.isEditable()) {
-      if (value === theme.get(name).toString()) return;
+      // The picked colour is already on the theme as a preview, so compare with the opening one.
+      if (Color(value).hexa() === Color(original).hexa()) return;
       const themeName = await asyncPrompt(
         'Creating a new theme from this default theme, write the name:'
       );
-      if (themeName === null) return;
+      if (themeName === null) {
+        // No new theme: the default theme goes back to its own colour.
+        theme.set(name, original);
+        return;
+      }
       await cloneTheme(themeName);
     }
     theme.set(name, value);
@@ -149,20 +164,17 @@
       </div>
     </div>
 
-    <!-- One card for both: the saved themes and the color keys act on the SAME selected theme,
-         so they share an outline. The import picker rides the header row because an import lands
-         in the saved themes right below it. -->
-    <Card background="none" border="secondary" gap="0.8rem">
-      <Row justify="between" align="center" gap="1rem" style="flex-wrap:wrap">
-        <Header type="h2">
-          {t('theme:your_themes')}
-        </Header>
+    <PanelCard title={t('theme:your_themes')}>
+      {#snippet actions()}
         <FilePicker onPick={handleImport} as="json" onError={logImportError}>
           <AppButton>
+            {#snippet icon()}
+              <IconUpload aria-hidden="true" />
+            {/snippet}
             {t('theme:import_theme')}
           </AppButton>
         </FilePicker>
-      </Row>
+      {/snippet}
       <div class="theme-preview-wrapper" style="margin-top:0">
         {#each themeStore.themes as savedTheme (savedTheme.id)}
           <ThemePreview
@@ -174,66 +186,84 @@
           />
         {/each}
         <button class="new-theme" onclick={handleNewThemeClick}>
-          <svg
-            stroke="currentColor"
-            fill="currentColor"
-            stroke-width="0"
-            viewBox="0 0 448 512"
-            height="30"
-            width="30"
-            xmlns="http://www.w3.org/2000/svg"
-            ><path
-              d="M416 208H272V64c0-17.67-14.33-32-32-32h-32c-17.67 0-32 14.33-32 32v144H32c-17.67 0-32 14.33-32 32v32c0 17.67 14.33 32 32 32h144v144c0 17.67 14.33 32 32 32h32c17.67 0 32-14.33 32-32V304h144c17.67 0 32-14.33 32-32v-32c0-17.67-14.33-32-32-32z"
-            /></svg
-          >
+          <IconPlus aria-hidden="true" />
           {t('theme:new_theme')}
         </button>
       </div>
-      <!-- h3 under the card's own h2: the color keys are a section INSIDE "Your Themes", not a
-           sibling card. -->
-      <Header type="h3" margin="0.4rem 0 0 0">
-        {t('theme:edit_colors')}
-      </Header>
-      <div>
-        {theme.getOther('name')}
+    </PanelCard>
+
+    <!-- The theme being edited is named after the title, so the panel says WHICH theme a change
+         lands in. Folded as the Song Library folds a sheet: everything is there, its first rows
+         fading out toward the panel's foot under the same pill, so the preview below is one short
+         scroll away. -->
+    <PanelCard
+      title={t('theme:edit_colors')}
+      count={theme.getOther('name')}
+      class={['theme-editor', { 'theme-editor-cut': !showAllSettings }]}
+    >
+      <div class="theme-editor-view">
+        <div class="theme-settings-grid">
+          {#each theme.toArray() as prop (prop.name)}
+            <ThemePropriety
+              name={prop.name}
+              value={prop.value}
+              isSelected={selectedProp === prop.name}
+              canReset={theme.isEditable()}
+              isModified={!theme.isDefault(prop.name)}
+              onChange={handleChange}
+              onPreview={previewColor}
+              setSelectedProp={(name) => {
+                selectedProp = name;
+                // The picker drops below its tile, past the folded panel's edge, which would cut it.
+                if (name !== '') showAllSettings = true;
+              }}
+              {handlePropReset}
+            />
+          {/each}
+        </div>
+        <div class="theme-settings-grid theme-settings-grid-wide">
+          <ThemeInput
+            name={t('theme:theme_prop.theme_name')}
+            value={theme.getOther('name')}
+            disabled={!theme.isEditable()}
+            onChange={(e) => theme.setOther('name', e)}
+            onLeave={() => theme.save()}
+          />
+          <ThemeInput
+            name={t('theme:theme_prop.background_image')}
+            value={theme.getOther('backgroundImageMain')}
+            disabled={!theme.isEditable()}
+            onChange={(e) => theme.setBackground(e, 'Main')}
+          />
+          <ThemeInput
+            name={t('theme:theme_prop.composer_background_image')}
+            value={theme.getOther('backgroundImageComposer')}
+            disabled={!theme.isEditable()}
+            onChange={(e) => theme.setBackground(e, 'Composer')}
+          />
+        </div>
+        <p class="theme-warning">
+          <span style="color:var(--red)">{t('common:warning')}</span>: {t(
+            'theme:opaque_performance_warning'
+          )}
+        </p>
       </div>
-      {#each theme.toArray() as prop (prop.name)}
-        <ThemePropriety
-          name={prop.name}
-          value={prop.value}
-          isSelected={selectedProp === prop.name}
-          canReset={theme.isEditable()}
-          isModified={!theme.isDefault(prop.name)}
-          onChange={handleChange}
-          setSelectedProp={(name) => (selectedProp = name)}
-          {handlePropReset}
-        />
-      {/each}
-      <ThemeInput
-        name={t('theme:theme_prop.background_image')}
-        value={theme.getOther('backgroundImageMain')}
-        disabled={!theme.isEditable()}
-        onChange={(e) => theme.setBackground(e, 'Main')}
-      />
-      <ThemeInput
-        name={t('theme:theme_prop.composer_background_image')}
-        value={theme.getOther('backgroundImageComposer')}
-        disabled={!theme.isEditable()}
-        onChange={(e) => theme.setBackground(e, 'Composer')}
-      />
-      <ThemeInput
-        name={t('theme:theme_prop.theme_name')}
-        value={theme.getOther('name')}
-        disabled={!theme.isEditable()}
-        onChange={(e) => theme.setOther('name', e)}
-        onLeave={() => theme.save()}
-      />
-      <div style="text-align:center">
-        <span style="color:var(--red)">{t('common:warning')}</span>: {t(
-          'theme:opaque_performance_warning'
-        )}
+      {#if !showAllSettings}
+        <div class="theme-editor-fade"></div>
+      {/if}
+      <div class="theme-editor-more">
+        <FoldPill
+          expanded={showAllSettings}
+          onclick={() => {
+            showAllSettings = !showAllSettings;
+            // A picker open on a colour about to be cut away would close with it unsaved.
+            selectedProp = '';
+          }}
+        >
+          {showAllSettings ? t('theme:show_fewer_settings') : t('theme:show_all_settings')}
+        </FoldPill>
       </div>
-    </Card>
+    </PanelCard>
 
     <div>
       <!-- THE PLAYER/COMPOSER SWITCH STANDS BESIDE THE HEADING, not in the card's corner: the
@@ -300,6 +330,9 @@
 
   .theme-app-preview {
     position: relative;
+    /* The Player and Composer inside carry z-indexes of their own (the menu's 15): isolated, they
+       rank only inside this box, so the theme editor's colour picker can be drawn over it. */
+    isolation: isolate;
     margin-top: 1.25rem;
     border: dashed 4px var(--accent);
     border-radius: 0.4rem;
@@ -328,20 +361,123 @@
     height: 100%;
     border-radius: 0.6rem;
     display: flex;
-    flex-direction: column;
+    /* Icon beside the label, not above it: stacked, the two stood the button a third taller than
+       the theme cards it shares a row with. */
+    gap: 0.5rem;
     font-size: 1.1rem;
     align-items: center;
     justify-content: center;
+    padding: 0 0.6rem;
     border: solid 3px var(--accent);
     cursor: pointer;
     background-color: transparent;
     color: var(--accent);
-    min-height: 6rem;
+    /* The theme cards' own min-height, so the button alone on a row stands no taller than them. */
+    min-height: 4.5rem;
+  }
+
+  .new-theme :global(svg) {
+    flex-shrink: 0;
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+
+  /* The editor's tiles as Keybinds lays its shortcuts out: as many columns as the panel holds.
+     15rem fits four colours across a desktop panel, so the folded editor is a single row. */
+  .theme-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 0.5rem;
+  }
+
+  /* The name and the two URLs want room for what is typed in them. */
+  .theme-settings-grid-wide {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  }
+
+  .theme-warning {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-quiet);
+  }
+
+  /* THE FOLD, as SongSheet's: the panel keeps room under it for the pill's lower half. */
+  :global(.panel-card.theme-editor) {
+    position: relative;
+    margin-bottom: calc(var(--fold-pill-height, 2rem) / 2);
+  }
+
+  /* An open colour picker hangs past the panel's foot, over the preview below: the panel is raised
+     while the picker is there, its fade out included (the preview is its own stacking context, so
+     nothing inside it outranks this), and stays under the app's menus (11 and up). */
+  :global(.panel-card.theme-editor:has(.color-picker-wrapper)) {
+    z-index: 5;
+  }
+
+  /* Folded, the body reaches the panel's foot, so its cut edge lies under the fade's darkest band
+     rather than a padding's width above it. */
+  :global(.panel-card.theme-editor-cut) {
+    --panel-card-body-padding: 1.25rem 1.5rem 0;
+  }
+
+  @media only screen and (max-width: 920px) {
+    :global(.panel-card.theme-editor-cut) {
+      --panel-card-body-padding: 0.75rem 1rem 0;
+    }
+
+    /* PanelCard's phone radius */
+    .theme-editor-fade {
+      border-radius: 0.875rem;
+    }
+  }
+
+  .theme-editor-view {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    /* open, the warning clears the pill's upper half */
+    padding-bottom: 0.5rem;
+  }
+
+  /* The first row whole, the second fading out, a sliver of the third under the fade. */
+  :global(.theme-editor-cut) .theme-editor-view {
+    max-height: 8rem;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  /* Laid over the cut rows (SongSheet's fade), ending in the panel's own fill at its foot, where
+     the pill's upper half covers it. */
+  .theme-editor-fade {
+    position: absolute;
+    inset: 0;
+    /* The panel's own radius, stated: `inherit` would take the body's, which has none, and its
+       square corners painted over the panel's rounded foot. */
+    border-radius: var(--radius-panel);
+    background-image: linear-gradient(
+      to bottom,
+      transparent calc(100% - 5rem),
+      rgba(var(--primary-rgb), 0.92)
+    );
+    pointer-events: none;
+  }
+
+  .theme-editor-more {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    transform: translateY(50%);
+    justify-content: center;
+    pointer-events: none;
   }
 
   .theme-preview-wrapper {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* auto-fill, not a fixed four: a wide screen fits six, which keeps the default themes to three
+       short rows instead of five tall ones. */
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: 0.8rem;
     margin-top: 1rem;
   }

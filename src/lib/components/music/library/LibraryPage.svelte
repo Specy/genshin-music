@@ -4,7 +4,8 @@
   /**
    * The Song Library's page (the interface study, 3.4 and 3.14; the owner's choices 6, 7 and 14,
    * and the additions A3 and A4; its look is the redesign in HANDOFF.md, 8.1). Its header offers
-   * "Publish a song"; under it, the search and the Filters button, whose panel floats over the
+   * "Publish a song", and beside it, to someone signed in, "Your published songs"
+   * (/account/songs); under it, the search and the Filters button, whose panel floats over the
    * songs (LibraryFilters) and holds the order too. The search, the order and the filters are in
    * the page and in its address. With none of them, the page shows two sections: "Best rated", the
    * first songs of the library's own order, as many as two rows of cards hold (three on a phone
@@ -27,6 +28,7 @@
   import IconXmark from '~icons/lucide/x';
   import IconFilter from '~icons/lucide/funnel';
   import IconGlobe from '~icons/lucide/globe';
+  import IconChart from '~icons/lucide/chart-no-axes-column';
   import IconChevronLeft from '~icons/lucide/chevron-left';
   import IconDownload from '~icons/lucide/arrow-down-to-line';
   import IconCheck from '~icons/lucide/check';
@@ -60,6 +62,7 @@
   import { musicGameOf } from '$lib/music/accountView';
   import { messageOf, musicText } from '$lib/music/messages';
   import { music } from '$lib/music/switch.svelte';
+  import { accountStore } from '$stores/AccountStore.svelte';
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import { libraryKeeper, type Owner } from '$lib/music/library/kept';
@@ -824,12 +827,22 @@
         <span class="library-title-short">{t('library:title_short')}</span>
       </div>
       <p class="library-head-description">{t('library:home_text')}</p>
-      <!-- The publish page picks the song, and signs in when it publishes (PublishPage). -->
-      <AppLink class="library-publish" href="/library/publish">
-        <IconGlobe aria-hidden="true" />
-        <span class="library-publish-long">{t('library:publish_song')}</span>
-        <span class="library-publish-short">{t('library:publish_short')}</span>
-      </AppLink>
+      <div class="library-head-actions">
+        <!-- One's own Published Songs and their figures: only for someone signed in. On a phone
+             only its icon, its words kept for screen readers. -->
+        {#if accountStore.state.kind === 'signed-in'}
+          <AppLink class="library-own glass" href="/account/songs">
+            <IconChart aria-hidden="true" />
+            <span class="library-own-word">{t('library:your_published_songs')}</span>
+          </AppLink>
+        {/if}
+        <!-- The publish page picks the song, and signs in when it publishes (PublishPage). -->
+        <AppLink class="library-publish" href="/library/publish">
+          <IconGlobe aria-hidden="true" />
+          <span class="library-publish-long">{t('library:publish_song')}</span>
+          <span class="library-publish-short">{t('library:publish_short')}</span>
+        </AppLink>
+      </div>
     </div>
     <div class="library-toolbar">
       <div class={['library-search', 'glass', { 'library-search-on': typed !== '' }]} role="search">
@@ -1104,8 +1117,42 @@
     line-height: 1.35;
   }
 
-  .library-head :global(.library-publish) {
+  .library-head-actions {
     grid-area: publish;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  /* With two buttons the line under the title runs under them too, rather than wrapping beside. */
+  @media (width > 920px) {
+    .library-head:has(:global(.library-own)) {
+      grid-template-areas:
+        'icon title publish'
+        'icon description description';
+    }
+  }
+
+  /* "Your published songs": the glass, quieter than "Publish a song" beside it. */
+  .library-head :global(.library-own) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 3rem;
+    padding: 0 1.125rem;
+    border-radius: 0.75rem;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .library-head :global(.library-own svg) {
+    flex-shrink: 0;
+    font-size: 1.25rem;
+  }
+
+  .library-head :global(.library-publish) {
     display: inline-flex;
     align-items: center;
     gap: 0.625rem;
@@ -1258,6 +1305,7 @@
   .library-search-clear:focus-visible,
   .library-clear:focus-visible,
   .library-back:focus-visible,
+  .library-head :global(.library-own:focus-visible),
   .library-head :global(.library-publish:focus-visible) {
     outline: 2px solid var(--icon-color);
     outline-offset: 2px;
@@ -1270,7 +1318,8 @@
       filter: brightness(1.1);
     }
 
-    .library-filters-button:hover {
+    .library-filters-button:hover,
+    .library-head :global(.library-own:hover) {
       background-color: var(--glass-hover);
     }
 
@@ -1562,6 +1611,31 @@
       display: inline;
     }
 
+    .library-head-actions {
+      gap: 0.5rem;
+    }
+
+    .library-head :global(.library-own) {
+      justify-content: center;
+      width: 2.75rem;
+      min-height: 2.75rem;
+      padding: 0;
+      border-radius: 0.625rem;
+    }
+
+    .library-head :global(.library-own svg) {
+      font-size: 1.25rem;
+    }
+
+    .library-own-word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     .library-toolbar {
       gap: 0.625rem;
     }
@@ -1628,6 +1702,15 @@
     .library-head-description {
       font-size: 0.90625rem;
     }
+
+    /* With "Your published songs" beside "Publish", "Song Library" would be cut: one word. */
+    .library-head:has(:global(.library-own)) .library-title-long {
+      display: none;
+    }
+
+    .library-head:has(:global(.library-own)) .library-title-short {
+      display: inline;
+    }
   }
 
   /* A phone held sideways: height is what runs out, so one line holds "Library", the search,
@@ -1676,8 +1759,9 @@
       order: 3;
     }
 
-    .library-head :global(.library-publish) {
+    .library-head-actions {
       order: 4;
+      flex-shrink: 0;
     }
 
     .library-search,

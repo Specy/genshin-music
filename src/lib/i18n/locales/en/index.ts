@@ -662,6 +662,8 @@ export const i18n_en = {
     new_theme: 'New Theme',
     default_themes: 'Default Themes',
     edit_colors: 'Edit colors',
+    show_all_settings: 'Show all colors and backgrounds',
+    show_fewer_settings: 'Show fewer',
     preview: 'Preview',
     view_player: 'View player', //shows the player preview
     view_composer: 'View composer',
@@ -1931,6 +1933,9 @@ export const i18n_en = {
     // its shorter words on a phone.
     publish_song: 'Publish a song',
     publish_short: 'Publish',
+    // The link beside "Publish a song", shown while someone is signed in: it opens the page of the
+    // songs they published, with their figures. On a phone only its icon shows.
+    your_published_songs: 'Your published songs',
     // The page's description for search engines; app is the app's name, such as "Sky Music".
     page_description:
       'Songs made by people who play {{app}}: search them, listen to them and download them.',

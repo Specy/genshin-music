@@ -112,7 +112,8 @@
     transition: filter 0.2s;
     cursor: pointer;
     overflow: hidden;
-    min-height: 7rem;
+    /* The name row plus a ~2.5rem strip: enough for the stripes to read as a palette. */
+    min-height: 4.5rem;
   }
 
   .theme-preview-bg {

@@ -429,8 +429,9 @@ export const ThemeSettings = {
         secondary: {
             name: 'secondary',
             css: 'secondary',
-            value: '#9e8961',
-            text: BASE_THEME_CONFIG.text.dark
+            value: '#8e7c58',
+            // light, as ThemeProvider.set works it out for this value (a dark colour by `isDark`)
+            text: BASE_THEME_CONFIG.text.light
         },
         accent: {
             name: 'accent',
@@ -459,7 +460,8 @@ export const ThemeSettings = {
         note_background: {
             name: 'note_background',
             css: 'note-background',
-            value: game.features.hasNoteFrame ? '#1f2940' : '#2a3550',
+            // Sky's is halfway between its earlier #2a3550 and the primary, #222b40
+            value: game.features.hasNoteFrame ? '#1f2940' : '#263048',
             text: BASE_THEME_CONFIG.text.light
         },
         composer_main_layer: {

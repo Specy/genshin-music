@@ -428,7 +428,7 @@
   .vsrg-select-song-wrapper {
     margin-top: 0.5rem;
     border: dotted 4px var(--accent);
-    padding: 0 0.4rem;
+    padding: 0 0.4rem 0.5rem;
     border-radius: 0.4rem;
   }
 

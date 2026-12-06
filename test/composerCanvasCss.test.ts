@@ -644,21 +644,20 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //`relative` in place of the base rule's `absolute`, which is what puts them IN the column
         //as a row of it rather than floating them into the window's corner
         expect(tempo.get('position')).toBe('relative')
-        //...and NO z-index (user revision): the 8 was there to clear the full-window backdrop the
-        //raised sheet used to lay over the page, and that element is gone - the sheet's own scrim
-        //is the keyboard's band, behind the keys and taking no pointers, so nothing here needs to
-        //out-stack anything
-        expect(tempo.get('z-index')).toBeUndefined()
+        //...and NO z-index of its own (user revision): the 8 was there to clear the full-window
+        //backdrop the raised sheet used to lay over the page, and that element is gone - the
+        //sheet's own scrim is the keyboard's band, behind the keys and taking no pointers. `auto`
+        //and not just no value, because the base rule's 3 would otherwise still stack the row over
+        //the tools above it, and a hovered tool's tooltip hangs down into it (App.css says so)
+        expect(tempo.get('z-index')).toBe('auto')
         //...and the base rule's `right`/`bottom`, which would SHIFT a relatively-positioned box
         expect(tempo.get('inset')).toBe('auto')
         expect(tempo.get('align-self')).toBe('end')
         //never wider than the column: a grid item's automatic minimum is its content's, and the
         //"Tempo" caption's would push this column off the right edge below ~610px of window
         expect(tempo.get('min-width')).toBe('0')
-        //playing still hides them, without collapsing the row and resizing every tool above it
-        const hidden = declarationsOf('.composer-grid-pro .tempo-changers-wrapper-hidden')
-        expect(hidden.get('display')).toBe('flex')
-        expect(hidden.get('visibility')).toBe('hidden')
+        //playing no longer hides them (user revision 2026-12-05): no rule takes them away
+        expect(APP_CSS).not.toContain('tempo-changers-wrapper-hidden')
         //...and the row is real: Composer.svelte renders the component INSIDE that column in the
         //Pro View (ComposerKeyboard renders the same component in the Compressed View)
         const column = COMPOSER.indexOf('<div class="buttons-composer-wrapper-right">')

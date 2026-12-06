@@ -239,7 +239,6 @@
        instead (spec §8). Both placements are ComposerTempoChangers - see that file. -->
   {#if !data.proView}
     <ComposerTempoChangers
-      isPlaying={data.isPlaying}
       currentColumn={data.currentColumn}
       handleTempoChanger={functions.handleTempoChanger}
       songLocked={data.songLocked}

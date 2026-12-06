@@ -54,6 +54,8 @@
   import IconHardDrive from '~icons/fa6-solid/hard-drive';
   import IconCheck from '~icons/fa6-solid/check';
   import IconHeart from '~icons/lucide/heart';
+  import IconCompactDisc from '~icons/fa6-solid/compact-disc';
+  import IconMusicPlayer from '~icons/bi/music-player-fill';
 
   let {
     // Popup only: every link closes the overlay it floats over. The page variant leaves this
@@ -425,7 +427,9 @@
       ></div>
       <div class="home-content-main">
         <div class="home-content-head">
-          <h2 class="home-content-title">{t('home:composer_name')}</h2>
+          <h2 class="home-content-title">
+            <IconCompactDisc class="home-content-title-icon" />{t('home:composer_name')}
+          </h2>
           <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
         </div>
         <div class="home-content-text">
@@ -452,7 +456,9 @@
       ></div>
       <div class="home-content-main">
         <div class="home-content-head">
-          <h2 class="home-content-title">{t('home:player_name')}</h2>
+          <h2 class="home-content-title">
+            <IconMusicPlayer class="home-content-title-icon" />{t('home:player_name')}
+          </h2>
           <span class="home-open bevel bevel-accent">{t('common:open').toUpperCase()}</span>
         </div>
         <div class="home-content-text">
@@ -643,8 +649,9 @@
   }
 
   /* THE TWO TOOL CARDS, side by side. Outside, each is a secondary button in glass (App.css's
-     `.glass-fill` and `.bevel`, in the markup); inside, a screenshot of the tool fills it from the top and fades
-     out down the card, so the card's own colour is behind the words at its foot. */
+     `.glass-fill` and `.bevel`, in the markup); inside, a screenshot of the tool fills it, anchored at
+     its bottom so the keyboard shows, and fades out down the card, so the card's own colour is behind
+     the words at its foot. */
   .home-content {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -682,17 +689,18 @@
     transition: all 0.1s ease-out;
   }
 
-  /* Fully there down to 36% of the card, gone by 82%: the screenshot reads as a picture of the tool
-     and the words below it sit on the card's plain colour. */
+  /* Fully there down to 36% of the card, gone by 73%: the screenshot reads as a picture of the tool
+     and the words below it sit on the card's plain colour. The picture is cropped from its top, the
+     owner's choice: the bottom of each screenshot (the keyboard) is the part worth seeing. */
   .home-content-background {
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background-size: cover;
-    background-position: top center;
+    background-position: bottom center;
     background-repeat: no-repeat;
-    -webkit-mask-image: linear-gradient(to bottom, #000 36%, transparent 82%);
-    mask-image: linear-gradient(to bottom, #000 36%, transparent 82%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 36%, transparent 73%);
+    mask-image: linear-gradient(to bottom, #000 36%, transparent 73%);
   }
 
   .home-content-main {
@@ -712,18 +720,38 @@
     gap: 0.5rem;
   }
 
-  /* The words carry a soft shadow of the card's own deepest tone, so they stay legible where the
-     screenshot has not quite faded out under them, on any theme. */
+  /* The words carry a heavy shadow of the card's own deepest tone, a tight one under the letters and
+     a wide halo around them, so they stay legible where the screenshot has not quite faded out under
+     them, on any theme. The icon gets the same shadow as a filter (text-shadow does not reach SVG). */
   .home-content-title,
   .home-content-text {
-    text-shadow: 0 1px 2px color-mix(in srgb, var(--primary-darken-20) 85%, transparent);
+    /* the card's deepest tone pushed a further 35% toward black, fully opaque; the stacked layers
+       compound into a dense halo with a crisp edge under each letter */
+    --home-text-shadow-tone: color-mix(in srgb, var(--primary-darken-20) 65%, black);
+    text-shadow:
+      0 1px 1px var(--home-text-shadow-tone),
+      0 0 3px var(--home-text-shadow-tone),
+      0 0 6px var(--home-text-shadow-tone),
+      0 0 12px var(--home-text-shadow-tone),
+      0 0 18px var(--home-text-shadow-tone);
   }
 
   .home-content-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     margin: 0;
     min-width: 0;
     font-size: 1.2rem;
     font-weight: 700;
+  }
+
+  .home-content-title :global(.home-content-title-icon) {
+    flex-shrink: 0;
+    font-size: 1.1rem;
+    filter: drop-shadow(0 1px 1px var(--home-text-shadow-tone))
+      drop-shadow(0 0 4px var(--home-text-shadow-tone))
+      drop-shadow(0 0 10px var(--home-text-shadow-tone));
   }
 
   .home-content-text {

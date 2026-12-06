@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { TooltipPosition } from './tooltip';
+  import { warmTooltips, type TooltipPosition } from './tooltip';
 
   // CSS (.tooltip, .tooltip-<position>, .has-tooltip) lives in this file's
   // own style block at the bottom.
@@ -14,6 +14,11 @@
     position = 'bottom',
     style,
   }: { children: Snippet; position?: TooltipPosition; style?: string } = $props();
+
+  // Nearby tooltips show at once after one has shown (./tooltip.ts); one listener for the page.
+  $effect(() => {
+    warmTooltips();
+  });
 </script>
 
 <span class={['tooltip', `tooltip-${position}`]} {style}>
@@ -43,6 +48,13 @@
       display: block;
       animation: fadeIn 0.2s forwards;
       animation-delay: 0.5s;
+    }
+
+    /* Warm (TOOLTIPS_WARM, ./tooltip.ts): a tooltip has just shown, so the next one the mouse comes
+       to shows at once, with a shorter fade. */
+    :global(html.tooltips-warm .has-tooltip:hover:not(:focus-visible)) .tooltip {
+      animation-duration: 0.1s;
+      animation-delay: 0s;
     }
   }
 
@@ -121,37 +133,41 @@
     --existing-transform: translateY(-50%);
   }
 
+  /* The arrow: the dropdown menu's (FloatingDropdown) shape and roundness, in the tooltip's
+     colour, 14px wide and 7px tall, upright with its tip up. 1px of it is inside the tooltip, so
+     that no seam shows where the two meet, and its tip lands 6px out, on the element's edge (the
+     tooltip stands 0.4rem off it). Turned to point at the element on each side: rotated about its
+     middle, so beside the element its box is placed 3.5px (half the difference of its sides) off
+     where the turned shape shows. */
   .tooltip::before {
     content: '';
-    transform: translateY(-50%) rotate(45deg);
     position: absolute;
-    width: 0.5rem;
-    height: 0.5rem;
+    width: 14px;
+    height: 7px;
     background-color: var(--secondary);
+    clip-path: path('M 0 7 L 5.5 1.5 Q 7 0 8.5 1.5 L 14 7 Z');
   }
 
   .tooltip-bottom::before {
-    right: calc(50% - 0.25rem);
-    top: 0;
-    border-top-right-radius: 2px;
+    top: -6px;
+    left: calc(50% - 7px);
   }
 
   .tooltip-top::before {
-    bottom: 0;
-    right: calc(50% - 0.25rem);
-    border-bottom-right-radius: 2px;
-    transform: translateY(50%) rotate(45deg);
+    bottom: -6px;
+    left: calc(50% - 7px);
+    transform: scaleY(-1);
   }
 
   .tooltip-left::before {
-    right: -0.25rem;
-    top: 50%;
-    border-bottom-left-radius: 2px;
+    left: calc(100% - 4.5px);
+    top: calc(50% - 3.5px);
+    transform: rotate(90deg);
   }
 
   .tooltip-right::before {
-    left: -0.25rem;
-    top: 50%;
-    border-bottom-right-radius: 2px;
+    left: -9.5px;
+    top: calc(50% - 3.5px);
+    transform: rotate(-90deg);
   }
 </style>

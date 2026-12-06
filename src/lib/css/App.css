@@ -784,6 +784,22 @@ html:has(.default-page-scroll) {
   flex: none;
 }
 
+/* Veiled, the page's top padding moves inside the column, so the veil runs to the page's top edge
+   rather than fading out a padding's height below it; its own fade upward is then off the page. */
+.default-page:has(> .default-content.reading-veil) {
+  padding-top: 0;
+}
+
+.default-content.reading-veil {
+  padding-top: 2.75rem;
+}
+
+@media only screen and (max-width: 920px) {
+  .default-content.reading-veil {
+    padding-top: 0.875rem;
+  }
+}
+
 /* Once the column fills the window the wide spread has nowhere to fade out into, so it shrinks to
    about a page's side padding, and the veil thins a little: the whole screen is text by then. */
 @media (max-width: 70rem) {
@@ -2245,10 +2261,6 @@ select {
   z-index: 3;
 }
 
-.tempo-changers-wrapper-hidden {
-  display: none;
-}
-
 .note-composer svg {
   z-index: 2;
 }
@@ -2603,14 +2615,6 @@ select {
      78vw and the roster column have already spent everything: the column would simply hang off the
      right edge. Floated, the slot never asked the layout for width at all; a row has to be told. */
   min-width: 0;
-}
-
-/* PLAYING HIDES THEM WITHOUT MOVING ANYTHING ELSE. The base rule is `display: none`, which was free
-   while the slot was floated and now collapses the grid row it lives in - so every tool above would
-   grow on play and shrink again on stop. Same disappearance, no reflow. */
-.composer-grid-pro .tempo-changers-wrapper-hidden {
-  display: flex;
-  visibility: hidden;
 }
 
 /* THE SONG'S NAME AND TIME, AS AN OVERLAY AT THE WINDOW'S VERY BOTTOM (user revision 2026-08-22).

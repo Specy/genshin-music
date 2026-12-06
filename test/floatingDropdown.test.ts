@@ -195,9 +195,15 @@ describe('FloatingDropdown bounded by the screen', () => {
         if (found === null) throw new Error('no menu')
         return found
     }
+    // The rows' list is inside the panel, which is the popover and is what is placed.
+    const panel = () => {
+        const found = target.querySelector<HTMLElement>('.floating-dropdown-panel')
+        if (found === null) throw new Error('no panel')
+        return found
+    }
     const isOpen = () => target.querySelector('.floating-dropdown-active') !== null
     // Above its button, it is placed by its bottom edge.
-    const opensUp = () => menu().style.bottom !== ''
+    const opensUp = () => panel().style.bottom !== ''
 
     it('changes nothing for a menu that fits below its button, or above it', () => {
         menuTop = 40
@@ -206,23 +212,23 @@ describe('FloatingDropdown bounded by the screen', () => {
         expect(menu().style.maxHeight).toBe('')
         expect(menu().classList.contains('floating-dropdown-bounded')).toBe(false)
         expect(opensUp()).toBe(false)
-        expect(menu().style.top).toBe('40px')
+        expect(panel().style.top).toBe('48px')
         toggle()
 
         menuTop = 300
         toggle()
         expect(menu().style.maxHeight).toBe('')
         expect(opensUp()).toBe(true)
-        // Its bottom edge on its button's top: 60 from the screen's bottom.
-        expect(menu().style.bottom).toBe('60px')
+        // Its bottom edge 8 above its button's top (the arrow's gap): 68 from the screen's bottom.
+        expect(panel().style.bottom).toBe('68px')
     })
 
     it('a menu taller than the room on either side opens on the side with more room, as tall as it, scrolling inside', () => {
         menuTop = 100
         menuHeight = 500
         toggle()
-        // Below: the screen's 360 less the 100 above the menu and 8 of margin.
-        expect(menu().style.maxHeight).toBe('252px')
+        // Below: the screen's 360 less the 100 above the menu, 8 of gap and 8 of margin.
+        expect(menu().style.maxHeight).toBe('244px')
         expect(menu().classList.contains('floating-dropdown-bounded')).toBe(true)
         expect(opensUp()).toBe(false)
         toggle()
@@ -230,8 +236,8 @@ describe('FloatingDropdown bounded by the screen', () => {
 
         menuTop = 280
         toggle()
-        // Above: the 280 above its button, less 8 of margin.
-        expect(menu().style.maxHeight).toBe('272px')
+        // Above: the 280 above its button, less 8 of gap and 8 of margin.
+        expect(menu().style.maxHeight).toBe('264px')
         expect(opensUp()).toBe(true)
         toggle()
 
@@ -250,8 +256,8 @@ describe('FloatingDropdown bounded by the screen', () => {
         expect(menu().style.maxHeight).toBe('')
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: 250})
         nextFrame()
-        // Below: the 250 less the 100 above the menu and 8 of margin; more room than above.
-        expect(menu().style.maxHeight).toBe('142px')
+        // Below: the 250 less the 100 above the menu, 8 of gap and 8 of margin; more room than above.
+        expect(menu().style.maxHeight).toBe('134px')
         expect(opensUp()).toBe(false)
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: 800})
         nextFrame()
@@ -265,7 +271,7 @@ describe('FloatingDropdown bounded by the screen', () => {
         expect(menu().style.maxHeight).toBe('')
         menuHeight = 500
         nextFrame()
-        expect(menu().style.maxHeight).toBe('252px')
+        expect(menu().style.maxHeight).toBe('244px')
         expect(menu().classList.contains('floating-dropdown-bounded')).toBe(true)
     })
 
@@ -273,10 +279,10 @@ describe('FloatingDropdown bounded by the screen', () => {
         menuTop = 100
         menuHeight = 120
         toggle()
-        expect(menu().style.top).toBe('100px')
+        expect(panel().style.top).toBe('108px')
         menuTop = 60
         nextFrame()
-        expect(menu().style.top).toBe('60px')
+        expect(panel().style.top).toBe('68px')
         menuTop = 400
         nextFrame()
         expect(isOpen()).toBe(false)
@@ -327,7 +333,8 @@ describe('FloatingDropdown kept inside the screen and clear of the rail', () => 
         shell = null
     }
 
-    const menu = () => target.querySelector<HTMLElement>('.floating-dropdown-children')
+    // The panel, the popover the rows are in, is what is placed and measured across.
+    const menu = () => target.querySelector<HTMLElement>('.floating-dropdown-panel')
 
     beforeEach(() => {
         rail = null
@@ -343,7 +350,7 @@ describe('FloatingDropdown kept inside the screen and clear of the rail', () => 
         Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
             configurable: true,
             get(this: HTMLElement) {
-                return this.classList.contains('floating-dropdown-children') ? menuWidth : 0
+                return this.classList.contains('floating-dropdown-panel') ? menuWidth : 0
             },
         })
     })
@@ -401,7 +408,7 @@ describe('FloatingDropdown kept inside the screen and clear of the rail', () => 
         rail = DOMRect.fromRect()
         open()
         // 800 tall less 560 is room for it, but the bar takes the last 60 of it.
-        expect(menu()?.style.bottom).toBe('240px')
+        expect(menu()?.style.bottom).toBe('248px')
         Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight')
     })
 })

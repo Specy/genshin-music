@@ -40,12 +40,12 @@
   import SectionHeading from './SectionHeading.svelte';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import Switch from '../../inputs/Switch.svelte';
-  import StepperButton from '../../inputs/StepperButton.svelte';
+  import SettingsInput from '$cmp/settings/SettingsInput.svelte';
   import IconGear from '~icons/fa6-solid/gear';
+  import FoldPill from '$cmp/inputs/FoldPill.svelte';
   import type {
     SettingUpdate,
     SettingUpdateKey,
-    SettingsNumber,
     SettingsPropriety,
   } from '$core/types/SettingsPropriety';
   import { t, tNoteNameType } from '$i18n/binding.svelte';
@@ -94,11 +94,6 @@
     Object.entries(settings) as [SettingUpdateKey, SettingsPropriety][]
   );
 
-  function stepSetting(key: SettingUpdateKey, setting: SettingsNumber, sign: number) {
-    const next = setting.value + setting.increment * sign;
-    if (next < setting.threshold[0] || next > setting.threshold[1]) return;
-    changeSetting({ key, data: { ...setting, value: next } });
-  }
   const dotColor = $derived(ThemeProvider.layer('primary', 0.2).toString());
   //read by the frames only while multiColorRows is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
@@ -344,17 +339,15 @@
                     onchange={(value) => changeSetting({ key, data: { ...setting, value } })}
                   />
                 {:else if setting.type === 'number'}
-                  <div class="sheet-setting-control sheet-setting-stepper">
-                    <StepperButton
-                      direction="decrement"
-                      disabled={setting.value <= setting.threshold[0]}
-                      onclick={() => stepSetting(key, setting, -1)}
-                    />
-                    <span class="sheet-setting-value">{setting.value}</span>
-                    <StepperButton
-                      direction="increment"
-                      disabled={setting.value >= setting.threshold[1]}
-                      onclick={() => stepSetting(key, setting, 1)}
+                  <!-- The Settings panel's own number field: a "-", the value to type, a "+". -->
+                  <div class="sheet-setting-control">
+                    <SettingsInput
+                      data={setting}
+                      objectKey={key}
+                      value={setting.value}
+                      onChange={(value) =>
+                        changeSetting({ key, data: { ...setting, value: Number(value) } })}
+                      onComplete={changeSetting}
                     />
                   </div>
                 {/if}
@@ -390,9 +383,9 @@
     {#if more}
       <div class="song-sheet-fade"></div>
       <div class="song-sheet-more">
-        <button class="song-sheet-toggle" aria-expanded={whole} onclick={() => void toggleWhole()}>
+        <FoldPill class="song-sheet-toggle" expanded={whole} onclick={() => void toggleWhole()}>
           {whole ? t('library_song:show_less_sheet') : t('library_song:show_whole_sheet')}
-        </button>
+        </FoldPill>
       </div>
     {/if}
   {/if}
@@ -400,7 +393,7 @@
 
 <style>
   /* THE COG'S MENU: the App's dropdown as it is, holding a few rows of its own - a label and its
-     control (the App's select, switch and stepper), split by faint lines in the menu's own text
+     control (the App's select, switch and number field), split by faint lines in the menu's own text
      colour. */
   .sheet-settings {
     display: flex;
@@ -432,18 +425,8 @@
     width: 8rem;
   }
 
-  .sheet-setting-stepper {
-    display: flex;
-    align-items: center;
-    gap: 0.1875rem;
-  }
-
-  .sheet-setting-value {
-    flex: 1;
-    text-align: center;
-    font-family: var(--font-controls);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+  .sheet-setting-control :global(.settings-input) {
+    width: 100%;
   }
 
   /* Holding its place until the song is read. */
@@ -459,6 +442,7 @@
     /* The pill's height, half of it out past the panel's foot, and the band the fade covers
        while the sheet scrolls. */
     --song-sheet-pill: 2rem;
+    --fold-pill-height: var(--song-sheet-pill);
     --song-sheet-band: 2rem;
     position: relative;
     display: flex;
@@ -601,41 +585,6 @@
     transform: translateY(50%);
     justify-content: center;
     pointer-events: none;
-  }
-
-  /* Drawn small, to leave the sheet its room; pressed a finger's height, past its edges. */
-  .song-sheet-toggle {
-    position: relative;
-    height: var(--song-sheet-pill);
-    padding: 0 1rem;
-    border: 1px solid color-mix(in srgb, var(--primary-text) 28%, transparent);
-    border-radius: 999px;
-    background-color: var(--floating-bar);
-    box-shadow: 0 0.5rem 1rem -0.375rem rgba(0, 0, 0, 0.75);
-    color: var(--primary-text);
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-    pointer-events: auto;
-  }
-
-  .song-sheet-toggle::after {
-    content: '';
-    position: absolute;
-    inset: -0.375rem 0;
-  }
-
-  .song-sheet-toggle:focus-visible {
-    outline: 2px solid var(--icon-color);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) {
-    .song-sheet-toggle:hover {
-      filter: brightness(1.15);
-    }
   }
 
   @media only screen and (max-width: 920px) {

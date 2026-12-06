@@ -474,8 +474,8 @@
       "secondary": {
         "name": "secondary",
         "css": "secondary",
-        "value": "#9e8961",
-        "text": "#151414"
+        "value": "#8e7c58",
+        "text": "#eae8e6"
       },
       "accent": {
         "name": "accent",
@@ -504,7 +504,7 @@
       "note_background": {
         "name": "note_background",
         "css": "note-background",
-        "value": "#2a3550",
+        "value": "#263048",
         "text": "#eae8e6"
       },
       "composer_main_layer": {

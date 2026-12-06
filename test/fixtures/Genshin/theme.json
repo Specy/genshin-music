@@ -24,8 +24,8 @@
       "secondary": {
         "name": "secondary",
         "css": "secondary",
-        "value": "#9e8961",
-        "text": "#151414"
+        "value": "#8e7c58",
+        "text": "#eae8e6"
       },
       "accent": {
         "name": "accent",
@@ -96,8 +96,8 @@
       "secondary": {
         "name": "secondary",
         "css": "secondary",
-        "value": "rgb(158, 137, 97)",
-        "text": "#151414"
+        "value": "rgb(142, 124, 88)",
+        "text": "#eae8e6"
       },
       "accent": {
         "name": "accent",

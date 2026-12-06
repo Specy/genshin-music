@@ -350,9 +350,11 @@
     {@render faCogIcon()}
   </MenuItem>
   <!-- Navigates to '/' (the home page) rather than opening the old home overlay - see
-       HomeContent.svelte's header. -->
+       HomeContent.svelte's header. Inert in /theme's preview, which is a picture of the page and
+       not a way off the theme editor. -->
   <MenuButton
     onclick={() => goto(resolve('/'))}
+    disabled={inPreview}
     ariaLabel="Open home menu"
     style="border:solid 0.1rem var(--secondary)"
   >

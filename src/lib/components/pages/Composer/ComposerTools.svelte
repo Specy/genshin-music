@@ -5,6 +5,8 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
+  import IconPaste from '~icons/fa6-solid/paste';
+  import IconEraser from '~icons/fa6-solid/eraser';
 
   let {
     data,
@@ -105,19 +107,7 @@
 {/snippet}
 
 {#snippet pasteContent()}
-  <svg
-    class="tools-icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M497.941 273.941c18.745-18.745 18.745-49.137 0-67.882l-160-160c-18.745-18.745-49.136-18.746-67.883 0l-256 256c-18.745 18.745-18.745 49.137 0 67.882l96 96A48.004 48.004 0 0 0 144 480h356c6.627 0 12-5.373 12-12v-40c0-6.627-5.373-12-12-12H355.883l142.058-142.059zm-302.627-62.627l137.373 137.373L265.373 416H150.628l-80-80 124.686-124.686z"
-    /></svg
-  >
+  <IconPaste class="tools-icon" width="1em" height="1em" />
   <span class="tools-label">
     {selectionType === 'all'
       ? t('composer:tools.paste_all_layers')
@@ -152,19 +142,7 @@
 {/snippet}
 
 {#snippet eraseContent()}
-  <svg
-    class="tools-icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 448 512"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M128 184c0-30.879 25.122-56 56-56h136V56c0-13.255-10.745-24-24-24h-80.61C204.306 12.89 183.637 0 160 0s-44.306 12.89-55.39 32H24C10.745 32 0 42.745 0 56v336c0 13.255 10.745 24 24 24h104V184zm32-144c13.255 0 24 10.745 24 24s-10.745 24-24 24-24-10.745-24-24 10.745-24 24-24zm184 248h104v200c0 13.255-10.745 24-24 24H184c-13.255 0-24-10.745-24-24V184c0-13.255 10.745-24 24-24h136v104c0 13.2 10.8 24 24 24zm104-38.059V256h-96v-96h6.059a24 24 0 0 1 16.97 7.029l65.941 65.941a24.002 24.002 0 0 1 7.03 16.971z"
-    /></svg
-  >
+  <IconEraser class="tools-icon" width="1em" height="1em" />
   <span class="tools-label">{t('common:erase')}</span>
 {/snippet}
 
@@ -370,7 +348,7 @@
 </DecoratedCard>
 
 <style>
-  .tools-icon {
+  .floating-tools-content :global(.tools-icon) {
     font-size: 1.2rem;
   }
 
@@ -403,7 +381,7 @@
     justify-content: center;
   }
 
-  .tools-button-row > .tools-icon {
+  .tools-button-row > :global(.tools-icon) {
     grid-column: 2;
   }
 
@@ -499,7 +477,7 @@
       bottom: 0.2rem;
     }
 
-    .tools-icon {
+    .floating-tools-content :global(.tools-icon) {
       font-size: 1.1rem;
     }
 

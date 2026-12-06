@@ -324,8 +324,9 @@
     border-radius: var(--library-row-radius);
     background-color: var(--primary);
     color: var(--primary-text);
+    /* The App's buttons' bevel lines (App.css's --bevel), the card's drop shadow kept under them. */
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      var(--bevel),
       0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
     font-variant-numeric: lining-nums tabular-nums;
   }
@@ -594,7 +595,7 @@
     }
   }
 
-  /* The strip of facts, darker, under a line in the secondary colour: four columns, the average's
+  /* The strip of facts, darker, under the bevel's dark line: four columns, the average's
      kept empty when there is none, the Complexity's wide enough for its longest word in English. */
   .library-row-facts {
     display: grid;
@@ -603,7 +604,7 @@
     gap: 0.5rem;
     margin-top: auto;
     padding: var(--library-row-strip-pad);
-    border-top: 1px solid color-mix(in srgb, var(--secondary) 60%, transparent);
+    border-top: 1px solid var(--bevel-dark);
     border-radius: 0 0 var(--library-row-radius) var(--library-row-radius);
     background-color: color-mix(in srgb, var(--inner-tile) 50%, transparent);
     font-size: var(--library-row-strip-size);
