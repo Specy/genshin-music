@@ -80,10 +80,10 @@ describe('accountView', () => {
             {...base, kind: 'profile-restored', reason: 'reviewed'},
         ]
         expect(notices.map(noticeText)).toEqual([
-            'Your song "Old Tune" was hidden from the Song Library. Its title or description does not match the song.',
-            'Your song "Old Tune" is in the Song Library again. It was hidden by mistake.',
+            'Your song "Old Tune" was hidden from the Song Library. Its title or description doesn\'t match the song.',
+            '"Old Tune" is back in the Song Library. It was hidden by mistake.',
             'Your profile was hidden from the Song Library. Its links are spam.',
-            'Your profile is shown in the Song Library again. It was looked at again, and it follows the rules.',
+            'Your profile is back in the Song Library. We reviewed it again and found it follows the rules.',
         ])
     })
 })

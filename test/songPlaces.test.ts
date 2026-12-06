@@ -146,7 +146,7 @@ describe('the mark on each kind of song row', () => {
             const song = storable('song-1', 'Starfall Overture', kind.type)
             const cases: [SongMark | undefined, string, string][] = [
                 [UP_TO_DATE, 'in-account', 'In your account'],
-                [WAITING, 'waiting', 'Waiting to be saved to your account'],
+                [WAITING, 'waiting', 'Waiting to sync'],
                 [undefined, 'on-device', 'Only on this device'],
             ]
             for (const [mark, place, label] of cases) {
@@ -255,7 +255,7 @@ describe('the mark on each kind of song row', () => {
         await vi.waitFor(() => expect(marks()).toHaveLength(1))
         expect(marks()[0].dataset.place).toBe('waiting')
         expect(marks()[0].querySelector('.place-mark-spinner')).toBeNull()
-        expect(marks()[0].getAttribute('aria-label')).toBe('Your account is full (50 of 50). Move or delete a song to make room.')
+        expect(marks()[0].getAttribute('aria-label')).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
     })
 })
 
@@ -360,7 +360,7 @@ describe('the status line', () => {
         expect(await status(signedIn())).toBe('')
         expect(await status(signedIn({allowance: null}))).toBe('')
         const offline = {busy: false, offline: true, retryAt: null}
-        expect(await status(signedIn({activity: offline}))).toBe('You are offline. All changes are saved.')
+        expect(await status(signedIn({activity: offline}))).toBe('Offline. All changes saved.')
     })
 
     it('leaves online waiting songs to the row and folder spinners, and says so offline at once', () => {
@@ -370,8 +370,8 @@ describe('the status line', () => {
         wait(2500)
         expect(said()).toBe('')
         const offline = {busy: false, offline: true, retryAt: null}
-        expect(statusAtOnce(signedIn({waiting: 2, songs: two, activity: offline}))).toBe('You are offline. Songs to be saved to your account when you are back online: 2')
-        expect(statusAtOnce(signedIn({activity: offline}))).toBe('You are offline. All changes are saved.')
+        expect(statusAtOnce(signedIn({waiting: 2, songs: two, activity: offline}))).toBe('Offline. Songs waiting to sync: 2')
+        expect(statusAtOnce(signedIn({activity: offline}))).toBe('Offline. All changes saved.')
     })
 
     it('never shows a leaving wait that the account ends in a moment, so that the list under it does not move', () => {
@@ -388,7 +388,7 @@ describe('the status line', () => {
         wait(1999)
         expect(said()).toBe('')
         wait(1)
-        expect(said()).toBe('Songs waiting to leave your account: 1')
+        expect(said()).toBe('Songs waiting for removal from your account: 1')
     })
 
     it('counts each kind for what it is: songs leaving, and songs the account did not take', () => {
@@ -397,11 +397,11 @@ describe('the status line', () => {
         // account would not take as too large: none of them waits to be saved. The songs the
         // account did not take are said at once; the songs leaving once they have waited a moment.
         const songs = new Map<string, SongMark>([['song-1', UP_TO_DATE], ['song-3', {status: 'refused', refusal: {code: 'FILE_TOO_LARGE', edit: 1}}]])
-        expect(statusAtOnce(signedIn({waiting: 3, leaving: 2, songs}))).toBe('Songs your account did not take, kept on this device: 1')
+        expect(statusAtOnce(signedIn({waiting: 3, leaving: 2, songs}))).toBe('Songs kept on this device after sync failed: 1')
         wait(2000)
-        expect(said()).toBe('Songs your account did not take, kept on this device: 1 | Songs waiting to leave your account: 2')
+        expect(said()).toBe('Songs kept on this device after sync failed: 1 | Songs waiting for removal from your account: 2')
         const offline = {busy: false, offline: true, retryAt: null}
-        expect(statusAtOnce(signedIn({waiting: 2, leaving: 2, activity: offline}))).toBe('You are offline. Songs to leave your account when you are back online: 2')
+        expect(statusAtOnce(signedIn({waiting: 2, leaving: 2, activity: offline}))).toBe('Offline. Songs waiting for removal from your account: 2')
     })
 
     it('links the songs changed on another device to the first such row the panel lists', async () => {
@@ -434,7 +434,7 @@ describe('the status line', () => {
             allowance: {allowed: 50, used: 50},
             songs: new Map([['song-1', {status: 'refused', refusal: {code: 'ALLOWANCE_FULL'}}]]),
         }))
-        expect(said).toBe('Your account is full (50 of 50). Move or delete a song to make room.')
+        expect(said).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
     })
 
     it('says when a limit on calls holds sync back, and when it goes on, beside what waits', async () => {
@@ -449,7 +449,7 @@ describe('the status line', () => {
             {kind: 'waiting', number: 1, offline: false},
         ])
         const said = await status(limited(at + 90_000))
-        expect(said).toContain('Too many changes were sent in a short time. Saving to your account starts again in 2 minutes.')
+        expect(said).toContain('Sync paused after too many requests. It resumes in 2 minutes.')
         // Nothing waits: nothing to say.
         expect(statusLines({...limited(at + 90_000), waiting: 0, songs: new Map()}, 3, false)).toEqual([{kind: 'saved', allowance: {allowed: 50, used: 12}}])
     })
@@ -457,9 +457,9 @@ describe('the status line', () => {
     it('signed out, says once the person has songs that they are on this device only, until crossed out for good', async () => {
         expect(await status(SIGNED_OUT_STATE)).toBe('')
         songsStore.songs.push(storable('song-1', 'Starfall Overture'))
-        expect(await status(SIGNED_OUT_STATE)).toBe('Your songs are saved on this device only.')
+        expect(await status(SIGNED_OUT_STATE)).toBe('Songs are saved only on this device.')
         expect(target.querySelector('.place-status-signed-out button')?.textContent?.trim()).toBe('Sign in')
-        target.querySelector<HTMLButtonElement>('button[aria-label="Do not show this again"]')?.click()
+        target.querySelector<HTMLButtonElement>('button[aria-label="Don\'t show again"]')?.click()
         flushSync()
         expect(text()).toBe('')
         expect(await status(SIGNED_OUT_STATE)).toBe('')
@@ -468,7 +468,7 @@ describe('the status line', () => {
     it('a sign-in that ended says so, with Sign in and no cross', async () => {
         expect(await status({...SIGNED_OUT_STATE, session: {kind: 'ended', profile: ANA}})).toBe('You are signed out.')
         expect(target.querySelector('.place-status-signed-out button')?.textContent?.trim()).toBe('Sign in')
-        expect(target.querySelector('button[aria-label="Do not show this again"]')).toBeNull()
+        expect(target.querySelector('button[aria-label="Don\'t show again"]')).toBeNull()
     })
 
     it('words the counts in every language without a plural', () => {
@@ -498,7 +498,7 @@ describe('moving a song', () => {
         await onDevice(harness, 'song-1', 'Starfall Overture')
         expect(menu('song-1', 'Starfall Overture')).toBe('Move to my account')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" is in your account now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Moved "Starfall Overture" to your account.'))
         // Said once the service took it, not before.
         expect(testSync.state.songs.get('song-1')?.status).toBe('up-to-date')
         expect(harness.standIn.song('song-1')?.state).toBe('synced')
@@ -506,7 +506,7 @@ describe('moving a song', () => {
         expect(menu('song-1', 'Starfall Overture')).toBe('Keep only on this device')
         press()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('Keep "Starfall Overture" only on this device?\n\nIt leaves your account. Your other devices each keep the copy they have, but changes no longer pass between them.')
+        expect(asyncPromptStore.confirmState.question).toBe('Keep "Starfall Overture" only on this device?\n\nThis removes it from your account and stops sync. Other devices with a copy keep it, only on that device.')
         expect(asyncPromptStore.confirmState.safe).toBe(true)
         // No leaves it where it is.
         asyncPromptStore.answerConfirm(false)
@@ -516,7 +516,7 @@ describe('moving a song', () => {
         press()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
         asyncPromptStore.answerConfirm(true)
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" is only on this device now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" is now only on this device.'))
         expect(testSync.state.songs.has('song-1')).toBe(false)
         expect(testSync.state.leaving).toBe(0)
         expect(harness.standIn.song('song-1')?.state).not.toBe('synced')
@@ -529,8 +529,8 @@ describe('moving a song', () => {
         harness.standIn.setOffline(true)
         menu('song-1', 'Starfall Overture')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" is waiting to be saved to your account. It is saved there as soon as your account can be reached.'))
-        expect(toasts()).not.toContain('"Starfall Overture" is in your account now.')
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" will move to your account when sync resumes.'))
+        expect(toasts()).not.toContain('Moved "Starfall Overture" to your account.')
         expect(testSync.state.songs.get('song-1')?.status).toBe('waiting')
 
         harness.stop()
@@ -544,8 +544,8 @@ describe('moving a song', () => {
         press()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
         asyncPromptStore.answerConfirm(true)
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" is waiting to leave your account. It leaves as soon as your account can be reached.'))
-        expect(toasts()).not.toContain('"Starfall Overture" is only on this device now.')
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" will be removed from your account when sync resumes.'))
+        expect(toasts()).not.toContain('"Starfall Overture" is now only on this device.')
         // Still in the account until the service is told.
         expect(harness.standIn.song('song-1')?.state).toBe('synced')
         expect(testSync.state.leaving).toBe(1)
@@ -561,7 +561,7 @@ describe('moving a song', () => {
 
         menu('song-2', 'Moonlit Path')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('Your account is full (1 of 1). Move or delete a song to make room.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Account full (1 of 1 songs). Delete a song from your account or keep one only on this device.'))
         expect(testSync.state.songs.has('song-2')).toBe(false)
     })
 
@@ -575,7 +575,7 @@ describe('moving a song', () => {
         await harness.device.writeSong({...chart.serialize(), id: 'chart-1', folderId: null})
         menu('chart-1', 'Moonlit Chart')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('Not enough room in your account. Songs to move: 2. Room left: 1.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Not enough room in your account. Songs to move: 2. Space for: 1.'))
         expect(testSync.state.songs.size).toBe(0)
     })
 
@@ -585,7 +585,7 @@ describe('moving a song', () => {
         await onDevice(harness, 'old song', 'Old Song')
         menu('old song', 'Old Song')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('"Old Song" was not saved to your account. It stays on this device.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Couldn\'t save "Old Song" to your account. It stays on this device.'))
     })
 
     it('a song changed on another device waits for the pick of a version', async () => {
@@ -599,7 +599,7 @@ describe('moving a song', () => {
         const ask = vi.spyOn(harness.engine, 'askToDevice')
         menu('song-1', 'Starfall Overture')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" no longer has two versions to choose from.'))
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" no longer has two versions.'))
         expect(ask).not.toHaveBeenCalled()
         expect(asyncPromptStore.confirmState.deferred).toBeNull()
 
@@ -609,7 +609,7 @@ describe('moving a song', () => {
         ask.mockResolvedValue({kind: 'choose-first', songs: ['song-1']})
         menu('song-1', 'Starfall Overture')
         press()
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" was changed on another device. Choose which version to keep first.'))
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" changed on another device. Choose which version to keep first.'))
         expect(asyncPromptStore.confirmState.deferred).toBeNull()
     })
 
@@ -625,7 +625,7 @@ describe('moving a song', () => {
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
         await harness.engine.songSaved('song-1')
         asyncPromptStore.answerConfirm(true)
-        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" changed while you were asked, so nothing was moved. Try again.'))
+        await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" changed before it could move. Try again.'))
         expect(testSync.state.songs.has('song-1')).toBe(true)
         await harness.engine.syncNow()
 
@@ -639,7 +639,7 @@ describe('moving a song', () => {
         harness.standIn.signInAs(bo)
         await harness.engine.refreshSignIn()
         asyncPromptStore.answerConfirm(true)
-        await vi.waitFor(() => expect(toasts()).toContain('Nothing was moved: another account is signed in now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Move canceled because the account changed.'))
         expect(testSync.state.leaving).toBe(0)
         expect(harness.standIn.calls).not.toContain('songs.makeLocal')
     })
@@ -778,7 +778,7 @@ describe('the filter by place, in the Songs panel search', () => {
         flushSync()
         await vi.waitFor(() => expect(target.querySelector('.song-filter-menu')).toBeNull())
         const line = target.querySelector('.place-status')
-        expect(line?.textContent).toContain('Your songs are saved on this device only.')
+        expect(line?.textContent).toContain('Songs are saved only on this device.')
         line?.remove()
         target.querySelector('.song-filters-at')?.remove()
         expect(spaced(markup())).toBe(spaced(today))
@@ -898,7 +898,7 @@ describe('the Backup page', () => {
         switchOn(signedIn())
         show(MusicPart, {load, props: {}, signedIn: true})
         // Waits for the line itself, which comes in behind a dynamic import.
-        await vi.waitFor(() => expect(text()).toBe('A backup holds the songs on this device. Songs in your account are also kept online.'))
+        await vi.waitFor(() => expect(text()).toBe('A backup includes the songs on this device. Songs in your account are also kept there.'))
         const page = readFileSync('src/routes/backup/+page.svelte', 'utf8')
         expect(page).toMatch(/\{#if music\.on && music\.signedIn\}[\s\S]*?<BackupPlaceLine\s*\/>/)
     })
@@ -997,7 +997,7 @@ describe('a song added with no question', () => {
             stop()
         }
         expect(withPlaces('Imported 7 songs', [null, null])).toBe('Imported 7 songs')
-        expect(withPlaces('Imported 2 songs', ['device', 'device'])).toBe('Imported 2 songs\nKept only on this device.')
+        expect(withPlaces('Imported 2 songs', ['device', 'device'])).toBe('Imported 2 songs\nSaved only on this device.')
     })
 
     it('signed out, is said as before', async () => {

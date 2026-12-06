@@ -133,11 +133,11 @@ describe('the Complexity breakdown', () => {
         const heading = one('.complexity-heading')
         expect(heading.id).toBeTruthy()
         expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
-        expect(text(heading)).toBe('Difficulty statistics')
+        expect(text(heading)).toBe('Complexity breakdown')
         expect(text(one('.complexity-badges'))).toBe('One hand')
         expect(target.querySelector('.complexity-beyond')).toBeNull()
         expect(target.querySelector('.complexity-reasons')).toBeNull()
-        expect(text(one('.complexity-summary'))).toBe('Light and comfortable to play by hand.')
+        expect(text(one('.complexity-summary'))).toBe('Easy to play by hand.')
         const items = [...target.querySelectorAll('.complexity-pillar')]
         expect(items).toHaveLength(5)
         // Visible pillar names and level words (no aria-label overriding hidden children).
@@ -146,7 +146,7 @@ describe('the Complexity breakdown', () => {
             'Pace & bursts Very easy',
             'Chords & holds None',
             'Movement & jumps None',
-            'Two-hand play None',
+            'Two-hand coordination None',
             'Rhythm & patterns Very easy',
         ])
         // Zero-demand pillars render five empty diamonds and zero filled diamonds.
@@ -169,16 +169,16 @@ describe('the Complexity breakdown', () => {
         expect(text(one('.complexity-badges'))).toContain('Two hands')
         expect(text(one('.complexity-beyond'))).toBe('Beyond typical hand limits')
         expect([...target.querySelectorAll('.complexity-reason')].map(el => text(el))).toEqual([
-            'More than 10 keys at once',
+            'More than 10 buttons at once',
             'Wider than two hands can reach',
         ])
         expect(text(one('.complexity-summary'))).toBe(
-            'Mainly driven by Chords & holds, Pace & bursts, and Two-hand play.'
+            'Main challenges are Chords & holds, Pace & bursts and Two-hand coordination.'
         )
         const drivers = [...target.querySelectorAll('.complexity-pillar-driver')].map(el =>
             text(el.querySelector('.complexity-pillar-name'))
         )
-        expect(drivers).toEqual(['Pace & bursts', 'Chords & holds', 'Two-hand play'])
+        expect(drivers).toEqual(['Pace & bursts', 'Chords & holds', 'Two-hand coordination'])
     })
 
     it('never calls a beyondHuman song light and comfortable when drivers are empty', () => {
@@ -193,7 +193,7 @@ describe('the Complexity breakdown', () => {
             },
         })
         expect(text(one('.complexity-summary'))).toBe(
-            'Parts of this song go past typical hand limits.'
+            'Some parts go beyond what most players can reach or play by hand.'
         )
     })
 })
@@ -249,10 +249,10 @@ describe('a chip', () => {
 
     it('disabled, cannot be pressed and says why under the pointer', () => {
         const onclick = vi.fn()
-        show(Chip, {disabled: true, title: 'Up to 20 instruments can be chosen.', onclick, children: snippet('<span>Lyre</span>')})
+        show(Chip, {disabled: true, title: 'Choose up to 20 instruments.', onclick, children: snippet('<span>Lyre</span>')})
         const chip = one<HTMLButtonElement>('button.chip')
         expect(chip.disabled).toBe(true)
-        expect(chip.title).toBe('Up to 20 instruments can be chosen.')
+        expect(chip.title).toBe('Choose up to 20 instruments.')
         chip.click()
         expect(onclick).not.toHaveBeenCalled()
     })

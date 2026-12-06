@@ -270,7 +270,7 @@ describe('the view in the address', () => {
         await vi.waitFor(() => expect(target.querySelector('.library-chosen')).not.toBeNull())
         const chips = [...target.querySelectorAll('.library-chosen .chip')]
         expect(chips.map(chip => text(chip))).toEqual(['All games', 'Composed', 'Very easy or Easy'])
-        expect(chips[2].getAttribute('aria-label')).toBe('Remove the filter: Very easy or Easy')
+        expect(chips[2].getAttribute('aria-label')).toBe('Remove filter Very easy or Easy')
         ;(chips[2] as HTMLButtonElement).click()
         await vi.waitFor(() => expect(lastQuery(list)?.complexity).toBeUndefined())
         expect(lastQuery(list)).toMatchObject({otherGames: true, kinds: ['composed'], search: 'moon'})
@@ -306,7 +306,7 @@ describe('the view in the address', () => {
         await vi.waitFor(() => expect(testPage.url.searchParams.get('q')).toBe('river'))
         await vi.waitFor(() => expect(lastQuery(list)?.search).toBe('river'))
 
-        target.querySelector<HTMLButtonElement>('[aria-label="Clear the search"]')?.click()
+        target.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')?.click()
         flushSync()
         await vi.waitFor(() => expect(testPage.url.searchParams.get('q')).toBeNull())
         await vi.waitFor(() => expect(cards()).toHaveLength(2))
@@ -365,7 +365,7 @@ describe('a song card', () => {
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
         const card = cardOf('Starfall')
         const mark = card.querySelector('.song-card-game')
-        expect(mark?.getAttribute('aria-label')).toBe(`Made for ${APP_NAMES[OTHER]}. Converted when played or downloaded.`)
+        expect(mark?.getAttribute('aria-label')).toBe(`Made for ${APP_NAMES[OTHER]}. The app converts it when you play or download it.`)
         expect(text(mark)).toContain(OTHER === 'sky' ? 'Sky' : 'Genshin')
         // "New" on the card's corner, and no star or average in the strip; its name says why.
         const badge = card.querySelector('.song-card-new')
@@ -404,7 +404,7 @@ describe('a Download', () => {
         expect(kept[0].library).toEqual({downloadedFrom: {id: ids['Moonlit Path'], version: 1}})
         expect(kept[0].data.appName).toBe(APP_NAME)
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
-        expect(toasts()).toContain('"Moonlit Path" is in your songs now.')
+        expect(toasts()).toContain('Downloaded "Moonlit Path".')
         const listed = await harness.standIn.service.public.songs.list({game: GAME})
         expect(listed.ok && listed.value.songs[0].downloads).toBe(1)
 
@@ -422,7 +422,7 @@ describe('a Download', () => {
             show(LibraryPage)
             await vi.waitFor(() => expect(cards()).toHaveLength(1))
             cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.song-card-download')?.click()
-            await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.\nKept only on this device.'))
+            await vi.waitFor(() => expect(toasts()).toContain('Downloaded "Moonlit Path".\nSaved only on this device.'))
             await harness.engine.syncNow()
             const kept = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])
             expect(kept).toHaveLength(1)
@@ -463,7 +463,7 @@ describe('a Download', () => {
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
         harness.standIn.hideSong(ids['Moonlit Path'], 'broken')
         cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.song-card-download')?.click()
-        await vi.waitFor(() => expect(toasts()).toContain('This song is not in the Song Library any more.'))
+        await vi.waitFor(() => expect(toasts()).toContain('This song is no longer in the Song Library.'))
         expect(await songService.getSongs()).toEqual([])
         expect(harness.standIn.calls).not.toContain('library.countDownload')
         expect(text(cardOf('Moonlit Path').querySelector('.song-card-download'))).toBe('Download')
@@ -522,7 +522,7 @@ describe('the states of the list', () => {
     it('says that the library has no songs yet, with nothing to clear', async () => {
         harness = await startHarness({signedIn: false})
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('There are no songs in the Song Library yet.'))
+        await vi.waitFor(() => expect(text()).toContain('No songs in the Song Library yet.'))
         expect(target.querySelector('.library-state .library-state-icon')).toBeNull()
         expect(target.querySelector('.library-state-buttons')).toBeNull()
     })
@@ -542,7 +542,7 @@ describe('the states of the list', () => {
         await seed(harness, [{title: 'Moonlit Path'}])
         vi.spyOn(harness.standIn.service.public.songs, 'list').mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('Too many requests in a short time. Try again in 30 seconds.'))
+        await vi.waitFor(() => expect(text()).toContain('Too many requests. Try again in 30 seconds.'))
         button('Try again').click()
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
     })
@@ -552,7 +552,7 @@ describe('the states of the list', () => {
         await seed(harness, [{title: 'Moonlit Path'}])
         harness.standIn.setOffline(true)
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t reach the Song Library.'))
         harness.standIn.setOffline(false)
         button('Try again').click()
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
@@ -773,8 +773,8 @@ describe('a Download, once for the whole App', () => {
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
         const download = cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.song-card-download')
         download?.click()
-        await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.'))
-        expect(toasts()).not.toContain('"Moonlit Path" could not be read as a song.')
+        await vi.waitFor(() => expect(toasts()).toContain('Downloaded "Moonlit Path".'))
+        expect(toasts()).not.toContain('Couldn\'t open "Moonlit Path" as a song.')
         await vi.waitFor(() => expect(text(download)).toBe('In your songs'))
     })
 
@@ -835,7 +835,7 @@ describe('when a request fails', () => {
         await seed(harness, [{title: 'Moonlit Path'}])
         vi.spyOn(harness.standIn.service.public.songs, 'list').mockRejectedValueOnce(new Error('broken'))
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t reach the Song Library.'))
         expect(target.querySelector('.library-placeholder-row')).toBeNull()
         expect(target.querySelector('.library-list')?.getAttribute('aria-busy')).toBe('false')
         button('Try again').click()
@@ -854,7 +854,7 @@ describe('when a request fails', () => {
         show(LibraryPage)
         await vi.waitFor(() => expect(cards()).toHaveLength(LIBRARY_PAGE_DEFAULT))
         button('Show more').click()
-        await vi.waitFor(() => expect(toasts()).toContain('There was no answer. Check your connection and try again.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Couldn\'t reach the service. Check your connection and try again.'))
         await vi.waitFor(() => expect(document.activeElement).toBe(button('Show more')))
         expect(target.querySelector('.library-more-loading')).toBeNull()
     })
@@ -864,7 +864,7 @@ describe('when a request fails', () => {
         await seed(harness, [{title: 'Moonlit Path'}])
         harness.standIn.setOffline(true)
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t reach the Song Library.'))
         harness.standIn.setOffline(false)
         window.dispatchEvent(new Event('online'))
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
@@ -905,7 +905,7 @@ describe('for the keyboard and screen readers', () => {
         button('Clear').click()
         await vi.waitFor(() => expect(document.activeElement).toBe(filters))
         await vi.waitFor(() => expect(target.querySelector('.library-chosen')).toBeNull())
-        expect(text(target.querySelector('.library-status'))).toBe('There are no songs in the Song Library yet.')
+        expect(text(target.querySelector('.library-status'))).toBe('No songs in the Song Library yet.')
     })
 })
 
@@ -928,7 +928,7 @@ describe('the Reader Pass, signed out', () => {
     it('is not asked for while the library shows no song, and the check runs only when a file is first read', async () => {
         harness = await startHarness({signedIn: false})
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('There are no songs in the Song Library yet.'))
+        await vi.waitFor(() => expect(text()).toContain('No songs in the Song Library yet.'))
         await new Promise(resolve => setTimeout(resolve, 50))
         expect(passes()).toBe(0)
         expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()
@@ -1003,10 +1003,10 @@ describe('the filters\' tray', () => {
         flushSync()
         const tray = target.querySelector('.library-filters')
         expect(target.querySelector('.library-filters-button')?.getAttribute('aria-expanded')).toBe('true')
-        expect([...(tray?.querySelectorAll('.library-filter-name') ?? [])].map(name => text(name))).toEqual(['Sort by', 'Game', 'Kind', 'Complexity', 'Length', 'Instruments', 'Categories'])
+        expect([...(tray?.querySelectorAll('.library-filter-name') ?? [])].map(name => text(name))).toEqual(['Sort by', 'Game', 'Song type', 'Complexity', 'Length', 'Instruments', 'Categories'])
         expect(tray?.querySelectorAll('.library-filter-line .library-filter-short')).toHaveLength(3)
         // The service answers no total: the songs it has listed, all of them here.
-        expect(text(tray?.querySelector('.library-tray-matching') ?? null)).toBe('Songs that match: 2')
+        expect(text(tray?.querySelector('.library-tray-matching') ?? null)).toBe('Matching songs: 2')
         // Nothing chosen, in the library's own order: no "Clear all" yet, and "Done" on the right.
         expect(tray?.querySelector('.library-tray-buttons .library-clear')).toBeNull()
         expect(text(tray?.querySelector('.library-tray-buttons') ?? null)).toBe('Done')
@@ -1042,7 +1042,7 @@ describe('the filters\' tray', () => {
         await vi.waitFor(() => expect(cards()).toHaveLength(LIBRARY_PAGE_DEFAULT))
         button('Filters').click()
         flushSync()
-        expect(text(target.querySelector('.library-tray-matching'))).toBe(`Songs that match: ${LIBRARY_PAGE_DEFAULT} or more`)
+        expect(text(target.querySelector('.library-tray-matching'))).toBe(`Matching songs: ${LIBRARY_PAGE_DEFAULT} or more`)
         // A press outside the panel, as on "Show more", closes it.
         button('Show more').click()
         flushSync()
@@ -1050,7 +1050,7 @@ describe('the filters\' tray', () => {
         await vi.waitFor(() => expect(cards()).toHaveLength(LIBRARY_PAGE_DEFAULT + 1))
         button('Filters').click()
         flushSync()
-        expect(text(target.querySelector('.library-tray-matching'))).toBe(`Songs that match: ${LIBRARY_PAGE_DEFAULT + 1}`)
+        expect(text(target.querySelector('.library-tray-matching'))).toBe(`Matching songs: ${LIBRARY_PAGE_DEFAULT + 1}`)
     })
 })
 
@@ -1133,9 +1133,9 @@ describe('the tray\'s foot, and what is chosen in the tray', () => {
         show(LibraryPage)
         button('Filters').click()
         flushSync()
-        expect(text(target.querySelector('.library-tray-matching'))).toBe('Looking for songs that match…')
+        expect(text(target.querySelector('.library-tray-matching'))).toBe('Finding matches…')
         release()
-        await vi.waitFor(() => expect(text(target.querySelector('.library-tray-matching'))).toBe('Songs that match: 1'))
+        await vi.waitFor(() => expect(text(target.querySelector('.library-tray-matching'))).toBe('Matching songs: 1'))
         closeAndStop()
         // Nothing seen earlier is kept to show in the place of an answer.
         await clearLibraryKept()
@@ -1145,8 +1145,8 @@ describe('the tray\'s foot, and what is chosen in the tray', () => {
         show(LibraryPage)
         button('Filters').click()
         flushSync()
-        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('The Song Library did not answer.'))
-        expect(text(target.querySelector('.library-tray-matching'))).toBe('How many songs match is not known right now.')
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('Couldn\'t reach the Song Library.'))
+        expect(text(target.querySelector('.library-tray-matching'))).toBe('Couldn\'t count matches.')
     })
 
     it('keeps every instrument chosen in the tray to take off: the other game\'s with this game\'s songs, and one neither game has', async () => {
@@ -1216,7 +1216,7 @@ describe('the states of the list, with their icons', () => {
         harness = await startHarness({signedIn: false})
         harness.standIn.setOffline(true)
         show(LibraryPage)
-        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text(target.querySelector('.library-state'))).toContain('Couldn\'t reach the Song Library.'))
         expect(target.querySelector('.library-state')?.classList.contains('library-state-failed')).toBe(true)
         expect(target.querySelector('.library-state .library-state-icon')).not.toBeNull()
         closeAndStop()
@@ -1290,7 +1290,7 @@ describe('the default view\'s two sections', () => {
         await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Best rated', titles: ['Moonlit Path', 'River Song']}]))
     })
 
-    it('"See all" of Best rated shows its first page as Results, paged, the address as it was, and "Best rated and Newest" goes back', async () => {
+    it('"See all" of Best rated shows its first page as Results, paged, the address as it was, and "Best rated and newest" goes back', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, Array.from({length: LIBRARY_PAGE_DEFAULT + 1}, (_, index) => ({title: `Song ${String(index).padStart(2, '0')}`})))
         const list = listCalls(harness)
@@ -1309,12 +1309,12 @@ describe('the default view\'s two sections', () => {
         button('Show more').click()
         await vi.waitFor(() => expect(cards()).toHaveLength(LIBRARY_PAGE_DEFAULT + 1))
 
-        button('Best rated and Newest').click()
+        button('Best rated and newest').click()
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Best rated', 'Newest']))
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-best"]')))
     })
 
-    it('"See all" of Newest puts the Newest order in the address, as one list of Results, and "Best rated and Newest" goes back', async () => {
+    it('"See all" of Newest puts the Newest order in the address, as one list of Results, and "Best rated and newest" goes back', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, Array.from({length: 8}, (_, index): Seed => ({title: `Song ${index}`, reviews: index >= 6 ? [5, 5, 5] : []})))
         const list = listCalls(harness)
@@ -1326,7 +1326,7 @@ describe('the default view\'s two sections', () => {
         expect(lastQuery(list)).toEqual({game: GAME, order: 'newest', limit: LIBRARY_PAGE_DEFAULT})
         expect(document.activeElement).toBe(target.querySelector('.library-results-head'))
         // Its order is in the address, and the way back is in the heading, as for Best rated's list.
-        const back = button('Best rated and Newest')
+        const back = button('Best rated and newest')
         expect(back.closest('.library-results-head')).not.toBeNull()
         const asked = list.mock.calls.length
         press(back)
@@ -1340,7 +1340,7 @@ describe('the default view\'s two sections', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-newest"]')))
     })
 
-    it('shows "Best rated and Newest" whenever the Results are only the Newest order, from the Filters\' order or from the address', async () => {
+    it('shows "Best rated and newest" whenever the Results are only the Newest order, from the Filters\' order or from the address', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, Array.from({length: 8}, (_, index): Seed => ({title: `Song ${index}`, reviews: index >= 6 ? [5, 5, 5] : []})))
         show(LibraryPage)
@@ -1351,7 +1351,7 @@ describe('the default view\'s two sections', () => {
         flushSync()
         await vi.waitFor(() => expect(testPage.url.searchParams.get('sort')).toBe('newest'))
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Results']))
-        expect(button('Best rated and Newest').closest('.library-results-head')).not.toBeNull()
+        expect(button('Best rated and newest').closest('.library-results-head')).not.toBeNull()
         closeAndStop()
 
         harness = await startHarness({signedIn: false})
@@ -1359,7 +1359,7 @@ describe('the default view\'s two sections', () => {
         openAt('/library?sort=newest')
         show(LibraryPage)
         await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Results', titles: Array.from({length: 8}, (_, index) => `Song ${index}`)}]))
-        press(button('Best rated and Newest'))
+        press(button('Best rated and newest'))
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Best rated', 'Newest']))
         await vi.waitFor(() => expect(testPage.url.searchParams.get('sort')).toBeNull())
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-newest"]')))
@@ -1372,14 +1372,14 @@ describe('the default view\'s two sections', () => {
         openAt('/library?sort=newest')
         show(LibraryPage)
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Results']))
-        press(button('Best rated and Newest'))
+        press(button('Best rated and newest'))
         await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Best rated', titles: ['Moonlit Path', 'River Song']}]))
         await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('.section-heading-more[aria-describedby="library-best"]')))
 
         openAt('/library?sort=newest')
         flushSync()
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Results']))
-        press(button('Best rated and Newest'))
+        press(button('Best rated and newest'))
         const search = target.querySelector<HTMLInputElement>('input[type="search"]')
         search?.focus()
         await vi.waitFor(() => expect(sections().map(section => section.heading)).toEqual(['Best rated']))
@@ -1399,12 +1399,12 @@ describe('the default view\'s two sections', () => {
             openAt(address)
             flushSync()
             await vi.waitFor(() => expect(sections()).toEqual([{heading: 'Results', titles}]))
-            expect([...target.querySelectorAll('button')].some(candidate => text(candidate) === 'Best rated and Newest')).toBe(false)
+            expect([...target.querySelectorAll('button')].some(candidate => text(candidate) === 'Best rated and newest')).toBe(false)
         }
         // Only the Newest order again: the way back is there again.
         openAt('/library?sort=newest')
         flushSync()
-        await vi.waitFor(() => expect(button('Best rated and Newest')).toBeDefined())
+        await vi.waitFor(() => expect(button('Best rated and newest')).toBeDefined())
     })
 })
 
@@ -1437,7 +1437,7 @@ describe('the filters\' dropdown', () => {
         expect(filters.getAttribute('aria-expanded')).toBe('true')
         expect(filters.getAttribute('aria-controls')).toBe(panel.id)
         expect(panel.getAttribute('role')).toBe('group')
-        expect(panel.getAttribute('aria-label')).toBe('Filters of the songs')
+        expect(panel.getAttribute('aria-label')).toBe('Song filters')
         // Over the songs, out of the row above them: the songs stay where they are.
         expect(getComputedStyle(panel).position).toBe('absolute')
         expect(panel.closest('.library-list')).toBeNull()

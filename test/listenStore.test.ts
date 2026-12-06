@@ -227,7 +227,7 @@ describe('listening to a song', () => {
     it('says so, and stops, when the song cannot be played', async () => {
         await h.store.listen(requestOf('a', async () => ({name: 'not a song'})))
         expect(h.store.current).toBeNull()
-        expect(text('listen:cannot_play')).toBe('This song could not be played.')
+        expect(text('listen:cannot_play')).toBe('Couldn\'t play this song.')
         expect(toasts()).toContain(text('listen:cannot_play'))
         expect(logger.pillState.visible).toBe(false)
 

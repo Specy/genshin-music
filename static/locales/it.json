@@ -1299,7 +1299,6 @@
     "signed_in_separately": "In {{app}} e {{other_app}} l'accesso è separato.",
     "account_settings": "Impostazioni account",
     "sign_out": "Esci",
-    "signed_out_text": "Con un account, i tuoi brani sono salvati su ogni dispositivo in cui accedi, e puoi pubblicare brani e recensire brani nella Libreria dei brani.",
     "works_without_account": "Tutto il resto di {{app}} funziona anche senza account.",
     "sign_in_ended": "La tua sessione è terminata. Nulla è stato rimosso da questo dispositivo. Accedi di nuovo per tenere aggiornati i tuoi brani, oppure esci per rimuovere da questo dispositivo i brani del tuo account.",
     "not_signed_in": "Accesso non effettuato",

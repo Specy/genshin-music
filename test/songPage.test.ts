@@ -248,7 +248,7 @@ describe('the page in each state', () => {
         const ids = await seed(harness, [{title: 'Starfall Overture', artist: 'Some Artist', description: 'A cover.\nThe second half is harder.', reviews: [5, 4, 5, 3], downloads: 1282}])
         await openSong(ids['Starfall Overture'])
         expect(text(title())).toBe('Starfall Overture')
-        expect(text(target.querySelector('.song-credit'))).toContain('Original: Some Artist')
+        expect(text(target.querySelector('.song-credit'))).toContain('Original artist: Some Artist')
         const author = target.querySelector('.song-author')
         expect(author?.getAttribute('href')).toBe(`/library/author/${BEN.id}/ben-plays`)
         expect(author?.getAttribute('aria-label')).toBe('Published by Ben')
@@ -299,14 +299,14 @@ describe('the page in each state', () => {
         const gone = 'song00000000000099'
         openAt(`/library/song/${gone}`)
         show(SongPage)
-        await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
-        expect(text()).not.toContain('Your copy is still in your songs.')
+        await vi.waitFor(() => expect(text()).toContain('This song is no longer in the Song Library.'))
+        expect(text()).not.toContain('You still have your downloaded copy.')
         expect(() => button('Open')).toThrow()
         closePage()
 
         const copy = await songService.addSong({...buildComposedSong().serialize(), name: 'Mine', library: {downloadedFrom: {id: gone, version: 2}}})
         show(SongPage)
-        await vi.waitFor(() => expect(text()).toContain('Your copy is still in your songs.'))
+        await vi.waitFor(() => expect(text()).toContain('You still have your downloaded copy.'))
         button('Open').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy}}}))
         button('Back to the Song Library').click()
@@ -318,7 +318,7 @@ describe('the page in each state', () => {
         const get = vi.spyOn(harness.standIn.service.public.songs, 'get')
         openAt('/library/song/..%2F..%2Fx')
         show(SongPage)
-        await vi.waitFor(() => expect(text()).toContain('This song is not in the Song Library any more.'))
+        await vi.waitFor(() => expect(text()).toContain('This song is no longer in the Song Library.'))
         expect(get).not.toHaveBeenCalled()
         expect(readSongIdParam('song00000000000001')).toBe('song00000000000001')
         expect(readSongIdParam('short')).toBeNull()
@@ -349,7 +349,7 @@ describe('the page in each state', () => {
         harness.standIn.limitFor(60)
         openAt(`/library/song/${ids['Moonlit Path']}`)
         show(SongPage)
-        await vi.waitFor(() => expect(text()).toContain('Too many requests in a short time. Try again in 1 minute.'))
+        await vi.waitFor(() => expect(text()).toContain('Too many requests. Try again in 1 minute.'))
         harness.standIn.limitFor(0)
         button('Try again').click()
         await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
@@ -357,7 +357,7 @@ describe('the page in each state', () => {
 
         vi.spyOn(harness.standIn.service.public.songs, 'get').mockRejectedValueOnce(new Error('broken'))
         show(SongPage)
-        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t reach the Song Library.'))
         button('Try again').click()
         await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
     })
@@ -452,7 +452,7 @@ describe('the actions', () => {
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
         const practice = action('Practice')
-        expect(practice.getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Adds it to your songs first')
+        expect(practice.getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Downloads the song first')
         practice.click()
         practice.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
@@ -461,7 +461,7 @@ describe('the actions', () => {
         const copy = copies[0].id
         expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: copy, mode: 'practice'}}})
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
-        expect(toasts()).toContain('"Moonlit Path" is in your songs now.')
+        expect(toasts()).toContain('Downloaded "Moonlit Path".')
 
         // The Player starts the copy in the mode it was handed in.
         const handed = testPage.state.handedSong
@@ -484,10 +484,10 @@ describe('the actions', () => {
         button('Download').click()
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
-        expect(toasts()).toContain('"Moonlit Path" is in your songs now.')
+        expect(toasts()).toContain('Downloaded "Moonlit Path".')
         button('Download again').click()
         await vi.waitFor(async () => expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(2))
-        await vi.waitFor(() => expect(toasts()).toContain('A second copy of "Moonlit Path" is in your songs now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Downloaded another copy of "Moonlit Path".'))
     })
 
     it('"Edit a copy" downloads the song and opens it in the composer', async () => {
@@ -554,7 +554,7 @@ describe('the actions', () => {
         try {
             pressMenu('Share').click()
             await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${ids['Moonlit Path']}/moonlit-path`))
-            await vi.waitFor(() => expect(toasts()).toContain('The link to this song was copied.'))
+            await vi.waitFor(() => expect(toasts()).toContain('Song link copied.'))
             expect(share).not.toHaveBeenCalled()
         } finally {
             Reflect.deleteProperty(navigator, 'share')
@@ -565,8 +565,8 @@ describe('the actions', () => {
         writeText.mockRejectedValueOnce(new Error('refused'))
         vi.spyOn(console, 'error').mockImplementation(() => {})
         pressMenu('Share').click()
-        await vi.waitFor(() => expect(toasts()).toContain('The link could not be copied.'))
-        expect(toasts()).not.toContain('The link to this song was copied.')
+        await vi.waitFor(() => expect(toasts()).toContain('Couldn\'t copy the song link.'))
+        expect(toasts()).not.toContain('Song link copied.')
         closePage()
 
         // Under the site's base, the address carries it.
@@ -666,7 +666,7 @@ describe('an action that waits', () => {
         openAt(`/library/song/${ids['River Song']}`)
         await vi.waitFor(() => expect(text(title())).toBe('River Song'))
         release()
-        await vi.waitFor(() => expect(toasts()).toContain('"Moonlit Path" is in your songs now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Downloaded "Moonlit Path".'))
         expect(await copiesOf(ids['Moonlit Path'])).toHaveLength(1)
         await vi.waitFor(() => expect(action('Play').disabled).toBe(false))
         expect(goto).not.toHaveBeenCalled()
@@ -694,7 +694,7 @@ describe('an action that waits', () => {
         await vi.waitFor(() => expect(button('Download').disabled).toBe(true))
         closePage()
         again.release()
-        await vi.waitFor(() => expect(toasts()).toContain('"River Song" is in your songs now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Downloaded "River Song".'))
         expect(await copiesOf(ids['River Song'])).toHaveLength(1)
         expect(goto).not.toHaveBeenCalled()
     })
@@ -735,10 +735,10 @@ describe('an action that waits', () => {
         action('Edit a copy').click()
         await vi.waitFor(() => expect(asyncPromptStore.selectState.deferred).not.toBeNull())
         const select = asyncPromptStore.selectState
-        expect(select.question).toBe('You already have "Moonlit Path" in your songs. Which do you want to edit?')
+        expect(select.question).toBe('You already have "Moonlit Path". Which copy do you want to edit?')
         expect(select.options.map(option => [option.value, option.text, option.description])).toEqual([
-            ['open', 'The copy you have', 'Saving changes that copy'],
-            ['new', 'A new copy', 'Downloads the song again as a new song'],
+            ['open', 'Existing copy', 'Save edits to the copy you have.'],
+            ['new', 'New copy', 'Download the song again and edit the new copy.'],
             ['cancel', 'Cancel', undefined],
         ])
         // The answer that changes nothing comes first, and has focus.
@@ -755,7 +755,7 @@ describe('an action that waits', () => {
         await vi.waitFor(async () => expect(await copiesOf(songId)).toHaveLength(2))
         const made = (await copiesOf(songId)).find(copy => copy.id !== mine)
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
-        await vi.waitFor(() => expect(toasts()).toContain('A second copy of "Moonlit Path" is in your songs now.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Downloaded another copy of "Moonlit Path".'))
 
         openAt(`/library/song/${songId}`)
         await vi.waitFor(() => expect(action('Edit a copy').disabled).toBe(false))
@@ -818,7 +818,7 @@ describe('Reviews', () => {
         await vi.waitFor(() => expect(toasts()).toContain('Review saved.'))
         expect(put).toHaveBeenLastCalledWith({songId: ids['Moonlit Path'], overall: 4})
         await vi.waitFor(() => expect(stars('Accuracy')).toHaveLength(5))
-        expect(text(target.querySelector('.your-review'))).toContain('How true the song is to the original music')
+        expect(text(target.querySelector('.your-review'))).toContain('How closely the song matches the original music')
 
         stars('Accuracy')[4].click()
         await vi.waitFor(() => expect(put).toHaveBeenLastCalledWith({songId: ids['Moonlit Path'], overall: 4, accuracy: 5}))
@@ -836,7 +836,7 @@ describe('Reviews', () => {
         expect(asyncPromptStore.confirmState.question).toBe('Remove your review of "Moonlit Path"?')
         expect(asyncPromptStore.confirmState.safe).toBe(true)
         asyncPromptStore.answerConfirm(true)
-        await vi.waitFor(() => expect(toasts()).toContain('Your review was removed.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Review removed.'))
         expect(pressed(stars())).toBe(0)
         const gone = await harness.standIn.service.reviews.getOwn({songId: ids['Moonlit Path']})
         expect(gone.ok && gone.value.review).toBeNull()
@@ -868,8 +868,8 @@ describe('Reviews', () => {
         flushSync()
         expect(pressed(stars())).toBe(1)
         await vi.waitFor(() => expect(pressed(stars())).toBe(4))
-        expect(toasts()).toContain('Too many requests in a short time. Try again in 30 seconds.')
-        expect(said()).toBe('Too many requests in a short time. Try again in 30 seconds.')
+        expect(toasts()).toContain('Too many requests. Try again in 30 seconds.')
+        expect(said()).toBe('Too many requests. Try again in 30 seconds.')
     })
 
     it('keeps a score pressed while signed out for the sign-in started from it, and sends it on that sign-in\'s return', async () => {
@@ -883,7 +883,7 @@ describe('Reviews', () => {
         // The stars stay as pressed, with the line that says signing in sends them.
         expect(stars()).toHaveLength(5)
         expect(pressed(stars())).toBe(3)
-        expect(text(target.querySelector('.your-review-sign-in'))).toBe('Sign in to review this song. The stars you chose are sent once you are signed in. Sign in')
+        expect(text(target.querySelector('.your-review-sign-in'))).toBe('Sign in to review this song. Your stars will be submitted when you sign in. Sign in')
         const mark = await signInFrom(songId)
 
         // Back from the accounts site, signed in: the page opens again and sends the score, once.
@@ -951,7 +951,7 @@ describe('Reviews', () => {
         harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}, signInMark: mark})
         const put = vi.spyOn(harness.standIn.service.reviews, 'put')
         await openSong(songId)
-        await vi.waitFor(() => expect(toasts()).toContain('This song is yours, so the stars you chose were not sent.'))
+        await vi.waitFor(() => expect(toasts()).toContain('You can\'t review your own song. Your stars weren\'t submitted.'))
         expect(target.querySelector('.your-review')).toBeNull()
         expect(put).not.toHaveBeenCalled()
         expect(sessionStorage.length).toBe(0)
@@ -962,8 +962,8 @@ describe('Reviews', () => {
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         const getOwn = vi.spyOn(harness.standIn.service.reviews, 'getOwn').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
         await openSong(ids['Moonlit Path'])
-        await vi.waitFor(() => expect(text(target.querySelector('.your-review'))).toContain('Your review could not be read.'))
-        expect(said()).toBe('Your review could not be read.')
+        await vi.waitFor(() => expect(text(target.querySelector('.your-review'))).toContain('Couldn\'t load your review.'))
+        expect(said()).toBe('Couldn\'t load your review.')
         button('Try again').click()
         await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
         expect(getOwn).toHaveBeenCalledTimes(2)
@@ -993,7 +993,7 @@ describe('Reviews', () => {
         stars()[0].click()
         flushSync()
         expect(pressed(stars())).toBe(1)
-        await vi.waitFor(() => expect(said()).toBe('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(said()).toBe('Couldn\'t reach the Song Library.'))
         await sent()
         expect(pressed(stars())).toBe(4)
 
@@ -1001,7 +1001,7 @@ describe('Reviews', () => {
         put.mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
         vi.spyOn(harness.standIn.service.reviews, 'getOwn').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
         stars()[1].click()
-        await vi.waitFor(() => expect(said()).toBe('It is not known whether your review was saved. Try again.'))
+        await vi.waitFor(() => expect(said()).toBe('Couldn\'t confirm whether your review was saved. Try again.'))
         button('Try again').click()
         await vi.waitFor(() => expect(pressed(stars())).toBe(4))
     })
@@ -1057,7 +1057,7 @@ describe('Remixes and the author', () => {
 
         await openSong(ids['Remix 1'])
         const edited = target.querySelector('.song-edited-from')
-        expect(text(edited?.querySelector('h2') ?? null)).toBe('Edited from')
+        expect(text(edited?.querySelector('h2') ?? null)).toBe('Original song')
         // The song it was edited from, as one line: its title to its page, and its author to theirs.
         const original = edited?.querySelector(`.song-card[data-library-song="${ids['Original Song']}"]`) ?? null
         expect(original?.classList.contains('song-card-row')).toBe(true)
@@ -1099,12 +1099,12 @@ describe('Remixes and the author', () => {
         await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
         // Seven frames a row, the Sheet Visualizer's own setting, three rows.
         expect(frames()).toBe(21)
-        const whole = button('Show the whole sheet')
+        const whole = button('Show full sheet')
         expect(whole.getAttribute('aria-expanded')).toBe('false')
         whole.click()
         flushSync()
         expect(frames()).toBe(60)
-        expect(button('Show less of the sheet').getAttribute('aria-expanded')).toBe('true')
+        expect(button('Show less').getAttribute('aria-expanded')).toBe('true')
     })
 
     it('draws the sheet of a page rendered on the server once the service has started, never saying it could not be drawn', async () => {
@@ -1122,12 +1122,12 @@ describe('Remixes and the author', () => {
         flushSync()
         expect(text(title())).toBe('Moonlit Path')
         await new Promise(resolve => setTimeout(resolve, 50))
-        expect(text()).not.toContain('The sheet could not be drawn.')
+        expect(text()).not.toContain('Couldn\'t display the sheet.')
         music.service = service
         flushSync()
         const frames = () => target.querySelectorAll('.song-sheet:not(.song-sheet-waiting) .frame-outer-background').length
         await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
-        expect(text()).not.toContain('The sheet could not be drawn.')
+        expect(text()).not.toContain('Couldn\'t display the sheet.')
     })
 
     it('cuts a long stretch at one tempo where the first rows end', async () => {
@@ -1137,7 +1137,7 @@ describe('Remixes and the author', () => {
         const frames = () => target.querySelectorAll('.song-sheet:not(.song-sheet-waiting) .frame-outer-background').length
         await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
         expect(frames()).toBe(21)
-        button('Show the whole sheet').click()
+        button('Show full sheet').click()
         flushSync()
         expect(frames()).toBeGreaterThanOrEqual(60)
     })
@@ -1171,11 +1171,11 @@ describe('reporting', () => {
         expect(dialog()?.getAttribute('role')).toBe('dialog')
         expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Why are you reporting "Remix"?')
         expect(reasons()).toEqual([
-            ['Not a song, or broken', 'It is empty, or does not play'],
-            ['Spam or misleading', 'The title or description is not what the song is'],
+            ['Broken or invalid song', 'The song is empty or won\'t play'],
+            ['Spam or misleading', 'The title or description misrepresents the song'],
             ['Offensive', 'The title, artist or description is offensive'],
             ['Copied without credit', "It is someone else's song, published as their own"],
-            ['Not made from the song it names', 'It says it was edited from a song it does not come from'],
+            ['Wrong original song', 'This song isn\'t a remix of the song it credits'],
             ['Something else', 'Something not listed here'],
         ])
         // The reasons scroll in the dialog's body, between its title and its footer.
@@ -1194,18 +1194,18 @@ describe('reporting', () => {
         flushSync()
         expect(target.querySelector('.report-note-text')).toBeNull()
         expect(text(target.querySelector('.report-reason[aria-checked="true"] .report-reason-words > span'))).toBe('Spam or misleading')
-        chooseReason('Not made from the song it names')
-        expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Report: Not made from the song it names')
+        chooseReason('Wrong original song')
+        expect(text(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('Report: Wrong original song')
         const again = target.querySelector<HTMLTextAreaElement>('.report-note-text')
         // Named by its label; no line says who reads the note, by a screen reader either.
-        expect(text(target.querySelector(`label[for="${again?.id}"]`))).toBe('A note (optional)')
+        expect(text(target.querySelector(`label[for="${again?.id}"]`))).toBe('Note (optional)')
         expect(again?.hasAttribute('aria-describedby')).toBe(false)
         expect(text(dialog())).not.toContain('read this note')
         expect(again?.maxLength).toBe(1000)
         expect(again?.value).toBe('  It is a different tune.  ')
         expect(text(target.querySelector('.report-note-count'))).toBe('27 / 1,000')
         button('Send report').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Report sent.'))
         expect(harness.standIn.reports).toEqual([{about: 'song', id: ids.Remix, reason: 'not-made-from-original', note: 'It is a different tune.'}])
         expect(dialog()).toBeNull()
     })
@@ -1222,18 +1222,18 @@ describe('reporting', () => {
             flushSync()
         }
         await report(harness, 'Moonlit Path', ids)
-        chooseReason('Not a song, or broken')
+        chooseReason('Broken or invalid song')
         typeNote('It does not\tplay.')
         button('Send report').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Too many requests in a short time. Try again in 1 minute.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Too many requests. Try again in 1 minute.'))
         expect(harness.standIn.reports).toEqual([])
         pressMenu('Report').click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())
-        chooseReason('Not a song, or broken')
+        chooseReason('Broken or invalid song')
         await vi.waitFor(() => expect(target.querySelector<HTMLTextAreaElement>('.report-note-text')?.value).toBe('It does not\tplay.'))
         harness.standIn.limitCall('reports.send', 0)
         button('Send report').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Report sent.'))
         expect(harness.standIn.reports).toEqual([{about: 'song', id: ids['Moonlit Path'], reason: 'broken', note: 'It does not play.'}])
     })
 
@@ -1248,7 +1248,7 @@ describe('reporting', () => {
         await vi.waitFor(() => expect(dialog()).not.toBeNull())
         // No notice of the queue opens over it, at either step.
         expect(BROWSER_DIALOGS.questionOpen()).toBe(true)
-        chooseReason('Not a song, or broken')
+        chooseReason('Broken or invalid song')
         expect(BROWSER_DIALOGS.questionOpen()).toBe(true)
         expect(document.activeElement).toBe(target.querySelector('.report-note-text'))
         button('Cancel').click()
@@ -1271,22 +1271,22 @@ describe('reporting', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await report(harness, 'Moonlit Path', ids)
-        expect(reasons().map(([name]) => name)).not.toContain('Not made from the song it names')
-        chooseReason('Not a song, or broken')
+        expect(reasons().map(([name]) => name)).not.toContain('Wrong original song')
+        chooseReason('Broken or invalid song')
         button('Send report').click()
         await vi.waitFor(() => expect(harness?.standIn.reports).toHaveLength(1))
         await vi.waitFor(() => {
             pressMenu('Report').click()
             expect(dialog()).not.toBeNull()
         })
-        chooseReason('Not a song, or broken')
+        chooseReason('Broken or invalid song')
         button('Send report').click()
         await vi.waitFor(() => expect(harness?.standIn.reports).toHaveLength(2))
         expect(harness.standIn.reports).toEqual([
             {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
             {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
         ])
-        await vi.waitFor(() => expect(toasts().filter(toast => toast === 'Thanks. The report was sent.')).toHaveLength(2))
+        await vi.waitFor(() => expect(toasts().filter(toast => toast === 'Report sent.')).toHaveLength(2))
 
         pressMenu('Report').click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())
@@ -1315,26 +1315,26 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         expect(actions?.querySelector('.listen-button')).not.toBeNull()
         expect([...(actions?.querySelectorAll(':scope > button:not(.listen-button)') ?? [])].map(one => text(one))).toEqual(['Download'])
         const open = target.querySelector('.song-open')
-        expect(text(document.getElementById(open?.getAttribute('aria-labelledby') ?? ''))).toBe('Open this song in')
+        expect(text(document.getElementById(open?.getAttribute('aria-labelledby') ?? ''))).toBe('Open song')
         // A real list of tiles, each a button with its word and the line that says what it does.
         const tiles = [...(open?.querySelectorAll<HTMLButtonElement>('ul > li > button.song-open-tile') ?? [])]
         expect(tiles.map(one => [text(one.querySelector('.song-open-word')), text(one.querySelector('.song-open-hint'))])).toEqual([
             ['Play', 'Free play on the keyboard'],
             ['Practice', 'The song waits for each note'],
             ['Approach', 'Hit notes as the circles close'],
-            ['Edit a copy', 'Rearrange it in the composer'],
+            ['Edit a copy', 'Rearrange it in the Composer'],
         ])
         // Named by what each does to this song, the line being only a reminder.
         expect(tiles.map(one => one.getAttribute('aria-label'))).toEqual([
             'Play "Moonlit Path" in the Player',
-            'Practice "Moonlit Path" in the Player. Adds it to your songs first',
-            'Play "Moonlit Path" in Approach mode. Adds it to your songs first',
-            'Edit a copy of "Moonlit Path" in the composer',
+            'Practice "Moonlit Path" in the Player. Downloads the song first',
+            'Play "Moonlit Path" in Approach mode. Downloads the song first',
+            'Edit a copy of "Moonlit Path" in the Composer',
         ])
         // No badge on Practice and Approach, and no line under them: their names say that they add
         // the song to the person's songs first, only while it is true.
         expect(target.querySelector('.song-practice-badge')).toBeNull()
-        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Adds it to your songs first')
+        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Downloads the song first')
         button('Download').click()
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         await vi.waitFor(() => expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player'))
@@ -1361,7 +1361,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         }
     })
 
-    it('shows every figure in one row of names and values, with no "More details" to open, and "Last changed" once published again', async () => {
+    it('shows every figure in one row of names and values, with no "More details" to open, and "Last updated" once published again', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path', downloads: 12}])
         await openSong(ids['Moonlit Path'])
@@ -1379,7 +1379,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
             return {...got, value: {...got.value, song: {...got.value.song, updatedAt: new Date(Date.UTC(2026, 10, 20))}}}
         })
         await openSong(ids['Moonlit Path'])
-        expect(figures().slice(0, 3)).toEqual([['Downloads', '12'], ['Published', 'Nov 3, 2026'], ['Last changed', 'Nov 20, 2026']])
+        expect(figures().slice(0, 3)).toEqual([['Downloads', '12'], ['Published', 'Nov 3, 2026'], ['Last updated', 'Nov 20, 2026']])
     })
 
     it('puts each count beside its bar of the spread, the bars a share of all the Reviews', async () => {
@@ -1401,8 +1401,8 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         const card = target.querySelector('.your-review')
         expect([...(card?.querySelectorAll('.your-review-name') ?? [])].map(name => text(name))).toEqual([
             'Overall',
-            'Accuracy optional How true the song is to the original music',
-            'Playability optional How comfortable it is to play on the instrument',
+            'Accuracy optional How closely the song matches the original music',
+            'Playability optional How comfortable the notes are to play on the instrument',
         ])
         expect(card?.querySelector('.help-tooltip, [class*="help-tooltip"]')).toBeNull()
         // At least 36 px (2.25rem) each way, as the component's own rule sets it.
@@ -1417,7 +1417,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
             expect(help.every(line => line !== null && line.classList.contains('your-review-help'))).toBe(true)
             expect(new Set(help).size).toBe(1)
         }
-        expect(text(document.getElementById(stars('Accuracy')[0].getAttribute('aria-describedby') ?? ''))).toBe('How true the song is to the original music')
+        expect(text(document.getElementById(stars('Accuracy')[0].getAttribute('aria-describedby') ?? ''))).toBe('How closely the song matches the original music')
     })
 
     it('shows a score chosen by its shape, not by colour alone: filled up to it, the outline after it', async () => {
@@ -1493,7 +1493,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         button('Download').click()
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         expect(button('Download again').classList.contains('song-keep-again')).toBe(true)
-        expect(button('Download again').getAttribute('aria-label')).toBe('Download "Moonlit Path" again, as a second copy')
+        expect(button('Download again').getAttribute('aria-label')).toBe('Download another copy of "Moonlit Path"')
         closePage()
 
         // A song the person had before the page opened is the same.
@@ -1548,7 +1548,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         const said = () => text(target.querySelector('.song-actions')) + text(target.querySelector('.song-open'))
         expect(said()).not.toContain('into your songs first')
         release()
-        await vi.waitFor(() => expect(action('Approach').getAttribute('aria-label')).toBe('Play "Moonlit Path" in Approach mode. Adds it to your songs first'))
+        await vi.waitFor(() => expect(action('Approach').getAttribute('aria-label')).toBe('Play "Moonlit Path" in Approach mode. Downloads the song first'))
         expect(said()).not.toContain('into your songs first')
         // With no connection Practice and Approach cannot take the song: their names say why instead.
         Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})
@@ -1559,14 +1559,14 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         expect(said()).not.toContain('into your songs first')
     })
 
-    it('shows the Complexity breakdown ("Difficulty statistics") once the song file has been read', async () => {
+    it('shows the Complexity breakdown ("Complexity breakdown") once the song file has been read', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
         // Its place is held, unseen, until then.
         await vi.waitFor(() => expect(target.querySelector('.complexity-breakdown:not(.complexity-waiting)')).not.toBeNull())
         const panel = target.querySelector('.complexity-breakdown')
-        expect(text(panel?.querySelector('.complexity-heading') ?? null)).toBe('Difficulty statistics')
+        expect(text(panel?.querySelector('.complexity-heading') ?? null)).toBe('Complexity breakdown')
         expect(panel?.querySelectorAll('.complexity-pillar')).toHaveLength(5)
         expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull()
     })

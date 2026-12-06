@@ -124,8 +124,8 @@ describe('the root error page', () => {
         network = false
         show(500, {message: 'Internal Error', notLoaded: true})
         expect(target.querySelector('.default-page')).not.toBeNull()
-        expect(target.querySelector('h1')?.textContent).toBe('This page could not be loaded.')
-        expect(target.querySelector('[role="status"]')?.textContent).toContain('This page could not be loaded with no connection. It loads by itself once you are back online.')
+        expect(target.querySelector('h1')?.textContent).toBe('Couldn\'t load this page.')
+        expect(target.querySelector('[role="status"]')?.textContent).toContain('You\'re offline. This page will load when you reconnect.')
         expect(buttons().slice(-2)).toEqual(['Home', 'Try again'])
         press('Home')
         expect(goto).toHaveBeenLastCalledWith('/')
@@ -140,7 +140,7 @@ describe('the root error page', () => {
         show(500, {message: 'Internal Error', notLoaded: true})
         connection(true)
         expect(reloads).toBe(1)
-        expect(target.querySelector('[role="status"] > span')?.textContent?.trim()).toBe('This page could not be loaded.')
+        expect(target.querySelector('[role="status"] > span')?.textContent?.trim()).toBe('Couldn\'t load this page.')
         // Online, "Try again" loads the whole page again: the browser keeps a failed import failed.
         press('Try again')
         expect(reloads).toBe(2)
@@ -153,7 +153,7 @@ describe('the root error page', () => {
         window.dispatchEvent(new Event('online'))
         flushSync()
         expect(reloads).toBe(0)
-        expect(target.querySelector('[role="status"] > span')?.textContent?.trim()).toBe('This page could not be loaded with no connection. It loads by itself once you are back online.')
+        expect(target.querySelector('[role="status"] > span')?.textContent?.trim()).toBe('You\'re offline. This page will load when you reconnect.')
     })
 
     it('loads again once when the connection came back after the error was marked offline and before the page mounted', () => {

@@ -174,7 +174,7 @@ describe('the choice between the two versions', () => {
         const versions = await harness.engine.versions('song-1')
         if (versions === null) throw new Error('not marked')
         expect(dialog()?.getAttribute('aria-modal')).toBe('true')
-        expect(words(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('"Starfall Overture" was changed on another device.')
+        expect(words(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('"Starfall Overture" changed on another device.')
         expect(words(document.getElementById(dialog()?.getAttribute('aria-describedby') ?? ''))).toBe('Choose which version to keep.')
         const dates = new Intl.DateTimeFormat('en', {dateStyle: 'medium', timeStyle: 'short'})
         const details = (song: SerializedSong) => {
@@ -200,7 +200,7 @@ describe('the choice between the two versions', () => {
         // "Keep this" in each card, and "Keep both", the safe answer, in the accent colour, its explanation beside it.
         expect(answers().map(words)).toEqual(['Keep this', 'Keep this', 'Keep both'])
         expect(answers()[2].style.backgroundColor).toBe('var(--accent)')
-        expect(words(dialog()?.querySelector('.prompt-footer'))).toBe('Keeping both makes this device\'s a separate song, only on this device.')
+        expect(words(dialog()?.querySelector('.prompt-footer'))).toBe('Save this device\'s version as a separate song, only on this device.')
         expect(dialog()?.contains(document.activeElement)).toBe(true)
     })
 
@@ -222,7 +222,7 @@ describe('the choice between the two versions', () => {
         await openFromMark()
         answer('Keep the account\'s')
         await vi.waitFor(() => expect(dialog()).toBeNull())
-        expect(toasts()).toContain('Kept the version of "Starfall Overture" in your account.')
+        expect(toasts()).toContain('Kept your account\'s version of "Starfall Overture".')
         expect((await harness.device.song('song-1'))?.bpm).toBe(300)
     })
 
@@ -232,7 +232,7 @@ describe('the choice between the two versions', () => {
         await openFromMark()
         answer('Keep both')
         await vi.waitFor(() => expect(dialog()).toBeNull())
-        expect(toasts()).toContain('Kept both. "Starfall Overture" is the version in your account, and "Starfall Overture (this device)" is this device\'s, only on this device.')
+        expect(toasts()).toContain('Kept both versions. "Starfall Overture" is in your account. "Starfall Overture (this device)" is only on this device.')
         const copy = [...harness.device.songsById.values()].find(song => song.id !== 'song-1')
         expect(copy).toMatchObject({name: 'Starfall Overture (this device)', bpm: 90})
         expect(testSync.state.songs.has(copy?.id ?? '')).toBe(false)
@@ -247,7 +247,7 @@ describe('the choice between the two versions', () => {
         await change(other.device, other.engine, 'song-1', {name: 'Starfall Overture, longer'})
         await other.engine.syncNow()
         await harness.engine.syncNow()
-        await vi.waitFor(() => expect(words(target.querySelector('.version-changed'))).toBe('One of the versions changed while this was open. Look again, then choose.'))
+        await vi.waitFor(() => expect(words(target.querySelector('.version-changed'))).toBe('A version changed while you were deciding. Review both versions and choose again.'))
         expect([...target.querySelectorAll('.version-card-name')].map(words)).toEqual(['Starfall Overture', 'Starfall Overture, longer'])
         // The pick is for the versions shown now.
         answer('Keep the account\'s')
@@ -285,7 +285,7 @@ describe('the choice between the two versions', () => {
         await tab.start()
         await tab.resolveConflict('song-1', 'device', name => `${name} (this device)`)
         await vi.waitFor(() => expect(dialog()).toBeNull())
-        expect(toasts()).toContain('"Starfall Overture" no longer has two versions to choose from.')
+        expect(toasts()).toContain('"Starfall Overture" no longer has two versions.')
     })
 
     it('closes on Escape only while it is the topmost dialog, and gives the focus back', async () => {
@@ -318,7 +318,7 @@ describe('the choice between the two versions', () => {
         target.querySelector<HTMLButtonElement>('.place-mark-changed')?.click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())
         expect(target.querySelectorAll('.version-listen')).toHaveLength(0)
-        expect(cards()[0]).toContain('Not known when it was changed')
+        expect(cards()[0]).toContain('Change date unknown')
         expect(cards()[1]).toContain('Saved: ')
     })
 })
@@ -443,7 +443,7 @@ describe('the guard before any change to a marked song', () => {
         expect(ask).not.toHaveBeenCalled()
         answer('Keep this device\'s')
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('Keep "Starfall Overture" only on this device?\n\nIt leaves your account. Your other devices each keep the copy they have, but changes no longer pass between them.')
+        expect(asyncPromptStore.confirmState.question).toBe('Keep "Starfall Overture" only on this device?\n\nThis removes it from your account and stops sync. Other devices with a copy keep it, only on that device.')
     })
 
     it('the status line\'s link opens the choice of the first such song', async () => {
@@ -458,7 +458,7 @@ describe('the guard before any change to a marked song', () => {
         target.querySelector<HTMLButtonElement>('.place-status-changed')?.click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())
         expect(reveal).toHaveBeenCalledWith('song-1')
-        expect(words(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('"Starfall Overture" was changed on another device.')
+        expect(words(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? ''))).toBe('"Starfall Overture" changed on another device.')
     })
 
     it('a song not marked is changed at once, as before, and plays as it is while marked', async () => {
@@ -603,7 +603,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
             expect((await harness.device.song('song-1'))?.bpm).toBe(233)
             expect(editor.probe.song?.bpm).toBe(111)
             expect(await editor.save()).toBe('sync')
-            expect(toasts()).toContain('"Starfall Overture" was changed on another device while you were editing it. Your changes are saved on this device. Choose which version to keep.')
+            expect(toasts()).toContain('"Starfall Overture" changed on another device while you were editing. Your edits are saved here. Choose which version to keep.')
             expect((await harness.device.song('song-1'))?.bpm).toBe(111)
             expect((await harness.engine.heldVersion('song-1'))?.bpm).toBe(233)
             expect(mustPickFirst('song-1')).toBe(true)
@@ -630,7 +630,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
             expect(copy?.id).not.toBe('song-1')
             expect(copy?.name).toBe('Starfall Overture (this device)')
             expect((await harness.device.song(copy?.id ?? ''))?.bpm).toBe(111)
-            expect(toasts()).toContain('"Starfall Overture" changed while you were editing it. Nothing was replaced: your version is saved as a separate song, only on this device, "Starfall Overture (this device)", and that is the one open now.')
+            expect(toasts()).toContain('"Starfall Overture" changed while you were editing. Your edits are now open as a separate song on this device, "Starfall Overture (this device)".')
             expect(mustPickFirst('song-1')).toBe(false)
             // The page's address names the copy from then on.
             expect(editor.probe.moves).toEqual([['song-1', copy?.id]])
@@ -678,7 +678,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
                 // The page's address names the new song from then on; the other tabs heard of it.
                 expect(editor.probe.moves).toEqual([['song-1', copy]])
                 expect(heard).toHaveBeenCalled()
-                expect(toasts()).toEqual(['A new version of the app is open in another tab. Nothing was replaced: your changes are saved as a separate song, only on this device, "Starfall Overture (this device)", and that is the one open now. Reload the app to update it.'])
+                expect(toasts()).toEqual(['A newer version of the app is open in another tab. Your edits are now open as a separate song on this device, "Starfall Overture (this device)". Reload this tab to update.'])
                 // The next save goes into that same song, not into a third.
                 editor.edit(112)
                 expect(await editor.save()).toBe('sync')
@@ -770,7 +770,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
             await harness.engine.syncNow()
             await vi.waitFor(() => expect(editor.probe.song?.bpm).toBe(233))
             expect(editor.probe.reloads).toBe(1)
-            expect(toasts()).toContain('"From the other device" was changed in another tab or on another device. That version is open now.')
+            expect(toasts()).toContain('"From the other device" changed in another tab or on another device. The newer version is now open.')
             // Opened at the new version: its next save is an edit as any other.
             editor.edit(111)
             await editor.save()
@@ -793,7 +793,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
             await harness.engine.syncNow()
             expect(await harness.device.song('song-1')).toBeNull()
             expect(await editor.save()).toBe('sync')
-            expect(toasts()).toContain('"Starfall Overture" was deleted from your account on another device. Your version is saved as a song only on this device, and that is the one open now.')
+            expect(toasts()).toContain('"Starfall Overture" was deleted from your account on another device. Your version is now open as a song only on this device.')
             const kept = editor.probe.song?.id ?? ''
             expect(await harness.device.song(kept)).toMatchObject({name: 'Starfall Overture', bpm: 111})
             expect(testSync.state.songs.has(kept)).toBe(false)
@@ -812,7 +812,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
             expect(await harness.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
             expect(await harness.device.song('song-1')).toBeNull()
             expect(await editor.save()).toBe('sync')
-            expect(toasts()).toContain('"Starfall Overture" is no longer on this device. Your version is saved as a new song, only on this device, and that is the one open now.')
+            expect(toasts()).toContain('"Starfall Overture" is no longer on this device. Your version is now open as a new song only on this device.')
             expect((await harness.device.song(editor.probe.song?.id ?? ''))?.bpm).toBe(111)
         } finally {
             editor.stop()
@@ -1023,7 +1023,7 @@ describe('the choice is a modal of its own', () => {
         await openFromMark()
         const [device, held] = answers()
         expect([words(device), words(held)]).toEqual(['Keep this', 'Keep this'])
-        expect([device.getAttribute('aria-label'), held.getAttribute('aria-label')]).toEqual(['Keep this, on this device', 'Keep this, in your account'])
+        expect([device.getAttribute('aria-label'), held.getAttribute('aria-label')]).toEqual(['Keep this version from this device', 'Keep this version from your account'])
         for (const keep of [device, held]) expect(keep.getAttribute('aria-label')?.startsWith(words(keep))).toBe(true)
     })
 

@@ -36,7 +36,7 @@ function frame(more: FrameOptions = {}) {
     mounted.push(mount(DialogFrame, {
         target: into,
         props: {
-            head: {title: more.title ?? 'Move songs to your account', text: 'The songs you choose are kept in your account.'},
+            head: {title: more.title ?? 'Move to account', text: 'The songs you choose are kept in your account.'},
             look: {width: 'wide', actions: 'end'},
             close: {onclose, button: more.button, backdrop: more.backdrop, disabled: more.disabled},
             modal: {returnFocus: opener, keysStayInside: more.keysStayInside},
@@ -67,7 +67,7 @@ beforeEach(() => {
     target = document.createElement('div')
     document.body.append(target)
     opener = document.createElement('button')
-    opener.textContent = 'Move songs to your account'
+    opener.textContent = 'Move to account'
     document.body.append(opener)
     opener.focus()
 })
@@ -106,7 +106,7 @@ describe('a dialog with a body of its own, in the App\'s frame', () => {
         const second = frame({title: 'Report: Spam or misleading'}).dialog
         const named = (dialog: HTMLElement) => document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')?.textContent
         const described = (dialog: HTMLElement) => document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent
-        expect(named(first)).toBe('Move songs to your account')
+        expect(named(first)).toBe('Move to account')
         expect(described(first)).toBe('The songs you choose are kept in your account.')
         expect(named(second)).toBe('Report: Spam or misleading')
         expect(first.getAttribute('aria-labelledby')).not.toBe(second.getAttribute('aria-labelledby'))

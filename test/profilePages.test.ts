@@ -220,7 +220,7 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(rows()).toHaveLength(2))
         button('miralune on YouTube').click()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('You are about to leave the app for YouTube, at this address:\nhttps://youtube.com/@miralune\nDo you want to continue?')
+        expect(asyncPromptStore.confirmState.question).toBe('Leave the app to open YouTube?\nhttps://youtube.com/@miralune')
         asyncPromptStore.answerConfirm(false)
         await Promise.resolve()
         expect(open).not.toHaveBeenCalled()
@@ -274,7 +274,7 @@ describe('another author\'s profile', () => {
         // does for any page of a hidden profile, and the page empties.
         harness.standIn.hideProfile(MIRA.id, 'spam-links')
         button('Show more').click()
-        await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library'))
+        await vi.waitFor(() => expect(text()).toBe('This profile is missing or isn\'t public. Back to the Song Library'))
         expect(rows()).toHaveLength(0)
     })
 
@@ -343,7 +343,7 @@ describe('another author\'s profile', () => {
             const menu = field('.author-actions .floating-dropdown')
             expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share', 'Report'])
             button('Share').click()
-            await vi.waitFor(() => expect(toasts()).toEqual(['The link to this profile was copied.']))
+            await vi.waitFor(() => expect(toasts()).toEqual(['Profile link copied.']))
             expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/author/${MIRA.id}/miralune`)
             expect(share).not.toHaveBeenCalled()
             // A copy that fails says so, and still opens no share sheet.
@@ -351,7 +351,7 @@ describe('another author\'s profile', () => {
             writeText.mockRejectedValueOnce(new Error('refused'))
             vi.spyOn(console, 'error').mockImplementation(() => {})
             button('Share').click()
-            await vi.waitFor(() => expect(toasts()).toEqual(['The link could not be copied.']))
+            await vi.waitFor(() => expect(toasts()).toEqual(['Couldn\'t copy the profile link.']))
             expect(share).not.toHaveBeenCalled()
         } finally {
             Reflect.deleteProperty(navigator, 'clipboard')
@@ -413,7 +413,7 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(harness?.standIn.reports).toEqual([
             {about: 'profile', id: MIRA.id, reason: 'impersonation', note: 'Not the real Mira.'},
         ]))
-        await vi.waitFor(() => expect(toasts()).toContain('Thanks. The report was sent.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Report sent.'))
         await vi.waitFor(() => expect(document.activeElement).toBe(opener))
         unmount(note)
     })
@@ -423,7 +423,7 @@ describe('another author\'s profile', () => {
         openAt('/library/author/profile-nobody-00001')
         show(AuthorPage)
         // With the same way back as a song that is not found.
-        await vi.waitFor(() => expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library'))
+        await vi.waitFor(() => expect(text()).toBe('This profile is missing or isn\'t public. Back to the Song Library'))
         button('Back to the Song Library').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/library'))
         unmount(mounted ?? {})
@@ -431,7 +431,7 @@ describe('another author\'s profile', () => {
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get')
         openAt('/library/author/..%2Faccount')
         show(AuthorPage)
-        expect(text()).toBe('This profile does not exist, or is not public. Back to the Song Library')
+        expect(text()).toBe('This profile is missing or isn\'t public. Back to the Song Library')
         expect(get).not.toHaveBeenCalled()
     })
 
@@ -443,7 +443,7 @@ describe('another author\'s profile', () => {
         try {
             openAt(`/library/author/${MIRA.id}`)
             show(AuthorPage)
-            await vi.waitFor(() => expect(text()).toContain('You are offline. This profile can be seen once you are back online.'))
+            await vi.waitFor(() => expect(text()).toContain('You\'re offline. Reconnect to view this profile.'))
             expect(text()).not.toContain('Your own songs are all on this device')
         } finally {
             Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
@@ -456,10 +456,10 @@ describe('another author\'s profile', () => {
         harness.standIn.limitFor(30)
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        await vi.waitFor(() => expect(text()).toContain('Too many requests in a short time. Try again in 30 seconds.'))
+        await vi.waitFor(() => expect(text()).toContain('Too many requests. Try again in 30 seconds.'))
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
         button('Try again').click()
-        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t reach the Song Library.'))
         get.mockRestore()
         harness.standIn.limitFor(0)
         button('Try again').click()
@@ -504,14 +504,14 @@ describe('one\'s own profile', () => {
         expect(goto).toHaveBeenCalledWith('/account/profile')
     })
 
-    it('before it is public, says so with "Set up my profile"', async () => {
+    it('before it is public, says so with "Set up profile"', async () => {
         harness = await startHarness({before: standIn => standIn.signInAs(NEW)})
         openAt(`/library/author/${NEW.id}`)
         show(AuthorPage)
         await vi.waitFor(() =>
-            expect(text()).toContain('Your profile is not public yet. It becomes public when you publish a song or set it up here.')
+            expect(text()).toContain('Publish a song or save your profile here to make it public.')
         )
-        button('Set up my profile').click()
+        button('Set up profile').click()
         expect(goto).toHaveBeenCalledWith('/account/profile')
     })
 
@@ -558,20 +558,20 @@ describe('editing one\'s profile', () => {
         expect(handleInput()?.value).toBe('ana_plays')
         expect(nameInput()?.value).toBe('')
         expect(nameInput()?.placeholder).toBe('Ana')
-        expect(text()).toContain("Left empty, your profile shows your account's name.")
+        expect(text()).toContain("Leave blank to use your account name.")
         expect(save().disabled).toBe(true)
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(nameInput(), 'Ana K.')
-        picture('Shining star').click()
+        picture('Star').click()
         flushSync()
-        expect(picture('Shining star').checked).toBe(true)
+        expect(picture('Star').checked).toBe(true)
         save().click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         expect(update).toHaveBeenCalledWith({name: 'Ana K.', picture: 'star'})
         expect(accountStore.ownProfile).toMatchObject({name: 'Ana K.', picture: 'star'})
         expect(save().disabled).toBe(true)
         // A name set here can follow the Account's again.
-        button("Use my account's name").click()
+        button("Use account name").click()
         flushSync()
         expect(nameInput()?.value).toBe('')
         save().click()
@@ -605,8 +605,8 @@ describe('editing one\'s profile', () => {
     it('a profile not public yet says that saving makes it public, and saves with nothing changed', async () => {
         const h = await openEditor({before: standIn => standIn.signInAs(NEW)})
         expect(handleInput()?.value).toBe('')
-        expect(text()).toContain('Left empty, one is made for you when you save.')
-        expect(text()).toContain('Saving makes your profile public')
+        expect(text()).toContain('Leave blank to get a handle when you save.')
+        expect(text()).toContain('Saving makes your profile and published songs visible')
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         expect(save().disabled).toBe(false)
         // Save may be pressed, yet nothing typed would be lost by leaving.
@@ -621,7 +621,7 @@ describe('editing one\'s profile', () => {
         const h = await openEditor()
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(handleInput(), '9lives')
-        expect(problems()).toEqual(['Use 3 to 20 lowercase letters (a–z), numbers or _, starting with a letter.'])
+        expect(problems()).toEqual(['Use 3 to 20 characters: lowercase letters (a–z), digits and underscores. Start with a letter.'])
         expect(handleInput()?.getAttribute('aria-invalid')).toBe('true')
         expect(save().disabled).toBe(true)
         save().click()
@@ -640,9 +640,9 @@ describe('editing one\'s profile', () => {
         type(handleInput(), 'admln')
         type(description(), 'Hi\u{202E}there')
         expect(problems()).toEqual([
-            "A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.",
+            "Choose a name that doesn't look like an official name for Specy, its apps or its staff.",
             'This handle is not available.',
-            "This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.",
+            "Remove any tabs or invisible characters, or retype the text.",
         ])
         expect(save().disabled).toBe(true)
         save().click()
@@ -663,7 +663,7 @@ describe('editing one\'s profile', () => {
         await vi.waitFor(() => expect(problems()).toEqual(['This handle is not available.']))
         type(handleInput(), 'ana_new')
         save().click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         type(handleInput(), 'ana_newer')
         save().click()
         await vi.waitFor(() => expect(problems()).toHaveLength(1))
@@ -679,8 +679,8 @@ describe('editing one\'s profile', () => {
         save().click()
         await vi.waitFor(() => expect(problems()).toHaveLength(2))
         expect(problems()).toEqual([
-            "This can't be shown as written. Change the wording and try again.",
-            "This can't be shown as written. Change the wording and try again.",
+            "This profile text couldn't be published. Change it and try again.",
+            "This profile text couldn't be published. Change it and try again.",
         ])
         expect(document.activeElement).toBe(nameInput())
         expect(description()?.value).toBe('Not rude at all')
@@ -692,7 +692,7 @@ describe('editing one\'s profile', () => {
         h.standIn.setTextCheck(false)
         type(nameInput(), 'Ana')
         save().click()
-        await vi.waitFor(() => expect(problems()).toEqual(['Your profile cannot be changed right now. Try again later.']))
+        await vi.waitFor(() => expect(problems()).toEqual(['Couldn\'t check your profile text. Try again later.']))
         expect(nameInput()?.value).toBe('Ana')
         // In the page's flow, the form's last line just before the bar: never drawn over a field.
         const refusal = document.querySelector('.profile-problem[role="alert"]')
@@ -705,12 +705,12 @@ describe('editing one\'s profile', () => {
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         type(description(), 'Find me at www.example')
         expect(text(field('.profile-left'))).toBe('978 characters left')
-        expect(problems()).toEqual(["A description can't hold links, pictures or web addresses. Add your pages under Links."])
+        expect(problems()).toEqual(["Remove links, images and web addresses from your description. Add your pages under Links."])
         expect(save().disabled).toBe(true)
         save().click()
         expect(update).not.toHaveBeenCalled()
         type(description(), 'x'.repeat(1001))
-        expect(text(field('.profile-left'))).toBe('Use at most 1,000 characters.')
+        expect(text(field('.profile-left'))).toBe('Use 1,000 characters or fewer.')
         // Said once, by the count, and Save waits.
         expect(problems()).toEqual([])
         expect(description()?.getAttribute('aria-invalid')).toBe('true')
@@ -729,7 +729,7 @@ describe('editing one\'s profile', () => {
         expect(field('.profile-preview li')?.textContent).toBe('one a week')
         save().click()
         await vi.waitFor(() => expect(update).toHaveBeenCalledWith({description: '## Requests\n\n- one a week'}))
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         // A paste far over the limit, quotes inside quotes, is not read for marks: the preview says
         // it is too long, and nothing throws.
         button('Preview').click()
@@ -737,7 +737,7 @@ describe('editing one\'s profile', () => {
         type(description(), '>'.repeat(50_000))
         button('Preview').click()
         flushSync()
-        expect(text(field('.profile-preview'))).toBe('Use at most 1,000 characters.')
+        expect(text(field('.profile-preview'))).toBe('Use 1,000 characters or fewer.')
         expect(field('.profile-preview blockquote')).toBeNull()
     })
 
@@ -762,7 +762,7 @@ describe('editing one\'s profile', () => {
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         const inputs = () => [...target.querySelectorAll<HTMLInputElement>('.profile-link-row input')]
         expect(inputs()).toHaveLength(0)
-        button('Add a link').click()
+        button('Add link').click()
         await vi.waitFor(() => expect(document.activeElement).toBe(inputs()[0]))
         // A row just added is not refused before anything is typed in it, nor saved.
         expect(problems()).toEqual([])
@@ -773,14 +773,14 @@ describe('editing one\'s profile', () => {
         expect(target.querySelector<HTMLSelectElement>('.profile-link-row select')?.value).toBe('youtube')
         expect(text(target.querySelector('.profile-link-prefix'))).toBe('youtube.com/@')
         type(inputs()[0], '@ana')
-        button('Add a link').click()
+        button('Add link').click()
         await vi.waitFor(() => expect(document.activeElement).toBe(inputs()[1]))
         // A site already linked is not offered again.
         expect([...target.querySelectorAll<HTMLSelectElement>('.profile-link-row select')[1].options].map(option => option.value)).not.toContain('youtube')
         const second = target.querySelectorAll<HTMLSelectElement>('.profile-link-row select')[1]
         expect(second.value).toBe('bilibili')
         type(inputs()[1], 'space.bilibili.com/42')
-        expect(problems()).toEqual(["This doesn't look like a name on that site. Type only what comes after the address shown beside it."])
+        expect(problems()).toEqual(["Check what you entered. Enter only the part after the address shown."])
         expect(save().disabled).toBe(true)
         save().click()
         expect(update).not.toHaveBeenCalled()
@@ -794,15 +794,15 @@ describe('editing one\'s profile', () => {
         second.dispatchEvent(new Event('change', {bubbles: true}))
         flushSync()
         save().click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         expect(update).toHaveBeenCalledWith({links: [{service: 'youtube', name: 'ana'}, {service: 'pixiv', name: '42'}]})
-        button('Remove the link to YouTube').click()
+        button('Remove YouTube link').click()
         flushSync()
         expect(inputs()).toHaveLength(1)
-        for (let added = 1; added < 6; added++) button('Add a link').click()
+        for (let added = 1; added < 6; added++) button('Add link').click()
         flushSync()
         expect(inputs()).toHaveLength(6)
-        expect(button('Add a link').disabled).toBe(true)
+        expect(button('Add link').disabled).toBe(true)
     })
 
     it('says a limit or no answer in a toast, and keeps what was typed', async () => {
@@ -810,7 +810,7 @@ describe('editing one\'s profile', () => {
         vi.spyOn(h.standIn.service.profile, 'update').mockResolvedValueOnce({ok: false, error: {code: 'NO_ANSWER'}})
         type(nameInput(), 'Ana K.')
         save().click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['There was no answer. Check your connection and try again.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Couldn\'t reach the service. Check your connection and try again.']))
         expect(nameInput()?.value).toBe('Ana K.')
         expect(problems()).toEqual([])
     })
@@ -824,7 +824,7 @@ describe('editing one\'s profile', () => {
             return real(input)
         })
         type(nameInput(), 'Ana K.')
-        button('Add a link').click()
+        button('Add link').click()
         await vi.waitFor(() => expect(target.querySelectorAll('.profile-link-row')).toHaveLength(1))
         type(target.querySelector<HTMLInputElement>('.profile-link-row input'), 'ana')
         save().click()
@@ -840,10 +840,10 @@ describe('editing one\'s profile', () => {
         expect(target.querySelector<HTMLInputElement>('.profile-link-row input')?.readOnly).toBe(true)
         expect(target.querySelector<HTMLSelectElement>('.profile-link-row select')?.disabled).toBe(true)
         expect([...target.querySelectorAll<HTMLInputElement>('input[type="radio"]')].every(radio => radio.disabled)).toBe(true)
-        for (const name of ['Bold', 'Add a link', 'Remove the link to YouTube']) expect(button(name).disabled).toBe(true)
-        expect(text(field('[role="status"]'))).toBe('Saving your profile. The fields can be changed again once it is saved.')
+        for (const name of ['Bold', 'Add link', 'Remove YouTube link']) expect(button(name).disabled).toBe(true)
+        expect(text(field('[role="status"]'))).toBe('Saving your profile… You can edit again when it finishes.')
         release()
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         expect(update).toHaveBeenCalledTimes(1)
         expect(nameInput()?.readOnly).toBe(false)
         expect(nameInput()?.value).toBe('Ana K.')
@@ -863,7 +863,7 @@ describe('editing one\'s profile', () => {
         expect(unload()).toBe(true)
         let leaving = canLeave('/library/author')
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('Your profile has changes that are not saved. Leave this page without saving them?')
+        expect(asyncPromptStore.confirmState.question).toBe('Leave without saving your profile changes?')
         expect(asyncPromptStore.confirmState.safe).toBe(true)
         asyncPromptStore.answerConfirm(false)
         expect(await leaving).toBe(false)
@@ -873,7 +873,7 @@ describe('editing one\'s profile', () => {
         expect(await leaving).toBe(true)
         // Saved, there is nothing to lose.
         save().click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         expect(navigationGuard.hasHandler).toBe(false)
         expect(unload()).toBe(false)
     })
@@ -889,7 +889,7 @@ describe('editing one\'s profile', () => {
         expect(nameInput()?.value).toBe('Ana K.')
         const update = vi.spyOn(h.standIn.service.profile, 'update')
         save().click()
-        await vi.waitFor(() => expect(toasts()).toEqual(['Your profile is saved.']))
+        await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         expect(update).toHaveBeenCalledWith({name: 'Ana K.'})
         expect(accountStore.ownProfile).toMatchObject({name: 'Ana K.', picture: 'moon'})
         expect(picture('Crescent moon').checked).toBe(true)
@@ -958,14 +958,14 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
         expect(identity?.contains(field('.profile-handle input'))).toBe(true)
         expect(identity?.contains(field('[role="radiogroup"]'))).toBe(true)
         expect(about?.contains(field('.profile-textarea'))).toBe(true)
-        expect(linked?.contains(button('Add a link'))).toBe(true)
+        expect(linked?.contains(button('Add link'))).toBe(true)
         expect(field<HTMLInputElement>('.profile-handle input')?.placeholder).toBe('Handle')
         // The description is named by its card's heading.
         expect(text(document.getElementById(field('.profile-textarea')?.getAttribute('aria-labelledby') ?? ''))).toBe('Description')
         // The links are a group named by their heading, which counts them against the most.
         const links = field('.profile-links')
         expect(text(document.getElementById(links?.getAttribute('aria-labelledby') ?? ''))).toBe('Links 0 of 6')
-        button('Add a link').click()
+        button('Add link').click()
         flushSync()
         expect(text(document.getElementById(links?.getAttribute('aria-labelledby') ?? ''))).toBe('Links 1 of 6')
     })
@@ -991,7 +991,7 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
         show(ProfileEditor)
         await vi.waitFor(() => expect(field('.profile-bar')).not.toBeNull())
         expect(text(field('.profile-bar .profile-bar-state'))).toBe(
-            'Saving makes your profile public: anyone can see it in the Song Library, with your songs.'
+            'Saving makes your profile and published songs visible in the Song Library.'
         )
         // Not public yet: nothing to view, and Save alone.
         expect([...(field('.profile-bar')?.querySelectorAll('button') ?? [])].map(element => text(element))).toEqual(['Save'])
@@ -1057,7 +1057,7 @@ describe('the editor\'s refusals in view, clear of its bar', () => {
 
     it('ties a link\'s problem, said as it is typed, to its field', async () => {
         await openEditor()
-        button('Add a link').click()
+        button('Add link').click()
         const link = () => field<HTMLInputElement>('.profile-link-row input')
         await vi.waitFor(() => expect(document.activeElement).toBe(link()))
         type(link(), 'not a name/at all')
@@ -1072,7 +1072,7 @@ describe('the editor\'s refusals in view, clear of its bar', () => {
         type(field<HTMLInputElement>('.profile-handle input'), '9lives')
         button('Save').click()
         await vi.waitFor(() => expect(problems()).toHaveLength(1))
-        for (const one of [field('.profile-handle input'), field('.profile-textarea'), field('.profile-problem'), button('Add a link'), button('Preview')])
+        for (const one of [field('.profile-handle input'), field('.profile-textarea'), field('.profile-problem'), button('Add link'), button('Preview')])
             expect(room(one)).toBe(kept)
         const bar = field('.profile-bar')
         expect(bar?.querySelectorAll('button')).toHaveLength(2)

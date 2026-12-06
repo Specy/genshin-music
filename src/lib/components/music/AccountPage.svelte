@@ -6,7 +6,7 @@
   import { LEGAL_TERMS } from '$lib/legal';
   /**
    * The account page (the interface study, 3.2 and 3.14). Signed out: one card that says what an
-   * account adds. Signed in: a header card of who the person is, over the banner art, with their
+   * account adds, a line each, under a notice when the sign-in ended on its own. Signed in: a header card of who the person is, over the banner art, with their
    * profile's buttons and the account's own; the notices under it, where they are seen; then one's
    * Published Songs, and beside them where there is room (under them where there is not) the songs
    * kept in the account, with "Move songs to your account" while some are only on this device and
@@ -18,6 +18,11 @@
   import { authorRoute } from '$lib/music/library/addresses';
   import { game } from '$game';
   import IconChevronDown from '~icons/lucide/chevron-down';
+  import IconClock from '~icons/lucide/clock';
+  import IconCloud from '~icons/lucide/cloud';
+  import IconStar from '~icons/lucide/star';
+  import IconUpload from '~icons/lucide/upload';
+  import IconUserRound from '~icons/lucide/user-round';
   import IconCircleCheck from '~icons/lucide/circle-check';
   import IconDownload from '~icons/lucide/download';
   import IconExternalLink from '~icons/lucide/external-link';
@@ -207,18 +212,49 @@
   <AccountPlaceholder />
 {:else if account.kind === 'signed-out'}
   <div class="account-page">
-    <Card glass gap="0.875rem" padding="1.25rem 1.375rem" class="account-alone">
+    <Card glass gap="1.125rem" padding="1.5rem 1.5rem 1.25rem" class="account-alone">
       <BannerArt fade="side" />
-      <h2 class="account-alone-title">{t('account:account')}</h2>
+      <div class="account-alone-head">
+        <span class="account-alone-badge" aria-hidden="true"><IconUserRound /></span>
+        <div class="account-alone-heading">
+          <h2 class="account-alone-title">{t('account:account')}</h2>
+          <p class="account-alone-lead">{t('account:signed_out_lead')}</p>
+        </div>
+      </div>
       {#if account.ended}
-        <div class="account-warning">{t('account:sign_in_ended')}</div>
+        <!-- Drawn as the signed-in page's notices are: the sign, then what happened and what is
+             still true, so it reads as news and not as an error. -->
+        <div class="account-notice account-alone-notice" role="status">
+          <span class="account-notice-icon" aria-hidden="true"><IconClock /></span>
+          <div class="account-notice-text">
+            <strong class="account-notice-title">{t('account:sign_in_ended_title')}</strong>
+            {t('account:sign_in_ended')}
+          </div>
+        </div>
       {/if}
-      <div class="account-alone-text">{t('account:signed_out_text')}</div>
-      <div class="account-line">
+      <!-- What an account adds, one line each, so it can be read at a glance. -->
+      <ul class="account-perks">
+        <li>
+          <span class="account-perk-icon" aria-hidden="true"><IconCloud /></span>
+          {t('account:perk_sync')}
+        </li>
+        <li>
+          <span class="account-perk-icon" aria-hidden="true"><IconUpload /></span>
+          {t('account:perk_publish')}
+        </li>
+        <li>
+          <span class="account-perk-icon" aria-hidden="true"><IconStar /></span>
+          {t('account:perk_review')}
+        </li>
+      </ul>
+      <div class="account-alone-foot">
         <div class="account-muted">{t('account:works_without_account', { app: names.app })}</div>
         <div class="account-buttons">
           {#if account.ended}
-            <AppButton onclick={() => void signOut()}>{t('account:sign_out')}</AppButton>
+            <AppButton onclick={() => void signOut()}>
+              {#snippet icon()}<IconLogOut aria-hidden="true" />{/snippet}
+              {t('account:sign_out')}
+            </AppButton>
           {/if}
           <AppButton
             cssVar="accent"
@@ -226,7 +262,7 @@
             onclick={() => void signIn(undefined, { landOnAccount: true })}
           >
             {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
-            {t('music:sign_in')}
+            {account.ended ? t('account:sign_in_again') : t('music:sign_in')}
           </AppButton>
         </div>
       </div>
@@ -682,20 +718,108 @@
     position: relative;
   }
 
-  .account-alone-title {
+  .account-alone-head {
     position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+  }
+
+  /* The person's sign on the accent, the size of the title and the line under it. */
+  .account-alone-badge {
+    display: grid;
+    flex: 0 0 3rem;
+    place-items: center;
+    height: 3rem;
+    border-radius: 50%;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 1.5rem;
+  }
+
+  .account-alone-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .account-alone-title {
     margin: 0;
     font-size: 1.625rem;
     font-weight: 700;
     line-height: 1.2;
   }
 
-  .account-alone-text {
-    position: relative;
-    max-width: 42rem;
-    font-size: 1.0625rem;
+  .account-alone-lead {
+    margin: 0;
+    color: var(--text-quiet);
+    font-size: 1rem;
     font-weight: 500;
-    line-height: 1.45;
+    line-height: 1.35;
+  }
+
+  .account-alone-notice {
+    position: relative;
+    background-color: color-mix(in srgb, var(--orange) 10%, var(--inner-tile));
+  }
+
+  .account-notice-title {
+    display: block;
+    margin-bottom: 0.125rem;
+    font-weight: 700;
+  }
+
+  /* Inside a card the notice's words are body text, not a headline. */
+  .account-alone-notice .account-notice-text {
+    font-weight: 500;
+  }
+
+  .account-perks {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .account-perks li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .account-perk-icon {
+    display: grid;
+    flex: 0 0 2.25rem;
+    place-items: center;
+    height: 2.25rem;
+    border-radius: 0.625rem;
+    background-color: var(--inner-tile);
+    color: var(--accent);
+    font-size: 1.125rem;
+  }
+
+  /* The quiet line, then the buttons at the card's end; on a phone the buttons go under it. */
+  .account-alone-foot {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  .account-alone-foot .account-muted {
+    flex: 1 1 14rem;
+    font-size: 0.9375rem;
   }
 
   .account-data-actions {
@@ -976,11 +1100,37 @@
     }
 
     .account-alone-title {
+      font-size: 1.375rem;
+    }
+
+    .account-alone-badge {
+      flex-basis: 2.625rem;
+      height: 2.625rem;
       font-size: 1.25rem;
     }
 
-    .account-alone-text {
+    .account-alone-lead {
+      font-size: 0.9375rem;
+    }
+
+    .account-perks {
       font-size: 0.96875rem;
+    }
+
+    .account-perk-icon {
+      flex-basis: 2rem;
+      height: 2rem;
+      font-size: 1rem;
+    }
+
+    .account-alone-notice {
+      gap: 0.75rem;
+    }
+
+    .account-alone-notice .account-notice-icon {
+      flex-basis: 2rem;
+      height: 2rem;
+      font-size: 1rem;
     }
 
     .account-notice {

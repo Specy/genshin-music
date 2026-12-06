@@ -269,7 +269,7 @@ describe('the Sheet panel\'s box and its pill', () => {
         const shown = pill()[0]
         expect(pill()).toHaveLength(1)
         expect(shown.closest('.song-sheet-more')).not.toBeNull()
-        expect(shown.textContent?.trim()).toBe('Show the whole sheet')
+        expect(shown.textContent?.trim()).toBe('Show full sheet')
         expect(shown.getAttribute('aria-expanded')).toBe('false')
         expect(sheet()?.classList.contains('song-sheet-cut')).toBe(true)
         expect(target.querySelector('.song-sheet-fade')).not.toBeNull()
@@ -279,7 +279,7 @@ describe('the Sheet panel\'s box and its pill', () => {
         flushSync()
         // The same pill, at the same place, over the same fade.
         expect(pill()).toEqual([shown])
-        expect(shown.textContent?.trim()).toBe('Show less of the sheet')
+        expect(shown.textContent?.trim()).toBe('Show less')
         expect(shown.getAttribute('aria-expanded')).toBe('true')
         expect(sheet()?.classList.contains('song-sheet-whole')).toBe(true)
         expect(sheet()?.classList.contains('song-sheet-cut')).toBe(false)
@@ -289,7 +289,7 @@ describe('the Sheet panel\'s box and its pill', () => {
         shown.click()
         flushSync()
         expect(pill()).toEqual([shown])
-        expect(shown.textContent?.trim()).toBe('Show the whole sheet')
+        expect(shown.textContent?.trim()).toBe('Show full sheet')
         expect(shown.getAttribute('aria-expanded')).toBe('false')
         expect(frames()).toHaveLength(21)
     })

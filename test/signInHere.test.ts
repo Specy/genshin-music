@@ -40,7 +40,7 @@ describe('a local run against Beta', () => {
         const start = vi.spyOn(accountStore, 'signIn')
         expect(await signIn()).toBe(false)
         expect(start).not.toHaveBeenCalled()
-        expect(logger.toasts.map(toast => toast.text)).toEqual(["You can't sign in here. This copy of the app runs on this computer with Beta's music service, which only lets it read the Song Library. To sign in, run it with the local music service."])
+        expect(logger.toasts.map(toast => toast.text)).toEqual(["This app is running locally against Beta, which only allows browsing the Song Library from this address. Use the local music service to sign in."])
         expect(logger.pillState.visible).toBe(false)
     })
 

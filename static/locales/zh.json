@@ -1297,7 +1297,6 @@
         "signed_in_separately": "{{app}} 和 {{other_app}} 需要分别登录。",
         "account_settings": "账户设置",
         "sign_out": "退出登录",
-        "signed_out_text": "有了账户，您的歌曲会保存在您登录的每台设备上，您还可以在曲库中发布歌曲和评价歌曲。",
         "works_without_account": "{{app}} 的其他功能无需账户即可使用。",
         "sign_in_ended": "您的登录已过期。此设备上的内容都没有被删除。请重新登录以保持歌曲同步，或退出登录以从此设备移除账户中的歌曲。",
         "not_signed_in": "未登录",

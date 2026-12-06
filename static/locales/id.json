@@ -1297,7 +1297,6 @@
         "signed_in_separately": "{{app}} dan {{other_app}} masuk secara terpisah.",
         "account_settings": "Pengaturan akun",
         "sign_out": "Keluar",
-        "signed_out_text": "Dengan akun, lagu Anda tersimpan di setiap perangkat tempat Anda masuk, dan Anda bisa memublikasikan lagu serta mengulas lagu di Perpustakaan Lagu.",
         "works_without_account": "Semua hal lain di {{app}} tetap berfungsi tanpa akun.",
         "sign_in_ended": "Sesi Anda telah berakhir. Tidak ada yang dihapus dari perangkat ini. Masuk lagi agar lagu Anda tetap sinkron, atau keluar untuk menghapus lagu akun Anda dari perangkat ini.",
         "not_signed_in": "Belum masuk",

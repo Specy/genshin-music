@@ -29,9 +29,8 @@ export interface OfflinePageWords {
  */
 export const OFFLINE_PAGE_WORDS = {
   en: {
-    title: 'This page could not be loaded.',
-    offline:
-      'This page could not be loaded with no connection. It loads by itself once you are back online.',
+    title: "Couldn't load this page.",
+    offline: "You're offline. This page will load when you reconnect.",
     tryAgain: 'Try again',
     home: 'Home',
     back: 'Go back',

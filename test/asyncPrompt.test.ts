@@ -139,8 +139,8 @@ describe('a question that removes something', () => {
 
     it('a select focuses the option it names, and gives focus back', async () => {
         const answer = asyncPromptStore.select(
-            'Keep them on this device?',
-            [{value: 'keep', text: 'Keep them'}, {value: 'remove', text: 'Remove them'}, {value: 'cancel', text: 'Cancel'}],
+            'Keep on this device?',
+            [{value: 'keep', text: 'Keep them'}, {value: 'remove', text: 'Remove songs'}, {value: 'cancel', text: 'Cancel'}],
             true,
             {focus: 'cancel'},
         )

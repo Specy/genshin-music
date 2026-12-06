@@ -53,8 +53,8 @@ describe('the publish form', () => {
             {field: 'title', kind: 'empty'},
             {field: 'artist', kind: 'too-long'},
         ])
-        expect(problemText({field: 'title', kind: 'address'})).toBe("Web and email addresses can't be used here. Remove the address.")
-        expect(problemText({field: 'title', kind: 'character'})).toBe("This has a character that can't be shown, such as a tab or an invisible character. Remove it, or type the text again.")
-        expect(problemText({field: 'description', kind: 'outside'})).toBe("A description can't hold links, pictures, tags or web addresses. Remove them.")
+        expect(problemText({field: 'title', kind: 'address'})).toBe("Remove any web or email addresses.")
+        expect(problemText({field: 'title', kind: 'character'})).toBe("Remove any tabs or invisible characters, or retype the text.")
+        expect(problemText({field: 'description', kind: 'outside'})).toBe("Remove any links, images, HTML tags or web addresses.")
     })
 })

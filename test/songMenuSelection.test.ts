@@ -360,7 +360,7 @@ describe('the actions of a Selection', () => {
 
         stripAction('Delete')!.click()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('Are you sure you want to delete 2 songs?')
+        expect(asyncPromptStore.confirmState.question).toBe('Delete 2 songs?')
         asyncPromptStore.answerConfirm(false)
         await new Promise(resolve => setTimeout(resolve, 20))
         flushSync()
@@ -404,7 +404,7 @@ describe('the actions of a Selection', () => {
         selectFromMenu('Above the Clouds')
         stripAction('Delete')!.click()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        expect(asyncPromptStore.confirmState.question).toBe('Are you sure you want to delete 1 song?')
+        expect(asyncPromptStore.confirmState.question).toBe('Delete 1 song?')
         asyncPromptStore.answerConfirm(null)
     })
 

@@ -208,7 +208,7 @@ describe('the account page\'s card', () => {
         expect(all('.own-songs-row')[1].querySelector('.own-songs-state svg')).not.toBeNull()
         expect(all('.own-songs-row').map(row => row.querySelector('.own-songs-why') !== null)).toEqual([false, true, false])
         expect(text(all('.own-songs-row')[1].querySelector('.own-songs-why'))).toBe(
-            'Why it is hidden: Its title or description does not match the song. Only you can see it, until the people who look after the Song Library show it again.'
+            'Reason: Its title or description doesn\'t match the song. Only you can see it until a moderator restores it.'
         )
         // Not from this device's song: the strip has no "Publish again", the "⋯" says why.
         expect(all('button', all('.own-songs-row')[1].querySelector('.own-songs-why') ?? target)).toHaveLength(0)
@@ -221,17 +221,17 @@ describe('the account page\'s card', () => {
         expect(starfall.querySelector('a')?.getAttribute('href')).toMatch(/^\/library\/song\/song\w+\/starfall-overture$/)
         expect(all('.own-songs-row')[1].querySelector('a')).toBeNull()
         // The way to the figures is beside the heading, and so is the way to publish another song.
-        expect(field('.own-songs-head')?.contains(button('See figures'))).toBe(true)
+        expect(field('.own-songs-head')?.contains(button('View stats'))).toBe(true)
         expect(all('.own-songs-head a').map(link => [text(link), link.getAttribute('href')])).toEqual([['Publish a song', '/library/publish']])
-        button('See figures').click()
+        button('View stats').click()
         expect(goto).toHaveBeenCalledWith('/account/songs')
     })
 
     it('with no song published, says how one is published, and offers no page of figures', async () => {
         harness = await startHarness()
         show(OwnSongsCard)
-        await vi.waitFor(() => expect(text()).toContain('You have not published a song yet.'))
-        expect(text()).toContain('To publish one, open the "⋯" menu of one of your songs in the Player or the Composer and choose "Publish to the Song Library".')
+        await vi.waitFor(() => expect(text()).toContain("You haven't published a song yet."))
+        expect(text()).toContain('In the Player or Composer, open a song\'s "⋯" menu and choose "Publish to the Song Library".')
         expect(all('button')).toHaveLength(0)
         // No number beside the heading; the way to publish one stays.
         expect(text(field('h2'))).toBe('Your published songs')
@@ -245,7 +245,7 @@ describe('the account page\'s card', () => {
         show(OwnSongsCard)
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(5))
         expect(text(field('.own-songs-row'))).toContain('Song 0')
-        expect(text()).toContain('2 more songs on the page of your figures')
+        expect(text()).toContain('2 more published songs')
     })
 
     it('offline, says so and keeps nothing; with no answer while online, says so with "Try again"', async () => {
@@ -254,13 +254,13 @@ describe('the account page\'s card', () => {
         harness.standIn.setOffline(true)
         const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         show(OwnSongsCard)
-        await vi.waitFor(() => expect(text()).toContain('You are offline. The figures of your songs need a connection.'))
+        await vi.waitFor(() => expect(text()).toContain('You\'re offline. Reconnect to see your song stats.'))
         expect(all('.own-songs-row')).toHaveLength(0)
         unmount(mounted ?? {})
         mounted = null
         onLine.mockReturnValue(true)
         show(OwnSongsCard)
-        await vi.waitFor(() => expect(text()).toContain('The Song Library did not answer.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t reach the Song Library.'))
         harness.standIn.setOffline(false)
         button('Try again').click()
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
@@ -278,8 +278,8 @@ describe('the account page\'s card', () => {
         expect(all('.floating-dropdown-children button', oldRow).map(row => text(row))).not.toContain('Open')
         await vi.waitFor(() => expect(menuRow(boatsRow, 'Publish again').disabled).toBe(false))
         expect(menuRow(starfallRow, 'Publish again').disabled).toBe(true)
-        expect(text(menuRow(starfallRow, 'Publish again'))).toBe('Publish again Not among your songs on this device')
-        expect(text(menuRow(starfallRow, 'Publish again').querySelector('.song-menu-reason'))).toBe('Not among your songs on this device')
+        expect(text(menuRow(starfallRow, 'Publish again'))).toBe('Publish again Song not on this device')
+        expect(text(menuRow(starfallRow, 'Publish again').querySelector('.song-menu-reason'))).toBe('Song not on this device')
         menuRow(boatsRow, 'Publish again').click()
         // The form is told which Published Song the row is about, and checks the song still remembers it.
         await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replace: false, state: {publishOpenedInApp: true}}))
@@ -381,14 +381,14 @@ describe('the page of one\'s figures', () => {
             'Reviews giving 1 out of 5: 0',
         ])
         // The Remixes, as a link to the library showing only them.
-        expect(text(card.querySelector('.own-figures-remixes'))).toBe('Remixes 1 song made from this one Show them')
+        expect(text(card.querySelector('.own-figures-remixes'))).toBe('Remixes 1 remix View remixes')
         const remixes = card.querySelector('.own-figures-remixes a')
         expect(remixes?.getAttribute('href')).toBe(`/library?games=all&madeFrom=${starfall}`)
-        expect(remixes?.getAttribute('aria-label')).toBe('Show the songs made from "Starfall Overture"')
+        expect(remixes?.getAttribute('aria-label')).toBe('View remixes of "Starfall Overture"')
         // A song with nothing yet says so.
         const boats = all('.own-figures-song')[0]
         expect(text(boats.querySelector('.own-figures-reviews'))).toBe('Reviews No reviews yet')
-        expect(text(boats.querySelector('.own-figures-remixes'))).toBe('Remixes No one has made a song from this one yet.')
+        expect(text(boats.querySelector('.own-figures-remixes'))).toBe('Remixes No remixes yet.')
     })
 
     it('draws the Downloads by day, and says the same to a screen reader in a table of the days', async () => {
@@ -403,16 +403,16 @@ describe('the page of one\'s figures', () => {
         expect(chart.querySelector('.downloads-chart-line')?.closest('[aria-hidden="true"]')).not.toBeNull()
         const first = shownDay(day(FIGURES_DAYS - 1))
         const today = shownDay(day(0))
-        const summary = `1,208 downloads in these days. On ${today}, the most in one day: 1,201 downloads.`
-        expect(text(chart.querySelector('caption'))).toBe(`From ${first} to ${today}, the downloads of "Starfall Overture" by day. ${summary}`)
-        expect(all('thead th', chart).map(head => text(head))).toEqual(['Day', 'Signed in', 'Not signed in', 'In all'])
+        const summary = `1,208 downloads over this period. Peak day was ${today} with 1,201 downloads.`
+        expect(text(chart.querySelector('caption'))).toBe(`Daily downloads for "Starfall Overture" from ${first} to ${today} ${summary}`)
+        expect(all('thead th', chart).map(head => text(head))).toEqual(['Day', 'Signed in', 'Not signed in', 'Total'])
         const rows = all('tbody tr', chart).map(row => all('th, td', row).map(cell => text(cell)).join(' '))
         expect(rows).toHaveLength(FIGURES_DAYS)
         expect(rows[0]).toBe(`${first} 0 0 0`)
         expect(rows[FIGURES_DAYS - 4]).toBe(`${shownDay(day(3))} 2 5 7`)
         expect(rows[FIGURES_DAYS - 1]).toBe(`${today} 1 1,200 1,201`)
         // Above the chart, until a day is chosen: the downloads of these days, as a short mark.
-        expect(text(chart.querySelector('.downloads-chart-mark-shown'))).toBe('1,208 downloads in these days')
+        expect(text(chart.querySelector('.downloads-chart-mark-shown'))).toBe('1,208 downloads over this period')
         // A song with none in these days: one quiet line in place of an empty chart and its table.
         const none = all('.own-figures-song')[0].querySelector('.downloads-chart')
         // It names the days, as the song may have Downloads from before them.
@@ -429,7 +429,7 @@ describe('the page of one\'s figures', () => {
         const old = all('.own-figures-song')[1]
         expect(text(old.querySelector('.own-figures-pill'))).toBe('Hidden')
         expect(text(old.querySelector('.own-figures-hidden'))).toBe(
-            'Its title or description does not match the song. Only you can see it now. You can change it and publish it again, or take it down. It stays hidden until the people who look after the Song Library show it again.'
+            'Its title or description doesn\'t match the song. Only you can see this song. You can edit and publish it again or take it down. Only moderators can restore it to the Song Library.'
         )
         expect(old.querySelector('.own-figures-title a')).toBeNull()
         expect(all('.own-figures-hidden')).toHaveLength(1)
@@ -438,7 +438,7 @@ describe('the page of one\'s figures', () => {
     it('with none published, says how one is published', async () => {
         harness = await startHarness()
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(text()).toContain('You have not published a song yet.'))
+        await vi.waitFor(() => expect(text()).toContain("You haven't published a song yet."))
         button('Open the Song Library').click()
         expect(goto).toHaveBeenCalledWith('/library')
     })
@@ -459,7 +459,7 @@ describe('the page of one\'s figures', () => {
         harness.standIn.setOffline(true)
         const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('You are offline. The figures of your songs need a connection.'))
+        await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('You\'re offline. Reconnect to see your song stats.'))
         // The way back to the account, then the title.
         expect(text(field('.own-figures-heading h2'))).toBe('Your published songs')
         expect(all('.own-figures-heading a').map(link => [text(link), link.getAttribute('href')])).toEqual([['Your account', '/account']])
@@ -474,7 +474,7 @@ describe('the page of one\'s figures', () => {
 
         spy.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('Too many requests in a short time. Try again in 30 seconds.'))
+        await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('Too many requests. Try again in 30 seconds.'))
         button('Try again').click()
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
     })
@@ -589,7 +589,7 @@ describe('the page of one\'s figures', () => {
         const figures = vi.spyOn(harness.standIn.service.library, 'figures').mockResolvedValueOnce({ok: true, value: {songs}})
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-tile').map(tile => text(tile))).toEqual(['1,000 Songs', '1,000 Downloads', '0 Reviews', '0 Remixes']))
-        expect(text(field('.own-figures-newest'))).toBe('These totals are of your newest 1,000 songs.')
+        expect(text(field('.own-figures-newest'))).toBe('Totals include only your 1,000 most recent songs.')
         // The totals are of all of them; the cards are drawn a page at a time.
         expect(all('.own-figures-song')).toHaveLength(20)
         expect(text(field('.own-figures-more'))).toBe('Showing 20 of 1,000 songs Show more')
@@ -908,7 +908,7 @@ describe('the chart', () => {
         toggle.click()
         flushSync()
         expect(toggle.getAttribute('aria-expanded')).toBe('true')
-        expect(text(toggle)).toBe('Hide the table')
+        expect(text(toggle)).toBe('Hide table')
         expect(box.classList.contains('downloads-chart-reader')).toBe(false)
         expect(all('tbody tr', table)).toHaveLength(FIGURES_DAYS)
         toggle.click()

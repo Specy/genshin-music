@@ -76,7 +76,7 @@ describe("the Player's Library tab, with the switch off", () => {
         expect(panel.querySelector('.library-tab')).toBeNull()
         // The panel's own title, as before: the Song Library's compact head is not there.
         expect(panel.querySelector('.library-tab-head')).toBeNull()
-        expect(text(panel)).not.toContain('Full library')
+        expect(text(panel)).not.toContain('Open Song Library')
         // Nothing waits to load: what the tab would load starts as its effects run, and they have.
         flushSync()
         expect(fetched).not.toHaveBeenCalled()

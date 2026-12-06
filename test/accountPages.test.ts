@@ -165,7 +165,7 @@ describe('signing in', () => {
         vi.spyOn(harness.standIn.service.signIn, 'start').mockRejectedValue(new Error('network'))
         await signIn()
         expect(logger.pillState.visible).toBe(false)
-        expect(toasts()).toEqual(['There was no answer. Check your connection and try again.'])
+        expect(toasts()).toEqual(['Couldn\'t reach the service. Check your connection and try again.'])
         expect(visited).toEqual([])
     })
 
@@ -173,12 +173,12 @@ describe('signing in', () => {
         harness = await startHarness({signedIn: false})
         harness.standIn.limitFor(30)
         await signIn()
-        expect(toasts()).toEqual(['Too many requests in a short time. Try again in 30 seconds.'])
+        expect(toasts()).toEqual(['Too many requests. Try again in 30 seconds.'])
         expect(logger.pillState.visible).toBe(false)
         harness.standIn.limitFor(0)
         harness.standIn.setOffline(true)
         await signIn()
-        expect(toasts()[1]).toBe('There was no answer. Check your connection and try again.')
+        expect(toasts()[1]).toBe('Couldn\'t reach the service. Check your connection and try again.')
         expect(visited).toEqual([])
     })
 })
@@ -189,7 +189,7 @@ describe('signing out', () => {
         const out = signOut()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
         expect(asyncPromptStore.confirmState.question).toBe(
-            `Sign out of ${APP} on this device?\n\nSongs in your account will be removed from this device. They stay in your account.\nSongs only on this device stay here.`
+            `Sign out of ${APP} on this device?\n\nThe songs in your account are removed from this device and stay in your account.\nSongs only on this device stay here.`
         )
         asyncPromptStore.answerConfirm(false)
         await out
@@ -227,14 +227,14 @@ describe('signing out', () => {
             await out
         }
         await ask('cancel')
-        expect(pill).toHaveBeenCalledWith('Saving your changes to your account…', {spinner: true})
+        expect(pill).toHaveBeenCalledWith('Saving changes to your account…', {spinner: true})
         // Questions that remove something: the safe answer has focus when they open.
         expect(asyncPromptStore.confirmState.safe).toBe(true)
         expect(asyncPromptStore.selectState.focus).toBe(2)
         expect(asyncPromptStore.selectState.question).toBe(
-            'These songs could not be saved to your account:\n\n• Starfall Overture\n\nKeep them on this device?'
+            'Couldn\'t save these songs to your account:\n\n• Starfall Overture\n\nKeep them on this device?'
         )
-        expect(asyncPromptStore.selectState.options.map(option => option.text)).toEqual(['Keep them on this device', 'Remove them', 'Cancel'])
+        expect(asyncPromptStore.selectState.options.map(option => option.text)).toEqual(['Keep on this device', 'Remove songs', 'Cancel'])
         expect(testAccountStore.state.kind).toBe('signed-in')
         expect(testSync.state.signOut).toBeNull()
         expect(logger.pillState.visible).toBe(false)
@@ -265,11 +265,11 @@ describe('the account settings and restoring', () => {
         const [song] = (await harness.engine.recentlyDeleted()) ?? []
         harness.standIn.setAllowed(0)
         expect(await restoreSong(song)).toBe('failed')
-        expect(toasts()).toEqual(['Your account is full (0 of 0). Move or delete a song to make room.'])
+        expect(toasts()).toEqual(['Account full (0 of 0 songs). Delete a song from your account or keep one only on this device.'])
         harness.standIn.setAllowed(100)
         harness.standIn.setOffline(true)
         expect(await restoreSong(song)).toBe('failed')
-        expect(toasts()[1]).toBe('There was no answer. Check your connection and try again.')
+        expect(toasts()[1]).toBe('Couldn\'t reach the service. Check your connection and try again.')
         harness.standIn.setOffline(false)
         expect(await restoreSong(song)).toBe('restored')
         expect(toasts()[2]).toBe('"Paper Boats" is back in your account.')
@@ -316,7 +316,7 @@ describe('the account row in Settings', () => {
         harness = await startHarness({signedIn: false})
         show(AccountRow)
         expect(text()).toContain('Not signed in')
-        expect(text()).toContain('Keep your songs on every device.')
+        expect(text()).toContain('Sync songs across devices.')
         button('Sign in').click()
         await vi.waitFor(() => expect(visited).toHaveLength(1))
         if (mounted !== null) unmount(mounted)
@@ -357,7 +357,7 @@ describe('the account page', () => {
         show(AccountPage)
         const platformLink = target.querySelector<HTMLAnchorElement>('.account-data-actions a')
         expect(platformLink?.href).toBe(`${ACCOUNT_SETTINGS_ADDRESS}#download-data`)
-        button('Download my data').click()
+        button('Download music data').click()
         await vi.waitFor(() => expect(save).toHaveBeenCalledWith(archive, 'specy-music-data.json'))
         expect(download).toHaveBeenCalledTimes(1)
     })
@@ -367,9 +367,9 @@ describe('the account page', () => {
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'NO_ANSWER' as const}}))
         music.service = {...harness.standIn.service, accountData: {download}}
         show(AccountPage)
-        button('Download my data').click()
+        button('Download music data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('Try again.'))
-        expect(button('Download my data').disabled).toBe(false)
+        expect(button('Download music data').disabled).toBe(false)
     })
 
     it('says when the person can download their music data again once the hourly limit refused it', async () => {
@@ -377,14 +377,14 @@ describe('the account page', () => {
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'RATE_LIMITED' as const, retryAfterSeconds: 1141}}))
         music.service = {...harness.standIn.service, accountData: {download}}
         show(AccountPage)
-        button('Download my data').click()
+        button('Download music data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
-            'You have downloaded your music data as many times as you can in one hour. You can download it again in 20 minutes.'
+            'You\'ve reached the hourly download limit. Try again in 20 minutes.'
         ))
         // Just under an hour reads as an hour.
         download.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 3590}})
-        button('Download my data').click()
-        await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('You can download it again in 1 hour.'))
+        button('Download music data').click()
+        await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain("You've reached the hourly download limit. Try again in 1 hour."))
     })
 
     it('offers to sign in again when the sign-in ended before the music data download', async () => {
@@ -392,9 +392,9 @@ describe('the account page', () => {
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'SIGNED_OUT' as const}}))
         music.service = {...harness.standIn.service, accountData: {download}}
         show(AccountPage)
-        button('Download my data').click()
+        button('Download music data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain(
-            'Your sign-in ended. Sign in again to download your music data.'
+            'Your sign-in expired. Sign in again to download your music data.'
         ))
         button('Sign in').click()
         await vi.waitFor(() => expect(visited).toHaveLength(1))
@@ -405,8 +405,8 @@ describe('the account page', () => {
         harness = await startHarness({signedIn: false})
         show(AccountPage)
         expect(target.querySelectorAll('h2')).toHaveLength(1)
-        expect(text()).toContain('With an account, your songs are kept on every device you sign in on')
-        expect(text()).toContain(`Everything else in ${APP} works without an account.`)
+        expect(text()).toContain('Keep your songs on every device you sign in on')
+        expect(text()).toContain(`The rest of ${APP} works without an account.`)
         expect(buttons().map(found => found.textContent?.trim())).toEqual(['Sign in'])
     })
 
@@ -415,8 +415,9 @@ describe('the account page', () => {
         harness.standIn.endSignIn()
         await testAccountStore.refresh()
         show(AccountPage)
-        expect(text()).toContain('Your sign-in ended. Nothing was removed from this device.')
-        expect(buttons().map(found => found.textContent?.trim())).toEqual(['Sign out', 'Sign in'])
+        expect(text()).toContain('Your sign-in expired')
+        expect(text()).toContain('Your songs are still on this device.')
+        expect(buttons().map(found => found.textContent?.trim())).toEqual(['Sign out', 'Sign in again'])
     })
 
     it('signed in: the account, the songs, recently deleted with Restore, and the notices', async () => {
@@ -448,7 +449,7 @@ describe('the account page', () => {
         expect(deletedLine().classList.contains('active')).toBe(false)
         expect(target.querySelector(`#${deletedLine().getAttribute('aria-controls')}`)?.hasAttribute('hidden')).toBe(false)
         await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
-        expect(text()).toContain('Deleted for good in 30 days')
+        expect(text()).toContain('Permanently deleted in 30 days')
         expect(text()).toContain('Your profile was hidden from the Song Library. Its links are spam.')
         expect(target.querySelector('button[aria-label="Restore \\"Paper Boats\\""]')).not.toBeNull()
         button('Restore').click()
@@ -554,7 +555,7 @@ describe('the account page', () => {
         await testAccountStore.load()
         show(AccountPage)
         const notice = target.querySelector('.account-notice')
-        expect(notice?.textContent).toContain('An automated tool was used.')
+        expect(notice?.textContent).toContain('This decision used an automated tool.')
         const appeal = notice?.querySelector('a')
         expect(appeal?.getAttribute('href')).toBe(contestUrl)
         expect(appeal?.textContent?.trim()).toBe('Ask for human review')
@@ -633,7 +634,7 @@ describe('the account page', () => {
         expect(restored.ok).toBe(true)
         button('Restore').click()
         await vi.waitFor(() => expect(toasts()).toEqual(['"Paper Boats" is no longer in Recently deleted.']))
-        await vi.waitFor(() => expect(text()).toContain('No songs were deleted from your account in the last 30 days.'))
+        await vi.waitFor(() => expect(text()).toContain('No songs deleted from your account in the last 30 days.'))
         expect(text()).toContain('Recently deleted (0)')
     })
 
@@ -656,11 +657,11 @@ describe('the account page', () => {
         music.failed = true
         try {
             show(AccountPage)
-            expect(text()).toContain('This could not be loaded.')
+            expect(text()).toContain('Couldn\'t load this.')
             expect(buttons().map(found => found.textContent?.trim())).toEqual(['Try again'])
             if (mounted !== null) unmount(mounted)
             show(AccountRow)
-            expect(text()).toContain('This could not be loaded.')
+            expect(text()).toContain('Couldn\'t load this.')
             expect(buttons().map(found => found.textContent?.trim())).toEqual(['Try again'])
         } finally {
             music.failed = false
@@ -672,12 +673,12 @@ describe('the account page', () => {
         harness.standIn.setOffline(true)
         await harness.engine.syncNow()
         show(AccountPage)
-        expect(text()).toContain('You are offline.')
+        expect(text()).toContain("You're offline.")
         expect(button('Account settings').disabled).toBe(true)
         expect(button('Sign out').disabled).toBe(false)
         deletedLine().click()
         flushSync()
-        await vi.waitFor(() => expect(text()).toContain('This could not be loaded.'))
+        await vi.waitFor(() => expect(text()).toContain('Couldn\'t load this.'))
         harness.standIn.setOffline(false)
         // Recently deleted's own: the published songs' panel, before it, has one of its own.
         const deleted = target.querySelector(`#${deletedLine().getAttribute('aria-controls')}`)
@@ -685,7 +686,7 @@ describe('the account page', () => {
         if (again === undefined) throw new Error(`no Try again in Recently deleted: ${text()}`)
         again.click()
         flushSync()
-        await vi.waitFor(() => expect(text()).toContain('No songs were deleted from your account in the last 30 days.'))
+        await vi.waitFor(() => expect(text()).toContain('No songs deleted from your account in the last 30 days.'))
     })
 
     it('refused: says why, and what it means for the songs here', async () => {

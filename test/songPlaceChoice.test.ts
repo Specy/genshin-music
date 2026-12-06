@@ -250,7 +250,7 @@ describe('the question of a new song\'s name', () => {
             expect(option('account')?.disabled).toBe(false)
             expect(option('account')?.textContent?.trim()).toBe('In my account')
             expect(option('device')?.textContent?.trim()).toBe('On this device')
-            expect(choice()?.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Where to keep the song')
+            expect(choice()?.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Where to save the song')
             expect(text(choice() ?? target)).toContain('Songs in your account: 12 of 50')
             // Under the input, above the buttons.
             const input = promptInput()
@@ -283,7 +283,7 @@ describe('the question of a new song\'s name', () => {
             expect(option('account')?.disabled).toBe(true)
             expect(chosenPlace()).toBe('device')
             const line = choice()?.querySelector('.place-choice-line')
-            expect(text(line ?? target)).toBe('Your account is full (50 of 50). Move or delete a song to make room.')
+            expect(text(line ?? target)).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
             // A screen reader reads the line with the choice.
             expect(line?.id).toBeTruthy()
             expect(choice()?.querySelector('[role="group"]')?.getAttribute('aria-describedby')).toBe(line?.id)
@@ -403,7 +403,7 @@ describe('the question of a new song\'s name', () => {
             const named = await answer
             expect(named?.place).toEqual({place: 'account', account: ANA.id})
             const id = await songsStore.addSong(buildComposedSong(), named?.place)
-            await vi.waitFor(() => expect(toasts()).toContain('The new song was saved on this device only, because the account signed in changed while you were naming it.'))
+            await vi.waitFor(() => expect(toasts()).toContain('The account changed while you were naming the song, so the song was saved only on this device.'))
             expect(testSync.state.songs.has(id)).toBe(false)
             expect(h.standIn.song(id)).toBeNull()
         } finally {
@@ -427,7 +427,7 @@ describe('the question of a new song\'s name', () => {
             answerName('Moonlit Chart')
             const named = await answer
             sayNotKept(syncHooks.songAdded('chart', named?.place))
-            await vi.waitFor(() => expect(toasts()).toContain('The new song was saved on this device only.\nNot enough room in your account. Songs to move: 2. Room left: 1.'))
+            await vi.waitFor(() => expect(toasts()).toContain('Your new song is saved only on this device.\nNot enough room in your account. Songs to move: 2. Space for: 1.'))
             expect(testSync.state.songs.size).toBe(0)
         } finally {
             stop()
@@ -549,7 +549,7 @@ describe('the list for choosing songs', () => {
         flushSync()
         expect(boxes().every(one => one.disabled)).toBe(true)
         expect(counter()).toBe('Chosen: 0 of 0')
-        expect(text()).toContain('Your account is full (50 of 50). Move or delete a song to make room.')
+        expect(text()).toContain('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
     })
 
     it('before the account is counted, any number can be chosen', async () => {
@@ -582,7 +582,7 @@ describe('the list for choosing songs', () => {
         songs = {...songs, room: 2}
         testSync.state = signedIn({allowance: {allowed: 50, used: 48}})
         await vi.waitFor(() => expect(counter()).toBe('Chosen: 3 of 2'))
-        expect(text(dialog() ?? target)).toContain('Your account has less room now than the songs chosen need. Choose fewer songs.')
+        expect(text(dialog() ?? target)).toContain('Your account has less room now. Select fewer songs.')
         expect(button('Move').disabled).toBe(true)
         expect(box('Windward Waltz').disabled).toBe(true)
         tick('Lantern Rite')
@@ -628,7 +628,7 @@ describe('the list for choosing songs', () => {
     it('is modal: Tab stays in it, focus goes back as it closes, and Escape closes only the topmost', async () => {
         show(AsyncPrompt)
         const opener = document.createElement('button')
-        opener.textContent = 'Move songs to your account'
+        opener.textContent = 'Move to account'
         document.body.append(opener)
         try {
             opener.focus()
@@ -685,17 +685,17 @@ describe('the list for choosing songs', () => {
         expect(boxes().some(one => one.checked)).toBe(false)
     })
 
-    it('with less room than songs, "Select as many as fit" keeps those chosen and adds the others from the top while they fit', () => {
+    it('with less room than songs, "Select what fits" keeps those chosen and adds the others from the top while they fit', () => {
         void open(3, [['chart-1', ['song-4']]])
         expect([...target.querySelectorAll('.move-songs button')].map(one => one.textContent?.trim())).not.toContain('Select all')
         tick('Moonlit Path')
-        button('Select as many as fit').click()
+        button('Select what fits').click()
         flushSync()
         // Listed folder by folder, newest first: Lantern Rite and Starfall Overture are the first two
         // in Composed; the chart would need its song and a third place, which is gone.
         expect(counter()).toBe('Chosen: 3 of 3')
         expect(boxes().filter(one => one.checked).map(one => one.closest('label')?.textContent?.trim()).sort()).toEqual(['Lantern Rite', 'Moonlit Path', 'Starfall Overture'])
-        expect(button('Select as many as fit').disabled).toBe(true)
+        expect(button('Select what fits').disabled).toBe(true)
         button('None').click()
         flushSync()
         expect(counter()).toBe('Chosen: 0 of 3')
@@ -710,7 +710,7 @@ describe('the list for choosing songs', () => {
     })
 })
 
-describe('"Move songs to your account" on the account page', () => {
+describe('"Move to account" on the account page', () => {
     const moveButton = () => target.querySelector<HTMLButtonElement>('.move-songs-button')
     const counter = () => text(target.querySelector('.move-songs-counter') ?? target)
     const boxes = () => [...target.querySelectorAll<HTMLInputElement>('.move-songs input')]
@@ -737,7 +737,7 @@ describe('"Move songs to your account" on the account page', () => {
         await onDevice(harness, 'song-2', 'Moonlit Path')
         show(AccountPage, MoveSongsList)
         await vi.waitFor(() => expect(moveButton()).not.toBeNull())
-        expect(moveButton()?.textContent?.trim()).toBe('Move songs to your account')
+        expect(moveButton()?.textContent?.trim()).toBe('Move to account')
         // Beside the line that counts the songs only on this device.
         expect(text(moveButton()?.closest('.account-line') ?? target)).toContain('Songs only on this device: 2')
         moveButton()?.click()
@@ -766,7 +766,7 @@ describe('"Move songs to your account" on the account page', () => {
         expect(counter()).toBe('Chosen: 2 of 2')
         await savedElsewhere(h)
         await vi.waitFor(() => expect(counter()).toBe('Chosen: 2 of 1'))
-        expect(text()).toContain('Your account has less room now than the songs chosen need. Choose fewer songs.')
+        expect(text()).toContain('Your account has less room now. Select fewer songs.')
         expect(button('Move').disabled).toBe(true)
         expect(row('Windward Waltz').disabled).toBe(true)
         tick('Starfall Overture')
@@ -830,7 +830,7 @@ describe('"Move songs to your account" on the account page', () => {
         await openList()
         for (const name of ['One', 'Two', 'Three', 'Four']) tick(name)
         button('Move').click()
-        const said = 'Songs moved to your account: 1\nSongs waiting to be saved to your account: 2\nSongs that could not be moved, kept on this device: 1'
+        const said = 'Songs moved to your account: 1\nSongs waiting to sync: 2\nSongs that couldn\'t move: 1. Kept on this device.'
         await vi.waitFor(() => expect(toasts()).toContain(said))
         expect(error).toHaveBeenCalledWith(said, 8000)
 
@@ -841,7 +841,7 @@ describe('"Move songs to your account" on the account page', () => {
         tick('One')
         tick('Two')
         button('Move').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Songs waiting to be saved to your account: 2'))
+        await vi.waitFor(() => expect(toasts()).toContain('Songs waiting to sync: 2'))
     })
 
     it('an error on the way says that the songs were not moved', async () => {
@@ -853,7 +853,7 @@ describe('"Move songs to your account" on the account page', () => {
         await openList()
         tick('Starfall Overture')
         button('Move').click()
-        await vi.waitFor(() => expect(toasts()).toContain('Something went wrong, and the songs were not moved. Try again.'))
+        await vi.waitFor(() => expect(toasts()).toContain('Couldn\'t move the songs. Try again.'))
         expect(moveList.busy).toBe(false)
         expect(moveButton()?.disabled).toBe(false)
     })

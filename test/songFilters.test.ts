@@ -209,7 +209,7 @@ describe('the Filters button, at the end of the search field', () => {
         expect(button.getAttribute('aria-expanded')).toBe('true')
         expect(filters()?.id).toBe(button.getAttribute('aria-controls'))
         expect(filters()?.getAttribute('role')).toBe('group')
-        expect(filters()?.getAttribute('aria-label')).toBe('Filters of the songs')
+        expect(filters()?.getAttribute('aria-label')).toBe('Song filters')
         // Over the list, from the search row it opens under: the list stays as it was, every row in it.
         expect(filters()?.closest('.song-menu-search-row')).not.toBeNull()
         expect(names()).toEqual(listed)
@@ -262,7 +262,7 @@ describe('the Filters button, at the end of the search field', () => {
         press('Complexity', 'Medium')
         press('Length', '1–3 min')
         // A place, two levels and a range: four.
-        expect(filtersButton().getAttribute('aria-label')).toBe('Filters, 4 on')
+        expect(filtersButton().getAttribute('aria-label')).toBe('Active filters: 4')
         expect(text(target.querySelector('.song-filters-count'))).toBe('4')
         expect(filtersButton().classList.contains('song-filters-button-on')).toBe(true)
         buttonNamed('Clear all').click()
@@ -355,7 +355,7 @@ describe('Complexity and length, worked out from the songs', () => {
         press('Complexity', 'Medium')
         // None worked out yet: none is listed, and the list grows as they are.
         expect(names()).toEqual([])
-        await vi.waitFor(() => expect(working()).toBe('Working out the Complexity and length of your songs. Songs left: 3'))
+        await vi.waitFor(() => expect(working()).toBe('Checking song Complexity and length. Songs left: 3'))
         expect(target.querySelector('.song-filter-working')?.getAttribute('role')).toBe('status')
         // One at a time: the next waits for the song read now.
         await settle()

@@ -82,8 +82,8 @@ describe("the rows of the App's own menus", () => {
         expect(accessibleName(toggle())).toBe('More options')
         toggle().click()
         flushSync()
-        expect(controlNames()).toEqual(['Rename', 'Order of the songs', 'Download', 'Delete'])
-        listRow('Order of the songs')
+        expect(controlNames()).toEqual(['Rename', 'Sort songs', 'Download', 'Delete'])
+        listRow('Sort songs')
     })
 
     it("the Zen Keyboard's pickers, which show only an icon, and the help's \"?\" are named in the person's language", () => {

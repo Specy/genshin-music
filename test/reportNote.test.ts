@@ -15,8 +15,8 @@ function open() {
     const request: ReportRequest = {
         question: 'Why are you reporting "Remix"?',
         reasons: [
-            {value: 'broken', text: 'Not a song, or broken', description: 'It is empty, or does not play'},
-            {value: 'spam', text: 'Spam or misleading', description: 'The title or description is not what the song is'},
+            {value: 'broken', text: 'Broken or invalid song', description: 'The song is empty or won\'t play'},
+            {value: 'spam', text: 'Spam or misleading', description: 'The title or description misrepresents the song'},
             {value: 'other', text: 'Something else', description: 'Something not listed here'},
         ],
         note: '',
@@ -137,7 +137,7 @@ describe('the reasons of a report', () => {
         // The label alone: no line under the field says who reads the note.
         expect(field?.hasAttribute('aria-describedby')).toBe(false)
         expect(dialog()?.textContent).not.toContain('read this note')
-        expect(document.querySelector(`label[for="${field?.id}"]`)?.textContent?.trim()).toBe('A note (optional)')
+        expect(document.querySelector(`label[for="${field?.id}"]`)?.textContent?.trim()).toBe('Note (optional)')
         const send = [...target.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent?.trim() === 'Send report')
         send?.click()
         expect(answers).toEqual([{reason: 'spam', note: ''}])

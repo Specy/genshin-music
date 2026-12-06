@@ -79,7 +79,7 @@ describe('the music messages', () => {
         expect(messageOf({code: 'TEXT_REFUSED', fields: ['name']}, {profile: true})).toEqual({key: 'profile_text_refused'})
         expect(messageOf({code: 'TEXT_CHECK_UNAVAILABLE'}, {profile: true})).toEqual({key: 'profile_check_unavailable'})
         expect(musicText({key: 'allowance_full', values: {used: 50, allowed: 50}}))
-            .toBe('Your account is full (50 of 50). Move or delete a song to make room.')
+            .toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
         expect(musicText(messageOf({code: 'WRONG_GAME', game: 'sky'}) ?? {key: 'no_answer'}))
             .toBe('This song is for Sky Music. Publish it from Sky Music.')
         expect(musicText(messageOf({code: 'HANDLE_CHANGED_RECENTLY', changeAfter: new Date(Date.UTC(2026, 11, 12, 12))}, {locale: 'en-GB'}) ?? {key: 'no_answer'}))
@@ -98,9 +98,9 @@ describe('the music messages', () => {
         expect(waitIn({code: 'PUBLISHING_LIMIT_REACHED', limit: 10, retryAfterSeconds: 23 * 60 * 60}, 'ru')).toBe('через 23 часа')
         expect(waitIn({code: 'RATE_LIMITED', retryAfterSeconds: 30}, 'ko')).toBe('30초 후')
         expect(musicText(messageOf({code: 'RATE_LIMITED', retryAfterSeconds: 30}, {locale: 'en'}) ?? {key: 'no_answer'}))
-            .toBe('Too many requests in a short time. Try again in 30 seconds.')
+            .toBe('Too many requests. Try again in 30 seconds.')
         expect(musicText(messageOf({code: 'PUBLISHING_LIMIT_REACHED', limit: 10, retryAfterSeconds: 7200}, {locale: 'en'}) ?? {key: 'no_answer'}))
-            .toBe('You have published as many songs as you can in one day. You can publish again in 2 hours.')
+            .toBe('You\'ve reached your daily publishing limit. Publish again in 2 hours.')
     })
 
     it('word a return from the accounts site', () => {

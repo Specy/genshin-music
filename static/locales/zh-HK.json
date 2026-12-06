@@ -1297,7 +1297,6 @@
         "signed_in_separately": "{{app}} 和 {{other_app}} 需要分別登入。",
         "account_settings": "帳戶設定",
         "sign_out": "登出",
-        "signed_out_text": "有了帳戶，您的歌曲會保存在您登入的每部裝置上，您亦可以在曲庫中發佈歌曲和評價歌曲。",
         "works_without_account": "{{app}} 的其他功能毋須帳戶亦可使用。",
         "sign_in_ended": "您的登入已過期。此裝置上的內容都沒有被刪除。請重新登入以保持歌曲同步，或登出以從此裝置移除帳戶中的歌曲。",
         "not_signed_in": "未登入",

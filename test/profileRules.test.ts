@@ -148,10 +148,10 @@ describe('the change sent', () => {
             expect(formProblems(formWith({handle})), handle).toEqual([{field: 'handle', kind: 'reserved'}])
         expect(formProblems(formWith({description: 'Hi\u{202E}there'}))).toEqual([{field: 'description', kind: 'character'}])
         expect(formProblems(formWith({description: 'Line one\nLine two'}))).toEqual([])
-        expect(problemText({field: 'name', kind: 'claims'})).toBe("A name can't suggest it belongs to Specy, the apps or their staff. Choose another one.")
-        expect(problemText({field: 'name', kind: 'character'})).toContain("a character that can't be shown")
-        expect(problemText({field: 'name', kind: 'address'})).toBe("Web and email addresses can't be used here. Remove the address.")
-        expect(problemText({field: 'description', kind: 'character'})).toContain('such as a tab')
+        expect(problemText({field: 'name', kind: 'claims'})).toBe("Choose a name that doesn't look like an official name for Specy, its apps or its staff.")
+        expect(problemText({field: 'name', kind: 'character'})).toContain('Remove any tabs or invisible characters')
+        expect(problemText({field: 'name', kind: 'address'})).toBe("Remove any web or email addresses.")
+        expect(problemText({field: 'description', kind: 'character'})).toContain('Remove any tabs')
     })
 
     it('puts each refusal of the service under its field, with its own words', () => {
@@ -169,11 +169,11 @@ describe('the change sent', () => {
 
         expect(problemText({field: 'handle', kind: 'taken'})).toBe('This handle is taken.')
         expect(problemText({field: 'handle', kind: 'reserved'})).toBe('This handle is not available.')
-        expect(problemText({field: 'handle', kind: 'rules'})).toBe('Use 3 to 20 lowercase letters (a–z), numbers or _, starting with a letter.')
+        expect(problemText({field: 'handle', kind: 'rules'})).toBe('Use 3 to 20 characters: lowercase letters (a–z), digits and underscores. Start with a letter.')
         expect(problemText({field: 'handle', kind: 'changed-recently', changeAfter}, 'en')).toBe('You can change your handle again on December 12, 2026.')
-        expect(problemText({field: 'name', kind: 'refused'})).toBe("This can't be shown as written. Change the wording and try again.")
-        expect(problemText({field: 'save', kind: 'check-unavailable'})).toBe('Your profile cannot be changed right now. Try again later.')
-        expect(problemText({field: 'link', index: 0, kind: 'shape'})).toContain('Type only what comes after the address')
+        expect(problemText({field: 'name', kind: 'refused'})).toBe("This profile text couldn't be published. Change it and try again.")
+        expect(problemText({field: 'save', kind: 'check-unavailable'})).toBe('Couldn\'t check your profile text. Try again later.')
+        expect(problemText({field: 'link', index: 0, kind: 'shape'})).toContain('Enter only the part after the address')
     })
 })
 

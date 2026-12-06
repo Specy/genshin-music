@@ -238,7 +238,7 @@ describe('the other game\'s mark', () => {
         const mark = target.querySelector('.song-card-game')
         expect(text(mark)).toContain(GAME_MARKS[OTHER])
         expect(mark?.getAttribute('role')).toBe('note')
-        expect(mark?.getAttribute('aria-label')).toBe(`Made for ${APP_NAMES[OTHER]}. Converted when played or downloaded.`)
+        expect(mark?.getAttribute('aria-label')).toBe(`Made for ${APP_NAMES[OTHER]}. The app converts it when you play or download it.`)
     })
 })
 

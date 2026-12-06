@@ -1299,7 +1299,6 @@
     "signed_in_separately": "O {{app}} e o {{other_app}} têm logins separados.",
     "account_settings": "Configurações da conta",
     "sign_out": "Sair",
-    "signed_out_text": "Com uma conta, suas músicas ficam guardadas em todos os dispositivos em que você entrar, e você pode publicar músicas e avaliar músicas na Biblioteca de músicas.",
     "works_without_account": "Todo o resto do {{app}} funciona sem conta.",
     "sign_in_ended": "Sua sessão terminou. Nada foi removido deste dispositivo. Entre de novo para manter suas músicas em dia, ou saia para remover deste dispositivo as músicas da sua conta.",
     "not_signed_in": "Você não entrou",

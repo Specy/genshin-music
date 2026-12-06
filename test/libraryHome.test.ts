@@ -71,7 +71,7 @@ describe('the Song Library on Home', () => {
         expect(card?.previousElementSibling?.classList.contains('home-content')).toBe(true)
         expect(card?.getAttribute('href')).toBe('/library')
         expect(card?.textContent).toContain('Song Library')
-        expect(card?.textContent).toContain('Find songs other people made, listen to them and download them.')
+        expect(card?.textContent).toContain('Find, listen to and download songs from other players.')
         expect(card?.classList.contains('non-visited')).toBe(true)
         expect(card instanceof HTMLElement && card.style.getPropertyValue('--new-text').trim()).toBe('"New!"')
         setPageVisited('library')

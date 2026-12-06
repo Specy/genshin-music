@@ -187,7 +187,7 @@ describe('where songs are kept, with the switch on and nobody signed in', () => 
             const page = mount(AccountPage, {target})
             try {
                 flushSync()
-                await vi.waitFor(() => expect(target.textContent).toContain('Everything else in'))
+                await vi.waitFor(() => expect(target.textContent).toContain('works without an account'))
                 expect(loaded.has('MoveSongsList')).toBe(false)
                 expect(target.querySelector('.move-songs-list')).toBeNull()
             } finally {
