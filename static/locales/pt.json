@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "Se permitir, o Google Analytics usa cookies para contar visualizações de páginas e ações como tocar uma música. Você pode mudar sua escolha na página de privacidade.",
+    "allow": "Permitir",
+    "decline": "Recusar"
+  },
   "logs": {
     "update_available": "Há uma nova versão do aplicativo disponível. Deseja recarregar para atualizar? Certifique-se de fechar/atualizar outras abas do aplicativo",
     "error_with_the_app": "Ocorreu um erro com o aplicativo!",
@@ -134,7 +139,7 @@
     "add_to_home_screen": "Para ter o aplicativo em tela cheia, adicione o site à sua tela inicial.",
     "clear_cache_warning": "Limpar o cache/armazenamento do navegador pode excluir suas músicas, certifique-se de fazer backups",
     "persistent_storage_button": "Clique no botão abaixo para garantir que seu navegador não exclua suas músicas se faltar armazenamento",
-    "privacy_policy": "Para melhorar o aplicativo, contamos de forma anônima as telas que você abre e o que faz nelas, ligadas por um ID de visita que nunca é salvo. Por enquanto também usamos o Google Analytics, que define cookies. Saiba mais em:",
+    "privacy_policy": "Medimos o uso do aplicativo. O Google Analytics é opcional.",
     "no_affiliation": "Este aplicativo não é afiliado à {{company_name}}. Este é um aplicativo feito por fãs.",
     "composer_description": "Crie ou edite músicas com um compositor musical completo. Também com MIDI.",
     "player_description": "Toque, baixe, grave e importe músicas. Aprenda uma música com o modo de círculo temporizador e modo de prática.",
@@ -1693,9 +1698,10 @@
       "either": "Uma ou duas mãos",
       "two-hands": "Duas mãos"
     },
+    "complexity_fingers": "Dedos por mão: {{number}}",
     "complexity_beyond_human": "Além dos limites manuais habituais",
     "complexity_beyond_reason": {
-      "too-many-keys": "Mais de 10 teclas ao mesmo tempo",
+      "too-many-keys": "Mais de 8 teclas ao mesmo tempo",
       "unreachable-span": "Mais largo do que duas mãos alcançam",
       "extreme-speed": "Mais rápido do que uma mão consegue tocar"
     },

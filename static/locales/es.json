@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "Si lo permites, Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad.",
+    "allow": "Permitir",
+    "decline": "Rechazar"
+  },
   "logs": {
     "update_available": "Hay una nueva versión de la aplicación disponible, ¿quieres recargarla para actualizarla? Asegúrate de cerrar/actualizar otras pestañas de la aplicación.",
     "error_with_the_app": "¡Hubo un error con la aplicación!",
@@ -134,7 +139,7 @@
     "add_to_home_screen": "Para usar la aplicación web a pantalla completa, añade el sitio a la pantalla de inicio.",
     "clear_cache_warning": "Borrar la caché o el almacenamiento del navegador puede eliminar tus canciones; asegúrate de hacer copias de seguridad",
     "persistent_storage_button": "Pulsa el botón de abajo para evitar que el navegador elimine tus canciones si falta espacio de almacenamiento",
-    "privacy_policy": "Para mejorar la aplicación, contamos de forma anónima las pantallas que abres y lo que haces en ellas, enlazadas por un ID de visita que nunca se guarda. Por ahora también usamos Google Analytics, que establece cookies. Más información:",
+    "privacy_policy": "Medimos el uso de la aplicación. Google Analytics es opcional.",
     "no_affiliation": "Esta aplicación no está afiliada a {{company_name}}, es una aplicación creada por fans.",
     "composer_description": "Crea o edita canciones con un compositor musical completo. También con MIDI.",
     "player_description": "Reproduce, descarga, graba e importa canciones. Aprende una canción con el modo de círculos de aproximación y el modo Práctica.",
@@ -1693,9 +1698,10 @@
       "either": "Una o dos manos",
       "two-hands": "Dos manos"
     },
+    "complexity_fingers": "Dedos por mano: {{number}}",
     "complexity_beyond_human": "Más allá de los límites humanos habituales",
     "complexity_beyond_reason": {
-      "too-many-keys": "Más de 10 teclas a la vez",
+      "too-many-keys": "Más de 8 teclas a la vez",
       "unreachable-span": "Más ancho de lo que alcanzan dos manos",
       "extreme-speed": "Más rápido de lo que puede tocar una sola mano"
     },

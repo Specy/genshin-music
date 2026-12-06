@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "如果你同意，Google Analytics 會使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在私隱頁面更改選擇。",
+    "allow": "允許",
+    "decline": "拒絕"
+  },
     "logs": {
         "update_available": "發現新版本應用，是否刷新介面進行更新？請關閉/刷新其他打開應用的分頁。",
         "error_with_the_app": "程式出錯！",
@@ -132,7 +137,7 @@
         "add_to_home_screen": "要使網絡應用程式全屏顯示，請將網站添加到主畫面。",
         "clear_cache_warning": "清除瀏覽器快取/存儲可能會刪除你的歌曲，請確保進行備份。",
         "persistent_storage_button": "點擊下面的按鈕，確保您的瀏覽器不會在存儲空間不足時刪除您的歌曲。",
-        "privacy_policy": "為了改進應用程式，我們會匿名統計您開啟的頁面以及在其中的操作，這些記錄只由一個從不儲存的造訪ID關聯。目前我們也使用Google Analytics，它會設定cookie。瞭解更多資訊: ",
+        "privacy_policy": "我們會統計應用程式的使用情況。你可以自行選擇是否啟用 Google Analytics。",
         "no_affiliation": "此應用不隸屬於{{company_name}}，它是一個由粉絲製作的程式。",
         "composer_description": "使用功能完善的作曲軟件創建或編輯歌曲。也可以使用 MIDI。",
         "player_description": "播放、下載、錄製和匯入歌曲。通過節奏判定圈模式和練習模式來學習歌曲。",
@@ -1679,9 +1684,10 @@
             "either": "單手或雙手",
             "two-hands": "雙手"
         },
+        "complexity_fingers": "每隻手的手指數：{{number}}",
         "complexity_beyond_human": "超出常規手彈極限",
         "complexity_beyond_reason": {
-            "too-many-keys": "同時按下超過 10 個鍵",
+            "too-many-keys": "同時按下超過 8 個鍵",
             "unreachable-span": "跨度超出雙手可及範圍",
             "extreme-speed": "速度超出單手點擊極限"
         },

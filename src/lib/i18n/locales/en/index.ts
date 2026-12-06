@@ -5,6 +5,11 @@ import type { SettingsCategory } from '$core/types/SettingsPropriety';
 //TODO please look at the /public/locales folder to see the available languages
 
 export const i18n_en = {
+  analytics: {
+    prompt: 'If you allow it, Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page.',
+    allow: 'Allow',
+    decline: 'Decline',
+  },
   logs: {
     update_available:
       'There is a new version of the app available, do you want to reload to update? Make sure you close/refresh other tabs of the app',
@@ -161,8 +166,7 @@ export const i18n_en = {
       'Clearing your browser cache / storage might delete your songs, make sure you make backups',
     persistent_storage_button:
       "Click the button below to make sure that your browser won't delete your songs if you lack storage",
-    privacy_policy:
-      'To improve the app, we anonymously count the screens you open and what you do there, linked by a visit ID that is never saved. For now we also use Google Analytics, which sets cookies. Learn more:',
+    privacy_policy: 'We count how the app is used. Google Analytics is optional.',
     no_affiliation: 'This app is not affiliated with {{company_name}}, it is a fan made app.',
     composer_description:
       'Create or edit songs with a fully fledged music composer. Also with MIDI.',

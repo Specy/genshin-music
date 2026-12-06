@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "Se lo consenti, Google Analytics usa i cookie per contare le pagine visitate e azioni come la riproduzione di un brano. Puoi cambiare la tua scelta nella pagina Privacy.",
+    "allow": "Consenti",
+    "decline": "Rifiuta"
+  },
   "logs": {
     "update_available": "È disponibile una nuova versione dell'app. Vuoi ricaricare la pagina per aggiornarla? Assicurati di chiudere o aggiornare le altre schede dell'app",
     "error_with_the_app": "Si è verificato un errore nell'app!",
@@ -134,7 +139,7 @@
     "add_to_home_screen": "Per usare l'app Web a schermo intero, aggiungi il sito alla schermata Home.",
     "clear_cache_warning": "La cancellazione della cache o dei dati del browser potrebbe eliminare i tuoi brani. Assicurati di eseguire dei backup",
     "persistent_storage_button": "Fai clic sul pulsante qui sotto per impedire al browser di eliminare i tuoi brani in caso di spazio insufficiente",
-    "privacy_policy": "Per migliorare l'app contiamo in modo anonimo le schermate che apri e cosa fai al loro interno, collegate da un ID di visita che non viene mai salvato. Per ora usiamo anche Google Analytics, che imposta dei cookie. Ulteriori informazioni:",
+    "privacy_policy": "Misuriamo l’uso dell’app. Google Analytics è facoltativo.",
     "no_affiliation": "Questa app non è affiliata a {{company_name}} ed è stata realizzata dai fan.",
     "composer_description": "Crea o modifica brani con un compositore musicale completo, anche tramite MIDI.",
     "player_description": "Riproduci, scarica, registra e importa brani. Imparali con la modalità cerchi in avvicinamento e la modalità Esercitazione.",
@@ -1693,9 +1698,10 @@
       "either": "Una o due mani",
       "two-hands": "Due mani"
     },
+    "complexity_fingers": "Dita per mano: {{number}}",
     "complexity_beyond_human": "Oltre i limiti manuali abituali",
     "complexity_beyond_reason": {
-      "too-many-keys": "Più di 10 tasti insieme",
+      "too-many-keys": "Più di 8 tasti insieme",
       "unreachable-span": "Più largo di quanto raggiungano due mani",
       "extreme-speed": "Più veloce di quanto possa premere una mano"
     },

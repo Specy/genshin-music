@@ -3,18 +3,28 @@
  * against it in production, then removed with this file (ADR-0022).
  *
  * Only the nine events GA had before the telemetry module reach it, each under its OLD name and
- * parameters, so that its numbers stay comparable across the change; every other event of the
- * catalogue stays out of GA. `screen.view` is GA's `page_view`, titled with the address's path and
- * query as before (a screen shown again after the page was hidden was never a page view, and is
- * not one now).
+ * parameters. Page views use the path without query parameters or fragments. A screen shown again
+ * after the page was hidden does not count as another page view.
  */
-import type { Consent } from './consent.svelte';
+import { watchGoogleAnalyticsConsent } from './googleAnalyticsConsent.svelte';
 import type { TelemetryEvent, TelemetrySink } from './sink';
 
 type GoogleParameters = Record<string, string>;
+type GoogleConfig = {
+  send_page_view: boolean;
+  page_location: string;
+  page_referrer: string;
+  page_title: string;
+  allow_google_signals: boolean;
+  allow_ad_personalization_signals: boolean;
+  cookie_domain: string;
+  cookie_prefix: string;
+  cookie_expires: number;
+  cookie_update: boolean;
+};
 type GoogleCommand =
   | [command: 'js', date: Date]
-  | [command: 'config', id: string, options: { send_page_view: boolean; anonymize_ip: boolean }]
+  | [command: 'config', id: string, options: GoogleConfig]
   | [command: 'event', event: string, params: GoogleParameters];
 
 declare global {
@@ -30,18 +40,6 @@ const scriptId = 'google-analytics-script';
 /** The modes a song is played in, which GA's `song_event` carried as its type. */
 const PLAYED_MODES: ReadonlySet<string> = new Set(['play', 'practice', 'approaching']);
 
-/**
- * Whether GA runs for this answer: whatever it is, until GA is removed. The answer is the person's
- * "Remember this device" switch (Settings and /privacy), which is about the Collector's device ID
- * only; GA runs as it always did, under the welcome screen's notice, so that its numbers stay
- * comparable with the Collector's while both run. Were it to follow the switch, GA would stop for
- * everyone who never turned it on, as the switch is off until then. The privacy page says the
- * switch does not change GA.
- */
-export function googleAnalyticsAllowed(_consent: Consent): boolean {
-  return true;
-}
-
 /** GA's old event and parameters for an event of the catalogue, or null for one GA never had. */
 export function toGoogle(
   event: TelemetryEvent,
@@ -50,7 +48,9 @@ export function toGoogle(
 ): [string, GoogleParameters] | null {
   switch (event.name) {
     case 'screen.view':
-      return event.value === 1 ? null : ['page_view', { page_title: path() }];
+      return event.value === 1
+        ? null
+        : ['page_view', { page_title: path().split(/[?#]/, 1)[0] ?? '/' }];
     case 'app.started':
       return ['UI_version', { version }];
     case 'composer.song.created':
@@ -78,9 +78,19 @@ export function toGoogle(
   }
 }
 
-/** The address's path and query, as GA's page titles always were (with the base path, if any). */
+const cookiePrefix = 'specy_analytics';
+
+function removeAnalyticsCookies(): void {
+  for (const cookie of document.cookie.split(';')) {
+    const name = cookie.trim().split('=', 1)[0];
+    if (name?.startsWith(`${cookiePrefix}_`)) {
+      document.cookie = `${name}=; Path=/; Max-Age=0`;
+    }
+  }
+}
+
 function browserPath(): string {
-  return `${location.pathname}${location.search}`;
+  return location.pathname;
 }
 
 export function googleAnalytics({
@@ -93,7 +103,7 @@ export function googleAnalytics({
   configId: string;
   /** The App's version, GA's `UI_version`. */
   version: string;
-  /** The page's path and query; the browser's by default. For tests. */
+  /** The page's path; the browser's by default. For tests. */
   path?: () => string;
 }): TelemetrySink {
   let running = false;
@@ -111,7 +121,18 @@ export function googleAnalytics({
       window.dataLayer?.push(arguments);
     };
     window.gtag('js', new Date());
-    window.gtag('config', configId, { send_page_view: false, anonymize_ip: true });
+    window.gtag('config', configId, {
+      send_page_view: false,
+      page_location: location.origin + location.pathname,
+      page_referrer: '',
+      page_title: location.pathname,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      cookie_domain: 'none',
+      cookie_prefix: cookiePrefix,
+      cookie_expires: 60 * 60 * 24 * 180,
+      cookie_update: false,
+    });
 
     // Genshin uses a different ID for the script and config. Both games also load in development.
     const script = document.createElement('script');
@@ -122,23 +143,37 @@ export function googleAnalytics({
   }
 
   function stop(): void {
-    if (!running) return;
     running = false;
     window[`ga-disable-${tagId}`] = true;
     window[`ga-disable-${configId}`] = true;
   }
 
+  const unwatch = watchGoogleAnalyticsConsent((allowed) => {
+    if (allowed) {
+      if (!running) start();
+    } else {
+      stop();
+      removeAnalyticsCookies();
+    }
+  });
+
   return {
-    consent(consent) {
-      if (googleAnalyticsAllowed(consent)) {
-        if (!running) start();
-      } else stop();
-    },
     send(event) {
       if (!running) return;
       const google = toGoogle(event, version, path);
-      if (google !== null) window.gtag?.('event', ...google);
+      if (google !== null) {
+        const [name, parameters] = google;
+        window.gtag?.('event', name, {
+          page_location: location.origin + location.pathname,
+          page_referrer: '',
+          page_title: location.pathname,
+          ...parameters,
+        });
+      }
     },
-    stop,
+    stop() {
+      unwatch();
+      stop();
+    },
   };
 }

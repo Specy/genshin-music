@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "許可すると、Google Analytics は Cookie を使って、ページの閲覧や曲の再生などの操作を集計します。設定はプライバシーページで変更できます。",
+    "allow": "許可する",
+    "decline": "拒否する"
+  },
     "logs": {
         "update_available": "新しいバージョンのアプリがありますが、リロードしてアップデートしますか？アプリの他のタブを閉じ、更新してください。",
         "error_with_the_app": "アプリでエラーが発生しました！",
@@ -132,7 +137,7 @@
         "add_to_home_screen": "アプリをフルスクリーンで使用するには、サイトをホーム画面に追加してください。",
         "clear_cache_warning": "ブラウザのキャッシュ/ストレージをクリアすると、音楽が削除される可能性がありますので、バックアップを取ってください",
         "persistent_storage_button": "ストレージが不足した場合、ブラウザが音楽を削除しないようにするには、以下のボタンをクリックしてください",
-        "privacy_policy": "アプリの改善のため、開いた画面とそこでの操作を匿名で集計しています。それらは保存されることのない訪問IDでのみ結び付けられます。現在はGoogle Analyticsも使用しており、クッキーが設定されます。詳細は以下を参照してください: ",
+        "privacy_policy": "アプリの利用状況を集計しています。Google Analytics の利用は任意です。",
         "no_affiliation": "このアプリは{{company_name}}に関連していません。これはファンによって作られたアプリです。",
         "composer_description": "フル機能の作曲ソフトウェアを使って曲を作成、編集します。MIDIも使用可能です。",
         "player_description": "曲を再生、ダウンロード、録音、インポートします。アプローチサークルモードとプラクティスモードで曲を学びます。",
@@ -1679,9 +1684,10 @@
             "either": "片手または両手",
             "two-hands": "両手"
         },
+        "complexity_fingers": "片手の指の数：{{number}}",
         "complexity_beyond_human": "通常の手演奏の限界を超える箇所あり",
         "complexity_beyond_reason": {
-            "too-many-keys": "11キー以上の同時押し",
+            "too-many-keys": "9キー以上の同時押し",
             "unreachable-span": "両手で届かない幅",
             "extreme-speed": "片手の連打限界を超える速さ"
         },

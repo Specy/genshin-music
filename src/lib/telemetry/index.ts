@@ -6,10 +6,10 @@
  *   and never waits: a failing sink costs the event, never the App.
  * - `span(name)` times something: call the function it gives back when the thing is done.
  * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts);
- *   Google Analytics, while it lasts, runs whatever it is (./googleAnalytics.ts).
+ *   Google Analytics follows a separate choice (./googleAnalyticsConsent.svelte.ts).
  *
  * Where events go is decided once, as the App's shell starts (./start.ts adds the sinks): the
- * Collector for everyone when an address is configured, Google Analytics for its old events, the
+ * Collector for everyone when an address is configured, Google Analytics when allowed, and the
  * console in development. A caller never knows which.
  *
  * What is counted by itself (each documented where it lives):

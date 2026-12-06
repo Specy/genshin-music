@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "Jika Anda mengizinkan, Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi.",
+    "allow": "Izinkan",
+    "decline": "Tolak"
+  },
     "logs": {
         "update_available": "Ada versi baru yang tersedia, apakah Anda ingin memuat ulang untuk memperbarui aplikasi ini? Pastikan Anda menutup/memuat ulang tab lain yang terbuka",
         "error_with_the_app": "Terjadi kesalahan pada aplikasi!",
@@ -132,7 +137,7 @@
         "add_to_home_screen": "Untuk membuat aplikasi web dalam layar penuh, tambahkan situs web ke layar beranda.",
         "clear_cache_warning": "Menghapus cache/penyimpanan browser Anda dapat menghapus lagu-lagu Anda, pastikan Anda membuat cadangan",
         "persistent_storage_button": "Klik tombol di bawah ini untuk memastikan bahwa browser Anda tidak akan menghapus lagu Anda jika Anda kekurangan penyimpanan",
-        "privacy_policy": "Untuk meningkatkan aplikasi, kami menghitung secara anonim layar yang Anda buka dan apa yang Anda lakukan di sana, dihubungkan oleh ID kunjungan yang tidak pernah disimpan. Untuk saat ini kami juga menggunakan Google Analytics, yang memasang cookie. Pelajari lebih lanjut:",
+        "privacy_policy": "Kami mengukur penggunaan aplikasi. Google Analytics bersifat opsional.",
         "no_affiliation": "Aplikasi ini tidak berafiliasi dengan {{company_name}}, ini adalah aplikasi buatan penggemar.",
         "composer_description": "Membuat atau mengedit lagu dengan komposer musik yang lengkap. Juga dengan MIDI.",
         "player_description": "Memutar, mengunduh, merekam, dan mengimpor lagu. Mempelajari lagu dengan mode lingkaran pendekatan dan mode latihan.",
@@ -1679,9 +1684,10 @@
             "either": "Satu atau dua tangan",
             "two-hands": "Dua tangan"
         },
+        "complexity_fingers": "Jari per tangan: {{number}}",
         "complexity_beyond_human": "Melampaui batas tangan pada umumnya",
         "complexity_beyond_reason": {
-            "too-many-keys": "Lebih dari 10 tombol sekaligus",
+            "too-many-keys": "Lebih dari 8 tombol sekaligus",
             "unreachable-span": "Lebih lebar dari jangkauan dua tangan",
             "extreme-speed": "Lebih cepat dari ketukan satu tangan"
         },

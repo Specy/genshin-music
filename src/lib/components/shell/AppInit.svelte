@@ -25,6 +25,7 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { fileService } from '$core/Services/FileService';
   import { checkIfneedsUpdate } from '$core/needsUpdate';
+  import GoogleAnalyticsBanner from './GoogleAnalyticsBanner.svelte';
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
@@ -402,6 +403,8 @@
     };
   });
 </script>
+
+<GoogleAnalyticsBanner />
 
 <!-- CSS (.rotate-screen) lives in this file's own <style> block below, which supplies the other
      half of the condition: the overlay is `display: none` until @media (orientation: portrait)

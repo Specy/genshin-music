@@ -1,4 +1,9 @@
 {
+  "analytics": {
+    "prompt": "İzin verirseniz Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz.",
+    "allow": "İzin ver",
+    "decline": "Reddet"
+  },
     "logs": {
         "update_available": "Uygulamanın yeni bir sürümü mevcut, güncellemek için sayfayı yenilemek ister misiniz? Uygulamanın diğer sekmelerini kapattığınızdan veya yenilediğinizden emin olun.",
         "error_with_the_app": "Uygulamada bir hata oluştu!",
@@ -133,7 +138,7 @@
         "add_to_home_screen": "Uygulamayı tam ekranda kullanmak için ana ekrana ekleyin.",
         "clear_cache_warning": "Tarayıcı önbelleğini/verilerini temizlemek şarkılarınızı silebilir, yedeklerinizi almayı unutmayın.",
         "persistent_storage_button": "Depolama alanınız yetersizse tarayıcınızın şarkılarınızı silmemesi için Onayla butonuna tıklayın.",
-        "privacy_policy": "Uygulamayı geliştirmek için açtığınız ekranları ve orada yaptıklarınızı anonim olarak sayıyoruz; bunları yalnızca hiç kaydedilmeyen bir ziyaret kimliği birbirine bağlar. Şimdilik çerez kullanan Google Analytics'i de kullanıyoruz, daha fazlası için: ",
+        "privacy_policy": "Uygulamanın kullanımını ölçüyoruz. Google Analytics isteğe bağlıdır.",
         "no_affiliation": "Bu uygulama {{company_name}} ile ilişkili değildir, hayranlar tarafından geliştirilmiş bir uygulamadır.",
         "composer_description": "Tam teşekküllü bir müzik besteleyici ile şarkı oluşturun veya düzenleyin. Ayrıca MIDI desteği de bulunmaktadır.",
         "player_description": "Şarkıları çal, indir, kaydet ve içe aktar. Nota yakalama modu ve pratik modu ile bir şarkıyı öğren.",
@@ -1686,9 +1691,10 @@
             "either": "Tek veya iki el",
             "two-hands": "İki el"
         },
+        "complexity_fingers": "El başına parmak: {{number}}",
         "complexity_beyond_human": "Alışılmış el sınırlarının ötesinde",
         "complexity_beyond_reason": {
-            "too-many-keys": "Aynı anda 10’dan fazla tuş",
+            "too-many-keys": "Aynı anda 8’dan fazla tuş",
             "unreachable-span": "İki elin ulaşabileceğinden geniş",
             "extreme-speed": "Tek elin basabileceğinden hızlı"
         },

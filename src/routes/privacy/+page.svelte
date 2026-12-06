@@ -11,6 +11,11 @@
   import { setConsent } from '$lib/telemetry';
   import { ANSWER_KEPT_MONTHS } from '$lib/telemetry/answerExpiry';
   import { telemetryConsent } from '$lib/telemetry/consent.svelte';
+  import {
+    GOOGLE_ANALYTICS_CHOICE_MONTHS,
+    googleAnalyticsConsent,
+    setGoogleAnalyticsConsent,
+  } from '$lib/telemetry/googleAnalyticsConsent.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
 
   const appName = `${game.display.name} Music`;
@@ -113,14 +118,21 @@
       ID or device ID.
     </p>
 
-    <h2>Google Analytics</h2>
+    <h2 id="google-analytics">Google Analytics</h2>
     <p>
-      For now, {appName} also loads Google Analytics automatically, so that its numbers can be compared
-      with the usage counts above. It will be removed after that. It uses analytics cookies and sends
-      Google information about page views and actions such as playing a song. The song search event records
-      that a search happened without including the text you typed. The Remember this device switch does
-      not change it.
+      Google Analytics is optional. If you allow it, Google uses cookies to count page views and
+      actions such as playing a song. The song search event counts searches without sending the text
+      you type. Your choice applies to this app in this browser and lasts
+      {GOOGLE_ANALYTICS_CHOICE_MONTHS} months. You can change it here at any time.
     </p>
+    <label class="remember-device">
+      <span>Allow Google Analytics</span>
+      <input
+        type="checkbox"
+        checked={googleAnalyticsConsent.state === 'granted'}
+        onchange={(event) => setGoogleAnalyticsConsent(event.currentTarget.checked)}
+      />
+    </label>
     <p>
       This app uses Google Analytics property <code>{game.meta.analytics.configId}</code>. Google
       says Analytics uses IP addresses during collection and discards the raw addresses after use.

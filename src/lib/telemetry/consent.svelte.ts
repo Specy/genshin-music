@@ -13,8 +13,7 @@
  * - `unknown`: not asked yet, or asked too long ago. Nothing is kept.
  *
  * What everyone sends, whatever the answer, is the visit: an ID held in memory only, by the
- * Collector's client. Google Analytics, while it lasts, runs whatever the answer
- * (googleAnalyticsAllowed in googleAnalytics.ts).
+ * Collector's client. Google Analytics has its own choice (googleAnalyticsConsent.svelte.ts).
  *
  * Kept in localStorage under the game's storage prefix, as every other preference. Every read and
  * write is guarded: a browser that refuses storage keeps the answer for the page only.
