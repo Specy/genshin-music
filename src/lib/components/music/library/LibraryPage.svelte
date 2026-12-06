@@ -904,15 +904,6 @@
         {/if}
       </button>
     </div>
-    <!-- Words too short are not searched (searchTooShort): the search waits for more of them. Always
-         there, and seen only then, so that the songs under it never move as it comes and goes. -->
-    <p
-      id="library-search-hint"
-      class={['library-search-hint', { 'library-search-hint-on': tooShort }]}
-      aria-hidden={!tooShort}
-    >
-      {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
-    </p>
     {#if open}
       <LibraryFilters
         id="library-filters"
@@ -926,6 +917,17 @@
       />
     {/if}
   </div>
+
+  <!-- Words too short are not searched (searchTooShort): the search waits for more of them. Always
+       there, and seen only then, so that the songs under it never move as it comes and goes; out of
+       the top, so that the filters' panel still opens right under the search. -->
+  <p
+    id="library-search-hint"
+    class={['library-search-hint', { 'library-search-hint-on': tooShort }]}
+    aria-hidden={!tooShort}
+  >
+    {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
+  </p>
 
   {#if !open && chosen > 0}
     <div class="library-chosen" bind:this={chosenLine}>
@@ -1199,7 +1201,7 @@
     min-width: 0;
   }
 
-  /* Under the search, closer to it than the gap of the top, and its line is the space before what
+  /* Under the search, closer to it than the page's gap, and its line is the space before what
      follows: the gap under it is taken back. Unseen while nothing is too short; the status says it
      to screen readers. */
   .library-search-hint {
@@ -1748,14 +1750,7 @@
   @media only screen and (max-width: 920px) and (orientation: landscape) {
     .library-top {
       flex-direction: row;
-      flex-wrap: wrap;
       align-items: center;
-    }
-
-    /* Its own line under the row, the whole width. */
-    .library-search-hint {
-      order: 5;
-      flex-basis: 100%;
     }
 
     .library-head,

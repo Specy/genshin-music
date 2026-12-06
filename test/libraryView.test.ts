@@ -7,6 +7,8 @@ import {
     queryOf,
     readLibraryAddress,
     readSearch,
+    searchedWords,
+    searchTooShort,
     toggled,
     toggledInstrument,
     viewKey,
@@ -79,6 +81,47 @@ describe('the address of the Song Library', () => {
         expect(viewKey(read(libraryAddress(view).toString()))).toBe(viewKey(view))
         // The order of the address's parts does not make another view.
         expect(viewKey(read('kind=composed&q=moon'))).toBe(viewKey(read('q=moon&kind=composed')))
+    })
+})
+
+describe('a search too short to send', () => {
+    // The service leaves out words of fewer than three characters, except Chinese, Japanese and
+    // Korean ones (reading/rules.ts, searchWords): the App asks for more instead of sending one the
+    // service would read as no search at all.
+    it('asks for more while no word has three characters, and not for a Chinese, Japanese or Korean one', () => {
+        expect(searchTooShort('ab')).toBe(true)
+        expect(searchTooShort('a to')).toBe(true)
+        expect(searchTooShort('abc')).toBe(false)
+        expect(searchTooShort('a song')).toBe(false)
+        expect(searchTooShort('夜')).toBe(false)
+        expect(searchTooShort('かな')).toBe(false)
+        expect(searchTooShort('아리')).toBe(false)
+        expect(searchTooShort('ㄅㄆ')).toBe(false)
+        expect(searchTooShort('')).toBe(false)
+        expect(searchTooShort('   ')).toBe(false)
+    })
+
+    it('cuts and counts words as the service does, after its normalising', () => {
+        // A full-width @ becomes an @ the handle's mark is taken off, as the service takes it.
+        expect(searchTooShort('＠ab')).toBe(true)
+        expect(searchTooShort('@@')).toBe(true)
+        // NFKC writes these accents as a space and a mark: two short words.
+        expect(searchTooShort('ab¨')).toBe(true)
+        // Counted after NFC, as the service counts: two letters, not three.
+        expect(searchTooShort('آب')).toBe(true)
+        expect(searchedWords('Tetris @K7wn2qx9ra ab')).toEqual(['tetris', 'k7wn2qx9ra'])
+    })
+
+    it('reads the text without the characters no typed text may hold, as readSearch does', () => {
+        expect(searchTooShort('ab\u00AD')).toBe(true)
+        expect(searchTooShort('ab\u200B')).toBe(true)
+        expect(readSearch('ab\u200B')).toBe('')
+    })
+
+    it('sends no short search, from the box or from the address', () => {
+        expect(readSearch('ab')).toBe('')
+        expect(readSearch('  zelda ')).toBe('zelda')
+        expect(read('q=ab').search).toBe('')
     })
 })
 

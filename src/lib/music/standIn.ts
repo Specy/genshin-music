@@ -12,7 +12,7 @@
 import { complexity, songFacts, timedNotes, type SongFile } from '@specy/song-format';
 import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
-import { isSearchedWord } from './library/view';
+import { searchable, searchedWords } from './library/view';
 import { SONG_FILE_MAX_BYTES, type MusicProfile, type RefusalReason } from '../sync/service';
 import {
   CHECK_TOKEN_MAX_LENGTH,
@@ -330,25 +330,8 @@ function notesFingerprint(song: SongFile): string {
   return [...lines].sort().join(';');
 }
 
-/** A text as the library's search matches it (reading/rules.ts, searchable). */
-function searchable(text: string): string {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u{300}-\u{36f}]/gu, '')
-    .normalize('NFC')
-    .replace(/[\u{30a1}-\u{30f6}]/gu, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
-    .replace(/\s+/gu, ' ')
-    .trim();
-}
-
 function searchWords(search: string): readonly string[] {
-  const words = searchable(search)
-    .split(' ')
-    .map((word) => word.replace(/^@+/, ''))
-    .filter(isSearchedWord);
-  return [...new Set(words)].slice(0, LIBRARY_SEARCH_WORDS_MAX);
+  return [...new Set(searchedWords(search))].slice(0, LIBRARY_SEARCH_WORDS_MAX);
 }
 
 /** What a publishing's typed text is once the Contract's schema read it; null when it refuses it. */

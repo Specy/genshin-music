@@ -89,28 +89,48 @@ export function readSearch(value: string | null): string {
  */
 export const SEARCH_WORD_MIN = 3;
 const SHORT_WORD_SCRIPTS =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+  /[\p{Script=Han}\p{Script=Bopomofo}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
-/** Whether the service searches `word`, counted as it counts it: in code points, accents left out. */
-export function isSearchedWord(word: string): boolean {
-  const bare = word
-    .replace(/^@+/u, '')
+/**
+ * A text as the library's search matches it: the service's own steps (reading/rules.ts, searchable),
+ * so that a word is cut and counted here exactly as there.
+ */
+export function searchable(text: string): string {
+  return text
     .normalize('NFKC')
+    .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u{300}-\u{36f}]/gu, '');
-  return Array.from(bare).length >= SEARCH_WORD_MIN || SHORT_WORD_SCRIPTS.test(bare);
+    .replace(/[\u{300}-\u{36f}]/gu, '')
+    .normalize('NFC')
+    .replace(/[\u{30a1}-\u{30f6}]/gu, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60))
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/** Whether the service searches `word`, one word of a searchable text, counted in code points. */
+export function isSearchedWord(word: string): boolean {
+  return Array.from(word).length >= SEARCH_WORD_MIN || SHORT_WORD_SCRIPTS.test(word);
 }
 
 /**
- * Whether something is typed but no word of it is long enough to search: then nothing is searched,
- * and the search box asks for more characters.
+ * The words the service searches in a typed text, as it cuts them (reading/rules.ts, searchWords):
+ * the text made searchable, split at spaces, the @ of a handle taken off, the short words left out.
+ */
+export function searchedWords(typed: string): string[] {
+  return searchable(typed)
+    .split(' ')
+    .map((word) => word.replace(/^@+/u, ''))
+    .filter(isSearchedWord);
+}
+
+/**
+ * Whether something is typed but the service would search no word of it: then nothing is searched,
+ * and the search box asks for more characters. Read as readSearch reads it, without the characters
+ * no typed text may hold.
  */
 export function searchTooShort(typed: string): boolean {
-  const words = typed
-    .trim()
-    .split(/\s+/u)
-    .filter((word) => word !== '');
-  return words.length > 0 && !words.some(isSearchedWord);
+  const kept = withoutRefusedCharacters(typed, false).trim();
+  return kept !== '' && searchedWords(kept).length === 0;
 }
 
 /** The values of `known` the address names, each once, in `known`'s order. */
