@@ -22,6 +22,7 @@
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
   import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { emit } from '$lib/telemetry';
 
   let {
     data,
@@ -134,6 +135,7 @@
     // A copy is not the Published Song's source: it forgets what the original was published as.
     clone.library = libraryOfCopy(parsed.library);
     const id = await songsStore.addSong(clone);
+    emit('composer.song.duplicated');
     sayWithPlace(t('logs:cloned_song', { song_name: data.name }), (text) => logger.log(text), [id]);
   }
 </script>

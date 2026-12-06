@@ -12,7 +12,14 @@ import { renderSongToAudioBuffer, SongRenderCancelledError } from './OfflineSong
 import { span } from '$lib/telemetry';
 
 /** Written out rather than derived from a table: the two formats ARE the dialog below. */
-type AudioExportFormat = 'wav' | 'mp3';
+export type AudioExportFormat = 'wav' | 'mp3';
+
+/**
+ * Where an export got to, for the caller's usage events: `started` as the render begins (a format
+ * was picked), then one of the other three. Nothing is reported when the format question is
+ * dismissed.
+ */
+export type AudioExportStage = 'started' | 'finished' | 'cancelled' | 'failed';
 
 /**
  * Render `song` and hand the file to the browser as `<songName>.<format>`. There is no filename
@@ -21,7 +28,11 @@ type AudioExportFormat = 'wav' | 'mp3';
  * Cancelling reports nothing — the user asked for the stop, and a toast telling them it stopped
  * is noise. Every other failure is one error toast plus the real error on the console.
  */
-export async function exportSongAudio(song: RecordedSong | ComposedSong, songName: string) {
+export async function exportSongAudio(
+  song: RecordedSong | ComposedSong,
+  songName: string,
+  onStage?: (stage: AudioExportStage, format: AudioExportFormat) => void
+) {
   const format = await asyncSelect<AudioExportFormat>(i18n.t('question:pick_audio_export_format'), [
     {
       value: 'wav',
@@ -49,6 +60,7 @@ export async function exportSongAudio(song: RecordedSong | ComposedSong, songNam
     );
 
   showProgress(0);
+  onStage?.('started', format);
   // From the render's start to the file handed over, encoding included; not sent when cancelled.
   const rendered = span('timing.export.render');
   try {
@@ -65,9 +77,14 @@ export async function exportSongAudio(song: RecordedSong | ComposedSong, songNam
       await fileService.downloadAudioBufferAsWav(buffer, songName);
     }
     rendered(format);
+    onStage?.('finished', format);
     logger.success(i18n.t('logs:song_audio_exported'));
   } catch (e) {
-    if (e instanceof SongRenderCancelledError) return;
+    if (e instanceof SongRenderCancelledError) {
+      onStage?.('cancelled', format);
+      return;
+    }
+    onStage?.('failed', format);
     console.error(e);
     logger.error(i18n.t('logs:error_exporting_song_audio'));
   } finally {

@@ -163,6 +163,7 @@ import {
 } from './composerTimelineMinimap';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
+import { composerUsage } from './composerUsage';
 
 export type ComposerPlayheadVariant = 'line' | 'rectangle';
 
@@ -6398,6 +6399,8 @@ export class ComposerRenderer {
     //writing it the other way round would leave the promise resting on that fact.
     this.enterMotion({ kind: 'dragging', surface: 'ruler', position });
     this.callbacks.selectColumn(column);
+    //counted for the visit's usage summary (composerUsage.ts), never sent per press
+    composerUsage.rulerPressed();
     //the flag is under the finger from the press onwards, on this frame rather than after the
     //round-trip above comes back - see syncRulerCursorMark
     this.syncRulerCursorMark();

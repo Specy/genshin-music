@@ -32,6 +32,7 @@
   import type { Midi } from '@tonejs/midi';
   import { Midi as MidiConstructor } from '$core/Songs/midiConstructor';
   import { span } from '$lib/telemetry';
+  import { midiImportUsage, type ImportKind } from './midiImportUsage';
 
   let {
     data,
@@ -102,27 +103,36 @@
     const generation = claimFileRequest();
     // From the file picked to its song shown in the preview; detail = what kind of file it was.
     const imported = span('timing.midi.import');
+    const name = files[0].file.name;
+    const kind: ImportKind = isVideoFormat(name) ? 'video' : isAudioFormat(name) ? 'audio' : 'midi';
+    midiImportUsage.started(kind);
+    // The file's song in the preview, or not: a newer file taking over says neither.
+    const settled = (read: boolean) => {
+      if (!ownsFileRequest(generation)) return;
+      if (read) {
+        imported(kind);
+        midiImportUsage.finished(kind);
+      } else {
+        midiImportUsage.failed(kind);
+      }
+    };
     try {
       const pickedFile = files[0];
-      const name = pickedFile.file.name;
       const data = await pickedFile.data.arrayBuffer();
       if (!ownsFileRequest(generation)) return;
       const file = { data, file: pickedFile.file };
-      if (isVideoFormat(name)) {
-        const audio = await extractAudio(file);
-        if (!ownsFileRequest(generation)) return;
-        if (await parseAudioToMidi(audio, name, generation)) imported('video');
-      } else if (isAudioFormat(name)) {
-        const audio = await extractAudio(file);
-        if (!ownsFileRequest(generation)) return;
-        if (await parseAudioToMidi(audio, name, generation)) imported('audio');
-      } else {
+      if (kind === 'midi') {
         const midi = new MidiConstructor(file.data);
         if (!ownsFileRequest(generation)) return;
-        if (mandleMidiFile(midi, name, generation)) imported('midi');
+        settled(mandleMidiFile(midi, name, generation));
+      } else {
+        const audio = await extractAudio(file);
+        if (!ownsFileRequest(generation)) return;
+        settled(await parseAudioToMidi(audio, name, generation));
       }
     } catch (e) {
       if (!ownsFileRequest(generation)) return;
+      settled(false);
       console.error(e);
       logger.hidePill();
       logger.error(t('logs:error_opening_file'));

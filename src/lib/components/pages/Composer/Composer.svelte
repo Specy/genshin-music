@@ -40,8 +40,14 @@
   import IconRedo from '~icons/lucide/redo-2';
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
   import { ComposerTransport, TRANSPORT_START_MARGIN_S } from '$lib/audio/ComposerTransport';
-  import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import { emit, span } from '$lib/telemetry';
+  import {
+    exportSongAudio as exportAudio,
+    type AudioExportFormat,
+    type AudioExportStage,
+  } from '$lib/audio/exportSongAudio';
+  import { emit, eventWord, span } from '$lib/telemetry';
+  import { changedInstrumentNames, composerUsage, layerSwitchEvents } from './composerUsage';
+  import { midiImportUsage } from './MidiParser/midiImportUsage';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
@@ -187,6 +193,8 @@
    * it: assign a new object, never mutate this one in place.
    */
   type ComposerClipboard = { columns: NoteColumn[]; pitches: Pitch[] };
+  /** What `composer.song.saved` says of a save: the menu's Save, or one on the way to something else. */
+  type SaveHow = 'button' | 'before';
   let clipboard: ComposerClipboard = $state.raw({ columns: [], pitches: [] });
   let isToolsVisible = $state(false);
 
@@ -367,9 +375,25 @@
    */
   const instrumentPicks = new InstrumentPickSession();
 
+  /**
+   * The roster's instrument names as the layer settings opened, so that their close can tell which
+   * instruments were changed (`composer.instrument.changed`): a run of auditioned picks is one
+   * change, the one the person kept.
+   */
+  let instrumentsAtSettingsOpen: string[] | null = null;
+
   function layerSettingsOpenChanged(open: boolean) {
     layerSettingsDismissesClicks = open;
     instrumentPicks.reset();
+    if (open) {
+      instrumentsAtSettingsOpen = song.instruments.map((instrument) => instrument.name);
+      return;
+    }
+    const before = instrumentsAtSettingsOpen;
+    instrumentsAtSettingsOpen = null;
+    for (const name of changedInstrumentNames(before, song.instruments)) {
+      emit('composer.instrument.changed', { detail: eventWord(name) });
+    }
   }
 
   let broadcastChannel: BroadcastChannel | null = null;
@@ -455,6 +479,9 @@
     // look at the theme, and a question about a song on the way out of the theme page reads as the
     // theme page holding you back.
     if (!inPreview) cleanup.push(registerLeaveHandler(prepareToLeave));
+    // Usage telemetry (composerUsage.ts): this visit's counts, sent as it ends. The preview's
+    // Composer is no visit, so everything it would count is dropped there.
+    if (!inPreview) cleanup.push(composerUsage.watch(), () => midiImportUsage.closed());
     // A file only the MIDI importer can read - picked or dropped anywhere while this page is up -
     // opens the importer here instead of asking to navigate to the page we are already on. The
     // /theme preview leaves the route alone: there, a dropped MIDI asks to open the real composer.
@@ -811,7 +838,7 @@
     if (!suppressAutoSave && changes > 5 && settings.autosave.value) {
       //TODO maybe add here that songs which arent saved dont get autosaved
       if (song.name !== 'Untitled') {
-        updateSong(song);
+        updateSong(song, null);
       }
     }
   }
@@ -837,6 +864,7 @@
       return;
     }
     if (MIDIProvider.isDown(eventType) && velocity !== 0) {
+      composerUsage.midiNote();
       const keyboardNotes = MIDIProvider.getNotesOfMIDIevent(note);
       keyboardNotes.forEach((keyboardNote) => {
         //a MIDI preset slot addresses a BUTTON of the current instrument (persisted settings,
@@ -859,6 +887,7 @@
       });
       const shortcut = MIDIProvider.settings.shortcuts.find((e) => e.midi === note);
       if (!shortcut) return;
+      composerUsage.midiShortcut();
       switch (shortcut.type) {
         case 'toggle_play':
           togglePlay();
@@ -932,6 +961,7 @@
     if (pitchChanged) {
       song.changeBasepoint('song', data.value as Pitch);
       handleAutoSave();
+      emit('composer.pitch.changed', { detail: eventWord(String(data.value)) });
     } else if (key === 'bpm' || key === 'pitch') {
       //ADR-0006 resync-on-mutation: bpm re-times every uncommitted boundary, so it retracts and
       //recommits the window (a pitch key that changed nothing lands here too, and recommitting an
@@ -940,6 +970,8 @@
       //same reason — neither changes what should be committed, so neither resyncs.
       resyncPlayback();
     }
+    if (key === 'bpm') composerUsage.bpmChanged(Number(data.value));
+    if (key === 'proView') emit('composer.proview.toggled', { value: data.value ? 1 : 0 });
     updateSettings();
   }
 
@@ -951,6 +983,7 @@
       );
     song.addInstrument(game.instruments.list[0]);
     syncInstruments(song);
+    emit('composer.layer.added', { value: song.instruments.length });
   }
 
   /**
@@ -964,6 +997,7 @@
     song.removeInstrument(index);
     syncInstruments(song);
     layer = Math.max(0, index - 1);
+    emit('composer.layer.removed', { value: song.instruments.length });
   }
 
   /**
@@ -987,6 +1021,10 @@
     // the note-edit funnel, as every path that changes what playback would sound: the ADR-0006
     // resync plus the autosave cadence
     handleAutoSave();
+    emit('composer.layer.merged', {
+      detail: direction === -1 ? 'up' : 'down',
+      value: song.instruments.length,
+    });
   }
 
   function editInstrument(instrument: InstrumentData, index: number) {
@@ -1001,7 +1039,9 @@
     //
     // THROUGH THE PICK SESSION, which is setInstrument for every edit but a run of instrument picks:
     // a pick that follows another one on this layer undoes it first and swaps from the original.
+    const before = song.instruments[index];
     instrumentPicks.apply(song, index, instrument);
+    for (const [name, value] of layerSwitchEvents(before, instrument)) emit(name, { value });
     //THE NOTE-EDIT FUNNEL, not a bare resync: everything the popup writes is part of the saved song
     //(name, Basepoint override, volume, mute, alias, icon, visibility), and a swap or an override
     //change rewrites the track's notes as well.
@@ -1373,6 +1413,7 @@
     let note = song.selectedColumn.findNote(layer, id);
     if (note === null) {
       song.addNoteAt(startColumn, layer, id);
+      composerUsage.noteAdded();
       handleAutoSave();
       note = song.columns[startColumn]?.findNote(layer, id) ?? null;
     }
@@ -1536,8 +1577,10 @@
       //its authored spans behind. Sound only, exactly as the deferred path resolved it on release.
       if (covering) return;
       const pressed = song.selectedColumn.findNote(layer, id);
-      if (pressed === null) song.addNoteAt(song.selected, layer, id);
-      else song.removeNoteAt(song.selected, layer, id);
+      if (pressed === null) {
+        song.addNoteAt(song.selected, layer, id);
+        composerUsage.noteAdded();
+      } else song.removeNoteAt(song.selected, layer, id);
       handleAutoSave();
       return;
     }
@@ -1552,6 +1595,7 @@
     const existing = song.selectedColumn.findNote(layer, id);
     if (existing === null) {
       song.addNoteAt(song.selected, layer, id);
+      composerUsage.noteAdded();
       handleAutoSave();
     }
     notePresses.set(id, {
@@ -1633,6 +1677,7 @@
     if (existing === undefined) return;
     if (existing === null) {
       song.addNoteAt(columnIndex, layer, id);
+      composerUsage.noteAdded();
     } else {
       song.removeNoteAt(columnIndex, layer, id);
     }
@@ -2015,8 +2060,15 @@
    * Marked on the SAVED song's own history rather than this component's field: `songToSave` is the
    * open song at every call site today, and a save of some other song must not clean this one.
    * `changes` is reset with it as the autosave cadence, which is all it still is.
+   *
+   * `how` is what `composer.song.saved` says of the save (the menu's button, or on the way to
+   * something else); null for the autosave cadence, which is not sent. Every write below ends in
+   * `written(how)`, the one place that sends it; the retry at the bottom sends its own.
    */
-  async function updateSong(songToSave: ComposedSong): Promise<boolean> {
+  async function updateSong(
+    songToSave: ComposedSong,
+    how: SaveHow | null = 'before'
+  ): Promise<boolean> {
     //if it is the default song, ask for name and add it
     if (songToSave.name === 'Untitled') {
       const answer = await askSongName(t('question:ask_song_name_cancellable'));
@@ -2027,7 +2079,7 @@
       await addSong(songToSave, answer.place);
       editing.added(songToSave);
       midiPreviewLoaded = false;
-      return true;
+      return written(how);
     }
     //with the switch on, the save says which version it was made from (editing, above): it never
     //writes over what anyone wrote meanwhile, and is never dropped. It marks the savepoint itself,
@@ -2036,7 +2088,7 @@
     if (editing.tracks(songToSave.id) && (await editing.save(songToSave, songToSave.history))) {
       changes = 0;
       midiPreviewLoaded = false;
-      return true;
+      return written(how);
     }
     //if it exists, update it
     const existingSong = await songService.getSongById(songToSave.id!);
@@ -2056,17 +2108,23 @@
         editing.added(songToSave);
         changes = 0;
         midiPreviewLoaded = false;
-        return true;
+        return written(how);
       }
       console.warn("song doesn't exist");
       songToSave.name = 'Untitled';
       return updateSong(songToSave);
     }
+    return written(how);
+  }
+
+  /** Sends `composer.song.saved` for a save made `how` (none for null); true, for updateSong. */
+  function written(how: SaveHow | null): true {
+    if (how !== null) emit('composer.song.saved', { detail: how });
     return true;
   }
 
   async function updateThisSong() {
-    updateSong(song);
+    updateSong(song, 'button');
   }
 
   async function askForSongUpdate() {
@@ -2275,6 +2333,7 @@
       layers.forEach((layer) => layer?.releaseAllNotes());
       playbackEnded?.resolve();
       playbackEnded = null;
+      composerUsage.playStopped();
       return;
     }
     //play while already playing (a duplicate 'play' broadcast from a synced tab): one
@@ -2316,6 +2375,7 @@
     }
     playbackStarting = false;
     isPlaying = true;
+    composerUsage.playStarted();
     return promise;
   }
 
@@ -2581,6 +2641,7 @@
   }
 
   function undo() {
+    composerUsage.undone();
     walkHistory('undo');
   }
 
@@ -2599,6 +2660,10 @@
       columns: song.copyColumns(selectedColumns, targetLayer),
       pitches: song.trackPitches(),
     };
+    emit('composer.columns.copied', {
+      detail: targetLayer === 'all' ? 'all' : 'layer',
+      value: clipboard.columns.length,
+    });
     changes++;
     resyncPlayback();
     selectedColumns = [];
@@ -2612,6 +2677,10 @@
     syncInstruments();
     changes++;
     resyncPlayback();
+    emit('composer.columns.pasted', {
+      detail: insert ? 'insert' : 'replace',
+      value: clipboard.columns.length,
+    });
   }
 
   function eraseColumns(targetLayer: number | 'all') {
@@ -2703,6 +2772,7 @@
       isMidiVisible = true;
       midiOpening = false;
       emit('composer.song.created', { detail: 'midi' });
+      midiImportUsage.opened();
       return true;
     }
 
@@ -2711,6 +2781,7 @@
     // a fresh, clean one. Only a real save - or another song replacing this one - clears it, so
     // opening and closing the empty panel still turns no untouched song into unsaved work.
     pendingMidiFile = null;
+    if (isMidiVisible) midiImportUsage.closed();
     isMidiVisible = false;
     midiOpening = false;
     return true;
@@ -2773,14 +2844,20 @@
         if (droppedNotes > 0)
           logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
         emit('composer.song.downloaded');
+        emit('composer.export.finished', { detail: 'json' });
       } else if (as === 'midi') {
+        emit('composer.export.started', { detail: 'midi' });
         const agrees = await asyncConfirm(t('menu:midi_download_warning'));
         const parsed = songService.parseSong(songToDownload);
         if (parsed instanceof VsrgSong) throw new Error("Can't convert Vsrg to MIDI");
         const midi = parsed.toMidi();
-        if (!agrees) return;
+        if (!agrees) {
+          emit('composer.export.cancelled', { detail: 'midi' });
+          return;
+        }
         fileService.downloadMidi(midi);
         logger.success(t('logs:song_downloaded'));
+        emit('composer.export.finished', { detail: 'midi' });
       }
     } catch (e) {
       console.error(e);
@@ -2800,11 +2877,11 @@
         //never stored, so there is no saved version to fall back on and nothing updateSong could
         //write without stopping to ask for a name mid-export: what is on screen is what goes out
         logger.warn(t('logs:exporting_unsaved_song'));
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
       if (settings.autosave.value) {
         await updateSong(song);
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
       const shouldSave = await asyncConfirm(
         t('question:unsaved_song_save', { song_name: song.name }),
@@ -2813,7 +2890,7 @@
       if (shouldSave === null) return;
       if (shouldSave) {
         await updateSong(song);
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
     }
     //any other row, a clean open song, or a "no" above: `songToExport` is the version the caller
@@ -2821,11 +2898,16 @@
     try {
       const parsed = songService.parseSong(songToExport);
       if (parsed instanceof VsrgSong) throw new Error("Can't render a Vsrg song to audio");
-      await exportAudio(parsed, parsed.name);
+      await exportAudio(parsed, parsed.name, exportStage);
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_exporting_song_audio'));
     }
+  }
+
+  /** The audio export's stages as the Composer's usage events (detail = wav or mp3). */
+  function exportStage(stage: AudioExportStage, format: AudioExportFormat) {
+    emit(`composer.export.${stage}` as const, { detail: format });
   }
 
   async function exportCurrentSongAudio() {
