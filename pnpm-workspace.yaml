@@ -5,7 +5,7 @@ packages:
 # `vite` is Vite+'s own core under Vite's name, for every package that asks for Vite (SvelteKit,
 # its plugins, Vitest's); change it together with `vite-plus` in package.json.
 minimumReleaseAgeExclude:
-  - '@specy/specy-client@0.2.0-beta.4'
+  - '@specy/specy-client@0.2.0-beta.5'
 
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.0

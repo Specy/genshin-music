@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vite-plus/test'
+import {gzipSync} from 'node:zlib'
 import {openClientService} from '../src/lib/music/clientService'
 import {answersContract, musicPublicContract} from '../src/lib/music/publicReads'
 
@@ -103,5 +104,48 @@ describe('starting a sign-in', () => {
         expect(await notAllowed.service.signIn.start({returnTo: 'http://elsewhere.example/'})).toEqual({ok: false, error: {code: 'RETURN_NOT_ALLOWED'}})
         const limited = serviceAnswering(() => json(429, {json: {defined: true, code: 'RATE_LIMITED', message: 'RATE_LIMITED', data: {retryAfterSeconds: 30}}}))
         expect(await limited.service.signIn.start({returnTo: 'http://app.example/'})).toEqual({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
+    })
+})
+
+describe('downloading the music data', () => {
+    const SONG = {type: 'recorded', name: 'Prélude in C', bpm: 220, notes: [[0, 120, 0], [3, 480, 1]]}
+
+    const base64Of = (bytes: Uint8Array) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
+
+    const syncedSong = (id: string, data: string) => ({
+        json: {kind: 'synced-song', game: 'sky', id, name: id, version: 1, state: 'synced', changedAt: '2026-12-01T10:00:00.000Z', keptUntil: null, file: {encoding: 'gzip+base64', data}},
+        meta: [['date', 'changedAt']],
+    })
+
+    /** accountData.download's answer: its records as an event stream, as the service sends them. */
+    const eventStream = (records: readonly unknown[]) =>
+        new Response(
+            [...records.map((record) => `event: message\ndata: ${JSON.stringify(record)}\n\n`), 'event: close\n\n'].join(''),
+            {status: 200, headers: {'content-type': 'text/event-stream'}}
+        )
+
+    it('writes each song of the archive as readable JSON, and keeps a file it cannot read as it came', async () => {
+        const readable = base64Of(gzipSync(new TextEncoder().encode(JSON.stringify(SONG))))
+        const {service, asked} = serviceAnswering(() =>
+            eventStream([syncedSong('song00000000000001', readable), syncedSong('song00000000000002', 'bm90IGd6aXA=')])
+        )
+        const got = await service.accountData?.download()
+        expect(asked[0]?.url.pathname).toBe('/rpc/accountData/download')
+        if (got === undefined || !got.ok) throw new Error('the download failed')
+        const archive: unknown = JSON.parse(await got.value.text())
+        expect(archive).toMatchObject({
+            format: 'specy-music-export-v1',
+            records: [
+                {kind: 'synced-song', id: 'song00000000000001', changedAt: '2026-12-01T10:00:00.000Z', file: {format: 'json', song: SONG}},
+                {kind: 'synced-song', id: 'song00000000000002', file: {format: 'gzip+base64', data: 'bm90IGd6aXA=', unreadable: 'not-compressed'}},
+            ],
+        })
+    })
+
+    it('gives the service\'s refusal of a fourth download in the hour as RATE_LIMITED, with how long to wait', async () => {
+        const {service} = serviceAnswering(() =>
+            json(429, {json: {defined: true, code: 'RATE_LIMITED', message: 'RATE_LIMITED', data: {retryAfterSeconds: 1200}}})
+        )
+        expect(await service.accountData?.download()).toEqual({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 1200}})
     })
 })
