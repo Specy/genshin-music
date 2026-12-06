@@ -18,7 +18,7 @@ vi.mock('$app/navigation', () => ({
 
 import {goto} from '$app/navigation'
 import {openable} from './closesOnBackHarness.svelte'
-import {withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
+import {backToPagesOwnEntry, withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
 import {testPage} from './closesOnBackPage.svelte'
 
 /** Moves through the history as the browser does: later, then saying so with popstate. */
@@ -222,6 +222,60 @@ describe('Back closes what is open over the page', () => {
         expect(dialog.open).toBe(false)
         expect(dialog.closedByBack).toBe(2)
         dialog.destroy()
+    })
+
+    it('keeps the entry\'s state over a reload, and names each opening by the load of the page it is of', async () => {
+        const dialog = openable()
+        dialog.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        expect(goto).toHaveBeenCalledWith('', expect.objectContaining({shallow: true, persistState: true}))
+        // Not `layer-1`, which an entry from before a reload would hold too.
+        expect(testPage.state.layers?.[0]).toMatch(/^layer-[a-z0-9]+-\d+$/)
+        dialog.set(false)
+        await vi.waitFor(() => expect(depth()).toBe(0))
+        dialog.destroy()
+    })
+
+    it('steps back to the page\'s own entry when the page was reloaded with two things open', async () => {
+        // The page, a menu over it, a dropdown over the menu: reloaded there, with its state restored.
+        history.entries = [{}, {layers: ['layer-before-1']}, {layers: ['layer-before-1', 'layer-before-2']}]
+        history.at = 2
+        testPage.state = history.entries[2]
+        backToPagesOwnEntry()
+        await vi.waitFor(() => expect(depth()).toBe(0))
+        expect(window.history.go).toHaveBeenCalledTimes(1)
+        expect(window.history.go).toHaveBeenCalledWith(-2)
+        // What opens then has the one entry over the page's, and the first Back closes it.
+        const dialog = openable()
+        dialog.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        expect(testPage.state.layers).toHaveLength(1)
+        await pressBack()
+        expect(dialog.open).toBe(false)
+        expect(depth()).toBe(0)
+        dialog.destroy()
+    })
+
+    it('leaves the history alone at the start when the page was loaded with nothing open', async () => {
+        backToPagesOwnEntry()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        expect(window.history.go).not.toHaveBeenCalled()
+        expect(depth()).toBe(0)
+    })
+
+    it('holds nothing open from an entry left by a reload that was not stepped off', async () => {
+        // The old menu's entry, under the page as loaded: its state was not restored.
+        history.entries = [{}, {layers: ['layer-1']}]
+        history.at = 1
+        testPage.state = {}
+        const menu = openable()
+        menu.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(2))
+        await pressBack()
+        expect(depth()).toBe(1)
+        expect(menu.open).toBe(false)
+        expect(menu.closedByBack).toBe(1)
+        menu.destroy()
     })
 
     it('leaves the history alone when it closes because another page was gone to', async () => {

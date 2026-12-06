@@ -23,8 +23,17 @@
  *   gone to has an entry of its own on top of it by then, which is not this one's to take off.
  * - SvelteKit runs the navigation hooks for a shallow `goto`; the App's pass them by
  *   (onlyShallow).
- * - After a reload the entries are still there with nothing open in them: Back then goes through
- *   them one by one with nothing to close (SvelteKit does not restore `page.state` on a reload).
+ * - A reload closes everything and leaves the entries: of what was open then, the entry the page
+ *   is on and those under it, down to the page's own. The history steps back off them as the App
+ *   starts (backToPagesOwnEntry), so that Back leaves the page as it would with nothing open. It
+ *   knows how many there are from `page.state`, which SvelteKit restores after a reload for these
+ *   entries (`persistState`).
+ * - A token is of one load of the page: after a reload the old entries hold tokens that nothing
+ *   opened since can have, so that Back to one of them (one not stepped off: its state was
+ *   replaced without `persistState`) holds nothing open.
+ * - Back to such an entry before anything new opened is, to SvelteKit, a navigation to the page
+ *   drawn, with the hooks run: the App's pass that by too (onlyShallow), or the leave guard of a
+ *   page that has one would undo every Back and the page could not be left.
  */
 import { tick, untrack } from 'svelte';
 import { goto } from '$app/navigation';
@@ -39,6 +48,8 @@ interface Layer {
   pushed: boolean;
 }
 
+/** This load of the page, in every token of it: see the header on what a reload leaves. */
+const load = Math.random().toString(36).slice(2, 8);
 let count = 0;
 /**
  * What is open with an entry of its own, in the order it opened. Not state: nothing is drawn from
@@ -88,6 +99,13 @@ function stateLayers(): readonly string[] {
   return page.state.layers ?? [];
 }
 
+/** How many entries of what a load before this one had open the page is on top of, its own among them. */
+function leftByReload(): number {
+  return stateLayers().filter((token) => !token.startsWith(`layer-${load}-`)).length;
+}
+
+const moment = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Resolves once the browser has gone back `steps` entries, or after a moment if it never says. */
 function goBack(steps: number): Promise<void> {
   return new Promise((resolve) => {
@@ -133,13 +151,20 @@ async function push(layer: Layer): Promise<void> {
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- see the comment above
   await goto('', {
     shallow: true,
+    // Restored after a reload, which is how the entries it leaves are known (backToPagesOwnEntry).
+    persistState: true,
     state: { ...page.state, layers: [...stateLayers(), layer.token] },
   });
   layer.pushed = stateLayers().includes(layer.token);
 }
 
 function open(close: () => void): Layer {
-  const layer: Layer = { token: `layer-${(count += 1)}`, close, entry: false, pushed: false };
+  const layer: Layer = {
+    token: `layer-${load}-${(count += 1)}`,
+    close,
+    entry: false,
+    pushed: false,
+  };
   if (passingOver > 0 || !personActed()) return layer;
   watch();
   layer.entry = true;
@@ -183,6 +208,26 @@ function release(layer: Layer): void {
     } finally {
       for (const one of over) keeping.delete(one);
     }
+  });
+}
+
+/**
+ * Steps the history back to the page's own entry when the page was loaded on the entry of
+ * something open (a reload, a tab restored or duplicated): nothing is open now, and Back from
+ * there would only go through the entries of what was, one press each, with nothing to close.
+ * They stay ahead, for Forward, until the next thing opens. Called once, as the App starts (the
+ * root layout, on SvelteKit's `enter`).
+ */
+export function backToPagesOwnEntry(): void {
+  inOrder(async () => {
+    // SvelteKit hears the history only once its router has started, right after `enter`.
+    await moment(0);
+    const left = leftByReload();
+    if (left === 0) return;
+    await goBack(left);
+    // SvelteKit takes the entry gone to as a navigation to the page drawn, which ends later: what
+    // opens meanwhile waits here, or its own entry would stop that navigation half-way.
+    for (let waited = 0; waited < 1000 && leftByReload() > 0; waited += 20) await moment(20);
   });
 }
 

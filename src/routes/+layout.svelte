@@ -2,8 +2,9 @@
   import '$lib/css/App.css';
   import '$lib/css/Utility.scss';
   import { onMount } from 'svelte';
-  import { beforeNavigate, goto, onNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
   import { onlyShallow } from '$lib/utils/shallowNavigation';
+  import { backToPagesOwnEntry } from '$lib/components/shell/closesOnBack.svelte';
   import { resolve } from '$app/paths';
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
@@ -38,6 +39,12 @@
   // ($lib/appStarted.ts).
   onMount(markAppStarted);
 
+  // Loaded on the entry of something that was open over the page (a reload with a menu open):
+  // nothing is open now, so the history goes back to the page's own entry (closesOnBack).
+  afterNavigate((navigation) => {
+    if (navigation.type === 'enter') backToPagesOwnEntry();
+  });
+
   // Whether the page before is the App's own, for the way back from a page that could not be
   // loaded (PageNotLoaded), and whether the outgoing page already painted the dimmed reading
   // background overlay (so HomePage skips re-fading its backdrop over a theme image): heard on
@@ -70,7 +77,7 @@
   // race SvelteKit's own restore, so it isn't attempted.
   let bypassOnce = false;
   beforeNavigate(async (nav) => {
-    // Only a new history entry for the page drawn: nothing is left, so nothing is asked.
+    // Only the history moving under the page drawn: nothing is left, so nothing is asked.
     if (onlyShallow(nav)) return;
     if (bypassOnce) {
       bypassOnce = false;
