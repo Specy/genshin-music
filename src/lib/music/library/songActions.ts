@@ -20,6 +20,7 @@ import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
 import { isListeningRefusal } from './readerPass';
 import { openInPlayer, playUnsavedInPlayer, type HandedMode } from '$stores/PlayerSongRoute';
 import { t } from '$i18n/binding.svelte';
+import { emit } from '$lib/telemetry';
 import type { LibrarySong, MusicError } from '../contract';
 import { messageOf, musicText } from '../messages';
 import type { MusicAppService } from '../service';
@@ -80,6 +81,7 @@ export async function downloadAndSay(
         [outcome.songId]
       );
     if (!outcome.already) {
+      emit('library.song.downloaded', { detail: words });
       const said =
         words === 'again'
           ? t('library_song:downloaded_again', { song_name: song.title })
@@ -144,6 +146,7 @@ export async function playPublished(
   }
   if (!still()) return;
   if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+  emit('library.song.opened', { detail: 'play' });
   await playUnsavedInPlayer(opened.song);
 }
 
@@ -160,7 +163,9 @@ export async function practise(
   still: () => boolean
 ): Promise<void> {
   const id = have ?? (await downloadAndSay(service, song));
-  if (id !== null && still()) await openInPlayer(id, mode);
+  if (id === null || !still()) return;
+  emit('library.song.opened', { detail: mode });
+  await openInPlayer(id, mode);
 }
 
 type EditChoice = 'open' | 'new' | 'cancel';
@@ -208,6 +213,7 @@ export async function editCopy(
     else return;
   }
   if (id === null || !still()) return;
+  emit('library.song.opened', { detail: 'composer' });
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
   await goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
 }
@@ -219,6 +225,7 @@ export async function editCopy(
 export async function shareSong(address: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(address);
+    emit('library.song.shared');
     logger.success(t('library_song:link_copied'));
   } catch (error) {
     console.error('library: the link was not copied', error);

@@ -4,6 +4,17 @@ import { game } from '$game';
 import type { VsrgSongKeys } from '$core/Songs/VsrgSong.svelte';
 import cloneDeep from 'lodash.clonedeep';
 import { SvelteMap } from 'svelte/reactivity';
+import { emit } from '$lib/telemetry';
+
+/**
+ * How `keybind.changed` names a rebound shortcut: the page and the shortcut's name (`composer.
+ * toggle_play`), lower-cased; the page alone for the keyboard's notes and when the name is no word.
+ */
+export function keybindWord(page: string, name: string | undefined): string {
+  if (page === 'keyboard' || name === undefined) return page;
+  const word = `${page}.${name}`.toLowerCase();
+  return /^[a-z][a-z0-9]*([._-][a-z0-9]+)*$/.test(word) && word.length <= 48 ? word : page;
+}
 
 export type Shortcut<T extends string> = {
   name: T;
@@ -199,6 +210,7 @@ class KeyBinds {
   setVsrgKeybind(keyCount: VsrgSongKeys, index: number, keybind: string) {
     this.vsrg[`k${keyCount}`][index] = keybind;
     this.save();
+    emit('keybind.changed', { detail: `vsrg-k${keyCount}` });
   }
 
   setVsrgKeybinds(keyCount: VsrgSongKeys, keybinds: string[]) {
@@ -235,17 +247,34 @@ class KeyBinds {
     return this.shortcuts[page].get(key) as MapValues<Shortcuts[T]> | undefined;
   }
 
+  /** Binds the shortcut on `oldKey` to `newKey`, as the person asked (counted): see moveShortcut. */
   setShortcut<T extends ShortcutPage>(
     page: T,
     oldKey: string | string[],
     newKey: string | string[]
   ): MapValues<Shortcuts[T]> | undefined {
+    const moved = this.moveShortcut(page, oldKey, newKey);
+    if (moved.name !== null) emit('keybind.changed', { detail: keybindWord(page, moved.name) });
+    return moved.existing;
+  }
+
+  /**
+   * Binds the shortcut on `oldKey` to `newKey` and saves: `existing` is the shortcut already on
+   * `newKey`, which stops it, and `name` the name of the shortcut moved (null when none moved).
+   */
+  private moveShortcut<T extends ShortcutPage>(
+    page: T,
+    oldKey: string | string[],
+    newKey: string | string[]
+  ): { existing: MapValues<Shortcuts[T]> | undefined; name: string | null } {
     oldKey = KeyBinds.getShortcutName(oldKey);
     newKey = KeyBinds.getShortcutName(newKey);
     const oldShortcut = this.shortcuts[page].get(oldKey);
     const newKeyExists = this.shortcuts[page].get(newKey);
-    if (oldShortcut === undefined || oldShortcut === null) return undefined;
-    if (newKeyExists !== undefined) return newKeyExists as MapValues<Shortcuts[T]> | undefined;
+    if (oldShortcut === undefined || oldShortcut === null)
+      return { existing: undefined, name: null };
+    if (newKeyExists !== undefined)
+      return { existing: newKeyExists as MapValues<Shortcuts[T]> | undefined, name: null };
     this.shortcuts[page].delete(oldKey);
     this.shortcuts[page].set(newKey, oldShortcut);
     // @ts-expect-error oldShortcut?.name is the value-union's `name` field, not provably a
@@ -253,6 +282,9 @@ class KeyBinds {
     // getReverseShortcuts' own construction), narrowing isn't expressible here
     this.reverseShortcuts[page].set(oldShortcut?.name, newKey);
     this.save();
+    // The same value-union as above: a Shortcut at runtime, its `name` read the same way.
+    const { name } = oldShortcut as unknown as { name?: unknown };
+    return { existing: undefined, name: typeof name === 'string' ? name : '' };
   }
 
   static getShortcutName(key: string | string[]) {
@@ -282,7 +314,7 @@ class KeyBinds {
               console.warn('Skipping keybind', pageKey, shortcutKey, shortcutValue);
               continue;
             }
-            this.setShortcut(pageKey, key, shortcutKey);
+            this.moveShortcut(pageKey, key, shortcutKey);
           }
         }
       }

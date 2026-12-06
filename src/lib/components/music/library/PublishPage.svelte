@@ -94,6 +94,7 @@
   import { LEGAL_COPYRIGHT, LEGAL_TERMS } from '$lib/legal';
   import TextCheckReview from '$cmp/music/TextCheckReview.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
+  import { emit, eventWord } from '$lib/telemetry';
 
   /** The song a credit names, as the library shows it; null when it could not be read. */
   interface Credit {
@@ -505,6 +506,9 @@
     const still = () =>
       alive && asked.request === request && account === asked.account && songId === asked.songId;
     const withFile = asked.published === null || useSongNow;
+    const publishing = asked.published === null ? 'first' : 'again';
+    /** Whether the song was sent (library.publish.started), which its failure is counted after. */
+    let started = false;
     // Busy from here until the person's song remembers what it was published as.
     sending = true;
     let got: Awaited<ReturnType<typeof service.library.publishAgain>>;
@@ -528,6 +532,8 @@
       }
       const file = now === null ? undefined : publishFileOf(now);
       const text = textOf(sent);
+      emit('library.publish.started', { detail: publishing });
+      started = true;
       if (asked.published === null) {
         got =
           file === undefined
@@ -545,6 +551,7 @@
       got = { ok: false, error: { code: 'NO_ANSWER' } };
     }
     if (got.ok) {
+      emit('library.publish.finished', { detail: publishing });
       // The person's song remembers what it was published as, page left or not, while the
       // Account it was published from is still the one signed in.
       if (account !== asked.account) {
@@ -579,6 +586,7 @@
     // way, say): their song remembers it, as after publishing, before the form is free again. Not
     // when publishing again, which is about another Published Song.
     const { error } = got;
+    if (started) emit('library.publish.failed', { detail: eventWord(error.code) });
     const remembered =
       still() &&
       error.code === 'ALREADY_IN_LIBRARY' &&

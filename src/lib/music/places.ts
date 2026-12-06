@@ -15,6 +15,7 @@ import { placeForNewSong, type NewSongPlace } from '$lib/sync/rules';
 import type { SongPlace, SongRefusal } from '$lib/sync/memory';
 import type { Allowance, ProfileId, RefusalReason } from '$lib/sync/service';
 import { language, t } from '$i18n/binding.svelte';
+import { emit } from '$lib/telemetry';
 import { messageOf, musicText, waitOf } from './messages';
 import { music } from './switch.svelte';
 import type { PlaceFilterChoice } from './songPlaces.svelte';
@@ -313,6 +314,17 @@ function refusalText(refusal: SongRefusal, name: string): string {
   }
 }
 
+/** The songs a move moved, saved where they went or on their way there: 0 for none. */
+export function movedCount(outcome: MoveOutcome): number {
+  return outcome.kind === 'moved' ? outcome.done.length + outcome.waiting.length : 0;
+}
+
+/** Counts a move of one song from its own menu, when it moved: `sync.enabled` or `sync.disabled`. */
+function countMoved(outcome: MoveOutcome, to: SongPlace): void {
+  const moved = movedCount(outcome);
+  if (moved > 0) emit(to === 'account' ? 'sync.enabled' : 'sync.disabled', { value: moved });
+}
+
 /** Says what became of a move of the song `id`, named `name`, to `to`. */
 function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace): void {
   switch (outcome.kind) {
@@ -366,7 +378,9 @@ export async function moveToAccount(id: string, name: string): Promise<void> {
   }
   moving.add(id);
   try {
-    sayMoved(await engine.moveToAccount([id]), id, name, 'account');
+    const outcome = await engine.moveToAccount([id]);
+    countMoved(outcome, 'account');
+    sayMoved(outcome, id, name, 'account');
   } finally {
     moving.delete(id);
   }
@@ -399,7 +413,9 @@ export async function keepOnDevice(id: string, name: string): Promise<void> {
     );
     // Sync stopped or started again while the person was asked: the answer was for another.
     if (keep !== true || !music.on || syncStore.engine !== engine) return;
-    sayMoved(await engine.moveToDevice([id], ask.question), id, name, 'device');
+    const outcome = await engine.moveToDevice([id], ask.question);
+    countMoved(outcome, 'device');
+    sayMoved(outcome, id, name, 'device');
   } finally {
     moving.delete(id);
   }

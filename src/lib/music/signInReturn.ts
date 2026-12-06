@@ -9,7 +9,12 @@
  * sign-in's `returnTo`, so only the return of that one sign-in carries the mark
  * (AccountStore.takeMarkedReturn).
  */
-import { readSignInReturn, SIGN_IN_RETURN_PARAMS } from '@specy/specy-client/sign-in';
+import {
+  readSignInReturn,
+  SIGN_IN_RETURN_PARAMS,
+  type SignInReturn,
+} from '@specy/specy-client/sign-in';
+import { emit } from '$lib/telemetry';
 
 /** The result of a sign-in that came back, read by the Contract's package (its sign-in part). */
 export { readSignInReturn };
@@ -45,4 +50,15 @@ export function withoutSignInReturn(address: URL): URL {
   for (const name of Object.values(SIGN_IN_RETURN_PARAMS)) cleaned.searchParams.delete(name);
   cleaned.searchParams.delete(SIGN_IN_MARK_PARAM);
   return cleaned;
+}
+
+/**
+ * Counts the return of a sign-in the App opened at: `account.sign-in.finished` (value 1 on the
+ * Account's first sign-in), or `account.sign-in.failed` with the return's reason, a code of the
+ * Contract's package (never words a person typed).
+ */
+export function countSignInReturn(result: SignInReturn): void {
+  if (result.kind === 'signed-in')
+    emit('account.sign-in.finished', result.first === true ? { value: 1 } : undefined);
+  else emit('account.sign-in.failed', { detail: result.reason });
 }

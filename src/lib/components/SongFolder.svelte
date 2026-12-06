@@ -100,7 +100,7 @@
 
   function selectSongs() {
     isRenaming = false;
-    selection?.start(listedIds);
+    selection?.start(listedIds, 'folder');
   }
 
   function toggleExpanded() {

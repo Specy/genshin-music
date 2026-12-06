@@ -84,6 +84,7 @@
   } from '$lib/music/library/view';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
   import { tabChosen } from '$lib/telemetry/surfaces';
+  import { countFilterChange, SearchCount } from '$lib/music/library/libraryEvents';
 
   /** How long the search waits after the last key before it runs. */
   const SEARCH_WAIT_MS = 400;
@@ -124,6 +125,8 @@
   } = $props();
   let firstTaken = false;
   let newestTaken = false;
+  /** Each search answered, counted once per new text (library.search). */
+  const searches = new SearchCount();
 
   /** The view in the address, as it was read last. */
   const address = $derived(readLibraryAddress(page.url.searchParams));
@@ -431,6 +434,7 @@
         view: asked.view,
         listed: { kind: 'ready', songs: initial.first.songs, next: initial.first.next },
       };
+      searches.answered(asked.view.search, initial.first.songs.length);
       keepList(asked.owner, initial.key, initial.first.songs);
       return;
     }
@@ -439,6 +443,7 @@
     if (!alive || asked.request !== request) return;
     answer = { request: asked.request, view: asked.view, listed };
     if (listed.kind === 'ready') {
+      searches.answered(asked.view.search, listed.songs.length);
       const listKey = viewKey(asked.view);
       keepList(asked.owner, listKey, listed.songs);
       const newestData =
@@ -638,16 +643,22 @@
     if (view.search !== '') show({ ...view, search: '' });
   }
 
+  /** Shows `next`, a change of the order or filters the person made, and counts it. */
+  function changeFilters(next: LibraryView) {
+    countFilterChange(view, next);
+    show(next);
+  }
+
   /** Changes the filters from a control that the change takes away: the focus goes to Filters. */
   async function showFromGone(next: LibraryView) {
-    show(next);
+    changeFilters(next);
     await tick();
     filtersButton?.focus();
   }
 
   /** Takes away the chosen chip at `index`: the focus goes to the chip after it, or before it. */
   async function removeChip(index: number, next: LibraryView) {
-    show(next);
+    changeFilters(next);
     await tick();
     const chips = chosenLine?.querySelectorAll<HTMLElement>('.library-chosen-chips .chip');
     (chips?.item(index) ?? chips?.item(index - 1) ?? filtersButton)?.focus();
@@ -918,7 +929,7 @@
         id="library-filters"
         {view}
         game={appGame ?? 'genshin'}
-        onChange={show}
+        onChange={changeFilters}
         onClose={() => (open = false)}
         button={filtersButton}
         {matching}

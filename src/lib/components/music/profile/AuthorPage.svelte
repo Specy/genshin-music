@@ -68,6 +68,7 @@
   import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
   import { language, t } from '$i18n/binding.svelte';
   import { tabChosen } from '$lib/telemetry/surfaces';
+  import { emit } from '$lib/telemetry';
 
   type Author = AuthorPage['author'];
   type Listed =
@@ -176,6 +177,14 @@
       service: untrack(() => music.service),
     };
     untrack(() => void readFirst(asked));
+  });
+
+  // The author shown, counted once as their profile first shows (library.author.viewed).
+  let viewed: string | null = null;
+  $effect(() => {
+    if (shown.kind !== 'ready' || shown.author.id === viewed) return;
+    viewed = shown.author.id;
+    emit('library.author.viewed', { detail: untrack(() => mine) ? 'own' : 'other' });
   });
 
   // Which songs the person has from the library, read again whenever their songs change.

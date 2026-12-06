@@ -15,6 +15,7 @@ import type {
 } from '$lib/music/contract';
 import type { MusicAppService } from '$lib/music/service';
 import { returnAddress } from '$lib/music/signInReturn';
+import { emit, eventWord } from '$lib/telemetry';
 import { syncStore } from './SyncStore.svelte';
 
 export type AccountState =
@@ -176,6 +177,16 @@ export class AccountStore {
     returnTo: string = window.location.href,
     mark?: string
   ): Promise<SignInRefusal | null> => {
+    const refusal = await this.startSignIn(returnTo, mark);
+    if (refusal !== null)
+      emit('account.sign-in.failed', { detail: eventWord(refusal.code), value: 1 });
+    return refusal;
+  };
+
+  private startSignIn = async (
+    returnTo: string,
+    mark: string | undefined
+  ): Promise<SignInRefusal | null> => {
     const { service } = this;
     if (service === null) return { code: 'NO_ANSWER' };
     try {
@@ -189,6 +200,7 @@ export class AccountStore {
         console.error('music: the sign-in address is not a web page', answer.value.authorizeUrl);
         return { code: 'NO_ANSWER' };
       }
+      emit('account.sign-in.started');
       this.navigate(answer.value.authorizeUrl);
       return null;
     } catch (error) {
@@ -206,7 +218,10 @@ export class AccountStore {
     const engine = this.sync.engine;
     if (engine === null) return { kind: 'not-signed-in' };
     const outcome = await engine.signOut(account);
-    if (outcome.kind === 'signed-out') this.loaded = null;
+    if (outcome.kind === 'signed-out') {
+      this.loaded = null;
+      emit('account.signed-out', { detail: 'direct' });
+    }
     return outcome;
   };
 
@@ -218,7 +233,10 @@ export class AccountStore {
     const engine = this.sync.engine;
     if (engine === null) return { kind: 'not-signed-in' };
     const outcome = await engine.finishSignOut(keepWaiting);
-    if (outcome.kind === 'signed-out') this.loaded = null;
+    if (outcome.kind === 'signed-out') {
+      this.loaded = null;
+      emit('account.signed-out', { detail: keepWaiting ? 'kept' : 'dropped' });
+    }
     return outcome;
   };
 

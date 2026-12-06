@@ -61,11 +61,11 @@ describe('SongSelection', () => {
     it('starts with only the songs given ticked, and closes with none', () => {
         const selection = new SongSelection()
         expect(selection.active).toBe(false)
-        selection.start(['a'])
+        selection.start(['a'], 'menu')
         expect(selection.active).toBe(true)
         expect([...selection.ticked]).toEqual(['a'])
         selection.setMany(['b', 'c'], true)
-        selection.start(['d'])
+        selection.start(['d'], 'menu')
         expect([...selection.ticked]).toEqual(['d'])
         selection.close()
         expect(selection.active).toBe(false)
@@ -74,23 +74,23 @@ describe('SongSelection', () => {
 
     it('counts each Selection opened and closed, so an action can tell its own from a later one', () => {
         const selection = new SongSelection()
-        selection.start(['a'])
+        selection.start(['a'], 'menu')
         const first = selection.generation
         selection.toggle('b')
         selection.setMany(['c'], true)
         expect(selection.generation).toBe(first)
         selection.close()
         expect(selection.generation).not.toBe(first)
-        selection.start(['d'])
+        selection.start(['d'], 'menu')
         const second = selection.generation
         expect(second).not.toBe(first)
-        selection.start(['e'])
+        selection.start(['e'], 'menu')
         expect(selection.generation).not.toBe(second)
     })
 
     it('toggles one song and sets many, and stays open with none ticked', () => {
         const selection = new SongSelection()
-        selection.start(['a'])
+        selection.start(['a'], 'menu')
         selection.toggle('b')
         expect(selection.has('b')).toBe(true)
         selection.toggle('a')

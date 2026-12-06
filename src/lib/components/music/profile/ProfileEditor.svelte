@@ -76,6 +76,7 @@
     type ProfileProblem,
   } from '$lib/music/profile';
   import { language, t } from '$i18n/binding.svelte';
+  import { emit } from '$lib/telemetry';
 
   type Field = Exclude<ProfileProblem['field'], 'link'>;
 
@@ -329,12 +330,14 @@
     }
     saving = true;
     problems = [];
-    const answer = await accountStore.updateProfile(changeOf(saved, typed));
+    const change = changeOf(saved, typed);
+    const answer = await accountStore.updateProfile(change);
     saving = false;
     // Kept only while the page is open and the person is the one it was asked for.
     if (!alive || answer === null || signedInId !== saved.id) return;
     if (answer.ok) {
       saves += 1;
+      emit('library.profile.edited', { value: Object.keys(change).length });
       logger.success(t('profile:saved'));
       return;
     }

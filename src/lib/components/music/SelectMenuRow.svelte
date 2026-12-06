@@ -18,7 +18,7 @@
 
   function press(song: string) {
     menu?.close();
-    selection?.start([song]);
+    selection?.start([song], 'menu');
   }
 </script>
 

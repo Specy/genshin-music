@@ -73,6 +73,7 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { openInPlayer } from '$stores/PlayerSongRoute';
+  import { emit } from '$lib/telemetry';
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import {
     SONG_CATEGORIES,
@@ -350,6 +351,14 @@
       owner: untrack(() => libraryKeeper.owner()),
     };
     untrack(() => void readSong(asked));
+  });
+
+  // The song shown, counted once as it first shows (library.song.viewed).
+  let viewed: string | null = null;
+  $effect(() => {
+    if (song === null || song.id === viewed) return;
+    viewed = song.id;
+    emit('library.song.viewed', { detail: song.facts.kind });
   });
 
   // A page kept for someone no longer signed in is read again, for who is now (A9).
@@ -715,9 +724,11 @@
         disabled: cannotPlay || pressing !== null,
         tooltip: cannotPlay ? (away ?? undefined) : undefined,
         run: () =>
-          void act('play', (still) =>
-            mine !== null ? openInPlayer(mine) : playPublished(of, () => readFile(of), still)
-          ),
+          void act('play', async (still) => {
+            if (mine === null) return playPublished(of, () => readFile(of), still);
+            emit('library.song.opened', { detail: 'play' });
+            await openInPlayer(mine);
+          }),
       },
       ...(['practice', 'approaching'] as const).map((mode) => {
         const label =

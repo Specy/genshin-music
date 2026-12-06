@@ -10,6 +10,7 @@
 import { APP_NAME } from '$core/legacyConfig';
 import { logger } from '$stores/LoggerStore.svelte';
 import { t } from '$i18n/binding.svelte';
+import { emit } from '$lib/telemetry';
 import { REVIEW_SCORES, type OwnReview, type ReviewScore, type SignInReturn } from '../contract';
 import type { MusicAppService } from '../service';
 import { signIn } from '../account';
@@ -239,6 +240,7 @@ export class ReviewDraft {
     if (answer.ok) {
       this.sending = null;
       this.take(answer.value);
+      emit('library.song.reviewed', { detail: row, value: score });
       this.say(t('library_song:review_saved'), 'success', row === 'overall');
       this.changed();
       return;
@@ -271,6 +273,7 @@ export class ReviewDraft {
     if (answer.ok) {
       this.sending = null;
       this.take(null);
+      emit('library.review.removed');
       this.say(t('library_song:review_removed'), 'success');
       this.changed();
       return;

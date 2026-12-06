@@ -1,5 +1,12 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
+import { emit } from '$lib/telemetry';
+
+/**
+ * How a Selection was opened, as `selection.started` names it: a song held (long-press), a song's
+ * "Select" in its menu (menu), or a folder's "Select songs" (folder).
+ */
+export type SelectionStart = 'long-press' | 'menu' | 'folder';
 
 /**
  * The Selection of one Songs Panel (CONTEXT.md): whether it is open, and the IDs of the songs
@@ -15,12 +22,13 @@ export class SongSelection {
    */
   generation = 0;
 
-  /** Opens the Selection with `ids` ticked, and only them. */
-  start(ids: Iterable<string>): void {
+  /** Opens the Selection with `ids` ticked, and only them, the way `how` says (counted). */
+  start(ids: Iterable<string>, how: SelectionStart): void {
     this.generation++;
     this.ticked.clear();
     for (const id of ids) this.ticked.add(id);
     this.active = true;
+    emit('selection.started', { detail: how });
   }
 
   toggle(id: string): void {

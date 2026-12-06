@@ -11,6 +11,7 @@
  */
 import { logger } from '$stores/LoggerStore.svelte';
 import { t } from '$i18n/binding.svelte';
+import { emit } from '$lib/telemetry';
 import {
   PROFILE_REPORT_REASONS,
   SONG_REPORT_REASONS,
@@ -183,6 +184,9 @@ export async function report(
     }
     if (answer.ok) {
       unsentNotes.delete(key);
+      emit(input.about === 'song' ? 'library.song.reported' : 'library.author.reported', {
+        detail: input.reason,
+      });
       logger.success(t('library_song:report_sent'));
       return;
     }

@@ -17,7 +17,8 @@ import type { ProfileId } from '$lib/sync/service';
 import type { SongPlace } from '$lib/sync/memory';
 import { language, t } from '$i18n/binding.svelte';
 import { musicText } from './messages';
-import { allowanceFullText, noRoomText } from './places';
+import { allowanceFullText, movedCount, noRoomText } from './places';
+import { emit } from '$lib/telemetry';
 import { music } from './switch.svelte';
 import { holdDialogs } from './noticeDialogs.svelte';
 import { fits, stillChosen } from './songChoice';
@@ -225,7 +226,13 @@ export async function moveSongsToAccount(): Promise<void> {
   try {
     const chosen = await chooseFor(engine, profile);
     if (chosen === null || chosen.length === 0) return;
-    sayMovedSongs(await engine.moveToAccount(chosen, { account: profile }));
+    const outcome = await engine.moveToAccount(chosen, { account: profile });
+    if (outcome.kind === 'moved')
+      emit('sync.move-songs.finished', {
+        value: movedCount(outcome),
+        value2: outcome.refused.length,
+      });
+    sayMovedSongs(outcome);
   } catch (error) {
     console.error('music: moving songs failed', error);
     logger.error(t('places:move_failed'), 8000);
