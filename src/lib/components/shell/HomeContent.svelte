@@ -1075,24 +1075,29 @@
     opacity: 0.8;
   }
 
-  /* On a phone in portrait, place the smaller icon inline with the heading so the description below
-     can span the full width the icon previously occupied. */
+  /* The library row's OPEN, a little narrower than the cards' as it always was. */
+  :global(.library-home-card) .home-open {
+    padding: 0.4rem 1.2rem;
+  }
+
+  /* On a phone in portrait, laid out as the Composer and Player cards are: the book, the title and
+     OPEN on one line, and the description under them across the card's whole width. */
   @media only screen and (max-width: 920px) and (orientation: portrait) {
     :global(.library-home-card) {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-rows: auto auto;
       align-items: center;
-      column-gap: 0.45rem;
-      row-gap: 0.2rem;
-      padding-top: 0.4rem;
-      padding-bottom: 0.4rem;
+      column-gap: 0.5rem;
+      row-gap: 0.25rem;
+      padding-top: 0.5rem;
+      padding-bottom: 0.6rem;
     }
 
     :global(.library-home-card) :global(.library-home-icon) {
       grid-column: 1;
       grid-row: 1;
-      font-size: 1.05rem;
+      font-size: 1.1rem;
     }
 
     .library-home-text {
@@ -1105,21 +1110,16 @@
     }
 
     .library-home-description {
-      grid-column: 1 / 3;
+      grid-column: 1 / -1;
       grid-row: 2;
+      line-height: 1rem;
     }
 
     :global(.library-home-card) .home-open {
-      padding: 0.4rem 1.2rem;
       grid-column: 3;
-      grid-row: 1 / -1;
-      margin-left: 0.35rem;
+      grid-row: 1;
+      padding: 0.4rem 1.5rem;
     }
-  }
-
-  /* The library row's OPEN, a little narrower than the cards' as it always was. */
-  :global(.library-home-card) .home-open {
-    padding: 0.4rem 1.2rem;
   }
 
   /* THE OTHER TOOLS: three equal glass buttons, the icon leading, the label
