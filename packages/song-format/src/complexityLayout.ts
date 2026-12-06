@@ -37,8 +37,17 @@ export type PlayableNoteRef = {
  */
 export type ComplexityLayout = {
   readonly id: string;
-  /** Maximum simultaneous fingers one hand can press/hold (5 for human hands). */
+  /**
+   * Fingers one hand plays with. On a Shape's own layout it is the human limit (4: nobody presses
+   * with all five, and three is the common most); the engine also grades the song for players who
+   * use fewer (beginners play with one finger per hand, or two) by lowering it.
+   */
   readonly maxFingersPerHand: number;
+  /**
+   * Hands the player uses (default 2). With 1, every key goes to the same hand and no chord is
+   * split between hands.
+   */
+  readonly hands?: 1 | 2;
   /**
    * Comfortable 2D diameter (in key-width units) one hand can span without strain.
    * Also sets the normalized movement scale so adjacent steps cost ~0 jump load on any layout.
@@ -54,6 +63,15 @@ export type ComplexityLayout = {
    * while an octave 7.0 requires stretching/shifting). Defaults to `maxOneHandWidth`.
    */
   readonly relaxedHandWidth?: number;
+  /**
+   * Distance (key-width units) between neighbouring fingers of a resting hand. A hand playing with
+   * f fingers reaches (f − 1) × spacing plus a little slack from the keys it last pressed without a
+   * finger travelling, so with one finger every change of key is a move; travel beyond it scores
+   * Movement & Jumps even when the wrist stays put, as on button grids where two resting hands reach
+   * every key. Left undefined where only the wrist shift is movement: lane strips (each finger rests
+   * over its own lane) and the piano (a finger position is free, its leaps shift the wrist).
+   */
+  readonly fingerSpacing?: number;
   /** Horizontal midpoint separating natural left-hand vs right-hand territory. */
   readonly splitX: number;
   /**
@@ -79,8 +97,12 @@ export type GridLayoutOptions = {
   readonly maxOneHandWidth?: number;
   readonly maxOneHandHeight?: number;
   readonly relaxedHandWidth?: number;
+  readonly fingerSpacing?: number;
   readonly maxFingersPerHand?: number;
 };
+
+/** The most fingers a hand plays with: nobody presses with all five, three is the common most. */
+export const HUMAN_FINGERS_PER_HAND = 4;
 
 /**
  * Builds a ComplexityLayout for any rectangular rows×columns button grid (Genshin 3×7, 2×7, 2×4;
@@ -111,11 +133,13 @@ export function createGridLayout(options: GridLayoutOptions): ComplexityLayout {
 
   return {
     id,
-    maxFingersPerHand: options.maxFingersPerHand ?? 5,
+    maxFingersPerHand: options.maxFingersPerHand ?? HUMAN_FINGERS_PER_HAND,
     oneHandSpan: options.oneHandSpan ?? defaultOneHandSpan,
     maxOneHandWidth: options.maxOneHandWidth ?? defaultMaxWidth,
     maxOneHandHeight: options.maxOneHandHeight ?? defaultMaxHeight,
     relaxedHandWidth: options.relaxedHandWidth ?? defaultMaxWidth,
+    // Neighbouring fingers rest on neighbouring buttons.
+    fingerSpacing: options.fingerSpacing ?? 1,
     splitX: (columns - 1) / 2,
     positionForNote(note: PlayableNoteRef): ButtonPosition | null {
       const slot = nominalToSlot !== null ? (nominalToSlot.get(note.nominal) ?? -1) : note.button;
@@ -182,7 +206,7 @@ export function createPianoLayout(options: PianoLayoutOptions = {}): ComplexityL
 
   return {
     id,
-    maxFingersPerHand: 5,
+    maxFingersPerHand: HUMAN_FINGERS_PER_HAND,
     oneHandSpan: 7.0,
     maxOneHandWidth: 7.6,
     maxOneHandHeight: 1.5,
@@ -234,7 +258,7 @@ export function createLaneStripLayout(lanes: number): ComplexityLayout {
   const half = Math.max(1, Math.ceil(lanes / 2));
   return {
     id: `vsrg-${lanes}k`,
-    maxFingersPerHand: 5,
+    maxFingersPerHand: HUMAN_FINGERS_PER_HAND,
     oneHandSpan: Math.max(1.5, half),
     maxOneHandWidth: Math.max(1.1, half - 0.8),
     maxOneHandHeight: 0.5,

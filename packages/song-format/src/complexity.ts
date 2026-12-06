@@ -11,8 +11,8 @@ import {
 } from './complexityLayout.ts';
 import { songGame } from './facts.ts';
 import { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
-import { PITCHES } from './limits.ts';
 import type { ComposedSongFile, RecordedSongFile, SongFile, VsrgSongFile } from './schema.ts';
+import { trackVoicings } from './voicing.ts';
 
 export const COMPLEXITY_LEVELS = [1, 2, 3, 4, 5] as const;
 export type ComplexityLevel = (typeof COMPLEXITY_LEVELS)[number];
@@ -31,8 +31,16 @@ export type ComplexityBreakdown = {
   readonly pillars: Readonly<Record<ComplexityPillar, number>>;
   /** Strongest pillars explaining why the song is hard (up to 3, empty for Level-1 songs). */
   readonly drivers: readonly ComplexityPillar[];
-  /** Whether the song plays comfortably one-handed, either way, or requires both hands. */
+  /**
+   * Whether a beginner plays it more easily one-handed, about as easily either way, or more easily
+   * with both hands splitting the keys between them.
+   */
   readonly handStyle: HandStyle;
+  /**
+   * The fewest fingers per hand (1..4) that cover the song's chords with both hands, a few stray
+   * chords aside. Beginners play with one or two; more is a sign of an advanced player.
+   */
+  readonly fingers: number;
   /** The ComplexityLayout id used to score the song (e.g. 'genshin-3x7', 'sky-3x5'). */
   readonly layout: string;
   /** True when passages exceed typical human hand reach, finger count, or per-hand tap limits. */
@@ -78,6 +86,24 @@ const LEGATO_TOLERANCE_MS = 25;
 const HAND_STRAIN_DECAY_MS = 240;
 /** Exponential decay time constant (ms) for same-button repeat (jack / trill) strain. */
 const JACK_STRAIN_DECAY_MS = 200;
+/** Movement load per normalized unit of wrist shift outside a hand's relaxed envelope. */
+const WRIST_SHIFT_WEIGHT = 0.95;
+/** Movement load per normalized unit of finger travel past a hand's free reach. */
+const FINGER_REACH_WEIGHT = 0.95;
+/** Reach past the farthest resting finger that is still free: a diagonal neighbour (√2) on a grid. */
+const FINGER_REACH_SLACK = 0.5;
+/** Ways of playing kept at each Chunk when choosing hands (see pruneBeam). */
+const HAND_BEAM_WIDTH = 6;
+/** Cheapest hand choices tried from each kept way of playing, per Chunk. */
+const HAND_CANDIDATES_KEPT = 3;
+/** Most fingers per hand a beginner plays with: one, or two. */
+const BEGINNER_FINGERS = 2;
+/** Share of a song's Chunks that may need more fingers than it is credited with (stray chords). */
+const STRAY_CHORD_SHARE = 0.01;
+/** Share of Chunks one hand may lack the fingers for and still be tried (see `complexity`). */
+const ONE_HAND_CHORD_SHARE = 0.1;
+/** One hand is "either" when its score is at most this much above both hands' at the same level. */
+const EITHER_HAND_MARGIN = 0.4;
 /** Per-note human timing jitter slack (ms) so recorded micro-timing is not graded as rhythmic chaos. */
 const RHYTHM_JITTER_MS = 25;
 
@@ -127,14 +153,15 @@ type HandChoice = {
   readonly rightPressed: boolean;
   readonly leftMove: number;
   readonly rightMove: number;
+  /** Finger travel past the hand's free reach from the keys this hand last pressed (0 when none). */
+  readonly leftReach: number;
+  readonly rightReach: number;
   readonly leftDtMs: number;
   readonly rightDtMs: number;
-  readonly twoHandRequired: boolean;
   readonly impossibleSpan: boolean;
   readonly fingerOverload: number;
   readonly gripLoad: number;
   readonly sustainOverlap: number;
-  readonly stretchedOneHand: boolean;
 };
 
 const EMPTY_HELD_ENDS: ReadonlyMap<number, number> = new Map();
@@ -145,6 +172,8 @@ type HandBox = {
   minY: number;
   maxY: number;
   lastPressMs: number;
+  /** The keys this hand pressed most recently, where its fingers travel from. */
+  lastKeys: readonly ButtonPosition[];
   /** Map of slot -> hold end timestamp for sustained keys held by this hand. */
   heldEnds: ReadonlyMap<number, number>;
 };
@@ -158,8 +187,6 @@ type BoxBounds = {
   readonly spanY: number;
   readonly diameter: number;
 };
-
-const PITCH_INDEX = new Map<string, number>(PITCHES.map((pitch, index) => [pitch, index]));
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -259,7 +286,7 @@ function extractSongEvents(
   layoutOverride: ComplexityLayout | undefined
 ): { layout: ComplexityLayout; events: ResolvedEvent[] } {
   const game = GAMES[gameId];
-  const hasSolo = song.tracks.some((track) => track.instrument.solo);
+  const voicings = trackVoicings(song, gameId);
   const starts = song.type === 'composed' ? columnStarts(song, gameId) : null;
   const lastCol = starts !== null ? starts.length - 1 : 0;
 
@@ -276,31 +303,17 @@ function extractSongEvents(
   const voiced: RawVoiced[] = [];
   const shapesSeen = new Set<string>();
 
-  for (const track of song.tracks) {
-    const inst = track.instrument;
-    if (inst.muted) continue;
-    if (hasSolo && !inst.solo) continue;
-    if (!Object.hasOwn(game.instruments, inst.name)) continue;
-
-    const rule = game.instruments[inst.name];
-    if (rule === undefined) continue;
-
-    const effectivePitch = inst.pitch === '' ? song.pitch : inst.pitch;
-    const basepointOffset = PITCH_INDEX.get(effectivePitch) ?? 0;
-
-    const soundingToButton = new Map<number, number>();
-    for (let button = 0; button < rule.soundings.length; button++) {
-      const sounding = rule.soundings[button];
-      if (sounding !== undefined && !soundingToButton.has(sounding)) {
-        soundingToButton.set(sounding, button);
-      }
-    }
+  for (const [trackIndex, track] of song.tracks.entries()) {
+    // Mute, Solo, the effective Basepoint and Stranded Notes, read as Keyboard Fit reads them.
+    const voicing = voicings[trackIndex];
+    if (voicing === null || voicing === undefined) continue;
+    const { rule, basepointOffset, buttonOf } = voicing;
 
     let trackHasVoiced = false;
     if (song.type === 'composed' && starts !== null) {
       for (const [column, noteNumber, span = 1] of track.notes) {
         const sounding = noteNumber - basepointOffset;
-        const button = soundingToButton.get(sounding);
+        const button = buttonOf(noteNumber);
         if (button === undefined) continue; // Stranded Note: skipped at playback.
         const nominal = rule.nominals[button];
         if (nominal === undefined) continue;
@@ -321,7 +334,7 @@ function extractSongEvents(
     } else if (song.type === 'recorded') {
       for (const [noteNumber, timeMs, durationMs = 0] of track.notes) {
         const sounding = noteNumber - basepointOffset;
-        const button = soundingToButton.get(sounding);
+        const button = buttonOf(noteNumber);
         if (button === undefined) continue; // Stranded Note: skipped at playback.
         const nominal = rule.nominals[button];
         if (nominal === undefined) continue;
@@ -604,14 +617,51 @@ function assignHands(chunks: readonly PlayableChunk[], layout: ComplexityLayout)
     return { ...shift, cost: (shift.dist / spanScale) * speedFactor * 1.35 };
   };
 
-  const boxes: { left: HandBox | null; right: HandBox | null } = { left: null, right: null };
-  let activeSingle: 'left' | 'right' = 'right';
+  const oneHanded = layout.hands === 1;
 
-  const choices: HandChoice[] = [];
+  /**
+   * How far past the hand's free reach its fingers travel from the keys it last pressed to
+   * `keys`: the shortest key-to-key distance, since the rest of a chord moves with the hand and its
+   * shape is graded as grip. The hand reaches its other fingers' keys for free: (f − 1) finger
+   * spacings plus slack with f fingers, nothing with one. 0 when the layout has no finger spacing or
+   * the hand has pressed nothing yet.
+   */
+  const free =
+    layout.fingerSpacing === undefined
+      ? undefined
+      : maxF <= 1
+        ? 0
+        : (maxF - 1) * layout.fingerSpacing + FINGER_REACH_SLACK;
+  const fingerReach = (box: HandBox | null, keys: readonly ButtonPosition[]): number => {
+    if (free === undefined || box === null || box.lastKeys.length === 0 || keys.length === 0) {
+      return 0;
+    }
+    let nearest = Infinity;
+    for (const from of box.lastKeys) {
+      for (const to of keys) {
+        const dist = moveDist(from, to);
+        if (dist < nearest) nearest = dist;
+      }
+    }
+    return Math.max(0, nearest - free);
+  };
+
+  let beam: HandState[] = [
+    {
+      left: null,
+      right: null,
+      activeSingle: 'right',
+      placement: 0,
+      cost: 0,
+      choice: null,
+      parent: null,
+    },
+  ];
 
   for (const chunk of chunks) {
-    const prevLeft = boxes.left;
-    const prevRight = boxes.right;
+    const nextBeam: HandState[] = [];
+
+    // What depends on the Chunk alone is worked out once, for every way of playing in the beam.
     const hasHeld = chunk.held.length > 0;
     const hasAnySustain = chunk.pressed.some((item) => item.sustainMs > LEGATO_TOLERANCE_MS);
 
@@ -623,9 +673,8 @@ function assignHands(chunks: readonly PlayableChunk[], layout: ComplexityLayout)
 
     const isPressedSlot = (slot: number): boolean =>
       pressedSlots === null ? true : pressedSlots.has(slot);
-
-    const leftDtMs = handFreeDtMs(prevLeft, chunk.timeMs);
-    const rightDtMs = handFreeDtMs(prevRight, chunk.timeMs);
+    const pressedOf = (group: readonly ButtonPosition[]): readonly ButtonPosition[] =>
+      pressedSlots === null ? group : group.filter((pos) => isPressedSlot(pos.slot));
 
     const sortedX =
       chunk.occupied.length <= 1
@@ -634,164 +683,223 @@ function assignHands(chunks: readonly PlayableChunk[], layout: ComplexityLayout)
     const total = sortedX.length;
     const allBounds = boundsOf(sortedX);
     const oneFit = handFits(sortedX, layout, allBounds);
+    const allPressed = pressedOf(sortedX);
+    const sortedY =
+      allBounds.spanY > allBounds.spanX * 1.2
+        ? [...chunk.occupied].sort((a, b) => b.y - a.y || a.x - b.x)
+        : null;
 
-    const heldContinuityPenalty = (
-      sideSlots: readonly ButtonPosition[],
-      otherBox: HandBox | null
-    ): number => {
-      if (!hasHeld || otherBox === null || otherBox.heldEnds.size === 0) return 0;
-      let switched = 0;
-      for (const pos of sideSlots) {
-        if (!isPressedSlot(pos.slot) && otherBox.heldEnds.has(pos.slot)) switched++;
+    type Split = {
+      readonly leftGroup: readonly ButtonPosition[];
+      readonly rightGroup: readonly ButtonPosition[];
+      readonly lFit: ReturnType<typeof handFits>;
+      readonly rFit: ReturnType<typeof handFits>;
+      readonly checkCrossX: boolean;
+    };
+    const splits: Split[] = [];
+    const addSplits = (ordered: readonly ButtonPosition[], checkCrossX: boolean) => {
+      const minSplit = total > maxF * 2 ? Math.floor(total / 2) : Math.max(1, total - maxF);
+      const maxSplit = total > maxF * 2 ? Math.floor(total / 2) : Math.min(total - 1, maxF);
+      for (let split = minSplit; split <= maxSplit; split++) {
+        const leftGroup = ordered.slice(0, split);
+        const rightGroup = ordered.slice(split);
+        splits.push({
+          leftGroup,
+          rightGroup,
+          lFit: handFits(leftGroup, layout),
+          rFit: handFits(rightGroup, layout),
+          checkCrossX,
+        });
       }
-      return switched * 12;
     };
+    if (layout.fixedSplit !== true && !oneHanded && total >= 2) {
+      addSplits(sortedX, true);
+      // Also consider vertical (Y) splitting when keys stack vertically (e.g. top-row melody +
+      // bottom-row bass at the same column, or future vertical/circular Shapes).
+      if (sortedY !== null) addSplits(sortedY, false);
+    }
 
-    type Candidate = {
-      left: readonly ButtonPosition[];
-      right: readonly ButtonPosition[];
-      leftMove: number;
-      rightMove: number;
-      leftNext: { minX: number; maxX: number; minY: number; maxY: number } | null;
-      rightNext: { minX: number; maxX: number; minY: number; maxY: number } | null;
-      cost: number;
-      fits: boolean;
-      overload: number;
-      spanOverflow: number;
-      grip: number;
-      twoHand: boolean;
-    };
+    for (const state of beam) {
+      const prevLeft = state.left;
+      const prevRight = state.right;
+      const activeSingle = state.activeSingle;
 
-    let best: Candidate | null = null;
-    const consider = (candidate: Candidate) => {
-      if (best === null || candidate.cost < best.cost) best = candidate;
-    };
+      const leftDtMs = handFreeDtMs(prevLeft, chunk.timeMs);
+      const rightDtMs = handFreeDtMs(prevRight, chunk.timeMs);
 
-    if (layout.fixedSplit === true) {
-      // Fixed-territory layouts (VSRG 4k/6k): left half always left hand, right half always right hand.
-      const leftGroup: ButtonPosition[] = [];
-      const rightGroup: ButtonPosition[] = [];
-      for (const pos of sortedX) {
-        if (pos.x < layout.splitX) leftGroup.push(pos);
-        else rightGroup.push(pos);
-      }
-      const lFit = handFits(leftGroup, layout);
-      const rFit = handFits(rightGroup, layout);
-      const lMove = leftGroup.length > 0 ? travelCost(prevLeft, lFit.bounds, leftDtMs) : null;
-      const rMove = rightGroup.length > 0 ? travelCost(prevRight, rFit.bounds, rightDtMs) : null;
-      consider({
-        left: leftGroup,
-        right: rightGroup,
-        leftMove: lMove?.dist ?? 0,
-        rightMove: rMove?.dist ?? 0,
-        leftNext:
-          lMove !== null
-            ? {
-                minX: lMove.nextMinX,
-                maxX: lMove.nextMaxX,
-                minY: lMove.nextMinY,
-                maxY: lMove.nextMaxY,
-              }
-            : null,
-        rightNext:
-          rMove !== null
-            ? {
-                minX: rMove.nextMinX,
-                maxX: rMove.nextMaxX,
-                minY: rMove.nextMinY,
-                maxY: rMove.nextMaxY,
-              }
-            : null,
-        cost: 0,
-        fits: lFit.fits && rFit.fits,
-        overload: lFit.overload + rFit.overload,
-        spanOverflow: lFit.spanOverflow + rFit.spanOverflow,
-        grip: Math.max(lFit.grip, rFit.grip) + 0.35 * Math.min(lFit.grip, rFit.grip),
-        twoHand: leftGroup.length > 0 && rightGroup.length > 0,
-      });
-    } else {
-      // 1. Single-hand candidates (all occupied notes on right hand, or all on left hand).
-      const allCenterX = (allBounds.minX + allBounds.maxX) / 2;
-      if (oneFit.fits) {
-        for (const side of ['right', 'left'] as const) {
-          const isRight = side === 'right';
-          const box = isRight ? prevRight : prevLeft;
-          const other = isRight ? prevLeft : prevRight;
-          const dtMs = isRight ? rightDtMs : leftDtMs;
-          const move = travelCost(box, allBounds, dtMs);
+      // Finger travel weighs in choosing the hand like a wrist shift does, so a far key goes to the
+      // hand that is nearer to it instead of making one hand hop across the grid.
+      const reachCost = (
+        box: HandBox | null,
+        group: readonly ButtonPosition[],
+        dtMs: number
+      ): number => {
+        const reach = fingerReach(box, pressedOf(group));
+        if (reach === 0) return 0;
+        const dtSec = Math.max(dtMs / 1000, 0.06);
+        const speedFactor = 1 / Math.min(1.6, Math.max(0.2, dtSec * 1.4));
+        return (reach / spanScale) * speedFactor * 1.35;
+      };
 
-          const activeBox = activeSingle === 'right' ? prevRight : prevLeft;
-          const shiftFromActive =
-            activeBox !== null ? boxShift(activeBox, allBounds, layout, moveDist).dist : 0;
+      const heldContinuityPenalty = (
+        sideSlots: readonly ButtonPosition[],
+        otherBox: HandBox | null
+      ): number => {
+        if (!hasHeld || otherBox === null || otherBox.heldEnds.size === 0) return 0;
+        let switched = 0;
+        for (const pos of sideSlots) {
+          if (!isPressedSlot(pos.slot) && otherBox.heldEnds.has(pos.slot)) switched++;
+        }
+        return switched * 12;
+      };
 
-          const recruitingNewHand = box === null && other !== null;
-          let switchCost = 0;
-          if (recruitingNewHand) {
-            // Only recruit the unused second hand when the active hand would have to shift outside
-            // its comfortable resting envelope (and prefers natural left/right side of splitX).
-            const naturalSide = isRight ? allCenterX > layout.splitX : allCenterX < layout.splitX;
-            switchCost = shiftFromActive === 0 ? 5.0 : naturalSide ? 1.55 : 2.5;
-          } else if (side !== activeSingle && other !== null) {
-            // Both hands already active: keep each hand on its own side without crossing.
-            const margin = spanScale * 0.2;
-            const wrongSide =
-              (isRight && prevLeft !== null && allCenterX < prevLeft.minX - margin) ||
-              (!isRight && prevRight !== null && allCenterX > prevRight.maxX + margin);
-            switchCost = wrongSide ? 3.5 : 0.22;
-          }
+      type Candidate = {
+        left: readonly ButtonPosition[];
+        right: readonly ButtonPosition[];
+        leftMove: number;
+        rightMove: number;
+        leftNext: { minX: number; maxX: number; minY: number; maxY: number } | null;
+        rightNext: { minX: number; maxX: number; minY: number; maxY: number } | null;
+        cost: number;
+        fits: boolean;
+        overload: number;
+        spanOverflow: number;
+        grip: number;
+        twoHand: boolean;
+      };
 
-          const sideBias =
-            prevLeft === null && prevRight === null
-              ? (isRight && allCenterX >= layout.splitX) ||
-                (!isRight && allCenterX <= layout.splitX)
-                ? 0
-                : 0.1
-              : 0;
+      const candidates: Candidate[] = [];
+      const consider = (candidate: Candidate) => {
+        candidates.push(candidate);
+      };
 
-          const continuity = heldContinuityPenalty(sortedX, other);
-          const crowdedOneHand = total >= 4 ? (total - 3) * 0.85 : 0;
-
-          consider({
-            left: isRight ? [] : sortedX,
-            right: isRight ? sortedX : [],
-            leftMove: isRight ? 0 : move.dist,
-            rightMove: isRight ? move.dist : 0,
-            leftNext: isRight
-              ? null
-              : {
-                  minX: move.nextMinX,
-                  maxX: move.nextMaxX,
-                  minY: move.nextMinY,
-                  maxY: move.nextMaxY,
-                },
-            rightNext: isRight
+      if (layout.fixedSplit === true && !oneHanded) {
+        // Fixed-territory layouts (VSRG 4k/6k): left half always left hand, right half always right hand.
+        const leftGroup: ButtonPosition[] = [];
+        const rightGroup: ButtonPosition[] = [];
+        for (const pos of sortedX) {
+          if (pos.x < layout.splitX) leftGroup.push(pos);
+          else rightGroup.push(pos);
+        }
+        const lFit = handFits(leftGroup, layout);
+        const rFit = handFits(rightGroup, layout);
+        const lMove = leftGroup.length > 0 ? travelCost(prevLeft, lFit.bounds, leftDtMs) : null;
+        const rMove = rightGroup.length > 0 ? travelCost(prevRight, rFit.bounds, rightDtMs) : null;
+        consider({
+          left: leftGroup,
+          right: rightGroup,
+          leftMove: lMove?.dist ?? 0,
+          rightMove: rMove?.dist ?? 0,
+          leftNext:
+            lMove !== null
               ? {
-                  minX: move.nextMinX,
-                  maxX: move.nextMaxX,
-                  minY: move.nextMinY,
-                  maxY: move.nextMaxY,
+                  minX: lMove.nextMinX,
+                  maxX: lMove.nextMaxX,
+                  minY: lMove.nextMinY,
+                  maxY: lMove.nextMaxY,
                 }
               : null,
-            cost:
-              move.cost + oneFit.grip * 0.9 + crowdedOneHand + switchCost + sideBias + continuity,
-            fits: true,
-            overload: 0,
-            spanOverflow: 0,
-            grip: oneFit.grip,
-            twoHand: false,
-          });
-        }
-      }
+          rightNext:
+            rMove !== null
+              ? {
+                  minX: rMove.nextMinX,
+                  maxX: rMove.nextMaxX,
+                  minY: rMove.nextMinY,
+                  maxY: rMove.nextMaxY,
+                }
+              : null,
+          cost: 0,
+          fits: lFit.fits && rFit.fits,
+          overload: lFit.overload + rFit.overload,
+          spanOverflow: lFit.spanOverflow + rFit.spanOverflow,
+          grip: Math.max(lFit.grip, rFit.grip) + 0.35 * Math.min(lFit.grip, rFit.grip),
+          twoHand: leftGroup.length > 0 && rightGroup.length > 0,
+        });
+      } else {
+        // 1. Single-hand candidates (all occupied notes on right hand, or all on left hand).
+        const allCenterX = (allBounds.minX + allBounds.maxX) / 2;
+        if (oneFit.fits) {
+          for (const side of oneHanded ? (['right'] as const) : (['right', 'left'] as const)) {
+            const isRight = side === 'right';
+            const box = isRight ? prevRight : prevLeft;
+            const other = isRight ? prevLeft : prevRight;
+            const dtMs = isRight ? rightDtMs : leftDtMs;
+            const move = travelCost(box, allBounds, dtMs);
 
-      // 2. Two-hand split candidates, pruned to O(maxFingersPerHand) splits.
-      const evaluateSplits = (ordered: readonly ButtonPosition[], checkCrossX: boolean) => {
-        const minSplit = total > maxF * 2 ? Math.floor(total / 2) : Math.max(1, total - maxF);
-        const maxSplit = total > maxF * 2 ? Math.floor(total / 2) : Math.min(total - 1, maxF);
-        for (let split = minSplit; split <= maxSplit; split++) {
-          const leftGroup = ordered.slice(0, split);
-          const rightGroup = ordered.slice(split);
-          const lFit = handFits(leftGroup, layout);
-          const rFit = handFits(rightGroup, layout);
+            const activeBox = activeSingle === 'right' ? prevRight : prevLeft;
+            const shiftFromActive =
+              activeBox !== null ? boxShift(activeBox, allBounds, layout, moveDist).dist : 0;
+            const reachFromActive = fingerReach(activeBox, allPressed);
+
+            const recruitingNewHand = box === null && other !== null;
+            let switchCost = 0;
+            if (recruitingNewHand) {
+              // Only recruit the unused second hand when the active hand would have to shift outside
+              // its comfortable resting envelope or stretch a finger past its free reach (and prefers
+              // natural left/right side of splitX).
+              const naturalSide = isRight ? allCenterX > layout.splitX : allCenterX < layout.splitX;
+              switchCost =
+                shiftFromActive === 0 && reachFromActive === 0 ? 5.0 : naturalSide ? 1.55 : 2.5;
+            } else if (side !== activeSingle && other !== null) {
+              // Both hands already active: keep each hand on its own side without crossing.
+              const margin = spanScale * 0.2;
+              const wrongSide =
+                (isRight && prevLeft !== null && allCenterX < prevLeft.minX - margin) ||
+                (!isRight && prevRight !== null && allCenterX > prevRight.maxX + margin);
+              switchCost = wrongSide ? 3.5 : 0.22;
+            }
+
+            const sideBias =
+              prevLeft === null && prevRight === null
+                ? (isRight && allCenterX >= layout.splitX) ||
+                  (!isRight && allCenterX <= layout.splitX)
+                  ? 0
+                  : 0.1
+                : 0;
+
+            const continuity = heldContinuityPenalty(sortedX, other);
+            const crowdedOneHand = total >= 4 ? (total - 3) * 0.85 : 0;
+
+            consider({
+              left: isRight ? [] : sortedX,
+              right: isRight ? sortedX : [],
+              leftMove: isRight ? 0 : move.dist,
+              rightMove: isRight ? move.dist : 0,
+              leftNext: isRight
+                ? null
+                : {
+                    minX: move.nextMinX,
+                    maxX: move.nextMaxX,
+                    minY: move.nextMinY,
+                    maxY: move.nextMaxY,
+                  },
+              rightNext: isRight
+                ? {
+                    minX: move.nextMinX,
+                    maxX: move.nextMaxX,
+                    minY: move.nextMinY,
+                    maxY: move.nextMaxY,
+                  }
+                : null,
+              cost:
+                move.cost +
+                reachCost(box, sortedX, dtMs) +
+                oneFit.grip * 0.9 +
+                crowdedOneHand +
+                switchCost +
+                sideBias +
+                continuity,
+              fits: true,
+              overload: 0,
+              spanOverflow: 0,
+              grip: oneFit.grip,
+              twoHand: false,
+            });
+          }
+        }
+
+        // 2. Two-hand split candidates, pruned to O(maxFingersPerHand) splits.
+        for (const { leftGroup, rightGroup, lFit, rFit, checkCrossX } of splits) {
           const lMove = travelCost(prevLeft, lFit.bounds, leftDtMs);
           const rMove = travelCost(prevRight, rFit.bounds, rightDtMs);
           const continuity =
@@ -824,6 +932,8 @@ function assignHands(chunks: readonly PlayableChunk[], layout: ComplexityLayout)
             cost:
               lMove.cost +
               rMove.cost +
+              reachCost(prevLeft, leftGroup, leftDtMs) +
+              reachCost(prevRight, rightGroup, rightDtMs) +
               (lFit.grip + rFit.grip) * 0.85 +
               twoHandOverhead +
               continuity +
@@ -836,142 +946,212 @@ function assignHands(chunks: readonly PlayableChunk[], layout: ComplexityLayout)
             twoHand: true,
           });
         }
-      };
+      }
 
-      if (total >= 2) {
-        evaluateSplits(sortedX, true);
-        // Also consider vertical (Y) splitting when keys stack vertically (e.g. top-row melody +
-        // bottom-row bass at the same column, or future vertical/circular Shapes).
-        if (allBounds.spanY > allBounds.spanX * 1.2) {
-          const sortedY = [...chunk.occupied].sort((a, b) => b.y - a.y || a.x - b.x);
-          evaluateSplits(sortedY, false);
+      // No hand can take the keys (one hand with too few fingers, or too wide a chord): the right
+      // hand presses them anyway, at the cost a split that cannot be played is charged.
+      const fallback = (): Candidate => ({
+        left: [],
+        right: sortedX,
+        leftMove: 0,
+        rightMove: travelCost(prevRight, allBounds, rightDtMs).dist,
+        leftNext: null,
+        rightNext: {
+          minX: allBounds.minX,
+          maxX: allBounds.maxX,
+          minY: allBounds.minY,
+          maxY: allBounds.maxY,
+        },
+        cost: oneFit.overload * 18 + oneFit.spanOverflow * 10,
+        fits: oneFit.fits,
+        overload: oneFit.overload,
+        spanOverflow: oneFit.spanOverflow,
+        grip: oneFit.grip,
+        twoHand: false,
+      });
+      candidates.sort((a, b) => a.cost - b.cost);
+      const kept = candidates.length > 0 ? candidates.slice(0, HAND_CANDIDATES_KEPT) : [fallback()];
+
+      for (const picked of kept) {
+        const leftPressed = hasHeld
+          ? picked.left.some((pos) => isPressedSlot(pos.slot))
+          : picked.left.length > 0;
+        const rightPressed = hasHeld
+          ? picked.right.some((pos) => isPressedSlot(pos.slot))
+          : picked.right.length > 0;
+
+        let sustainOverlap = 0;
+        if (hasHeld) {
+          let leftHeldCount = 0;
+          for (const pos of picked.left) {
+            if (!isPressedSlot(pos.slot)) leftHeldCount++;
+          }
+          let rightHeldCount = 0;
+          for (const pos of picked.right) {
+            if (!isPressedSlot(pos.slot)) rightHeldCount++;
+          }
+          if (leftPressed && leftHeldCount > 0) sustainOverlap += 0.9 * leftHeldCount;
+          if (rightPressed && rightHeldCount > 0) sustainOverlap += 0.9 * rightHeldCount;
+          if (leftPressed && rightHeldCount > 0 && !rightPressed)
+            sustainOverlap += 0.4 * rightHeldCount;
+          if (rightPressed && leftHeldCount > 0 && !leftPressed)
+            sustainOverlap += 0.4 * leftHeldCount;
         }
-      }
-    }
 
-    const picked: Candidate = best ?? {
-      left: [],
-      right: sortedX,
-      leftMove: 0,
-      rightMove: travelCost(prevRight, allBounds, rightDtMs).dist,
-      leftNext: null,
-      rightNext: {
-        minX: allBounds.minX,
-        maxX: allBounds.maxX,
-        minY: allBounds.minY,
-        maxY: allBounds.maxY,
-      },
-      cost: 0,
-      fits: oneFit.fits,
-      overload: oneFit.overload,
-      spanOverflow: oneFit.spanOverflow,
-      grip: oneFit.grip,
-      twoHand: false,
-    };
+        const leftKeys = leftPressed ? pressedOf(picked.left) : [];
+        const rightKeys = rightPressed ? pressedOf(picked.right) : [];
 
-    const leftPressed = hasHeld
-      ? picked.left.some((pos) => isPressedSlot(pos.slot))
-      : picked.left.length > 0;
-    const rightPressed = hasHeld
-      ? picked.right.some((pos) => isPressedSlot(pos.slot))
-      : picked.right.length > 0;
+        const choice: HandChoice = {
+          left: picked.left,
+          right: picked.right,
+          leftPressed,
+          rightPressed,
+          leftMove: leftPressed ? picked.leftMove : 0,
+          rightMove: rightPressed ? picked.rightMove : 0,
+          leftReach: fingerReach(prevLeft, leftKeys),
+          rightReach: fingerReach(prevRight, rightKeys),
+          leftDtMs,
+          rightDtMs,
+          impossibleSpan: !picked.fits && picked.spanOverflow > spanScale * 0.15,
+          fingerOverload: picked.overload,
+          gripLoad: picked.grip,
+          sustainOverlap,
+        };
 
-    let sustainOverlap = 0;
-    if (hasHeld) {
-      let leftHeldCount = 0;
-      for (const pos of picked.left) {
-        if (!isPressedSlot(pos.slot)) leftHeldCount++;
-      }
-      let rightHeldCount = 0;
-      for (const pos of picked.right) {
-        if (!isPressedSlot(pos.slot)) rightHeldCount++;
-      }
-      if (leftPressed && leftHeldCount > 0) sustainOverlap += 0.9 * leftHeldCount;
-      if (rightPressed && rightHeldCount > 0) sustainOverlap += 0.9 * rightHeldCount;
-      if (leftPressed && rightHeldCount > 0 && !rightPressed)
-        sustainOverlap += 0.4 * rightHeldCount;
-      if (rightPressed && leftHeldCount > 0 && !leftPressed) sustainOverlap += 0.4 * leftHeldCount;
-    }
-
-    // Only count as a stretched/full-hand grip when holding >= 3 keys or spanning > 65% of oneHandSpan.
-    const stretchedOneHand =
-      !picked.twoHand && (total >= 3 || allBounds.diameter > spanScale * 0.65);
-
-    choices.push({
-      left: picked.left,
-      right: picked.right,
-      leftPressed,
-      rightPressed,
-      leftMove: leftPressed ? picked.leftMove : 0,
-      rightMove: rightPressed ? picked.rightMove : 0,
-      leftDtMs,
-      rightDtMs,
-      twoHandRequired: !oneFit.fits,
-      impossibleSpan: !picked.fits && picked.spanOverflow > spanScale * 0.15,
-      fingerOverload: picked.overload,
-      gripLoad: picked.grip,
-      sustainOverlap,
-      stretchedOneHand,
-    });
-
-    const nextHeldMap = (
-      positions: readonly ButtonPosition[],
-      prior: HandBox | null
-    ): ReadonlyMap<number, number> => {
-      if (!hasAnySustain && (!hasHeld || prior === null || prior.heldEnds.size === 0)) {
-        return EMPTY_HELD_ENDS;
-      }
-      const map = new Map<number, number>();
-      for (const pos of positions) {
-        let newlyHeld: number | undefined;
-        if (hasAnySustain) {
-          for (const item of chunk.pressed) {
-            if (item.pos.slot === pos.slot && item.sustainMs > LEGATO_TOLERANCE_MS) {
-              newlyHeld = chunk.timeMs + item.sustainMs;
-              break;
+        const nextHeldMap = (
+          positions: readonly ButtonPosition[],
+          prior: HandBox | null
+        ): ReadonlyMap<number, number> => {
+          if (!hasAnySustain && (!hasHeld || prior === null || prior.heldEnds.size === 0)) {
+            return EMPTY_HELD_ENDS;
+          }
+          const map = new Map<number, number>();
+          for (const pos of positions) {
+            let newlyHeld: number | undefined;
+            if (hasAnySustain) {
+              for (const item of chunk.pressed) {
+                if (item.pos.slot === pos.slot && item.sustainMs > LEGATO_TOLERANCE_MS) {
+                  newlyHeld = chunk.timeMs + item.sustainMs;
+                  break;
+                }
+              }
+            }
+            if (newlyHeld !== undefined) {
+              map.set(pos.slot, newlyHeld);
+            } else if (hasHeld && !isPressedSlot(pos.slot) && prior !== null) {
+              const carried = prior.heldEnds.get(pos.slot);
+              if (carried !== undefined) map.set(pos.slot, carried);
             }
           }
+          return map.size === 0 ? EMPTY_HELD_ENDS : map;
+        };
+
+        let nextLeft = prevLeft;
+        let nextRight = prevRight;
+        let nextActive = activeSingle;
+        if (picked.left.length > 0 && picked.leftNext !== null) {
+          nextLeft = {
+            minX: picked.leftNext.minX,
+            maxX: picked.leftNext.maxX,
+            minY: picked.leftNext.minY,
+            maxY: picked.leftNext.maxY,
+            lastPressMs: leftPressed ? chunk.timeMs : (prevLeft?.lastPressMs ?? chunk.timeMs),
+            lastKeys: leftPressed ? leftKeys : (prevLeft?.lastKeys ?? []),
+            heldEnds: nextHeldMap(picked.left, prevLeft),
+          };
+          if (!picked.twoHand) nextActive = 'left';
+        } else if (prevLeft !== null && prevLeft.heldEnds.size > 0) {
+          nextLeft = { ...prevLeft, heldEnds: EMPTY_HELD_ENDS };
         }
-        if (newlyHeld !== undefined) {
-          map.set(pos.slot, newlyHeld);
-        } else if (hasHeld && !isPressedSlot(pos.slot) && prior !== null) {
-          const carried = prior.heldEnds.get(pos.slot);
-          if (carried !== undefined) map.set(pos.slot, carried);
+
+        if (picked.right.length > 0 && picked.rightNext !== null) {
+          nextRight = {
+            minX: picked.rightNext.minX,
+            maxX: picked.rightNext.maxX,
+            minY: picked.rightNext.minY,
+            maxY: picked.rightNext.maxY,
+            lastPressMs: rightPressed ? chunk.timeMs : (prevRight?.lastPressMs ?? chunk.timeMs),
+            lastKeys: rightPressed ? rightKeys : (prevRight?.lastKeys ?? []),
+            heldEnds: nextHeldMap(picked.right, prevRight),
+          };
+          if (!picked.twoHand) nextActive = 'right';
+        } else if (prevRight !== null && prevRight.heldEnds.size > 0) {
+          nextRight = { ...prevRight, heldEnds: EMPTY_HELD_ENDS };
         }
+
+        nextBeam.push({
+          left: nextLeft,
+          right: nextRight,
+          activeSingle: nextActive,
+          placement: placementOf(nextLeft, nextRight, nextActive),
+          cost: state.cost + picked.cost,
+          choice,
+          parent: state,
+        });
       }
-      return map.size === 0 ? EMPTY_HELD_ENDS : map;
-    };
-
-    if (picked.left.length > 0 && picked.leftNext !== null) {
-      boxes.left = {
-        minX: picked.leftNext.minX,
-        maxX: picked.leftNext.maxX,
-        minY: picked.leftNext.minY,
-        maxY: picked.leftNext.maxY,
-        lastPressMs: leftPressed ? chunk.timeMs : (prevLeft?.lastPressMs ?? chunk.timeMs),
-        heldEnds: nextHeldMap(picked.left, prevLeft),
-      };
-      if (!picked.twoHand) activeSingle = 'left';
-    } else if (prevLeft !== null && prevLeft.heldEnds.size > 0) {
-      prevLeft.heldEnds = EMPTY_HELD_ENDS;
     }
-
-    if (picked.right.length > 0 && picked.rightNext !== null) {
-      boxes.right = {
-        minX: picked.rightNext.minX,
-        maxX: picked.rightNext.maxX,
-        minY: picked.rightNext.minY,
-        maxY: picked.rightNext.maxY,
-        lastPressMs: rightPressed ? chunk.timeMs : (prevRight?.lastPressMs ?? chunk.timeMs),
-        heldEnds: nextHeldMap(picked.right, prevRight),
-      };
-      if (!picked.twoHand) activeSingle = 'right';
-    } else if (prevRight !== null && prevRight.heldEnds.size > 0) {
-      prevRight.heldEnds = EMPTY_HELD_ENDS;
-    }
+    beam = pruneBeam(nextBeam);
   }
 
+  // The cheapest way through the whole song, read back from its last Chunk.
+  let cheapest: HandState | null = null;
+  for (const state of beam) {
+    if (cheapest === null || state.cost < cheapest.cost) cheapest = state;
+  }
+  const choices = new Array<HandChoice>(chunks.length);
+  for (let i = chunks.length - 1, at = cheapest; i >= 0 && at !== null; i--, at = at.parent) {
+    if (at.choice !== null) choices[i] = at.choice;
+  }
   return choices;
+}
+
+/**
+ * One way of playing the song up to a Chunk: where each hand is, the hand last playing alone, the
+ * summed cost of every hand choice so far, and the state it came from.
+ */
+type HandState = {
+  readonly left: HandBox | null;
+  readonly right: HandBox | null;
+  readonly activeSingle: 'left' | 'right';
+  /** Hash of the keys each hand last pressed and the hand last playing alone (see pruneBeam). */
+  readonly placement: number;
+  readonly cost: number;
+  readonly choice: HandChoice | null;
+  readonly parent: HandState | null;
+};
+
+/**
+ * Keeps the HAND_BEAM_WIDTH cheapest ways of playing so far, one per hand placement (the keys each
+ * hand last pressed and the hand last playing alone), so a choice that only pays off a few Chunks
+ * later (leaving a hand on the bass for the next bass note) is not lost to a greedy one.
+ */
+function pruneBeam(states: HandState[]): HandState[] {
+  states.sort((a, b) => a.cost - b.cost);
+  const kept: HandState[] = [];
+  const seen = new Set<number>();
+  for (const state of states) {
+    if (seen.has(state.placement)) continue;
+    seen.add(state.placement);
+    kept.push(state);
+    if (kept.length >= HAND_BEAM_WIDTH) break;
+  }
+  return kept;
+}
+
+/** 32-bit hash of a hand placement; a rare collision only drops one of two ways of playing. */
+function placementOf(
+  left: HandBox | null,
+  right: HandBox | null,
+  activeSingle: 'left' | 'right'
+): number {
+  let hash = activeSingle === 'left' ? 1 : 2;
+  for (const box of [left, right]) {
+    hash = Math.imul(hash, 0x9e3779b1) ^ (box === null ? 0xffff : box.lastKeys.length);
+    if (box !== null) {
+      for (const pos of box.lastKeys) hash = Math.imul(hash ^ (pos.slot + 1), 0x85ebca6b);
+    }
+  }
+  return hash | 0;
 }
 
 /**
@@ -1141,6 +1321,7 @@ function emptyComplexity(layoutId: string): Complexity {
       pillars: { pace: 0, chords: 0, jumps: 0, hands: 0, rhythm: 0 },
       drivers: [],
       handStyle: 'one-hand',
+      fingers: 1,
       layout: layoutId,
       beyondHuman: false,
       beyondHumanReasons: [],
@@ -1191,6 +1372,11 @@ function activeWindowStarts(chunks: readonly PlayableChunk[]): number[] {
 /**
  * Computes how hard `song` is to play by hand on its active Shape (or an explicit `options.layout`),
  * returning both a glanceable 1–5 level and a five-pillar "why it is hard" breakdown.
+ *
+ * The level is graded for a beginner, who plays with one finger per hand, or two: with as few
+ * fingers as the song's chords allow (one, or two when it needs more), and with one hand or both,
+ * whichever is easier (which also sets the hand style). The breakdown says how many fingers per
+ * hand the song needs, up to the human limit of four.
  */
 export function complexity(song: SongFile, options: ComplexityOptions = {}): Complexity {
   const gameId = songGame(song);
@@ -1202,6 +1388,86 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
   const chunks = buildChunks(events);
   if (chunks.length === 0) return emptyComplexity(layout.id);
 
+  const maxFingers = Math.max(1, layout.maxFingersPerHand);
+  const scores = new Map<string, PlayerScore>();
+  const scoreFor = (fingers: number, handCount: 1 | 2): PlayerScore => {
+    const key = `${fingers}:${handCount}`;
+    const known = scores.get(key);
+    if (known !== undefined) return known;
+    const player: ComplexityLayout = { ...layout, maxFingersPerHand: fingers, hands: handCount };
+    const scored = scoreForPlayer(chunks, player);
+    scores.set(key, scored);
+    return scored;
+  };
+
+  // Fingers needed: the fewest per hand that cover the song's chords with both hands (a chord of
+  // up to 2f keys splits f + f), letting a few stray chords be thinned (STRAY_CHORD_SHARE, at
+  // least one).
+  const strayAllowance = Math.max(1, Math.floor(chunks.length * STRAY_CHORD_SHARE));
+  const chunksOver = (keys: number): number =>
+    chunks.reduce((count, chunk) => (chunk.occupied.length > keys ? count + 1 : count), 0);
+  let fingers = 1;
+  while (fingers < maxFingers && chunksOver(fingers * 2) > strayAllowance) fingers++;
+
+  // The beginner's way: as few fingers as the chords allow, at most BEGINNER_FINGERS, on one hand
+  // or both, whichever is easier. One hand plays a few chords it lacks the fingers for at a cost
+  // (the grading trims them like any flourish), but is not tried when such chords are common.
+  const beginnerFingers = Math.min(fingers, BEGINNER_FINGERS, maxFingers);
+  const bothHands = scoreFor(beginnerFingers, 2);
+  let oneHandFingers = 1;
+  while (
+    oneHandFingers < Math.min(BEGINNER_FINGERS, maxFingers) &&
+    chunksOver(oneHandFingers) > strayAllowance
+  ) {
+    oneHandFingers++;
+  }
+  const oneHand =
+    chunksOver(oneHandFingers) > chunks.length * ONE_HAND_CHORD_SHARE
+      ? null
+      : scoreFor(oneHandFingers, 1);
+  const oneScore = oneHand?.complexity.score ?? Infinity;
+  const bothScore = bothHands.complexity.score;
+  const graded = oneHand !== null && oneScore <= bothScore ? oneHand : bothHands;
+  const handStyle: HandStyle =
+    oneScore <= bothScore
+      ? 'one-hand'
+      : oneScore <= bothScore + EITHER_HAND_MARGIN &&
+          oneHand?.complexity.level === bothHands.complexity.level
+        ? 'either'
+        : 'two-hands';
+  const reference = scoreFor(fingers, 2);
+
+  // Physical limits are a skilled player's: the hands credited with the fingers the song needs,
+  // and more keys at once than two hands of HUMAN_FINGERS_PER_HAND (or chords that need more).
+  const tooManyKeys = reference.maxOccupied > maxFingers * 2;
+  const beyondHumanReasons: BeyondHumanReason[] = [
+    ...(tooManyKeys ? (['too-many-keys'] as const) : []),
+    ...reference.beyondHumanReasons,
+  ];
+
+  return {
+    ...graded.complexity,
+    breakdown: {
+      ...graded.complexity.breakdown,
+      handStyle,
+      fingers,
+      beyondHuman: beyondHumanReasons.length > 0,
+      beyondHumanReasons,
+    },
+  };
+}
+
+/** One kind of player's grading of a song, before the beginner's way is picked from several. */
+type PlayerScore = {
+  /** Graded for this player; the hand style and physical limits are settled by `complexity`. */
+  readonly complexity: Complexity;
+  /** The most keys pressed or held at once. */
+  readonly maxOccupied: number;
+  readonly beyondHumanReasons: readonly BeyondHumanReason[];
+};
+
+/** Grades `chunks` for the player `layout` describes (its fingers per hand and hand count). */
+function scoreForPlayer(chunks: readonly PlayableChunk[], layout: ComplexityLayout): PlayerScore {
   const hands = assignHands(chunks, layout);
   const spanScale = Math.max(layout.oneHandSpan, 0.5);
   const novelties = computeChunkNovelty(chunks, spanScale);
@@ -1232,8 +1498,6 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
 
   let maxOccupied = 0;
   let impossibleSpanChunks = 0;
-  let requiredTwoHandChunks = 0;
-  let stretchedOneHandChunks = 0;
 
   const spanNorm = Math.max(spanScale / 2.6, 0.4);
 
@@ -1244,9 +1508,7 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
 
     const occupiedCount = chunk.occupied.length;
     if (occupiedCount > maxOccupied) maxOccupied = occupiedCount;
-    if (choice.impossibleSpan || choice.fingerOverload > 0) impossibleSpanChunks++;
-    if (choice.twoHandRequired) requiredTwoHandChunks++;
-    if (choice.stretchedOneHand) stretchedOneHandChunks++;
+    if (choice.impossibleSpan) impossibleSpanChunks++;
 
     // 1. Pace & Bursts: decaying per-hand strain (L2 norm) blended with global stream strain,
     // plus fast same-key jack and fast-hand trill strain.
@@ -1328,19 +1590,19 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
     const overloadExtra = choice.fingerOverload * 2.4 + (choice.impossibleSpan ? 2.5 : 0);
     chordScore[i] = baseChord + gripExtra + choice.sustainOverlap + overloadExtra;
 
-    // 3. Movement & Jumps: per-hand wrist shift divided by THAT HAND's own free travel time.
-    let maxJump = 0;
-    if (choice.leftMove > 0) {
-      const dtSec = clamp(choice.leftDtMs / 1000, 0.08, 1.5);
-      const rate = (choice.leftMove / spanNorm / Math.pow(dtSec, 0.65)) * 0.95;
-      if (rate > maxJump) maxJump = rate;
-    }
-    if (choice.rightMove > 0) {
-      const dtSec = clamp(choice.rightDtMs / 1000, 0.08, 1.5);
-      const rate = (choice.rightMove / spanNorm / Math.pow(dtSec, 0.65)) * 0.95;
-      if (rate > maxJump) maxJump = rate;
-    }
-    jumpScore[i] = maxJump;
+    // 3. Movement & Jumps: per-hand wrist shift, or finger travel past the free reach when larger,
+    // divided by THAT HAND's own free travel time.
+    const travelRate = (dist: number, dtMs: number, weight: number): number => {
+      if (dist <= 0) return 0;
+      const dtSec = clamp(dtMs / 1000, 0.08, 1.5);
+      return (dist / spanNorm / Math.pow(dtSec, 0.65)) * weight;
+    };
+    jumpScore[i] = Math.max(
+      travelRate(choice.leftMove, choice.leftDtMs, WRIST_SHIFT_WEIGHT),
+      travelRate(choice.rightMove, choice.rightDtMs, WRIST_SHIFT_WEIGHT),
+      travelRate(choice.leftReach, choice.leftDtMs, FINGER_REACH_WEIGHT),
+      travelRate(choice.rightReach, choice.rightDtMs, FINGER_REACH_WEIGHT)
+    );
 
     // 4. Two-Hand Coordination: simultaneous two-hand chords, hold-vs-play asymmetry, and
     // cross-hand alternation (kept modest for trivial single-note L-R-L-R so 2-hand alternation
@@ -1392,7 +1654,6 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
   const combinedWindows: number[] = [];
   const maxHandRateWindows: number[] = [];
   const jackRateWindows: number[] = [];
-  const twoHandWindowFlags: number[] = [];
 
   let from = 0;
   let to = 0;
@@ -1523,7 +1784,6 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
     combinedWindows.push(wCombined);
     maxHandRateWindows.push(Math.max(leftPressCount, rightPressCount) / windowSec);
     jackRateWindows.push(sumJack / windowSec);
-    twoHandWindowFlags.push(bothInWindow || bothActive > 0 ? 1 : 0);
   }
 
   const minWindows = Math.max(1, Math.ceil(MIN_EFFECTIVE_SPAN_MS / COMPLEXITY_STEP_MS));
@@ -1573,45 +1833,30 @@ export function complexity(song: SongFile, options: ComplexityOptions = {}): Com
     }
   }
 
-  // Hand style based on sustained active-window two-hand usage (not isolated one-off chords).
-  const twoHandWindows = twoHandWindowFlags.reduce((sum, flag) => sum + flag, 0);
-  const twoHandShare =
-    twoHandWindowFlags.length > 0 ? twoHandWindows / twoHandWindowFlags.length : 0;
-  const requiredShare = requiredTwoHandChunks / n;
-  const stretchShare = stretchedOneHandChunks / n;
-  const handStyle: HandStyle =
-    requiredShare >= 0.15 ||
-    (requiredTwoHandChunks >= 2 && twoHandShare >= 0.25) ||
-    twoHandShare >= 0.35 ||
-    rawPillars.hands >= 2.8
-      ? 'two-hands'
-      : requiredTwoHandChunks >= 1 ||
-          twoHandShare >= 0.1 ||
-          stretchShare >= 0.2 ||
-          rawPillars.hands >= 1.1 ||
-          rawPillars.chords >= 1.5
-        ? 'either'
-        : 'one-hand';
-
-  // Physical beyond-human limits (per-hand speed, impossible span, or >10 simultaneous fingers).
+  // Physical beyond-human limits of speed and span; too many keys at once is settled by
+  // `complexity` against the human finger limit.
   const peakSingleHandRate = aggregateActiveWindows(maxHandRateWindows, minWindows);
   const peakJackRate = aggregateActiveWindows(jackRateWindows, minWindows);
   const beyondHumanReasons: BeyondHumanReason[] = [];
-  if (maxOccupied > layout.maxFingersPerHand * 2) beyondHumanReasons.push('too-many-keys');
   if (impossibleSpanChunks >= 2) beyondHumanReasons.push('unreachable-span');
   if (peakSingleHandRate > 11 || peakJackRate > 10) beyondHumanReasons.push('extreme-speed');
 
   return {
-    level,
-    score: round2(rawScore),
-    breakdown: {
-      pillars: displayPillars,
-      drivers,
-      handStyle,
-      layout: layout.id,
-      beyondHuman: beyondHumanReasons.length > 0,
-      beyondHumanReasons,
+    complexity: {
+      level,
+      score: round2(rawScore),
+      breakdown: {
+        pillars: displayPillars,
+        drivers,
+        handStyle: 'either',
+        fingers: layout.maxFingersPerHand,
+        layout: layout.id,
+        beyondHuman: beyondHumanReasons.length > 0,
+        beyondHumanReasons,
+      },
     },
+    maxOccupied,
+    beyondHumanReasons,
   };
 }
 

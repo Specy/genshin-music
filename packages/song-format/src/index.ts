@@ -55,6 +55,7 @@ export {
   createGridLayout,
   createLaneStripLayout,
   createPianoLayout,
+  HUMAN_FINGERS_PER_HAND,
   layoutForGameShape,
   type ButtonPosition,
   type ComplexityLayout,
@@ -63,6 +64,7 @@ export {
   type PianoLayoutOptions,
   type PlayableNoteRef,
 } from './complexityLayout.ts';
+export { keyboardFit, keyboardFitFromRaw, type KeyboardFit } from './keyboardFit.ts';
 export { KEY_PATTERN, LIMITS, PITCHES, PUBLISHED_SONG_ID_PATTERN } from './limits.ts';
 export { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
 export type { GameRules, InstrumentRule, ShapeRule } from './gameRules.ts';

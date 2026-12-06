@@ -55,6 +55,7 @@ function rulesFromRegistry() {
                         sustain: inst.sustain !== undefined && inst.sustain.loopMode !== 'one-shot',
                         nominals: inst.notes.map(note => note.nominal),
                         soundings: inst.notes.map(note => note.sounding),
+                        assigned: inst.notes.flatMap((note, button) => (note.pitched ? [] : [button])),
                     },
                 ])
         )
@@ -62,6 +63,7 @@ function rulesFromRegistry() {
         return [id, {
             storageId: meta.gameJson.storageId,
             tempoChangers: meta.gameJson.composer.tempoChangers.map(changer => changer.changer),
+            defaultInstrument: defaultName,
             canonicalShape: meta.instruments[defaultName].shape,
             gridColumns: meta.gameJson.notes.perRow,
             canonicalNoteIds: meta.gameJson.notes.canonicalNoteIds,

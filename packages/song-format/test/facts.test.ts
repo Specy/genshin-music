@@ -149,6 +149,7 @@ describe('complexity', () => {
         pillars: { pace: 0, chords: 0, jumps: 0, hands: 0, rhythm: 0 },
         drivers: [],
         handStyle: 'one-hand',
+        fingers: 1,
         layout: 'genshin-3x7',
         beyondHuman: false,
         beyondHumanReasons: [],
@@ -321,9 +322,10 @@ describe('complexity', () => {
 
     expect(onGrid.breakdown.layout).toBe('genshin-3x7');
     expect(onPiano.breakdown.layout).toBe('straight-piano');
+    // A beginner rests one finger of each hand on each octave, on either keyboard.
     expect(onGrid.breakdown.pillars.jumps).toBe(0);
-    expect(onPiano.breakdown.pillars.jumps).toBeGreaterThan(1.0);
-    expect(onPiano.score).toBeGreaterThan(onGrid.score);
+    expect(onPiano.breakdown.pillars.jumps).toBe(0);
+    expect(onGrid.breakdown.handStyle).toBe('two-hands');
 
     // 5-finger piano position C4<->G4 requires zero wrist shift, and Sky Contrabass (24..35)
     // stays in range of the default 88-key piano layout.
@@ -430,7 +432,21 @@ describe('complexity', () => {
         ],
       ])
     );
-    expect(fastRhSlowLh.breakdown.pillars.jumps).toBe(0);
+    // The same 2-key bass skip every 400ms: finger travel is graded on the left hand's own time.
+    const fastRhFastLh = complexity(
+      recorded([
+        [
+          'Lyre',
+          [
+            ...Array.from({ length: 80 }, (_, i) => [[79, 81, 83, 81][i % 4] ?? 79, i * 200]),
+            ...Array.from({ length: 40 }, (_, i) => [i % 2 === 0 ? 48 : 52, i * 400 + 100]),
+          ],
+        ],
+      ])
+    );
+    expect(fastRhFastLh.breakdown.pillars.jumps).toBeGreaterThan(
+      fastRhSlowLh.breakdown.pillars.jumps
+    );
 
     // Sustained hold 0..2000ms then immediate jump at 2010ms leaves only 10ms of free travel time.
     const holdJumpNotes = Array.from({ length: 10 }, (_, i) => [
@@ -466,33 +482,88 @@ describe('complexity', () => {
     expect(retap.breakdown.handStyle).toBe('one-hand');
   });
 
-  it('orders 1-hand trills above 2-hand alternation and keeps stationary A-S-D-F jump-free', () => {
-    const oneHandTrill8 = complexity(
+  it('plays fast alternation with both hands, the way a beginner would', () => {
+    // With one finger per hand, a trill on neighbours and a leap across the grid are both two
+    // fingers taking turns: neither is graded harder than the other.
+    const trill8 = complexity(
       recorded([['Lyre', Array.from({ length: 96 }, (_, i) => [i % 2 === 0 ? 60 : 62, i * 125])]])
     );
-    const twoHandAlt8 = complexity(
+    const leap8 = complexity(
       recorded([['Lyre', Array.from({ length: 96 }, (_, i) => [i % 2 === 0 ? 60 : 71, i * 125])]])
     );
-    expect(oneHandTrill8.score).toBeGreaterThan(twoHandAlt8.score + 1);
-    expect(oneHandTrill8.breakdown.pillars.pace).toBeGreaterThan(twoHandAlt8.breakdown.pillars.pace);
+    expect(trill8.breakdown.handStyle).toBe('two-hands');
+    expect(leap8.breakdown.handStyle).toBe('two-hands');
+    expect(Math.abs(trill8.score - leap8.score)).toBeLessThan(0.5);
 
     const skyCrossRow5 = complexity(
       recorded([['Piano', Array.from({ length: 60 }, (_, i) => [i % 2 === 0 ? 67 : 69, i * 200])]], 'Sky')
     );
     expect(skyCrossRow5.level).toBeLessThanOrEqual(2);
 
-    const asdf8 = complexity(
-      recorded([['Lyre', Array.from({ length: 96 }, (_, i) => [[60, 62, 64, 65][i % 4] ?? 60, i * 125])]])
-    );
+    // Sweeping all seven columns is no easier than cycling four.
     const sweep7Col8 = complexity(
       recorded([
         ['Lyre', Array.from({ length: 98 }, (_, i) => [[72, 74, 76, 77, 79, 81, 83][i % 7] ?? 72, i * 125])],
       ])
     );
-    expect(asdf8.breakdown.pillars.jumps).toBe(0);
-    expect(asdf8.breakdown.handStyle).toBe('one-hand');
+    const asdfCycle8 = complexity(
+      recorded([['Lyre', Array.from({ length: 96 }, (_, i) => [[60, 62, 64, 65][i % 4] ?? 60, i * 125])]])
+    );
     expect(sweep7Col8.breakdown.handStyle).toBe('two-hands');
-    expect(sweep7Col8.score).toBeGreaterThanOrEqual(asdf8.score);
+    expect(sweep7Col8.score).toBeGreaterThanOrEqual(asdfCycle8.score);
+  });
+
+  it('grades movement for a beginner, who plays with one finger per hand', () => {
+    const at300 = (keys: number[]) =>
+      complexity(
+        recorded([['Lyre', Array.from({ length: 64 }, (_, i) => [keys[i % keys.length] ?? 60, i * 300])]])
+      );
+    // Repeating one key never moves; stepping to neighbours moves a little; leaping between the
+    // grid's corners moves far.
+    const repeat = at300([60]);
+    const steps = at300([60, 62, 64, 62]);
+    const corners = at300([48, 83, 59, 72]);
+    expect(repeat.breakdown.pillars.jumps).toBe(0);
+    expect(steps.breakdown.pillars.jumps).toBeGreaterThan(0.4);
+    expect(corners.breakdown.pillars.jumps).toBeGreaterThan(steps.breakdown.pillars.jumps + 1);
+    expect(corners.score).toBeGreaterThan(steps.score);
+
+    // Finger travel is a grid's: lane strips keep fingers over their own lanes and the piano's
+    // leaps are wrist shifts.
+    expect(createLaneStripLayout(4).fingerSpacing).toBeUndefined();
+    expect(createPianoLayout().fingerSpacing).toBeUndefined();
+  });
+
+  it('says how many fingers per hand the chords need, up to the human four', () => {
+    const chords = (keys: number[]) => complexity(steady(24, 500, keys));
+    const melody = complexity(steady(24, 300, [60]));
+    const triads = chords([48, 52, 55]);
+    const fourKeys = chords([48, 52, 55, 60]);
+    const sixKeys = chords([48, 52, 55, 60, 64, 67]);
+    const eightKeys = chords([48, 50, 52, 53, 72, 74, 76, 77]);
+    const nineKeys = chords([48, 50, 52, 53, 55, 57, 60, 62, 64]);
+    expect(melody.breakdown.fingers).toBe(1);
+    // Three keys split two and one between the hands; four split two and two.
+    expect(triads.breakdown.fingers).toBe(2);
+    expect(fourKeys.breakdown.fingers).toBe(2);
+    expect(sixKeys.breakdown.fingers).toBe(3);
+    expect(eightKeys.breakdown.fingers).toBe(4);
+    expect(eightKeys.breakdown.beyondHumanReasons).not.toContain('too-many-keys');
+    expect(nineKeys.breakdown.fingers).toBe(4);
+    expect(nineKeys.breakdown.beyondHumanReasons).toContain('too-many-keys');
+    // A beginner, with two fingers per hand, finds six-key chords far harder than triads.
+    expect(sixKeys.level).toBeGreaterThan(triads.level);
+
+    // One stray big chord does not raise the fingers a whole song needs.
+    const strayChord = complexity(
+      recorded([
+        [
+          'Lyre',
+          [...Array.from({ length: 120 }, (_, i) => [60, i * 400]), [48, 60_000], [52, 60_000], [55, 60_000]],
+        ],
+      ])
+    );
+    expect(strayChord.breakdown.fingers).toBe(1);
   });
 
   it('tolerates ±25ms human timing jitter and 3:1 dotted rhythms without inflating Rhythm', () => {
@@ -528,14 +599,12 @@ describe('complexity', () => {
     expect(twoHand14.breakdown.beyondHuman).toBe(false);
     expect(twoHand14.breakdown.beyondHumanReasons).toEqual([]);
 
-    // 13/s on one hand triggers extreme-speed.
-    const oneHand13 = complexity(
-      recorded([['Lyre', Array.from({ length: 130 }, (_, i) => [i % 2 === 0 ? 60 : 62, i * 77])]])
-    );
-    expect(oneHand13.breakdown.beyondHuman).toBe(true);
-    expect(oneHand13.breakdown.beyondHumanReasons).toContain('extreme-speed');
+    // 13/s on one key, which no second hand can share, triggers extreme-speed.
+    const jack13 = complexity(recorded([['Lyre', Array.from({ length: 130 }, (_, i) => [60, i * 77])]]));
+    expect(jack13.breakdown.beyondHuman).toBe(true);
+    expect(jack13.breakdown.beyondHumanReasons).toContain('extreme-speed');
 
-    // >10 simultaneous keys triggers too-many-keys.
+    // More keys at once than two hands of four fingers triggers too-many-keys.
     const twelveKeys = complexity(
       steady(24, 250, [48, 50, 52, 53, 55, 57, 60, 62, 64, 72, 74, 76])
     );

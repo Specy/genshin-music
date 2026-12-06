@@ -19,6 +19,11 @@ export type InstrumentRule = {
   readonly nominals: readonly number[];
   /** Ordered Note Number at Basepoint C for each Button (Sounding Pitch or carried Nominal Id). */
   readonly soundings: readonly number[];
+  /**
+   * The Assigned Buttons (percussion, SFX, chord strums: no single Sounding Pitch), by Button,
+   * ascending. Empty for an instrument whose every Button is pitched.
+   */
+  readonly assigned: readonly number[];
 };
 
 export type GameRules = {
@@ -26,6 +31,8 @@ export type GameRules = {
   readonly storageId: string;
   /** Each tempo changer's speed multiplier, indexed by the id a composed column stores. */
   readonly tempoChangers: readonly number[];
+  /** The instrument a new song of the game starts with (`game.json` `instruments.list[0]`). */
+  readonly defaultInstrument: string;
   /** The Shape id corresponding to the game's canonical Song Grid. */
   readonly canonicalShape: string;
   /** Column width of the game's canonical Song Grid (`game.json` `notes.perRow`). */

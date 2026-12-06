@@ -72,7 +72,7 @@ function resolveInstrumentNotes(
   authoredNotes: unknown,
   presets: Record<string, unknown>,
   register: unknown
-): { nominals: number[]; soundings: number[] } {
+): { nominals: number[]; soundings: number[]; assigned: number[] } {
   const raw = typeof authoredNotes === 'string' ? presets[authoredNotes] : authoredNotes;
   if (!Array.isArray(raw) || raw.length === 0) {
     fail(`${context}: notes must be a known preset or non-empty array`);
@@ -119,6 +119,7 @@ function resolveInstrumentNotes(
   return {
     nominals: resolved.map((note) => note.nominal),
     soundings: resolved.map((note) => note.sounding),
+    assigned: resolved.flatMap((note, button) => (note.pitched ? [] : [button])),
   };
 }
 
@@ -279,13 +280,13 @@ function gameRules(id: string): Record<string, unknown> {
     }
     const sustainRaw = isRecord(meta) ? meta['sustain'] : undefined;
     const sustain = isRecord(sustainRaw) && sustainRaw['loopMode'] !== 'one-shot';
-    const { nominals, soundings } = resolveInstrumentNotes(
+    const { nominals, soundings, assigned } = resolveInstrumentNotes(
       context,
       field(meta, 'notes', context),
       presetsRaw,
       isRecord(meta) ? meta['register'] : undefined
     );
-    instruments[name] = { shape, sustain, nominals, soundings };
+    instruments[name] = { shape, sustain, nominals, soundings, assigned };
   }
 
   const instrumentsConfig = field(gameJson, 'instruments', `${id}/game.json`);
@@ -312,6 +313,7 @@ function gameRules(id: string): Record<string, unknown> {
   return {
     storageId,
     tempoChangers,
+    defaultInstrument: listed[0],
     canonicalShape,
     gridColumns,
     canonicalNoteIds,

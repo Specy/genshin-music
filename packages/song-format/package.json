@@ -7,7 +7,8 @@
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./complexity": "./src/complexity.ts"
+    "./complexity": "./src/complexity.ts",
+    "./keyboardFit": "./src/keyboardFit.ts"
   },
   "scripts": {
     "generate": "node scripts/generateGames.ts && vp fmt src/games.generated.ts",
