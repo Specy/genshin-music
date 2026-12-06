@@ -25,10 +25,7 @@ import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {setPageVisited} from '../src/lib/stores/PageVisitStore.svelte'
 import {APP_NAME} from '$core/legacyConfig'
-import {
-    GOOGLE_ANALYTICS_CONSENT_KEY,
-    watchGoogleAnalyticsConsent
-} from '../src/lib/telemetry/googleAnalyticsConsent.svelte'
+import {GOOGLE_ANALYTICS_CONSENT_KEY} from '../src/lib/telemetry/googleAnalyticsConsent.svelte'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -90,21 +87,10 @@ describe('the Song Library on Home', () => {
 })
 
 describe('usage analytics in the welcome screen', () => {
-    let stopWatching: () => void
-
-    beforeEach(() => {
-        stopWatching = watchGoogleAnalyticsConsent(() => {})
-    })
-
-    afterEach(() => {
-        stopWatching()
-    })
-
     it('shows the new welcome to a returning visitor and keeps analytics off on Continue', async () => {
         localStorage.setItem(APP_NAME + '_Visited', 'true')
         showHome()
-        const choice = target.querySelector<HTMLInputElement>('.home-analytics input')
-        expect(choice?.checked).toBe(true)
+        expect(target.querySelector('.home-welcome input[type="checkbox"]')).toBeNull()
         expect(target.querySelector('.home-analytics')?.textContent).toContain('Google Analytics')
         expect(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY)).toBeNull()
 
@@ -123,15 +109,8 @@ describe('usage analytics in the welcome screen', () => {
 
     it('stores consent only after Allow and continue', () => {
         showHome()
-        const choice = target.querySelector<HTMLInputElement>('.home-analytics input')
         const allow = target.querySelector<HTMLButtonElement>('.home-welcome-allow')
-        expect(choice?.checked).toBe(true)
-
-        choice?.click()
-        flushSync()
-        expect(allow?.disabled).toBe(true)
-        choice?.click()
-        flushSync()
+        expect(allow?.textContent?.trim()).toBe('Allow and continue')
         expect(allow?.disabled).toBe(false)
         expect(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY)).toBeNull()
 

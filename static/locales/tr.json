@@ -1,6 +1,5 @@
 {
   "analytics": {
-    "allow_usage": "Kullanım analizine izin ver",
     "description": "Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz. Analizi kapalı tutmak için Devam et’i seçin.",
     "allow_and_continue": "İzin ver ve devam et",
     "continue": "Devam et"

@@ -32,7 +32,7 @@ Moving to another destination (PostHog was named) is a change at the Collector o
 
 ## Consequences
 
-- The answer is given with a "Remember this device" switch, off until the person turns it on, at the bottom of every Settings panel and on `/privacy` (`RememberDeviceRow.svelte`); nothing pops up to ask. Each App’s welcome screen shows the analytics choice once per notice version. The checkbox previews a choice. Only “Allow and continue” gives permission and loads Google Analytics. “Continue” keeps it off. People can also change their choice on `/privacy`. The choice lasts six months.
+- The answer is given with a "Remember this device" switch, off until the person turns it on, at the bottom of every Settings panel and on `/privacy` (`RememberDeviceRow.svelte`); nothing pops up to ask. Each App’s welcome screen shows the analytics choice once per notice version. Only “Allow and continue” gives permission and loads Google Analytics. “Continue” keeps it off. People can also change their choice on `/privacy`. The choice lasts six months.
 - GA's `page_view` is now sent on `screen.view`, which fires only when the path changes: a navigation that changes only the query (the Song Library's filters) is no longer a page view. The pages released before the Song Library navigate between paths, so GA's numbers should barely move; compare them across the change before trusting a difference.
 - Every new navigation hook still passes shallow navigations by with `onlyShallow()` (ADR-0021).
 - Surfaces (named through `closesOnBack`, with how each closed), Error Reports (a code to quote and the failing call's request ID, never the visit ID), web vitals and timings are built on the module's seams (`surface.*`, `perf.*` and `timing.*` in `ui.ts`, `report()`, `span()`).

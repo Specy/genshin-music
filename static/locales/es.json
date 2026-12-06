@@ -1,6 +1,5 @@
 {
   "analytics": {
-    "allow_usage": "Permitir las estadísticas de uso",
     "description": "Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad. Elige Continuar para dejar desactivadas las estadísticas de uso.",
     "allow_and_continue": "Permitir y continuar",
     "continue": "Continuar"

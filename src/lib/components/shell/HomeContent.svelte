@@ -27,10 +27,7 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { hasVisitedPage } from '$stores/PageVisitStore.svelte';
-  import {
-    googleAnalyticsConsent,
-    setGoogleAnalyticsConsent,
-  } from '$lib/telemetry/googleAnalyticsConsent.svelte';
+  import { setGoogleAnalyticsConsent } from '$lib/telemetry/googleAnalyticsConsent.svelte';
   import { isTWA } from '$core/utils/Utilities';
   import {
     APP_SCALE_MAX,
@@ -111,9 +108,6 @@
   const firstVisitKey = APP_NAME + '_Visited';
   const welcomeNoticeKey = APP_NAME + '_WelcomeNotice_2';
   let hasVisited = $state(true);
-  let analyticsChoice = $state<boolean | null>(null);
-  const analyticsSelected = $derived(analyticsChoice ?? googleAnalyticsConsent.state !== 'denied');
-  const analyticsDescription = $props.id();
   let isTwa = $state(false);
   // Browsers with no install prompt to offer (every iOS browser - they are all WebKit - plus
   // desktop Safari and Firefox) get the Install button anyway, pointing at the add-to-home-screen
@@ -406,18 +400,7 @@
           </li>
         {/if}
       </ul>
-      <div class="home-analytics">
-        <label>
-          <input
-            type="checkbox"
-            checked={analyticsSelected}
-            aria-describedby={analyticsDescription}
-            onchange={(event) => (analyticsChoice = event.currentTarget.checked)}
-          />
-          {t('analytics:allow_usage')}
-        </label>
-        <p id={analyticsDescription}>{t('analytics:description')}</p>
-      </div>
+      <p class="home-analytics">{t('analytics:description')}</p>
       <div class="home-welcome-footer">
         <div class="home-welcome-fineprint">
           <p>
@@ -441,7 +424,6 @@
           <button
             type="button"
             class="home-welcome-button home-welcome-allow"
-            disabled={!analyticsSelected}
             onclick={() => continueFromWelcome(true)}
           >
             {t('analytics:allow_and_continue')}
@@ -903,27 +885,8 @@
   }
 
   .home-analytics {
+    margin: 0;
     font-size: 0.85rem;
-  }
-
-  .home-analytics label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 2rem;
-    cursor: pointer;
-  }
-
-  .home-analytics input {
-    flex-shrink: 0;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin: 0;
-    accent-color: var(--accent);
-  }
-
-  .home-analytics p {
-    margin: 0;
     line-height: 1.4;
   }
 
@@ -986,13 +949,8 @@
     color: var(--accent-text);
   }
 
-  .home-welcome-button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
   @media (hover: hover) {
-    .home-welcome-button:hover:enabled {
+    .home-welcome-button:hover {
       filter: brightness(1.1);
     }
   }

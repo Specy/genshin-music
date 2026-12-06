@@ -6,7 +6,6 @@ import type { SettingsCategory } from '$core/types/SettingsPropriety';
 
 export const i18n_en = {
   analytics: {
-    allow_usage: 'Allow usage analytics',
     description:
       'Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page. Choose Continue to leave analytics off.',
     allow_and_continue: 'Allow and continue',

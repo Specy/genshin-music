@@ -1,6 +1,5 @@
 {
   "analytics": {
-    "allow_usage": "利用状況の分析を許可する",
     "description": "Google Analytics は Cookie を使って、ページの閲覧や曲の再生などの操作を集計します。設定はプライバシーページで変更できます。 利用状況の分析を無効のままにするには「続ける」を選んでください。",
     "allow_and_continue": "許可して続ける",
     "continue": "続ける"

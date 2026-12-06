@@ -1,6 +1,5 @@
 {
   "analytics": {
-    "allow_usage": "Izinkan analitik penggunaan",
     "description": "Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi. Pilih Lanjutkan agar analitik tetap nonaktif.",
     "allow_and_continue": "Izinkan dan lanjutkan",
     "continue": "Lanjutkan"

@@ -1,6 +1,5 @@
 {
   "analytics": {
-    "allow_usage": "允許使用情況統計",
     "description": "Google Analytics 使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在隱私權頁面變更選擇。 選擇「繼續」以維持使用情況統計關閉。",
     "allow_and_continue": "允許並繼續",
     "continue": "繼續"

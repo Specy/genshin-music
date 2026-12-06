@@ -1,6 +1,5 @@
 {
   "analytics": {
-    "allow_usage": "允许使用情况统计",
     "description": "Google Analytics 使用 Cookie 统计页面浏览和播放歌曲等操作。你可以在隐私页面更改选择。 选择“继续”以保持使用情况统计关闭。",
     "allow_and_continue": "允许并继续",
     "continue": "继续"
