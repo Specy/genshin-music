@@ -25,6 +25,7 @@
   import MultipleOptionSlider, { type Option } from '$cmp/MultipleOptionSlider.svelte';
   import IconWandMagicSparkles from '~icons/fa6-solid/wand-magic-sparkles';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import { emit } from '$lib/telemetry';
 
   // Mounted and unmounted with the modal, like MidiParser: the `{#if}` in the page IS this
   // dialog's lifecycle, which is also how "closing releases ownership" is implemented - the id of
@@ -172,6 +173,8 @@
   async function run() {
     if (!canRun) return;
     running = true;
+    //a re-roll is a run after this dialog already made a chart, whether or not it may replace it
+    const reroll = ownedSongId !== null;
     try {
       // The one legitimate place for a time- or random-derived value in this feature: the
       // generator is seeded from the caller so that same source + level + lanes + seed is a
@@ -229,6 +232,12 @@
         performed: result.performed,
         doubled: result.doubled,
       };
+      emit('vsrg.chart.generated', {
+        detail: level,
+        value: result.rating,
+        value2: keys,
+        value3: reroll ? 1 : 0,
+      });
       await functions.onOpenGenerated(result.song);
     } catch (error) {
       // generation asserts its own invariants by throwing (a lane collision, a background song

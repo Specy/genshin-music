@@ -51,6 +51,7 @@
   import { homeStore } from '$stores/HomeStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { emit } from '$lib/telemetry';
 
   // This whole file IS the page (state, lifecycle, every method, the render tree) - unlike
   // Composer.svelte/Player.svelte, which split into a $cmp component + thin route wrapper
@@ -221,6 +222,7 @@
 
   function addTrack() {
     vsrg.addTrack();
+    emit('vsrg.track.added', { value: vsrg.tracks.length });
   }
 
   onMount(() => {
@@ -630,6 +632,7 @@
       const id = await songsStore.addSong(newVsrg, answer.place);
       newVsrg.set({ id });
       vsrg = newVsrg;
+      emit('vsrg.composer.created');
       editing.added(newVsrg);
       //the references below point into the song being replaced
       forgetHitObjectsOfPreviousSong();
@@ -809,10 +812,24 @@
     if (!confirm || !mounted) return;
     changes++;
     vsrg.deleteTrack(index);
+    emit('vsrg.track.deleted', { value: vsrg.tracks.length });
     selectedTrack = Math.max(0, index - 1);
     //every hit object in that track just went with it, including - very possibly - the selected
     //one, which the `delete` shortcut would otherwise use to address a note in the re-clamped track
     forgetRemovedHitObjects();
+  }
+
+  /** A chart opened from the menu's songs, counted (the generator's opening is not). */
+  async function openFromMenu(song: VsrgSong) {
+    if (await onSongOpen(song)) emit('vsrg.composer.opened');
+  }
+
+  /** A background song chosen, or taken off, in the menu, counted (a chart's own, as it opens, is not). */
+  function chooseAudioSong(song: SerializedSong | null) {
+    emit('vsrg.background.chosen', {
+      detail: song === null ? 'none' : song.type === 'composed' ? 'composed' : 'recorded',
+    });
+    setAudioSong(song);
   }
 
   /** false when the unsaved-work question below was cancelled, i.e. nothing was opened. */
@@ -913,6 +930,7 @@
         : await askSongName(t('question:enter_song_name'));
     if (answer === null) return null;
     vsrg.set({ name: answer.name });
+    const isNew = vsrg.id === null;
     if (vsrg.id === null) {
       //takes off the count only the edits it wrote (edits, above), as every save here does: one
       //made while the new chart is being written stays unsaved
@@ -923,6 +941,11 @@
       songsStore.updateSong(vsrg);
       changes = 0;
     }
+    emit('vsrg.composer.saved', {
+      detail: isNew ? 'new' : 'update',
+      value: vsrg.tracks.reduce((count, track) => count + track.hitObjects.length, 0),
+      value2: vsrg.tracks.length,
+    });
     //with the switch on, the save says which version it was made from (editing, above), never
     //writes over what anyone wrote meanwhile, is never dropped, and takes off the count only the
     //edits it wrote (edits, above): one made while it is under way stays unsaved
@@ -989,10 +1012,10 @@
       audioSongId: vsrg.audioSongId,
     }}
     functions={{
-      setAudioSong,
+      setAudioSong: chooseAudioSong,
       handleSettingChange,
       onSave: saveSong,
-      onSongOpen,
+      onSongOpen: openFromMenu,
       onCreateSong: createNewSong,
       onTrackModifierChange,
       onOpenGenerate: () => (isGenerateVisible = true),

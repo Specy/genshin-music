@@ -35,6 +35,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { emit } from '$lib/telemetry';
 
   let {
     data,
@@ -68,6 +69,7 @@
   async function playSong() {
     if (isRenaming) return;
     playerStore.play((await songService.fromStorableSong(data)) as RecordedOrComposed, 0);
+    emit('player.song.opened', { detail: 'own' });
     functions.toggleMenu(false);
   }
 
@@ -83,12 +85,14 @@
     //composed songs pass 0 (the pre-v4 vestigial `notes` field was always empty on them);
     //PlayerKeyboard falls back to the converted song's real length
     playerStore.practice(parsed, 0, parsed instanceof RecordedSong ? parsed.notes.length : 0);
+    emit('player.song.opened', { detail: 'own' });
     functions.toggleMenu(false);
   }
 
   async function approachSong() {
     const parsed = (await songService.fromStorableSong(data)) as RecordedOrComposed;
     playerStore.approaching(parsed, 0, parsed instanceof RecordedSong ? parsed.notes.length : 0);
+    emit('player.song.opened', { detail: 'own' });
     functions.toggleMenu(false);
   }
 

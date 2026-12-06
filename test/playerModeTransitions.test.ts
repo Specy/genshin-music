@@ -38,7 +38,13 @@ vi.mock('$lib/providers/MIDIProvider', () => ({
     },
 }))
 
-vi.mock('$lib/telemetry', () => ({emit: mocks.emit, span: () => () => {}}))
+// Only what is sent is stubbed: the rest of the module (eventWord, the consent the Settings panel
+// reads) stays real, as the Player and its menu use it.
+vi.mock('$lib/telemetry', async importOriginal => ({
+    ...(await importOriginal<typeof import('../src/lib/telemetry')>()),
+    emit: mocks.emit,
+    span: () => () => {},
+}))
 
 // PLAY MODE runs on the audio clock now (ADR-0009), so the component needs both of the transport's
 // seams. jsdom has no AudioContext: the clock below is the (real or faked) wall clock in seconds,
@@ -960,6 +966,20 @@ describe('Player mode switcher', () => {
         })
         return song
     }
+
+    // Counted once per switch to ANOTHER mode (player.mode.changed): pressing the mode already
+    // running switches nothing, so it is no event either.
+    it('counts a switch to another mode, and not a press of the mode already running', async () => {
+        await runPracticeSection(1, 3)
+        mocks.emit.mockClear()
+
+        pressMode('practice')
+        expect(mocks.emit).not.toHaveBeenCalledWith('player.mode.changed', expect.anything())
+
+        pressMode('approaching')
+        expect(mocks.emit).toHaveBeenCalledWith('player.mode.changed', {detail: 'approaching'})
+        expect(mocks.emit.mock.calls.filter(([name]) => name === 'player.mode.changed')).toHaveLength(1)
+    })
 
     // SWITCHING RUNS THE SECTION AGAIN FROM ITS START (user decision 2026-08-27, replacing "carry
     // on from where the ear is"): the reason to reach for another mode is to take the same stretch

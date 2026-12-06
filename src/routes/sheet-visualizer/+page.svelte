@@ -12,6 +12,7 @@
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import type { NoteNameType } from '$lib/games/types';
   import { emit } from '$lib/telemetry';
+  import { noteNamesWord } from '$cmp/pages/Player/playerTelemetry';
   import { logger } from '$stores/LoggerStore.svelte';
   import { listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
@@ -71,8 +72,38 @@
       const width = frame?.getBoundingClientRect().width ?? Infinity;
       if (requested > framesPerRow && width < 50) return;
     }
+    countOptionChange(key, data.value);
     settings = { ...settings, [key]: { ...settings[key as keyof typeof settings], ...data } };
     settingsService.updateSheetVisualizerSettings(settings);
+  }
+
+  /** The words the page's options are counted as (sheet.option.changed). */
+  const OPTION_WORDS: Record<string, string> = {
+    mergeEmptySpaces: 'merge-empty',
+    multiColorRows: 'row-colors',
+    framesPerRow: 'frames-per-row',
+  };
+
+  /** Counts an option changed to another value: its word, and the value it took. */
+  function countOptionChange(key: string, value: unknown) {
+    if (settings[key as keyof typeof settings]?.value === value) return;
+    if (key === 'noteNameType') {
+      const detail = noteNamesWord(String(value));
+      emit('sheet.note-names.changed', detail === undefined ? undefined : { detail });
+      return;
+    }
+    const detail = OPTION_WORDS[key];
+    if (detail === undefined) return;
+    const number = typeof value === 'boolean' ? Number(value) : value;
+    emit('sheet.option.changed', {
+      detail,
+      ...(typeof number === 'number' && Number.isFinite(number) && { value: number }),
+    });
+  }
+
+  function printSheet() {
+    emit('sheet.printed');
+    window.print();
   }
 
   function loadSong(song: SerializedSong, layout: NoteNameType) {
@@ -211,7 +242,7 @@
                for the portrait rule (which stacks them) to have to fight with !important. -->
           <div class="sheet-actions">
             <ListenButton song={listenRequest} labelled />
-            <AppButton onclick={() => window.print()} style="min-width:fit-content">
+            <AppButton onclick={printSheet} style="min-width:fit-content">
               {t('sheet_visualizer:print_as_pdf')}
             </AppButton>
           </div>

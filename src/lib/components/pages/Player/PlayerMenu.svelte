@@ -152,6 +152,14 @@
     emit('player.song.searched', { value: searchedSongs.length });
   }
 
+  /** Plays a song the Song Library tab or the old search picked, counted by where it came from. */
+  function playPicked(from: 'library-tab' | 'search') {
+    return (song: RecordedOrComposed, start: number) => {
+      emit('player.song.opened', { detail: from });
+      playerStore.play(song, start);
+    };
+  }
+
   function toggleMenu(override?: boolean | null) {
     if (typeof override !== 'boolean') override = null;
     isOpen = override !== null ? override : !isOpen;
@@ -576,7 +584,7 @@
         {#if music.on}
           <PlayerLibraryTab
             open={isOpen && selectedMenu === 'Library'}
-            play={playerStore.play}
+            play={playPicked('library-tab')}
             {recording}
           />
         {:else}
@@ -621,7 +629,7 @@
                       <LibrarySearchedSong
                         data={song}
                         importSong={functions.addSong}
-                        onClick={playerStore.play}
+                        onClick={playPicked('search')}
                       />
                     {/each}
                   {:else}
