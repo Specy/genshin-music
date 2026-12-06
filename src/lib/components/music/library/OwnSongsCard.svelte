@@ -4,10 +4,12 @@
   /**
    * The account page's panel of one's Published Songs (the interface study, 3.2 and 3.9; the owner's
    * choice 12): their number beside the heading, a button to the page of their figures and "Publish a
-   * song" (the Publish page, which then lists the person's songs to pick from); then
-   * the newest first, each a row with its title, a Public or Hidden pill, the average of its Reviews
-   * once it has one and its Downloads, and its "⋯". A hidden song is outlined in orange, with a strip
-   * under it that says why and, while the person's song it was published from is on this device,
+   * song" (the Publish page, which then lists the person's songs to pick from); then the newest
+   * first, each drawn as the Song Library's cards: its title (the whole card is its link) and its
+   * "⋯", then a darker strip of three columns, the average of its Reviews once it has one, its
+   * Downloads and its Remixes, with a Public or Hidden pill at its end. A hidden song is outlined in
+   * orange, with a strip under it that says why and, while the person's song it was published from
+   * is on this device,
    * "Publish again" (the "⋯"'s own). With none, how a song is published. MusicPart places it only
    * while the music switch is on and someone is signed in.
    */
@@ -15,7 +17,8 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import IconChart from '~icons/lucide/chart-no-axes-column';
-  import IconDownload from '~icons/lucide/download';
+  import IconDownload from '~icons/lucide/arrow-down-to-line';
+  import IconRemix from '~icons/lucide/git-fork';
   import IconGlobe from '~icons/lucide/globe';
   import IconPencil from '~icons/lucide/pencil';
   import IconStar from '~icons/fa6-solid/star';
@@ -150,7 +153,13 @@
           {@const average = song.reviews.count > 0 ? song.reviews.overall : null}
           {@const hidden = song.state === 'hidden'}
           {@const copy = hidden ? copyOf(song.id) : null}
-          <li class={['own-songs-row', { 'own-songs-row-hidden': hidden }]}>
+          <li
+            class={[
+              'own-songs-row',
+              'glass-plain',
+              { 'glass-pressable': !hidden, 'own-songs-row-hidden': hidden },
+            ]}
+          >
             <div class="own-songs-top">
               <div class="own-songs-main">
                 {#if song.state === 'public'}
@@ -158,16 +167,19 @@
                 {:else}
                   <span class="own-songs-title">{song.title}</span>
                 {/if}
-                <span class="own-songs-state">
-                  {#if hidden}
-                    <IconTriangleAlert aria-hidden="true" />
-                  {/if}
-                  {hidden ? t('own_songs:state_hidden') : t('own_songs:state_public')}
-                </span>
               </div>
+              <div class="own-songs-more">
+                <OwnSongMenu {song} unavailable={away} onGone={() => figures.remove(song.id)} />
+              </div>
+            </div>
+            <!-- Three columns, as the Song Library's cards, so that each figure stands at the same
+                 place on every card; the Public or Hidden pill at the end, going to a line of its own
+                 when the strip is too short for both. -->
+            <div class="own-songs-strip">
               <div class="own-songs-figures">
                 {#if average !== null}
                   <span
+                    class="own-songs-fact"
                     role="img"
                     aria-label={t('own_songs:review_label', {
                       count: song.reviews.count,
@@ -175,14 +187,16 @@
                       average: numbers.average.format(average),
                     })}
                   >
-                    <span class="own-songs-star"><IconStar /></span>
+                    <IconStar class="own-songs-star" />
                     {numbers.average.format(average)}
                   </span>
                 {:else}
-                  <span class="own-songs-quiet">{t('own_songs:no_reviews')}</span>
+                  <span class={['own-songs-fact', 'own-songs-quiet']}>
+                    {t('own_songs:no_reviews')}
+                  </span>
                 {/if}
                 <span
-                  class={['own-songs-quiet', { 'own-songs-none': downloads === 0 }]}
+                  class={['own-songs-fact', 'own-songs-quiet']}
                   role="img"
                   aria-label={t('library:downloads', {
                     count: shownCount(downloads),
@@ -192,8 +206,24 @@
                   <IconDownload />
                   {numbers.short.format(downloads)}
                 </span>
+                <span
+                  class={['own-songs-fact', 'own-songs-quiet']}
+                  role="img"
+                  aria-label={t('own_songs:remixes_count', {
+                    count: song.remixes,
+                    number: numbers.whole.format(song.remixes),
+                  })}
+                >
+                  <IconRemix />
+                  {numbers.short.format(song.remixes)}
+                </span>
               </div>
-              <OwnSongMenu {song} unavailable={away} onGone={() => figures.remove(song.id)} />
+              <span class="own-songs-state">
+                {#if hidden}
+                  <IconTriangleAlert aria-hidden="true" />
+                {/if}
+                {hidden ? t('own_songs:state_hidden') : t('own_songs:state_public')}
+              </span>
             </div>
             {#if hidden}
               <div class="own-songs-why">
@@ -301,51 +331,72 @@
     list-style: none;
   }
 
-  /* Not clipped: the "⋯" menu opens out of the row. The strip under a hidden song takes the
-     row's bottom corners itself. */
+  /* A Published Song drawn as the Song Library's cards (SongCard.svelte): the glass with the App's
+     bevel lines and its drop shadow, the title's link reaching over the whole card, and a darker
+     strip of figures under it. Not clipped, and no blur (which would make a layer of its own): the
+     "⋯" menu opens out of the card, over the ones under it. The strips take the card's bottom
+     corners themselves. */
   .own-songs-row {
+    position: relative;
     display: flex;
     flex-direction: column;
-    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
     border-radius: var(--radius-card);
-    background-color: var(--inner-tile);
-    color: var(--primary-text);
+    box-shadow:
+      var(--bevel),
+      0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
-  .own-songs-row-hidden {
-    border-color: color-mix(in srgb, var(--orange) 80%, transparent);
+  /* A hidden song's orange edge: a line laid over the card, so that it keeps its size and the
+     strips' fills do not cover it. With no z-index, it stays under an open "⋯" menu above it. */
+  .own-songs-row-hidden::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid color-mix(in srgb, var(--orange) 80%, transparent);
+    border-radius: var(--radius-card);
+    pointer-events: none;
   }
 
+  /* The title beside the "⋯", which stands as far from the card's top edge as from its right. */
   .own-songs-top {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.75rem 0.625rem 0.75rem 1rem;
+    gap: 0.75rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
   }
 
   .own-songs-main {
-    display: flex;
-    flex: 1 1 16.25rem;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem 0.75rem;
+    flex: 1;
     min-width: 0;
   }
 
   .own-songs-main :global(.own-songs-title) {
-    min-width: 0;
+    max-width: 100%;
     color: inherit;
     font-size: 1.1875rem;
     font-weight: 700;
     line-height: 1.2;
+    text-decoration: none;
     overflow-wrap: anywhere;
   }
 
+  /* The title's link is the whole card's: its box covers the card, under the "⋯", which stands
+     above it. */
+  .own-songs-main :global(a.own-songs-title)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+  }
+
   .own-songs-main :global(a.own-songs-title:focus-visible) {
+    outline: none;
+  }
+
+  .own-songs-main :global(a.own-songs-title:focus-visible)::after {
     outline: 2px solid var(--icon-color);
     outline-offset: 2px;
-    border-radius: 0.25rem;
   }
 
   @media (hover: hover) {
@@ -355,17 +406,34 @@
     }
   }
 
+  .own-songs-more {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+  }
+
+  /* The "⋯" as the card's Download button, a tile with no edge of its own, and smaller than the
+     figures page's: a title of one line sets the card's top, not the button. */
+  .own-songs-more :global(.own-song-more > .song-button) {
+    width: 2.25rem;
+    height: 2.25rem;
+    border: none;
+    border-radius: 0.5rem;
+    font-size: 1rem;
+  }
+
   .own-songs-state {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 0.375rem;
-    height: 1.625rem;
-    padding: 0 0.625rem;
+    gap: 0.3125rem;
+    height: 1.25rem;
+    margin-left: auto;
+    padding: 0 0.5rem;
     border: 1px solid var(--accent);
     border-radius: 999px;
     color: color-mix(in srgb, var(--accent) 55%, white);
-    font-size: 0.84375rem;
+    font-size: 0.75rem;
     font-weight: 700;
   }
 
@@ -375,27 +443,50 @@
     color: var(--text-dark);
   }
 
-  .own-songs-figures {
+  /* Its right edge as far in as the "⋯" above, for the pill at its end. */
+  .own-songs-strip {
     display: flex;
-    flex-shrink: 0;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
-    font-size: 0.96875rem;
-    font-weight: 700;
-    font-variant-numeric: lining-nums tabular-nums;
+    gap: 0.375rem 0.75rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border-top: 1px solid var(--bevel-dark);
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+    background-color: color-mix(in srgb, var(--inner-tile) 50%, transparent);
+    font-size: 0.875rem;
+    font-weight: 600;
     white-space: nowrap;
   }
+  /* Columns of set widths from the start, not spread over the card's width: the first wide enough
+     for "No reviews yet", and every figure at the same place on every card. */
+  .own-songs-figures {
+    display: grid;
+    grid-template-columns: minmax(max-content, 8rem) repeat(2, minmax(max-content, 5rem));
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
 
-  .own-songs-figures > span {
+  /* A hidden song's strip of why follows: the figures' strip gives it the corners. */
+  .own-songs-row-hidden .own-songs-strip {
+    border-radius: 0;
+  }
+
+  .own-songs-fact {
     display: inline-flex;
     align-items: center;
     gap: 0.3125rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .own-songs-star {
-    display: flex;
+  .own-songs-fact :global(svg) {
+    flex-shrink: 0;
+    font-size: 0.875rem;
+  }
+
+  .own-songs-fact :global(.own-songs-star) {
     color: var(--icon-color);
-    font-size: 0.8125rem;
   }
 
   .own-songs-quiet {
@@ -409,7 +500,7 @@
     gap: 0.5rem 0.875rem;
     padding: 0.625rem 0.625rem 0.625rem 1rem;
     border-top: 1px solid color-mix(in srgb, var(--orange) 55%, transparent);
-    border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
     background-color: color-mix(in srgb, var(--orange) 14%, transparent);
   }
 
@@ -472,7 +563,19 @@
 
   @media only screen and (max-width: 920px) {
     .own-songs-top {
-      padding: 0.625rem 0.375rem 0.625rem 0.75rem;
+      padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+    }
+
+    .own-songs-strip {
+      column-gap: 0.5rem;
+      padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+      font-size: 0.8125rem;
+    }
+
+    /* Narrower columns, so that the pill keeps to the figures' line on a phone. */
+    .own-songs-figures {
+      grid-template-columns: minmax(max-content, 6.5rem) repeat(2, minmax(max-content, 3rem));
+      column-gap: 0.5rem;
     }
 
     .own-songs-main :global(.own-songs-title) {
