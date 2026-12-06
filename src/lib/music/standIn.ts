@@ -12,6 +12,7 @@
 import { complexity, songFacts, timedNotes, type SongFile } from '@specy/song-format';
 import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
+import { isSearchedWord } from './library/view';
 import { SONG_FILE_MAX_BYTES, type MusicProfile, type RefusalReason } from '../sync/service';
 import {
   CHECK_TOKEN_MAX_LENGTH,
@@ -346,7 +347,7 @@ function searchWords(search: string): readonly string[] {
   const words = searchable(search)
     .split(' ')
     .map((word) => word.replace(/^@+/, ''))
-    .filter((word) => word !== '');
+    .filter(isSearchedWord);
   return [...new Set(words)].slice(0, LIBRARY_SEARCH_WORDS_MAX);
 }
 

@@ -1521,6 +1521,7 @@
         "search_label": "Поиск в Библиотеке мелодий",
         "search_placeholder_short": "Поиск мелодий",
         "clear_search": "Очистить поиск",
+        "search_too_short": "Введите не менее {{count}} символов для поиска.",
         "sort_label": "Порядок мелодий",
         "sort_best": "Лучшие",
         "sort_newest": "Новые",

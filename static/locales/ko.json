@@ -1509,6 +1509,7 @@
     "search_label": "노래 라이브러리 검색",
     "search_placeholder_short": "노래 검색",
     "clear_search": "검색 지우기",
+    "search_too_short": "검색하려면 {{count}}자 이상 입력하세요.",
     "sort_label": "노래 순서",
     "sort_best": "인기순",
     "sort_newest": "최신순",

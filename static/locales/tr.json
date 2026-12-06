@@ -1513,6 +1513,7 @@
         "search_label": "Şarkı Kütüphanesinde ara",
         "search_placeholder_short": "Şarkı ara",
         "clear_search": "Aramayı temizle",
+        "search_too_short": "Aramak için en az {{count}} karakter yazın.",
         "sort_label": "Şarkıların sırası",
         "sort_best": "En iyiler",
         "sort_newest": "En yeniler",

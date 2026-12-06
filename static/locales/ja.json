@@ -1509,6 +1509,7 @@
         "search_label": "ソングライブラリを検索",
         "search_placeholder_short": "曲を検索",
         "clear_search": "検索をクリア",
+        "search_too_short": "検索するには{{count}}文字以上入力してください。",
         "sort_label": "曲の並び順",
         "sort_best": "人気順",
         "sort_newest": "新着順",

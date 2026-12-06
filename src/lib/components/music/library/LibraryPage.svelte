@@ -76,6 +76,8 @@
     queryOf,
     readLibraryAddress,
     readSearch,
+    SEARCH_WORD_MIN,
+    searchTooShort,
     viewKey,
     withoutFilters,
     type LibraryView,
@@ -244,22 +246,26 @@
   const waiting = $derived(readSearch(typed) !== view.search || fetching);
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Something typed with no word long enough to search: nothing is searched, and the page says so. */
+  const tooShort = $derived(searchTooShort(typed));
   /**
    * What the words say: the songs shown, or that none are, for one status that stays in the page.
    * The two sections show some of the first page and the newest songs besides: those are counted.
    */
   const status = $derived(
-    waiting || shown.kind !== 'ready'
-      ? ''
-      : shown.songs.length > 0
-        ? t('library:shown_count', {
-            number: counts.format(
-              shownSections ? best.length + newestSongs.length : shown.songs.length
-            ),
-          })
-        : narrowed(shownView)
-          ? t('library:no_results')
-          : t('library:empty')
+    tooShort
+      ? t('library:search_too_short', { count: SEARCH_WORD_MIN })
+      : waiting || shown.kind !== 'ready'
+        ? ''
+        : shown.songs.length > 0
+          ? t('library:shown_count', {
+              number: counts.format(
+                shownSections ? best.length + newestSongs.length : shown.songs.length
+              ),
+            })
+          : narrowed(shownView)
+            ? t('library:no_results')
+            : t('library:empty')
   );
 
   /** The lists kept, shown under the line that says the service gave no answer (LibraryEarlier). */
@@ -861,6 +867,7 @@
             ? t('library:search_placeholder_short')
             : t('library:search_placeholder')}
           aria-label={t('library:search_label')}
+          aria-describedby="library-search-hint"
           value={typed}
           oninput={(event) => type(event.currentTarget.value)}
           onkeydown={(event) => {
@@ -897,6 +904,12 @@
         {/if}
       </button>
     </div>
+    <!-- Words too short are not searched (searchTooShort): the search waits for more of them. -->
+    {#if tooShort}
+      <p id="library-search-hint" class="library-search-hint">
+        {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
+      </p>
+    {/if}
     {#if open}
       <LibraryFilters
         id="library-filters"
@@ -1180,6 +1193,13 @@
     display: flex;
     gap: 0.75rem;
     min-width: 0;
+  }
+
+  /* Under the search, closer to it than the gap of the top: the status says it to screen readers. */
+  .library-search-hint {
+    margin: -0.75rem 0 0 0.25rem;
+    font-size: 0.9rem;
+    opacity: 0.8;
   }
 
   .library-search,

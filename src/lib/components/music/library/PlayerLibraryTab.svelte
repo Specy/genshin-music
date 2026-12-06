@@ -39,7 +39,14 @@
   import { readSongFile } from '$lib/music/library/kept';
   import { isListeningRefusal } from '$lib/music/library/readerPass';
   import { downloadAndSay, errorText, songOfFile } from '$lib/music/library/songActions';
-  import { EMPTY_VIEW, libraryAddress, queryOf, readSearch } from '$lib/music/library/view';
+  import {
+    EMPTY_VIEW,
+    libraryAddress,
+    queryOf,
+    readSearch,
+    SEARCH_WORD_MIN,
+    searchTooShort,
+  } from '$lib/music/library/view';
   import { language, t } from '$i18n/binding.svelte';
 
   /** How many songs the tab shows: the library's page has the rest. */
@@ -96,17 +103,21 @@
   const waiting = $derived(
     readSearch(typed) !== search || (answer !== null && answer.request !== request)
   );
+  /** Something typed with no word long enough to search: nothing is searched, and the tab says so. */
+  const tooShort = $derived(searchTooShort(typed));
   /** What the words say, for one status that stays in the tab: the songs shown, or that none are. */
   const status = $derived(
-    waiting || shown?.kind !== 'ready'
-      ? ''
-      : shown.songs.length > 0
-        ? t('library:shown_count', {
-            number: new Intl.NumberFormat(language()).format(shown.songs.length),
-          })
-        : shownSearch === ''
-          ? t('library:empty')
-          : t('library:no_results')
+    tooShort
+      ? t('library:search_too_short', { count: SEARCH_WORD_MIN })
+      : waiting || shown?.kind !== 'ready'
+        ? ''
+        : shown.songs.length > 0
+          ? t('library:shown_count', {
+              number: new Intl.NumberFormat(language()).format(shown.songs.length),
+            })
+          : shownSearch === ''
+            ? t('library:empty')
+            : t('library:no_results')
   );
 
   // On the server (Node's and the Worker's navigator have no onLine) it is online.
@@ -310,6 +321,7 @@
       maxlength={LIBRARY_SEARCH_MAX}
       placeholder={t('library:search_placeholder')}
       aria-label={t('library:search_label')}
+      aria-describedby="library-tab-search-hint"
       value={typed}
       oninput={(event) => type(event.currentTarget.value)}
       onkeydown={(event) => {
@@ -330,6 +342,12 @@
       </button>
     {/if}
   </div>
+  <!-- Words too short are not searched (searchTooShort): the search waits for more of them. -->
+  {#if tooShort}
+    <p id="library-tab-search-hint" class="library-tab-search-hint">
+      {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
+    </p>
+  {/if}
 
   <div class="library-tab-status" role="status">{status}</div>
   <div
@@ -480,6 +498,13 @@
     .library-tab-list-waiting {
       transition: none;
     }
+  }
+
+  /* Under the search, closer to it than the tab's gap: the status says it to screen readers. */
+  .library-tab-search-hint {
+    margin: -0.25rem 0 0 0.25rem;
+    font-size: 0.9rem;
+    opacity: 0.8;
   }
 
   .library-tab-status {

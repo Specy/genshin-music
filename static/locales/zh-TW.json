@@ -1509,6 +1509,7 @@
         "search_label": "搜尋曲庫",
         "search_placeholder_short": "搜尋歌曲",
         "clear_search": "清除搜尋",
+        "search_too_short": "請至少輸入 {{count}} 個字元再搜尋。",
         "sort_label": "歌曲排序",
         "sort_best": "最佳",
         "sort_newest": "最新",

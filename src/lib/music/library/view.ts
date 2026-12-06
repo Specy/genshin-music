@@ -73,11 +73,44 @@ export type ListFilter = 'kinds' | 'complexity' | 'lengths' | 'instruments' | 'c
 /**
  * A search as the Contract takes one: one line, trimmed, of 1 to LIBRARY_SEARCH_MAX characters,
  * without the characters no typed text may hold (a tab or a break between words read as a space);
- * '' for none, and for one too long.
+ * '' for none, for one too long, and for one with no word long enough to search (searchTooShort).
  */
 export function readSearch(value: string | null): string {
   const trimmed = withoutRefusedCharacters(value ?? '', false).trim();
-  return trimmed.length > LIBRARY_SEARCH_MAX ? '' : trimmed;
+  if (trimmed.length > LIBRARY_SEARCH_MAX) return '';
+  return searchTooShort(trimmed) ? '' : trimmed;
+}
+
+/**
+ * The fewest characters of a word the search matches. The service leaves a shorter word out, except
+ * one with a Chinese, Japanese or Korean character, where a whole word is often one or two
+ * characters. The Contract's LIBRARY_SEARCH_WORD_MIN and isSearchedWord, written again here until
+ * the published @specy/specy-client has them; then import them from the Contract instead.
+ */
+export const SEARCH_WORD_MIN = 3;
+const SHORT_WORD_SCRIPTS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Whether the service searches `word`, counted as it counts it: in code points, accents left out. */
+export function isSearchedWord(word: string): boolean {
+  const bare = word
+    .replace(/^@+/u, '')
+    .normalize('NFKC')
+    .normalize('NFD')
+    .replace(/[\u{300}-\u{36f}]/gu, '');
+  return Array.from(bare).length >= SEARCH_WORD_MIN || SHORT_WORD_SCRIPTS.test(bare);
+}
+
+/**
+ * Whether something is typed but no word of it is long enough to search: then nothing is searched,
+ * and the search box asks for more characters.
+ */
+export function searchTooShort(typed: string): boolean {
+  const words = typed
+    .trim()
+    .split(/\s+/u)
+    .filter((word) => word !== '');
+  return words.length > 0 && !words.some(isSearchedWord);
 }
 
 /** The values of `known` the address names, each once, in `known`'s order. */

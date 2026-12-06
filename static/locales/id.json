@@ -1509,6 +1509,7 @@
         "search_label": "Cari di Perpustakaan Lagu",
         "search_placeholder_short": "Cari lagu",
         "clear_search": "Hapus pencarian",
+        "search_too_short": "Ketik minimal {{count}} karakter untuk mencari.",
         "sort_label": "Urutan lagu",
         "sort_best": "Terbaik",
         "sort_newest": "Terbaru",

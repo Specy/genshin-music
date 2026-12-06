@@ -1517,6 +1517,7 @@
     "search_label": "Cerca nella Libreria dei brani",
     "search_placeholder_short": "Cerca brani",
     "clear_search": "Cancella la ricerca",
+    "search_too_short": "Scrivi almeno {{count}} caratteri per cercare.",
     "sort_label": "Ordine dei brani",
     "sort_best": "Migliori",
     "sort_newest": "Più recenti",

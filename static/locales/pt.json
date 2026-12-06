@@ -1517,6 +1517,7 @@
     "search_label": "Pesquisar na Biblioteca de músicas",
     "search_placeholder_short": "Pesquise músicas",
     "clear_search": "Limpar a pesquisa",
+    "search_too_short": "Digite pelo menos {{count}} caracteres para pesquisar.",
     "sort_label": "Ordem das músicas",
     "sort_best": "Melhores",
     "sort_newest": "Mais novas",

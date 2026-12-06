@@ -1954,6 +1954,10 @@ export const i18n_en = {
     // The search box's shorter hint, on a phone.
     search_placeholder_short: 'Search songs',
     clear_search: 'Clear the search',
+    // Under the search box, while what is typed is too short to search: a word needs this many
+    // characters, except in Chinese, Japanese and Korean, where one character is enough. count is
+    // always 3, so the words can be written for that number.
+    search_too_short: 'Type at least {{count}} characters to search.',
     // The order of the songs: the best first, or the newest first.
     sort_label: 'Order of the songs',
     sort_best: 'Best',
