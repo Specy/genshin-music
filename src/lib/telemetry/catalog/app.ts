@@ -1,10 +1,10 @@
 /** The App as a whole: starting, installing, updating, the blog. Each name's comment says when it fires and what its detail and numbers hold. */
 export const APP_EVENTS = [
   /**
-   * The App starts, once per page load as its shell mounts. Its detail is to be cold or warm
+   * The App starts, once per page load as its shell mounts; detail = cold or warm
    * ($lib/appStart.ts: warm when the App's service worker served the page, and again, warm, each
-   * time the page comes back from the back-forward cache) once ../start.ts passes appStartKind()
-   * and calls followRestores(); until then it has none.
+   * time the page comes back from the back-forward cache), from appStartKind() and followRestores()
+   * ($lib/appStart.ts), which ../start.ts calls.
    */
   'app.started',
   /** The browser's prompt to install the App is shown, at a press of Install. */

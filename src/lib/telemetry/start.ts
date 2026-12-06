@@ -14,6 +14,7 @@ import { devSink } from './devSink';
 import { googleAnalytics } from './googleAnalytics';
 import { currentScreen, ScreenFollower, setCurrentScreen } from './screen';
 import { watchWebVitals } from './webVitals';
+import { appStartKind, followRestores } from '$lib/appStart';
 
 const screens = new ScreenFollower(emit, undefined, setCurrentScreen);
 
@@ -64,7 +65,9 @@ export function startTelemetry(): () => void {
   sinks.push(googleAnalytics({ ...game.meta.analytics, version: APP_VERSION }));
   if (import.meta.env.DEV) sinks.push(devSink());
   setSinks(sinks, report);
-  emit('app.started');
+  emit('app.started', { detail: appStartKind() });
+  // A page the browser brings back from its back-forward cache starts again without the shell mounting.
+  const stopRestores = followRestores();
 
   // As the page shows again, the screen's `screen.view` goes AFTER the Collector's client heard the
   // showing, which starts a new visit after 30 minutes hidden: this listener is added after the
@@ -75,6 +78,7 @@ export function startTelemetry(): () => void {
   document.addEventListener('visibilitychange', onShown);
 
   return () => {
+    stopRestores();
     document.removeEventListener('visibilitychange', onHidden);
     document.removeEventListener('visibilitychange', onShown);
     window.removeEventListener('pagehide', onPageHide);

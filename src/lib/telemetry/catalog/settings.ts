@@ -1,10 +1,6 @@
 /**
  * Settings, themes and keybinds. Each name's comment says when it fires and what its detail and
  * numbers hold.
- *
- * PLANNED, NOT EMITTED YET: `language.changed` (detail = the language's code lower-cased, `zh-hk`),
- * as the language selector's own choice is in place (LanguageSelector's defaultOnChange, the only
- * place that tells the person's choice from the App setting its language as it starts).
  */
 export const SETTINGS_EVENTS = [
   /** The theme in use becomes another (one picked, made or copied); detail = default (the App's first theme), another built-in theme's id lower-cased with dashes for spaces (classic, snowy-night) or custom (one of the person's own). */
@@ -19,4 +15,6 @@ export const SETTINGS_EVENTS = [
   'keybind.changed',
   /** The person changes a page's setting, once per setting and burst of changes (a slider's drag is one); detail = `<page>.<key>` lower-cased (player.cavemode, composer.layer1), value = 1 or 0 for a checkbox's new state. Never the value of any other kind. A song's own settings (bpm, pitch, reverb in the Composer) are the song's and not counted. */
   'setting.changed',
+  /** The person picks another language in a language selector (its own choice, never the App setting its language as it starts); detail = the language's code lower-cased (en, zh-hk). */
+  'language.changed',
 ] as const;
