@@ -867,7 +867,7 @@
             ? t('library:search_placeholder_short')
             : t('library:search_placeholder')}
           aria-label={t('library:search_label')}
-          aria-describedby="library-search-hint"
+          aria-describedby={tooShort ? 'library-search-hint' : undefined}
           value={typed}
           oninput={(event) => type(event.currentTarget.value)}
           onkeydown={(event) => {
@@ -904,12 +904,15 @@
         {/if}
       </button>
     </div>
-    <!-- Words too short are not searched (searchTooShort): the search waits for more of them. -->
-    {#if tooShort}
-      <p id="library-search-hint" class="library-search-hint">
-        {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
-      </p>
-    {/if}
+    <!-- Words too short are not searched (searchTooShort): the search waits for more of them. Always
+         there, and seen only then, so that the songs under it never move as it comes and goes. -->
+    <p
+      id="library-search-hint"
+      class={['library-search-hint', { 'library-search-hint-on': tooShort }]}
+      aria-hidden={!tooShort}
+    >
+      {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
+    </p>
     {#if open}
       <LibraryFilters
         id="library-filters"
@@ -1072,9 +1075,10 @@
 
 <style>
   .library-page {
+    --library-gap: 1.25rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: var(--library-gap);
   }
 
   /* The header, the search and Filters: positioned and above the songs, for the filters' panel
@@ -1084,7 +1088,7 @@
     z-index: 6;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: var(--library-gap);
   }
 
   /* The book, the title over its line, and "Publish a song" on the right. */
@@ -1195,11 +1199,18 @@
     min-width: 0;
   }
 
-  /* Under the search, closer to it than the gap of the top: the status says it to screen readers. */
+  /* Under the search, closer to it than the gap of the top, and its line is the space before what
+     follows: the gap under it is taken back. Unseen while nothing is too short; the status says it
+     to screen readers. */
   .library-search-hint {
-    margin: -0.75rem 0 0 0.25rem;
+    margin: calc(0.5rem - var(--library-gap)) 0 calc(-1 * var(--library-gap)) 0.25rem;
     font-size: 0.9rem;
     opacity: 0.8;
+    visibility: hidden;
+  }
+
+  .library-search-hint-on {
+    visibility: visible;
   }
 
   .library-search,
@@ -1590,9 +1601,8 @@
   /* A phone: everything tighter, so that the first songs show on the first screen; Filters is its
      icon, its word kept for screen readers. */
   @media only screen and (max-width: 920px) {
-    .library-page,
-    .library-top {
-      gap: 0.75rem;
+    .library-page {
+      --library-gap: 0.75rem;
     }
 
     .library-list {
@@ -1738,8 +1748,14 @@
   @media only screen and (max-width: 920px) and (orientation: landscape) {
     .library-top {
       flex-direction: row;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 0.625rem;
+    }
+
+    /* Its own line under the row, the whole width. */
+    .library-search-hint {
+      order: 5;
+      flex-basis: 100%;
     }
 
     .library-head,
@@ -1795,7 +1811,7 @@
     }
 
     .library-page {
-      gap: 0.625rem;
+      --library-gap: 0.625rem;
     }
 
     .library-list {

@@ -321,7 +321,7 @@
       maxlength={LIBRARY_SEARCH_MAX}
       placeholder={t('library:search_placeholder')}
       aria-label={t('library:search_label')}
-      aria-describedby="library-tab-search-hint"
+      aria-describedby={tooShort ? 'library-tab-search-hint' : undefined}
       value={typed}
       oninput={(event) => type(event.currentTarget.value)}
       onkeydown={(event) => {
@@ -342,12 +342,15 @@
       </button>
     {/if}
   </div>
-  <!-- Words too short are not searched (searchTooShort): the search waits for more of them. -->
-  {#if tooShort}
-    <p id="library-tab-search-hint" class="library-tab-search-hint">
-      {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
-    </p>
-  {/if}
+  <!-- Words too short are not searched (searchTooShort): the search waits for more of them. Always
+       there, and seen only then, so that the songs under it never move as it comes and goes. -->
+  <p
+    id="library-tab-search-hint"
+    class={['library-tab-search-hint', { 'library-tab-search-hint-on': tooShort }]}
+    aria-hidden={!tooShort}
+  >
+    {t('library:search_too_short', { count: SEARCH_WORD_MIN })}
+  </p>
 
   <div class="library-tab-status" role="status">{status}</div>
   <div
@@ -500,11 +503,18 @@
     }
   }
 
-  /* Under the search, closer to it than the tab's gap: the status says it to screen readers. */
+  /* Under the search, closer to it than the tab's gap, and its line is the space before the songs:
+     the gap under it is taken back. Unseen while nothing is too short; the status says it to screen
+     readers. */
   .library-tab-search-hint {
-    margin: -0.25rem 0 0 0.25rem;
+    margin: -0.25rem 0 -0.625rem 0.25rem;
     font-size: 0.9rem;
     opacity: 0.8;
+    visibility: hidden;
+  }
+
+  .library-tab-search-hint-on {
+    visibility: visible;
   }
 
   .library-tab-status {
