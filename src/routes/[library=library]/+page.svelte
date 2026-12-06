@@ -46,10 +46,10 @@
     <PageHeading text={t('library:title')} />
     {#if rendered !== null || music.on}
       <LibraryPage initial={rendered?.initial ?? null} />
-      <LibraryFooter />
     {:else}
       <LibraryPlaceholder head />
     {/if}
+    <LibraryFooter />
   </DefaultPage>
 {:else}
   <NotFound />

@@ -51,6 +51,7 @@
       />
       <SongPlaceholder />
     </div>
+    <LibraryFooter />
   </DefaultPage>
 {:else}
   <NotFound />

@@ -48,7 +48,6 @@
   import { hasTooltip } from '../../utility/tooltip';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
   import ListenButton from '../ListenButton.svelte';
-  import MiniPlayerRoom from '../MiniPlayerRoom.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import type { ComplexityBreakdown as ComplexityBreakdownData } from '@specy/song-format/complexity';
   import BannerArt from '../../theme/BannerArt.svelte';
@@ -1222,8 +1221,6 @@
       </div>
     {/if}
   {/if}
-  <!-- The mini player is the library layout's (LibraryListenBar): its room, under the content. -->
-  <MiniPlayerRoom />
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->

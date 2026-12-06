@@ -1,6 +1,7 @@
 <script lang="ts">
   import { game } from '$game';
   import AppLink from '$cmp/AppLink.svelte';
+  import MiniPlayerRoom from '$cmp/music/MiniPlayerRoom.svelte';
   import { t } from '$i18n/binding.svelte';
   import { LEGAL_COPYRIGHT, LEGAL_PRIVACY, LEGAL_TERMS } from '$lib/legal';
 </script>
@@ -13,26 +14,31 @@
     <AppLink href={LEGAL_COPYRIGHT}>{t('report:legal_takedown')}</AppLink>
   </nav>
 </footer>
+<MiniPlayerRoom />
 
 <style>
   .library-legal-footer {
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 0.5rem;
-    margin-top: 2rem;
-    padding-block: 0.875rem;
-    border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    margin-block-start: auto;
+    padding-block-start: 2rem;
     color: var(--background-text);
     line-height: 1.4;
+    text-align: center;
   }
 
   p {
     margin: 0;
+    padding-block-start: 0.875rem;
+    border-block-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
   }
 
   nav {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 0.25rem 1rem;
   }
 

@@ -2,9 +2,7 @@
 
 <script lang="ts">
   /**
-   * The account page's cards while who is signed in is still being read: their shape, no words. The
-   * header card, then two panels side by side where there is room; also shown by the pages under the
-   * account (Publish, Edit profile, the Published Songs) while they load.
+   * A loading placeholder for pages under the account, such as Edit profile and Published Songs.
    */
 </script>
 

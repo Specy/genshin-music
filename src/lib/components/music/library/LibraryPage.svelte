@@ -40,7 +40,6 @@
   import Chip from '../../inputs/Chip.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
-  import MiniPlayerRoom from '../MiniPlayerRoom.svelte';
   import { miniPlayerParts } from '../miniPlayerParts.svelte';
   import LibraryFilters from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
@@ -1091,8 +1090,6 @@
       </section>
     {/if}
   </div>
-  <!-- The mini player is the library layout's (LibraryListenBar): its room, under the content. -->
-  <MiniPlayerRoom />
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->

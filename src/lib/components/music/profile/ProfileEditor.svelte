@@ -148,6 +148,7 @@
    * under its field as it is typed, and Save cannot be pressed while there is any.
    */
   const found = $derived(form === null ? [] : formProblems(form));
+  const handleProblem = $derived(problemOf('handle'));
   /**
    * The link rows the person has left at least once, by key: a row's empty name is said only then,
    * so that a row just added is not refused before anything is typed in it. Save waits all the same.
@@ -492,19 +493,24 @@
               placeholder={t('profile:handle')}
               readonly={saving}
               value={form.handle}
-              aria-invalid={problemOf('handle') !== undefined}
-              aria-describedby="{id}-handle-rules{problemOf('handle') !== undefined
-                ? ` ${problemId('handle')}`
-                : ''}"
+              aria-invalid={handleProblem !== undefined}
+              aria-describedby={handleProblem === undefined
+                ? `${id}-handle-rules`
+                : problemId('handle')}
               oninput={(event) => change({ handle: event.currentTarget.value }, 'handle')}
             />
           </div>
-          {@render problemLine(problemOf('handle'), 'handle')}
-          <div class="profile-hint" id="{id}-handle-rules">
-            {musicText(HANDLE_RULES_MESSAGE)}
-            {#if own.handle === null}
-              {t('profile:handle_made_for_you')}
-            {/if}
+          <div class="profile-handle-feedback">
+            <div
+              class={['profile-hint', { covered: handleProblem !== undefined }]}
+              id="{id}-handle-rules"
+            >
+              {musicText(HANDLE_RULES_MESSAGE)}
+              {#if own.handle === null}
+                {t('profile:handle_made_for_you')}
+              {/if}
+            </div>
+            {@render problemLine(handleProblem, 'handle')}
           </div>
         </div>
       </div>
@@ -884,6 +890,28 @@
     color: var(--text-quiet);
   }
 
+  /* The rules keep their wrapped height while an error occupies the same space. */
+  .profile-handle-feedback {
+    display: grid;
+    align-items: start;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-handle-feedback > :is(.profile-hint, .profile-problem) {
+    grid-area: 1 / 1;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.9375rem;
+  }
+
+  .profile-handle-feedback > .profile-hint {
+    min-block-size: calc(2lh + 0.75rem);
+    border-inline-start: 0.25rem solid transparent;
+  }
+
+  .profile-handle-feedback > .covered {
+    visibility: hidden;
+  }
+
   .profile-textarea {
     height: auto;
     min-height: 7rem;
@@ -895,7 +923,7 @@
 
   .profile-problem {
     padding: 0.375rem 0.75rem;
-    border-left: 0.25rem solid var(--red);
+    border-inline-start: 0.25rem solid var(--red);
     border-radius: 0.375rem;
     background-color: var(--inner-tile);
     color: var(--primary-text);

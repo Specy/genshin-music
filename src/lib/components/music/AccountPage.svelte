@@ -36,7 +36,8 @@
   import BannerArt from '../theme/BannerArt.svelte';
   import PanelCard from '$cmp/layout/PanelCard.svelte';
   import ProfilePicture from './ProfilePicture.svelte';
-  import AccountPlaceholder from './AccountPlaceholder.svelte';
+  import AccountDashboardPlaceholder from './AccountDashboardPlaceholder.svelte';
+  import './accountLayout.css';
   import RecentlyDeleted from './RecentlyDeleted.svelte';
   import OwnSongsCard from './library/OwnSongsCard.svelte';
   import MoveSongsButton from './MoveSongsButton.svelte';
@@ -209,7 +210,7 @@
     </Card>
   </div>
 {:else if !music.ready || accountStore.redirectingToProfile || (accountStore.signInReturn?.kind === 'signed-in' && accountStore.signInReturn.first)}
-  <AccountPlaceholder />
+  <AccountDashboardPlaceholder showDataActions={music.service?.accountData !== undefined} />
 {:else if account.kind === 'signed-out'}
   <div class="account-page">
     <Card glass gap="1.125rem" padding="1.5rem 1.5rem 1.25rem" class="account-alone">
@@ -517,44 +518,6 @@
 {/if}
 
 <style>
-  .account-page {
-    --account-picture-size: 5.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-    container-type: inline-size;
-    font-variant-numeric: lining-nums;
-  }
-
-  /* Every button of the page, the published songs' card's too: a dark tile on the glass, 44px tall;
-     the main action keeps its accent from AppButton's own cssVar. Not the rows of a "⋯" menu, which
-     are drawn as the menu's (SongMenuRow); :where keeps the rule as specific as it was. */
-  .account-page :global(.app-button:not(:where(.floating-dropdown-children *))) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    min-width: 0;
-    min-height: 2.75rem;
-    padding: 0.375rem 1rem;
-    border-radius: 0.625rem;
-    background-color: var(--inner-tile);
-    color: var(--primary-text);
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.15;
-  }
-
-  .account-page :global(.app-button svg) {
-    flex-shrink: 0;
-    width: 1em;
-    height: 1em;
-  }
-
-  .account-page :global(.account-main-button) {
-    font-weight: 800;
-  }
-
   .account-page :global(.app-button:focus-visible) {
     outline: 2px solid var(--icon-color);
     outline-offset: 2px;
@@ -570,37 +533,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
     border: 0;
-  }
-
-  /* The header card: the art behind, so all that is in it stands above (positioned). */
-  .account-identity {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem 1.375rem;
-    padding: 1.625rem 1.75rem;
-    border-radius: var(--radius-panel);
-  }
-
-  .account-who {
-    position: relative;
-    display: flex;
-    flex: 1 1 16.25rem;
-    align-items: center;
-    gap: 1.375rem;
-    min-width: 0;
-  }
-
-  /* The picture ringed in the secondary colour, a band of the page's between. */
-  .account-picture {
-    display: inline-flex;
-    flex-shrink: 0;
-    margin: 0.25rem;
-    border-radius: 50%;
-    box-shadow:
-      0 0 0 0.25rem var(--background),
-      0 0 0 0.375rem var(--secondary);
   }
 
   .account-who-text {
@@ -632,13 +564,6 @@
     overflow-wrap: anywhere;
   }
 
-  .account-actions {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.625rem;
-  }
-
   .account-identity-top,
   .account-identity-foot {
     display: contents;
@@ -654,21 +579,7 @@
     flex: 1 1 100%;
   }
 
-  /* Narrower than the four buttons and the name side by side: the buttons under the name. */
-  @container (max-width: 56rem) {
-    .account-actions {
-      flex: 1 1 100%;
-    }
-  }
-
-  /* A phone held upright: two rows of two, each button half the card. */
   @container (max-width: 30rem) {
-    .account-actions {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-
     /* Its words fill half a phone: the sign would push them onto two lines. */
     .account-actions :global(.account-settings-button svg) {
       display: none;
@@ -822,13 +733,6 @@
     font-size: 0.9375rem;
   }
 
-  .account-data-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem 1rem;
-  }
-
   /* The Platform's own page for its data, opened in a new tab: a quiet line in the page's text
      colour (not the browser's link blue), underlined on hover, with the mark of a link that leaves. */
   .account-data-actions :global(.account-data-link) {
@@ -931,24 +835,6 @@
     color: var(--text-quiet);
     font-size: 0.875rem;
     white-space: nowrap;
-  }
-
-  /* The published songs on the left and the account's songs beside them, about 370px, where both
-     have room; one under the other, in the same order, where they do not. */
-  .account-columns {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 1.25rem;
-  }
-
-  .account-columns > :global(*) {
-    flex: 999 1 32.5rem;
-    min-width: 0;
-  }
-
-  .account-columns > :global(.account-storage) {
-    flex: 1 1 23.125rem;
   }
 
   .allowance-numbers {
@@ -1064,33 +950,6 @@
 
   /* A phone, either way up: the phone renders' tighter card and smaller type. */
   @media only screen and (max-width: 920px) {
-    .account-page {
-      --account-picture-size: 3.75rem;
-      gap: 0.75rem;
-    }
-
-    .account-page :global(.app-button:not(:where(.floating-dropdown-children *))) {
-      padding: 0.375rem 0.875rem;
-      font-size: 0.9375rem;
-    }
-
-    .account-identity {
-      gap: 0.75rem 0.875rem;
-      padding: 1rem;
-      border-radius: 0.875rem;
-    }
-
-    .account-who {
-      flex-basis: 10rem;
-      gap: 0.875rem;
-    }
-
-    .account-picture {
-      box-shadow:
-        0 0 0 0.1875rem var(--background),
-        0 0 0 0.3125rem var(--secondary);
-    }
-
     .account-name {
       font-size: 1.75rem;
     }
@@ -1140,10 +999,6 @@
 
     .account-notice-text {
       font-size: 0.9375rem;
-    }
-
-    .account-columns {
-      gap: 0.75rem;
     }
 
     .account-device-count,

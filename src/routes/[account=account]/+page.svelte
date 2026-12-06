@@ -7,7 +7,7 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import AccountPage from '$cmp/music/AccountPage.svelte';
-  import AccountPlaceholder from '$cmp/music/AccountPlaceholder.svelte';
+  import AccountDashboardPlaceholder from '$cmp/music/AccountDashboardPlaceholder.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -30,7 +30,7 @@
     {#if music.on}
       <AccountPage />
     {:else}
-      <AccountPlaceholder />
+      <AccountDashboardPlaceholder />
     {/if}
   </DefaultPage>
 {:else}

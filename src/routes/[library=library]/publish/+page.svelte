@@ -27,9 +27,7 @@
     />
     <PageHeading text={t('publish:page_title')} />
     <PublishPage />
-    {#if music.on}
-      <LibraryFooter />
-    {/if}
+    <LibraryFooter />
   </DefaultPage>
 {:else}
   <NotFound />

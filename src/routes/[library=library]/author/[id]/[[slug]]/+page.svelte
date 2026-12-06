@@ -50,11 +50,11 @@
       />
       {#if rendered !== null || music.on}
         <AuthorPage initial={rendered?.page ?? null} />
-        <LibraryFooter />
       {:else}
         <AuthorPlaceholder />
       {/if}
     </div>
+    <LibraryFooter />
   </DefaultPage>
 {:else}
   <NotFound />

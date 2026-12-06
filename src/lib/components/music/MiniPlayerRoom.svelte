@@ -5,8 +5,8 @@
    * The room a page keeps at the end of its scrolling content while a mini player floats over its
    * foot, so that the end of the page is never under it: as tall as the player (measured, and a
    * guess until then), shown only while a song is listened to, and closing as the player sinks out.
-   * The Song Library's pages mount it as their last block, their mini player being their layout's
-   * (LibraryListenBar); a mini player mounted by its page draws its own (MiniPlayer's `room`).
+   * LibraryFooter draws it after the legal links for the Song Library's shared player.
+   * A mini player mounted by its page draws its own (MiniPlayer's `room`).
    */
   import { listenStore } from '$stores/ListenStore.svelte';
   import { miniPlayerLeave, miniPlayerParts } from './miniPlayerParts.svelte';

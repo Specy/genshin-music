@@ -32,7 +32,6 @@
   import { hasTooltip } from '../../utility/tooltip';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
-  import MiniPlayerRoom from '../MiniPlayerRoom.svelte';
   import { miniPlayerParts } from '../miniPlayerParts.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
@@ -634,8 +633,6 @@
       </div>
     </div>
   {/if}
-  <!-- The mini player is the library layout's (LibraryListenBar): its room, under the content. -->
-  <MiniPlayerRoom />
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
