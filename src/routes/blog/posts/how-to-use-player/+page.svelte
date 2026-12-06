@@ -36,89 +36,111 @@
       The images below are from the genshin version of the app, but the functionality is the same
     </p>
   {/if}
-  <BlogImage src={asset('assets/blog/help-player.webp')} alt="Player UI" />
+  <BlogImage src={asset('assets/blog/help-player.webp')} alt="Player UI" height="30rem" />
   <ol class="blog-ol">
     <li>
-      Pressing this button will start an audio recording, everything you play from that moment will
-      be recorded, then downloaded as an audio file
+      Chooses how the selected song plays: the note plays it for you, the target starts the practice
+      mode and the circle starts the approaching circles mode. You can switch while a song is open,
+      it keeps the part of the song you selected.
     </li>
     <li>
-      When you start practicing or playing a song, this bar on the left will tell you the progress
-      of the song. You can move the start and end markers to set where to make the song/practice
-      start and end
+      The visual sheet of the song. Each box is one moment of the song with the notes you press in
+      it, and the highlighted box is where you are now. Press a box to see its options, and the
+      button on the right makes the sheet bigger.
     </li>
     <li>
-      This selects the playback speed of the song, useful when you are trying to play along with the
-      approaching circles learning tool
+      The playback speed of the song, useful when you are trying to play along with the approaching
+      circles mode
     </li>
-    <li>Together with point (2), this will restart the song from the selected start point</li>
+    <li>Loops the song, so it starts again once it reaches the end</li>
     <li>
-      When in practice mode, this is a note that you should press now. When this note appears, it
-      will fade in red, when the fade in finishes, it will indicate the moment when you should press
-      the note to stay in tempo
+      Hides the notes on the keyboard in practice mode, so you can test your memory. The visual
+      sheet stays visible.
+    </li>
+    <li>Stops the song</li>
+    <li>
+      This bar shows the progress of the song while you practice or play it. You can move the start
+      and end markers to choose where the song or the practice starts and ends.
+    </li>
+    <li>Together with point (7), this restarts the song from the start marker</li>
+    <li>
+      In practice mode, these are the notes you should press now. Notes of the song's first layer
+      are gold, notes of its other layers are blue.
     </li>
     <li>
-      This indicator tells you that this note will be pressed after you finished pressing all the
-      current red notes.
+      This ring tells you that the note comes next, once you have pressed all the notes that are lit
+      up now.
     </li>
-    <li>
-      This opens the song library, it's a small library made years ago by the sky music community
-    </li>
-    <li>View your songs</li>
-    <li>Opens the menu of the app where you can go to all the other pages</li>
-    <li>Visual sheet of the song</li>
+    <li>Turns the metronome on and off</li>
+    <li>Opens the help menu, with a link to this guide and to the keybinds</li>
+    <li>Opens the song library, where you can find songs to learn</li>
+    <li>Opens your songs</li>
+    <li>Opens the settings of the player</li>
+    <li>Goes back to the home page, where you can go to all the other pages</li>
   </ol>
-  <BlogImage src={asset('assets/blog/help-player-2.webp')} alt="Player menu help" />
   <p class="blog-p">
-    When you open the "song menu", you will be shown this window. Your songs will be split between
-    recorded and composed songs. The recorded songs are the ones which were recorded by hand, the
-    composed songs are the ones which were composed using the <AppLink href="/composer"
-      >composer</AppLink
-    >. Here you can select the song to play/practice. Or download, change, rename and move between
-    your folders.
+    When no song is playing, two more buttons are at the top: "Record" records the notes you play
+    into a new song, and "Record audio" records the sound of everything you play and downloads it as
+    an audio file.
+  </p>
+  <BlogImage src={asset('assets/blog/help-player-2.webp')} alt="Player menu help" height="36rem" />
+  <p class="blog-p">
+    When you open the songs menu, you will be shown this window. Your songs are split between
+    composed and recorded songs, and the folders you create. The recorded songs are the ones which
+    were recorded by hand, the composed songs are the ones which were made using the <AppLink
+      href="/composer">composer</AppLink
+    >. Here you can choose a song to play or practice, or download, change, rename and move it
+    between your folders.
   </p>
   <ol class="blog-ol">
+    <li>Imports a song file, for example one that somebody sent you</li>
+    <li>Searches your songs by name</li>
+    <li>Opens the composer to make a new song</li>
+    <li>This is a song that you have saved in the app, pressing its name starts playing it.</li>
+    <li>Plays the song, the same as pressing its name</li>
     <li>
-      This is a song that you have saved in the app, by pressing the song name, you will start
-      playing the song.
+      Starts the practice mode: the notes you have to press in that moment light up. This is meant
+      to learn a song, and you can choose a section to repeat with the bar on the right of the
+      player.
     </li>
     <li>
-      Pressing this button will start the song practice, the notes will become red, showing which
-      notes you have to press in that moment. This should be used to learn a song, you can select
-      sections to replay by using the notes selection bar on the right.
+      Starts the approaching circles mode: circles come towards the notes, and you press each note
+      when its circle reaches it. It is harder than the practice mode and meant for when you already
+      know the song, as it tests your muscle memory.
+    </li>
+    <li>Opens the menu of that song, the one shown in the picture</li>
+    <li>Starts selecting songs, so you can act on several of them at once</li>
+    <li>Renames the song</li>
+    <li>Moves the song into one of your folders</li>
+    <li>Opens the song in the composer</li>
+    <li>
+      Downloads the song in the app's own format. This is the one to use to share it with other
+      people or to back up your songs.
     </li>
     <li>
-      Pressing this button will start the second kind of practice, the approaching circles, circles
-      will appear coming towards the note, once they reach it, you should press the note. This is
-      meant to be used once you are more comfortable with the song, it is harder to play compared to
-      the practice mode, but will test your muscle memory.
+      Downloads the song as a MIDI file. MIDI cannot store some of the information the app needs, so
+      some of it is lost: use it only to open the song in another app.
     </li>
-    <li>
-      Opens the menu for that song, showing options to rename, move to a folder, edit, download and
-      delete the song.
-    </li>
-    <li>By clicking this you can select in which folder to move this song.</li>
-    <li>
-      Those two are the download buttons, the first one is the suggested one to share it with other
-      people, or to backup your songs. The second one downloads the song as a MIDI song, this will
-      convert it to MIDI, but it will cause some information to be lost, as MIDI cannot store some
-      information that is needed by the app, use it only if you need to import it in another app
-      which is not this one.
-    </li>
+    <li>Saves the song as an audio file</li>
+    <li>Deletes the song</li>
+    <li>Creates a folder to keep your songs in</li>
+    <li>Downloads all your songs at once, as a backup</li>
   </ol>
   <Header type="h2" textSize="2rem" margin="1rem 0">Player settings</Header>
-  <BlogImage src={asset('assets/blog/help-player-3.webp')} alt="Player settings" />
+  <BlogImage src={asset('assets/blog/help-player-3.webp')} alt="Player settings" height="36rem" />
   <ol class="blog-ol">
     <li>
-      <b class="blog-b">Instrument</b>: This is the instrument of the keyboard, you can change the
-      volume
+      <b class="blog-b">Instrument</b>: The instrument of the keyboard, and its volume under it
     </li>
     <li>
-      <b class="blog-b">Pitch</b>: This is the pitch of the instrument
+      <b class="blog-b">Pitch</b>: The pitch of the instrument
     </li>
     <li>
-      <b class="blog-b">BPM</b>: The BPM which will be saved when you record the song, also used for
-      the metronome
+      <b class="blog-b">Tempo (BPM)</b>: The BPM which will be saved when you record a song, also
+      used for the metronome
+    </li>
+    <li>
+      <b class="blog-b">Reverb (cave mode)</b>: Makes the instrument sound like you are in a cave.
     </li>
     <li>
       <b class="blog-b">Don't sync the song's instrument and pitch</b>: Off by default, so a song
@@ -134,9 +156,6 @@
       <b class="blog-b">Metronome volume</b>: The volume of the metronome
     </li>
     <li>
-      <b class="blog-b">Reverb (cave mode)</b>: Sets if the instrument should use reverb or not.
-    </li>
-    <li>
       <b class="blog-b">Note name type</b>: Sets the kind of text to show inside of the note
     </li>
     <li>
@@ -146,16 +165,49 @@
       <b class="blog-b">Keyboard vertical position</b>: Pushes the keyboard up or down
     </li>
     <li>
-      <b class="blog-b">Approach rate</b>: When playing the "approaching circles" mode, this is how
-      many ms the note will take from when it appears, to when it should be pressed.
-    </li>
-    <li>
       <b class="blog-b">Note animation</b>: Show an animation when you press the note
     </li>
     <li>
       <b class="blog-b">Show visual sheet</b>: Show the visual sheet above the keyboard. This helps
       to visualize the notes that are about to be played. Useful both in practice and playback of a
       song.
+    </li>
+    <li>
+      <b class="blog-b">Approach rate</b>: When playing the "approaching circles" mode, this is how
+      many ms the note will take from when it appears, to when it should be pressed.
+    </li>
+    <li>
+      <b class="blog-b">Number of rows in visual sheet</b>: How many rows of boxes the visual sheet
+      shows. More rows might cause lag.
+    </li>
+    <li>
+      <b class="blog-b">Number of columns in visual sheet</b>: How many boxes each row of the visual
+      sheet has. More columns might cause lag.
+    </li>
+    <li>
+      <b class="blog-b">Loop song selection in practice mode</b>: When you reach the end of the part
+      you selected in practice mode, it starts again from the beginning of it
+    </li>
+    <li>
+      <b class="blog-b">Hide notes in practice mode</b>: The same as button (5) of the first
+      picture, it hides the notes on the keyboard in practice mode so you can test your memory
+    </li>
+    <li>
+      <b class="blog-b">Connect MIDI keyboard</b>: Lets you play with a MIDI keyboard, follow the <AppLink
+        href="/blog/posts/connect-midi-device">MIDI device</AppLink
+      > guide to set it up
+    </li>
+    <li>
+      <b class="blog-b">Change app theme</b>: Opens the theme page, where you can change the colors
+      and background of the app
+    </li>
+    <li>
+      <b class="blog-b">Language</b>: The language of the app
+    </li>
+    <li>
+      <b class="blog-b">Storage</b>: Whether your browser agreed to keep your songs. If it says "not
+      persisted", the browser might delete them when your device runs low on storage, so download a
+      backup every now and then.
     </li>
   </ol>
   {#if !globalConfigStore.state.IS_MOBILE}

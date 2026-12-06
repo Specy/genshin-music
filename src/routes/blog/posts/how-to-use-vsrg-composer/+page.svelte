@@ -27,7 +27,11 @@
     When creating a beatmap, you first have to choose which song the beatmap is for, and set some
     settings related to it. Let's start off exploring all the settings in the VSRG composer!
   </p>
-  <BlogImage src={asset('assets/blog/help-vsrg-composer-2.webp')} alt="VSRG composer settings" />
+  <BlogImage
+    src={asset('assets/blog/help-vsrg-composer-2.webp')}
+    alt="VSRG composer settings"
+    height="36rem"
+  />
   <ol class="blog-ol">
     <li>
       <b class="blog-b">Keys</b>: This is the number of tracks you want the beatmap to have, choose
@@ -69,6 +73,15 @@
       <b class="blog-b">Background song</b>: Here you can select which of your songs will be used as
       a background for the beatmap, look further for more info about this section.
     </li>
+    <li>
+      <b class="blog-b">Generate beatmap</b>: Makes a whole beatmap from the background song for
+      you, the <AppLink href="/blog/posts/how-to-create-a-beatmap">beatmap guide</AppLink> explains how
+      it works.
+    </li>
+    <li>
+      <b class="blog-b">Change keybinds</b>: Opens the keybinds page, where you can change the keys
+      used to place hit objects and the other shortcuts.
+    </li>
   </ol>
   <p class="blog-p">
     When you select a song for a beatmap, you can decide which layers to include in the final song,
@@ -93,6 +106,7 @@
   <BlogImage
     src={asset('assets/blog/help-vsrg-composer.webp')}
     alt="tutorial for the vsrg composer page"
+    height="30rem"
   />
   <ol class="blog-ol">
     <li>
@@ -133,11 +147,13 @@
       is to place more snap points between 1 BPM unit. Every unit's BPM snap point will have a
       different color than the inner BPM snap points.
     </li>
-    <li>Current timestamp in the timeline.</li>
+    <li>Plays the beatmap from the current position, press it again to pause</li>
     <li>
       Add/Remove or move between the breakpoints of the beatmap, they are sections which you can
       more easily jump to
     </li>
+    <li>The current position in the timeline.</li>
+    <li>Opens the menu, with your songs, the settings and the save button</li>
   </ol>
   {#if !globalConfigStore.state.IS_MOBILE}
     <Header type="h2" textSize="2rem" margin="1rem 0">VSRG Composer shortcuts</Header>
