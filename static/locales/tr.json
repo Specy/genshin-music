@@ -1,8 +1,7 @@
 {
   "analytics": {
-    "prompt": "İzin verirseniz Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz.",
-    "allow": "İzin ver",
-    "decline": "Reddet"
+    "allow_usage": "Kullanım analizine izin ver",
+    "description": "Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz."
   },
     "logs": {
         "update_available": "Uygulamanın yeni bir sürümü mevcut, güncellemek için sayfayı yenilemek ister misiniz? Uygulamanın diğer sekmelerini kapattığınızdan veya yenilediğinizden emin olun.",
@@ -138,7 +137,7 @@
         "add_to_home_screen": "Uygulamayı tam ekranda kullanmak için ana ekrana ekleyin.",
         "clear_cache_warning": "Tarayıcı önbelleğini/verilerini temizlemek şarkılarınızı silebilir, yedeklerinizi almayı unutmayın.",
         "persistent_storage_button": "Depolama alanınız yetersizse tarayıcınızın şarkılarınızı silmemesi için Onayla butonuna tıklayın.",
-        "privacy_policy": "Uygulamanın kullanımını ölçüyoruz. Google Analytics isteğe bağlıdır.",
+        "privacy_policy": "Uygulamanın kullanımını ölçüyoruz.",
         "no_affiliation": "Bu uygulama {{company_name}} ile ilişkili değildir, hayranlar tarafından geliştirilmiş bir uygulamadır.",
         "composer_description": "Tam teşekküllü bir müzik besteleyici ile şarkı oluşturun veya düzenleyin. Ayrıca MIDI desteği de bulunmaktadır.",
         "player_description": "Şarkıları çal, indir, kaydet ve içe aktar. Nota yakalama modu ve pratik modu ile bir şarkıyı öğren.",

@@ -27,6 +27,10 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { hasVisitedPage } from '$stores/PageVisitStore.svelte';
+  import {
+    googleAnalyticsConsent,
+    setGoogleAnalyticsConsent,
+  } from '$lib/telemetry/googleAnalyticsConsent.svelte';
   import { isTWA } from '$core/utils/Utilities';
   import {
     APP_SCALE_MAX,
@@ -93,6 +97,7 @@
   // have never seen the app anyway. Guessing wrong the other way cost every returning user a
   // shift on every load.
   let hasVisited = $state(true);
+  const analyticsDescription = $props.id();
   let isTwa = $state(false);
   // Browsers with no install prompt to offer (every iOS browser - they are all WebKit - plus
   // desktop Safari and Firefox) get the Install button anyway, pointing at the add-to-home-screen
@@ -380,6 +385,18 @@
           </li>
         {/if}
       </ul>
+      <div class="home-analytics">
+        <label>
+          <input
+            type="checkbox"
+            checked={googleAnalyticsConsent.state === 'granted'}
+            aria-describedby={analyticsDescription}
+            onchange={(event) => setGoogleAnalyticsConsent(event.currentTarget.checked)}
+          />
+          {t('analytics:allow_usage')}
+        </label>
+        <p id={analyticsDescription}>{t('analytics:description')}</p>
+      </div>
       <div class="home-welcome-footer">
         <div class="home-welcome-fineprint">
           <p>
@@ -589,6 +606,11 @@
   </span>
   <Row gap="0.5rem">
     {@render bottomControls?.()}
+    {#if hasVisited}
+      <AppLink href="/privacy" onclick={onNavigate} class="home-privacy-link">
+        {t('common:privacy')}
+      </AppLink>
+    {/if}
     <LanguageSelector />
   </Row>
 </div>
@@ -840,6 +862,31 @@
     text-underline-offset: 0.15em;
   }
 
+  .home-analytics {
+    font-size: 0.85rem;
+  }
+
+  .home-analytics label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+    cursor: pointer;
+  }
+
+  .home-analytics input {
+    flex-shrink: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .home-analytics p {
+    margin: 0;
+    line-height: 1.4;
+  }
+
   .home-welcome-footer {
     display: flex;
     flex-wrap: wrap;
@@ -864,6 +911,12 @@
 
   .home-welcome-fineprint :global(.home-welcome-link) {
     color: inherit;
+  }
+
+  .home-bottom :global(.home-privacy-link) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 
   .home-accept-storage {

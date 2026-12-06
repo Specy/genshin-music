@@ -7,14 +7,10 @@ export const GOOGLE_ANALYTICS_CHOICE_MONTHS = 6;
 
 type Choice = { allowed: boolean; expiresAt: number };
 let status = $state<Consent>('unknown');
-let ready = $state(false);
 let choice: Choice | null = null;
 const listeners = new SvelteSet<(allowed: boolean) => void>();
 
 export const googleAnalyticsConsent = {
-  get ready(): boolean {
-    return ready;
-  },
   get state(): Consent {
     return status;
   },
@@ -85,7 +81,6 @@ export function watchGoogleAnalyticsConsent(listener: (allowed: boolean) => void
   listeners.add(changed);
   const saved = read();
   apply(saved);
-  ready = true;
   window.addEventListener('storage', storageChanged);
   window.addEventListener('pageshow', refresh);
   document.addEventListener('visibilitychange', refresh);

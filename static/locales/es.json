@@ -1,8 +1,7 @@
 {
   "analytics": {
-    "prompt": "Si lo permites, Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad.",
-    "allow": "Permitir",
-    "decline": "Rechazar"
+    "allow_usage": "Permitir las estadísticas de uso",
+    "description": "Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad."
   },
   "logs": {
     "update_available": "Hay una nueva versión de la aplicación disponible, ¿quieres recargarla para actualizarla? Asegúrate de cerrar/actualizar otras pestañas de la aplicación.",
@@ -139,7 +138,7 @@
     "add_to_home_screen": "Para usar la aplicación web a pantalla completa, añade el sitio a la pantalla de inicio.",
     "clear_cache_warning": "Borrar la caché o el almacenamiento del navegador puede eliminar tus canciones; asegúrate de hacer copias de seguridad",
     "persistent_storage_button": "Pulsa el botón de abajo para evitar que el navegador elimine tus canciones si falta espacio de almacenamiento",
-    "privacy_policy": "Medimos el uso de la aplicación. Google Analytics es opcional.",
+    "privacy_policy": "Medimos el uso de la aplicación.",
     "no_affiliation": "Esta aplicación no está afiliada a {{company_name}}, es una aplicación creada por fans.",
     "composer_description": "Crea o edita canciones con un compositor musical completo. También con MIDI.",
     "player_description": "Reproduce, descarga, graba e importa canciones. Aprende una canción con el modo de círculos de aproximación y el modo Práctica.",

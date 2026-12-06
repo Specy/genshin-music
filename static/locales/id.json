@@ -1,8 +1,7 @@
 {
   "analytics": {
-    "prompt": "Jika Anda mengizinkan, Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi.",
-    "allow": "Izinkan",
-    "decline": "Tolak"
+    "allow_usage": "Izinkan analitik penggunaan",
+    "description": "Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi."
   },
     "logs": {
         "update_available": "Ada versi baru yang tersedia, apakah Anda ingin memuat ulang untuk memperbarui aplikasi ini? Pastikan Anda menutup/memuat ulang tab lain yang terbuka",
@@ -137,7 +136,7 @@
         "add_to_home_screen": "Untuk membuat aplikasi web dalam layar penuh, tambahkan situs web ke layar beranda.",
         "clear_cache_warning": "Menghapus cache/penyimpanan browser Anda dapat menghapus lagu-lagu Anda, pastikan Anda membuat cadangan",
         "persistent_storage_button": "Klik tombol di bawah ini untuk memastikan bahwa browser Anda tidak akan menghapus lagu Anda jika Anda kekurangan penyimpanan",
-        "privacy_policy": "Kami mengukur penggunaan aplikasi. Google Analytics bersifat opsional.",
+        "privacy_policy": "Kami mengukur penggunaan aplikasi.",
         "no_affiliation": "Aplikasi ini tidak berafiliasi dengan {{company_name}}, ini adalah aplikasi buatan penggemar.",
         "composer_description": "Membuat atau mengedit lagu dengan komposer musik yang lengkap. Juga dengan MIDI.",
         "player_description": "Memutar, mengunduh, merekam, dan mengimpor lagu. Mempelajari lagu dengan mode lingkaran pendekatan dan mode latihan.",

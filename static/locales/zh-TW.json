@@ -1,8 +1,7 @@
 {
   "analytics": {
-    "prompt": "如果你同意，Google Analytics 會使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在隱私權頁面變更選擇。",
-    "allow": "允許",
-    "decline": "拒絕"
+    "allow_usage": "允許使用情況統計",
+    "description": "Google Analytics 使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在隱私權頁面變更選擇。"
   },
     "logs": {
         "update_available": "發現新版本應用，是否重新整理介面進行更新？請關閉/重新整理其他開啟應用的分頁。",
@@ -137,7 +136,7 @@
         "add_to_home_screen": "要使網路應用程式全屏顯示，請將網站新增到主螢幕。",
         "clear_cache_warning": "清除瀏覽器快取/儲存可能會刪除你的歌曲，請確保進行備份。",
         "persistent_storage_button": "點選下面的按鈕，確保您的瀏覽器不會在儲存空間不足時刪除您的歌曲。",
-        "privacy_policy": "我們會統計應用程式的使用情況。Google Analytics 為選用功能。",
+        "privacy_policy": "我們會統計應用程式的使用情況。",
         "no_affiliation": "此應用不隸屬於{{company_name}}，它是一個由粉絲製作的程式。",
         "composer_description": "使用功能完善的作曲軟體建立或編輯歌曲。也可以使用 MIDI。",
         "player_description": "播放、下載、錄製和匯入歌曲。通過節奏判定圈模式和練習模式來學習歌曲。",

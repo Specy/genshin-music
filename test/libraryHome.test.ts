@@ -24,6 +24,10 @@ import HomeContent from '../src/lib/components/shell/HomeContent.svelte'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {setPageVisited} from '../src/lib/stores/PageVisitStore.svelte'
+import {
+    GOOGLE_ANALYTICS_CONSENT_KEY,
+    watchGoogleAnalyticsConsent
+} from '../src/lib/telemetry/googleAnalyticsConsent.svelte'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -79,5 +83,42 @@ describe('the Song Library on Home', () => {
         expect(card?.classList.contains('non-visited')).toBe(false)
         // Nothing of the library's page comes with the card.
         expect(loaded).toEqual(new Set())
+    })
+})
+
+describe('usage analytics in the welcome screen', () => {
+    let stopWatching: () => void
+
+    beforeEach(() => {
+        stopWatching = watchGoogleAnalyticsConsent(() => {})
+    })
+
+    afterEach(() => {
+        stopWatching()
+    })
+
+    it('can confirm the welcome screen with analytics off', () => {
+        showHome()
+        const choice = target.querySelector<HTMLInputElement>('.home-analytics input')
+        expect(choice?.checked).toBe(false)
+        expect(target.querySelector('.home-analytics')?.textContent).toContain('Google Analytics')
+        target.querySelector<HTMLButtonElement>('.home-accept-storage')?.click()
+        flushSync()
+        expect(target.querySelector('.home-analytics')).toBeNull()
+        expect(target.querySelector('.home-privacy-link')?.getAttribute('href')).toBe('/privacy')
+        expect(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY)).toBeNull()
+    })
+
+    it('stores consent only when the optional checkbox is checked', () => {
+        showHome()
+        target.querySelector<HTMLInputElement>('.home-analytics input')?.click()
+        expect(JSON.parse(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY) ?? 'null')).toMatchObject({
+            allowed: true
+        })
+        target.querySelector<HTMLButtonElement>('.home-accept-storage')?.click()
+        flushSync()
+        expect(JSON.parse(localStorage.getItem(GOOGLE_ANALYTICS_CONSENT_KEY) ?? 'null')).toMatchObject({
+            allowed: true
+        })
     })
 })

@@ -118,7 +118,7 @@
       ID or device ID.
     </p>
 
-    <h2 id="google-analytics">Google Analytics</h2>
+    <h2 id="google-analytics">Usage analytics</h2>
     <p>
       Google Analytics is optional. If you allow it, Google uses cookies to count page views and
       actions such as playing a song. The song search event counts searches without sending the text
@@ -126,7 +126,7 @@
       {GOOGLE_ANALYTICS_CHOICE_MONTHS} months. You can change it here at any time.
     </p>
     <label class="remember-device">
-      <span>Allow Google Analytics</span>
+      <span>Allow usage analytics</span>
       <input
         type="checkbox"
         checked={googleAnalyticsConsent.state === 'granted'}
@@ -134,8 +134,8 @@
       />
     </label>
     <p>
-      This app uses Google Analytics property <code>{game.meta.analytics.configId}</code>. Google
-      says Analytics uses IP addresses during collection and discards the raw addresses after use.
+      Google says Analytics uses IP addresses during collection and discards the raw addresses after
+      use.
       <a href="https://support.google.com/analytics/answer/6004245"
         >How Google Analytics handles this data</a
       >.

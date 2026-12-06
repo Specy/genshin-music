@@ -1,8 +1,7 @@
 {
   "analytics": {
-    "prompt": "Se permitir, o Google Analytics usa cookies para contar visualizações de páginas e ações como tocar uma música. Você pode mudar sua escolha na página de privacidade.",
-    "allow": "Permitir",
-    "decline": "Recusar"
+    "allow_usage": "Permitir estatísticas de uso",
+    "description": "O Google Analytics usa cookies para contar visualizações de páginas e ações como tocar uma música. Você pode mudar sua escolha na página de privacidade."
   },
   "logs": {
     "update_available": "Há uma nova versão do aplicativo disponível. Deseja recarregar para atualizar? Certifique-se de fechar/atualizar outras abas do aplicativo",
@@ -139,7 +138,7 @@
     "add_to_home_screen": "Para ter o aplicativo em tela cheia, adicione o site à sua tela inicial.",
     "clear_cache_warning": "Limpar o cache/armazenamento do navegador pode excluir suas músicas, certifique-se de fazer backups",
     "persistent_storage_button": "Clique no botão abaixo para garantir que seu navegador não exclua suas músicas se faltar armazenamento",
-    "privacy_policy": "Medimos o uso do aplicativo. O Google Analytics é opcional.",
+    "privacy_policy": "Medimos o uso do aplicativo.",
     "no_affiliation": "Este aplicativo não é afiliado à {{company_name}}. Este é um aplicativo feito por fãs.",
     "composer_description": "Crie ou edite músicas com um compositor musical completo. Também com MIDI.",
     "player_description": "Toque, baixe, grave e importe músicas. Aprenda uma música com o modo de círculo temporizador e modo de prática.",

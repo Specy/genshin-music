@@ -6,9 +6,8 @@ import type { SettingsCategory } from '$core/types/SettingsPropriety';
 
 export const i18n_en = {
   analytics: {
-    prompt: 'If you allow it, Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page.',
-    allow: 'Allow',
-    decline: 'Decline',
+    allow_usage: 'Allow usage analytics',
+    description: 'Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page.',
   },
   logs: {
     update_available:
@@ -166,7 +165,7 @@ export const i18n_en = {
       'Clearing your browser cache / storage might delete your songs, make sure you make backups',
     persistent_storage_button:
       "Click the button below to make sure that your browser won't delete your songs if you lack storage",
-    privacy_policy: 'We count how the app is used. Google Analytics is optional.',
+    privacy_policy: 'We count how the app is used.',
     no_affiliation: 'This app is not affiliated with {{company_name}}, it is a fan made app.',
     composer_description:
       'Create or edit songs with a fully fledged music composer. Also with MIDI.',
