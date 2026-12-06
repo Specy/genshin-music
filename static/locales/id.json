@@ -1288,6 +1288,8 @@
         "download_music_data": "Unduh data saya",
         "download_platform_data": "Unduh data akun Platform",
         "download_music_data_error": "Data musik Anda tidak dapat diunduh. Coba lagi.",
+        "download_music_data_limited": "Anda sudah mengunduh data musik Anda sebanyak yang diizinkan dalam satu jam. Anda bisa mengunduhnya lagi {{wait}}.",
+        "download_music_data_signed_out": "Sesi Anda telah berakhir. Masuk lagi untuk mengunduh data musik Anda.",
         "account": "Akun",
         "page_title": "Akun Anda",
         "page_description": "Akun Anda di {{app}}: siapa yang masuk, dan lagu yang disimpan di dalamnya.",

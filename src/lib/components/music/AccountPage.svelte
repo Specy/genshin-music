@@ -47,7 +47,7 @@
     noticeText,
     shownName,
   } from '$lib/music/accountView';
-  import { messageOf, musicText } from '$lib/music/messages';
+  import { messageOf, musicText, waitOf } from '$lib/music/messages';
   import {
     ACCOUNT_SETTINGS_ADDRESS,
     openAccountSettings,
@@ -84,9 +84,24 @@
   const localSongs = $derived(localSongCount(songsStore.songs, sync.songs));
   const signedInId = $derived(account.kind === 'signed-in' ? account.profile.id : null);
   const notices = $derived(accountStore.notices);
+  /**
+   * Why "Download my data" did not give a file: the limit on downloads, with how long until the next
+   * one; a sign-in that ended; or anything else, which the person can try again.
+   */
+  type ExportFailure =
+    | { readonly kind: 'limited'; readonly retryAfterSeconds: number }
+    | { readonly kind: 'signed-out' }
+    | { readonly kind: 'failed' };
+
   let exportingSession = $state<number | null>(null);
-  let failedExportSession = $state<number | null>(null);
+  let failedExport = $state.raw<{
+    readonly session: number;
+    readonly failure: ExportFailure;
+  } | null>(null);
   const exporting = $derived(exportingSession === music.session);
+  const exportFailure = $derived(
+    failedExport !== null && failedExport.session === music.session ? failedExport.failure : null
+  );
   // The lines that open in place remember the session they were opened in: another Account, or a
   // sign-in again, finds them closed.
   let earlierOpenIn = $state<number | null>(null);
@@ -121,14 +136,22 @@
     const session = music.session;
     const profileId = signedInId;
     exportingSession = session;
-    failedExportSession = null;
+    failedExport = null;
     try {
       const answer = await data.download();
       if (music.session !== session || signedInId !== profileId) return;
       if (answer.ok) FileDownloader.download(answer.value, 'specy-music-data.json');
-      else failedExportSession = session;
+      else if (answer.error.code === 'RATE_LIMITED')
+        failedExport = {
+          session,
+          failure: { kind: 'limited', retryAfterSeconds: answer.error.retryAfterSeconds },
+        };
+      else if (answer.error.code === 'SIGNED_OUT')
+        failedExport = { session, failure: { kind: 'signed-out' } };
+      else failedExport = { session, failure: { kind: 'failed' } };
     } catch {
-      if (music.session === session && signedInId === profileId) failedExportSession = session;
+      if (music.session === session && signedInId === profileId)
+        failedExport = { session, failure: { kind: 'failed' } };
     } finally {
       if (exportingSession === session) exportingSession = null;
     }
@@ -295,7 +318,26 @@
           {t('account:download_platform_data')}
         </AppLink>
       </div>
-      {#if failedExportSession === music.session}
+      {#if exportFailure?.kind === 'signed-out'}
+        <div class="account-line account-warning" role="alert">
+          <span>{t('account:download_music_data_signed_out')}</span>
+          <div class="account-buttons">
+            <AppButton
+              cssVar="accent"
+              onclick={() => void signIn(undefined, { landOnAccount: true })}
+            >
+              {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
+              {t('music:sign_in')}
+            </AppButton>
+          </div>
+        </div>
+      {:else if exportFailure?.kind === 'limited'}
+        <p class="account-warning" role="alert">
+          {t('account:download_music_data_limited', {
+            wait: waitOf(exportFailure.retryAfterSeconds, language()),
+          })}
+        </p>
+      {:else if exportFailure?.kind === 'failed'}
         <p class="account-warning" role="alert">{t('account:download_music_data_error')}</p>
       {/if}
     {/if}

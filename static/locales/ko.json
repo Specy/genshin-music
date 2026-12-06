@@ -1288,6 +1288,8 @@
     "download_music_data": "내 데이터 다운로드",
     "download_platform_data": "플랫폼 계정 데이터 다운로드",
     "download_music_data_error": "음악 데이터를 다운로드하지 못했습니다. 다시 시도해 주세요.",
+    "download_music_data_limited": "1시간 동안 음악 데이터를 다운로드할 수 있는 횟수를 모두 사용했습니다. {{wait}}에 다시 다운로드할 수 있습니다.",
+    "download_music_data_signed_out": "로그인이 만료되었습니다. 음악 데이터를 다운로드하려면 다시 로그인하세요.",
     "account": "계정",
     "page_title": "내 계정",
     "page_description": "{{app}}의 내 계정: 로그인한 사람과 계정에 보관된 노래.",

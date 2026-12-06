@@ -1290,6 +1290,8 @@
     "download_music_data": "Scarica i miei dati",
     "download_platform_data": "Scarica i dati dell’account della piattaforma",
     "download_music_data_error": "Impossibile scaricare i tuoi dati musicali. Riprova.",
+    "download_music_data_limited": "Hai già scaricato i tuoi dati musicali tutte le volte che puoi in un'ora. Potrai scaricarli di nuovo {{wait}}.",
+    "download_music_data_signed_out": "La tua sessione è terminata. Accedi di nuovo per scaricare i tuoi dati musicali.",
     "account": "Account",
     "page_title": "Il tuo account",
     "page_description": "Il tuo account in {{app}}: chi ha effettuato l'accesso e i brani salvati.",

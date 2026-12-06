@@ -372,6 +372,35 @@ describe('the account page', () => {
         expect(button('Download my data').disabled).toBe(false)
     })
 
+    it('says when the person can download their music data again once the hourly limit refused it', async () => {
+        harness = await startHarness()
+        const download = vi.fn(async () => ({ok: false as const, error: {code: 'RATE_LIMITED' as const, retryAfterSeconds: 1141}}))
+        music.service = {...harness.standIn.service, accountData: {download}}
+        show(AccountPage)
+        button('Download my data').click()
+        await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+            'You have downloaded your music data as many times as you can in one hour. You can download it again in 20 minutes.'
+        ))
+        // Just under an hour reads as an hour.
+        download.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 3590}})
+        button('Download my data').click()
+        await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('You can download it again in 1 hour.'))
+    })
+
+    it('offers to sign in again when the sign-in ended before the music data download', async () => {
+        harness = await startHarness()
+        const download = vi.fn(async () => ({ok: false as const, error: {code: 'SIGNED_OUT' as const}}))
+        music.service = {...harness.standIn.service, accountData: {download}}
+        show(AccountPage)
+        button('Download my data').click()
+        await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain(
+            'Your sign-in ended. Sign in again to download your music data.'
+        ))
+        button('Sign in').click()
+        await vi.waitFor(() => expect(visited).toHaveLength(1))
+        expect(new URL(visited[0]).searchParams.get('return_to')).toBe(`${window.location.origin}/account`)
+    })
+
     it('signed out: one card that says what an account adds, with Sign in', async () => {
         harness = await startHarness({signedIn: false})
         show(AccountPage)

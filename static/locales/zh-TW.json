@@ -1288,6 +1288,8 @@
         "download_music_data": "下載我的資料",
         "download_platform_data": "下載平台帳號資料",
         "download_music_data_error": "無法下載你的音樂資料，請再試一次。",
+        "download_music_data_limited": "你一小時內下載音樂資料的次數已達上限，{{wait}}可以再次下載。",
+        "download_music_data_signed_out": "你的登入已過期。請重新登入以下載你的音樂資料。",
         "account": "帳戶",
         "page_title": "您的帳戶",
         "page_description": "您在 {{app}} 中的帳戶：誰已登入，以及帳戶中保存的歌曲。",

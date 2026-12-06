@@ -1678,6 +1678,13 @@ export const i18n_en = {
     download_music_data: 'Download my data',
     download_platform_data: 'Download Platform account data',
     download_music_data_error: 'Couldn’t download your music data. Try again.',
+    // The music service lets an account download its music data only a few times an hour. wait is
+    // as in rate_limited, such as "in 20 minutes".
+    download_music_data_limited:
+      'You have downloaded your music data as many times as you can in one hour. You can download it again {{wait}}.',
+    // Shown with a "Sign in" button when the sign-in ended before the download could start.
+    download_music_data_signed_out:
+      'Your sign-in ended. Sign in again to download your music data.',
     song_hidden_reason: {
       broken: 'It does not play as it should.',
       misleading: 'Its title or description does not match the song.',

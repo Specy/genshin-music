@@ -1289,6 +1289,8 @@
         "download_music_data": "Verilerimi indir",
         "download_platform_data": "Platform hesabı verilerini indir",
         "download_music_data_error": "Müzik verileriniz indirilemedi. Tekrar deneyin.",
+        "download_music_data_limited": "Müzik verilerinizi bir saatte indirebileceğiniz kadar çok kez indirdiniz. {{wait}} yeniden indirebilirsiniz.",
+        "download_music_data_signed_out": "Oturumunuz kapandı. Müzik verilerinizi indirmek için yeniden giriş yapın.",
         "account": "Hesap",
         "page_title": "Hesabınız",
         "page_description": "{{app}} hesabınız: kimin giriş yaptığı ve hesapta tutulan şarkılar.",

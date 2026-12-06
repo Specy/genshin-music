@@ -1288,6 +1288,8 @@
         "download_music_data": "下载我的数据",
         "download_platform_data": "下载平台账号数据",
         "download_music_data_error": "无法下载你的音乐数据，请重试。",
+        "download_music_data_limited": "你一小时内下载音乐数据的次数已达上限，{{wait}}可以再次下载。",
+        "download_music_data_signed_out": "你的登录已过期。请重新登录以下载你的音乐数据。",
         "account": "账户",
         "page_title": "您的账户",
         "page_description": "您在 {{app}} 中的账户：谁已登录，以及账户中保存的歌曲。",
