@@ -31,13 +31,15 @@ const scriptId = 'google-analytics-script';
 const PLAYED_MODES: ReadonlySet<string> = new Set(['play', 'practice', 'approaching']);
 
 /**
- * Whether GA runs for this answer. Nothing asks the question yet: GA has run under the welcome
- * screen's notice ("by continuing to use this app, you agree to our use of cookies"), which the
- * App's shell expressed by granting at every start, so it runs unless the person said no. When the
- * consent question exists, make this `consent === 'granted'` and let the question's yes cover GA.
+ * Whether GA runs for this answer: whatever it is, until GA is removed. The answer is the person's
+ * "Remember this device" switch (Settings and /privacy), which is about the Collector's device ID
+ * only; GA runs as it always did, under the welcome screen's notice, so that its numbers stay
+ * comparable with the Collector's while both run. Were it to follow the switch, GA would stop for
+ * everyone who never turned it on, as the switch is off until then. The privacy page says the
+ * switch does not change GA.
  */
-export function googleAnalyticsAllowed(consent: Consent): boolean {
-  return consent !== 'denied';
+export function googleAnalyticsAllowed(_consent: Consent): boolean {
+  return true;
 }
 
 /** GA's old event and parameters for an event of the catalogue, or null for one GA never had. */

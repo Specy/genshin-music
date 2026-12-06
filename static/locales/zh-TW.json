@@ -132,7 +132,7 @@
         "add_to_home_screen": "要使網路應用程式全屏顯示，請將網站新增到主螢幕。",
         "clear_cache_warning": "清除瀏覽器快取/儲存可能會刪除你的歌曲，請確保進行備份。",
         "persistent_storage_button": "點選下面的按鈕，確保您的瀏覽器不會在儲存空間不足時刪除您的歌曲。",
-        "privacy_policy": "我們使用cookie進行分析，如果繼續使用此應用程式，則表示您同意我們使用cookie，瞭解更多資訊: ",
+        "privacy_policy": "為了改進應用程式，我們會匿名統計您開啟的頁面以及在其中的操作，這些記錄只由一個從不儲存的造訪ID關聯。目前我們也使用Google Analytics，它會設定cookie。瞭解更多資訊: ",
         "no_affiliation": "此應用不隸屬於{{company_name}}，它是一個由粉絲製作的程式。",
         "composer_description": "使用功能完善的作曲軟體建立或編輯歌曲。也可以使用 MIDI。",
         "player_description": "播放、下載、錄製和匯入歌曲。通過節奏判定圈模式和練習模式來學習歌曲。",
@@ -254,6 +254,8 @@
         "memory_not_persisted": "儲存未持久化",
         "memory_persisted_description": "您的資料保留在瀏覽器中，瀏覽器不應自動清除它。始終確保時常下載備份，尤其是當您長時間不使用該應用程式的情況下。",
         "memory_not_persisted_description": "瀏覽器不允許持久儲存資料，當快取自動清除時，可能會丟失資料。要獲得持久儲存，請將應用程式新增到主螢幕。如果仍然不起作用，請確保經常進行備份。",
+        "remember_device": "記住此裝置",
+        "remember_device_note": "這樣應用程式能知道您回來了，但永遠不知道您是誰。13個月後會自動關閉。",
         "select_language": "語言選擇",
         "props": {
             "composer_bpm": "速度（BPM）",

@@ -1,5 +1,8 @@
 /**
- * The person's answer about telemetry, and the device ID it allows (ADR-0022).
+ * The person's answer about telemetry, and the device ID it allows (ADR-0022). It is given with the
+ * "Remember this device" switch, at the bottom of every Settings panel and on /privacy
+ * (src/lib/components/settings/RememberDeviceRow.svelte): on is `granted`, off is `denied`, and a
+ * switch never turned on, or turned off by the date, is `unknown`. Nothing pops up to ask.
  *
  * - `granted`: a device ID is made and kept on the device with the date of agreement, so that the
  *   Collector can see a visit come back. 13 months after the agreement it is deleted and the answer
@@ -10,8 +13,8 @@
  * - `unknown`: not asked yet, or asked too long ago. Nothing is kept.
  *
  * What everyone sends, whatever the answer, is the visit: an ID held in memory only, by the
- * Collector's client. Google Analytics, while it lasts, follows the answer as googleAnalytics.ts
- * says.
+ * Collector's client. Google Analytics, while it lasts, runs whatever the answer
+ * (googleAnalyticsAllowed in googleAnalytics.ts).
  *
  * Kept in localStorage under the game's storage prefix, as every other preference. Every read and
  * write is guarded: a browser that refuses storage keeps the answer for the page only.

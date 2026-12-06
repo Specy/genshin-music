@@ -5,8 +5,8 @@
  * - `emit(name, extra?)` counts one named action from the catalogue (./catalog). It never throws
  *   and never waits: a failing sink costs the event, never the App.
  * - `span(name)` times something: call the function it gives back when the thing is done.
- * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts)
- *   and Google Analytics while it lasts (./googleAnalytics.ts).
+ * - `setConsent(state)` keeps the person's answer, which decides the device ID (./consent.svelte.ts);
+ *   Google Analytics, while it lasts, runs whatever it is (./googleAnalytics.ts).
  *
  * Where events go is decided once, as the App's shell starts (./start.ts adds the sinks): the
  * Collector for everyone when an address is configured, Google Analytics for its old events, the
@@ -19,7 +19,7 @@
  *   the request ID a failed music call tagged its failure with (./requestIds.ts, withRequestId);
  * - web vitals: ./webVitals.ts, as the page first hides; timings: `span('timing.*')` where each
  *   thing starts and ends (./catalog/ui.ts lists them);
- * - the consent question: `telemetryConsent.state` (reactive) and `setConsent()`;
+ * - the "Remember this device" switch: `telemetryConsent.state` (reactive) and `setConsent()`;
  * - new events: a name in its domain's file under ./catalog.
  */
 import type { EventName } from './catalog';

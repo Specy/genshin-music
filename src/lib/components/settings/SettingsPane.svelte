@@ -1,5 +1,6 @@
 <script lang="ts">
   import SettingsRow from './SettingsRow.svelte';
+  import RememberDeviceRow from './RememberDeviceRow.svelte';
   import AccountRow from '../music/AccountRow.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -54,34 +55,39 @@
 </script>
 
 <!-- At the top of every Settings panel: the pages it is in have no room on their rail for the
-     account button. -->
-{#if music.on || groups.length > 0}
-  <div class="settings-pane">
-    {#if music.on}
-      <AccountRow />
-    {/if}
-    {#each groups as group (group.category)}
-      <div class="column">
-        <h2 class="settings-group-title">
-          {t(`settings:category.${group.category}`)}
-        </h2>
-        <div class="settings-group-card">
-          {#each Object.entries(group.settings) as [key, setting] (key)}
-            <fieldset class="settings-row-fieldset" disabled={songLocked && setting.songSetting}>
-              <SettingsRow
-                objKey={key as SettingUpdateKey}
-                data={setting}
-                {changeVolume}
-                {changeInstrumentSettings}
-                update={onUpdate}
-              />
-            </fieldset>
-          {/each}
-        </div>
+     account button. At the bottom of every one: the App's own Privacy section, the same on every
+     page. -->
+<div class="settings-pane">
+  {#if music.on}
+    <AccountRow />
+  {/if}
+  {#each groups as group (group.category)}
+    <div class="column">
+      <h2 class="settings-group-title">
+        {t(`settings:category.${group.category}`)}
+      </h2>
+      <div class="settings-group-card">
+        {#each Object.entries(group.settings) as [key, setting] (key)}
+          <fieldset class="settings-row-fieldset" disabled={songLocked && setting.songSetting}>
+            <SettingsRow
+              objKey={key as SettingUpdateKey}
+              data={setting}
+              {changeVolume}
+              {changeInstrumentSettings}
+              update={onUpdate}
+            />
+          </fieldset>
+        {/each}
       </div>
-    {/each}
+    </div>
+  {/each}
+  <div class="column">
+    <h2 class="settings-group-title">{t('common:privacy')}</h2>
+    <div class="settings-group-card">
+      <RememberDeviceRow />
+    </div>
   </div>
-{/if}
+</div>
 
 <style>
   /* Each section: its title over one card holding its rows, with hairlines between the rows and

@@ -134,7 +134,7 @@
     "add_to_home_screen": "Para ter o aplicativo em tela cheia, adicione o site à sua tela inicial.",
     "clear_cache_warning": "Limpar o cache/armazenamento do navegador pode excluir suas músicas, certifique-se de fazer backups",
     "persistent_storage_button": "Clique no botão abaixo para garantir que seu navegador não exclua suas músicas se faltar armazenamento",
-    "privacy_policy": "Usamos cookies para análise, ao continuar a usar este aplicativo, você concorda com o uso de cookies. Saiba mais em:",
+    "privacy_policy": "Para melhorar o aplicativo, contamos de forma anônima as telas que você abre e o que faz nelas, ligadas por um ID de visita que nunca é salvo. Por enquanto também usamos o Google Analytics, que define cookies. Saiba mais em:",
     "no_affiliation": "Este aplicativo não é afiliado à {{company_name}}. Este é um aplicativo feito por fãs.",
     "composer_description": "Crie ou edite músicas com um compositor musical completo. Também com MIDI.",
     "player_description": "Toque, baixe, grave e importe músicas. Aprenda uma música com o modo de círculo temporizador e modo de prática.",
@@ -256,6 +256,8 @@
     "memory_not_persisted": "Armazenamento não persistente",
     "memory_persisted_description": " Seus dados estão persistidos no navegador, o navegador não deve excluí-los automaticamente.\n                            Sempre certifique-se de fazer backup às vezes, especialmente quando não for usar o aplicativo\n                            por um longo tempo",
     "memory_not_persisted_description": "O navegador não permitiu armazenar dados de forma persistente, pode acontecer de você perder\n                            dados\n                            quando o cache é limpo automaticamente. Para obter armazenamento persistente, adicione o aplicativo à tela\n                            inicial.\n                            Se ainda não funcionar, faça backup frequentemente",
+    "remember_device": "Lembrar este dispositivo",
+    "remember_device_note": "Assim o aplicativo sabe que você voltou, mas nunca quem você é. Ele desliga sozinho após 13 meses.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Batidas por minuto, a velocidade da música. Normalmente, o BPM dentro do aplicativo deve ser 4 vezes o BPM da música que você está tentando compor",

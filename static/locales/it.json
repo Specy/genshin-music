@@ -134,7 +134,7 @@
     "add_to_home_screen": "Per usare l'app Web a schermo intero, aggiungi il sito alla schermata Home.",
     "clear_cache_warning": "La cancellazione della cache o dei dati del browser potrebbe eliminare i tuoi brani. Assicurati di eseguire dei backup",
     "persistent_storage_button": "Fai clic sul pulsante qui sotto per impedire al browser di eliminare i tuoi brani in caso di spazio insufficiente",
-    "privacy_policy": "Utilizziamo cookie a fini statistici. Continuando a usare l'app accetti il loro utilizzo. Ulteriori informazioni:",
+    "privacy_policy": "Per migliorare l'app contiamo in modo anonimo le schermate che apri e cosa fai al loro interno, collegate da un ID di visita che non viene mai salvato. Per ora usiamo anche Google Analytics, che imposta dei cookie. Ulteriori informazioni:",
     "no_affiliation": "Questa app non è affiliata a {{company_name}} ed è stata realizzata dai fan.",
     "composer_description": "Crea o modifica brani con un compositore musicale completo, anche tramite MIDI.",
     "player_description": "Riproduci, scarica, registra e importa brani. Imparali con la modalità cerchi in avvicinamento e la modalità Esercitazione.",
@@ -256,6 +256,8 @@
     "memory_not_persisted": "L'archiviazione non è permanente",
     "memory_persisted_description": "I tuoi dati vengono conservati nel browser e non dovrebbero essere cancellati automaticamente. Assicurati comunque di scaricare un backup ogni tanto, soprattutto se non userai l'app per molto tempo",
     "memory_not_persisted_description": "Il browser non ha consentito di archiviare i dati in modo permanente: potresti perderli quando la cache viene cancellata automaticamente. Per ottenere l'archiviazione permanente, aggiungi l'app alla schermata Home. Se il problema persiste, esegui spesso un backup",
+    "remember_device": "Ricorda questo dispositivo",
+    "remember_device_note": "Così l'app può riconoscere un tuo ritorno, ma mai chi sei. Si disattiva da sola dopo 13 mesi.",
     "props": {
       "composer_bpm": "Tempo (BPM)",
       "composer_bpm_description": "Battiti al minuto, cioè la velocità del brano. Di solito nell'app i BPM dovrebbero essere quattro volte quelli del brano che stai componendo",

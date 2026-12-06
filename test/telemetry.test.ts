@@ -1,9 +1,12 @@
 // Usage telemetry ($lib/telemetry, ADR-0022): emit and span never break the App, the person's answer
-// decides the device ID (13 months, deleted on a no), Google Analytics keeps its old names, screens
+// decides the device ID (13 months, deleted on a no), Google Analytics keeps its old names and runs
+// whatever the answer, screens
 // count only visible time, and the Collector's sink sends the device only with consent.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import RememberDeviceRow from '../src/lib/components/settings/RememberDeviceRow.svelte';
 import { emit, setConsent, setSinks, span, type TelemetrySink } from '$lib/telemetry';
 import { answerExpiresAt, CONSENT_KEY, telemetryConsent } from '$lib/telemetry/consent.svelte';
 import { googleAnalytics, toGoogle } from '$lib/telemetry/googleAnalytics';
@@ -114,6 +117,23 @@ describe('consent and the device ID', () => {
     expect(telemetryConsent.device()).toBeNull();
   });
 
+  it('makes a new device ID with a new date when the switch is turned on again after off', () => {
+    const first = new Date(2026, 0, 15, 12).getTime();
+    const later = new Date(2026, 5, 1, 9).getTime();
+    telemetryConsent.set('granted', first);
+    const old = telemetryConsent.device(first);
+    telemetryConsent.set('denied', later);
+    telemetryConsent.set('granted', later);
+    const fresh = telemetryConsent.device(later);
+    expect(fresh).toMatch(UUID);
+    expect(fresh).not.toBe(old);
+    expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+      state: 'granted',
+      device: fresh,
+      at: later,
+    });
+  });
+
   it('deletes the device ID 13 months after the agreement and asks again', () => {
     const agreed = new Date(2026, 0, 15, 12).getTime();
     telemetryConsent.set('granted', agreed);
@@ -139,6 +159,61 @@ describe('consent and the device ID', () => {
     setConsent('granted');
     setConsent('denied');
     expect(sink.answers).toEqual(['unknown', 'granted', 'denied']);
+  });
+});
+
+describe('the Remember this device switch', () => {
+  it('is off until turned on; on makes the device ID with the date, off deletes it at once', () => {
+    const target = document.body.appendChild(document.createElement('div'));
+    const row = mount(RememberDeviceRow, { target });
+    try {
+      flushSync();
+      const button = target.querySelector('button');
+      if (button === null) throw new Error('no switch');
+      expect(button.classList.contains('switch-wrapper-on')).toBe(false);
+
+      button.click();
+      flushSync();
+      expect(telemetryConsent.state).toBe('granted');
+      const device = telemetryConsent.device();
+      expect(device).toMatch(UUID);
+      expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+        state: 'granted',
+        device,
+        at: expect.any(Number),
+      });
+      expect(button.classList.contains('switch-wrapper-on')).toBe(true);
+
+      button.click();
+      flushSync();
+      expect(telemetryConsent.device()).toBeNull();
+      expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+        state: 'denied',
+        at: expect.any(Number),
+      });
+      expect(button.classList.contains('switch-wrapper-on')).toBe(false);
+    } finally {
+      unmount(row);
+      target.remove();
+    }
+  });
+
+  it('turns itself off when the agreement is 13 months old', () => {
+    const agreed = new Date(2026, 0, 15, 12).getTime();
+    telemetryConsent.set('granted', agreed);
+    const target = document.body.appendChild(document.createElement('div'));
+    const row = mount(RememberDeviceRow, { target });
+    try {
+      flushSync();
+      const button = target.querySelector('button');
+      expect(button?.classList.contains('switch-wrapper-on')).toBe(true);
+      telemetryConsent.device(answerExpiresAt(agreed));
+      flushSync();
+      expect(button?.classList.contains('switch-wrapper-on')).toBe(false);
+    } finally {
+      unmount(row);
+      target.remove();
+    }
   });
 });
 
@@ -188,7 +263,7 @@ describe('Google Analytics', () => {
     expect(toGoogle({ name: 'player.song.played', detail: 'other' }, '1', path)).toBeNull();
   });
 
-  it('runs unless the person said no: loads one script, disables on a no and comes back on a yes', () => {
+  it('runs whatever the answer about the device: loads one script, and a no or a yes changes nothing', () => {
     setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
     expect(document.querySelectorAll(scriptSelector)).toHaveLength(1);
     expect(window.dataLayer?.map((command) => Array.from(command))).toEqual([
@@ -197,22 +272,24 @@ describe('Google Analytics', () => {
     ]);
 
     setConsent('denied');
-    expect(window[`ga-disable-${tagId}`]).toBe(true);
-    expect(window[`ga-disable-${configId}`]).toBe(true);
+    expect(window[`ga-disable-${tagId}`]).toBe(false);
+    expect(window[`ga-disable-${configId}`]).toBe(false);
     emit('app.started');
-    expect(window.dataLayer).toHaveLength(2);
+    expect(window.dataLayer).toHaveLength(3);
 
     setConsent('granted');
     expect(window[`ga-disable-${tagId}`]).toBe(false);
-    expect(window[`ga-disable-${configId}`]).toBe(false);
     expect(document.querySelectorAll(scriptSelector)).toHaveLength(1);
-    expect(window.dataLayer).toHaveLength(2);
+    expect(window.dataLayer).toHaveLength(3);
   });
 
-  it('starts nothing for a person who said no before', () => {
+  it('starts for a person who turned the device off before, and stops with its sink', () => {
     setConsent('denied');
     setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
-    expect(document.querySelector(scriptSelector)).toBeNull();
+    expect(document.querySelector(scriptSelector)).not.toBeNull();
+    setSinks([]);
+    expect(window[`ga-disable-${tagId}`]).toBe(true);
+    expect(window[`ga-disable-${configId}`]).toBe(true);
   });
 });
 

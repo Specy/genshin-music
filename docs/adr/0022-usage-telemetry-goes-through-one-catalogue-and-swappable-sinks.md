@@ -32,7 +32,7 @@ Moving to another destination (PostHog was named) is a change at the Collector o
 
 ## Consequences
 
-- Nothing asks the consent question yet. GA keeps running under the welcome screen's notice, as it did when the shell granted consent at every start: it runs unless the answer is `denied` (`googleAnalyticsAllowed`). The device ID needs an explicit `granted`, so none is made until the question exists; when it does, GA should follow `granted` too, and the question's wording should mention remembering the device.
+- The answer is given with a "Remember this device" switch, off until the person turns it on, at the bottom of every Settings panel and on `/privacy` (`RememberDeviceRow.svelte`); nothing pops up to ask. Google Analytics does not follow it: it runs whatever the answer (`googleAnalyticsAllowed`), under the welcome screen's notice, so that its numbers stay comparable while both run. Making GA follow `granted` would have stopped it for everyone who never turned the switch on.
 - GA's `page_view` is now sent on `screen.view`, which fires only when the path changes: a navigation that changes only the query (the Song Library's filters) is no longer a page view. The pages released before the Song Library navigate between paths, so GA's numbers should barely move; compare them across the change before trusting a difference.
 - Every new navigation hook still passes shallow navigations by with `onlyShallow()` (ADR-0021).
 - Surfaces, Error Reports, web vitals and timings use the seams the module leaves (`surface.*` and `perf.*` / `timing.*` names in `ui.ts`, `report()`, `lastRequestId()`, `span()`); they are separate pieces of work.
