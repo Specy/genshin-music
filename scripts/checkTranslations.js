@@ -17,7 +17,7 @@ import { LOCALES_DIR, loadEnglish } from './englishLocale.js';
  * runtime (the language simply won't load) and reading the declaration would mean evaluating
  * i18n.ts, which pulls in the game registry and SvelteKit's virtual modules.
  *
- * Usage: npm run check:translations [-- --strict]
+ * Usage: pnpm run check:translations [-- --strict]
  *   --strict  exit 1 when anything is missing (for CI); otherwise this only ever reports.
  */
 
@@ -32,6 +32,24 @@ function flatten(source, prefix = '', out = new Map()) {
     }
   }
   return out;
+}
+
+const PLURAL_FORM = /^(.*)\+(zero|one|two|few|many|other)$/;
+
+/**
+ * The keys a language needs: English's, with each counted string's forms (`name+one`,
+ * `name+other`: i18n.ts sets '+' as i18next's plural separator) replaced by the forms that
+ * language has, as Intl.PluralRules names them - Russian needs four, Japanese one.
+ */
+function expectedKeys(english, language) {
+  const forms = new Intl.PluralRules(language).resolvedOptions().pluralCategories;
+  const keys = new Set();
+  for (const key of english.keys()) {
+    const plural = PLURAL_FORM.exec(key);
+    if (plural === null) keys.add(key);
+    else for (const form of forms) keys.add(`${plural[1]}+${form}`);
+  }
+  return keys;
 }
 
 function reportKeys(label, keys, color) {
@@ -62,17 +80,18 @@ async function execute() {
       incomplete++;
       continue;
     }
-    const missing = [...english.keys()].filter((key) => !translated.has(key));
+    const expected = expectedKeys(english, language);
+    const missing = [...expected].filter((key) => !translated.has(key));
     // A key the app no longer has: harmless at runtime, but it is dead weight in the file and
     // usually means a key was renamed and the translation was left behind under the old name.
-    const stale = [...translated.keys()].filter((key) => !english.has(key));
+    const stale = [...translated.keys()].filter((key) => !expected.has(key));
     const empty = [...translated]
-      .filter(([key, value]) => english.has(key) && typeof value === 'string' && !value.trim())
+      .filter(([key, value]) => expected.has(key) && typeof value === 'string' && !value.trim())
       .map(([key]) => key);
 
-    const translatedCount = english.size - missing.length;
-    const percentage = Math.round((translatedCount / english.size) * 100);
-    const summary = `${language}: ${translatedCount}/${english.size} (${percentage}%)`;
+    const translatedCount = expected.size - missing.length;
+    const percentage = Math.round((translatedCount / expected.size) * 100);
+    const summary = `${language}: ${translatedCount}/${expected.size} (${percentage}%)`;
     const isComplete = missing.length === 0 && empty.length === 0;
     console.log(isComplete ? clc.green(summary) : clc.yellow(summary));
     if (!isComplete) incomplete++;

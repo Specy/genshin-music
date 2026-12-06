@@ -1,4 +1,5 @@
 import { AppError } from '$core/Errors';
+import { onReportCode, recentReportCode, REPORT_TOAST_MS } from '$lib/telemetry/errorReports';
 
 export enum LoggerStatus {
   ERROR = 'var(--red)',
@@ -13,6 +14,11 @@ export type ToastState = {
   timeout: number;
   id: number;
   type: LoggerStatus;
+  /**
+   * The code of the Error Report sent for the error an error toast tells of, which the person can
+   * quote: the report sent just before it, or just after it (errorReports.ts).
+   */
+  code?: string;
 };
 export type PillAction = { text: string; onClick: () => void };
 export type PillState = {
@@ -28,8 +34,20 @@ class LoggerStore {
   pillState: PillState = $state({ visible: false, text: '', spinner: false, actions: [] });
   private lastId = 0;
 
+  constructor() {
+    // A report sent just after an error toast (the toast first, then console.error) is its error's.
+    onReportCode((code) => {
+      const now = Date.now();
+      const toast = this.toasts.findLast(
+        (one) => one.type === LoggerStatus.ERROR && one.code === undefined
+      );
+      if (toast !== undefined && now - toast.timestamp <= REPORT_TOAST_MS) toast.code = code;
+    });
+  }
+
   log = (text: string, timeout: number = 4500, type: LoggerStatus = LoggerStatus.SUCCESS) => {
     const id = ++this.lastId;
+    const code = type === LoggerStatus.ERROR ? recentReportCode() : null;
     this.toasts.push({
       text,
       timestamp: Date.now(),
@@ -37,6 +55,7 @@ class LoggerStore {
       visible: true,
       id,
       type,
+      ...(code !== null && { code }),
     });
     setTimeout(() => this.hideToast(id), timeout);
     setTimeout(() => this.removeToast(id), timeout + 300);

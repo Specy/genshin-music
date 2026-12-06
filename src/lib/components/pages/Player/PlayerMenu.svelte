@@ -4,7 +4,7 @@
   import { resolve } from '$app/paths';
   import type { Midi } from '@tonejs/midi';
   import { APP_NAME } from '$core/legacyConfig';
-  import Analytics from '$core/Analytics';
+  import { emit } from '$lib/telemetry';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
@@ -44,6 +44,7 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import IconUpload from '~icons/fa6-solid/upload';
+  import IconDownload from '~icons/fa6-solid/download';
   //the composer's own icon, and the same one the Home menu's composer card wears
   //(Home.svelte's `faCompactDiscIcon`) - this button goes to the same place, so it says so
   //with the same glyph
@@ -56,6 +57,8 @@
   import ComposerShortcuts from '$cmp/pages/HelpTab/ComposerShortcuts.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
   import LibrarySearchedSong, { type SearchedSongType } from '$cmp/LibrarySearchedSong.svelte';
+  import PlayerLibraryTab from '$cmp/music/library/PlayerLibraryTab.svelte';
+  import { music } from '$lib/music/switch.svelte';
 
   type MenuFunctions = {
     addSong: (song: RecordedSong | ComposedSong) => void;
@@ -71,10 +74,13 @@
     functions,
     data,
     inPreview = false,
+    recording = false,
   }: {
     functions: MenuFunctions;
     data: { settings: PlayerSettingsDataType };
     inPreview?: boolean;
+    /** Whether notes are being recorded: the Song Library's tab plays nothing over a recording. */
+    recording?: boolean;
   } = $props();
 
   const excludedSongs: SongType[] = ['vsrg'];
@@ -143,7 +149,15 @@
     }
     searchStatus = 'success';
     searchedSongs = fetchedSongs as SearchedSongType[];
-    Analytics.songSearch({ name: searchInput });
+    emit('player.song.searched', { value: searchedSongs.length });
+  }
+
+  /** Plays a song the Song Library tab or the old search picked, counted by where it came from. */
+  function playPicked(from: 'library-tab' | 'search') {
+    return (song: RecordedOrComposed, start: number) => {
+      emit('player.song.opened', { detail: from });
+      playerStore.play(song, start);
+    };
   }
 
   function toggleMenu(override?: boolean | null) {
@@ -180,7 +194,7 @@
     logger.success(t('logs:song_downloaded'));
     if (droppedNotes > 0)
       logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-    Analytics.userSongs('download', { page: 'player' });
+    emit('player.song.downloaded');
   }
 
   async function createFolder() {
@@ -192,7 +206,8 @@
   async function downloadAllSongs() {
     try {
       const songs = await songService.getSongs();
-      // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4.
+      // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4,
+      // but keep what each song was published as: they are the person's own songs, to restore.
       const downloads = songs.map((song) => serializeForDownload(songService.parseSong(song)));
       const toDownload = downloads.map((download) => download.file);
       const droppedNotes = downloads.reduce((total, download) => total + download.droppedNotes, 0);
@@ -447,9 +462,11 @@
     {@render faCogIcon()}
   </MenuItem>
   <!-- Navigates to '/' (the home page) rather than opening the old home overlay - see
-       HomeContent.svelte's header. -->
+       HomeContent.svelte's header. Inert in /theme's preview, which is a picture of the page and
+       not a way off the theme editor. -->
   <MenuButton
     onclick={() => goto(resolve('/'))}
+    disabled={inPreview}
     ariaLabel={t('menu:open_home_menu')}
     style="border:solid 0.1rem var(--secondary)"
   >
@@ -457,39 +474,17 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper style={inPreview ? 'position:absolute' : ''}>
+    <MenuPanelWrapper surface="player.menu" style={inPreview ? 'position:absolute' : ''}>
       <MenuPanel title="No selection" id="No selection">
         {t('menu:select_menu')}
       </MenuPanel>
       <MenuPanel id="Songs">
-        <div class="songs-buttons-wrapper">
-          <HelpTooltip>
-            <ul>
-              <li>{t('tutorials:player.li_1')}</li>
-              <li>{t('tutorials:player.li_2')}</li>
-              <li>{t('tutorials:player.li_3')}</li>
-              <li>{@render faCrosshairsListIcon()}: {t('tutorials:player.li_4')}</li>
-              <li>{@render faRegCircleListIcon()}: {t('tutorials:player.li_5')}</li>
-              {#if globalConfigStore.state.IS_MIDI_AVAILABLE}
-                <li>{t('tutorials:player.li_6')}</li>
-              {/if}
-            </ul>
-          </HelpTooltip>
-          <AppLink href="/composer" style="margin-left:auto">
-            <AppButton>
-              {#snippet icon()}
-                <IconCompactDisc />
-              {/snippet}
-              {t('menu:compose_song')}
-            </AppButton>
-          </AppLink>
-        </div>
         <SongMenu
           songs={songsStore.songs}
           exclude={excludedSongs}
           onCreateFolder={createFolder}
-          style="margin-top:0.6rem"
           SongComponent={PlayerSongRow}
+          selectable
           componentProps={{
             folders: folderStore.folders,
             currentSongId: playerStore.song?.id ?? null,
@@ -502,7 +497,7 @@
             },
           }}
         >
-          {#snippet importButton()}
+          {#snippet actions()}
             <FilePicker onPick={importSong} as="file" multiple={true}>
               <AppButton>
                 {#snippet icon()}
@@ -511,12 +506,36 @@
                 {t('menu:import_song_sheet')}
               </AppButton>
             </FilePicker>
+            <!-- The panel's main action, so the one primary (accent) button in it. -->
+            <AppLink href="/composer">
+              <AppButton cssVar="accent">
+                {#snippet icon()}
+                  <IconCompactDisc />
+                {/snippet}
+                {t('menu:compose_song')}
+              </AppButton>
+            </AppLink>
           {/snippet}
         </SongMenu>
-        <div
-          style="margin-top:auto;padding-top:0.5rem;width:100%;display:flex;justify-content:flex-end"
-        >
-          <AppButton style="margin-left:auto" onclick={downloadAllSongs}>
+        <!-- The panel's foot (App.css's `.songs-panel-foot`): how the panel works on the left, the
+             backup on the right. -->
+        <div class="songs-panel-foot">
+          <HelpTooltip above>
+            <ul>
+              <li>{t('tutorials:player.li_1')}</li>
+              <li>{t('tutorials:player.li_2')}</li>
+              <li>{t('tutorials:player.li_3')}</li>
+              <li>{@render faCrosshairsListIcon()}: {t('tutorials:player.li_4')}</li>
+              <li>{@render faRegCircleListIcon()}: {t('tutorials:player.li_5')}</li>
+              {#if globalConfigStore.state.IS_MIDI_AVAILABLE}
+                <li>{t('tutorials:player.li_6')}</li>
+              {/if}
+            </ul>
+          </HelpTooltip>
+          <AppButton onclick={downloadAllSongs}>
+            {#snippet icon()}
+              <IconDownload />
+            {/snippet}
             {t('menu:download_all_songs_backup')}
           </AppButton>
         </div>
@@ -559,65 +578,74 @@
         <DonateButton />
       </MenuPanel>
 
-      <MenuPanel title={t('menu:song_library')} id="Library">
-        <div>
-          {t('player:song_search_description')}
-        </div>
-        <div class="column">
-          <div class="library-search-row">
-            <input
-              class="library-search-input"
-              style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-              placeholder={t('menu:song_name')}
-              onkeydown={(e) => {
-                if (e.code === 'Enter') searchSongs();
-              }}
-              oninput={(e) => (searchInput = e.currentTarget.value)}
-              value={searchInput}
-            />
-            <button
-              class="library-search-btn"
-              onclick={clearSearch}
-              style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-            >
-              {@render faTimesIcon()}
-            </button>
-            <button
-              class="library-search-btn"
-              onclick={searchSongs}
-              style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
-            >
-              {@render faSearchIcon()}
-            </button>
+      <!-- With the music switch on, a quick search of the Song Library under its own compact head;
+           off, the old library under the panel's title. -->
+      <MenuPanel title={music.on ? undefined : t('menu:song_library')} id="Library">
+        {#if music.on}
+          <PlayerLibraryTab
+            open={isOpen && selectedMenu === 'Library'}
+            play={playPicked('library-tab')}
+            {recording}
+          />
+        {:else}
+          <div>
+            {t('player:song_search_description')}
           </div>
-          {#if searchStatus || searchedSongs.length > 0}
-            <div
-              class="library-search-songs-wrapper"
-              style="background-color:{layer2Color.toString()};color:{layer2ColorText.toString()};margin-bottom:0.5rem"
-            >
-              {#if searchStatus === 'success'}
-                {#if searchedSongs.length > 0}
-                  {#each searchedSongs as song (song.file)}
-                    <LibrarySearchedSong
-                      data={song}
-                      importSong={functions.addSong}
-                      onClick={playerStore.play}
-                    />
-                  {/each}
+          <div class="column">
+            <div class="library-search-row">
+              <input
+                class="library-search-input"
+                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
+                placeholder={t('menu:song_name')}
+                onkeydown={(e) => {
+                  if (e.code === 'Enter') searchSongs();
+                }}
+                oninput={(e) => (searchInput = e.currentTarget.value)}
+                value={searchInput}
+              />
+              <button
+                class="library-search-btn"
+                onclick={clearSearch}
+                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
+              >
+                {@render faTimesIcon()}
+              </button>
+              <button
+                class="library-search-btn"
+                onclick={searchSongs}
+                style="background-color:{layer1Color.toString()};color:{layer1ColorText.toString()}"
+              >
+                {@render faSearchIcon()}
+              </button>
+            </div>
+            {#if searchStatus || searchedSongs.length > 0}
+              <div
+                class="library-search-songs-wrapper"
+                style="background-color:{layer2Color.toString()};color:{layer2ColorText.toString()};margin-bottom:0.5rem"
+              >
+                {#if searchStatus === 'success'}
+                  {#if searchedSongs.length > 0}
+                    {#each searchedSongs as song (song.file)}
+                      <LibrarySearchedSong
+                        data={song}
+                        importSong={functions.addSong}
+                        onClick={playPicked('search')}
+                      />
+                    {/each}
+                  {:else}
+                    <div class="library-search-result-text">
+                      {t('player:song_search_no_results')}
+                    </div>
+                  {/if}
                 {:else}
                   <div class="library-search-result-text">
-                    {t('player:song_search_no_results')}
+                    {searchStatus}
                   </div>
                 {/if}
-              {:else}
-                <div class="library-search-result-text">
-                  {searchStatus}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-
+              </div>
+            {/if}
+          </div>
+        {/if}
         <DonateButton style="margin-top:auto" />
       </MenuPanel>
       <MenuPanel title={t('common:help')} id="Help">

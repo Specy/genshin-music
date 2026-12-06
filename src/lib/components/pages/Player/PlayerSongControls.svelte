@@ -12,6 +12,7 @@
   import PlayerSlider from './PlayerSlider.svelte';
   import PlayerSheetCard from './PlayerSheetCard.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { emit } from '$lib/telemetry';
 
   let {
     onRestart,
@@ -67,6 +68,23 @@
   function handleSectionChange() {
     if (hasActiveSong) onRestart();
     else toggleNeedsRefresh();
+  }
+
+  /** A Section committed, from the slider or a sheet frame's popover (player.section.set). */
+  function commitSection(from: 'slider' | 'sheet') {
+    emit('player.section.set', { detail: from });
+    handleSectionChange();
+  }
+
+  /** "Go to here" in a sheet frame's popover. */
+  function jumpToFrame(noteIndex: number) {
+    emit('player.frame.jumped');
+    onSeek(noteIndex);
+  }
+
+  function togglePause() {
+    emit('player.pause.toggled', { detail: isPaused ? 'resumed' : 'paused' });
+    playerStore.togglePause();
   }
 
   // ONE SLOT, TWO CONTROLS - and which one is in it is the mode's own question. Practice is the
@@ -210,17 +228,26 @@
   {/if}
   {#if canRecordAudio}
     <div>
-      <AppButton toggled={isRecordingAudio} onclick={() => onToggleRecordAudio(!isRecordingAudio)}>
+      <!-- Recording, red with its dot beating, as the page's Record is (App.css's
+           `.app-button-recording`). -->
+      <AppButton
+        class={{ 'app-button-recording': isRecordingAudio }}
+        onclick={() => onToggleRecordAudio(!isRecordingAudio)}
+      >
+        {#snippet icon()}<span class="record-dot" aria-hidden="true"></span>{/snippet}
         {isRecordingAudio ? t('player:finish_recording') : t('player:record_audio')}
       </AppButton>
     </div>
   {/if}
   <div class="column slider-wrapper" style={!hasActiveSong ? 'display:none' : ''}>
     <div class="row" style="width:100%;gap:0.4rem">
-      <div class={[hasTooltip(true), 'row']} style="flex:1">
+      <!-- As wide as the play/pause (or eye) button under it, so the two rows line up: the speed
+           over that button, Loop over Stop. -->
+      <div class={[hasTooltip(true), 'row']} style="flex:0 0 2.4rem">
         <!-- Deliberately a raw select, not the shared Select.svelte - that component
                      applies its own .select class and background-image arrow, which this one
-                     explicitly cancels via background-image:none. -->
+                     explicitly cancels via background-image:none. It wears the App's button
+                     edge (App.css's `--bevel` and `--control-radius`), as the Loop beside it. -->
         <select
           class="slider-select practice-mode-control"
           onchange={onRawSpeedChange}
@@ -243,6 +270,7 @@
       <AppButton
         style="flex:1;min-width:4rem"
         tooltip={t('player:loop_tooltip')}
+        tooltipPosition="left"
         toggled={loopEnabled}
         onclick={() => setLoopEnabled(!loopEnabled)}
       >
@@ -254,7 +282,7 @@
         <IconButton
           class="play-pause-control"
           style="width:2.4rem"
-          onclick={() => playerStore.togglePause()}
+          onclick={togglePause}
           tooltip={isPaused ? t('common:play') : t('common:pause')}
           ariaLabel={isPaused ? t('common:play') : t('common:pause')}
         >
@@ -294,7 +322,7 @@
       </IconButton>
     </div>
 
-    <PlayerSlider onChange={toggleNeedsRefresh} onCommit={handleSectionChange} />
+    <PlayerSlider onChange={toggleNeedsRefresh} onCommit={() => commitSection('slider')} />
     <IconButton
       toggled={needsRefresh}
       onclick={onRestart}
@@ -315,7 +343,11 @@
   </IconButton>
 </div>
 {#if isVisualSheetVisible}
-  <PlayerSheetCard columns={visualSheetColumns} {onSeek} onSectionChange={handleSectionChange} />
+  <PlayerSheetCard
+    columns={visualSheetColumns}
+    onSeek={jumpToFrame}
+    onSectionChange={() => commitSection('sheet')}
+  />
 {/if}
 
 <style>
@@ -333,7 +365,9 @@
   .slider-select {
     font-size: 0.8rem;
     flex: 1;
+    min-width: 0;
     height: 2rem;
+    padding: 0;
     text-align: center;
     font-weight: bold;
     border: none;
@@ -341,7 +375,8 @@
     appearance: none;
     -webkit-appearance: none;
     background-image: none;
-    border-radius: 0.3rem;
+    border-radius: var(--control-radius);
+    box-shadow: var(--bevel);
     background-color: var(--primary);
     color: var(--primary-text);
   }

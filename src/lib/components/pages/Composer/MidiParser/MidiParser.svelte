@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { BASE_LAYER_LIMIT } from '$core/sharedConfig';
   import type { Pitch } from '$lib/games/types';
   import { basicPitchLoader } from '$lib/audio/BasicPitchLoader';
@@ -31,6 +31,8 @@
   // import for users in the built app.
   import type { Midi } from '@tonejs/midi';
   import { Midi as MidiConstructor } from '$core/Songs/midiConstructor';
+  import { span } from '$lib/telemetry';
+  import { midiImportUsage, type ImportKind } from './midiImportUsage';
 
   let {
     data,
@@ -99,26 +101,38 @@
     // FilePicker's `file` mode calls us at selection time. Reading the bytes here, after claiming
     // ownership, matters for two quickly selected files: a large older read may finish last.
     const generation = claimFileRequest();
+    // From the file picked to its song shown in the preview; detail = what kind of file it was.
+    const imported = span('timing.midi.import');
+    const name = files[0].file.name;
+    const kind: ImportKind = isVideoFormat(name) ? 'video' : isAudioFormat(name) ? 'audio' : 'midi';
+    midiImportUsage.started(kind);
+    // The file's song in the preview, or not: a newer file taking over says neither.
+    const settled = (read: boolean) => {
+      if (!ownsFileRequest(generation)) return;
+      if (read) {
+        imported(kind);
+        midiImportUsage.finished(kind);
+      } else {
+        midiImportUsage.failed(kind);
+      }
+    };
     try {
       const pickedFile = files[0];
-      const name = pickedFile.file.name;
       const data = await pickedFile.data.arrayBuffer();
       if (!ownsFileRequest(generation)) return;
       const file = { data, file: pickedFile.file };
-      if (isVideoFormat(name)) {
-        const audio = await extractAudio(file);
-        if (!ownsFileRequest(generation)) return;
-        return await parseAudioToMidi(audio, name, generation);
-      } else if (isAudioFormat(name)) {
-        const audio = await extractAudio(file);
-        if (!ownsFileRequest(generation)) return;
-        return await parseAudioToMidi(audio, name, generation);
-      } else {
+      if (kind === 'midi') {
         const midi = new MidiConstructor(file.data);
-        if (ownsFileRequest(generation)) return mandleMidiFile(midi, name, generation);
+        if (!ownsFileRequest(generation)) return;
+        settled(mandleMidiFile(midi, name, generation));
+      } else {
+        const audio = await extractAudio(file);
+        if (!ownsFileRequest(generation)) return;
+        settled(await parseAudioToMidi(audio, name, generation));
       }
     } catch (e) {
       if (!ownsFileRequest(generation)) return;
+      settled(false);
       console.error(e);
       logger.hidePill();
       logger.error(t('logs:error_opening_file'));
@@ -145,16 +159,21 @@
     return buffer;
   }
 
-  async function parseAudioToMidi(audio: AudioBuffer, name: string, generation: number) {
-    if (!ownsFileRequest(generation)) return;
+  /** Whether the audio's notes were read into the importer's preview. */
+  async function parseAudioToMidi(
+    audio: AudioBuffer,
+    name: string,
+    generation: number
+  ): Promise<boolean> {
+    if (!ownsFileRequest(generation)) return false;
     if (!warnedOfExperimental) logger.warn(t('composer:midi_parser.audio_conversion_warning'));
     warnedOfExperimental = true;
     const frames: number[][] = [];
     const onsets: number[][] = [];
-    const model = `${base}/assets/audio-midi-model.json`;
+    const model = asset('assets/audio-midi-model.json');
     logger.showPill(`${t('composer:midi_parser.detecting_notes')}...`, { spinner: true });
     const { BasicPitch, noteFramesToTime, outputToNotesPoly } = await basicPitchLoader();
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     const basicPitch = new BasicPitch(model);
     const mono = audio.getChannelData(0);
     await basicPitch.evaluateModel(
@@ -172,10 +191,10 @@
         );
       }
     );
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     logger.showPill(t('composer:midi_parser.converting_audio_to_midi'), { spinner: true });
     await delay(300);
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     const notes = noteFramesToTime(
       outputToNotesPoly(
         frames, //frames
@@ -199,14 +218,15 @@
         velocity: note.amplitude,
       });
     });
-    if (!ownsFileRequest(generation)) return;
+    if (!ownsFileRequest(generation)) return false;
     logger.hidePill();
-    mandleMidiFile(midi, name, generation);
+    return mandleMidiFile(midi, name, generation);
   }
 
   // QUIRK: mandleMidiFile (not handleMidiFile) is an intentional preserved typo.
-  function mandleMidiFile(midi: Midi, name: string, generation: number) {
-    if (!ownsFileRequest(generation)) return;
+  /** Whether the file's song was converted into the importer's preview. */
+  function mandleMidiFile(midi: Midi, name: string, generation: number): boolean {
+    if (!ownsFileRequest(generation)) return false;
     try {
       const midiBpm = midi.header.tempos[0]?.bpm;
       const key = midi.header.keySignatures[0]?.key;
@@ -229,12 +249,17 @@
       //a file whose every track was filtered out above has nothing to convert, and both the track
       //list and the summary table are gated on `tracks.length` - without this the screen would
       //show the filename and then say nothing at all, which reads as a broken importer
-      if (tracks.length === 0) return logger.warn(t('composer:midi_parser.there_are_no_notes'));
+      if (tracks.length === 0) {
+        logger.warn(t('composer:midi_parser.there_are_no_notes'));
+        return false;
+      }
       if (tracks.length > BASE_LAYER_LIMIT) warnTrackLimit();
       convertMidi();
+      return true;
     } catch (e) {
       console.error(e);
       logger.error(t('composer:midi_parser.error_is_file_midi'));
+      return false;
     }
   }
 

@@ -3,11 +3,21 @@ import { COMPOSER_CACHE_DATA } from '$core/legacyConfig';
 import Color, { type ColorInstance } from 'color';
 import { Application, Graphics, Rectangle, Texture } from 'pixi.js';
 import { NoteLayer } from '$core/Songs/Layer';
+import type { ComposerGridPalette } from './composerGridPalette';
 
 const { layersCombination, breakpoints } = COMPOSER_CACHE_DATA;
 const NOTES_PER_COLUMN = game.notes.perColumn;
 const TEMPO_CHANGERS = game.composer.tempoChangers;
 const horizontalLineBreak = game.notes.perColumn / 3;
+/** The line at a column's right edge, in px; the column that ends a bar draws the wider one. */
+export const GRID_LINE_WIDTH = 1;
+export const GRID_BAR_LINE_WIDTH = 2;
+/**
+ * THE HATCH ON THE PRO VIEW'S UNAVAILABLE ROWS: one tile, a 45 degree line every this many px,
+ * repeated over each row. Sparse on purpose - those rows are nearly half of a diatonic instrument's
+ * grid, and a band on every one of them washed the whole grid out.
+ */
+export const GRID_HATCH_SPACING = 7;
 
 interface ComposerCacheProps {
   width: number;
@@ -54,6 +64,8 @@ interface ComposerCacheProps {
      */
     accidental: ColorInstance;
     bars: typeof COMPOSER_CACHE_DATA.standards;
+    /** The theme's grid colours: every column's edge line and group rules come from it. */
+    grid: ComposerGridPalette;
   };
 }
 
@@ -100,6 +112,8 @@ export type ComposerCacheData = {
   columnsLarger: Texture[];
   standardLarger: Texture[];
   breakpoints: Texture[];
+  /** The hatch tile (see GRID_HATCH_SPACING), white, to be tinted by the fill that repeats it. */
+  hatch: Texture | null;
 };
 
 export class ComposerCache {
@@ -119,6 +133,7 @@ export class ComposerCache {
     secondLayer: ColorInstance;
     accidental: ColorInstance;
     bars: { color: number }[];
+    grid: ComposerGridPalette;
   };
 
   constructor({
@@ -138,6 +153,7 @@ export class ComposerCache {
       columnsLarger: [],
       standardLarger: [],
       breakpoints: [],
+      hatch: null,
     };
     this.width = width;
     this.height = height;
@@ -160,20 +176,42 @@ export class ComposerCache {
     this.cache.columnsLarger.forEach((e) => e.destroy(true));
     this.cache.standardLarger.forEach((e) => e.destroy(true));
     this.cache.breakpoints.forEach((e) => e.destroy(true));
+    this.cache.hatch?.destroy(true);
     Object.values(this.cache.notes).forEach((e) => e.destroy(true));
     this.app = null;
   };
+  /**
+   * The hatch tile: a white diagonal and its two neighbours, so the tile meets itself at every edge.
+   * Repeating (addressMode) because a fill tiles it over a whole row.
+   */
+  private drawHatch = (): Texture | null => {
+    if (!this.app) return null;
+    const size = GRID_HATCH_SPACING;
+    const g = new Graphics();
+    for (const k of [-1, 0, 1]) g.moveTo(k * size, size).lineTo(k * size + size, 0);
+    g.stroke({ width: 1, color: 0xffffff });
+    const texture = this.app.renderer.generateTexture({
+      target: g,
+      resolution: window?.devicePixelRatio || 1,
+      frame: new Rectangle(0, 0, size, size),
+      textureSourceOptions: { scaleMode: 'linear', addressMode: 'repeat' },
+    });
+    g.destroy(true);
+    return texture;
+  };
+
   generate = () => {
+    this.cache.hatch = this.drawHatch();
     TEMPO_CHANGERS.forEach((tempoChanger) => {
-      const texture = this.drawColumn(tempoChanger, 1);
+      const texture = this.drawColumn(tempoChanger, false);
       if (texture) this.cache.columns.push(texture);
     });
     this.colors.bars.forEach((standardColumn) => {
-      const texture = this.drawColumn(standardColumn, 1);
+      const texture = this.drawColumn(standardColumn, false);
       if (texture) this.cache.standard.push(texture);
     });
     this.colors.bars.forEach((standardColumn) => {
-      const texture = this.drawColumn(standardColumn, 3);
+      const texture = this.drawColumn(standardColumn, true);
       if (texture) this.cache.standardLarger.push(texture);
     });
     layersCombination.forEach((note) => {
@@ -186,7 +224,7 @@ export class ComposerCache {
       });
     });
     TEMPO_CHANGERS.forEach((tempoChanger) => {
-      const texture = this.drawColumn(tempoChanger, 2);
+      const texture = this.drawColumn(tempoChanger, true);
       if (texture) this.cache.columnsLarger.push(texture);
     });
     breakpoints.forEach((breakpoint) => {
@@ -359,16 +397,26 @@ export class ComposerCache {
     g.stroke(stroke);
   };
 
-  drawColumn = (data: { color: number }, borderWidth: number) => {
+  /**
+   * One column background: its colour, the line at its right edge and the Compressed View's group
+   * rules, all in a tone of that colour (composerGridPalette). `bar` is the column that ends a bar,
+   * whose edge line is wider and stronger.
+   *
+   * The edge line is a rect INSIDE the frame rather than a stroke centred on the edge: a centred
+   * stroke lost half its width to the texture frame, which left a 1px line half a pixel wide.
+   */
+  drawColumn = (data: { color: number }, bar: boolean) => {
     const g = new Graphics();
+    const background = new Color(data.color);
     g.rect(0, 0, this.width, this.height).fill(data.color);
-    g.moveTo(this.width, 0)
-      .lineTo(this.width, this.height)
-      .stroke({ width: borderWidth, color: 0x333333 });
     for (const y of this.columnLines) {
-      g.moveTo(0, y).lineTo(this.width, y);
+      g.rect(0, Math.round(y) - 0.5, this.width, 1);
     }
-    g.stroke({ width: 1, color: 0x333333 });
+    if (this.columnLines.length > 0) g.fill(this.colors.grid.line(background).rgbNumber());
+    const lineWidth = bar ? GRID_BAR_LINE_WIDTH : GRID_LINE_WIDTH;
+    g.rect(this.width - lineWidth, 0, lineWidth, this.height).fill(
+      this.colors.grid.line(background, bar).rgbNumber()
+    );
     if (!this.app) return;
     const texture = this.app.renderer.generateTexture({
       target: g,

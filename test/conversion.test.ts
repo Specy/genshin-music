@@ -1,5 +1,5 @@
 import {Buffer} from 'node:buffer'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {
     APP_NAME, ComposedSong, convertedSongLostNotes, INSTRUMENTS, INSTRUMENTS_DATA,
     LEGACY_NOTE_TABLES, RecordedSong, songService, VsrgSong,

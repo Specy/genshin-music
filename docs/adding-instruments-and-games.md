@@ -50,7 +50,7 @@ production build at prerender** with a message naming the game/instrument.
 4. Add the name to `instruments.list` in the game's `game.json` (the array is
    the menu order). A folder deliberately **not** listed is an _Unlisted
    Instrument_: loadable by the engine, hidden from menus.
-5. Done. `npm run dev:<game>` picks it up; `npm test` verifies every note's
+5. Done. `pnpm run dev:<game>` picks it up; `pnpm test` verifies every note's
    sample file exists. Locale entries are optional — menus fall back to
    `displayName` until translators add `instruments.<Name>` keys.
 
@@ -259,11 +259,11 @@ active game's audio ships in its build. Extra files in an instrument folder
 
 ## Where mistakes surface
 
-| mistake                             | caught by                                     |
-| ----------------------------------- | --------------------------------------------- |
-| unknown preset name / shape / glyph | dev server + prod build (module-eval throw)   |
-| listed instrument without a folder  | dev server + prod build                       |
-| missing sample file                 | `npm test` (`gameConfig.test.ts`) + 404 check |
-| malformed Variant declaration       | dev server + prod build (module-eval throw)   |
-| more notes than the Shape holds     | dev server + prod build                       |
-| value drift during refactors        | `configSurface.test.ts` golden fixtures       |
+| mistake                             | caught by                                      |
+| ----------------------------------- | ---------------------------------------------- |
+| unknown preset name / shape / glyph | dev server + prod build (module-eval throw)    |
+| listed instrument without a folder  | dev server + prod build                        |
+| missing sample file                 | `pnpm test` (`gameConfig.test.ts`) + 404 check |
+| malformed Variant declaration       | dev server + prod build (module-eval throw)    |
+| more notes than the Shape holds     | dev server + prod build                        |
+| value drift during refactors        | `configSurface.test.ts` golden fixtures        |

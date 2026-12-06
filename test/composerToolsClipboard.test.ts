@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {ComposedSong, INSTRUMENTS, InstrumentData} from './imports'
 import {buttonToNumber, effectiveTrackPitch, numberToButton} from '$core/Songs/noteIds'
 import type {Pitch} from '$core/legacyConfig'

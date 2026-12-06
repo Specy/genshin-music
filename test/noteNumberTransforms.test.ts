@@ -2,7 +2,7 @@
 // never-branch-on-the-game rule as noteNumbers.test.ts: instrument roles (tuned, narrow,
 // wide) are found by capability, and the named-instrument rows are guarded by roster
 // presence so they pin real audited numbers on the build that ships them.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {CANONICAL_NOTE_IDS, INSTRUMENTS, INSTRUMENTS_DATA, PITCHES, RecordedNote} from './imports'
 import type {ColumnNote} from './imports'
 import {

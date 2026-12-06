@@ -13,7 +13,6 @@
   import MenuItem from '$cmp/menu/MenuItem.svelte';
   import MenuPanel from '$cmp/menu/MenuPanel.svelte';
   import MenuPanelWrapper from '$cmp/menu/MenuPanelWrapper.svelte';
-  import Header from '$cmp/header/Header.svelte';
   import SongMenu from '$cmp/SongMenu.svelte';
   import SettingsPane from '$cmp/settings/SettingsPane.svelte';
   import SheetVisualizerSongRow from './SheetVisualizerSongRow.svelte';
@@ -29,6 +28,10 @@
     onSettingsUpdate,
     class: cls = '',
     style = '',
+    //the page is useless without a song, so it opens straight onto the song list; bound, so the
+    //page's own "Select song" can open it there again
+    open = $bindable(true),
+    selectedPage = $bindable('Songs'),
   }: {
     currentSong: SerializedSong | null;
     onSongLoaded: (song: SerializedSong) => void;
@@ -36,11 +39,10 @@
     onSettingsUpdate: (update: SettingUpdate) => void;
     class?: ClassValue;
     style?: string;
+    open?: boolean;
+    selectedPage?: string;
   } = $props();
 
-  //the page is useless without a song, so it opens straight onto the song list
-  let selectedPage = $state('Songs');
-  let open = $state(true);
   let wrapperEl: HTMLDivElement | undefined = $state();
 
   // QUIRK: open is read only inside the onOutside closure below, not the effect body, so toggling
@@ -161,11 +163,8 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper>
+    <MenuPanelWrapper surface="sheet-visualizer.menu">
       <MenuPanel id="Songs">
-        <Header type="h2" style="margin-bottom:0.6rem">
-          {t('common:select_song')}
-        </Header>
         <SongMenu
           songs={songsStore.songs}
           class="noprint"

@@ -1,7 +1,34 @@
 <!doctype html>
-<html lang="en">
+<html lang="%app.lang%">
   <head>
     <meta charset="utf-8" />
+    <!-- The theme kept for the first paint (src/lib/components/theme/themeCopy.ts, which says why;
+         paintThemeCopy there is this script, which a test runs against it): painted before anything
+         else, so that a custom theme shows from the first frame. The key is the App's own, put in
+         by src/hooks.server.ts. -->
+    <script>
+      (function (key) {
+        try {
+          var copy = JSON.parse(localStorage.getItem(key) || 'null');
+          if (
+            !copy ||
+            copy.v !== 1 ||
+            typeof copy.css !== 'string' ||
+            typeof copy.color !== 'string'
+          )
+            return;
+          var style = document.createElement('style');
+          style.id = 'theme-copy';
+          style.textContent = copy.css;
+          document.head.appendChild(style);
+          var meta = document.createElement('meta');
+          meta.id = 'theme-copy-color';
+          meta.name = 'theme-color';
+          meta.content = copy.color;
+          document.head.appendChild(meta);
+        } catch (e) {}
+      })('%app.theme_key%');
+    </script>
     <link rel="icon" href="%sveltekit.assets%/favicon.ico" />
     <!-- P5 Task 4: full byte-match of old rootViewport (src/app/site-metadata.ts:23-29 on
          migration/next16-react19), incl. minimum-scale/maximum-scale/user-scalable=no (pinch-zoom

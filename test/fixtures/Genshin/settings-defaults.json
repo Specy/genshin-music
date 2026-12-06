@@ -420,67 +420,67 @@
     "other": {
       "backgroundImageMain": "",
       "backgroundImageComposer": "",
-      "name": "Default"
+      "name": "Midnight Gold"
     },
     "data": {
       "background": {
         "name": "background",
         "css": "background",
-        "value": "#394248",
+        "value": "#151b2b",
         "text": "#eae8e6"
       },
       "primary": {
         "name": "primary",
         "css": "primary",
-        "value": "#495466",
+        "value": "#222b40",
         "text": "#eae8e6"
       },
       "secondary": {
         "name": "secondary",
         "css": "secondary",
-        "value": "#8c7063",
+        "value": "#8e7c58",
         "text": "#eae8e6"
       },
       "accent": {
         "name": "accent",
         "css": "accent",
-        "value": "#63aea7",
+        "value": "#d9b26a",
         "text": "#151414"
       },
       "composer_accent": {
         "name": "composer_accent",
         "css": "composer-accent",
-        "value": "#2A8C84",
+        "value": "#3a9e98",
         "text": "#151414"
       },
       "icon_color": {
         "name": "icon_color",
         "css": "icon-color",
-        "value": "#d3bd8e",
+        "value": "#e8cf96",
         "text": "#151414"
       },
       "menu_background": {
         "name": "menu_background",
         "css": "menu-background",
-        "value": "rgba(237, 229, 216, 0.95)",
+        "value": "#efe6d4",
         "text": "#151414"
       },
       "note_background": {
         "name": "note_background",
         "css": "note-background",
-        "value": "#fff9ef",
-        "text": "#aaaa82"
+        "value": "#1f2940",
+        "text": "#eae8e6"
       },
       "composer_main_layer": {
         "name": "composer_main_layer",
         "css": "composer-main-layer",
-        "value": "#d3bd8e",
+        "value": "#e8cf96",
         "text": "#151414"
       },
       "composer_secondary_layer": {
         "name": "composer_secondary_layer",
         "css": "composer-secondary-layer",
-        "value": "#de6b45",
+        "value": "#7fb0d9",
         "text": "#151414"
       }
     }

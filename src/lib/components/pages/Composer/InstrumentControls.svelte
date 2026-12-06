@@ -341,11 +341,16 @@
     font-size: 0.8rem;
   }
 
+  /* THE OUTSIDE IS THE APP'S BUTTON LOOK (App.css's tokens), the rows inside keep their own. The
+     bevel's two lines are borders rather than the inset shadow: this list scrolls, and its rows'
+     backgrounds would cover an inset shadow drawn under them. */
   .instruments-button-wrapper {
     overflow-y: auto;
     overflow-x: hidden;
     background-color: var(--primary-darken-10);
-    border-radius: 0.3rem;
+    border-radius: var(--control-radius);
+    border-top: 1px solid var(--bevel-light);
+    border-bottom: 1px solid var(--bevel-dark);
     margin-top: 0.2rem;
     z-index: 2;
   }

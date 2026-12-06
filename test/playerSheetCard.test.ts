@@ -1,5 +1,5 @@
 import {flushSync, mount, tick, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import PlayerSheetCard from '../src/lib/components/pages/Player/PlayerSheetCard.svelte'
 import {playerControlsStore} from '../src/lib/stores/PlayerControlsStore.svelte'
 import {Chunk, RecordedNote} from './imports'

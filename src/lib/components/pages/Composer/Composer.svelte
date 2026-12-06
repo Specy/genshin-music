@@ -13,9 +13,10 @@
 </script>
 
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { game } from '$game';
   import { APP_NAME } from '$core/legacyConfig';
@@ -23,6 +24,7 @@
   import { t } from '$i18n/binding.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
   import MidiParser from './MidiParser/MidiParser.svelte';
   import ComposerTools from './ComposerTools.svelte';
   import ComposerKeyboard from './ComposerKeyboard.svelte';
@@ -38,8 +40,14 @@
   import IconRedo from '~icons/lucide/redo-2';
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
   import { ComposerTransport, TRANSPORT_START_MARGIN_S } from '$lib/audio/ComposerTransport';
-  import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import Analytics from '$core/Analytics';
+  import {
+    exportSongAudio as exportAudio,
+    type AudioExportFormat,
+    type AudioExportStage,
+  } from '$lib/audio/exportSongAudio';
+  import { emit, eventWord, span } from '$lib/telemetry';
+  import { changedInstrumentNames, composerUsage, layerSwitchEvents } from './composerUsage';
+  import { midiImportUsage } from './MidiParser/midiImportUsage';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
@@ -66,7 +74,13 @@
   import { songsStore } from '$stores/SongsStore.svelte';
   import { songService } from '$core/Services/SongService';
   import { fileService } from '$core/Services/FileService';
-  import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { askSongName } from '$lib/music/songPlaces.svelte';
+  import { EditorSession, addressNaming, writtenAsBegun } from '$lib/music/editorSession.svelte';
+  import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { music } from '$lib/music/switch.svelte';
+  import type { ChosenPlace } from '$lib/sync/engine';
+  import type { OpenedVersion } from '$lib/sync/rules';
   import {
     createKeyboardListener,
     createReleaseGuard,
@@ -92,12 +106,14 @@
   import { spanForHeldMs } from '$core/Songs/sustainQuantize';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import { calculateSongLength, clamp, formatMs } from '$core/utils/Utilities';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     songId = null,
     showMidi = false,
     inPreview = false,
     previewHeight = 0,
+    previewWidth = 0,
   }: {
     songId?: string | null;
     showMidi?: boolean;
@@ -109,6 +125,8 @@
      * `frameHeight`). 0 off the preview, and 0 until the first measurement lands.
      */
     previewHeight?: number;
+    /** ...and its width, which the preview's canvas fills (composerCanvasGeometry's `frameWidth`). */
+    previewWidth?: number;
   } = $props();
 
   let settings: ComposerSettingsDataType = $state(settingsService.getDefaultComposerSettings());
@@ -175,8 +193,19 @@
    * it: assign a new object, never mutate this one in place.
    */
   type ComposerClipboard = { columns: NoteColumn[]; pitches: Pitch[] };
+  /** What `composer.song.saved` says of a save: the menu's Save, or one on the way to something else. */
+  type SaveHow = 'button' | 'before';
   let clipboard: ComposerClipboard = $state.raw({ columns: [], pitches: [] });
   let isToolsVisible = $state(false);
+
+  // Back closes the tools the person opened, as their button does, which ends the copy session.
+  closesOnBack(
+    'composer.tools',
+    () => isToolsVisible,
+    () => {
+      if (isToolsVisible) toggleTools();
+    }
+  );
   // One-time seed from the prop; later showMidi changes (callers never send any) are not tracked.
   // svelte-ignore state_referenced_locally
   let isMidiVisible = $state(showMidi || false);
@@ -203,6 +232,24 @@
    * song.
    */
   const songIsDirty = $derived(history.isDirty || midiPreviewLoaded);
+  /**
+   * The song open here as sync knows it, while the switch is on (decision 0037 of specy-services):
+   * the version it was opened at, which each save says it was made from, so that a save never
+   * replaces unseen a version sync took meanwhile; and, with no unsaved work, a newer version that
+   * comes is opened in its place. With the switch off the Composer saves as it always did.
+   */
+  const editing = new EditorSession({
+    songId: () => song.id,
+    clean: () => !songIsDirty && !songLocked,
+    reload: (serialized, opened) => void loadSong(serialized, { opened }),
+    // A save went to a new song, which the Composer goes on with: its address names that one, so
+    // that a reload opens it rather than the song it was made from.
+    moved: (from, to) => {
+      const next = addressNaming(new URL(window.location.href), from, to);
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, with only its song changed
+      if (next !== null) void goto(next, { shallow: true, replace: true, state: page.state });
+    },
+  });
   // The file MidiParser parses on mount. Seeded from the pending slot only when this page was
   // opened by a hand-off (?showMidi=true, ComposerImportRoute's navigation): that is the one moment
   // the slot is valid. Later, a file handed over on this page arrives through openImporterWith, and
@@ -328,9 +375,25 @@
    */
   const instrumentPicks = new InstrumentPickSession();
 
+  /**
+   * The roster's instrument names as the layer settings opened, so that their close can tell which
+   * instruments were changed (`composer.instrument.changed`): a run of auditioned picks is one
+   * change, the one the person kept.
+   */
+  let instrumentsAtSettingsOpen: string[] | null = null;
+
   function layerSettingsOpenChanged(open: boolean) {
     layerSettingsDismissesClicks = open;
     instrumentPicks.reset();
+    if (open) {
+      instrumentsAtSettingsOpen = song.instruments.map((instrument) => instrument.name);
+      return;
+    }
+    const before = instrumentsAtSettingsOpen;
+    instrumentsAtSettingsOpen = null;
+    for (const name of changedInstrumentNames(before, song.instruments)) {
+      emit('composer.instrument.changed', { detail: eventWord(name) });
+    }
   }
 
   let broadcastChannel: BroadcastChannel | null = null;
@@ -411,7 +474,14 @@
         togglePlay(event.data === 'play');
       });
     }
-    cleanup.push(registerLeaveHandler(prepareToLeave));
+    // /theme's preview never asks before the page is left - neither the in-app "save changes?"
+    // question nor the browser's own leave prompt below (user request 2026-12-05). The preview is a
+    // look at the theme, and a question about a song on the way out of the theme page reads as the
+    // theme page holding you back.
+    if (!inPreview) cleanup.push(registerLeaveHandler(prepareToLeave));
+    // Usage telemetry (composerUsage.ts): this visit's counts, sent as it ends. The preview's
+    // Composer is no visit, so everything it would count is dropped there.
+    if (!inPreview) cleanup.push(composerUsage.watch(), () => midiImportUsage.closed());
     // A file only the MIDI importer can read - picked or dropped anywhere while this page is up -
     // opens the importer here instead of asking to navigate to the page we are already on. The
     // /theme preview leaves the route alone: there, a dropped MIDI asks to open the real composer.
@@ -428,7 +498,8 @@
         if (playbackActive || transport.isRunning) void togglePlay(false);
       })
     );
-    if (window.location.hostname !== 'localhost') {
+    const asksBeforeUnload = !inPreview && window.location.hostname !== 'localhost';
+    if (asksBeforeUnload) {
       window.addEventListener('beforeunload', handleUnload);
     }
     return () => {
@@ -457,7 +528,7 @@
       KeyboardProvider.unregisterById('composer_keyboard');
       MIDIProvider.removeListener(handleMidi);
       MIDIProvider.removeInputsListener(handleMidiInputsChange);
-      if (window.location.hostname !== 'localhost') {
+      if (asksBeforeUnload) {
         window.removeEventListener('beforeunload', handleUnload);
       }
     };
@@ -484,6 +555,7 @@
     });
     try {
       if (!songId) return;
+      if (music.on) return await openStoredSong(songId, () => song === initialSong);
       const loadedSong = await songService.getSongById(songId);
       if (!loadedSong || song !== initialSong) return;
       loadSong(loadedSong);
@@ -766,7 +838,7 @@
     if (!suppressAutoSave && changes > 5 && settings.autosave.value) {
       //TODO maybe add here that songs which arent saved dont get autosaved
       if (song.name !== 'Untitled') {
-        updateSong(song);
+        updateSong(song, null);
       }
     }
   }
@@ -792,6 +864,7 @@
       return;
     }
     if (MIDIProvider.isDown(eventType) && velocity !== 0) {
+      composerUsage.midiNote();
       const keyboardNotes = MIDIProvider.getNotesOfMIDIevent(note);
       keyboardNotes.forEach((keyboardNote) => {
         //a MIDI preset slot addresses a BUTTON of the current instrument (persisted settings,
@@ -814,6 +887,7 @@
       });
       const shortcut = MIDIProvider.settings.shortcuts.find((e) => e.midi === note);
       if (!shortcut) return;
+      composerUsage.midiShortcut();
       switch (shortcut.type) {
         case 'toggle_play':
           togglePlay();
@@ -887,6 +961,7 @@
     if (pitchChanged) {
       song.changeBasepoint('song', data.value as Pitch);
       handleAutoSave();
+      emit('composer.pitch.changed', { detail: eventWord(String(data.value)) });
     } else if (key === 'bpm' || key === 'pitch') {
       //ADR-0006 resync-on-mutation: bpm re-times every uncommitted boundary, so it retracts and
       //recommits the window (a pitch key that changed nothing lands here too, and recommitting an
@@ -895,6 +970,8 @@
       //same reason — neither changes what should be committed, so neither resyncs.
       resyncPlayback();
     }
+    if (key === 'bpm') composerUsage.bpmChanged(Number(data.value));
+    if (key === 'proView') emit('composer.proview.toggled', { value: data.value ? 1 : 0 });
     updateSettings();
   }
 
@@ -906,6 +983,7 @@
       );
     song.addInstrument(game.instruments.list[0]);
     syncInstruments(song);
+    emit('composer.layer.added', { value: song.instruments.length });
   }
 
   /**
@@ -919,6 +997,7 @@
     song.removeInstrument(index);
     syncInstruments(song);
     layer = Math.max(0, index - 1);
+    emit('composer.layer.removed', { value: song.instruments.length });
   }
 
   /**
@@ -942,6 +1021,10 @@
     // the note-edit funnel, as every path that changes what playback would sound: the ADR-0006
     // resync plus the autosave cadence
     handleAutoSave();
+    emit('composer.layer.merged', {
+      detail: direction === -1 ? 'up' : 'down',
+      value: song.instruments.length,
+    });
   }
 
   function editInstrument(instrument: InstrumentData, index: number) {
@@ -956,7 +1039,9 @@
     //
     // THROUGH THE PICK SESSION, which is setInstrument for every edit but a run of instrument picks:
     // a pick that follows another one on this layer undoes it first and swaps from the original.
+    const before = song.instruments[index];
     instrumentPicks.apply(song, index, instrument);
+    for (const [name, value] of layerSwitchEvents(before, instrument)) emit(name, { value });
     //THE NOTE-EDIT FUNNEL, not a bare resync: everything the popup writes is part of the saved song
     //(name, Basepoint override, volume, mute, alias, icon, visibility), and a swap or an override
     //change rewrites the track's notes as well.
@@ -1328,6 +1413,7 @@
     let note = song.selectedColumn.findNote(layer, id);
     if (note === null) {
       song.addNoteAt(startColumn, layer, id);
+      composerUsage.noteAdded();
       handleAutoSave();
       note = song.columns[startColumn]?.findNote(layer, id) ?? null;
     }
@@ -1491,8 +1577,10 @@
       //its authored spans behind. Sound only, exactly as the deferred path resolved it on release.
       if (covering) return;
       const pressed = song.selectedColumn.findNote(layer, id);
-      if (pressed === null) song.addNoteAt(song.selected, layer, id);
-      else song.removeNoteAt(song.selected, layer, id);
+      if (pressed === null) {
+        song.addNoteAt(song.selected, layer, id);
+        composerUsage.noteAdded();
+      } else song.removeNoteAt(song.selected, layer, id);
       handleAutoSave();
       return;
     }
@@ -1507,6 +1595,7 @@
     const existing = song.selectedColumn.findNote(layer, id);
     if (existing === null) {
       song.addNoteAt(song.selected, layer, id);
+      composerUsage.noteAdded();
       handleAutoSave();
     }
     notePresses.set(id, {
@@ -1588,6 +1677,7 @@
     if (existing === undefined) return;
     if (existing === null) {
       song.addNoteAt(columnIndex, layer, id);
+      composerUsage.noteAdded();
     } else {
       song.removeNoteAt(columnIndex, layer, id);
     }
@@ -1951,8 +2041,9 @@
     }
   }
 
-  async function addSong(songToAdd: ComposedSong | RecordedSong) {
-    const id = await songsStore.addSong(songToAdd);
+  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
+  async function addSong(songToAdd: ComposedSong | RecordedSong, place?: ChosenPlace) {
+    const id = await songsStore.addSong(songToAdd, place);
     songToAdd.id = id;
     return songToAdd;
   }
@@ -1962,52 +2053,78 @@
    * Savepoint): the song is clean exactly while its history sits where markSavepoint left it, so
    * undoing back to a save un-dirties the song and nothing prompts about work that was undone.
    *
+   * Each marks where the history stood as the write took the song, not where it stands once the
+   * write has ended (writtenAsBegun; a new song is marked just before its write takes it): an edit
+   * made while the write is under way stays unsaved, and is asked about on leaving.
+   *
    * Marked on the SAVED song's own history rather than this component's field: `songToSave` is the
    * open song at every call site today, and a save of some other song must not clean this one.
    * `changes` is reset with it as the autosave cadence, which is all it still is.
+   *
+   * `how` is what `composer.song.saved` says of the save (the menu's button, or on the way to
+   * something else); null for the autosave cadence, which is not sent. Every write below ends in
+   * `written(how)`, the one place that sends it; the retry at the bottom sends its own.
    */
-  async function updateSong(songToSave: ComposedSong): Promise<boolean> {
+  async function updateSong(
+    songToSave: ComposedSong,
+    how: SaveHow | null = 'before'
+  ): Promise<boolean> {
     //if it is the default song, ask for name and add it
     if (songToSave.name === 'Untitled') {
-      const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-      if (name === null || !mounted) return false;
-      songToSave.name = name;
+      const answer = await askSongName(t('question:ask_song_name_cancellable'));
+      if (answer === null || !mounted) return false;
+      songToSave.name = answer.name;
       changes = 0;
       songToSave.history?.markSavepoint();
-      await addSong(songToSave);
+      await addSong(songToSave, answer.place);
+      editing.added(songToSave);
       midiPreviewLoaded = false;
-      return true;
+      return written(how);
+    }
+    //with the switch on, the save says which version it was made from (editing, above): it never
+    //writes over what anyone wrote meanwhile, and is never dropped. It marks the savepoint itself,
+    //at the history's position as the save began, which is what it writes: an edit made while it
+    //is under way stays unsaved
+    if (editing.tracks(songToSave.id) && (await editing.save(songToSave, songToSave.history))) {
+      changes = 0;
+      midiPreviewLoaded = false;
+      return written(how);
     }
     //if it exists, update it
     const existingSong = await songService.getSongById(songToSave.id!);
     if (existingSong) {
       songToSave.folderId = existingSong.folderId;
-      await songsStore.updateSong(songToSave);
+      await writtenAsBegun(songToSave.history, () => songsStore.updateSong(songToSave));
       console.log('song saved:', songToSave.name);
       changes = 0;
-      songToSave.history?.markSavepoint();
       midiPreviewLoaded = false;
     } else {
       //if it doesn't exist, add it
       if (songToSave.name.includes('- Composed')) {
-        const name = await asyncPrompt(t('composer:ask_song_name_for_composed_song_version'));
-        if (name === null) return false;
-        songToSave.name = name;
-        await addSong(songToSave);
+        const answer = await askSongName(t('composer:ask_song_name_for_composed_song_version'));
+        if (answer === null) return false;
+        songToSave.name = answer.name;
+        await writtenAsBegun(songToSave.history, () => addSong(songToSave, answer.place));
+        editing.added(songToSave);
         changes = 0;
-        songToSave.history?.markSavepoint();
         midiPreviewLoaded = false;
-        return true;
+        return written(how);
       }
       console.warn("song doesn't exist");
       songToSave.name = 'Untitled';
       return updateSong(songToSave);
     }
+    return written(how);
+  }
+
+  /** Sends `composer.song.saved` for a save made `how` (none for null); true, for updateSong. */
+  function written(how: SaveHow | null): true {
+    if (how !== null) emit('composer.song.saved', { detail: how });
     return true;
   }
 
   async function updateThisSong() {
-    updateSong(song);
+    updateSong(song, 'button');
   }
 
   async function askForSongUpdate() {
@@ -2025,9 +2142,9 @@
         if (!(await updateSong(song))) return;
       }
     }
-    const name = await asyncPrompt(t('question:ask_song_name_cancellable'));
-    if (name === null) return;
-    const newSong = new ComposedSong(name, [
+    const answer = await askSongName(t('question:ask_song_name_cancellable'));
+    if (answer === null) return;
+    const newSong = new ComposedSong(answer.name, [
       game.instruments.list[0],
       game.instruments.list[0],
       game.instruments.list[0],
@@ -2040,11 +2157,12 @@
     newSong.pitch = settings.pitch.value;
     changes = 0;
     if (!mounted) return;
-    const added = (await addSong(newSong)) as ComposedSong;
+    const added = (await addSong(newSong, answer.place)) as ComposedSong;
     if (!mounted) return;
     //same reason as loadSong's guard: creating replaces the song under a running transport
     if (playbackActive || transport.isRunning) void togglePlay(false);
     song = added;
+    editing.added(added);
     layer = 0;
     // The roster above drives the controls, but notes sound through the separate loaded
     // Instrument array. Rebuild it when the song is replaced just as loadSong does; otherwise a
@@ -2056,17 +2174,21 @@
     selectedColumns = [];
     installHistory(added);
     midiPreviewLoaded = false;
-    Analytics.songEvent({ type: 'create' });
+    emit('composer.song.created', { detail: 'blank' });
   }
 
+  /** `opened`: the version a stored song was opened at, read through sync with it (editing). */
   async function loadSong(
     songToLoad: SerializedSong | ComposedSong,
-    { preview = false }: { preview?: boolean } = {}
+    { preview = false, opened }: { preview?: boolean; opened?: OpenedVersion } = {}
   ) {
     //loading replaces the song under a running transport, and the committed window, the
     //sounding position and the play-run promise all belong to the song being replaced — playing
     //the incoming song from a stale index would be an accident, not a behavior. Stop first.
     if (playbackActive || transport.isRunning) void togglePlay(false);
+    // From the song chosen to its instruments loaded, ready to edit; the importer's previews are
+    // not timed, nor the wait for the person's answer below.
+    let timed = preview ? null : span('timing.song.load');
     try {
       let parsed: ComposedSong | null = null;
       if (songToLoad instanceof ComposedSong) {
@@ -2096,6 +2218,7 @@
           confirm = promptResult;
         }
         if (confirm && !(await updateSong(song))) return;
+        timed = span('timing.song.load');
       }
       if (!mounted) return;
       // The confirmation/save awaits above leave the page interactive (and synced-tab messages
@@ -2110,6 +2233,7 @@
       console.log('song loaded');
       layer = 0;
       song = parsed;
+      editing.hold(opened ?? null, songToLoad instanceof ComposedSong ? null : songToLoad);
       midiPreviewLoaded = preview;
       selectedColumns = [];
       // A HISTORY BELONGS TO ONE SONG (ADR-0013): its deltas hold notes and columns of the song
@@ -2120,7 +2244,7 @@
       // they are safe to carry across songs and serve as the tools panel's clipboard — and it
       // carries the Basepoints they were copied at, which is what lets the incoming song restate
       // them rather than paste another song's numbers verbatim (see its declaration).
-      syncInstruments();
+      void syncInstruments().then(() => timed?.('composer'));
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_loading_song'));
@@ -2129,8 +2253,31 @@
 
   /** Song-menu loads close the importer explicitly; mount-time loads deliberately do not. */
   async function loadSongFromMenu(songToLoad: SerializedSong) {
+    const { id } = songToLoad;
+    if (music.on && id !== null) {
+      if (mustPickFirst(id) && !(await pickFirst(id, songToLoad.name))) return;
+      if (isMidiVisible) await changeMidiVisibility(false);
+      return openStoredSong(id, () => true, songToLoad);
+    }
     if (isMidiVisible) await changeMidiVisibility(false);
     await loadSong(songToLoad);
+  }
+
+  /**
+   * Opens the stored song `id` while the switch is on: one changed on another device once the person
+   * picked a version (src/lib/music/songGuard.ts), and read with the version it is opened at.
+   * `still` says whether it is still wanted once read; `read` is the song as the menu read it, for
+   * when sync is not running.
+   */
+  async function openStoredSong(id: string, still: () => boolean, read?: SerializedSong) {
+    if (mustPickFirst(id)) {
+      const name = read?.name ?? (await songService.getSongById(id))?.name ?? '';
+      if (!(await pickFirst(id, name))) return;
+    }
+    const opened = await editing.open(id);
+    const loaded = opened?.song ?? read ?? (await songService.getSongById(id));
+    if (loaded === null || !still() || !mounted) return;
+    await loadSong(loaded, { opened: opened?.opened });
   }
 
   // In both functions the funnel (and its resync) runs BEFORE the selection move, not after.
@@ -2186,6 +2333,7 @@
       layers.forEach((layer) => layer?.releaseAllNotes());
       playbackEnded?.resolve();
       playbackEnded = null;
+      composerUsage.playStopped();
       return;
     }
     //play while already playing (a duplicate 'play' broadcast from a synced tab): one
@@ -2227,6 +2375,7 @@
     }
     playbackStarting = false;
     isPlaying = true;
+    composerUsage.playStarted();
     return promise;
   }
 
@@ -2291,14 +2440,21 @@
     // installed preview clean - `songIsDirty` carries the preview flag for exactly that reason, and
     // route navigation can unmount the composer without ever taking the importer's close path.
     if (!songIsDirty) return true;
-    if (settings.autosave.value) return updateSong(song);
-    const shouldSave = await asyncConfirm(
-      t('question:unsaved_song_save', { song_name: song.name }),
-      true
-    );
-    if (shouldSave === null) return false;
-    if (!shouldSave) return true;
-    return updateSong(song);
+    // Looked at again after each save: a save marks only what it wrote, so an edit made while it
+    // was under way is still unsaved when it ends, and is saved too; the question comes back only
+    // should edits keep coming.
+    for (let saves = 0; songIsDirty; saves++) {
+      if ((saves === 0 && !settings.autosave.value) || saves >= 3) {
+        const shouldSave = await asyncConfirm(
+          t('question:unsaved_song_save', { song_name: song.name }),
+          true
+        );
+        if (shouldSave === null) return false;
+        if (!shouldSave) return true;
+      }
+      if (!(await updateSong(song))) return false;
+    }
+    return true;
   }
 
   async function changePage(pageName: string) {
@@ -2485,6 +2641,7 @@
   }
 
   function undo() {
+    composerUsage.undone();
     walkHistory('undo');
   }
 
@@ -2503,6 +2660,10 @@
       columns: song.copyColumns(selectedColumns, targetLayer),
       pitches: song.trackPitches(),
     };
+    emit('composer.columns.copied', {
+      detail: targetLayer === 'all' ? 'all' : 'layer',
+      value: clipboard.columns.length,
+    });
     changes++;
     resyncPlayback();
     selectedColumns = [];
@@ -2516,6 +2677,10 @@
     syncInstruments();
     changes++;
     resyncPlayback();
+    emit('composer.columns.pasted', {
+      detail: insert ? 'insert' : 'replace',
+      value: clipboard.columns.length,
+    });
   }
 
   function eraseColumns(targetLayer: number | 'all') {
@@ -2606,7 +2771,8 @@
       midiPreviewLoaded = false;
       isMidiVisible = true;
       midiOpening = false;
-      Analytics.songEvent({ type: 'create_MIDI' });
+      emit('composer.song.created', { detail: 'midi' });
+      midiImportUsage.opened();
       return true;
     }
 
@@ -2615,6 +2781,7 @@
     // a fresh, clean one. Only a real save - or another song replacing this one - clears it, so
     // opening and closing the empty panel still turns no untouched song into unsaved work.
     pendingMidiFile = null;
+    if (isMidiVisible) midiImportUsage.closed();
     isMidiVisible = false;
     midiOpening = false;
     return true;
@@ -2676,15 +2843,21 @@
         logger.success(t('logs:song_downloaded'));
         if (droppedNotes > 0)
           logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
-        Analytics.userSongs('download', { page: 'composer' });
+        emit('composer.song.downloaded');
+        emit('composer.export.finished', { detail: 'json' });
       } else if (as === 'midi') {
+        emit('composer.export.started', { detail: 'midi' });
         const agrees = await asyncConfirm(t('menu:midi_download_warning'));
         const parsed = songService.parseSong(songToDownload);
         if (parsed instanceof VsrgSong) throw new Error("Can't convert Vsrg to MIDI");
         const midi = parsed.toMidi();
-        if (!agrees) return;
+        if (!agrees) {
+          emit('composer.export.cancelled', { detail: 'midi' });
+          return;
+        }
         fileService.downloadMidi(midi);
         logger.success(t('logs:song_downloaded'));
+        emit('composer.export.finished', { detail: 'midi' });
       }
     } catch (e) {
       console.error(e);
@@ -2704,11 +2877,11 @@
         //never stored, so there is no saved version to fall back on and nothing updateSong could
         //write without stopping to ask for a name mid-export: what is on screen is what goes out
         logger.warn(t('logs:exporting_unsaved_song'));
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
       if (settings.autosave.value) {
         await updateSong(song);
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
       const shouldSave = await asyncConfirm(
         t('question:unsaved_song_save', { song_name: song.name }),
@@ -2717,7 +2890,7 @@
       if (shouldSave === null) return;
       if (shouldSave) {
         await updateSong(song);
-        return exportAudio(song, song.name);
+        return exportAudio(song, song.name, exportStage);
       }
     }
     //any other row, a clean open song, or a "no" above: `songToExport` is the version the caller
@@ -2725,11 +2898,16 @@
     try {
       const parsed = songService.parseSong(songToExport);
       if (parsed instanceof VsrgSong) throw new Error("Can't render a Vsrg song to audio");
-      await exportAudio(parsed, parsed.name);
+      await exportAudio(parsed, parsed.name, exportStage);
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_exporting_song_audio'));
     }
+  }
+
+  /** The audio export's stages as the Composer's usage events (detail = wav or mp3). */
+  function exportStage(stage: AudioExportStage, format: AudioExportFormat) {
+    emit(`composer.export.${stage}` as const, { detail: format });
   }
 
   async function exportCurrentSongAudio() {
@@ -2886,6 +3064,7 @@
 {/snippet}
 
 <PageMetadata
+  image={SHARE_IMAGES.composer}
   text={song.name !== 'Untitled'
     ? documentTitle(`${song.name} - ${t('home:composer_name')}`)
     : documentTitle(t('home:composer_title', { APP_NAME: game.display.name }))}
@@ -3028,6 +3207,7 @@
           currentLayer={layer}
           {inPreview}
           {previewHeight}
+          {previewWidth}
           {settings}
           breakpoints={song.breakpoints}
           {selectedColumns}
@@ -3111,7 +3291,6 @@
                the View Lock. As a row of the same grid they cannot overlap at any height - the
                tools shrink toward it instead (App.css's `repeat(5, ...) 1fr`). -->
           <ComposerTempoChangers
-            {isPlaying}
             currentColumn={song.selectedColumn}
             {handleTempoChanger}
             {songLocked}
@@ -3233,7 +3412,11 @@
      under the keyboard sheet, which may cover it (App.css, user revision 2026-08-22). -->
 <div class={['song-info', proView && 'song-info-pro']}>
   <div class="text-ellipsis">
-    {song.name}
+    {song.name}{#if music.on && music.signedIn}<PlaceMark
+        id={song.id}
+        name={song.name}
+        tooltipPosition="top"
+      />{/if}
   </div>
   <div>
     {formatMs(songLength.current)}

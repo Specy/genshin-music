@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import IconButton from './inputs/IconButton.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -13,11 +14,15 @@
     onInput,
     backgroundColor,
     textColor,
+    filters,
   }: {
     value: string;
     onInput: (value: string) => void;
     backgroundColor: string;
     textColor: string;
+    //the Songs panel's Filters button, at the end of the field after its clear button, so that the
+    //list shows what matches the text and the filters at once
+    filters?: Snippet;
   } = $props();
 </script>
 
@@ -52,11 +57,8 @@
 {/snippet}
 
 <div
-  class="search"
-  style="background-color:{backgroundColor};color:{textColor};outline:solid 0.2rem transparent;outline-offset:-0.2rem;outline-color:{value ===
-  ''
-    ? 'transparent'
-    : 'var(--accent)'}"
+  class={['search', value !== '' && 'search-active']}
+  style="background-color:{backgroundColor};color:{textColor}"
 >
   <input
     type="text"
@@ -66,9 +68,10 @@
     style="color:{textColor}"
   />
   <IconButton
-    size="1rem"
+    size="1.5rem"
     ariaLabel={value === '' ? 'Search' : 'Clear search'}
-    style="background-color:transparent;color:inherit"
+    variant="transparent"
+    style="color:inherit"
     onclick={() => onInput('')}
   >
     {#if value === ''}
@@ -77,25 +80,59 @@
       {@render timesIcon()}
     {/if}
   </IconButton>
+  {@render filters?.()}
 </div>
 
 <style>
   /* Scoped here, not global App.css: unlike the folder/song-row classes,
-       this component's CSS was never pulled into the global stylesheet. */
+       this component's CSS was never pulled into the global stylesheet.
+
+     The panel's well (SongMenu passes --menu-well), as tall as the buttons beside it, taking the
+     row's free width. With text in it, an accent ring says the list is filtered by it. The Filters
+     button, when there is one, ends it flush behind a divider in the well's deeper tone. */
   .search {
-    border-radius: 0.4rem;
+    flex: 1 1 9rem;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 1.875rem;
+    border-radius: var(--control-radius);
     display: flex;
     flex-direction: row;
-    gap: 0.5rem;
+    gap: 0.25rem;
     align-items: center;
-    padding-right: 0.5rem;
+    padding-right: 0.25rem;
+    outline: solid 2px transparent;
+    outline-offset: -2px;
+    /* edged in the colour of the line that parts it from its Filters button */
+    border: 1px solid var(--menu-well-line);
+  }
+
+  .search-active {
+    outline-color: var(--accent);
+  }
+
+  .search:has(:global(.song-filters-at)) {
+    padding-right: 0;
+  }
+
+  .search :global(.song-filters-at) {
+    border-left-color: var(--menu-well-line);
+  }
+
+  .search :global(.song-filters-button) {
+    min-width: 1.875rem;
+    padding: 0 0.5rem;
+    /* the field's corners, inside its 1px border */
+    border-radius: 0 calc(var(--control-radius) - 1px) calc(var(--control-radius) - 1px) 0;
   }
 
   .search input {
-    padding: 0.5rem 1rem;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 0 0 0.625rem;
     border: none;
     background-color: transparent;
-    max-width: 6rem;
     outline: none;
   }
 </style>

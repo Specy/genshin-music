@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {logger, LoggerStatus} from '../src/lib/stores/LoggerStore.svelte'
 import {homeStore} from '../src/lib/stores/HomeStore.svelte'
 import {logsStore} from '../src/lib/stores/LogsStore.svelte'

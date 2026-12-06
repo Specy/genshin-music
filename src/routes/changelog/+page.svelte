@@ -2,7 +2,7 @@
   import { documentTitle } from '$lib/seo';
   import { game } from '$game';
   import { onMount } from 'svelte';
-  import { base } from '$app/paths';
+  import { appBase } from '$lib/utils/appPathname';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
@@ -29,7 +29,7 @@
       .then(() => {
         logger.success(t('cache:clear_cache'));
         setTimeout(() => {
-          window.location.href = base || '/';
+          window.location.href = appBase() || '/';
         }, 1000);
       })
       .catch((e) => {
@@ -72,7 +72,7 @@
   </SimpleMenu>
 {/snippet}
 
-<DefaultPage excludeMenu={true} menu={changelogMenu}>
+<DefaultPage excludeMenu={true} menu={changelogMenu} veil>
   <PageMetadata
     text={documentTitle(
       t('home:changelog_title', { APP_NAME: game.display.name, version: APP_VERSION })

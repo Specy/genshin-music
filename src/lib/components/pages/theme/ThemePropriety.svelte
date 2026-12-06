@@ -1,15 +1,22 @@
 <script lang="ts">
   import LibColorPicker from 'svelte-awesome-color-picker';
+  import { fade } from 'svelte/transition';
+  import { untrack } from 'svelte';
   import Color from 'color';
   import { game } from '$game';
   import { ThemeProvider as theme, type ThemeKeys } from '$core/theme/ThemeProvider.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import IconRotateLeft from '~icons/fa6-solid/rotate-left';
+  import IconCheck from '~icons/fa6-solid/check';
+  import IconXmark from '~icons/fa6-solid/xmark';
 
   let {
     name,
     value,
     onChange,
+    onPreview,
     isModified,
     setSelectedProp,
     isSelected,
@@ -22,28 +29,62 @@
     isModified: boolean;
     canReset: boolean;
     setSelectedProp: (name: ThemeKeys | '') => void;
-    onChange: (name: ThemeKeys, value: string) => void;
+    /** Commits the picked colour; `original` is the colour the picker opened on. */
+    onChange: (name: ThemeKeys, value: string, original: string) => void;
+    /** Puts a colour on the theme for a look, unsaved: while picking, and back on a cancel. */
+    onPreview: (name: ThemeKeys, value: string) => void;
     handlePropReset: (name: ThemeKeys) => void;
   } = $props();
 
   let color = $derived(Color(value));
 
+  /**
+   * THE LIVE LOOK: every colour picked goes on the theme as it is picked (onPreview, unsaved), so
+   * the whole app - the preview below included - shows it. `original` is the colour the picker
+   * opened on: whatever closes the picker without confirming (cancel, Back, another colour opened,
+   * the panel folded) puts it back, which is why this is an effect on `isSelected` and not the
+   * cancel button's job alone.
+   */
+  let original: string | null = null;
+
+  $effect(() => {
+    const selected = isSelected;
+    untrack(() => {
+      if (selected) {
+        original ??= value;
+      } else if (original !== null) {
+        const back = original;
+        original = null;
+        onPreview(name, back);
+      }
+    });
+  });
+
   function handleChange(hex: string) {
     color = Color(hex);
+    onPreview(name, color.alpha() === 1 ? color.hex() : color.hexa());
   }
 
   function sendEvent() {
     const parsed = color.alpha() === 1 ? color.hex() : color.hexa();
-    onChange(name, parsed);
+    const from = original ?? value;
+    // Confirmed: nothing to put back when the picker closes.
+    original = null;
+    onChange(name, parsed, from);
     setSelectedProp('');
   }
 
-  // Unlike inputs/ColorPicker.svelte's own cancel button, this one does NOT call onChange - there
-  // is nothing to commit, only the local color needs reverting.
+  // Closing is enough: the effect above puts the opening colour back.
   function cancel() {
-    color = Color(value);
     setSelectedProp('');
   }
+
+  // Back closes the colour picker the person opened, as its cancel button does.
+  closesOnBack(
+    'theme.color-picker',
+    () => isSelected,
+    () => cancel()
+  );
 
   // Wider than inputs/ColorPicker.svelte's own HEX_DIGITS (which deliberately excludes the
   // 8-digit form) - this picker handles alpha, so 8-digit (RRGGBBAA) hex must be accepted here.
@@ -54,161 +95,193 @@
     if (HEX_DIGITS.test(digits)) handleChange('#' + digits);
   }
 
+  /**
+   * THE PICKER'S PLACE: centred under its swatch, and pushed sideways only as far as it takes to
+   * stay inside the panel and the window - a tile in the grid's last column would otherwise hang it
+   * past the panel's edge. The caret on its top edge moves back by the same amount, so it still
+   * points at the swatch.
+   */
+  let anchor = $state<HTMLSpanElement>();
+  let picker = $state<HTMLDivElement>();
+  let pickerShift = $state(0);
+  const PICKER_MARGIN = 8;
+
+  function placePicker() {
+    if (!anchor || !picker) return;
+    const a = anchor.getBoundingClientRect();
+    const panel = anchor.closest('.panel-card')?.getBoundingClientRect();
+    const minLeft = Math.max(PICKER_MARGIN, (panel?.left ?? 0) + PICKER_MARGIN);
+    const maxRight = Math.min(
+      window.innerWidth - PICKER_MARGIN,
+      (panel?.right ?? window.innerWidth) - PICKER_MARGIN
+    );
+    const width = picker.offsetWidth;
+    const left = a.left + a.width / 2 - width / 2;
+    if (width >= maxRight - minLeft) pickerShift = minLeft - left;
+    else if (left < minLeft) pickerShift = minLeft - left;
+    else if (left + width > maxRight) pickerShift = maxRight - (left + width);
+    else pickerShift = 0;
+  }
+
+  $effect(() => {
+    if (picker) placePicker();
+  });
+
   const textColor = $derived(
     color.isDark() ? game.themes.baseConfig.text.light : game.themes.baseConfig.text.dark
   );
 </script>
 
-{#snippet faCheckIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="16"
-    width="16"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M173.898 439.404l-166.4-166.4c-9.997-9.997-9.997-26.206 0-36.204l36.203-36.204c9.997-9.998 26.207-9.998 36.204 0L192 312.69 432.095 72.596c9.997-9.997 26.207-9.997 36.204 0l36.203 36.204c9.997 9.997 9.997 26.206 0 36.204l-294.4 294.401c-9.998 9.997-26.207 9.997-36.204-.001z"
-    /></svg
-  >
-{/snippet}
-
-{#snippet faTimesIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 352 512"
-    height="16"
-    width="16"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
-    /></svg
-  >
-{/snippet}
-
+<!-- While its picker is open the whole tile takes the colour being picked (and the text that reads
+     on it), as the theme does; the picker opens BELOW the swatch. -->
 <div
-  class="theme-row {isSelected ? 'selected' : ''}"
-  style={isSelected ? `background-color:${color.toString()};color:${textColor}` : ''}
+  class={['theme-row', { 'theme-row-selected': isSelected }]}
+  style={isSelected ? `background-color:${color.toString()};color:${textColor}` : undefined}
 >
-  <div>
+  <div class="theme-row-label">
     {t(`theme:colors.${name}`)}
   </div>
   <div class="color-input-wrapper">
     {#if canReset && isModified}
-      <AppButton onclick={() => handlePropReset(name)} toggled={isModified} class="theme-reset">
-        {t('common:reset').toUpperCase()}
+      <AppButton
+        onclick={() => handlePropReset(name)}
+        toggled={isModified}
+        class="theme-reset"
+        ariaLabel={t('common:reset')}
+        tooltip={t('common:reset')}
+      >
+        <IconRotateLeft aria-hidden="true" />
       </AppButton>
     {/if}
-    {#if isSelected}
-      <!-- QUIRK: named color-picker-wrapper, not the more natural color-picker - the
-                 svelte-awesome-color-picker library's own root element carries the literal class
-                 "color-picker" internally, so a same-named wrapper class here would collide with
-                 the vendor's class and pick up its styles unintentionally. Don't rename this back. -->
-      <div class="color-picker-wrapper">
-        <LibColorPicker
-          hex={color.hexa()}
-          isAlpha={true}
-          isDialog={false}
-          isTextInput={false}
-          onInput={(c) => {
-            if (c.hex) handleChange(c.hex);
-          }}
-        />
-        <div class="color-picker-row">
-          <div
-            class="color-picker-input"
-            style="background-color:{color.toString()};color:{textColor}"
-          >
-            <div style="font-family:Arial">#</div>
-            <input
-              value={(color.alpha() === 1 ? color.hex() : color.hexa()).replace('#', '')}
-              oninput={handleHexInput}
-              style="color:{textColor}"
-            />
-          </div>
-          <button
-            class="color-picker-check"
-            onclick={cancel}
-            style="background-color:{color.toString()};color:{textColor}"
-          >
-            {@render faTimesIcon()}
-          </button>
-          <button
-            class="color-picker-check"
-            onclick={sendEvent}
-            style="background-color:{color.toString()};color:{textColor}"
-          >
-            {@render faCheckIcon()}
-          </button>
-        </div>
-      </div>
-    {:else}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        onclick={() => setSelectedProp(name)}
+    <span class="color-swatch-anchor" bind:this={anchor}>
+      <button
         class="color-preview"
-        style="background-color:{theme.get(name).toString()};color:{theme.getText(name).toString()}"
+        aria-expanded={isSelected}
+        aria-label={t(`theme:colors.${name}`)}
+        onclick={() => (isSelected ? cancel() : setSelectedProp(name))}
+        style="background-color:{isSelected
+          ? color.toString()
+          : theme.get(name).toString()};color:{isSelected
+          ? textColor
+          : theme.getText(name).toString()}"
       >
         Text
-      </div>
-    {/if}
+      </button>
+      {#if isSelected}
+        <!-- QUIRK: named color-picker-wrapper, not the more natural color-picker - the
+           svelte-awesome-color-picker library's own root element carries the literal class
+           "color-picker" internally, so a same-named wrapper class here would collide with
+           the vendor's class and pick up its styles unintentionally. Don't rename this back. -->
+        <div
+          class="color-picker-wrapper"
+          out:fade={{ duration: 100 }}
+          bind:this={picker}
+          style="--picker-shift:{pickerShift}px"
+        >
+          <LibColorPicker
+            hex={color.hexa()}
+            isAlpha={true}
+            isDialog={false}
+            isTextInput={false}
+            sliderDirection="vertical"
+            onInput={(c) => {
+              if (c.hex) handleChange(c.hex);
+            }}
+          />
+          <div class="color-picker-row">
+            <label class="color-picker-input">
+              <span class="color-picker-chip" style="background-color:{color.toString()}"></span>
+              <span aria-hidden="true">#</span>
+              <input
+                value={(color.alpha() === 1 ? color.hex() : color.hexa()).replace('#', '')}
+                oninput={handleHexInput}
+                aria-label="Hex"
+                spellcheck="false"
+              />
+            </label>
+            <AppButton
+              class="color-picker-action"
+              onclick={cancel}
+              ariaLabel={t('common:cancel')}
+              tooltip={t('common:cancel')}
+            >
+              <IconXmark aria-hidden="true" />
+            </AppButton>
+            <AppButton
+              class="color-picker-action"
+              cssVar="accent"
+              onclick={sendEvent}
+              ariaLabel={t('common:confirm')}
+              tooltip={t('common:confirm')}
+            >
+              <IconCheck aria-hidden="true" />
+            </AppButton>
+          </div>
+        </div>
+      {/if}
+    </span>
   </div>
 </div>
 
+<svelte:window onresize={placePicker} />
+
 <style>
+  /* A tile of the editor's grid, as Keybinds' shortcut rows are: dark on the panel's glass. */
   .theme-row {
-    margin-top: 0.5rem;
     display: flex;
-    width: 100%;
+    min-width: 0;
+    gap: 0.5rem;
     justify-content: space-between;
     align-items: center;
-    font-size: 1.1rem;
+    font-size: 1rem;
     min-height: 3rem;
-    border-radius: 0.4rem;
-    padding: 0 0.6rem;
-    transition: all 0.1s;
+    border-radius: var(--control-radius);
+    padding: 0.4rem 0.4rem 0.4rem 1rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
+  }
+
+  /* Coloured inline while picking; the swatch's own edge then reads on that colour. */
+  .theme-row-selected {
+    transition:
+      background-color 0.1s,
+      color 0.1s;
   }
 
   .color-preview {
-    border: solid 3px;
-    border-radius: 0.5rem;
+    border: solid 2px;
+    border-radius: var(--control-radius-small);
     overflow: hidden;
-    width: 5rem;
-    height: 3rem;
-    -webkit-appearance: none;
-    appearance: none;
+    width: 4.5rem;
+    height: 2.25rem;
+    padding: 0;
+    margin: 0;
     display: flex;
     align-items: center;
     justify-content: center;
+    font: inherit;
     font-size: 1rem;
     cursor: pointer;
   }
 
   .color-input-wrapper {
-    margin-left: 2rem;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
+    gap: 0.4rem;
     position: relative;
   }
 
-  :global(.color-input::-webkit-color-swatch-wrapper) {
+  /* Under the wrapper so it outranks AppButton's own padding and size. */
+  .color-input-wrapper :global(.theme-reset) {
+    display: grid;
+    place-items: center;
     padding: 0;
-  }
-
-  :global(.color-input::-webkit-color-swatch) {
-    border: none;
-  }
-
-  :global(.theme-reset) {
-    padding: 0.4rem 0.6rem;
-    font-size: 0.8rem;
     margin: 0;
-    width: 5rem;
-    margin-right: 1rem;
+    /* App.css gives every .app-button a 5rem floor, sized for a word */
+    min-width: unset;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   :global(.theme-reset.active) {
@@ -216,119 +289,153 @@
     color: var(--accent-text);
   }
 
+  /* THE PICKER: a floating card under the swatch, in the app's colours - the panel's primary with
+     the floating pill's edge and shadow - rather than the vendor's white box. The vendor component
+     is themed through its own custom properties; its wrapper's padding, margin and border are
+     dropped so the card's own padding is the only one. */
   .color-picker-wrapper {
+    --picker-width: 12rem;
+    --picker-height: 10rem;
+    --picker-radius: var(--control-radius-small);
+    --picker-indicator-size: 0.75rem;
+    --slider-width: 0.875rem;
+    --cp-bg-color: transparent;
+    --cp-border-color: transparent;
+    --cp-text-color: var(--primary-text);
     position: absolute;
-    padding: 0.3rem;
-    border-radius: 1rem 1rem 0.6rem 0.6rem;
-    background-color: #efeff0;
-    z-index: 2;
-    right: 0;
+    top: calc(100% + 0.625rem);
+    left: 50%;
+    translate: calc(-50% + var(--picker-shift, 0px)) 0;
+    z-index: 3;
     display: flex;
-    justify-content: center;
-    align-items: center;
     flex-direction: column;
-    box-shadow: 1px 1px 5px #45455994;
-    animation: show 0.2s;
-    width: 16.6rem;
+    gap: 0.625rem;
+    padding: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    border-radius: var(--control-radius);
+    background-color: var(--primary);
+    color: var(--primary-text);
+    box-shadow: 0 0.75rem 1.5rem -0.5rem rgba(0, 0, 0, 0.75);
+    animation: show 0.15s;
   }
 
-  .color-picker-input {
+  /* The caret, pointing up at the swatch wherever the card was pushed to. */
+  .color-picker-wrapper::before {
+    content: '';
+    position: absolute;
+    top: -0.375rem;
+    left: calc(50% - var(--picker-shift, 0px));
+    width: 0.625rem;
+    height: 0.625rem;
+    border-top: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    border-left: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
+    background-color: var(--primary);
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  /* Holds the swatch and the picker centred under it. */
+  .color-swatch-anchor {
+    position: relative;
     display: flex;
-    align-items: center;
-    margin: 0;
-    padding: 0 0.4rem;
-    width: calc(100% - 4.6rem);
-    box-sizing: border-box;
-    border: none;
-    border-radius: 0.4rem;
-    font-size: 1rem;
-    box-shadow: -1px -1px 5px rgb(0, 0, 0, 0.2);
   }
 
-  .color-picker-input * {
-    transform: translateY(0.05rem);
-  }
-
-  .color-picker-input input {
-    padding: 0.4rem;
+  .color-picker-wrapper :global(.color-picker > div) {
     display: flex;
+    gap: 0.5rem;
     margin: 0;
-    width: 100%;
-    background-color: transparent;
-    box-sizing: border-box;
-    outline: none;
+    padding: 0;
     border: none;
+    border-radius: 0;
+  }
+
+  .color-picker-wrapper :global(.color-picker .h),
+  .color-picker-wrapper :global(.color-picker .a) {
+    margin: 0;
   }
 
   .color-picker-row {
     display: flex;
-    height: 2rem;
+    gap: 0.4rem;
+    height: 2.25rem;
   }
 
-  .color-picker-check {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.4rem;
-    border: none;
+  /* The App's text field: a dark well, the picked colour as a chip at its start. */
+  .color-picker-input {
     display: flex;
-    justify-content: center;
+    flex: 1;
+    min-width: 0;
     align-items: center;
-    margin: 0;
-    margin-left: 0.3rem;
+    gap: 0.4rem;
+    padding: 0 0.5rem;
+    border-radius: var(--control-radius-small);
+    background-color: var(--inner-tile);
+    font-variant-numeric: tabular-nums;
+    cursor: text;
+  }
+
+  .color-picker-chip {
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 0.25rem;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text) 35%, transparent);
+  }
+
+  .color-picker-input input {
+    width: 100%;
+    min-width: 0;
     padding: 0;
-    cursor: pointer;
-    box-shadow: -1px -1px 5px rgb(0, 0, 0, 0.2);
+    margin: 0;
+    border: none;
+    outline: none;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    text-transform: uppercase;
+  }
+
+  .color-picker-input:focus-within {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 1px;
+  }
+
+  .color-picker-row :global(.color-picker-action) {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    min-width: unset;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    margin: 0;
   }
 
   @keyframes show {
     from {
       opacity: 0;
-      transform: scale(0.95);
+      transform: translateY(-0.25rem);
     }
     to {
       opacity: 1;
-      transform: scale(1);
+      transform: translateY(0);
     }
   }
 
-  /* PORTRAIT. The label/swatch row survives a phone as-is - the swatch is already a 5x3rem
-     target - so only the space around it gives ground, and only the picker's own controls, which
-     were sized for a mouse, grow. Everything is scoped under `.color-input-wrapper` on purpose. */
+  /* PORTRAIT. The tile survives a phone as-is - the swatch is already a 4.5x2.25rem target - so
+     only the picker's own controls, sized for a mouse, grow. */
   @media (orientation: portrait) {
-    /* 2rem of empty gutter is a luxury a 361px row cannot pay for: with it, "Composer secondary
-       layer" wraps to two lines while the gutter sits empty. flex-shrink keeps the swatch (and,
-       when a theme is editable, the reset chip) at full size as the label takes the slack. */
-    .color-input-wrapper {
-      margin-left: 0.75rem;
-      flex-shrink: 0;
-    }
-
-    /* Same reason, on the chip that only appears for a modified key on an editable theme: its
-       5rem box plus a 1rem margin is a third of the row. */
-    .color-input-wrapper :global(.theme-reset) {
-      width: auto;
-      margin-right: 0.5rem;
-    }
-
-    /* The picker opens leftwards from the wrapper's right edge, so it can only run out of room on
-       a phone narrower than about 330px - this is the guard for that, not a resize. */
-    .color-input-wrapper .color-picker-wrapper {
+    /* placePicker keeps it inside the panel; this keeps it no wider than a narrow phone. */
+    .color-picker-wrapper {
       max-width: calc(100vw - 3rem);
     }
 
-    /* 2rem confirm/cancel buttons are mouse-sized. The hex field's width is stated as "the row
-       minus the two buttons and their margins", so it has to be restated with them. */
-    .color-input-wrapper .color-picker-row {
+    .color-picker-row {
       height: 2.6rem;
     }
 
-    .color-input-wrapper .color-picker-check {
+    .color-picker-row :global(.color-picker-action) {
       width: 2.6rem;
       height: 2.6rem;
-    }
-
-    .color-input-wrapper .color-picker-input {
-      width: calc(100% - 5.8rem);
     }
   }
 </style>

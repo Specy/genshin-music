@@ -8,7 +8,7 @@
 // RecordedSong.ts/VsrgSong.svelte.ts mutually import each other (those three already import
 // InstrumentName/OldFormat/etc. from here). This is a type-only cycle - `import type` is fully
 // erased at compile time (no runtime module-init cycle exists), and TypeScript/svelte-check
-// resolve mutually-recursive type aliases like this routinely (verified: `npm run check`/
+// resolve mutually-recursive type aliases like this routinely (verified: `pnpm run check`/
 // `check:sky` clean). No eslint import/no-cycle rule is configured in this repo's eslint.config.js
 // either.
 import type {UnknownSerializedComposedSong} from "./Songs/ComposedSong.svelte"

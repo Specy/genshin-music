@@ -7,6 +7,7 @@
   import PlayerPagesRenderer from './PlayerPagesRenderer.svelte';
   import PlayerFramePopover from './PlayerFramePopover.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // THE SHEET CARD (ADR-0010): the frames plus the chrome that makes them an input. Inline it holds
   // the current page at the position and width the bare grid used to have; expanded it keeps that
@@ -182,6 +183,13 @@
   //$derived.by, not $derived: the plain form checks inline, where TS has flow-narrowed the just
   //initialized `let` to 'closed' and rejects the comparison as overlap-free
   const isFullscreen = $derived.by(() => fullscreenPhase === 'open');
+
+  // Back closes the expanded sheet the person opened, as Escape does.
+  const surface = closesOnBack(
+    'player.sheet-fullscreen',
+    () => isFullscreen,
+    () => collapseFullscreen()
+  );
   //while closing, the card still shows the full-song virtual surface - the shrink clips over the
   //content the user was scrolling instead of snapping to one page mid-flight
   const showsAllFrames = $derived(fullscreenPhase !== 'closed');
@@ -731,7 +739,9 @@
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (isFullscreen && e.code === 'Escape') collapseFullscreen();
+    if (!isFullscreen || e.code !== 'Escape') return;
+    surface.closing('escape');
+    collapseFullscreen();
   }
 
   function handleWindowPointerDown(e: PointerEvent) {
@@ -741,6 +751,7 @@
     //the frame popover is a SIBLING of the card (the containing-block trap) - a press on one of
     //its items belongs to this surface, and "Go to here" must not also collapse the view
     if (target.closest?.('.frame-popover')) return;
+    surface.closing('backdrop');
     collapseFullscreen();
   }
 </script>

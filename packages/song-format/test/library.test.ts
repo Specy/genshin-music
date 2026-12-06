@@ -1,6 +1,6 @@
 // The `library` field: what a song remembers of the Song Library. Any kind of song may carry it, a
 // file without it reads as before, and inside it every ID, version and key is held to its bounds.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { complexity, LIMITS, readSong, songFacts, type RefusalCode, type SongLibrary } from '../src/index.ts';
 import { fixtureSong } from './helpers.ts';
 

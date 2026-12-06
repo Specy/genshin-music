@@ -1,6 +1,6 @@
 // PUBLIC_IS_BETA is only ever set (to the literal string 'true') by the beta-deploy CI
 // workflows (.github/workflows/deployBeta.yml, deployBetaSingleDomain.yml) — every other
-// build (dev, the production Deploy.yml, this repo's own npm run build*) leaves it unset.
+// build (dev, the production Deploy.yml, this repo's own pnpm run build*) leaves it unset.
 //
 // $env/static/public requires every named import to exist in the environment at
 // sync/build time (Kit generates that virtual module's exports by enumerating the actual
@@ -12,7 +12,7 @@
 // any process env var matching Kit's publicPrefix ('PUBLIC_' by default) on
 // import.meta.env automatically (the same mechanism $env/static/public itself is built
 // on) — undefined when unset, the literal string when set. Verified empirically via
-// `PUBLIC_IS_BETA=true npm run build:genshin` + grepping the emitted output for the
+// `PUBLIC_IS_BETA=true pnpm run build:genshin` + grepping the emitted output for the
 // inlined `true`.
 export const IS_BETA = import.meta.env.PUBLIC_IS_BETA === 'true';
 
@@ -22,4 +22,5 @@ export const IS_BETA = import.meta.env.PUBLIC_IS_BETA === 'true';
 // import.meta.env for the same reason IS_BETA is: $env/static/public hard-errors on an
 // import that is not present in the environment, which an optional var never is.
 export const CANONICAL_ORIGIN_OVERRIDE = import.meta.env.PUBLIC_CANONICAL_ORIGIN as
-  string | undefined;
+  | string
+  | undefined;

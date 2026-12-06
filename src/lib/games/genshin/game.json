@@ -7,18 +7,15 @@
       "name": "HoYoverse",
       "shortName": "HoYoverse"
     },
-    "transferOrigins": [
-      "https://genshin-music.specy.app",
-      "https://beta.genshin-music.specy.app",
-      "https://specy.github.io/genshinMusic"
-    ]
+    "transferOrigins": ["https://specy.github.io/genshinMusic"],
+    "appOrigins": ["https://genshin-music.specy.app", "https://beta.genshin-music.specy.app"]
   },
   "meta": {
     "title": "Genshin Music Nightly",
     "homeTitle": "Genshin Music Nightly - Play and compose Genshin Impact lyre songs",
     "description": "Play Genshin Impact instruments in your browser. Learn songs, record your playing or compose your own music. Import MIDI files and export audio or sheets.",
     "canonicalOrigin": "https://genshin-music.specy.app",
-    "themeColor": "#63aea7",
+    "themeColor": "#222b40",
     "analytics": {
       "tagId": "G-T3TJDT2NFS",
       "configId": "G-BSC3PC58G4"

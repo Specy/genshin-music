@@ -44,32 +44,32 @@
 </div>
 
 <style>
+  /* A tile of the editor's grid, as the colour tiles beside it are, with the label OVER the field:
+     side by side, "Composer Background image (URL)" left a field a dozen characters wide. */
   .theme-row {
-    margin-top: 0.5rem;
     display: flex;
-    width: 100%;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 1.1rem;
-    min-height: 3rem;
-    border-radius: 0.4rem;
-    padding: 0 0.6rem;
-    transition: all 0.1s;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+    font-size: 1rem;
+    border-radius: var(--control-radius);
+    padding: 0.6rem 0.75rem 0.75rem;
+    background-color: var(--inner-tile);
+    color: var(--primary-text);
   }
 
-  /* The 9rem width used to be an inline `style` on the input. It is a scoped rule now purely so
-     the portrait block below can widen the field without having to out-shout an inline
-     declaration with !important - the landscape width is the same 9rem it always was. */
   .theme-input {
     background-color: var(--primary);
     color: var(--primary-text);
-    border-radius: 0.2rem;
-    padding: 0.5rem 1rem;
+    /* the App's text field (App.css's tokens): the buttons' bevel */
+    border-radius: var(--control-radius-small);
+    box-shadow: var(--bevel);
+    padding: 0.5rem 0.75rem;
     border: none;
-    height: fit-content;
     cursor: text;
-    min-width: 5rem;
-    width: 9rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
   }
 
   .theme-input:disabled {
@@ -81,20 +81,10 @@
     color: var(--primary-text);
   }
 
-  /* PORTRAIT: side by side, a label that wraps to three lines ("Composer Background image (URL)")
-     sits next to a 144px box showing about a dozen characters of a URL, with the gutter between
-     them empty. Stacked, the label gets the row's full width and the field becomes a full-width,
-     thumb-height target. */
+  /* PORTRAIT: a thumb-height field. */
   @media (orientation: portrait) {
-    .theme-row {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.4rem;
-      padding: 0.6rem;
-    }
-
     .theme-input {
-      padding: 0.7rem 1rem;
+      padding: 0.7rem 0.75rem;
     }
   }
 </style>

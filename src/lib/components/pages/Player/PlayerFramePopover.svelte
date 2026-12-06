@@ -6,6 +6,7 @@
   import IconForwardStep from '~icons/fa6-solid/forward-step';
   import IconPlay from '~icons/fa6-solid/play';
   import IconXmark from '~icons/fa6-solid/xmark';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   // Anchored to one Sheet Frame. Neither FloatingDropdown nor FloatingSelection fits: both are flow
   // siblings of their own trigger button, and this one is opened by whichever of dozens of frames
@@ -42,6 +43,13 @@
     onGoTo: () => void;
     onClose: () => void;
   } = $props();
+
+  // Back closes the frame's menu, which is drawn only while it is open, as a press beside it does.
+  const surface = closesOnBack(
+    'player.frame-menu',
+    () => true,
+    () => onClose()
+  );
 
   let popoverElement: HTMLDivElement | undefined = $state();
   let popoverWidth = $state(0);
@@ -114,6 +122,7 @@
     //the anchor is exempt so its own click can close this one; any OTHER frame closes it here and
     //then opens its own, which is what keeps a single popover open at a time
     if (popoverElement?.contains(target) || anchor.contains(target)) return;
+    surface.closing('backdrop');
     onClose();
   }
 </script>

@@ -34,7 +34,7 @@
   const columnsPerRow = $derived(game.notes.perRow);
   const filledNotes = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local accumulator, never UI-observed
-    const byButton = new Map<number, boolean>();
+    const byButton = new Map<number, { held: boolean; otherLayer: boolean }>();
     const max = columnsPerRow * rows;
     chunk.notes.forEach((note) => {
       //`displayButton`, resolved once at queue-build by resolvePlayerNoteButtons, which owns
@@ -46,12 +46,17 @@
       //different coordinate space (see RecordedNote), and these frames are not that keyboard.
       const button = note.displayButton;
       if (button < 0 || button >= max) return;
-      const held = note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS || (byButton.get(button) ?? false);
-      byButton.set(button, held);
+      const seen = byButton.get(button);
+      byButton.set(button, {
+        held: note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS || (seen?.held ?? false),
+        //one button pressed by both hands at once is drawn as the main hand's
+        otherLayer: note.trackIndex > 0 && (seen?.otherLayer ?? true),
+      });
     });
-    return [...byButton.entries()].map(([button, held]) => ({
+    return [...byButton.entries()].map(([button, { held, otherLayer }]) => ({
       button,
       held,
+      otherLayer,
       row: Math.floor(button / columnsPerRow) + 1,
       column: (button % columnsPerRow) + 1,
     }));
@@ -75,7 +80,11 @@
     <div class="visualizer-frame">
       {#each filledNotes as note (note.button)}
         <div
-          class={note.held ? 'frame-note-s frame-note-held' : 'frame-note-s'}
+          class={[
+            'frame-note-s',
+            note.held && 'frame-note-held',
+            note.otherLayer && 'frame-note-other-layer',
+          ]}
           style="grid-row:{note.row};grid-column:{note.column}"
         >
           {hasText
@@ -131,8 +140,14 @@
     justify-content: center;
     align-items: center;
     position: relative;
-    background-color: var(--selected-note-background, var(--accent));
-    color: var(--accent-text);
+    /* ThemeVars' LAYER COLOURS: the song's first layer here, a later one below */
+    background-color: var(--layer-main);
+    color: var(--layer-main-text);
+  }
+
+  .frame-note-other-layer {
+    background-color: var(--layer-other);
+    color: var(--layer-other-text);
   }
 
   /* held-note marker (Duration over the visual threshold) — replaces the inline-styled div */

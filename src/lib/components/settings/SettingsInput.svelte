@@ -60,13 +60,10 @@
 
 <div class="settings-input">
   {#if data.type === 'number'}
-    <StepperButton
-      direction="decrement"
-      onclick={() => handleIncrement(-1)}
-      style="margin-right:0.15rem"
-    />
+    <StepperButton direction="decrement" onclick={() => handleIncrement(-1)} />
   {/if}
   <input
+    class="app-input"
     type={data.type}
     {value}
     placeholder={data.placeholder || ''}
@@ -75,26 +72,22 @@
     aria-label={data.name}
   />
   {#if data.type === 'number'}
-    <StepperButton
-      direction="increment"
-      onclick={() => handleIncrement(1)}
-      style="margin-left:0.15rem"
-    />
+    <StepperButton direction="increment" onclick={() => handleIncrement(1)} />
   {/if}
 </div>
 
 <style>
+  /* A "-" button, the value, a "+" button, 0.1875rem apart; the value takes what is left. */
   .settings-input {
     display: flex;
-    width: 8rem;
+    gap: 0.1875rem;
+    width: 7.5rem;
   }
 
   .settings-input input {
     width: unset;
     min-width: 0;
-    display: flex;
     text-align: center;
-    height: 1rem;
     flex: 1;
   }
 

@@ -1,4 +1,4 @@
-import {describe, it} from 'vitest'
+import {describe, it} from 'vite-plus/test'
 import {
     BaseTheme, ComposerSettings, MIDISettings, PlayerSettings, SheetVisualizerSettings,
     ThemeProvider, ThemeSettings, VsrgComposerSettings, VsrgPlayerSettings, ZenKeyboardSettings,

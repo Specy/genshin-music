@@ -6,7 +6,7 @@
 // placement or note lengths can be read out of the blob instead, that path stops being tested
 // by real use and is free to rot. So the assertion below is a guard on the design, not on the
 // serializer.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, INSTRUMENTS} from './imports'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {InstrumentData, NoteColumn} from '../src/lib/core/Songs/SongClasses'

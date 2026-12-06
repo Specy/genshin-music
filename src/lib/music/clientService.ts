@@ -1,0 +1,272 @@
+/**
+ * The music App Service itself, behind the App's interface (./service.ts): its typed client from the
+ * Contract's package (@specy/specy-client/music/client), and its part for signing in
+ * (@specy/specy-client/sign-in). The switch opens it when a service is configured
+ * (src/lib/sync/config.ts, MUSIC_SERVICE_ORIGIN), behind a dynamic import (./start.ts), so that a
+ * build with none loads nothing of it.
+ *
+ * The Contract's calls go with the browser's credentials, so that the browser sends the service's
+ * sign-in cookie itself: the page never holds a token [0015]. The public reads go without
+ * credentials, as plain GETs that the edge keeps for everyone. Every call answers instead of
+ * throwing: an error the Contract declares is its code with its data spread in, an input the
+ * service refused (BAD_REQUEST) is INPUT_REFUSED, and anything else, no connection or an answer
+ * the client cannot read, is NO_ANSWER.
+ */
+import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
+import { startSignIn } from '@specy/specy-client/sign-in';
+import type { MusicAppService } from './service';
+import { requestIds, withRequestId } from '$lib/telemetry/requestIds';
+import { span } from '$lib/telemetry';
+import { musicContract, musicDataArchive } from '@specy/specy-client/music';
+import {
+  answersContract,
+  listInput,
+  listOf,
+  musicPublicContract,
+  type ContractProcedure,
+} from './publicReads';
+import type { AppOwnError, ContractErrorView } from '../sync/service';
+
+/** A call of the client: its answer, and the errors its procedure declares. */
+type Call<T, E> = Promise<T> & { readonly __error?: { readonly type: E } };
+
+type Settled<T, E> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: ContractErrorView<E> | AppOwnError };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a value is a plain object, as every answer of the Contract is once the client read it. */
+function isPlainObject(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Whether `error`, as the App holds it, is one of the errors the call's procedure declares. The
+ * client marks an error as defined only when the service sent it as one: the service does so for
+ * a code the procedure's Contract declares and data that passed that code's schema, and sends any
+ * other as not defined. So this asks the client's mark, and the code it carries.
+ */
+function isDeclared<E>(
+  thrown: unknown,
+  error: { readonly code: string }
+): error is ContractErrorView<E> {
+  return isDefinedError(thrown) && isRecord(thrown) && thrown['code'] === error.code;
+}
+
+/** Whether a call was refused for its input: oRPC's BAD_REQUEST, which no procedure declares. */
+function isInputRefused(thrown: unknown): boolean {
+  return isRecord(thrown) && thrown['code'] === 'BAD_REQUEST';
+}
+
+/**
+ * A call's answer as the App's interface gives it, checked against its procedure's Contract: the
+ * client gives back what came as it came, so that an answer with a field missing, or a date whose
+ * mark the client did not read, is no answer.
+ *
+ * `start` makes the call here, so that the request ID the client gives it as it starts (the
+ * Contract's calls, never the public reads) is known to be this call's: a failure that goes to the
+ * App's logs carries it (withRequestId), and its Error Report with it ($lib/telemetry).
+ */
+async function settle<T, E>(
+  start: () => Call<T, E>,
+  procedure: ContractProcedure,
+  stream = false
+): Promise<Settled<T, E>> {
+  const before = requestIds.last();
+  const call = start();
+  const sent = requestIds.last();
+  const requestId = sent !== before ? sent : null;
+  const result = await safe(call);
+  // Every answer of the Contract is an object of its output's shape; anything else, such as a page a
+  // network put in the service's place, is no answer the Contract knows.
+  if (result.isSuccess) {
+    if ((stream || isPlainObject(result.data)) && (await answersContract(result.data, procedure)))
+      return { ok: true, value: result.data };
+    console.error('music: the service answered something else', result.data);
+    return { ok: false, error: { code: 'NO_ANSWER' } };
+  }
+  const thrown: unknown = result.error;
+  if (isRecord(thrown) && typeof thrown['code'] === 'string') {
+    const data = thrown['data'];
+    const error = { ...(isRecord(data) ? data : {}), code: thrown['code'] };
+    if (isDeclared<E>(thrown, error)) return { ok: false, error };
+  }
+  if (isInputRefused(thrown)) return { ok: false, error: { code: 'INPUT_REFUSED' } };
+  console.error('music: the service gave no answer', withRequestId(thrown, requestId));
+  return { ok: false, error: { code: 'NO_ANSWER' } };
+}
+
+/**
+ * The service for an App where signing in cannot work (MUSIC_SIGN_IN_HERE, a local run against Beta's
+ * service): no one is ever signed in, and the service is asked nothing about it, since it would not
+ * take the call from here; signing in itself is never started (../music/account.ts, signIn).
+ */
+export function withoutSignIn(service: MusicAppService): MusicAppService {
+  return {
+    ...service,
+    signIn: {
+      ...service.signIn,
+      current: async () => ({ ok: true, value: { signedIn: false } }),
+      end: async () => ({ ok: true, value: { ended: false } }),
+    },
+  };
+}
+
+/**
+ * The music App Service at `origin`, such as https://music-api.specy.app; `fetch` replaces the
+ * browser's, for the tests.
+ */
+export function openClientService(
+  origin: string,
+  fetch?: (url: string, init: RequestInit) => Promise<Response>
+): MusicAppService {
+  const client = createMusicClient({
+    origin,
+    // A fresh ID per call, the last one kept for a report of a failed call ($lib/telemetry).
+    requestId: requestIds.next,
+    ...(fetch !== undefined && { fetch }),
+  });
+  return {
+    accountData: {
+      async download() {
+        const exportedAt = new Date();
+        const result = await settle(
+          () => client.accountData.download(),
+          musicContract.accountData.download,
+          true
+        );
+        if (!result.ok) return result;
+        try {
+          const parts: string[] = [];
+          for await (const part of musicDataArchive(result.value, exportedAt)) parts.push(part);
+          return { ok: true, value: new Blob(parts, { type: 'application/json' }) };
+        } catch {
+          return { ok: false, error: { code: 'NO_ANSWER' } };
+        }
+      },
+    },
+    signIn: {
+      // Through the sign-in part, which checks that the answer is a web page's address; the store
+      // sends the browser there (AccountStore.signIn).
+      async start(input) {
+        let address: string | null = null;
+        const started = await startSignIn(client.signIn, {
+          returnTo: input.returnTo,
+          go: (to) => {
+            address = to;
+          },
+        });
+        switch (started.kind) {
+          case 'started':
+            return { ok: true, value: { authorizeUrl: address ?? started.address } };
+          case 'return-not-allowed':
+            return { ok: false, error: { code: 'RETURN_NOT_ALLOWED' } };
+          case 'rate-limited':
+            return {
+              ok: false,
+              error: { code: 'RATE_LIMITED', retryAfterSeconds: started.retryAfterSeconds },
+            };
+          case 'no-answer':
+            console.error('music: the sign-in did not start', started.error);
+            return { ok: false, error: { code: 'NO_ANSWER' } };
+        }
+      },
+      current: () => settle(() => client.signIn.current(), musicContract.signIn.current),
+      end: () => settle(() => client.signIn.end(), musicContract.signIn.end),
+    },
+    songs: {
+      put: (input) => settle(() => client.songs.put(input), musicContract.songs.put),
+      get: (input) => settle(() => client.songs.get(input), musicContract.songs.get),
+      delete: (input) => settle(() => client.songs.delete(input), musicContract.songs.delete),
+      makeLocal: (input) =>
+        settle(() => client.songs.makeLocal(input), musicContract.songs.makeLocal),
+    },
+    deletedSongs: {
+      list: () => settle(() => client.deletedSongs.list(), musicContract.deletedSongs.list),
+      get: (input) => settle(() => client.deletedSongs.get(input), musicContract.deletedSongs.get),
+      restore: (input) =>
+        settle(() => client.deletedSongs.restore(input), musicContract.deletedSongs.restore),
+    },
+    folders: {
+      put: (input) => settle(() => client.folders.put(input), musicContract.folders.put),
+      remove: (input) => settle(() => client.folders.remove(input), musicContract.folders.remove),
+    },
+    changes: {
+      read: (input) => settle(() => client.changes.read(input), musicContract.changes.read),
+    },
+    library: {
+      readerPass: (input) =>
+        settle(() => client.library.readerPass(input), musicContract.library.readerPass),
+      publish: (input) =>
+        settle(
+          () => client.library.publish({ ...input, categories: listOf(input.categories) }),
+          musicContract.library.publish
+        ),
+      publishAgain: (input) =>
+        settle(
+          () => client.library.publishAgain({ ...input, categories: listOf(input.categories) }),
+          musicContract.library.publishAgain
+        ),
+      takeDown: (input) =>
+        settle(() => client.library.takeDown(input), musicContract.library.takeDown),
+      listOwn: () => settle(() => client.library.listOwn(), musicContract.library.listOwn),
+      getOwn: (input) => settle(() => client.library.getOwn(input), musicContract.library.getOwn),
+      figures: () => settle(() => client.library.figures(), musicContract.library.figures),
+      countDownload: (input) =>
+        settle(() => client.library.countDownload(input), musicContract.library.countDownload),
+    },
+    reviews: {
+      put: (input) => settle(() => client.reviews.put(input), musicContract.reviews.put),
+      remove: (input) => settle(() => client.reviews.remove(input), musicContract.reviews.remove),
+      getOwn: (input) => settle(() => client.reviews.getOwn(input), musicContract.reviews.getOwn),
+    },
+    reports: {
+      send: (input) => settle(() => client.reports.send(input), musicContract.reports.send),
+    },
+    notices: {
+      list: () => settle(() => client.notices.list(), musicContract.notices.list),
+      markRead: (input) =>
+        settle(() => client.notices.markRead(input), musicContract.notices.markRead),
+    },
+    profile: {
+      get: () => settle(() => client.profile.get(), musicContract.profile.get),
+      update: (input) =>
+        settle(
+          () => client.profile.update({ ...input, links: listOf(input.links) }),
+          musicContract.profile.update
+        ),
+    },
+    public: {
+      songs: {
+        // Each page of the Song Library read, timed where it came (the first page, Show more, an
+        // author's songs).
+        async list(input) {
+          const read = span('timing.library.page');
+          const got = await settle(
+            () => client.public.songs.list(listInput(input)),
+            musicPublicContract.songs.list
+          );
+          if (got.ok) read();
+          return got;
+        },
+        get: (input) => settle(() => client.public.songs.get(input), musicPublicContract.songs.get),
+        file: (input) =>
+          settle(() => client.public.songs.file(input), musicPublicContract.songs.file),
+        versions: (input) =>
+          settle(
+            () => client.public.songs.versions({ ids: listOf(input.ids) }),
+            musicPublicContract.songs.versions
+          ),
+      },
+      authors: {
+        get: (input) =>
+          settle(() => client.public.authors.get(input), musicPublicContract.authors.get),
+      },
+    },
+  };
+}

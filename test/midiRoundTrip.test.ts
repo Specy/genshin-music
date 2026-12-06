@@ -9,7 +9,7 @@
 // bpm 220 is the app default and the important case: 60000/220 = 272.727..., and every timing
 // bug found in this pipeline was invisible at the integer-ms tempos (120, 240) and only bit
 // where the column length is fractional.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {CANONICAL_NOTE_IDS, INSTRUMENTS, INSTRUMENTS_DATA, PITCHES, TEMPO_CHANGERS} from './imports'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {NoteColumn} from '../src/lib/core/Songs/SongClasses'

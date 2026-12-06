@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import {
     breadcrumbLd,
@@ -17,7 +17,7 @@
   // Svelte 5.5+ mechanism for exporting a snippet from a module block.
   export const SpecyAuthor: BlogAuthor = {
     name: 'Specy',
-    picture: `${base}/assets/images/specy.png`,
+    picture: asset('assets/images/specy.png'),
     person: SPECY_PERSON,
   };
 
@@ -46,6 +46,7 @@
   import { blogAuthorRenderer, blogTagsRenderer } from './BlogMetadataRenderers.svelte';
   import type { BlogMetadata } from './types';
   import { blogPostingLd, blogPostPath } from './structuredData';
+  import { emit, eventWord } from '$lib/telemetry';
 
   interface BaseBlogPostProps {
     metadata: BlogMetadata;
@@ -59,6 +60,8 @@
     const visited = JSON.parse(localStorage.getItem(visitedBlogPostsKey) ?? '{}');
     visited[metadata.relativeUrl] = true;
     localStorage.setItem(visitedBlogPostsKey, JSON.stringify(visited));
+    // The slug is the post's own, fixed in code: the detail when it is a word.
+    emit('blog.post.viewed', { detail: eventWord(metadata.relativeUrl) });
   });
 
   // Locale-dependent (Intl.DateTimeFormat with the runtime's own locale), so
@@ -120,12 +123,14 @@
   </PageMetadata>
   {@render blogNavbar(navChildren)}
   <div class="blog-header">
-    <img
-      src={metadata.image ?? ''}
-      alt="{metadata.title} image"
-      style="object-fit:cover;width:100%;height:100%"
-    />
-    <div class="blog-image-mask"></div>
+    <div class="blog-header-image">
+      <img
+        src={metadata.image ?? ''}
+        alt="{metadata.title} image"
+        style="object-fit:cover;width:100%;height:100%"
+      />
+      <div class="blog-image-mask"></div>
+    </div>
     <div class="blog-header-content">
       <!-- Header writes its size as an inline `font-size`, which no stylesheet can override, so
            the size portrait shrinks travels the one way that still works from CSS: a custom
@@ -143,17 +148,22 @@
   <!-- Classes, not the inline style this used to be, for the same reason as the title above: the
        portrait block at the bottom has to be able to tighten the padding. -->
   <article class={['blog-article', cropped && 'blog-article-cropped']}>
-    <Row align="center" gap="2rem" style="font-size:1.2rem;margin-bottom:1rem;flex-wrap:wrap">
-      {#if metadata.author}
-        {@render blogAuthorRenderer(metadata.author)}
-      {/if}
-      <div>{date}</div>
-      {@render blogTagsRenderer(metadata.tags, '0.2rem 1rem')}
-    </Row>
+    <!-- The text's own veil (App.css's `.reading-veil`), apart from the article so it hugs the
+         text column rather than the article's padding, which in landscape also holds the rail's
+         inset. -->
+    <div class="reading-veil">
+      <Row align="center" gap="2rem" style="font-size:1.2rem;margin-bottom:1rem;flex-wrap:wrap">
+        {#if metadata.author}
+          {@render blogAuthorRenderer(metadata.author)}
+        {/if}
+        <div>{date}</div>
+        {@render blogTagsRenderer(metadata.tags, '0.2rem 1rem')}
+      </Row>
 
-    <BlogElements>
-      {@render children?.()}
-    </BlogElements>
+      <BlogElements>
+        {@render children?.()}
+      </BlogElements>
+    </div>
   </article>
 </DefaultPage>
 
@@ -297,17 +307,25 @@
     display: flex;
   }
 
+  /* The header image fades out at its bottom edge into what is under it (the reading pattern, or
+     the theme's own image) rather than into a block of flat page colour: one straight ramp from
+     top to bottom, which blends in more evenly than a held stretch followed by a short fade. It
+     goes on the image and its blur layer together, not on .blog-header, which would fade the title
+     too. */
+  .blog-header-image {
+    position: absolute;
+    inset: 0;
+    mask: linear-gradient(black, transparent);
+  }
+
+  /* Blur and the page's colour, both growing toward the bottom, behind the title. Two-stop ramps
+     like the fade above: the fade takes them back out at the bottom edge, so they leave no band. */
   .blog-image-mask {
     z-index: 2;
     backdrop-filter: blur(8px);
     position: absolute;
-    mask: linear-gradient(transparent, black 60%);
-    background: linear-gradient(
-      180deg,
-      rgba(var(--background-rgb), 0) 24%,
-      rgba(var(--background-rgb), 1) 94%,
-      rgba(var(--background-rgb), 1) 100%
-    );
+    mask: linear-gradient(transparent, black);
+    background: linear-gradient(rgba(var(--background-rgb), 0), rgba(var(--background-rgb), 1));
     width: 100%;
     height: 100%;
     top: 0;

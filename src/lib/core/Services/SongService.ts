@@ -6,6 +6,7 @@ import {VsrgSong} from "../Songs/VsrgSong.svelte"
 import {getSongType} from "../utils/Utilities"
 import {AppError} from "../Errors"
 import {isLegacyAppName, type LegacyAppName} from "../Songs/legacyNoteTables"
+import {readSongLibrary, sameSongLibrary, type SongLibrary} from "../Songs/songLibrary"
 //tier-1 registry: JSON metadata for EVERY game, eagerly globbed and DOM-free (see its header),
 //so it is importable here and in the service worker alike
 import {gamesMeta} from "$lib/games/registry"
@@ -153,6 +154,44 @@ class SongService {
         if (song === null) return
         song.name = newName
         return this.updateSong(id, song)
+    }
+
+    /**
+     * Puts the stored song `id` in the folder `folderId`, read as it is stored now so that nothing
+     * but its folder changes; `when` may say, of the song as it is now, that it is to stay as it is.
+     */
+    async setSongFolder(id: string, folderId: string | null, when: (song: SerializedSong) => boolean = () => true) {
+        const song = await this.getSongById(id)
+        if (song === null || !when(song)) return
+        song.folderId = folderId
+        return this.updateSong(id, song)
+    }
+
+    /**
+     * Writes what the stored song `id` remembers of the Song Library as `change` makes it of what
+     * it remembers now, read as it is stored when it is written so that nothing else changes;
+     * nothing at all when it stays the same. The database merges what it is given into what it
+     * holds, so a song that remembers nothing any more is written with the field undefined.
+     */
+    async setSongLibrary(id: string, change: (library: SongLibrary | undefined) => SongLibrary | undefined) {
+        const song = await this.getSongById(id)
+        if (song === null) return
+        const before = readSongLibrary(song.library)
+        const library = change(before)
+        if (sameSongLibrary(before, library)) return
+        return this.updateSong(id, {...song, library})
+    }
+
+    /**
+     * Writes an editor's save of the song `id` over the stored song, keeping what the stored song
+     * remembers of the Song Library: an editor never changes that, and publishing the song or taking
+     * it down may have while it was open. A save that remembers the same is written as it always was.
+     */
+    async updateEditedSong(id: string, data: SerializedSong) {
+        const stored = await this.getSongById(id)
+        const library = stored === null ? undefined : readSongLibrary(stored.library)
+        if (stored === null || sameSongLibrary(readSongLibrary(data.library), library)) return this.updateSong(id, data)
+        return this.updateSong(id, {...data, library})
     }
 
     async addSong(song: SerializedSong) {

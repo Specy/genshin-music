@@ -23,6 +23,8 @@
      * page: the player's mode switcher points its last option's inward for that reason.
      */
     tooltipPosition?: TooltipPosition;
+    /** An option that cannot be chosen now: shown, muted, and taking no press. */
+    disabled?: boolean;
   };
 </script>
 
@@ -36,11 +38,20 @@
     selected,
     onChange,
     style,
+    label,
+    describedBy,
   }: {
     options: Option<T>[];
     selected: T;
     onChange: (value: T) => void;
     style?: string;
+    /**
+     * Names the options as one group for a screen reader, and has each option say whether it is
+     * the one chosen. Left out, the slider is as it always was.
+     */
+    label?: string;
+    /** The id of a line that says more of the choice, as why an option cannot be chosen. */
+    describedBy?: string;
   } = $props();
 
   let rootEl: HTMLDivElement | undefined = $state();
@@ -82,6 +93,9 @@
 
 <div
   class="multiple-option-slider"
+  role={label === undefined ? undefined : 'group'}
+  aria-label={label}
+  aria-describedby={describedBy}
   bind:this={rootEl}
   style="border: solid 0.1rem {selectedOption?.color ?? 'var(--accent)'}; {style}"
 >
@@ -90,8 +104,10 @@
          readable off a glyph face, and the handle a test or a host stylesheet addresses it by. -->
     <button
       onclick={() => onChange(option.value)}
+      disabled={option.disabled}
       data-value={option.value}
       aria-label={option.icon ? option.text : undefined}
+      aria-pressed={label === undefined ? undefined : option === selectedOption}
       class={[
         option === selectedOption && 'multiple-options-selected',
         option.icon && 'multiple-option-icon',
@@ -135,11 +151,12 @@
 
   .multiple-option-slider button {
     height: 100%;
-    padding: 0 1.4rem;
+    padding: var(--slider-option-padding, 0 1.4rem);
     /* Labels are localized and can run long ('Compositore normale', 'Обычный секвенсор');
        hosts pin the row's height (e.g. .composer-view-selector at 2.5rem), so a wrapped
-       label would clip rather than grow the row. */
-    white-space: nowrap;
+       label would clip rather than grow the row. A host whose row grows with its labels sets
+       --slider-option-white-space to let them wrap, and --slider-option-padding to fit them. */
+    white-space: var(--slider-option-white-space, nowrap);
     color: var(--primary-text);
     transition: color 0.2s;
     z-index: 2;
@@ -147,6 +164,11 @@
     background-color: transparent;
     border-radius: 0.4rem;
     border: none;
+  }
+
+  .multiple-option-slider button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .multiple-options-selected {
@@ -176,7 +198,7 @@
 
   @media only screen and (max-width: 1000px) {
     .multiple-option-slider button {
-      padding: 0 1rem;
+      padding: var(--slider-option-padding, 0 1rem);
     }
 
     .multiple-option-slider .multiple-option-icon {

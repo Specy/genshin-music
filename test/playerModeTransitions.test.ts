@@ -1,12 +1,12 @@
 import {flushSync, mount, unmount, type ComponentProps} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 const mocks = vi.hoisted(() => {
     const pendingDelays: {ms: number, resolve: () => void}[] = []
     return {
         pendingDelays,
         delay: vi.fn((ms: number) => new Promise<void>(resolve => pendingDelays.push({ms, resolve}))),
-        songEvent: vi.fn(),
+        emit: vi.fn(),
     }
 })
 
@@ -38,7 +38,13 @@ vi.mock('$lib/providers/MIDIProvider', () => ({
     },
 }))
 
-vi.mock('$core/Analytics', () => ({default: {songEvent: mocks.songEvent}}))
+// Only what is sent is stubbed: the rest of the module (eventWord, the consent the Settings panel
+// reads) stays real, as the Player and its menu use it.
+vi.mock('$lib/telemetry', async importOriginal => ({
+    ...(await importOriginal<typeof import('../src/lib/telemetry')>()),
+    emit: mocks.emit,
+    span: () => () => {},
+}))
 
 // PLAY MODE runs on the audio clock now (ADR-0009), so the component needs both of the transport's
 // seams. jsdom has no AudioContext: the clock below is the (real or faked) wall clock in seconds,
@@ -123,7 +129,7 @@ describe('Player mode transition ownership', () => {
     beforeEach(() => {
         mocks.pendingDelays.splice(0)
         mocks.delay.mockClear()
-        mocks.songEvent.mockClear()
+        mocks.emit.mockClear()
         playerStore.resetSong()
         playerControlsStore.clearPages()
         playerControlsStore.resetScore()
@@ -845,20 +851,20 @@ describe('Player mode transition ownership', () => {
             !['toClick', 'toClickNext', 'toClickAndNext'].includes(note.status))).toBe(true)
     })
 
-    it('highlights notes to click red on the first track and blue on every later one', async () => {
+    it('highlights notes to click in the main layer colour on the first track and the other one on every later track', async () => {
         await enterPractice()
         // chunk 1 is one track-0 note alone
-        expect(target.querySelectorAll('.note-red')).toHaveLength(1)
-        expect(target.querySelectorAll('.note-blue')).toHaveLength(0)
-        const hitbox = target.querySelector('.note-red')?.closest<HTMLButtonElement>('.button-hitbox-bigger')
+        expect(target.querySelectorAll('.note-to-click-main')).toHaveLength(1)
+        expect(target.querySelectorAll('.note-to-click-other')).toHaveLength(0)
+        const hitbox = target.querySelector('.note-to-click-main')?.closest<HTMLButtonElement>('.button-hitbox-bigger')
         if (!hitbox) throw new Error('Practice mode exposed no clickable current note')
         const press = new Event('pointerdown', {bubbles: true, cancelable: true})
         Object.defineProperty(press, 'pointerId', {value: 1})
         hitbox.dispatchEvent(press)
         flushSync()
         // chunk 2 holds one key from each track (the doubled key dedupes onto its track-0 entry)
-        expect(target.querySelectorAll('.note-red')).toHaveLength(1)
-        expect(target.querySelectorAll('.note-blue')).toHaveLength(1)
+        expect(target.querySelectorAll('.note-to-click-main')).toHaveLength(1)
+        expect(target.querySelectorAll('.note-to-click-other')).toHaveLength(1)
     })
 
     it('does not apply an old practice click to a newer same-mode run during teardown', async () => {
@@ -919,7 +925,7 @@ describe('Player mode switcher', () => {
         localStorage.clear()
         mocks.pendingDelays.splice(0)
         mocks.delay.mockClear()
-        mocks.songEvent.mockClear()
+        mocks.emit.mockClear()
         playerStore.resetSong()
         playerControlsStore.clearPages()
         playerControlsStore.resetScore()
@@ -960,6 +966,20 @@ describe('Player mode switcher', () => {
         })
         return song
     }
+
+    // Counted once per switch to ANOTHER mode (player.mode.changed): pressing the mode already
+    // running switches nothing, so it is no event either.
+    it('counts a switch to another mode, and not a press of the mode already running', async () => {
+        await runPracticeSection(1, 3)
+        mocks.emit.mockClear()
+
+        pressMode('practice')
+        expect(mocks.emit).not.toHaveBeenCalledWith('player.mode.changed', expect.anything())
+
+        pressMode('approaching')
+        expect(mocks.emit).toHaveBeenCalledWith('player.mode.changed', {detail: 'approaching'})
+        expect(mocks.emit.mock.calls.filter(([name]) => name === 'player.mode.changed')).toHaveLength(1)
+    })
 
     // SWITCHING RUNS THE SECTION AGAIN FROM ITS START (user decision 2026-08-27, replacing "carry
     // on from where the ear is"): the reason to reach for another mode is to take the same stretch

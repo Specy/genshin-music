@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 
 /**
  * The vsrg composer renderer's diff, and the capture it diffs (2026-08-06 reactive-model plan,

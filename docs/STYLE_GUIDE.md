@@ -4,7 +4,7 @@ Assumes Svelte 5.56+, SvelteKit 2.70+, TypeScript 6.0+. Several rules below depe
 additions — `{@attach}` needs 5.29, `class` arrays/objects 5.16, `createContext` 5.40,
 `MediaQuery` 5.7 — so check the floor before applying them to an older project.
 
-Rules marked **[lint]** are enforced by `npm run lint` and will fail CI. Everything else is
+Rules marked **[lint]** are enforced by `pnpm run lint` and will fail CI. Everything else is
 enforced at review. (`any` and `@ts-ignore` become **[lint]** at the end of the refactor's Wave 5;
 until then they are review-only, so a clean lint run does not mean a file complies.)
 

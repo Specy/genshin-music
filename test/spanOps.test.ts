@@ -1,6 +1,6 @@
 // Phase-C span (Duration) model tests: covering lookup, clamped span setting, and the
 // no-overlap invariant re-enforced after bulk edits (see CONTEXT.md: Duration).
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {CANONICAL_NOTE_IDS, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, NoteColumn} from './imports'
 import {gridRowForNumber} from '$core/Songs/noteIds'
 

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
+  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
   import isMobile from 'is-mobile';
-  import { game } from '$game';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { formatError, formatLogArgs, logsStore } from '$stores/LogsStore.svelte';
   import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
@@ -25,7 +25,7 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { fileService } from '$core/Services/FileService';
   import { checkIfneedsUpdate } from '$core/needsUpdate';
-  import Analytics from '$core/Analytics';
+  import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
@@ -36,9 +36,12 @@
     UPDATE_MESSAGE,
   } from '$core/legacyConfig';
   import { AVAILABLE_LANGUAGES, i18n, setI18nLanguage, type AppLanguage } from '$i18n/i18n';
+  import { cookieLanguage } from '$i18n/languageChoice';
   import { t } from '$i18n/binding.svelte';
   import rotateImg from '$lib/assets/images/rotate.svg';
   import { applyAppScale, readStoredAppScale } from './appScale';
+  import { startMusic, stopMusic } from '$lib/music/switch.svelte';
+  import { remindToBackUp } from '$lib/music/songPlaces.svelte';
 
   // Effects-only orchestrator: no visual output except the rotate-screen
   // overlay markup below. Each block is commented with what it does.
@@ -203,10 +206,12 @@
     const shouldShowBackupWarning = settingsService.shouldShowBackupWarning(
       1000 * 60 * 60 * 24 * 7 * 3
     ); //3 weeks
-    if (shouldShowBackupWarning) {
-      logger.warn(t('logs:suggest_backup'), 8000);
-      settingsService.setLastBackupWarningTime(Date.now());
-    }
+    // Not for a person whose songs are all in their account, once the switch says who that is.
+    if (shouldShowBackupWarning)
+      remindToBackUp(() => {
+        logger.warn(t('logs:suggest_backup'), 8000);
+        settingsService.setLastBackupWarningTime(Date.now());
+      });
   });
 
   // File Handling API launch consumer -> confirm -> fileService.importAndLog.
@@ -247,10 +252,13 @@
     };
   });
 
-  // Stored preference -> navigator -> exact-then-root match -> 'en'.
+  // Stored preference -> the cookie the server rendered the page in ($i18n/languageChoice) ->
+  // navigator -> exact-then-root match -> 'en'. setI18nLanguage writes the cookie, so the next page
+  // the server renders is in this language.
   onMount(() => {
     try {
       const lang = (localStorage.getItem(LANG_PREFERENCE_KEY_NAME) ??
+        cookieLanguage(document.cookie) ??
         navigator.language ??
         'en') as string | string[];
       const langName = Array.isArray(lang) ? lang[0] : lang;
@@ -298,64 +306,32 @@
     checkUpdate();
   });
 
-  // Injected via onMount + document.createElement, not <svelte:head> or a
-  // static tag in app.html: it must run after hydration (not at SSR/head
-  // time), and app.html is a single game-agnostic shell that can't carry a
-  // per-game analytics id.
-  //
-  // QUIRK: Genshin's tagId (script src, below) and configId (config call,
-  // below) are two different GA property ids - an upstream bug, not a
-  // transcription error. game.meta.analytics captures the split; Sky's two
-  // ids happen to be equal. Do not "fix" Genshin's split.
-  //
-  // QUIRK: no dev-environment guard - this fires in every environment,
-  // development included. A deliberate decision, not an oversight.
-  //
-  // `gtag` below is declared async only to satisfy Analytics.ts's existing
-  // Window.gtag ambient type - the body is still synchronous
-  // dataLayer.push(...) queueing; GA's own design tolerates that as a
-  // fire-and-forget queue.
-  type GtagWindow = Window & { dataLayer?: unknown[][] };
-  onMount(() => {
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${game.meta.analytics.tagId}`;
-    document.head.appendChild(script);
+  // Usage telemetry ($lib/telemetry, ADR-0022): the person's answer, the sinks, `app.started`.
+  // Before the first afterNavigate below runs, so that the first screen's view has somewhere to go.
+  onMount(startTelemetry);
 
-    const gaWindow = window as GtagWindow;
-    gaWindow.dataLayer = gaWindow.dataLayer || [];
-    // Must push the `arguments` object itself, exactly like Google's snippet:
-    // gtag.js only runs Arguments entries as gtag commands and treats plain
-    // arrays as GTM data-layer messages, so `(...args) => push(args)` makes
-    // 'js'/'config'/'event' all silent no-ops (the v5 launch lost ~95% of
-    // reported users this way).
-    gaWindow.gtag = async function () {
-      gaWindow.dataLayer?.push(arguments as unknown as unknown[]);
-    };
-    gaWindow.gtag?.('js', new Date());
-    gaWindow.gtag?.('config', game.meta.analytics.configId, {
-      send_page_view: false,
-      anonymize_ip: true,
-    });
+  // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
+  // otherwise, and then nothing of them starts or is fetched.
+  onMount(() => {
+    startMusic().catch(console.error);
+    return stopMusic;
   });
 
-  onMount(() => {
-    Analytics.UIEvent('version', { version: APP_VERSION });
-  });
-
-  // pageView fires unconditionally on every navigation (including the
-  // first); addPage is deliberately gated by hasSettledFirstNavigation so the
+  // The screen's view fires on every navigation to another path (including the first; a shallow
+  // one, or one that only changes the query, is the same screen - $lib/telemetry/screen.ts); addPage
+  // is deliberately gated by hasSettledFirstNavigation so the
   // very first (already-current) page isn't added to history again. That flag
   // lives on the store rather than here because HomePage.svelte reads it too,
   // to tell an in-app arrival from a cold load - see its `animateEntry`.
   afterNavigate((navigation) => {
+    if (onlyShallow(navigation)) return;
     const url = navigation.to?.url;
     if (url) {
-      // Raw url.pathname/url.search, not appPathname(): this becomes an
-      // analytics LABEL (GA page_title + the history-store entry), not
+      screenNavigated(navigation.to?.route.id ?? null, url.pathname);
+      // Raw url.pathname/url.search, not appPathname(): this becomes a
+      // LABEL (the history-store entry), not
       // a route comparison, so base-path-stripping doesn't apply here.
       const pagePath = `${url.pathname}${url.search}`;
-      Analytics.pageView({ page_title: pagePath });
       if (browserHistoryStore.hasSettledFirstNavigation) {
         browserHistoryStore.addPage(pagePath);
       }

@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import MidiParser from '../src/lib/components/pages/Composer/MidiParser/MidiParser.svelte';
 import NumericalInput from '../src/lib/components/pages/Composer/MidiParser/NumericalInput.svelte';
 import TrackInfo from '../src/lib/components/pages/Composer/MidiParser/TrackInfo.svelte';

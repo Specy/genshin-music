@@ -3,7 +3,7 @@
   import BlogImage from '$cmp/blog/BlogImage.svelte';
   import AppLink from '$cmp/AppLink.svelte';
   import Header from '$cmp/header/Header.svelte';
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { easyplay1sMetadata } from '$cmp/blog/posts/easyplay-1s';
 </script>
 
@@ -22,7 +22,7 @@
          kickstarter URL as the two text links above/below, which do. Reproduced exactly - only
          this one link doesn't open in a new tab. -->
   <AppLink href="https://summertones-1.kckb.me/18287a61" class="blog-link">
-    <BlogImage src="{base}/assets/blog/easyplay.webp" alt="Easyplay 1S" height="15rem" />
+    <BlogImage src={asset('assets/blog/easyplay.webp')} alt="Easyplay 1S" height="15rem" />
   </AppLink>
   <Header type="h2" textSize="2rem">The features</Header>
   <p class="blog-p">

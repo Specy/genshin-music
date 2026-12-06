@@ -3,6 +3,7 @@
   import { isTWA } from '$core/utils/Utilities';
   import AppLink from './AppLink.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { emit } from '$lib/telemetry';
 
   // isTwa is set in onMount, not synchronously, to avoid an SSR/client
   // render mismatch - this component can be prerendered.
@@ -15,7 +16,7 @@
 </script>
 
 {#if !isTwa}
-  <AppLink class="donate-button" href="/donate" {style}>
+  <AppLink class="donate-button" href="/donate" {style} onclick={() => emit('money.donate.opened')}>
     <!-- width/height=1em give this an intrinsic size; without them it stretches
              to fill the flex row and the label gets pushed out of view. -->
     <svg

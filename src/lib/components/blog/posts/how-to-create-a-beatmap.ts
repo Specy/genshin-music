@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { asset } from '$app/paths';
 import { SpecyAuthor } from '../BaseBlogPost.svelte';
 import type { BlogMetadata } from '../types';
 
@@ -7,7 +7,7 @@ export const createBeatmapMetadata: BlogMetadata = {
   title: '🎯 How to create a beatmap',
   tags: ['Guide'],
   relativeUrl: 'how-to-create-a-beatmap',
-  image: `${base}/assets/blog/help-vsrg-beatmap.webp`,
+  image: asset('assets/blog/help-vsrg-beatmap.webp'),
   description:
     'What the VSRG mode is, and how to make a beatmap for one of your songs, either by letting the app place the notes or by placing them yourself',
   createdAt: new Date('2026/08/30'),

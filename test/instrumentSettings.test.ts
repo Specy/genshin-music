@@ -5,7 +5,7 @@
 // Variant, PLAIN one that declares nothing - so the whole file sits out in a game that has no
 // Variant, and follows the config wherever one appears.
 import {flushSync, mount, unmount} from 'svelte'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, ComposedSong, INSTRUMENTS, InstrumentData, RecordedSong, VsrgSong} from './imports'
 import {resolveInstrumentSettings, variantSettingOf} from '$lib/games/instrumentSettings'
 import {Instrument} from '$lib/audio/Instrument.svelte'

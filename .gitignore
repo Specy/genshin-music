@@ -6,6 +6,9 @@
 # sveltekit
 /.svelte-kit
 
+# wrangler's local state (wrangler dev, the development server's platform proxy)
+/.wrangler
+
 # production
 /build
 /dist
@@ -28,6 +31,7 @@
 
 # testing
 /coverage
+/.vitest
 
 # misc
 .DS_Store

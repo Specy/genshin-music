@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const composer = readFileSync('src/lib/components/pages/Composer/Composer.svelte', 'utf8');
 const midiParser = readFileSync(
@@ -170,7 +170,7 @@ describe('the MIDI import lifecycle has one save boundary', () => {
     expect(midiParser.indexOf('if (!componentAlive) return;')).toBeLessThan(
       midiParser.indexOf('functions.loadSong(song, { preview: true })')
     );
-    expect(midiParser).toContain('return await parseAudioToMidi(audio, name, generation)');
+    expect(midiParser).toContain('await parseAudioToMidi(audio, name, generation)');
   });
 });
 

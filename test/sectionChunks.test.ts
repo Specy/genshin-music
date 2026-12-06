@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {Chunk, RecordedNote, RecordedSong} from './imports'
 import {chunkIndexAt, sectionQueue} from '$core/Songs/sectionChunks'
 

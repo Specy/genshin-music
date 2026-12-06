@@ -1,0 +1,2241 @@
+import {describe, expect, it, vi} from 'vite-plus/test'
+import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type SyncClock} from '../src/lib/sync/engine'
+import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
+import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
+import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
+import {SEND_HOLD_MS, type OpenedVersion} from '../src/lib/sync/rules'
+import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
+import {musicServiceStandIn} from '../src/lib/sync/standIn'
+import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
+import {MemoryReplaced} from '../src/lib/sync/replaced'
+import {SaveTurns} from '../src/lib/music/saveTurns'
+import {sameSong} from '../src/lib/sync/songFile'
+import {CHANGES_KEPT_DAYS, type MusicService} from '../src/lib/sync/service'
+import {gzipSync, strToU8} from 'fflate'
+import {buildComposedSong} from './builders'
+import {VsrgSong} from './imports'
+
+// The sync engine against the stand-in of the music App Service: devices that each have their own
+// songs and memory, and tabs of one device that share them. Timers never fire on their own here:
+// each test makes the engine read and send by calling it, and moves the clock itself.
+
+const PROFILE = {id: 'profile-one-abcdef', displayName: 'One'}
+
+/** The name keeping both gives a copy, as the interface words it in English. */
+const copyName = (name: string) => `${name} (this device)`
+
+/** A lock within one tab that counts the tasks waiting for it, so a test can see one wait. */
+function countedLock(): SyncLock & {readonly waiting: number} {
+    const inner = inTabLock()
+    let waiting = 0
+    return {
+        get waiting() { return waiting },
+        run<T>(task: () => Promise<T>): Promise<T> {
+            waiting += 1
+            return inner.run(() => {
+                waiting -= 1
+                return task()
+            })
+        },
+    }
+}
+
+/** `place`, as a prompt answers it on `engine`: asked for the Account signed in there now. */
+function chosen(place: 'account' | 'device', engine: SyncEngine): ChosenPlace {
+    const {session} = engine.state
+    return {place, account: session.kind === 'signed-out' ? null : session.profile.id}
+}
+
+function world() {
+    let now = 1_700_000_000_000
+    const clock: SyncClock = {now: () => now, after: () => () => {}}
+    const standIn = musicServiceStandIn(clock)
+    function device(options: {memory?: SyncMemory, service?: MusicService} = {}) {
+        const memory = options.memory ?? inMemorySyncMemory()
+        const library = inMemoryDevice()
+        const lock = countedLock()
+        const songLock = countedLock()
+        const tabs = inMemoryTabs()
+        const tab = () => new SyncEngine({
+            service: options.service ?? standIn.service, memory, device: library, lock, songLock, clock, tabs: tabs.channel(),
+        })
+        const engine = tab()
+        return {
+            memory, library, engine, tab,
+            /** Whether a task waits for one of this device's locks. */
+            waiting: () => lock.waiting > 0 || songLock.waiting > 0,
+            /** A song made on this device, as a prompt or a copy adds it. */
+            async add(id: string, name: string, place?: 'account' | 'device', on = engine) {
+                await library.writeSong({...buildComposedSong().serialize(), id, name, folderId: null})
+                await on.songAdded(id, place === undefined ? undefined : chosen(place, on))
+            },
+            /** A song made on this device in the folder `folderId`, as a prompt adds it. */
+            async addIn(id: string, name: string, folderId: string, place?: 'account' | 'device') {
+                await library.writeSong({...buildComposedSong().serialize(), id, name, folderId})
+                await engine.songAdded(id, place === undefined ? undefined : chosen(place, engine))
+            },
+            /** Moves a song to the folder `folderId`, or out of every folder, as the Songs Panel does. */
+            async file(id: string, folderId: string | null) {
+                const song = await library.song(id)
+                if (song === null) throw new Error(`no song ${id}`)
+                await library.writeSong({...song, folderId})
+                await engine.songSaved(id)
+            },
+            async edit(id: string, name: string, on = engine) {
+                const song = await library.song(id)
+                if (song === null) throw new Error(`no song ${id}`)
+                await library.writeSong({...song, name})
+                await on.songSaved(id)
+            },
+            async name(id: string) {
+                return (await library.song(id))?.name ?? null
+            },
+        }
+    }
+    return {standIn, device, later: (ms: number) => { now += ms }}
+}
+
+type TestDevice = ReturnType<ReturnType<typeof world>['device']>
+
+async function signedIn() {
+    const w = world()
+    w.standIn.signInAs(PROFILE)
+    const a = w.device()
+    const b = w.device()
+    await a.engine.start()
+    await b.engine.start()
+    return {...w, a, b}
+}
+
+describe('the stand-in', () => {
+    it('refuses what the service refuses as no song, as the service does', async () => {
+        const {standIn} = world()
+        standIn.signInAs(PROFILE)
+        const put = (file: File) => standIn.service.songs.put({id: 's1', startedFrom: 0, file})
+        expect(await put(new File([gzipSync(strToU8('{}'))], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-a-song'}})
+        expect(await put(new File(['{}'], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-compressed'}})
+        expect(await put(new File([gzipSync(strToU8('{no'))], 's1.json.gz'))).toEqual({ok: false, error: {code: 'NOT_A_SONG', reason: 'not-json'}})
+        expect(standIn.song('s1')).toBeNull()
+    })
+})
+
+describe('with no Account', () => {
+    it('does nothing, and every song stays a Local Song', async () => {
+        const w = world()
+        const a = w.device()
+        await a.engine.start()
+        await a.add('s1', 'Mine', 'account')
+        await a.engine.syncNow()
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(w.standIn.calls).toEqual(['signIn.current'])
+        expect(await a.name('s1')).toBe('Mine')
+    })
+})
+
+describe('a song kept in the Account', () => {
+    it('is put after the hold, as one call for many saves', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Draft', 'account')
+        await a.edit('s1', 'Draft 2')
+        await a.edit('s1', 'Draft 3')
+        await a.engine.nudge()
+        expect(standIn.song('s1')).toBeNull()
+        expect(a.engine.state.songs.get('s1')?.status).toBe('waiting')
+        later(SEND_HOLD_MS)
+        await a.engine.nudge()
+        expect(standIn.calls.filter(call => call === 'songs.put')).toHaveLength(1)
+        expect(standIn.song('s1')).toMatchObject({version: 1, state: 'synced', song: {name: 'Draft 3'}})
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(a.engine.state.waiting).toBe(0)
+    })
+
+    it('reaches another device, which takes a newer version without asking', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('Tune')
+        await a.edit('s1', 'Tune, better')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('Tune, better')
+        expect(b.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(standIn.song('s1')?.version).toBe(2)
+    })
+
+    it('is put whole and compressed, and refused locally over 1 MB, waiting for a smaller edit', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('big', 'x'.repeat(10), 'account')
+        const song = await a.library.song('big')
+        if (song === null) throw new Error('no song')
+        // Random text barely compresses, so the file stays over the limit.
+        const noise = Array.from({length: 1_600_000}, () => String.fromCharCode(33 + Math.floor(Math.random() * 90))).join('')
+        await a.library.writeSong({...song, data: {...song.data, noise}})
+        await a.engine.songSaved('big')
+        await a.engine.syncNow()
+        expect(standIn.calls).not.toContain('songs.put')
+        expect(a.engine.state.songs.get('big')).toEqual({status: 'refused', refusal: {code: 'FILE_TOO_LARGE', edit: 2}})
+        await a.library.writeSong({...song, name: 'small again'})
+        await a.engine.songSaved('big')
+        await a.engine.syncNow()
+        expect(standIn.song('big')?.song?.name).toBe('small again')
+    })
+
+    it('is refused when the service does not read it as a song, without holding up the others, until an edit it reads', async () => {
+        const {a, standIn} = await signedIn()
+        // A song saved by a newer version of the app, which the service does not read yet.
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'From the future', folderId: null, version: 999})
+        await a.engine.songAdded('newer', chosen('account', a.engine))
+        await a.add('fine', 'Fine', 'account')
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.get('newer')).toEqual({status: 'refused', refusal: {code: 'NOT_A_SONG', reason: 'newer-version', edit: 1}})
+        expect(standIn.song('newer')).toBeNull()
+        expect(standIn.song('fine')).toMatchObject({state: 'synced', song: {name: 'Fine'}})
+        // Not sent again while it is the same song.
+        const puts = standIn.calls.filter(call => call === 'songs.put').length
+        await a.engine.syncNow()
+        expect(standIn.calls.filter(call => call === 'songs.put')).toHaveLength(puts)
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'Saved again', folderId: null})
+        await a.engine.songSaved('newer')
+        await a.engine.syncNow()
+        expect(standIn.song('newer')).toMatchObject({state: 'synced', song: {name: 'Saved again'}})
+        expect(a.engine.state.songs.get('newer')?.status).toBe('up-to-date')
+    })
+
+    it('keeps a refusal of a file that is not a song in the memory of the device', async () => {
+        const memory = indexedDbSyncMemory(`not-a-song-${Math.random()}`)
+        await memory.changeSong('s1', () => ({
+            id: 's1', account: PROFILE.id, intent: 'synced', version: 0, changed: true, edit: 3, editedAt: 0, other: null,
+            refusal: {code: 'NOT_A_SONG', reason: 'invalid', edit: 3},
+        }))
+        expect((await memory.song('s1'))?.refusal).toEqual({code: 'NOT_A_SONG', reason: 'invalid', edit: 3})
+    })
+})
+
+describe('changed on another device [0037]', () => {
+    async function conflict() {
+        const w = await signedIn()
+        await w.a.add('s1', 'Base', 'account')
+        await w.a.engine.syncNow()
+        await w.b.engine.syncNow()
+        await w.a.edit('s1', 'From A')
+        await w.a.engine.syncNow()
+        await w.b.edit('s1', 'From B')
+        await w.b.engine.syncNow()
+        return w
+    }
+
+    it('keeps this device\'s edit and holds the Account\'s beside it, until the person picks', async () => {
+        const {b, standIn} = await conflict()
+        expect(await b.name('s1')).toBe('From B')
+        expect(b.engine.state.changedElsewhere).toEqual(['s1'])
+        expect(b.engine.mustChooseFirst('s1')).toBe(true)
+        expect((await b.engine.heldVersion('s1'))?.name).toBe('From A')
+        expect(standIn.song('s1')?.song?.name).toBe('From A')
+    })
+
+    it('keep this device\'s: it replaces the Account\'s', async () => {
+        const {a, b, standIn} = await conflict()
+        await b.engine.resolveConflict('s1', 'device', copyName)
+        await b.engine.syncNow()
+        expect(standIn.song('s1')).toMatchObject({version: 3, song: {name: 'From B'}})
+        await a.engine.syncNow()
+        expect(await a.name('s1')).toBe('From B')
+    })
+
+    it('keep the Account\'s: this device takes it', async () => {
+        const {b, standIn} = await conflict()
+        await b.engine.resolveConflict('s1', 'account', copyName)
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('From A')
+        expect(b.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(standIn.song('s1')?.version).toBe(2)
+    })
+
+    it('keep both: this device\'s becomes a separate Local Song, named as the owner chose', async () => {
+        const {b} = await conflict()
+        await b.engine.resolveConflict('s1', 'both', copyName)
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('From A')
+        const copy = [...b.library.songsById.values()].find(song => song.id !== 's1')
+        expect(copy?.name).toBe('From B (this device)')
+        expect(b.engine.state.songs.has(copy?.id ?? '')).toBe(false)
+    })
+
+    it('keep both: the copy keeps where a Download came from and forgets what was published', async () => {
+        const library = {downloadedFrom: {id: 'Downloaded_from-0123', version: 2}, publishedAs: {id: 'Published_as-012345'}}
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Base', 'account')
+        const base = await a.library.song('s1')
+        if (base === null) throw new Error('no song s1')
+        await a.library.writeSong({...base, library})
+        await a.engine.songSaved('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.edit('s1', 'From A')
+        await a.engine.syncNow()
+        await b.edit('s1', 'From B')
+        await b.engine.syncNow()
+        await b.engine.resolveConflict('s1', 'both', copyName)
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song?.library).toEqual(library)
+        expect((await b.library.song('s1'))?.library).toEqual(library)
+        const copy = [...b.library.songsById.values()].find(song => song.id !== 's1')
+        expect(copy?.name).toBe('From B (this device)')
+        expect(copy?.library).toEqual({downloadedFrom: library.downloadedFrom})
+    })
+
+    it('refuses to move the song before the pick', async () => {
+        const {b} = await conflict()
+        expect(await b.engine.moveToDevice(['s1'])).toEqual({kind: 'choose-first', songs: ['s1']})
+    })
+})
+
+describe('deleting and moving between the two kinds', () => {
+    it('a deletion reaches every device, and the song is kept to be brought back', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Oops', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.library.song('s1')).toBeNull()
+        expect(standIn.song('s1')?.state).toBe('deleted')
+        expect((await a.engine.recentlyDeleted())?.map(song => song.id)).toEqual(['s1'])
+        expect(await a.engine.restoreDeleted('s1')).toBeNull()
+        await b.engine.syncNow()
+        expect(await a.name('s1')).toBe('Oops')
+        expect(await b.name('s1')).toBe('Oops')
+    })
+
+    it('a song deleted elsewhere while this device has an edit of it stays here, as a Local Song', async () => {
+        const {a, b} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await b.edit('s1', 'Edited on B')
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        await b.engine.nudge()
+        expect(await b.name('s1')).toBe('Edited on B')
+        expect(b.engine.state.songs.has('s1')).toBe(false)
+        expect(b.engine.state.keptAsLocal).toEqual(['s1'])
+    })
+
+    it('a song moved back to its device leaves the Account, and the others keep their copy as Local', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Private', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.engine.moveToDevice(['s1'])
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.state).toBe('local')
+        expect(standIn.allowance().used).toBe(0)
+        for (const device of [a, b]) {
+            expect(await device.name('s1')).toBe('Private')
+            expect(device.engine.state.songs.has('s1')).toBe(false)
+        }
+    })
+
+    it('a song moved back to the Account is put again over its move', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Back and forth', 'account')
+        await a.engine.syncNow()
+        await a.engine.moveToDevice(['s1'])
+        await a.engine.syncNow()
+        await a.engine.moveToAccount(['s1'])
+        await a.engine.syncNow()
+        expect(standIn.song('s1')).toMatchObject({state: 'synced', version: 3})
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('a chart moves to the Account with the song it is played over', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('tune', 'Tune', 'device')
+        const chart = new VsrgSong('Chart')
+        chart.audioSongId = 'tune'
+        await a.library.writeSong({...chart.serialize(), id: 'chart', folderId: null})
+        await a.engine.moveToAccount(['chart'])
+        await a.engine.syncNow()
+        expect(standIn.song('chart')?.state).toBe('synced')
+        expect(standIn.song('tune')?.state).toBe('synced')
+    })
+
+    it('a song cleared from the device\'s database is fetched again, never deleted everywhere', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Precious', 'account')
+        await a.engine.syncNow()
+        a.library.songsById.clear()
+        await a.engine.syncNow()
+        expect(await a.name('s1')).toBe('Precious')
+        expect(standIn.song('s1')?.state).toBe('synced')
+    })
+})
+
+describe('the Allowance', () => {
+    it('refuses a song new to the count when full, and the song waits as refused', async () => {
+        const {a, standIn} = await signedIn()
+        // Full before this device has read it: both songs go, and the service refuses the second.
+        standIn.setAllowed(1)
+        await a.add('s1', 'One', 'account')
+        await a.add('s2', 'Two', 'account')
+        await a.engine.syncNow()
+        expect(a.engine.placeForNewSong(true)).toEqual({place: 'device', accountAvailable: false})
+        expect(a.engine.state.songs.get('s2')).toEqual({status: 'refused', refusal: {code: 'ALLOWANCE_FULL'}})
+        expect(a.engine.state.allowance).toEqual({allowed: 1, used: 1})
+        standIn.setAllowed(2)
+        await a.engine.syncNow()
+        await a.engine.syncNow()
+        expect(standIn.song('s2')?.state).toBe('synced')
+    })
+
+    it('keeps a new song on this device when the Allowance it knows has no room, and says why', async () => {
+        const {a, standIn} = await signedIn()
+        standIn.setAllowed(2)
+        await a.engine.syncNow()
+        await a.add('s1', 'One', 'account')
+        // The room counts the songs still on their way, and everything that moves together: a
+        // new chart needs room for the song it is played over too.
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'tune', name: 'Tune', folderId: null})
+        const chart = new VsrgSong('Chart')
+        chart.audioSongId = 'tune'
+        await a.library.writeSong({...chart.serialize(), id: 'chart', folderId: null})
+        expect(await a.engine.songAdded('chart', chosen('account', a.engine))).toEqual({
+            place: 'device',
+            notKept: {kind: 'no-room', allowance: {allowed: 2, used: 0}, needed: 2, room: 1},
+        })
+        expect(a.engine.state.songs.has('chart')).toBe(false)
+        expect(a.engine.state.songs.has('tune')).toBe(false)
+        await a.add('s2', 'Two', 'account')
+        await a.engine.syncNow()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's3', name: 'Three', folderId: null})
+        expect(await a.engine.songAdded('s3', chosen('account', a.engine))).toEqual({
+            place: 'device',
+            notKept: {kind: 'no-room', allowance: {allowed: 2, used: 2}, needed: 1, room: 0},
+        })
+        expect(a.engine.state.songs.has('s3')).toBe(false)
+        expect(standIn.allowance()).toEqual({allowed: 2, used: 2})
+    })
+
+    it('decides the place of a song added with no prompt by the last choice', async () => {
+        const {a} = await signedIn()
+        await a.add('s1', 'Chosen', 'device')
+        await a.add('s2', 'Imported')
+        expect(a.engine.state.songs.has('s2')).toBe(false)
+        await a.add('s3', 'Chosen again', 'account')
+        await a.add('s4', 'Copied')
+        expect(a.engine.state.songs.has('s4')).toBe(true)
+    })
+})
+
+describe('refusals, silence and failures half way', () => {
+    it('a call refused for a while waits until then and tries again', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Patient', 'account')
+        standIn.limitFor(30)
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.retryAt).not.toBeNull()
+        const calls = standIn.calls.length
+        later(10_000)
+        await a.engine.syncNow()
+        expect(standIn.calls.length).toBe(calls)
+        later(21_000)
+        await a.engine.syncNow()
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.activity.retryAt).toBeNull()
+    })
+
+    it('offline, nothing is lost and everything is sent once back', async () => {
+        const {a, standIn, later} = await signedIn()
+        standIn.setOffline(true)
+        await a.add('s1', 'Offline song', 'account')
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.offline).toBe(true)
+        expect(a.engine.state.songs.get('s1')?.status).toBe('waiting')
+        standIn.setOffline(false)
+        later(60_000)
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.offline).toBe(false)
+        expect(standIn.song('s1')?.song?.name).toBe('Offline song')
+    })
+
+    it('a put whose answer was lost is recognised as its own, with no conflict', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Lost answer', 'account')
+        standIn.loseNextAnswer()
+        await a.engine.syncNow()
+        later(60_000)
+        await a.engine.syncNow()
+        expect(a.engine.state.changedElsewhere).toEqual([])
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(standIn.song('s1')?.version).toBe(1)
+    })
+
+    it('reading changes stopped half way goes on from the last change taken', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device()
+        await a.engine.start()
+        await a.add('s1', 'First', 'account')
+        await a.add('s2', 'Second', 'account')
+        await a.engine.syncNow()
+        let gets = 0
+        const flaky: MusicService = {
+            ...w.standIn.service,
+            songs: {
+                ...w.standIn.service.songs,
+                get: async input => (gets++ === 1 ? {ok: false, error: {code: 'NO_ANSWER'}} : w.standIn.service.songs.get(input)),
+            },
+        }
+        const b = w.device({service: flaky})
+        await b.engine.start()
+        expect(await b.name('s1')).toBe('First')
+        expect(await b.name('s2')).toBeNull()
+        const {position} = await b.memory.account(PROFILE.id)
+        expect(position).toBe(1)
+        w.later(60_000)
+        await b.engine.syncNow()
+        expect(await b.name('s2')).toBe('Second')
+    })
+
+    it('reads the order of changes a page at a time', async () => {
+        const {a, b, standIn} = await signedIn()
+        standIn.setAllowed(300)
+        await a.engine.syncNow()
+        for (let i = 0; i < 205; i++) await a.add(`s${i}`, `Song ${i}`, 'account')
+        await a.engine.syncNow()
+        const before = standIn.calls.filter(call => call === 'changes.read').length
+        await b.engine.syncNow()
+        expect(standIn.calls.filter(call => call === 'changes.read').length - before).toBe(2)
+        expect(b.library.songsById.size).toBe(205)
+        // 205 songs added and synced one by one: under two seconds alone, and past the default
+        // five with the whole suite running beside it.
+    }, 30000)
+
+    it('a sign-in the service ended removes nothing', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Still here', 'account')
+        await a.engine.syncNow()
+        standIn.endSignIn()
+        await a.edit('s1', 'Still here, edited')
+        await a.engine.syncNow()
+        expect(a.engine.state.session.kind).toBe('ended')
+        expect(await a.name('s1')).toBe('Still here, edited')
+        expect(a.engine.state.songs.get('s1')?.status).toBe('waiting')
+        standIn.signInAs(PROFILE)
+        await a.engine.refreshSignIn()
+        await a.engine.syncNow()
+        expect(standIn.song('s1')?.song?.name).toBe('Still here, edited')
+    })
+})
+
+describe('a device away longer than the service keeps deletions', () => {
+    const AWAY = (CHANGES_KEPT_DAYS + 1) * 24 * 60 * 60 * 1000
+
+    /**
+     * Two devices signed in. B reads changes through a service that notes each answer, and that
+     * can cut a catch-up off with no answer after its first page from the start.
+     */
+    async function twoDevices() {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const answers: string[] = []
+        let cut = false
+        const read: MusicService['changes']['read'] = async input => {
+            const catchingUp = answers.at(-2) === 'PLACE_FORGOTTEN' && answers.at(-1) === 'page from the start'
+            if (cut && input.after > 0 && catchingUp) {
+                cut = false
+                answers.push('NO_ANSWER')
+                return {ok: false, error: {code: 'NO_ANSWER'}}
+            }
+            const answer = await w.standIn.service.changes.read(input)
+            answers.push(answer.ok ? (input.after === 0 ? 'page from the start' : 'page') : answer.error.code)
+            return answer
+        }
+        const a = w.device()
+        const b = w.device({service: {...w.standIn.service, changes: {read}}})
+        await a.engine.start()
+        await b.engine.start()
+        return {...w, a, b, answers, cutCatchUp: () => { cut = true }}
+    }
+
+    type Device = Awaited<ReturnType<typeof twoDevices>>['a']
+
+    async function addFolder(device: Device, name: string) {
+        await device.library.writeFolder({id: 'folder-1', name, sortOrder: 'alphabetical'})
+        await device.engine.folderSaved('folder-1')
+    }
+
+    async function remove(device: Device, songId: string, folder: boolean) {
+        await device.library.removeSong(songId)
+        await device.engine.songRemoved(songId)
+        if (!folder) return
+        await device.library.removeFolder('folder-1')
+        await device.engine.folderRemoved('folder-1')
+    }
+
+    it('catches up from the start, and holds what the Account holds, as before', async () => {
+        const {a, b, answers, later} = await twoDevices()
+        await a.add('kept', 'Kept', 'account')
+        await a.add('changed', 'Changed', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        // While B is away, A edits, adds, and deletes a song B never had.
+        await a.edit('changed', 'Changed on A')
+        await a.add('new', 'New', 'account')
+        await a.add('brief', 'Brief', 'account')
+        await a.engine.syncNow()
+        await remove(a, 'brief', false)
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(answers.slice(-2)).toEqual(['PLACE_FORGOTTEN', 'page from the start'])
+        expect(await b.name('kept')).toBe('Kept')
+        expect(await b.name('changed')).toBe('Changed on A')
+        expect(await b.name('new')).toBe('New')
+        expect(await b.library.song('brief')).toBeNull()
+        expect([...b.engine.state.songs.values()].map(mark => mark.status)).toEqual(['up-to-date', 'up-to-date', 'up-to-date'])
+        expect(b.engine.state.keptAsLocal).toEqual([])
+        const {position} = await a.memory.account(PROFILE.id)
+        expect(await b.memory.account(PROFILE.id)).toMatchObject({position, catchUp: null})
+        // And it reads on from its place again.
+        await a.edit('kept', 'Kept, then edited')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(answers.at(-1)).toBe('page')
+        expect(await b.name('kept')).toBe('Kept, then edited')
+    })
+
+    it('a song and a folder deleted elsewhere meanwhile leave this device, as a deletion read late', async () => {
+        const {a, b, standIn, later} = await twoDevices()
+        await addFolder(a, 'Favourites')
+        await a.addIn('gone', 'Gone', 'folder-1', 'account')
+        await a.add('stays', 'Stays', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.name('gone')).toBe('Gone')
+        expect(b.library.foldersById.has('folder-1')).toBe(true)
+        await remove(a, 'gone', true)
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(standIn.song('gone')).toBeNull()
+        expect(await b.library.song('gone')).toBeNull()
+        expect(await b.memory.song('gone')).toBeUndefined()
+        expect(b.engine.state.keptAsLocal).toEqual([])
+        expect(b.library.foldersById.has('folder-1')).toBe(false)
+        expect(await b.memory.folder('folder-1')).toBeUndefined()
+        expect(await b.name('stays')).toBe('Stays')
+        await b.engine.syncNow()
+        expect(standIn.song('gone')).toBeNull()
+        expect(standIn.folder('folder-1')).toBeNull()
+    })
+
+    it('a song edited here meanwhile and deleted elsewhere stays here, as a Local Song', async () => {
+        const {a, b, standIn, later} = await twoDevices()
+        await addFolder(a, 'Favourites')
+        await a.addIn('s1', 'Shared', 'folder-1', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await b.edit('s1', 'Edited on B')
+        await addFolder(b, 'Renamed on B')
+        await remove(a, 's1', true)
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(await b.name('s1')).toBe('Edited on B')
+        expect(b.engine.state.songs.has('s1')).toBe(false)
+        expect(b.engine.state.keptAsLocal).toEqual(['s1'])
+        expect(standIn.song('s1')).toBeNull()
+        expect(standIn.allowance().used).toBe(0)
+        // A folder renamed here goes back to the Account: the last write to reach it wins.
+        expect(b.library.foldersById.get('folder-1')?.name).toBe('Renamed on B')
+        expect(standIn.folder('folder-1')).toMatchObject({name: 'Renamed on B', removed: false})
+    })
+
+    it('loses nothing when the catch-up is cut off half way, and goes on from where it stopped', async () => {
+        const {a, b, standIn, answers, later, cutCatchUp} = await twoDevices()
+        standIn.setAllowed(300)
+        await a.add('early', 'Early', 'account')
+        await a.add('gone', 'Gone', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await remove(a, 'gone', false)
+        await a.engine.syncNow()
+        for (let i = 0; i < 205; i++) await a.add(`s${i}`, `Song ${i}`, 'account')
+        await a.engine.syncNow()
+        later(AWAY)
+        cutCatchUp()
+        await b.engine.syncNow()
+        expect(answers.slice(-3)).toEqual(['PLACE_FORGOTTEN', 'page from the start', 'NO_ANSWER'])
+        expect(b.engine.state.activity.offline).toBe(true)
+        // Nothing is settled before the read reaches the end, and the first page named 'early'.
+        expect(await b.name('gone')).toBe('Gone')
+        expect(await b.name('early')).toBe('Early')
+        expect((await b.memory.account(PROFILE.id)).catchUp).toEqual({songs: ['gone'], folders: []})
+        later(60_000)
+        await b.engine.syncNow()
+        expect(answers.filter(answer => answer === 'PLACE_FORGOTTEN')).toHaveLength(1)
+        expect(await b.library.song('gone')).toBeNull()
+        expect(await b.name('early')).toBe('Early')
+        expect(b.engine.state.songs.get('early')?.status).toBe('up-to-date')
+        expect(b.library.songsById.size).toBe(206)
+        expect(b.engine.state.keptAsLocal).toEqual([])
+        expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
+    })
+
+    it('a new device that reads from the start over several pages is not told to start again on a later page', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device()
+        await a.engine.start()
+        for (const id of ['old-1', 'old-2', 'old-3', 'brief']) await a.add(id, `Song ${id}`, 'account')
+        await a.engine.syncNow()
+        await remove(a, 'brief', false)
+        await a.engine.syncNow()
+        // The service forgets the deletion, whose place is after the end of a first page of two.
+        w.later(AWAY)
+        const reads: {after: number, reading: string | undefined, answer: string}[] = []
+        const read: MusicService['changes']['read'] = async input => {
+            if (reads.length >= 30) throw new Error('the read from the start does not end')
+            // Pages of two here, as a long collection has pages of 200.
+            const answer = await w.standIn.service.changes.read({...input, limit: 2})
+            reads.push({after: input.after, reading: input.reading, answer: answer.ok ? 'page' : answer.error.code})
+            return answer
+        }
+        const c = w.device({service: {...w.standIn.service, changes: {read}}})
+        await c.engine.start()
+        await c.engine.syncNow()
+        expect(reads.map(r => r.answer)).not.toContain('PLACE_FORGOTTEN')
+        // The first page of a read sends nothing, and each later page what the page before answered.
+        expect(reads.slice(0, 2).map(r => r.after)).toEqual([0, 2])
+        expect(reads[0]?.reading).toBeUndefined()
+        expect(reads[1]?.reading).toMatch(/^0\./)
+        for (const id of ['old-1', 'old-2', 'old-3']) expect(await c.name(id)).toBe(`Song ${id}`)
+        expect(await c.library.song('brief')).toBeNull()
+        expect((await c.memory.account(PROFILE.id)).catchUp).toBeNull()
+
+        // A read from a later place does the same, and a new run of it starts a new read.
+        for (const id of ['new-1', 'new-2', 'new-3']) await a.add(id, `Song ${id}`, 'account')
+        await a.engine.syncNow()
+        const before = reads.length
+        await c.engine.syncNow()
+        const later = reads.slice(before)
+        const from = later[0]?.after ?? 0
+        expect(from).toBeGreaterThan(0)
+        expect(later.length).toBeGreaterThan(1)
+        expect(later[0]?.reading).toBeUndefined()
+        expect(later.slice(1).every(r => r.reading?.startsWith(`${from}.`) === true)).toBe(true)
+        expect(await c.name('new-3')).toBe('Song new-3')
+    })
+
+    it('a read from the start during which a deletion is forgotten starts again, and misses nothing', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device()
+        await a.engine.start()
+        for (const id of ['one', 'two', 'three']) await a.add(id, `Song ${id}`, 'account')
+        await a.engine.syncNow()
+        const answers: string[] = []
+        let between = true
+        const read: MusicService['changes']['read'] = async input => {
+            if (answers.length >= 30) throw new Error('the read does not end')
+            // After the first page from the start, the song it gave is deleted elsewhere and the
+            // notice of it removed for good, before the next page is asked for.
+            if (between && input.after > 0) {
+                between = false
+                await remove(a, 'one', false)
+                await a.engine.syncNow()
+                w.later(AWAY)
+            }
+            const answer = await w.standIn.service.changes.read({...input, limit: 1})
+            answers.push(answer.ok ? 'page' : answer.error.code)
+            return answer
+        }
+        const c = w.device({service: {...w.standIn.service, changes: {read}}})
+        await c.engine.start()
+        await c.engine.syncNow()
+        expect(answers.filter(answer => answer === 'PLACE_FORGOTTEN')).toHaveLength(1)
+        expect(await c.library.song('one')).toBeNull()
+        expect(await c.name('two')).toBe('Song two')
+        expect(await c.name('three')).toBe('Song three')
+        expect((await c.memory.account(PROFILE.id)).catchUp).toBeNull()
+    })
+
+    it('a song moved back to its device elsewhere is forgotten as a deletion is, and this device keeps its copy', async () => {
+        const {a, b, standIn, answers, later} = await twoDevices()
+        await a.add('s1', 'Private', 'account')
+        await a.add('stays', 'Stays', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.engine.moveToDevice(['s1'])
+        await a.engine.syncNow()
+        later(AWAY)
+        await b.engine.syncNow()
+        expect(answers.slice(-2)).toEqual(['PLACE_FORGOTTEN', 'page from the start'])
+        expect(standIn.song('s1')).toBeNull()
+        expect(await b.name('stays')).toBe('Stays')
+        expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
+    })
+})
+
+describe('when the service refuses the Account, or another signs in', () => {
+    it('an Account refused is said so, and nothing is removed', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Kept', 'account')
+        await a.engine.syncNow()
+        standIn.refuseAccount('suspended')
+        await a.engine.syncNow()
+        expect(a.engine.state.session).toEqual({kind: 'refused', profile: PROFILE, reason: 'suspended'})
+        expect(await a.name('s1')).toBe('Kept')
+    })
+
+    it('another Account signing in after a sign-in ended takes the first one\'s songs off the device', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('sent', 'Sent', 'account')
+        await a.engine.syncNow()
+        standIn.endSignIn()
+        await a.engine.syncNow()
+        await a.edit('sent', 'Sent, then edited')
+        await a.add('local', 'Local', 'device')
+        standIn.signInAs({id: 'profile-two-abcdef', displayName: 'Two'})
+        await a.engine.refreshSignIn()
+        expect(a.engine.state.session).toMatchObject({kind: 'signed-in', profile: {id: 'profile-two-abcdef'}})
+        expect(await a.name('sent')).toBe('Sent, then edited')
+        expect(a.engine.state.songs.has('sent')).toBe(false)
+        expect(await a.name('local')).toBe('Local')
+    })
+})
+
+describe('signing out [0037]', () => {
+    it('sends what waits, then removes the Account\'s songs and keeps the Local Songs', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('synced', 'In the account', 'account')
+        await a.add('local', 'On the device', 'device')
+        expect(await a.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect(standIn.song('synced')?.song?.name).toBe('In the account')
+        expect(await a.library.song('synced')).toBeNull()
+        expect(await a.name('local')).toBe('On the device')
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        expect(standIn.calls).toContain('signIn.end')
+    })
+
+    it('when what waits cannot be sent, says which and keeps them as Local Songs if asked', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Unsent', 'account')
+        standIn.setOffline(true)
+        const outcome = await a.engine.signOut()
+        expect(outcome).toEqual({kind: 'waiting', songs: ['s1']})
+        expect(a.engine.state.signOut).toEqual({waiting: ['s1']})
+        await a.engine.finishSignOut(true)
+        expect(await a.name('s1')).toBe('Unsent')
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        expect((await a.memory.device()).endOwed).toBe(true)
+        standIn.setOffline(false)
+        await a.engine.refreshSignIn()
+        expect(standIn.calls.at(-2)).toBe('signIn.end')
+    })
+
+    it('removes them when the person says so', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Unsent', 'account')
+        standIn.setOffline(true)
+        await a.engine.signOut()
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'signed-out', kept: []})
+        expect(await a.library.song('s1')).toBeNull()
+    })
+
+    it('removes only the songs the person was asked about as they were: what changed since stays, as a Local Song', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('asked', 'Asked about', 'account')
+        await a.add('edited', 'Edited later', 'account')
+        standIn.setOffline(true)
+        expect(await a.engine.signOut()).toEqual({kind: 'waiting', songs: ['asked', 'edited']})
+        // While the question is open, another tab edits one of them and adds a song of its own.
+        const other = a.tab()
+        await a.edit('edited', 'Edited after the question', other)
+        await a.add('added', 'Added after the question', 'account', other)
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'signed-out', kept: ['edited', 'added']})
+        expect(await a.library.song('asked')).toBeNull()
+        expect(await a.name('edited')).toBe('Edited after the question')
+        expect(await a.name('added')).toBe('Added after the question')
+        // Kept as Local Songs: the signed-out device has no record of them.
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        expect((await a.memory.songs()).map(record => record.id)).toEqual([])
+    })
+
+    it('does nothing when another Account was signed in while the person was asked', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Unsent', 'account')
+        standIn.setOffline(true)
+        await a.engine.signOut()
+        // Another tab signs in to another Account meanwhile.
+        standIn.setOffline(false)
+        const other = a.tab()
+        const TWO = {id: 'profile-two-abcdef', displayName: 'Two'}
+        standIn.signInAs(TWO)
+        await other.refreshSignIn()
+        await a.add('theirs', 'The other Account\'s', 'account', other)
+        const calls = standIn.calls.length
+        expect(await a.engine.finishSignOut(false)).toEqual({kind: 'account-changed'})
+        expect(standIn.calls.slice(calls)).not.toContain('signIn.end')
+        expect(a.engine.state.session).toMatchObject({kind: 'signed-in', profile: TWO})
+        expect(a.engine.state.signOut).toBeNull()
+        expect(await a.name('theirs')).toBe('The other Account\'s')
+        // A sign-out asked for the first Account is refused the same way.
+        expect(await a.engine.signOut(PROFILE.id)).toEqual({kind: 'account-changed'})
+        expect(a.engine.state.session.kind).toBe('signed-in')
+    })
+
+    it('owes the service the end of a sign-out made offline, and pays it before a new sign-in', async () => {
+        const {a, standIn} = await signedIn()
+        standIn.setOffline(true)
+        expect(await a.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect((await a.memory.device()).endOwed).toBe(true)
+        expect(await a.engine.settleSignOut()).toBe(false)
+        standIn.setOffline(false)
+        expect(await a.engine.settleSignOut()).toBe(true)
+        expect((await a.memory.device()).endOwed).toBe(false)
+        // The sign-in that follows is not ended when the App opens on its return.
+        standIn.signInAs(PROFILE)
+        const calls = standIn.calls.length
+        await a.engine.start()
+        expect(standIn.calls.slice(calls)).not.toContain('signIn.end')
+        expect(a.engine.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+    })
+})
+
+describe('an answer holds only for the Account it was asked for', () => {
+    it('a new song chosen for another Account, or asked while nobody was signed in, stays on this device', async () => {
+        const {a, standIn} = await signedIn()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'One', folderId: null})
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's2', name: 'Two', folderId: null})
+        expect(await a.engine.songAdded('s1', {place: 'account', account: 'profile-two-abcdef'})).toEqual({place: 'device', notKept: {kind: 'account-changed'}})
+        expect(await a.engine.songAdded('s2', {place: 'device', account: null})).toEqual({place: 'device', notKept: {kind: 'account-changed'}})
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(standIn.song('s1')).toBeNull()
+        // The last choice of the Account signed in is not the other one's.
+        expect(a.engine.state.lastPlace).toBe('account')
+    })
+
+    it('a choice for the Account signed in once it signed out puts the song on this device', async () => {
+        const {a} = await signedIn()
+        const asked = chosen('account', a.engine)
+        await a.engine.signOut()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'One', folderId: null})
+        expect(await a.engine.songAdded('s1', asked)).toEqual({place: 'device', notKept: {kind: 'account-changed'}})
+        // Asked for nobody, and nobody signed in: nothing to say.
+        expect(await a.engine.songAdded('s1', {place: 'device', account: null})).toBeNull()
+    })
+
+    it('a song defaulted to this device stays local without changing the last choice', async () => {
+        const {a, standIn} = await signedIn()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'Downloaded', folderId: null})
+        expect(await a.engine.songAdded('s1', 'device')).toEqual({place: 'device', notKept: null})
+        await a.engine.syncNow()
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(standIn.song('s1')).toBeNull()
+        expect(a.engine.state.lastPlace).toBe('account')
+        // Signed out: nothing to say about a place.
+        await a.engine.signOut()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's2', name: 'Downloaded Signed Out', folderId: null})
+        expect(await a.engine.songAdded('s2', 'device')).toBeNull()
+    })
+
+    it('songs chosen to move for another Account do not move', async () => {
+        const {a} = await signedIn()
+        await a.add('s1', 'One', 'device')
+        expect(await a.engine.moveToAccount(['s1'], {account: 'profile-two-abcdef'})).toEqual({kind: 'account-changed'})
+        expect(a.engine.state.songs.size).toBe(0)
+        expect(await a.engine.moveToAccount(['s1'], {account: PROFILE.id})).toMatchObject({kind: 'moved', done: ['s1']})
+    })
+})
+
+describe('folders', () => {
+    it('travel with Synced Songs, and a removal leaves the songs out of the folder', async () => {
+        const {a, b} = await signedIn()
+        await a.library.writeFolder({id: 'folder-1', name: 'Favourites', sortOrder: 'alphabetical'})
+        await a.engine.folderSaved('folder-1')
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 's1', name: 'In it', folderId: 'folder-1'})
+        await a.engine.songAdded('s1', chosen('account', a.engine))
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(b.library.foldersById.get('folder-1')?.name).toBe('Favourites')
+        expect((await b.library.song('s1'))?.folderId).toBe('folder-1')
+        await b.library.removeFolder('folder-1')
+        await b.engine.folderRemoved('folder-1')
+        await b.engine.songSaved('s1')
+        await b.engine.syncNow()
+        await a.engine.syncNow()
+        expect(a.library.foldersById.has('folder-1')).toBe(false)
+        expect((await a.library.song('s1'))?.folderId).toBeNull()
+        expect(a.engine.state.changedElsewhere).toEqual([])
+    })
+
+    async function folder(device: TestDevice, id: string, name = id) {
+        await device.library.writeFolder({id, name, sortOrder: 'alphabetical'})
+        await device.engine.folderSaved(id)
+    }
+
+    it('a folder of Local Songs only stays on its device, and goes to the Account with its first Synced Song', async () => {
+        const {a, b, standIn} = await signedIn()
+        await folder(a, 'empty')
+        await folder(a, 'mine')
+        await a.addIn('l1', 'Mine', 'mine', 'device')
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('empty')).toBeNull()
+        expect(standIn.folder('mine')).toBeNull()
+        expect([...b.library.foldersById.keys()]).toEqual([])
+        // A Synced Song moved into it, or a song in it moved to the Account, takes it there.
+        await a.file('s1', 'empty')
+        await a.engine.moveToAccount(['l1'])
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('empty')).toMatchObject({name: 'empty', removed: false})
+        expect(standIn.folder('mine')).toMatchObject({name: 'mine', removed: false})
+        expect([...b.library.foldersById.keys()].sort()).toEqual(['empty', 'mine'])
+        expect((await b.library.song('s1'))?.folderId).toBe('empty')
+        expect((await b.library.song('l1'))?.folderId).toBe('mine')
+    })
+
+    it('a folder emptied of Synced Songs here leaves the Account and stays here, and elsewhere only while a Local Song is in it', async () => {
+        const {a, b, standIn} = await signedIn()
+        await folder(a, 'moved-out')
+        await folder(a, 'moved-back')
+        await folder(a, 'deleted-from')
+        await a.addIn('s1', 'One', 'moved-out', 'account')
+        await a.addIn('s2', 'Two', 'moved-back', 'account')
+        await a.addIn('s3', 'Three', 'deleted-from', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect([...b.library.foldersById.keys()].sort()).toEqual(['deleted-from', 'moved-back', 'moved-out'])
+        // B files a song of its own in one of them, which A never knew of.
+        await b.addIn('b-local', 'B only', 'moved-out', 'device')
+        await a.file('s1', null)
+        await a.engine.moveToDevice(['s2'])
+        await a.library.removeSong('s3')
+        await a.engine.songRemoved('s3')
+        await a.engine.syncNow()
+        for (const id of ['moved-out', 'moved-back', 'deleted-from'])
+            expect(standIn.folder(id), id).toMatchObject({removed: true})
+        expect([...a.library.foldersById.keys()].sort()).toEqual(['deleted-from', 'moved-back', 'moved-out'])
+        expect((await a.library.song('s2'))?.folderId).toBe('moved-back')
+        await b.engine.syncNow()
+        expect([...b.library.foldersById.keys()]).toEqual(['moved-out'])
+        expect((await b.library.song('b-local'))?.folderId).toBe('moved-out')
+        expect((await b.library.song('s1'))?.folderId).toBeNull()
+        // Kept as its own, B does not send it back; given a Synced Song again, A does.
+        await b.engine.syncNow()
+        expect(standIn.folder('moved-out')).toMatchObject({removed: true})
+        await a.file('s1', 'moved-out')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(standIn.folder('moved-out')).toMatchObject({removed: false})
+        expect((await b.library.song('s1'))?.folderId).toBe('moved-out')
+    })
+
+    it('a folder emptied and filled again before a pass stays on the Account', async () => {
+        const {a, standIn} = await signedIn()
+        await folder(a, 'f')
+        await a.addIn('s1', 'One', 'f', 'account')
+        await a.add('s2', 'Two', 'account')
+        await a.engine.syncNow()
+        await a.file('s1', null)
+        await a.file('s2', 'f')
+        await a.engine.syncNow()
+        expect(standIn.folder('f')).toMatchObject({removed: false})
+        expect(await a.memory.folder('f')).toMatchObject({pending: null, held: true})
+    })
+
+    it('a folder emptied on this device by a change read from the Account is not taken off by this device', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {songs} = w.standIn.service
+        // B cannot read s2, as a build that does not know a song's format cannot.
+        const get: MusicService['songs']['get'] = async input => {
+            const answer = await songs.get(input)
+            return answer.ok && input.id === 's2' ? {ok: true, value: {...answer.value, file: new File(['not a song'], 's2.json.gz')}} : answer
+        }
+        const a = w.device()
+        const b = w.device({service: {...w.standIn.service, songs: {...songs, get}}})
+        await a.engine.start()
+        await b.engine.start()
+        await folder(a, 'f')
+        await a.addIn('s1', 'One', 'f', 'account')
+        await a.addIn('s2', 'Two', 'f', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.library.song('s2')).toBeNull()
+        await a.file('s1', null)
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await b.engine.syncNow()
+        expect(w.standIn.folder('f')).toMatchObject({removed: false})
+        expect(await b.memory.folder('f')).toMatchObject({pending: null, held: false})
+        await a.engine.syncNow()
+        expect((await a.library.song('s2'))?.folderId).toBe('f')
+        expect(a.library.foldersById.has('f')).toBe(true)
+    })
+})
+
+describe('two tabs of one device', () => {
+    it('do not send the same change twice', async () => {
+        const {a, standIn} = await signedIn()
+        const other = a.tab()
+        await other.start()
+        await a.add('s1', 'Once', 'account')
+        await Promise.all([a.engine.syncNow(), other.syncNow(), a.engine.syncNow()])
+        expect(standIn.calls.filter(call => call === 'songs.put')).toHaveLength(1)
+    })
+
+    it('do not fetch one change twice, and each sees what the other did', async () => {
+        const {a, b, standIn} = await signedIn()
+        const other = b.tab()
+        await other.start()
+        await a.add('s1', 'Arrives', 'account')
+        await a.engine.syncNow()
+        const gets = standIn.calls.filter(call => call === 'songs.get').length
+        await Promise.all([b.engine.syncNow(), other.syncNow()])
+        expect(standIn.calls.filter(call => call === 'songs.get').length - gets).toBe(1)
+        expect(other.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('an edit in one tab while the other sends is not lost', async () => {
+        const {a, standIn, later} = await signedIn()
+        const other = a.tab()
+        await other.start()
+        await a.add('s1', 'v1', 'account')
+        later(SEND_HOLD_MS)
+        const sending = other.nudge()
+        await a.edit('s1', 'v2')
+        await sending
+        later(SEND_HOLD_MS)
+        await a.engine.nudge()
+        expect(standIn.song('s1')?.song?.name).toBe('v2')
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+})
+
+/** A point a step waits at until the test lets it go on, and whether the step reached it. */
+function gate() {
+    let open = () => {}
+    let reached = false
+    const opened = new Promise<void>(resolve => { open = resolve })
+    return {
+        opened,
+        open,
+        get reached() { return reached },
+        /** Waits here until the test opens the gate. */
+        async pass() {
+            reached = true
+            await opened
+        },
+    }
+}
+type Gate = ReturnType<typeof gate>
+
+/**
+ * An editor, as the Composer is one, holding the song `id` open in a tab (`engine`): it keeps the
+ * version it opened, each save says which version it was made from, and it goes on with the song
+ * its save was written to. Its saves take turns as the App's editors' do (SaveTurns): each takes
+ * the song as the editor holds it and the version it holds as it begins.
+ */
+async function openIn(engine: SyncEngine, id: string) {
+    const first = await engine.openSong(id)
+    if (first === null) throw new Error(`no song ${id}`)
+    let song = first.song
+    let opened: OpenedVersion = first.opened
+    const turns = new SaveTurns<string, EditedSave>()
+    return {
+        get opened() { return opened },
+        get song() { return song },
+        /** Saves the song as the editor holds it, with `patch`, which stands for any edit made now. */
+        save(patch: Partial<SerializedSong>, on = engine): Promise<EditedSave> {
+            song = {...song, ...patch}
+            return turns.ask('editor', async () => {
+                const saved = await on.saveEdited(song, opened, copyName)
+                opened = saved.opened
+                song = {...song, id: opened.id, name: opened.name, folderId: opened.folderId}
+                if (saved.kind === 'copied') song = {...song, library: saved.song.library}
+                return saved
+            })
+        },
+        /** Opens the song again, as an editor with no unsaved change does when a newer version came. */
+        async reopen() {
+            const again = await engine.openSong(opened.id)
+            if (again === null) throw new Error(`no song ${opened.id}`)
+            song = again.song
+            opened = again.opened
+        },
+    }
+}
+
+/** Writes `patch` over the song `id` on `device` as the App's list of songs does: read inside the lock. */
+function writeAsTheList(device: {library: DeviceLibrary, engine: SyncEngine}, id: string, patch: Partial<SerializedSong>) {
+    return device.engine.songWritten(id, async () => {
+        const now = await device.library.song(id)
+        if (now !== null) await device.library.writeSong({...now, ...patch})
+    }, false)
+}
+
+/** An edit of the song `id` made on `device` outside any editor, with `patch`. */
+async function editOn(device: {library: DeviceLibrary, engine: SyncEngine}, id: string, patch: Partial<SerializedSong>) {
+    const song = await device.library.song(id)
+    if (song === null) throw new Error(`no song ${id}`)
+    await device.library.writeSong({...song, ...patch})
+    await device.engine.songSaved(id)
+}
+
+/**
+ * Every song a person could still find of the song `id`: on each device, with its copies and the
+ * version it holds beside the song, and in the Account, as it is there or as it was deleted.
+ */
+async function everything(devices: {library: DeviceLibrary, memory: SyncMemory}[], standIn: {song(id: string): {song: SerializedSong | null} | null}, id: string) {
+    const songs: SerializedSong[] = []
+    for (const device of devices) {
+        songs.push(...await device.library.songs())
+        const held = (await device.memory.song(id))?.other?.song
+        if (held !== undefined) songs.push(held)
+    }
+    const account = standIn.song(id)?.song
+    if (account !== undefined && account !== null) songs.push(account)
+    return songs
+}
+
+describe('an editor that holds a song open [0037]', () => {
+    /** s1 in the Account and on both devices, B's editor holding it open as it was then. */
+    async function opened() {
+        const w = await signedIn()
+        await w.a.add('s1', 'Base', 'account')
+        await w.a.engine.syncNow()
+        await w.b.engine.syncNow()
+        const editor = await openIn(w.b.engine, 's1')
+        return {...w, editor}
+    }
+
+    it('a save made from the version on the device is an edit as any other, sent to the Account', async () => {
+        const {b, editor, standIn} = await opened()
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+        expect((await b.library.song('s1'))?.bpm).toBe(111)
+        expect(b.engine.state.songs.get('s1')?.status).toBe('waiting')
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song?.bpm).toBe(111)
+        // Its own save sent does not make the next one look older than the device.
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'saved'})
+        expect(b.engine.state.changedElsewhere).toEqual([])
+    })
+
+    it('a save made from a version older than one taken from the Account since is kept as this device\'s, the Account\'s held beside it', async () => {
+        const {a, b, editor, standIn} = await opened()
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        // B had no edit of its own, so it took A's version without asking, under the open editor.
+        await b.engine.syncNow()
+        expect((await b.library.song('s1'))?.bpm).toBe(233)
+        expect(await b.engine.changedSince(editor.opened)).toBe(true)
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'kept-apart', opened: {id: 's1'}})
+        expect((await b.library.song('s1'))?.bpm).toBe(111)
+        expect((await b.engine.heldVersion('s1'))?.bpm).toBe(233)
+        expect(b.engine.state.changedElsewhere).toEqual(['s1'])
+        // Nothing is sent until the person picks.
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song?.bpm).toBe(233)
+        // The editor goes on from the version it saved, which is this device's now.
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'saved'})
+        const versions = await b.engine.versions('s1')
+        // The time the Account's version was written there is the service's, kept to show.
+        expect(versions?.held.changedAt).toEqual(expect.any(Number))
+        expect(versions?.device.song.bpm).toBe(112)
+        await b.engine.resolveConflict('s1', 'device', copyName)
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song?.bpm).toBe(112)
+    })
+
+    it('kept apart, the person can keep both: the editor\'s becomes a separate Local Song', async () => {
+        const {a, b, editor} = await opened()
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await editor.save({bpm: 111})
+        expect(await b.engine.resolveConflict('s1', 'both', copyName)).toEqual({kind: 'resolved'})
+        expect((await b.library.song('s1'))?.bpm).toBe(233)
+        const copy = [...b.library.songsById.values()].find(song => song.id !== 's1')
+        expect(copy).toMatchObject({name: 'Base (this device)', bpm: 111})
+        // The editor holds a version older than the device's again: its next save is kept apart.
+        expect(await b.engine.changedSince(editor.opened)).toBe(true)
+    })
+
+    it('an editor with no unsaved change sees that a newer version came, and opens it', async () => {
+        const {a, b, editor} = await opened()
+        expect(await b.engine.changedSince(editor.opened)).toBe(false)
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.engine.changedSince(editor.opened)).toBe(true)
+        await editor.reopen()
+        expect(editor.song.bpm).toBe(233)
+        expect(await b.engine.changedSince(editor.opened)).toBe(false)
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+        expect(b.engine.state.changedElsewhere).toEqual([])
+    })
+
+    it('a song deleted on another device while it was open: the save is kept as a song only on this device, which the editor goes on with', async () => {
+        const {a, b, editor, standIn} = await opened()
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.library.song('s1')).toBeNull()
+        const saved = await editor.save({bpm: 111})
+        expect(saved).toMatchObject({kind: 'copied', why: 'deleted-elsewhere', name: 'Base'})
+        expect(editor.opened.id).not.toBe('s1')
+        expect(await b.library.song(editor.opened.id)).toMatchObject({name: 'Base', bpm: 111})
+        expect(b.engine.state.songs.has(editor.opened.id)).toBe(false)
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.state).toBe('deleted')
+        // Said once: the next save is an edit of a Local Song as any other.
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'saved'})
+    })
+
+    it('a song deleted on another device while it was open with an edit not sent stays here, and the save is said', async () => {
+        const {a, b, editor} = await opened()
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        await b.engine.nudge()
+        expect(b.engine.state.keptAsLocal).toEqual(['s1'])
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'kept-local', opened: {id: 's1'}})
+        expect((await b.library.song('s1'))?.bpm).toBe(112)
+    })
+
+    it('a song deleted here, in another tab, is not brought back, and the save is not dropped: it is a new Local Song, said', async () => {
+        const {b, editor} = await opened()
+        const other = b.tab()
+        expect(await other.songRemoving('s1', () => b.library.removeSong('s1'), await other.seen('s1'))).toBe('removed')
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'copied', why: 'gone'})
+        expect(await b.library.song('s1')).toBeNull()
+        expect(await b.library.song(editor.opened.id)).toMatchObject({name: 'Base', bpm: 111})
+    })
+
+    it('a song taken off this device by a sign-out: the save is kept as a new Local Song, said', async () => {
+        const {b, editor, standIn} = await opened()
+        expect(await b.engine.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect(await b.library.song('s1')).toBeNull()
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'copied', why: 'gone'})
+        expect(await b.library.song(editor.opened.id)).toMatchObject({name: 'Base', bpm: 111})
+        expect(standIn.song('s1')?.song?.bpm).not.toBe(111)
+    })
+
+    it('a song deleted elsewhere before the editor opened it is not said to be deleted as it is saved', async () => {
+        const {a, b, standIn} = await opened()
+        await editOn(b, 's1', {bpm: 99})
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        await b.engine.nudge()
+        const editor = await openIn(b.engine, 's1')
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+        expect(standIn.song('s1')?.state).toBe('deleted')
+    })
+
+    it('two editors that opened the same version: the second save writes over neither, and goes on as a separate Local Song', async () => {
+        const {b, editor} = await opened()
+        const tab = b.tab()
+        const second = await openIn(tab, 's1')
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+        const saved = await second.save({bpm: 122})
+        expect(saved).toMatchObject({kind: 'copied', why: 'changed', name: 'Base (this device)'})
+        expect((await b.library.song('s1'))?.bpm).toBe(111)
+        expect(await b.library.song(second.opened.id)).toMatchObject({name: 'Base (this device)', bpm: 122})
+        expect(b.engine.state.songs.has(second.opened.id)).toBe(false)
+        // Each goes on with its own song.
+        expect(await second.save({bpm: 123})).toMatchObject({kind: 'saved'})
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'saved'})
+        expect((await b.library.song('s1'))?.bpm).toBe(112)
+    })
+
+    it('two editors of a song deleted elsewhere: the first save keeps it, the second is kept beside it', async () => {
+        const {a, b, editor} = await opened()
+        const second = await openIn(b.tab(), 's1')
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        const first = await editor.save({bpm: 111})
+        expect(first).toMatchObject({kind: 'copied', why: 'deleted-elsewhere'})
+        const kept = await second.save({bpm: 122})
+        // The song deleted elsewhere is said once; the second save is a song of its own as well.
+        expect(kept).toMatchObject({kind: 'copied', why: 'gone'})
+        const bpms = (await b.library.songs()).map(song => song.bpm)
+        expect(bpms).toEqual(expect.arrayContaining([111, 122]))
+    })
+
+    it('a rename or a move to a folder made meanwhile is no conflict: the save keeps them, "no folder" too', async () => {
+        const {a, b, editor, standIn} = await opened()
+        await writeAsTheList(b, 's1', {name: 'Renamed', folderId: 'folder-1'})
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+        expect(await b.library.song('s1')).toMatchObject({name: 'Renamed', folderId: 'folder-1', bpm: 111})
+        expect(editor.song).toMatchObject({name: 'Renamed', folderId: 'folder-1'})
+        // Taken out of every folder, in another tab: the editor's save does not put it back.
+        await writeAsTheList({library: b.library, engine: b.tab()}, 's1', {folderId: null})
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'saved'})
+        expect((await b.library.song('s1'))?.folderId).toBeNull()
+        // A rename from the Account is kept the same way, and what the editor renames itself is its own.
+        await b.engine.syncNow()
+        await a.engine.syncNow()
+        await writeAsTheList(a, 's1', {name: 'Renamed on A'})
+        await a.engine.syncNow()
+        const editorA = await openIn(a.engine, 's1')
+        await b.engine.syncNow()
+        expect((await b.library.song('s1'))?.name).toBe('Renamed on A')
+        // A version from the Account that changes only the name is no conflict either.
+        expect(await editor.save({bpm: 113})).toMatchObject({kind: 'saved'})
+        expect(await b.library.song('s1')).toMatchObject({name: 'Renamed on A', bpm: 113})
+        expect(await editorA.save({name: 'Mine'})).toMatchObject({kind: 'saved'})
+        expect((await a.library.song('s1'))?.name).toBe('Mine')
+        expect(standIn.song('s1')?.song?.name).toBe('Renamed on A')
+    })
+
+    it('a held version never holds work of this device\'s own: a rename on a version taken, then a save from an older one, keeps both apart', async () => {
+        const {a, b, editor, standIn} = await opened()
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        // A rename from the list of songs, on top of A's version, not sent yet.
+        await writeAsTheList(b, 's1', {name: 'Renamed on B'})
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'copied', why: 'changed', name: 'Renamed on B (this device)'})
+        expect(await b.engine.heldVersion('s1')).toBeNull()
+        expect(await b.library.song('s1')).toMatchObject({name: 'Renamed on B', bpm: 233})
+        // A newer version from the Account, then a sign-out: nothing of this device's is lost.
+        await editOn(a, 's1', {bpm: 234})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.engine.signOut()).toMatchObject({kind: 'waiting'})
+        expect(await b.engine.finishSignOut(true)).toMatchObject({kind: 'signed-out'})
+        const all = await everything([a, b], standIn, 's1')
+        expect(all.some(song => song.name === 'Renamed on B' && song.bpm === 233)).toBe(true)
+        expect(all.some(song => song.bpm === 111)).toBe(true)
+        expect(all.some(song => song.bpm === 234)).toBe(true)
+    })
+
+    it('moved back to a device elsewhere after this one took a newer version: the editor\'s save is kept apart, the song stays as it is', async () => {
+        const {a, b, editor} = await opened()
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.engine.moveToDevice(['s1'])
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(b.engine.state.songs.has('s1')).toBe(false)
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'copied', why: 'changed'})
+        expect((await b.library.song('s1'))?.bpm).toBe(233)
+        expect((await b.library.song(editor.opened.id))?.bpm).toBe(111)
+    })
+
+    it('a pick that fails after the copy was made says what it did', async () => {
+        const {a, b, editor} = await opened()
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await editor.save({bpm: 111})
+        b.library.writeSong = async () => { throw new Error('the disk is full') }
+        const failed = await b.engine.resolveConflict('s1', 'both', copyName).then(() => null, (error: unknown) => error)
+        expect(failed).toBeInstanceOf(PickFailed)
+        expect(failed).toMatchObject({copy: 'Base (this device)', replaced: false})
+        expect([...b.library.songsById.values()].find(song => song.id !== 's1')?.bpm).toBe(111)
+    })
+
+    describe('a song\'s mark is noted before the song is written [third reading]', () => {
+        it('a save whose mark cannot be noted writes nothing, and fails, so that the editor keeps its work', async () => {
+            const {b, editor} = await opened()
+            const changeWrites = b.memory.changeWrites.bind(b.memory)
+            b.memory.changeWrites = async () => { throw new Error('the disk is full') }
+            await expect(editor.save({bpm: 111})).rejects.toThrow('the disk is full')
+            b.memory.changeWrites = changeWrites
+            expect((await b.library.song('s1'))?.bpm).not.toBe(111)
+        })
+
+        it('a save whose song cannot be written leaves a newer mark: an older editor\'s save is kept apart, not written over it', async () => {
+            const {b, editor} = await opened()
+            const older = await openIn(b.tab(), 's1')
+            const write = b.library.writeSong.bind(b.library)
+            b.library.writeSong = async () => { throw new Error('the disk is full') }
+            await expect(editor.save({bpm: 111})).rejects.toThrow('the disk is full')
+            b.library.writeSong = write
+            expect(await older.save({bpm: 122})).toMatchObject({kind: 'copied', why: 'changed'})
+            expect((await b.library.song(older.opened.id))?.bpm).toBe(122)
+        })
+
+        it('a song written with no mark since an editor opened it with none: the save compares what it opened, and is kept apart', async () => {
+            const w = world()
+            const a = w.device()
+            await a.engine.start()
+            await a.library.writeSong({...buildComposedSong().serialize(), id: 'mine', name: 'Mine', folderId: null})
+            const editor = await openIn(a.engine, 'mine')
+            expect(editor.opened.content).toBeNull()
+            // A tab of an older build writes it, noting no mark.
+            const now = await a.library.song('mine')
+            if (now === null) throw new Error('no song')
+            await a.library.writeSong({...now, bpm: 199})
+            expect(await a.engine.changedSince(editor.opened)).toBe(true)
+            expect(await editor.save({bpm: 111})).toMatchObject({kind: 'copied', why: 'changed', name: 'Mine (this device)'})
+            expect((await a.library.song('mine'))?.bpm).toBe(199)
+            // With nothing written meanwhile, a save with no mark is written as it was.
+            const fresh = await openIn(a.engine, 'mine')
+            expect(await fresh.save({bpm: 200})).toMatchObject({kind: 'saved'})
+        })
+    })
+
+    it('two saves of one editor asked at once take turns: the second writes the newest edit, over the first, never as a separate song', async () => {
+        const {b, editor} = await opened()
+        const held = gate()
+        const write = b.library.writeSong.bind(b.library)
+        b.library.writeSong = async song => {
+            if (song.bpm === 111) await held.pass()
+            return write(song)
+        }
+        const first = editor.save({bpm: 111})
+        await vi.waitFor(() => expect(held.reached).toBe(true))
+        const second = editor.save({bpm: 112})
+        // Asked again before the second began: it joins it.
+        const third = editor.save({bpm: 113})
+        held.open()
+        expect(await first).toMatchObject({kind: 'saved'})
+        expect(await second).toMatchObject({kind: 'saved'})
+        expect(await third).toBe(await second)
+        expect((await b.library.song('s1'))?.bpm).toBe(113)
+        expect((await b.library.songs()).map(song => song.id)).toEqual(['s1'])
+    })
+
+    it('a chart the generator made, deleted in another tab, then rolled again: the roll writes nothing over the record that is gone', async () => {
+        const w = world()
+        const a = w.device()
+        await a.engine.start()
+        await a.add('chart', 'Generated')
+        // Its first mark comes back as the dialog reads it, just made.
+        const seen = await a.engine.seen('chart')
+        expect(seen.mark).not.toBeNull()
+        const tab = a.tab()
+        expect(await tab.songRemoving('chart', () => a.library.removeSong('chart'), await tab.seen('chart'))).toBe('removed')
+        const write = vi.fn(async () => a.library.writeSong({...buildComposedSong().serialize(), id: 'chart', name: 'Generated', folderId: null, bpm: 144}))
+        expect(await a.engine.replaceUnchanged('chart', seen, write)).toBeNull()
+        expect(write).not.toHaveBeenCalled()
+        expect(await a.library.song('chart')).toBeNull()
+        // Not deleted: a roll replaces it, and gives the next roll its mark.
+        await a.add('chart-2', 'Generated')
+        const before = await a.engine.seen('chart-2')
+        const after = await a.engine.replaceUnchanged('chart-2', before, async () => {})
+        expect(after?.mark).not.toBe(before.mark)
+    })
+
+    it('the version held is the Account\'s exactly, and a folder this device cleared since stays cleared when the person keeps it', async () => {
+        const {a, b, editor, standIn} = await opened()
+        await a.library.writeFolder({id: 'folder-1', name: 'Festival', sortOrder: 'date-created'})
+        await a.engine.folderSaved('folder-1')
+        await editOn(a, 's1', {bpm: 233, folderId: 'folder-1'})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(await b.library.song('s1')).toMatchObject({bpm: 233, folderId: 'folder-1'})
+        // The folder removed on A: B takes its songs out of it; the Account's song still names it.
+        await a.library.removeFolder('folder-1')
+        await a.engine.folderRemoved('folder-1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect((await b.library.song('s1'))?.folderId).toBeNull()
+        expect(await editor.save({bpm: 111})).toMatchObject({kind: 'kept-apart'})
+        const held = await b.engine.heldVersion('s1')
+        const account = standIn.song('s1')?.song
+        expect(held !== null && account !== null && account !== undefined && sameSong(held, account)).toBe(true)
+        expect(await b.engine.resolveConflict('s1', 'account', copyName)).toEqual({kind: 'resolved'})
+        expect(await b.library.song('s1')).toMatchObject({bpm: 233, folderId: null})
+        // And what this device gave it is sent.
+        expect(b.engine.state.songs.get('s1')?.status).not.toBe('changed-elsewhere')
+        await b.engine.syncNow()
+        expect(standIn.song('s1')?.song).toMatchObject({bpm: 233, folderId: null})
+    })
+
+    it('a copy forgets what its original was published as, and the editor that goes on with it does too', async () => {
+        const {b, editor} = await opened()
+        const published = {publishedAs: {id: 'published-song-0001'}}
+        await writeAsTheList(b, 's1', {library: published})
+        const other = await openIn(b.tab(), 's1')
+        await other.save({bpm: 99})
+        const copied = await editor.save({bpm: 111, library: published})
+        expect(copied).toMatchObject({kind: 'copied', why: 'changed'})
+        expect(editor.song.library).toBeUndefined()
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'saved'})
+        expect((await b.library.song(editor.opened.id))?.library).toBeUndefined()
+    })
+
+    it('"Delete all songs" waits for a save under way, removes the marks of what it removes, and a save after it keeps its song as a new one only on this device', async () => {
+        const {b, editor} = await opened()
+        const held = gate()
+        const write = b.library.writeSong.bind(b.library)
+        b.library.writeSong = async song => {
+            if (song.bpm === 111) await held.pass()
+            return write(song)
+        }
+        const saving = editor.save({bpm: 111})
+        await vi.waitFor(() => expect(held.reached).toBe(true))
+        let cleared = false
+        const clearing = b.engine.songsCleared(async () => {
+            for (const song of await b.library.songs()) if (song.id !== null) await b.library.removeSong(song.id)
+            cleared = true
+        })
+        await vi.waitFor(() => expect(b.waiting()).toBe(true))
+        expect(cleared).toBe(false)
+        held.open()
+        expect(await saving).toMatchObject({kind: 'saved'})
+        await clearing
+        expect(await b.library.songs()).toEqual([])
+        expect(await b.memory.writes('s1')).toBeUndefined()
+        expect(await editor.save({bpm: 112})).toMatchObject({kind: 'copied', why: 'gone'})
+        expect((await b.library.song(editor.opened.id))?.bpm).toBe(112)
+    })
+
+    it('a write that changes nothing gives no new mark, so that a deletion asked meanwhile still goes on', async () => {
+        const {b} = await opened()
+        const seen = await b.engine.seen('s1')
+        await writeAsTheList(b, 's1', {name: 'Base', folderId: null})
+        expect(await b.engine.songRemoving('s1', () => b.library.removeSong('s1'), seen)).toBe('removed')
+    })
+
+    it('a pick done, when a step after it fails, answers that it was done', async () => {
+        const {a, b, editor} = await opened()
+        await editOn(a, 's1', {bpm: 233})
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await editor.save({bpm: 111})
+        b.library.refreshed = () => { throw new Error('the list of songs') }
+        expect(await b.engine.resolveConflict('s1', 'account', copyName)).toEqual({kind: 'resolved'})
+        expect((await b.library.song('s1'))?.bpm).toBe(233)
+    })
+
+    describe('a deletion acts on the song as the person was asked about it', () => {
+        it('not once it was written since: it stays', async () => {
+            const {b, editor} = await opened()
+            const seen = await b.engine.seen('s1')
+            await editor.save({bpm: 111})
+            expect(await b.engine.songRemoving('s1', () => b.library.removeSong('s1'), seen)).toBe('changed')
+            expect((await b.library.song('s1'))?.bpm).toBe(111)
+            expect(b.engine.state.songs.get('s1')?.status).toBe('waiting')
+        })
+
+        it('not once a version from the Account made it changed on another device: it stays, marked', async () => {
+            const {a, b} = await opened()
+            await editOn(b, 's1', {bpm: 99})
+            const seen = await b.engine.seen('s1')
+            await editOn(a, 's1', {bpm: 233})
+            await a.engine.syncNow()
+            await b.engine.syncNow()
+            expect(b.engine.state.changedElsewhere).toEqual(['s1'])
+            expect(await b.engine.songRemoving('s1', () => b.library.removeSong('s1'), seen)).toBe('changed')
+            expect((await b.library.song('s1'))?.bpm).toBe(99)
+        })
+
+        it('and a save under way when it is asked is kept, whichever goes first', async () => {
+            const {b, editor} = await opened()
+            const seen = await b.engine.seen('s1')
+            const held = gate()
+            const write = b.library.writeSong.bind(b.library)
+            b.library.writeSong = async song => {
+                if (song.bpm === 111) await held.pass()
+                return write(song)
+            }
+            const saving = editor.save({bpm: 111})
+            await vi.waitFor(() => expect(held.reached).toBe(true))
+            const removing = b.engine.songRemoving('s1', () => b.library.removeSong('s1'), seen)
+            await vi.waitFor(() => expect(b.waiting()).toBe(true))
+            held.open()
+            expect(await saving).toMatchObject({kind: 'saved'})
+            expect(await removing).toBe('changed')
+            // Never a song both there and to be deleted.
+            expect((await b.library.song('s1'))?.bpm).toBe(111)
+            expect((await b.memory.song('s1'))?.intent).toBe('synced')
+        })
+    })
+
+    describe('saves and versions that cross', () => {
+        it('a version that arrives while the save is under way', async () => {
+            const {a, b, editor, standIn} = await opened()
+            await editOn(a, 's1', {bpm: 233})
+            await a.engine.syncNow()
+            // B's write of A's version waits until the editor's save has begun.
+            const write = b.library.writeSong.bind(b.library)
+            const held = gate()
+            b.library.writeSong = async song => {
+                if (song.bpm === 233 && !held.reached) await held.pass()
+                return write(song)
+            }
+            const reading = b.engine.syncNow()
+            await vi.waitFor(() => expect(held.reached).toBe(true))
+            const saving = editor.save({bpm: 111})
+            await vi.waitFor(() => expect(b.waiting()).toBe(true))
+            held.open()
+            const [, saved] = await Promise.all([reading, saving])
+            expect(saved.kind).toBe('kept-apart')
+            expect((await b.library.song('s1'))?.bpm).toBe(111)
+            expect((await b.engine.heldVersion('s1'))?.bpm).toBe(233)
+            expect(standIn.song('s1')?.song?.bpm).toBe(233)
+        })
+
+        it('a save made while the version is fetched, before it is written', async () => {
+            const w = await signedIn()
+            const fetched = gate()
+            let gated = false
+            const service: MusicService = {
+                ...w.standIn.service,
+                songs: {
+                    ...w.standIn.service.songs,
+                    get: async input => {
+                        if (gated) await fetched.pass()
+                        return w.standIn.service.songs.get(input)
+                    },
+                },
+            }
+            const c = w.device({service})
+            await c.engine.start()
+            await w.a.add('s1', 'Base', 'account')
+            await w.a.engine.syncNow()
+            await c.engine.syncNow()
+            const editor = await openIn(c.engine, 's1')
+            gated = true
+            await editOn(w.a, 's1', {bpm: 233})
+            await w.a.engine.syncNow()
+            const reading = c.engine.syncNow()
+            await vi.waitFor(() => expect(fetched.reached).toBe(true))
+            expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
+            fetched.open()
+            await reading
+            expect((await c.library.song('s1'))?.bpm).toBe(111)
+            expect((await c.engine.heldVersion('s1'))?.bpm).toBe(233)
+            expect(c.engine.state.changedElsewhere).toEqual(['s1'])
+        })
+
+        it('an edit saved while a deletion from elsewhere is read keeps the song, as a Local Song', async () => {
+            const {a, b} = await opened()
+            await a.library.removeSong('s1')
+            await a.engine.songRemoved('s1')
+            await a.engine.syncNow()
+            await Promise.all([b.engine.syncNow(), writeAsTheList(b, 's1', {name: 'Saved as it went'})])
+            expect(await b.name('s1')).toBe('Saved as it went')
+            expect(b.engine.state.songs.has('s1')).toBe(false)
+        })
+    })
+
+    describe('the pick holds only for the versions the person was shown', () => {
+        async function marked() {
+            const w = await opened()
+            await editOn(w.a, 's1', {bpm: 233})
+            await w.a.engine.syncNow()
+            await editOn(w.b, 's1', {bpm: 99})
+            await w.b.engine.syncNow()
+            const versions = await w.b.engine.versions('s1')
+            if (versions === null) throw new Error('not marked')
+            return {...w, question: {account: versions.account, held: versions.held.version, edit: versions.edit}}
+        }
+
+        it('and does nothing once this device\'s version changed since', async () => {
+            const {b, question} = await marked()
+            await editOn(b, 's1', {bpm: 98})
+            expect(await b.engine.resolveConflict('s1', 'account', copyName, question)).toEqual({kind: 'changed'})
+            expect((await b.library.song('s1'))?.bpm).toBe(98)
+            expect(b.engine.mustChooseFirst('s1')).toBe(true)
+        })
+
+        it('and does nothing once the Account\'s version changed since', async () => {
+            const {a, b, question} = await marked()
+            await editOn(a, 's1', {bpm: 234})
+            await a.engine.syncNow()
+            await b.engine.syncNow()
+            expect((await b.engine.heldVersion('s1'))?.bpm).toBe(234)
+            expect(await b.engine.resolveConflict('s1', 'account', copyName, question)).toEqual({kind: 'changed'})
+            expect((await b.library.song('s1'))?.bpm).toBe(99)
+        })
+
+        it('and for the Account it was asked for, and says when there is nothing left to pick', async () => {
+            const {b, question} = await marked()
+            expect(await b.engine.resolveConflict('s1', 'account', copyName, {...question, account: 'profile-other-000001'})).toEqual({kind: 'account-changed'})
+            expect(await b.engine.resolveConflict('s1', 'device', copyName, question)).toEqual({kind: 'resolved'})
+            expect(await b.engine.resolveConflict('s1', 'device', copyName, question)).toEqual({kind: 'not-marked'})
+            expect(await b.engine.versions('s1')).toBeNull()
+        })
+    })
+})
+
+describe('nothing a person made is lost, in any order of events [0037]', () => {
+    // Each pair of these, in both orders and each inside the other's wait. On this device (b), three
+    // tabs each hold the song open in an editor, at the same version, the third saving twice at
+    // once ('save-twice'); a fourth made it with the chart generator and rolls it again
+    // ('re-roll'); a is another device.
+    const EVENTS = ['save-a', 'save-b', 'save-twice', 'arrives', 'rename', 'folder', 'delete-here', 'delete-elsewhere', 'delete-all', 're-roll', 'sign-out'] as const
+    type EventName = (typeof EVENTS)[number]
+
+    /** How to find each event's work in a song. */
+    const FIND: Partial<Record<EventName, (song: SerializedSong) => boolean>> = {
+        'save-a': song => song.bpm === 111,
+        'save-b': song => song.bpm === 122,
+        // The second of the two saves, which holds the edit of both.
+        'save-twice': song => song.bpm === 132,
+        'arrives': song => song.bpm === 233,
+        'rename': song => song.name.startsWith('Renamed'),
+        'folder': song => song.folderId === 'folder-1',
+        're-roll': song => song.bpm === 144,
+    }
+
+    /** A piece of work; exempt once the person deleted it knowingly. */
+    interface Work {
+        readonly label: EventName
+        exempt: boolean
+    }
+
+    async function scene() {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        let ending: Gate | null = null
+        const service: MusicService = {
+            ...w.standIn.service,
+            signIn: {
+                ...w.standIn.service.signIn,
+                end: async () => {
+                    await ending?.pass()
+                    return w.standIn.service.signIn.end()
+                },
+            },
+        }
+        const a = w.device()
+        const b = w.device({service})
+        await a.engine.start()
+        await b.engine.start()
+        await a.add('s1', 'Base', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        const tab = b.tab()
+        await tab.start()
+        const third = b.tab()
+        await third.start()
+        const editors = {'save-a': await openIn(b.engine, 's1'), 'save-b': await openIn(tab, 's1'), 'save-twice': await openIn(third, 's1')}
+        // The generator's chart, as it last wrote it.
+        const rolled = await b.library.song('s1')
+        if (rolled === null) throw new Error('no song s1')
+        const rollSeen = await b.engine.seen('s1')
+        // A step waits at its own write, inside the song's lock.
+        const pauses: {bpm: number, gate: Gate}[] = []
+        const pause = async (song: SerializedSong) => {
+            const at = pauses.findIndex(one => one.bpm === song.bpm)
+            if (at === -1) return
+            const [{gate: held}] = pauses.splice(at, 1)
+            await held.pass()
+        }
+        // What each write of s1 left on this device, by the mark it was noted under (before it).
+        const written = new Map<string, SerializedSong>()
+        const write = b.library.writeSong.bind(b.library)
+        const copy = b.library.copySong.bind(b.library)
+        b.library.writeSong = async song => {
+            await pause(song)
+            await write(song)
+            const mark = (await b.memory.writes('s1'))?.mark
+            const now = await b.library.song('s1')
+            if (song.id === 's1' && mark !== undefined && now !== null) written.set(mark, now)
+        }
+        b.library.copySong = async song => { await pause(song); return copy(song) }
+        /** The works the song held as it was then: deleted knowingly when it is deleted. */
+        const heldIn = (song: SerializedSong | null | undefined) => new Set(EVENTS.filter(event => {
+            const find = FIND[event]
+            return song !== null && song !== undefined && find !== undefined && find(song)
+        }))
+        const works: Work[] = []
+        const told: string[] = []
+        const BPM = {'save-a': 111, 'save-b': 122}
+        /** Takes the works in `known` as deleted knowingly, the ones done since too. */
+        const deletedKnowingly = (known: ReadonlySet<EventName>) => { for (const work of works) if (known.has(work.label)) work.exempt = true }
+        const exemptLater = new Set<EventName>()
+        const done = (label: EventName) => works.push({label, exempt: exemptLater.has(label)})
+
+        /** Does `event`, waiting at `held` at its own point of waiting when given. */
+        async function run(event: EventName, held: Gate | null) {
+            switch (event) {
+                case 'save-a':
+                case 'save-b': {
+                    const bpm = BPM[event]
+                    if (held !== null) pauses.push({bpm, gate: held})
+                    const saved = await editors[event].save({bpm})
+                    if (saved.kind !== 'saved') told.push(saved.kind)
+                    done(event)
+                    return
+                }
+                case 'save-twice': {
+                    // The second is asked for while the first is under way.
+                    if (held !== null) pauses.push({bpm: 131, gate: held})
+                    const first = editors[event].save({bpm: 131})
+                    const second = editors[event].save({bpm: 132})
+                    for (const saved of await Promise.all([first, second])) if (saved.kind !== 'saved') told.push(saved.kind)
+                    done(event)
+                    return
+                }
+                case 're-roll': {
+                    if (held !== null) pauses.push({bpm: 144, gate: held})
+                    const roll = {...rolled, bpm: 144}
+                    const replaced = await b.engine.replaceUnchanged('s1', rollSeen, () => b.library.writeSong(roll))
+                    // Written since, or gone: the roll is a chart of its own (VsrgGenerateDialog).
+                    if (replaced === null) {
+                        await b.library.copySong({...roll, id: null})
+                        told.push('rolled-apart')
+                    }
+                    done(event)
+                    return
+                }
+                case 'arrives':
+                case 'delete-elsewhere': {
+                    // The other device acts; this one reads it once the wait is over.
+                    const there = await a.library.song('s1')
+                    if (there !== null && event === 'arrives') {
+                        await editOn(a, 's1', {bpm: 233})
+                        await a.engine.syncNow()
+                        done(event)
+                    }
+                    if (there !== null && event === 'delete-elsewhere') {
+                        await a.library.removeSong('s1')
+                        await a.engine.songRemoved('s1')
+                        await a.engine.syncNow()
+                    }
+                    await held?.pass()
+                    await b.engine.syncNow()
+                    if (b.engine.state.keptAsLocal.includes('s1')) told.push('kept-as-local')
+                    return
+                }
+                case 'rename':
+                case 'folder': {
+                    let applied = false
+                    await b.engine.songWritten('s1', async () => {
+                        await held?.pass()
+                        const now = await b.library.song('s1')
+                        if (now === null) return
+                        applied = true
+                        await b.library.writeSong(event === 'rename' ? {...now, name: 'Renamed'} : {...now, folderId: 'folder-1'})
+                    }, false)
+                    // A rename or a move of a song no longer on the device is no work.
+                    if (applied) done(event)
+                    return
+                }
+                case 'delete-here': {
+                    const seen = await b.engine.seen('s1')
+                    // What the song held as the person was asked is what they delete.
+                    const known = seen.mark === null ? new Set<EventName>() : heldIn(written.get(seen.mark))
+                    await held?.pass()
+                    const removed = await b.engine.songRemoving('s1', () => b.library.removeSong('s1'), seen)
+                    if (removed === 'changed') told.push('not-removed')
+                    else {
+                        deletedKnowingly(known)
+                        for (const label of known) exemptLater.add(label)
+                    }
+                    return
+                }
+                case 'delete-all': {
+                    // Asked, then done: every song on this device as it is when it is done is deleted
+                    // knowingly; a save that waits for it is kept as a new song.
+                    await held?.pass()
+                    let known = new Set<EventName>()
+                    await b.engine.songsCleared(async () => {
+                        known = heldIn(await b.library.song('s1'))
+                        for (const song of await b.library.songs()) if (song.id !== null) await b.library.removeSong(song.id)
+                    })
+                    deletedKnowingly(known)
+                    for (const label of known) exemptLater.add(label)
+                    return
+                }
+                case 'sign-out': {
+                    ending = held
+                    let out = await b.engine.signOut()
+                    if (out.kind === 'waiting') {
+                        told.push('sign-out-asks')
+                        out = await b.engine.finishSignOut(true)
+                    }
+                    if (out.kind === 'signed-out' && out.kept.length > 0) told.push('kept-as-local')
+                    return
+                }
+            }
+        }
+
+        return {
+            run,
+            works,
+            told,
+            /** Whether a task waits for one of this device's locks. */
+            waiting: () => b.waiting(),
+            /** Both devices read and send, as they would on their own. */
+            async settle() {
+                for (const engine of [b.engine, a.engine, b.engine]) await engine.syncNow()
+            },
+            everything: () => everything([a, b], w.standIn, 's1'),
+            /** The songs made on this device beside the song itself: copies a save went to. */
+            copies: async () => (await b.library.songs()).filter(song => song.id !== 's1'),
+        }
+    }
+
+    async function play(first: EventName, second: EventName, how: 'after' | 'inside') {
+        const s = await scene()
+        if (how === 'after') {
+            await s.run(first, null)
+            await s.run(second, null)
+        } else {
+            const held = gate()
+            let firstDone = false
+            const one = s.run(first, held).finally(() => { firstDone = true })
+            await vi.waitFor(() => expect(held.reached || firstDone).toBe(true))
+            let secondDone = false
+            const two = s.run(second, null).finally(() => { secondDone = true })
+            // The second goes as far as it can while the first waits: to its end, or to a lock.
+            await vi.waitFor(() => expect(secondDone || s.waiting()).toBe(true))
+            held.open()
+            await Promise.all([one, two])
+        }
+        await s.settle()
+        const all = await s.everything()
+        for (const work of s.works) {
+            const find = FIND[work.label]
+            if (!work.exempt && find !== undefined) expect(all.some(find), `the work of ${work.label}`).toBe(true)
+        }
+        // Every song made beside it was said: a save that went to a separate song, a roll kept apart.
+        expect((await s.copies()).length).toBeLessThanOrEqual(s.told.filter(said => said === 'copied' || said === 'rolled-apart').length)
+        return s
+    }
+
+    for (const [index, first] of EVENTS.entries())
+        for (const second of EVENTS.slice(index + 1))
+            describe(`${first} and ${second}`, () => {
+                it(`${first}, then ${second}`, () => play(first, second, 'after'))
+                it(`${second}, then ${first}`, () => play(second, first, 'after'))
+                it(`${second} while ${first} waits`, () => play(first, second, 'inside'))
+                it(`${first} while ${second} waits`, () => play(second, first, 'inside'))
+            })
+
+    it('two saves of different editors, the second inside the first: both are kept, and the second is said', async () => {
+        const s = await play('save-a', 'save-b', 'inside')
+        expect(s.told).toEqual(['copied'])
+    })
+
+    it('two saves of one editor, the second asked while the first is under way: both are written over each other, none set aside', async () => {
+        const s = await play('save-twice', 'save-twice', 'inside')
+        expect(s.told).toEqual([])
+    })
+})
+
+describe('the device\'s memory in IndexedDB', () => {
+    it('serves the engine as the memory in this tab does', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const a = w.device({memory: indexedDbSyncMemory(`sync-test-${Math.random()}`)})
+        await a.engine.start()
+        await a.add('s1', 'Stored', 'account')
+        await a.engine.syncNow()
+        expect(w.standIn.song('s1')?.version).toBe(1)
+        expect(await a.memory.song('s1')).toMatchObject({account: PROFILE.id, intent: 'synced', version: 1, changed: false})
+        expect((await a.memory.account(PROFILE.id)).position).toBe(1)
+    })
+})
+
+describe('what the Account cannot take as it is', () => {
+    /** Names the folder `id`, made with a Synced Song in it the first time, so that it goes to the Account. */
+    async function folderNamed(device: TestDevice, id: string, name: string) {
+        const made = device.library.foldersById.has(id)
+        await device.library.writeFolder({id, name, sortOrder: 'alphabetical'})
+        await device.engine.folderSaved(id)
+        if (!made) await device.addIn(`${id}-in-it`, 'In it', id, 'account')
+    }
+
+    it('sends a folder\'s name made one the Account keeps, the name on the device left as typed', async () => {
+        const {a, standIn} = await signedIn()
+        const names = {
+            tab: ['Tab\there', 'Tab here'],
+            zero: ['Zero\u{200B}width', 'Zerowidth'],
+            half: ['Half \u{1F3B5}'.slice(0, -1) + 'note', 'Half note'],
+            joined: ['Family \u{1F468}\u{200D}\u{1F469}', 'Family \u{1F468}\u{200D}\u{1F469}'],
+            long: ['x'.repeat(99) + '\u{1F3B5}', 'x'.repeat(99)],
+        } as const
+        for (const [id, [typed]] of Object.entries(names)) await folderNamed(a, id, typed)
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        for (const [id, [typed, kept]] of Object.entries(names)) {
+            expect(standIn.folder(id)?.name, id).toBe(kept)
+            expect(a.library.foldersById.get(id)?.name, id).toBe(typed)
+        }
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.refusedFolders).toEqual([])
+        expect(a.engine.state.activity.offline).toBe(false)
+    })
+
+    it('sets aside a folder whose name holds nothing it can keep, says so, and sends everything else', async () => {
+        const {a, standIn} = await signedIn()
+        await folderNamed(a, 'blank', '\u{200B}\t\u{202E}')
+        await folderNamed(a, 'fine', 'Fine')
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        expect(standIn.folder('blank')).toBeNull()
+        expect(standIn.folder('fine')?.name).toBe('Fine')
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.refusedFolders).toEqual([{id: 'blank', name: '\u{200B}\t\u{202E}'}])
+        expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+        // Renamed, it is sent again.
+        await folderNamed(a, 'blank', 'Named now')
+        await a.engine.syncNow()
+        expect(standIn.folder('blank')?.name).toBe('Named now')
+        expect(a.engine.state.refusedFolders).toEqual([])
+    })
+
+    it('sets aside a folder the service still refuses, and a song, and goes on: none of it is being offline', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const service: MusicService = {
+            ...w.standIn.service,
+            folders: {
+                ...w.standIn.service.folders,
+                put: async input => input.id === 'odd' ? {ok: false, error: {code: 'INPUT_REFUSED'}} : w.standIn.service.folders.put(input),
+            },
+            songs: {
+                ...w.standIn.service.songs,
+                put: async input => input.id === 'odd-song' ? {ok: false, error: {code: 'INPUT_REFUSED'}} : w.standIn.service.songs.put(input),
+            },
+        }
+        const a = w.device({service})
+        await a.engine.start()
+        await folderNamed(a, 'odd', 'Odd')
+        await folderNamed(a, 'fine', 'Fine')
+        await a.add('odd-song', 'Odd song', 'account')
+        await a.add('s1', 'Tune', 'account')
+        await a.engine.syncNow()
+        expect(w.standIn.folder('fine')?.name).toBe('Fine')
+        expect(w.standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.refusedFolders).toEqual([{id: 'odd', name: 'Odd'}])
+        expect(a.engine.state.songs.get('odd-song')).toEqual({status: 'refused', refusal: {code: 'INPUT_REFUSED', edit: 1}})
+        expect(a.engine.state.activity).toMatchObject({offline: false, retryAt: null})
+    })
+
+    it('waits after a read the service could not take, without saying it is offline', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const service: MusicService = {...w.standIn.service, changes: {read: async () => ({ok: false, error: {code: 'INPUT_REFUSED'}})}}
+        const a = w.device({service})
+        await a.engine.start()
+        await a.engine.syncNow()
+        expect(a.engine.state.activity.offline).toBe(false)
+        expect(a.engine.state.activity.retryAt).not.toBeNull()
+    })
+
+    it('sends a song\'s name of more than the song format holds cut by whole characters, the song on the device keeping it', async () => {
+        const {a, standIn} = await signedIn()
+        const long = 'x'.repeat(254) + '\u{1F3B5}' + 'y'.repeat(20)
+        await a.add('s1', long, 'account')
+        await a.engine.syncNow()
+        expect(standIn.song('s1')).toMatchObject({state: 'synced', song: {name: 'x'.repeat(254)}})
+        expect(await a.name('s1')).toBe(long)
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('a limit on one call holds sync back until it ends, says so, and the reads still go', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.add('s1', 'Patient', 'account')
+        standIn.limitCall('songs.put', 60)
+        await a.engine.syncNow()
+        expect(standIn.calls).toContain('changes.read')
+        expect(standIn.song('s1')).toBeNull()
+        expect(a.engine.state.activity).toMatchObject({offline: false, limited: true})
+        expect(a.engine.state.activity.retryAt).not.toBeNull()
+        const calls = standIn.calls.length
+        later(30_000)
+        await a.engine.syncNow()
+        expect(standIn.calls.length).toBe(calls)
+        later(31_000)
+        await a.engine.syncNow()
+        expect(standIn.song('s1')?.state).toBe('synced')
+        expect(a.engine.state.activity).toMatchObject({limited: false, retryAt: null})
+    })
+})
+
+describe('the stand-in, as the server answers', () => {
+    const songFile = (name: string) => new File([gzipSync(strToU8(JSON.stringify({...buildComposedSong().serialize(), id: null, name, folderId: null})))], 'song.json.gz')
+
+    it('keeps no more deleted songs than the Allowance: the one deleted longest ago goes for good, its notice staying', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        w.standIn.setAllowed(2)
+        for (const id of ['s1', 's2', 's3']) {
+            w.standIn.setAllowed(3)
+            expect((await service.songs.put({id, startedFrom: 0, file: songFile(id)})).ok).toBe(true)
+        }
+        w.standIn.setAllowed(2)
+        for (const id of ['s1', 's2', 's3']) {
+            w.later(1000)
+            expect((await service.songs.delete({id, startedFrom: 1})).ok).toBe(true)
+        }
+        const listed = await service.deletedSongs.list()
+        expect(listed.ok && listed.value.songs.map(song => song.id)).toEqual(['s3', 's2'])
+        expect(await service.deletedSongs.restore({id: 's1'})).toEqual({ok: false, error: {code: 'SONG_NOT_FOUND'}})
+        expect(await service.deletedSongs.get({id: 's1'})).toEqual({ok: false, error: {code: 'SONG_NOT_FOUND'}})
+        const read = await service.changes.read({after: 0})
+        expect(read.ok && read.value.changes.filter(change => change.id === 's1')).toEqual([{kind: 'song-deleted', position: 4, id: 's1', version: 2}])
+    })
+
+    it('keeps no more notices than its most, the oldest going for good: a device behind them starts again', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        w.standIn.keepNotices(2)
+        for (const id of ['s1', 's2', 's3']) await service.songs.put({id, startedFrom: 0, file: songFile(id)})
+        for (const id of ['s1', 's2', 's3']) await service.songs.delete({id, startedFrom: 1})
+        expect(await service.changes.read({after: 3})).toEqual({ok: false, error: {code: 'PLACE_FORGOTTEN'}})
+        expect((await service.changes.read({after: 4})).ok).toBe(true)
+    })
+
+    it('lists a kept song by the name its file had, cut as the server keeps it', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        // 256 code units: kept as 254, never cut through the emoji.
+        const name = 'n'.repeat(254) + '\u{1F3B5}'
+        expect((await service.songs.put({id: 's1', startedFrom: 0, file: songFile(name)})).ok).toBe(true)
+        await service.songs.delete({id: 's1', startedFrom: 1})
+        const listed = await service.deletedSongs.list()
+        expect(listed.ok && listed.value.songs[0]?.name).toBe('n'.repeat(254))
+    })
+
+    it('refuses a file too large before it asks who is signed in, as the server does', async () => {
+        const w = world()
+        const big = new File([new Uint8Array(1024 * 1024 + 1)], 'big.json.gz')
+        expect(await w.standIn.service.songs.put({id: 's1', startedFrom: 0, file: big})).toEqual({ok: false, error: {code: 'FILE_TOO_LARGE', maxBytes: 1024 * 1024}})
+        expect(await w.standIn.service.songs.put({id: 's1', startedFrom: 0, file: songFile('x')})).toEqual({ok: false, error: {code: 'SIGNED_OUT'}})
+    })
+
+    it('answers INPUT_REFUSED for what the Contract\'s schemas refuse, a folder\'s name by the rules of text', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        for (const name of ['', 'Tab\there', 'Zero\u{200B}', 'Half \u{1F3B5}'.slice(0, -1), 'x'.repeat(101)])
+            expect(await service.folders.put({id: 'f1', name, sortOrder: 'alphabetical'}), name).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect((await service.folders.put({id: 'f1', name: ' Spaces kept \u{1F468}\u{200D}\u{1F469} ', sortOrder: 'alphabetical'})).ok).toBe(true)
+        expect(w.standIn.folder('f1')?.name).toBe(' Spaces kept \u{1F468}\u{200D}\u{1F469} ')
+        expect(await service.songs.put({id: 'not an id', startedFrom: 0, file: songFile('x')})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.changes.read({after: -1})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+    })
+
+    it('limits one call at a time, as each of the server\'s limits counts its own calls', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const {service} = w.standIn
+        w.standIn.limitCall('folders.put', 30)
+        expect(await service.folders.put({id: 'f1', name: 'F', sortOrder: 'alphabetical'})).toEqual({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
+        expect((await service.songs.put({id: 's1', startedFrom: 0, file: songFile('x')})).ok).toBe(true)
+        w.later(30_000)
+        expect((await service.folders.put({id: 'f1', name: 'F', sortOrder: 'alphabetical'})).ok).toBe(true)
+    })
+})

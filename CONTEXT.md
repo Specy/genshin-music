@@ -100,6 +100,18 @@ _Avoid_: matched instrument (a MIDI file names a General MIDI program, not one o
 A per-track flag that narrows playback to the solo set: while any track is Solo, only Solo tracks sound. Solo flags stack, are saved with the song, and never rewrite other tracks' Mute — audibility is derived fresh from the flags wherever the song plays. A track's own Mute still silences it inside the solo set.
 _Avoid_: exclusive solo (soloing one track never un-solos another)
 
+**Complexity**:
+How hard a song is to play by hand on its Shape, derived from its audible Tracks (obeying Mute and Solo, ignoring Stranded Notes, and counting held Duration only on instruments with Sustain) — never authored or stored in the song file. Expressed at a glance as a 1–5 level (Very easy to Very hard) alongside a five-pillar breakdown (Pace & bursts, Chords & holds, Movement & jumps, Two-hand coordination, Rhythm & patterns), hand style (one hand, either, or two hands) and the fingers per hand the song's chords need (1–4). The level is graded for a beginner: one finger per hand, or two when the chords need them, on one hand or both, whichever is easier. Nobody plays with five fingers of a hand; more fingers marks a more advanced player. Distinct from a VSRG chart's 1–10 Rating.
+_Avoid_: difficulty (overloaded with VSRG Judgment Difficulty), press rate (the retired placeholder metric)
+
+**Complexity Layout**:
+The physical 2D button geometry and hand-comfort rules (positions, comfortable one-hand span, finger spacing, optional grip and travel cost overrides) that teach the Complexity engine how human hands move on a Shape — one per Shape (`genshin-3x7`, `sky-3x5`, `genshin-2x4`, or a future straight piano).
+_Avoid_: keyboard layout (overloaded with Label Set and user keybinds)
+
+**Keyboard Fit**:
+How much of a song one keyboard can play: the largest share of its counted notes that a single instrument of the game, set to a single Basepoint, has a key for. Derived from the audible Tracks as Complexity is (Mute and Solo obeyed, Stranded Notes left out) — never authored or stored in the song file. A note of a Pitched Button fits wherever a Pitched Button sounds its Note Number, so Tracks on different instruments fit together while their notes stay on keys one keyboard holds, and a song moved whole to another Basepoint fits as it did. A note of an Assigned Button fits only its own Track's instrument at that Track's Basepoint: its number is an identity, never a pitch. A Track on an instrument with no Pitched Button (a drum, an SFX pad) is accompaniment, left uncounted while the song has any other note. A song that fits whole (100%) can be played by one person on one instrument.
+_Avoid_: range, playable range (overloaded — see Addressable Span and Editable Zone), coverage
+
 ### Composer Views
 
 **Pro View**:
@@ -230,6 +242,16 @@ The running load one Lane is under: it spikes when that Lane is pressed and deca
 **Judgment Difficulty**:
 The 1–10 song setting that scales the judgment windows — how far off a press may land and still earn each rating. It is authored, saved with the song, and independent of both Chart Level and Rating: a hard chart may be scored leniently and an easy one strictly.
 _Avoid_: accuracy (that's the achieved result, not the setting)
+
+### Songs Panel
+
+**Songs Panel**:
+A page's list of the person's own songs, grouped by folder, with its search and filters: the Player, the Composer, the VSRG Player, the VSRG Composer and the Sheet Visualizer each have one. Each row is the page's own: on most pages it carries that page's actions for one song, on the Sheet Visualizer it only opens the song. A list that only picks a song for something else (the error page's, the VSRG Composer's audio-song picker) is not one.
+_Avoid_: song menu (that is the "⋯" of one row), song list, library (the Song Library is the published catalogue)
+
+**Selection**:
+The set of songs ticked in one Songs Panel, and the panel's state while that set is open: every row is a tick row, every folder header a tick for its songs, and the panel offers only the actions that apply to many songs at once (move to a folder, move to the account, keep on this device, download, delete). Only a panel whose rows carry a song's actions has one, so the Sheet Visualizer's does not. It belongs to the panel and is never stored: it ends when one of its actions finishes, when it is closed, or when the page is left, and it outlives the menu closing. A ticked song stays listed whatever the search and the filters say, and a closed folder counts its ticked songs on its header, so no ticked song is ever unaccounted for.
+_Avoid_: select mode, multi-select (the Selection is both the set and the state), chosen songs (the Account move list's word, a choice capped by the Allowance's room)
 
 ### Shell
 

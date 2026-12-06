@@ -17,6 +17,31 @@ class HistoryTracker {
    */
   hasSettledFirstNavigation = false;
 
+  /** Count of mounted pages that paint the dimmed reading overlay over a theme background. */
+  #dimmedPages = 0;
+
+  /**
+   * Whether the page navigated away from already painted the dimmed reading overlay
+   * (DefaultPage / HomePage). Snapshotted in `+layout.svelte`'s `onNavigate` before the
+   * outgoing page unmounts and before the incoming page initialises, so HomePage can skip
+   * fading its background veil when the overlay was already on screen.
+   */
+  previousPageHadDimmedBackground = false;
+
+  enterDimmedPage(): () => void {
+    this.#dimmedPages += 1;
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      this.#dimmedPages = Math.max(0, this.#dimmedPages - 1);
+    };
+  }
+
+  snapshotDimmedBackground(): void {
+    this.previousPageHadDimmedBackground = this.#dimmedPages > 0;
+  }
+
   get lastPage() {
     return this.pages[this.pages.length - 1];
   }

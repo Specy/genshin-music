@@ -17,7 +17,7 @@ export type SongFacts = {
   kind: SongKind;
   /**
    * The instruments of the tracks that hold notes, by the names the file gives, each once, in track
-   * order. A name is well formed but may be one no game has yet: the app decides what it can play.
+   * order. Every name belongs to the song's game's generated instrument roster (ADR-0020).
    */
   instruments: string[];
   lengthMs: number;

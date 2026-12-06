@@ -1,20 +1,44 @@
-import { base } from '$app/paths';
 import { game } from '$game';
 import { CANONICAL_ORIGIN_OVERRIDE } from '$lib/env';
 import { appPathname } from '$lib/utils/appPathname';
+import shareHome from '$game/share/home.jpg';
+import sharePlayer from '$game/share/player.jpg';
+import shareComposer from '$game/share/composer.jpg';
+import shareZenKeyboard from '$game/share/zen-keyboard.jpg';
+import shareVsrgPlayer from '$game/share/vsrg-player.jpg';
+import shareVsrgComposer from '$game/share/vsrg-composer.jpg';
+import shareSheetVisualizer from '$game/share/sheet-visualizer.jpg';
+import shareLibrary from '$game/share/library.jpg';
 
 /** The origin this build's pages declare as their own — see game.json's `canonicalOrigin`. */
 export const CANONICAL_ORIGIN = CANONICAL_ORIGIN_OVERRIDE || game.meta.canonicalOrigin;
 
 /**
- * Social-preview image for pages that do not bring one of their own. Each game's static overlay
- * ships its own manifestData/main.webp (1280x720), so the default is the active game's screenshot.
+ * The picture a shared link shows, one per tool, from the active game's own share/ folder: each
+ * page passes its own to PageMetadata, so a link to the composer shows the composer.
+ *
+ * 1200x630 JPEG, the size and format every link preview takes (a WebP or a 16:10 picture is
+ * refused or cropped by some). Imported rather than served from static/ so each build names them
+ * by their content hash: link previews (Discord, WhatsApp, Telegram, Facebook) keep a picture by
+ * its address for weeks, so a picture retaken under the same address went on showing the old one.
  */
-export const DEFAULT_SOCIAL_IMAGE = `${base}/manifestData/main.webp`;
+export const SHARE_IMAGES = {
+  home: shareHome,
+  player: sharePlayer,
+  composer: shareComposer,
+  zenKeyboard: shareZenKeyboard,
+  vsrgPlayer: shareVsrgPlayer,
+  vsrgComposer: shareVsrgComposer,
+  sheetVisualizer: shareSheetVisualizer,
+  library: shareLibrary,
+} as const;
+
+/** Social-preview image for pages that do not bring one of their own: the home page's. */
+export const DEFAULT_SOCIAL_IMAGE = SHARE_IMAGES.home;
 
 /**
  * An absolute URL on the canonical origin for a path this app serves. The path may carry the
- * SvelteKit base (`${base}/assets/...`), which is stripped the same way RootMetadata strips it for
+ * SvelteKit base (asset('assets/...')), which is stripped the same way RootMetadata strips it for
  * the canonical link, so the subpath builds and the root build name the same image. A value that
  * is already absolute passes through unchanged.
  */
@@ -99,6 +123,8 @@ export const NOINDEX_PATHS: ReadonlySet<string> = new Set([
   '/transfer',
   '/theme',
   '/keybinds',
+  // a person's own account, and with the music switch off not a page at all
+  '/account',
 ]);
 
 /**

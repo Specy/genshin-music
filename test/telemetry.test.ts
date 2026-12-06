@@ -1,0 +1,492 @@
+// Usage telemetry (ADR-0022): the Collector's device ID follows its own switch, Google Analytics
+// keeps its old event names after opt-in, and screens count only visible time.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import RememberDeviceRow from '../src/lib/components/settings/RememberDeviceRow.svelte';
+import { emit, setConsent, setSinks, span, type TelemetrySink } from '$lib/telemetry';
+import { answerExpiresAt, CONSENT_KEY, telemetryConsent } from '$lib/telemetry/consent.svelte';
+import { googleAnalytics, toGoogle } from '$lib/telemetry/googleAnalytics';
+import {
+  GOOGLE_ANALYTICS_CONSENT_KEY,
+  googleAnalyticsConsent,
+  setGoogleAnalyticsConsent,
+} from '$lib/telemetry/googleAnalyticsConsent.svelte';
+import type { EventName } from '$lib/telemetry/catalog';
+import { ScreenFollower } from '$lib/telemetry/screen';
+import { devSink } from '$lib/telemetry/devSink';
+import { collectorSink } from '$lib/telemetry/collectorSink';
+import { buildNumber } from '$lib/telemetry/config';
+import type { EventExtra } from '$lib/telemetry/sink';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+function recorder(): TelemetrySink & { sent: unknown[]; answers: string[] } {
+  const sent: unknown[] = [];
+  const answers: string[] = [];
+  return {
+    sent,
+    answers,
+    send: (event) => sent.push(event),
+    consent: (answer) => answers.push(answer),
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  telemetryConsent.load();
+});
+
+afterEach(() => {
+  setSinks([]);
+  localStorage.clear();
+  telemetryConsent.load();
+});
+
+describe('emit and span', () => {
+  it('hands each event to every sink', () => {
+    const one = recorder();
+    const two = recorder();
+    setSinks([one, two]);
+    emit('player.song.played', { detail: 'practice' });
+    expect(one.sent).toEqual([{ name: 'player.song.played', detail: 'practice' }]);
+    expect(two.sent).toEqual(one.sent);
+  });
+
+  it('does nothing and throws nothing with no sink', () => {
+    expect(() => emit('app.started')).not.toThrow();
+  });
+
+  it('never throws when a sink fails, and the other sinks still get the event', () => {
+    const fail = () => {
+      throw new Error('sink down');
+    };
+    const after = recorder();
+    setSinks([{ send: fail, consent: fail, flush: fail, stop: fail }, after]);
+    expect(() => emit('app.started')).not.toThrow();
+    expect(() => setConsent('denied')).not.toThrow();
+    expect(() => setSinks([])).not.toThrow();
+    expect(after.sent).toEqual([{ name: 'app.started' }]);
+  });
+
+  it('times a span once, in whole ms, with its detail', () => {
+    vi.useFakeTimers();
+    try {
+      const sink = recorder();
+      setSinks([sink]);
+      const end = span('timing.instrument.load');
+      vi.advanceTimersByTime(250);
+      end('lyre');
+      end('lyre');
+      expect(sink.sent).toEqual([{ name: 'timing.instrument.load', detail: 'lyre', value: 250 }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('consent and the device ID', () => {
+  it('starts unknown, with nothing kept and no device', () => {
+    expect(telemetryConsent.state).toBe('unknown');
+    expect(telemetryConsent.device()).toBeNull();
+    expect(localStorage.getItem(CONSENT_KEY)).toBeNull();
+  });
+
+  it('makes a device ID on a yes, kept with the date of agreement, and keeps it on a second yes', () => {
+    setConsent('granted');
+    const device = telemetryConsent.device();
+    expect(device).toMatch(UUID);
+    const stored = JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null');
+    expect(stored).toEqual({ state: 'granted', device, at: expect.any(Number) });
+    setConsent('granted');
+    expect(telemetryConsent.device()).toBe(device);
+    expect(telemetryConsent.load()).toBe('granted');
+    expect(telemetryConsent.device()).toBe(device);
+  });
+
+  it('deletes the device ID at once on a no, and on going back to unknown', () => {
+    setConsent('granted');
+    setConsent('denied');
+    expect(telemetryConsent.device()).toBeNull();
+    expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+      state: 'denied',
+      at: expect.any(Number),
+    });
+    expect(telemetryConsent.load()).toBe('denied');
+    setConsent('granted');
+    setConsent('unknown');
+    expect(localStorage.getItem(CONSENT_KEY)).toBeNull();
+    expect(telemetryConsent.device()).toBeNull();
+  });
+
+  it('makes a new device ID with a new date when the switch is turned on again after off', () => {
+    const first = new Date(2026, 0, 15, 12).getTime();
+    const later = new Date(2026, 5, 1, 9).getTime();
+    telemetryConsent.set('granted', first);
+    const old = telemetryConsent.device(first);
+    telemetryConsent.set('denied', later);
+    telemetryConsent.set('granted', later);
+    const fresh = telemetryConsent.device(later);
+    expect(fresh).toMatch(UUID);
+    expect(fresh).not.toBe(old);
+    expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+      state: 'granted',
+      device: fresh,
+      at: later,
+    });
+  });
+
+  it('deletes the device ID 13 months after the agreement and asks again', () => {
+    const agreed = new Date(2026, 0, 15, 12).getTime();
+    telemetryConsent.set('granted', agreed);
+    const expires = answerExpiresAt(agreed);
+    expect(new Date(expires)).toEqual(new Date(2027, 1, 15, 12));
+    expect(telemetryConsent.device(expires - 1)).toMatch(UUID);
+    expect(telemetryConsent.device(expires)).toBeNull();
+    expect(telemetryConsent.state).toBe('unknown');
+    expect(localStorage.getItem(CONSENT_KEY)).toBeNull();
+  });
+
+  it('forgets an old or malformed answer as it loads', () => {
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ state: 'denied', at: 0 }));
+    expect(telemetryConsent.load()).toBe('unknown');
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ state: 'granted', device: 'x', at: 1 }));
+    expect(telemetryConsent.load(2)).toBe('unknown');
+    expect(localStorage.getItem(CONSENT_KEY)).toBeNull();
+  });
+
+  it('tells every sink the answer as it is added and as it changes', () => {
+    const sink = recorder();
+    setSinks([sink]);
+    setConsent('granted');
+    setConsent('denied');
+    expect(sink.answers).toEqual(['unknown', 'granted', 'denied']);
+  });
+});
+
+describe('the Remember this device switch', () => {
+  it('is off until turned on; on makes the device ID with the date, off deletes it at once', () => {
+    const target = document.body.appendChild(document.createElement('div'));
+    const row = mount(RememberDeviceRow, { target });
+    try {
+      flushSync();
+      const button = target.querySelector('button');
+      if (button === null) throw new Error('no switch');
+      expect(button.classList.contains('switch-wrapper-on')).toBe(false);
+
+      button.click();
+      flushSync();
+      expect(telemetryConsent.state).toBe('granted');
+      const device = telemetryConsent.device();
+      expect(device).toMatch(UUID);
+      expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+        state: 'granted',
+        device,
+        at: expect.any(Number),
+      });
+      expect(button.classList.contains('switch-wrapper-on')).toBe(true);
+
+      button.click();
+      flushSync();
+      expect(telemetryConsent.device()).toBeNull();
+      expect(JSON.parse(localStorage.getItem(CONSENT_KEY) ?? 'null')).toEqual({
+        state: 'denied',
+        at: expect.any(Number),
+      });
+      expect(button.classList.contains('switch-wrapper-on')).toBe(false);
+    } finally {
+      unmount(row);
+      target.remove();
+    }
+  });
+
+  it('turns itself off when the agreement is 13 months old', () => {
+    const agreed = new Date(2026, 0, 15, 12).getTime();
+    telemetryConsent.set('granted', agreed);
+    const target = document.body.appendChild(document.createElement('div'));
+    const row = mount(RememberDeviceRow, { target });
+    try {
+      flushSync();
+      const button = target.querySelector('button');
+      expect(button?.classList.contains('switch-wrapper-on')).toBe(true);
+      telemetryConsent.device(answerExpiresAt(agreed));
+      flushSync();
+      expect(button?.classList.contains('switch-wrapper-on')).toBe(false);
+    } finally {
+      unmount(row);
+      target.remove();
+    }
+  });
+});
+
+describe('Google Analytics', () => {
+  const tagId = 'G-SCRIPT';
+  const configId = 'G-CONFIG';
+  const scriptSelector = `script[src="https://www.googletagmanager.com/gtag/js?id=${tagId}"]`;
+
+  afterEach(() => {
+    setSinks([]);
+    localStorage.removeItem(GOOGLE_ANALYTICS_CONSENT_KEY);
+    document.querySelectorAll(scriptSelector).forEach((script) => script.remove());
+    delete window.gtag;
+    delete window.dataLayer;
+    delete window[`ga-disable-${tagId}`];
+    delete window[`ga-disable-${configId}`];
+  });
+
+  const legacy: [EventName, EventExtra, [string, Record<string, string>]][] = [
+    ['screen.view', { detail: 'player' }, ['page_view', { page_title: '/player' }]],
+    ['app.started', {}, ['UI_version', { version: '1.2.3' }]],
+    ['composer.song.created', { detail: 'blank' }, ['song_event', { type: 'create' }]],
+    ['composer.song.created', { detail: 'midi' }, ['song_event', { type: 'create_MIDI' }]],
+    ['player.recording.saved', {}, ['songs_record', { page: 'player' }]],
+    ['player.song.deleted', {}, ['songs_delete', { page: 'player' }]],
+    ['composer.song.deleted', {}, ['songs_delete', { page: 'composer' }]],
+    ['player.song.downloaded', {}, ['songs_download', { page: 'player' }]],
+    ['composer.song.downloaded', {}, ['songs_download', { page: 'composer' }]],
+    ['player.song.played', { detail: 'play' }, ['song_event', { type: 'play' }]],
+    ['player.song.played', { detail: 'practice' }, ['song_event', { type: 'practice' }]],
+    ['player.song.played', { detail: 'approaching' }, ['song_event', { type: 'approaching' }]],
+    ['sheet.visualized', {}, ['song_event', { type: 'visualize' }]],
+    ['player.song.searched', { value: 3 }, ['song_search', {}]],
+  ];
+
+  it.each(legacy)('sends %s %o under its old name', (name, extra, output) => {
+    setGoogleAnalyticsConsent(true);
+    setSinks([googleAnalytics({ tagId, configId, version: '1.2.3', path: () => '/player?x=y' })]);
+    emit(name, extra);
+    const command = window.dataLayer?.at(-1);
+    expect(Object.prototype.toString.call(command)).toBe('[object Arguments]');
+    expect(command && Array.from(command)).toEqual([
+      'event',
+      output[0],
+      { page_location: location.origin + location.pathname, page_referrer: '', page_title: location.pathname, ...output[1] },
+    ]);
+  });
+
+  it('keeps every other event out of GA, and a screen shown again after hiding', () => {
+    const path = () => '/';
+    expect(toGoogle({ name: 'surface.open', detail: 'x' }, '1', path)).toBeNull();
+    expect(toGoogle({ name: 'screen.leave', detail: 'home', value: 5 }, '1', path)).toBeNull();
+    expect(toGoogle({ name: 'screen.view', detail: 'home', value: 1 }, '1', path)).toBeNull();
+    expect(toGoogle({ name: 'player.song.played', detail: 'other' }, '1', path)).toBeNull();
+  });
+
+  it('loads only after Google Analytics opt-in and stops immediately on withdrawal', () => {
+    setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
+    setConsent('granted');
+    expect(document.querySelector(scriptSelector)).toBeNull();
+    emit('app.started');
+    expect(window.dataLayer).toBeUndefined();
+
+    setGoogleAnalyticsConsent(true);
+    expect(document.querySelectorAll(scriptSelector)).toHaveLength(1);
+    expect(window.dataLayer?.map((command) => Array.from(command))).toEqual([
+      ['js', expect.any(Date)],
+      ['config', configId, expect.objectContaining({
+        send_page_view: false, cookie_domain: 'none', allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+      })],
+    ]);
+    setConsent('denied');
+    emit('app.started');
+    expect(window.dataLayer).toHaveLength(3);
+
+    document.cookie = 'specy_analytics_ga=123; Path=/';
+    setGoogleAnalyticsConsent(false);
+    expect(document.cookie).not.toContain('specy_analytics_ga=');
+    expect(window[`ga-disable-${tagId}`]).toBe(true);
+    expect(window[`ga-disable-${configId}`]).toBe(true);
+    emit('app.started');
+    expect(window.dataLayer).toHaveLength(3);
+
+    setGoogleAnalyticsConsent(true);
+    emit('app.started');
+    expect(window[`ga-disable-${configId}`]).toBe(false);
+    expect(document.querySelectorAll(scriptSelector)).toHaveLength(1);
+    expect(window.dataLayer).toHaveLength(4);
+  });
+
+  it('follows a saved grant and a withdrawal made in another tab', () => {
+    setGoogleAnalyticsConsent(true);
+    setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
+    expect(document.querySelector(scriptSelector)).not.toBeNull();
+    localStorage.setItem(GOOGLE_ANALYTICS_CONSENT_KEY, JSON.stringify({
+      allowed: false, expiresAt: Date.now() + 10_000,
+    }));
+    window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_ANALYTICS_CONSENT_KEY }));
+    expect(window[`ga-disable-${configId}`]).toBe(true);
+    expect(googleAnalyticsConsent.state).toBe('denied');
+  });
+
+  it('starts with an expired or missing choice and never loads the tag', () => {
+    localStorage.setItem(GOOGLE_ANALYTICS_CONSENT_KEY, JSON.stringify({
+      allowed: true, expiresAt: Date.now() - 1,
+    }));
+    setSinks([googleAnalytics({ tagId, configId, version: '1' })]);
+    expect(googleAnalyticsConsent.state).toBe('unknown');
+    expect(document.querySelector(scriptSelector)).toBeNull();
+  });
+});
+
+it('keeps Google Analytics browser globals in the adapter', () => {
+  const mentionsGoogleGlobals = readdirSync('src', { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(?:[cm]?[jt]sx?|svelte|html)$/.test(entry.name))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => file !== join('src', 'lib', 'telemetry', 'googleAnalytics.ts'))
+    .filter((file) => /\b(?:gtag|dataLayer)\b/.test(readFileSync(file, 'utf8')));
+
+  expect(mentionsGoogleGlobals).toEqual([]);
+});
+
+describe('screens', () => {
+  function follower() {
+    let clock = 0;
+    const sent: [string, EventExtra | undefined][] = [];
+    const screens = new ScreenFollower(
+      (name, extra) => sent.push([name, extra]),
+      () => clock
+    );
+    return {
+      screens,
+      sent,
+      at: (ms: number) => {
+        clock = ms;
+      },
+    };
+  }
+
+  it('views a screen, and leaves it with the ms it was visible as the next one is viewed', () => {
+    const { screens, sent, at } = follower();
+    screens.navigated('/composer', '/composer', true);
+    at(1500);
+    screens.navigated('/[library=library]/song/[id]/[[slug]]', '/library/song/abc', true);
+    expect(sent).toEqual([
+      ['screen.view', { detail: 'composer' }],
+      ['screen.leave', { detail: 'composer', value: 1500 }],
+      ['screen.view', { detail: 'library.song' }],
+    ]);
+  });
+
+  it('keeps a navigation that only changes the query on the same screen', () => {
+    const { screens, sent } = follower();
+    screens.navigated('/[library=library]', '/library', true);
+    screens.navigated('/[library=library]', '/library', true);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('leaves the screen as the page hides and views it again as it shows, never counting hidden time', () => {
+    const { screens, sent, at } = follower();
+    screens.navigated('/player', '/player', true);
+    at(1000);
+    screens.hidden();
+    screens.hidden();
+    at(60_000);
+    screens.shown();
+    at(60_500);
+    screens.navigated('/', '/', true);
+    expect(sent).toEqual([
+      ['screen.view', { detail: 'player' }],
+      ['screen.leave', { detail: 'player', value: 1000, value2: 1 }],
+      ['screen.view', { detail: 'player', value: 1 }],
+      ['screen.leave', { detail: 'player', value: 500 }],
+      ['screen.view', { detail: 'home' }],
+    ]);
+    screens.reset();
+  });
+
+  it('counts nothing for a page that opened hidden until it shows', () => {
+    const { screens, sent, at } = follower();
+    screens.navigated('/zen-keyboard', '/zen-keyboard', false);
+    at(5000);
+    screens.shown();
+    at(5200);
+    screens.navigated('/', '/', true);
+    expect(sent).toEqual([
+      ['screen.view', { detail: 'zen-keyboard' }],
+      ['screen.leave', { detail: 'zen-keyboard', value: 200 }],
+      ['screen.view', { detail: 'home' }],
+    ]);
+    screens.reset();
+  });
+});
+
+describe('the development sink', () => {
+  afterEach(() => {
+    delete window.__telemetry;
+    vi.restoreAllMocks();
+  });
+
+  it('keeps each event in window.__telemetry and groups it in the console', () => {
+    const group = vi.spyOn(console, 'groupCollapsed').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'groupEnd').mockImplementation(() => {});
+    setSinks([devSink()]);
+    emit('player.song.played', { detail: 'play' });
+    expect(window.__telemetry).toEqual([
+      { name: 'player.song.played', detail: 'play', screen: null, at: expect.any(Number) },
+    ]);
+    expect(group).toHaveBeenCalledOnce();
+    expect(group.mock.calls[0][0]).toContain('player.song.played play');
+  });
+});
+
+describe('the Collector sink', () => {
+  function collector(device: () => string | null) {
+    const posts: { url: string; body: Record<string, unknown> }[] = [];
+    const { sink } = collectorSink({
+      collector: 'https://collector.test',
+      build: '5.0.0+test',
+      screen: () => 'player',
+      context: () => ({ game: 'genshin', language: 'zh-hk', plan: 'free', signedIn: false }),
+      device,
+      testing: {
+        fetch: async (url, init) => {
+          posts.push({ url, body: JSON.parse(String(init.body)) });
+          return { status: 200 };
+        },
+        whenPageHides: () => {},
+        whenPageShows: () => {},
+      },
+    });
+    return { sink, posts };
+  }
+
+  it('sends the events with the visit, the screen and the context, and no device without consent', () => {
+    const { sink, posts } = collector(() => null);
+    setSinks([sink]);
+    emit('player.song.played', { detail: 'practice' });
+    emit('player.song.searched', { value: 4 });
+    sink.flush?.();
+    expect(posts).toHaveLength(1);
+    const [{ url, body }] = posts;
+    expect(url).toBe('https://collector.test/events');
+    expect(body).toEqual({
+      build: '5.0.0+test',
+      visit: expect.stringMatching(UUID),
+      context: { game: 'genshin', language: 'zh-hk', plan: 'free', signedIn: false },
+      events: [
+        { name: 'player.song.played', detail: 'practice', seq: 0, at: expect.any(Number), screen: 'player' },
+        { name: 'player.song.searched', value: 4, seq: 1, at: expect.any(Number), screen: 'player' },
+      ],
+    });
+  });
+
+  it('adds the device ID only when the person agreed', () => {
+    setConsent('granted');
+    const { sink, posts } = collector(() => telemetryConsent.device());
+    setSinks([sink]);
+    emit('app.started');
+    sink.flush?.();
+    expect(posts[0].body.device).toBe(telemetryConsent.device());
+  });
+});
+
+it('makes a build number of the version and the build stamp, or the version alone', () => {
+  expect(buildNumber('5.0.0', '2026-12-6_14-5')).toBe('5.0.0+2026-12-6_14-5');
+  expect(buildNumber('5.0.0', undefined)).toBe('5.0.0');
+  expect(buildNumber('5.0.0', '')).toBe('5.0.0');
+  expect(buildNumber('5.0.0', 'a stamp with spaces')).toBe('5.0.0');
+  expect(buildNumber('5.0.0', 'x'.repeat(30))).toBe('5.0.0');
+});

@@ -1,0 +1,28 @@
+# The App at the root and its song format package.
+packages:
+  - packages/song-format
+
+# `vite` is Vite+'s own core under Vite's name, for every package that asks for Vite (SvelteKit,
+# its plugins, Vitest's); change it together with `vite-plus` in package.json.
+minimumReleaseAgeExclude:
+  - '@specy/specy-client@0.2.0-beta.7'
+
+overrides:
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.0
+
+# Install scripts run only for those marked true; the machine sets ignore-scripts for everything else.
+allowBuilds:
+  # Checks that the platform binary package was installed.
+  esbuild: true
+  # wrangler's runtime, which checks for its platform binary the same way.
+  workerd: true
+  # Sass's file watcher ships prebuilt binaries; its script only builds one when none fits.
+  '@parcel/watcher': false
+  # Their scripts only print a message.
+  core-js: false
+  es5-ext: false
+
+# Agent skills shipped inside packages are not installed.
+permissions:
+  pixi.js:
+    skills: false

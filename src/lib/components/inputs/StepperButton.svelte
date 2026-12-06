@@ -22,7 +22,7 @@
   {onclick}
   {disabled}
   {style}
-  class="stepper-button"
+  class="stepper-button bevel"
   aria-label={direction === 'increment' ? t('common:increment') : t('common:decrement')}
 >
   <svg
@@ -42,9 +42,12 @@
 </button>
 
 <style>
+  /* A square button in the App's button look (App.css's `.bevel`), at the controls' height: the
+     selects and text fields beside it are 1.625rem tall too. */
   .stepper-button {
-    width: 1.4rem;
-    height: 1.4rem;
+    flex-shrink: 0;
+    width: 1.625rem;
+    height: 1.625rem;
     font-weight: bold;
     font-family: Arial;
     display: flex;
@@ -54,7 +57,7 @@
     border: none;
     background-color: var(--primary);
     color: var(--primary-text);
-    border-radius: 0.2rem;
+    border-radius: var(--control-radius-small);
     cursor: pointer;
     font-size: 0.7rem;
     /* the RELEASE of the press below - a state rule's transition only runs on the way INTO it */

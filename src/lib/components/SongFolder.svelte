@@ -8,12 +8,21 @@
   import { fileService } from '$core/Services/FileService';
   import { songService } from '$core/Services/SongService';
   import { folderStore } from '$stores/FoldersStore.svelte';
+  import { songsStore } from '$stores/SongsStore.svelte';
+  import { pickAllFirst } from '$lib/music/songGuard';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { t } from '$i18n/binding.svelte';
   import FloatingDropdown from './utility/FloatingDropdown.svelte';
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
   import FaEllipsisH from './icons/FaEllipsisH.svelte';
+  import FolderSyncMark from './music/FolderSyncMark.svelte';
+  import TickBox from './inputs/TickBox.svelte';
+  import { music } from '$lib/music/switch.svelte';
+  import IconSquareCheck from '~icons/fa6-regular/square-check';
+  import { songSelection } from './songSelection.svelte';
+  import { folderTick } from './songSelection';
+  import { language } from '$i18n/binding.svelte';
 
   // CSS (.folder/.folder-header/.folder-header-button/.folder-name) lives in
   // this file's own style block at the bottom. `.dropdown-select` on the
@@ -41,6 +50,8 @@
     data,
     isDefault,
     defaultOpen = false,
+    openRequest = null,
+    places = false,
   }: {
     children?: Snippet;
     backgroundColor: string;
@@ -49,6 +60,11 @@
     data: Folder;
     isDefault?: boolean;
     defaultOpen?: boolean;
+    // A request to open the folder, as a list does to show a song's row in it: each new object
+    // opens it once more, a folder the person closed since included. Null asks nothing.
+    openRequest?: object | null;
+    // Whether this folder belongs to a Songs panel that shows sync state on its rows.
+    places?: boolean;
   } = $props();
 
   // A writable $derived: `expanded` starts equal to `defaultOpen` and tracks
@@ -56,10 +72,36 @@
   // (Svelte allows assigning to a $derived to override it until its
   // dependency changes again).
   let expanded = $derived(defaultOpen);
+  // Each new request opens the folder, whatever the person did with it since; none closes it.
+  $effect.pre(() => {
+    if (openRequest !== null) expanded = true;
+  });
   let isRenaming = $state(false);
   let folderName = $derived(data.name);
 
   const wrapperStyle = $derived(`background-color:${backgroundColor};color:${color}`);
+
+  // The Selection of the Songs Panel this folder is in, or null in a list without one (the Sheet
+  // Visualizer's, the list of songs to move to the account): it then draws nothing for it.
+  const selection = songSelection();
+  const selecting = $derived(selection?.active ?? false);
+  const listedIds = $derived(data.songs.flatMap((song) => (song.id === null ? [] : [song.id])));
+  const tick = $derived(
+    selection !== null && selecting ? folderTick(listedIds, selection.ticked) : 'none'
+  );
+  const tickedHere = $derived(
+    selection !== null && selecting ? listedIds.filter((id) => selection.has(id)).length : 0
+  );
+  const tickedHereText = $derived(new Intl.NumberFormat(language()).format(tickedHere));
+
+  function tickFolder() {
+    selection?.setMany(listedIds, tick !== 'all');
+  }
+
+  function selectSongs() {
+    isRenaming = false;
+    selection?.start(listedIds, 'folder');
+  }
 
   function toggleExpanded() {
     if (isRenaming) return;
@@ -74,11 +116,15 @@
   }
 
   async function deleteFolder() {
-    const confirmed = await asyncConfirm(
-      t('menu:confirm_delete_folder', { folder_name: data.name })
+    // Its songs leave it: one changed on another device only once the person picked a version.
+    const songs = songsStore.songs.filter((song) => song.folderId === data.id);
+    if (!(await pickAllFirst(songs))) return;
+    // While sync runs, each song leaves it only as it was when the person was asked.
+    await folderStore.removeFolderAsked(
+      data,
+      async () =>
+        (await asyncConfirm(t('menu:confirm_delete_folder', { folder_name: data.name }))) === true
     );
-    if (!confirmed) return;
-    folderStore.removeFolder(data);
   }
 
   function toggleRename() {
@@ -125,8 +171,8 @@
         stroke-width="2"
         viewBox="0 0 16 16"
         style="transform:rotate({expanded ? 90 : 0}deg);transition:all 0.2s"
-        height="18"
-        width="18"
+        height="14"
+        width="14"
         xmlns="http://www.w3.org/2000/svg"
         ><path
           fill-rule="evenodd"
@@ -142,14 +188,48 @@
       {:else}
         <div class="folder-name text-ellipsis">{data.name}</div>
       {/if}
+      {#if places && music.on && music.signedIn}
+        <FolderSyncMark songs={data.songs} />
+      {/if}
+      {#if !expanded && tickedHere > 0}
+        <span class="folder-tick-count">
+          <span aria-hidden="true">{tickedHereText}</span>
+          <span class="folder-tick-count-text"
+            >{t('menu:folder_selected_count', { number: tickedHereText })}</span
+          >
+        </span>
+      {/if}
     </div>
-    {#if !isDefault}
+    {#if selecting}
+      <!-- Beside the header's own action, not inside it: ticking the folder's songs does not open
+           or close it. Last in the header, where the folder's "⋯" is while not selecting, as a
+           row's checkbox stands where its "⋯" was. Checked when all its listed songs are ticked,
+           half when some are. -->
+      <TickBox
+        class="folder-tick-box"
+        inputClass="folder-tick"
+        checked={tick === 'all'}
+        indeterminate={tick === 'some'}
+        disabled={listedIds.length === 0}
+        ariaLabel={t('menu:select_folder_songs', { folder_name: data.name })}
+        onchange={tickFolder}
+      />
+    {/if}
+    {#if !isDefault && !selecting}
       <FloatingDropdown
+        surface="songs.folder-menu"
         offset={2.3}
         ignoreClickOutside={isRenaming}
         onClose={() => (isRenaming = false)}
         Icon={FaEllipsisH}
       >
+        {#if selection !== null}
+          <!-- Starting the Selection hides this menu with the rest of the folder's own "⋯". -->
+          <FloatingDropdownRow onclick={selectSongs} disabled={listedIds.length === 0}>
+            <IconSquareCheck style="margin-right:0.4rem" />
+            <FloatingDropdownText text={t('menu:select_songs')} />
+          </FloatingDropdownRow>
+        {/if}
         <FloatingDropdownRow onclick={toggleRename}>
           <svg
             stroke="currentColor"
@@ -180,7 +260,12 @@
               d="M487.976 0H24.028C2.71 0-8.047 25.866 7.058 40.971L192 225.941V432c0 7.831 3.821 15.17 10.237 19.662l80 55.98C298.02 518.69 320 507.493 320 487.98V225.941l184.947-184.97C520.021 25.896 509.338 0 487.976 0z"
             /></svg
           >
-          <select class="dropdown-select" value={data.filterType} onchange={changeFilterType}>
+          <select
+            class="dropdown-select"
+            aria-label={t('menu:folder_sort')}
+            value={data.filterType}
+            onchange={changeFilterType}
+          >
             {#each FOLDER_FILTER_TYPES as folderType (folderType)}
               <option value={folderType}>{t(`menu:filter_${folderType}`)}</option>
             {/each}
@@ -242,15 +327,15 @@
 </div>
 
 <style>
+  /* A well in the panel's paper (SongMenu passes ThemeVars.svelte's --menu-well). Its padding is
+     the header button's and SongFolderContent's own, as it always was. */
   .folder {
     display: flex;
     flex-direction: column;
-    border-radius: 0.4rem;
-    margin: 0.4rem 0;
+    border-radius: 0.625rem;
   }
 
   .folder-header {
-    border-radius: 0.4rem 0.4rem 0 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -261,13 +346,17 @@
     display: flex;
     align-items: center;
     flex: 1;
+    /* A flex item's default min-width is its content, so a long name would widen this past
+       the header and push the menu button out of place; 0 lets the name ellipsize instead. */
+    min-width: 0;
     cursor: pointer;
     padding: 0.75rem;
   }
 
   .folder-header-button input {
+    min-width: 0;
     background-color: transparent;
-    color: var(--menu-background-text);
+    color: inherit;
     border: none;
     outline: solid 2px var(--secondary);
     font-family: var(--font-main);
@@ -276,8 +365,58 @@
 
   .folder-name {
     font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.2;
     padding: 0;
     max-width: 20rem;
     padding-left: 0.3rem;
+  }
+
+  /* The folder's own "⋯" (FloatingDropdown's SongActionButton): plain on the well, the header's
+     height, rather than a filled square standing out of it. Its open state paints itself inline. */
+  .folder-header :global(.song-button) {
+    width: 1.75rem;
+    height: 1.625rem;
+    margin: 0;
+    background-color: transparent;
+    color: inherit;
+  }
+
+  /* While selecting: the folder's checkbox (TickBox, a component of its own), last in the header
+     and outside its own button, over the checkboxes of its rows. */
+  /* Centred over the rows' checkboxes (SelectionRow.svelte), which are centred 1.3125rem in from
+     the row's end; the rows end SongFolderContent's padding in from the folder's edge, and this
+     header's own padding-right is 0.5rem. */
+  .folder-header :global(.folder-tick-box) {
+    margin: 0 0.6875rem 0 0.4rem;
+  }
+
+  /* SongFolderContent's padding is 0.1rem less here, and the rows' checkboxes that much nearer
+     the folder's edge. */
+  @media only screen and (max-width: 920px) {
+    .folder-header :global(.folder-tick-box) {
+      margin-right: 0.5875rem;
+    }
+  }
+
+  /* How many of a closed folder's songs are ticked. Its words are for screen readers alone. */
+  .folder-tick-count {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0.05rem 0.45rem;
+    border-radius: 1rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.85rem;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .folder-tick-count-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it} from 'vitest'
+import {beforeEach, describe, expect, it} from 'vite-plus/test'
 import {playerControlsStore} from '../src/lib/stores/PlayerControlsStore.svelte'
 import {clamp} from '../src/lib/core/utils/Utilities'
 import {Chunk, RecordedNote} from './imports'

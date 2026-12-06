@@ -1,18 +1,28 @@
 <script lang="ts">
   import type { Folder } from '$core/Folder';
   import type { SerializedSong, SongStorable } from '$core/Songs/Song.svelte';
+  import { libraryOfCopy } from '$core/Songs/songLibrary';
   import { songService } from '$core/Services/SongService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
+  import { sayWithPlace } from '$lib/music/songPlaces.svelte';
   import { t } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import FloatingDropdown from '$cmp/utility/FloatingDropdown.svelte';
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
   import FaEllipsisH from '$cmp/icons/FaEllipsisH.svelte';
+  import PlaceMark from '$cmp/music/PlaceMark.svelte';
+  import PlaceMenuRow from '$cmp/music/PlaceMenuRow.svelte';
+  import SelectMenuRow from '$cmp/music/SelectMenuRow.svelte';
+  import DownloadMark from '$cmp/music/library/DownloadMark.svelte';
+  import DownloadMenuRows from '$cmp/music/library/DownloadMenuRows.svelte';
+  import PublishMenuRow from '$cmp/music/library/PublishMenuRow.svelte';
+  import { music } from '$lib/music/switch.svelte';
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import { hasTooltip } from '$cmp/utility/tooltip';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { emit } from '$lib/telemetry';
 
   let {
     data,
@@ -34,10 +44,6 @@
       exportSongAudio: (song: SerializedSong) => void;
     };
   } = $props();
-
-  const buttonStyle = $derived(
-    `background-color:${ThemeProvider.layer('primary', 0.15).toString()}`
-  );
 
   let isRenaming = $state(false);
   // songName is a $derived directly overridden by the rename input below (Svelte 5.25+ allows
@@ -70,17 +76,27 @@
     void openInComposer(e);
   }
 
+  // A song changed on another device is renamed, moved or deleted only once the person has picked a
+  // version (src/lib/music/songGuard.ts); any other, at once, as before. Opening it in the Composer
+  // asks in the Composer itself.
   function toggleRename() {
     if (renameLocked) return;
-    const wasRenaming = isRenaming;
-    if (wasRenaming) {
-      functions.renameSong(songName, data.id!);
-    }
-    isRenaming = !wasRenaming;
+    guarded(data.id, data.name, () => {
+      const wasRenaming = isRenaming;
+      if (wasRenaming) {
+        functions.renameSong(songName, data.id!);
+      }
+      isRenaming = !wasRenaming;
+    });
   }
 
   async function changeFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const id = e.currentTarget.value;
+    const select = e.currentTarget;
+    const id = select.value;
+    if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name))) {
+      select.value = data.folderId || '_None';
+      return;
+    }
     const song = await songService.getOneSerializedFromStorable(data);
     if (!song) return logger.error(t('logs:could_not_find_song'));
     songsStore.addSongToFolder(song, id !== '_None' ? id : null);
@@ -116,8 +132,11 @@
     const parsed = await songService.fromStorableSong(data);
     const clone = parsed.clone();
     clone.name = `${parsed.name} - (clone)`;
-    await songsStore.addSong(clone);
-    logger.log(t('logs:cloned_song', { song_name: data.name }));
+    // A copy is not the Published Song's source: it forgets what the original was published as.
+    clone.library = libraryOfCopy(parsed.library);
+    const id = await songsStore.addSong(clone);
+    emit('composer.song.duplicated');
+    sayWithPlace(t('logs:cloned_song', { song_name: data.name }), (text) => logger.log(text), [id]);
   }
 </script>
 
@@ -223,6 +242,16 @@
   </div>
 {:else}
   <div class={['song-row', isCurrent && 'song-row-current']}>
+    <!-- Beside the name's own action, not inside it: the mark may be a button of its own. Signed
+         in, it has a slot of its own size from the row's first paint, so that neither the mark
+         loading a moment later nor a mark changing to a wider icon moves the name. -->
+    {#if music.on && music.signedIn}
+      <span
+        style="display:inline-flex;flex-shrink:0;align-self:center;align-items:center;justify-content:center;width:1.8rem"
+      >
+        <PlaceMark id={data.id} name={data.name} />
+      </span>
+    {/if}
     <div
       class={['song-name', hasTooltip(true)]}
       onclick={openInComposer}
@@ -240,22 +269,24 @@
           {@attach (el) => el.focus()}
         />
       {:else}
-        <div style="margin-left:0.3rem">
-          {songName}
-        </div>
+        <div class="song-name-text">{songName}</div>
       {/if}
       <Tooltip>
         {isRenaming ? t('menu:song_name') : t('menu:open_in_composer')}
       </Tooltip>
     </div>
+    {#if music.on}
+      <DownloadMark id={data.id} />
+    {/if}
     <div class="song-buttons-wrapper">
       <FloatingDropdown
+        surface="composer.song-menu"
         Icon={FaEllipsisH}
         ignoreClickOutside={isRenaming}
-        style={buttonStyle}
         tooltip={t('settings:more_options')}
         onClose={() => (isRenaming = false)}
       >
+        <SelectMenuRow id={data.id} />
         <AppButton
           class="row row-centered"
           style="padding:0.4rem"
@@ -267,7 +298,12 @@
         </AppButton>
         <FloatingDropdownRow style="padding:0 0.4rem">
           {@render faFolderIcon()}
-          <select class="dropdown-select" value={data.folderId || '_None'} onchange={changeFolder}>
+          <select
+            class="dropdown-select"
+            aria-label={t('menu:song_folder')}
+            value={data.folderId || '_None'}
+            onchange={changeFolder}
+          >
             <option value="_None">
               {t('common:none')}
             </option>
@@ -276,6 +312,15 @@
             {/each}
           </select>
         </FloatingDropdownRow>
+        {#if music.on && music.signedIn}
+          <PlaceMenuRow id={data.id} name={data.name} />
+        {/if}
+        {#if music.on}
+          <DownloadMenuRows id={data.id} />
+        {/if}
+        {#if music.on}
+          <PublishMenuRow id={data.id} name={data.name} type={data.type} />
+        {/if}
         <FloatingDropdownRow style="width:100%" onclick={editSong}>
           {@render faEditIcon()}
           <FloatingDropdownText text={t('common:edit_song')} />
@@ -298,7 +343,10 @@
           {@render faCloneIcon()}
           <FloatingDropdownText text={t('composer:clone_song')} />
         </FloatingDropdownRow>
-        <FloatingDropdownRow onclick={() => functions.removeSong(data.name, data.id!)}>
+        <FloatingDropdownRow
+          onclick={() =>
+            guarded(data.id, data.name, () => functions.removeSong(data.name, data.id!))}
+        >
           {@render faTrashIcon()}
           <FloatingDropdownText text={t('common:delete')} />
         </FloatingDropdownRow>

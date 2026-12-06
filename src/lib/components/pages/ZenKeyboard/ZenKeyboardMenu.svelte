@@ -187,9 +187,11 @@
 </IconButton>
 <div style="position:absolute;top:0.5rem;right:2.8rem">
   <FloatingSelection
+    surface="zen-keyboard.pitch"
     value={settings.pitch.value}
     items={pitchesLabels}
     Icon={ioMdMusicalNoteIcon}
+    label={t('common:pitch')}
     onChange={(pitch) =>
       handleSettingChange({
         key: 'pitch',
@@ -199,9 +201,11 @@
 </div>
 <div style="position:absolute;top:0.5rem;right:0.5rem">
   <FloatingSelection
+    surface="zen-keyboard.instrument"
     value={settings.instrument.value}
     items={instrumentLabels}
     Icon={mdPianoIcon}
+    label={t('common:instrument')}
     onChange={(instrument) =>
       handleSettingChange({
         key: 'instrument',
@@ -248,8 +252,8 @@
   </MenuButton>
 
   {#snippet panel()}
-    <MenuPanelWrapper>
-      <MenuPanel title={t('menu:settings')} id="Settings">
+    <MenuPanelWrapper surface="zen-keyboard.menu">
+      <MenuPanel id="Settings">
         <SettingsPane
           {settings}
           onUpdate={handleSettingChange}

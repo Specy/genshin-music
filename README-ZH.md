@@ -10,17 +10,17 @@
 
 你需要在你的计算机上安装node.js，你可以在 [这里](https://nodejs.org/en/)下载.
 
-然后将仓库克隆到一个文件夹中，并使用 `npm install` 安装依赖项，如果失败，可以使用`npm install --force` 强制安装。
+然后将仓库克隆到一个文件夹中，并使用 `pnpm install` 安装依赖项，如果失败，可以使用`pnpm install --force` 强制安装。
 
-不要使用 npm run start 来启动开发服务器，会提示没有这个文件
+不要使用 pnpm run start 来启动开发服务器，会提示没有这个文件
 
-使用 `npm run dev:sky` 或 `npm run dev:genshin` 来启动原神或光遇的开发服务器
+使用 `pnpm run dev:sky` 或 `pnpm run dev:genshin` 来启动原神或光遇的开发服务器
 
-你可以使用 `npm run build:genshin` 或 `npm run build:sky` 构建静态文件, 或者使用 `npm run build:all` 构建两个程序的
+你可以使用 `pnpm run build:genshin` 或 `pnpm run build:sky` 构建静态文件, 或者使用 `pnpm run build:all` 构建两个程序的
 
-使用 `npm run build:{APPname}-no-root` 构建的静态文件是放在二级目录的，例如：www\*****\skyMuisc\
+使用 `pnpm run build:{APPname}-no-root` 构建的静态文件是放在二级目录的，例如：www\*****\skyMuisc\
 
-使用 `npm run preview:genshin` 或 `npm run preview:sky` 来启动已经构建好的服务器 (使用这种方法可以大幅减少资源占用)
+使用 `pnpm run preview:genshin` 或 `pnpm run preview:sky` 来启动已经构建好的服务器 (使用这种方法可以大幅减少资源占用)
 
 # 寻找翻译人员
 

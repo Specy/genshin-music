@@ -1,5 +1,5 @@
-import {describe, expect, it} from 'vitest'
-import {APP_NAME, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, RecordedSong, VisualSong} from './imports'
+import {describe, expect, it} from 'vite-plus/test'
+import {APP_NAME, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, RecordedSong, TEMPO_CHANGERS, VisualSong} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {Instrument} from '$lib/audio/Instrument.svelte'
 
@@ -87,6 +87,43 @@ describe('VisualSong.from - ComposedSong (tempo-changer bracketing)', () => {
     })
 })
 
+describe('VisualSong frames carry startMs, the time each begins in the song (what a listen is matched against)', () => {
+    /** Every frame of `vs`, in drawing order. */
+    const framesOf = (vs: VisualSong) => vs.chunks.flatMap(chunk => chunk.columns)
+
+    it('a recorded song: each frame starts at its first note, in order; the empty frames a pause is drawn as share its silence out evenly', () => {
+        // buildRecordedSong(): notes at 100ms, 350ms (two, joined into one frame) and 900ms, one
+        // pause filler before the last (see the chunk-grouping trace above). The 550ms of silence
+        // from 350 to 900 is shared between the notes' frame and the filler: the filler starts
+        // half-way, at 625, so a listen's mark waits on each as long as the rest lasts.
+        const vs = VisualSong.from(buildRecordedSong(), false)
+        expect(framesOf(vs).map(frame => frame.startMs)).toEqual([100, 350, 625, 900])
+        expect(framesOf(vs).map(frame => frame.notes.length > 0)).toEqual([true, true, false, true])
+        // Flattened, the filler is gone and the others keep theirs.
+        expect(framesOf(VisualSong.from(buildRecordedSong(), true)).map(frame => frame.startMs)).toEqual([100, 350, 900])
+    })
+
+    it('a composed song: each frame starts where its column does, in order, empty columns included', () => {
+        const song = buildComposedSong()
+        const frames = framesOf(VisualSong.from(song, false))
+        // The five columns left once the padding is trimmed: tempo changers 0, 1, 0, 3, 0.
+        expect(frames).toHaveLength(5)
+        const beat = 60000 / song.bpm
+        let expected = 0
+        for (const [index, frame] of frames.entries()) {
+            // Rounded to the millisecond, as the song's own times are.
+            expect(Math.abs((frame.startMs ?? NaN) - expected), `frame ${index}`).toBeLessThanOrEqual(0.5)
+            expected += beat * TEMPO_CHANGERS[song.columns[index].tempoChanger].changer
+        }
+        const starts = frames.map(frame => frame.startMs ?? NaN)
+        expect(starts.every((start, index) => index === 0 || start > starts[index - 1])).toBe(true)
+        // The same times a listen plays its notes at: the song as recorded with no lead-in
+        // (listenableSong in src/lib/music/listen/playback.ts).
+        const sounded = [...new Set(song.toRecordedSong(0).notes.map(note => note.time))].sort((a, b) => a - b)
+        expect(frames.filter(frame => frame.notes.length > 0).map(frame => frame.startMs)).toEqual(sounded)
+    })
+})
+
 describe('VisualSong note-name casing per game (getNoteText, VisualSong.ts:18-ish branch)', () => {
     it('matches APP_NAME === "Genshin" ? toLowerCase() : toUpperCase() on the real instrument text', () => {
         const vs = VisualSong.from(buildRecordedSong(), false)
@@ -119,6 +156,24 @@ describe('VisualSong short-instrument rows (pre-v4 parity)', () => {
         song.columns[0].addNote(0, table[button])
         const vs = VisualSong.from(song, false)
         expect(vs.chunks[0].columns[0].notes[0].note).toBe(button)
+    })
+})
+
+describe('VisualSong notes carry their layer (the main hand on track 0, the other hand after it)', () => {
+    it('a recorded song: a later-track note is otherLayer, and a button doubled on both tracks is the first layer\'s', () => {
+        // buildRecordedSong(): chunk 1 joins idx3 (track 1) with idx7 (track 0 AND track 1)
+        const vs = VisualSong.from(buildRecordedSong(), false)
+        expect(vs.chunks[0].columns[0].notes.map(n => n.otherLayer)).toEqual([false])
+        const joined = vs.chunks[1].columns[0].notes
+        expect(joined.map(n => [n.note, n.otherLayer])).toEqual([[3, true], [7, false]])
+    })
+
+    it('a composed song: the same, the doubled index-4 note in column 0 being the first layer\'s', () => {
+        const vs = VisualSong.from(buildComposedSong(), false)
+        const column = vs.chunks[0].columns[0].notes
+        expect(column.map(n => [n.note, n.otherLayer])).toEqual([[0, false], [4, false]])
+        // column 1 holds a single track-1 note
+        expect(vs.chunks[1].columns[0].notes.map(n => n.otherLayer)).toEqual([true])
     })
 })
 

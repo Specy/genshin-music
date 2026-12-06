@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import { APP_NAME } from '$core/legacyConfig';
   import { NoteLayer } from '$core/Songs/Layer';
   import BaseBlogPost from '$cmp/blog/BaseBlogPost.svelte';
@@ -30,29 +30,43 @@
       The images below are from the genshin version of the app, but the functionality is the same
     </p>
   {/if}
-  <BlogImage src="{base}/assets/blog/help-composer.webp" alt="Composer UI" />
+  <BlogImage src={asset('assets/blog/help-composer.webp')} alt="Composer UI" height="30rem" />
   <ol class="blog-ol">
+    <li>Plays the song from the selected column, press it again to stop</li>
+    <li>Undoes or redoes your last edits</li>
     <li>
-      Go to the next / previous breakpoint, a breakpoint can be added from the button in the
-      timeline, it's a marker that you will be able to "jump" to
+      Layer selection, here you can select your current layer, and create other ones with the "+"
+      button at the end of the list. Each layer can have a different instrument, pitch, reverb,
+      volume, etc...<br />To make it easier to distinguish between layers, each of them has a
+      different icon inside the canvas, the one shown on the top right of its button, so you can
+      identify more easily which note is part of what layer <br />
+    </li>
+    <li>
+      The selected layer has three more buttons: the gear opens its settings (more about them at the
+      end of this post), the eye hides its notes in the canvas when another layer is selected, and
+      "Solo" plays only this layer, muting the others.
+    </li>
+    <li>
+      The selected column. The notes you play on the keyboard are added to it, and the song plays
+      from here
+    </li>
+    <li>
+      Go to the previous / next breakpoint. A breakpoint is a marker in the song that you will be
+      able to "jump" to
     </li>
     <li>
       This is a "timeline" where all breakpoints will be shown, the window inside of it shows you
-      how the piece of the song which is currently visible in the composer canvas. You can drag this
-      window to quickly move inside the song
+      which piece of the song is currently visible in the composer canvas. You can drag this window
+      to quickly move inside the song
+    </li>
+    <li>Adds a breakpoint on the selected column, or removes the one that is already there</li>
+    <li>Adds a column after the selected one</li>
+    <li>Removes the selected column</li>
+    <li>
+      Adds a new page of columns at the end of the song, one for each beat of four measures (12
+      columns with 3 beat marks, 16 with 4)
     </li>
     <li>Opens the tools, there will be more information about them in this post</li>
-    <li>
-      Adds 16 columns at the end of the song, a column is the unit of time where you can place notes
-    </li>
-    <li>Remove the current selected column</li>
-    <li>Adds a column after the current one</li>
-    <li>
-      Layer selection, here you can select your current layer, and create/remove other ones. Each
-      layer can have a different instrument, pitch, reverb, volume, etc...<br />To make it easier to
-      distinguish between layers, each of them has a different icon inside the canvas, so you can
-      identify more easily which note is part of what layer <br />
-    </li>
     <li>
       Those are the "tempo changers", they are meant to change the tempo of a single column. The
       number (1/2, 1/4, etc...) tells you how much that column is gonna last compared to the song's
@@ -60,6 +74,11 @@
       faster. If you see yourself using a lot of them, it might be better to increase (double) the
       BPM of your song
     </li>
+    <li>
+      The keyboard of the selected layer. Pressing a note adds it to the selected column, pressing
+      it again removes it
+    </li>
+    <li>The name of the song, and where you are in it compared to its whole length</li>
   </ol>
   <Header type="h2" textSize="2rem">Composer Tools</Header>
   <p class="blog-p">
@@ -75,39 +94,51 @@
     This next tools are the ones available by clicking the "tools" button on the right of the
     composer
   </p>
-  <BlogImage src="{base}/assets/blog/help-composer-2.webp" alt="Composer tools UI" />
+  <BlogImage
+    src={asset('assets/blog/help-composer-2.webp')}
+    alt="Composer tools UI"
+    height="30rem"
+  />
   <ol class="blog-ol">
     <li>
-      This is the currently selected columns, the initial operations like copy/erase/delete will be
+      These are the currently selected columns, the operations like copy/erase/delete will be
       applied to them. You can select more columns by moving the canvas to the left/right, if you
-      want to clear the selection, press the "clear selection" button on the right. This mode is
-      called the "selection" mode.
+      want to clear the selection, press the "clear selection" button (3). This mode is called the
+      "selection" mode.
     </li>
     <li>
       With this you can decide to which layers to apply those tools, you can either select to make
       it apply to all layers, or only to the currently selected layer.
     </li>
+    <li>Clears the selection</li>
     <li>
-      The tools you view translucent are disabled untill you "copy" the notes in the columns with
-      the copy button. Once you press the Copy button, the selection will be cleared and you will
-      enter the "insert" mode, the next image will show you more info for it.
+      Copies the notes in the selected columns. Once you press it, the selection will be cleared and
+      you will enter the "insert" mode, the next image will show you more info for it.
     </li>
+    <li>Paste and insert, they stay disabled until you "copy" some notes with the copy button.</li>
     <li>
       The "erase" button will erase all the notes that are currently selected, if you selected all
       layers, it will clear the contents of the whole columns, while if you selected only one layer,
-      it will clear the notes of that layer. <br />
-      The "move notes up/down" button will move the notes you selected one position up or down, be careful
-      when a note is on the edges of the canvas, if they go "beyond" it, they will be deleted. You can
-      always press "undo" to go back to the last edit <br />
-      the "delete" button is only available when all alyers are selected, it will delete all the selected
-      columns.
+      it will clear the notes of that layer.
+    </li>
+    <li>
+      The "delete" button is only available when all layers are selected, it will delete all the
+      selected columns.
+    </li>
+    <li>
+      The "move notes up/down" buttons will move the notes you selected one position up or down, be
+      careful when a note is on the edges of the canvas, if they go "beyond" it, they will be
+      deleted. You can always press "undo" to go back to the last edit
     </li>
     <li>
       When you are in the selection mode, you can also press the tempo changers to set the tempo
       changer of that whole selection.
     </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-composer-3.webp" alt="Composer tools selected notes UI" />
+  <BlogImage
+    src={asset('assets/blog/help-composer-3.webp')}
+    alt="Composer tools selected notes UI"
+  />
   <p class="blog-p">Once having copied the notes you want, you will be inside the "insert" mode.</p>
   <ol class="blog-ol">
     <li>
@@ -121,26 +152,33 @@
       selection" button, this will also make you exit the insert mode.
     </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-composer-4.webp" alt="Composer settings" />
+  <BlogImage
+    src={asset('assets/blog/help-composer-4.webp')}
+    alt="Composer settings"
+    height="36rem"
+  />
   <p class="blog-p">
     Those are the settings of the composer, you can open it by pressing the settings button in the
     side menu
   </p>
   <ol class="blog-ol">
     <li>
-      <!-- QUIRK: nested <p> instead of <b class="blog-b"> like every sibling item below -
-                 preserved inconsistency, not a missed markup fix. -->
-      <p class="blog-p">Bpm</p>
-      : This setting will set the Beats Per Minute of the whole song, one column will last for as long
-      as (60000ms / bpm), for example with a bpm of 200, one column will last for (60000ms / 200) = 300ms.
+      <b class="blog-b">Tempo (BPM)</b>: This setting will set the Beats Per Minute of the whole
+      song, one column will last for as long as (60000ms / bpm), for example with a bpm of 200, one
+      column will last for (60000ms / 200) = 300ms.
     </li>
     <li>
       <b class="blog-b">Base pitch</b>: This is the default pitch of all instruments, you can
       override the pitch of a single instrument inside the settings of the instrument.
     </li>
     <li>
-      <b class="blog-b">Beat marks</b>: This will cut the canvas into 3 or 4 "sections" of 4
-      columns, you can use those to help yourself with the tempo of the song.
+      <b class="blog-b">Base reverb (cave mode)</b>: This will enable reverb by default for all
+      instruments in the song, you can override this in the instrument.
+    </li>
+    <li>
+      <b class="blog-b">Beat marks</b>: The number of beats per measure, 3 for 3/4 and 4 for 4/4.
+      The canvas is split into measures of this many beats, you can use those to help yourself with
+      the tempo of the song.
     </li>
     <li>
       <b class="blog-b">Note name type</b>: The name that the notes in the keyboard of the composer
@@ -152,20 +190,21 @@
       reduce this value.
     </li>
     <li>
-      <b class="blog-b">Base reverb</b>: This will enable reverb by default for all instruments in
-      the song, you can override this in the instrument.
-    </li>
-    <li>
       <b class="blog-b">Autosave changes</b>: It will auto save the changes you applied to a song
-      every 5 edits.
+      every 5 edits, and when you change page or song.
     </li>
     <li>
       <b class="blog-b">Put next/previous column buttons around keyboard</b>: This adds two buttons
       on the left and right of the keyboard that selects the previous and next columns.
     </li>
     <li>
-      <b class="blog-b">Autoplay in all tabs</b>: This is a feature that will start/stop playing all
-      your browser tabs that have the composer open.
+      <b class="blog-b">Smooth scrolling</b>: While the song plays, the canvas glides through each
+      column instead of jumping to the next one.
+    </li>
+    <li>
+      <b class="blog-b">Normal / PRO composer</b>: The PRO composer shows every semitone as its own
+      row, with all the notes at their real pitch, and lets you add or remove notes by tapping the
+      canvas itself.
     </li>
     <li>
       <b class="blog-b">Connect MIDI keyboard</b>: You can use a MIDI keyboard to make it easier to
@@ -178,23 +217,32 @@
       <b class="blog-b">Change app theme</b>: Opens the theme picker so you can change the colors
       and background used by the composer and the rest of the app.
     </li>
+    <li>
+      <b class="blog-b">Language</b>: The language of the app
+    </li>
   </ol>
-  <BlogImage src="{base}/assets/blog/help-composer-5.webp" alt="Instrument settings" />
+  <BlogImage
+    src={asset('assets/blog/help-composer-5.webp')}
+    alt="Instrument settings"
+    height="36rem"
+  />
   <p class="blog-p">
     This is the layer settings, on the left there is the layer selection, the highlighted one is the
-    currently selected layer, to create a new layer, press the "+" button. The icon on the top right
-    is the same icon used inside the canvas for that instrument, you can have as many as {NoteLayer.MAX_LAYERS}
-    layers
+    currently selected layer, to create a new layer, press the "+" button at the end of the list.
+    The icon on the top right of each layer is the same icon used inside the canvas for that
+    instrument, you can have as many as {NoteLayer.MAX_LAYERS} layers. The sections of the settings (Sound,
+    Mix, Display and Arrange layer) can be folded with the arrow on their right.
   </p>
   <ol class="blog-ol">
-    <li>Opens the settings menu of this layer.</li>
+    <li>Opens the settings of this layer, the window on the right.</li>
     <li>
       Toggles the visibility of this layer inside the canvas. If the layer is hidden, when it is
       deselected, the notes of this layer won't be visible inside the canvas.
     </li>
+    <li>Plays only this layer, muting all the others</li>
     <li>
-      This is the name of the layer which you will be able to see in the layer selection, if left
-      empty, it will show the instrument name.
+      This is the name of the layer which you will be able to see in the layer selection, click it
+      to change it. If left empty, it will show the instrument name.
     </li>
     <li>This is the instrument of this layer.</li>
     <li>
@@ -206,15 +254,24 @@
       to "Use song reverb" to use the value of the song is using.
     </li>
     <li>
+      This will let you choose the volume for this instrument, a higher value might cause
+      distortions in the audio. If you hear distortions, try to lower the volume of the instrument.
+      You can also press the speaker button to mute this instrument.
+    </li>
+    <li>
+      The pan moves the sound of this instrument to the left or to the right, the button next to it
+      puts it back in the center.
+    </li>
+    <li>
       This lets you choose which icon you want to see inside the canvas for this instrument. As
       there are only a few icons, those will have to be repeated in case you have many instruments.
     </li>
-    <li>
-      This will let you choose the volume for this instrument, a higher value might cause
-      distortions in the audio. If you hear distortions, try to lower the volume of the instrument.
-      You can also press the "mute" button to mute this instrument.
-    </li>
     <li>This will move the layer one position up or down, just used to organise layers.</li>
+    <li>
+      Moves all the notes of this layer into the layer above or below it, and removes this one.
+    </li>
+    <li>Deletes this layer and its notes</li>
+    <li>Closes the settings</li>
   </ol>
   {#if !globalConfigStore.state.IS_MOBILE}
     <Header type="h2" textSize="2rem" margin="1rem 0">Composer shortcuts</Header>

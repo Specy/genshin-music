@@ -5,6 +5,12 @@ import type { SettingsCategory } from '$core/types/SettingsPropriety';
 //TODO please look at the /public/locales folder to see the available languages
 
 export const i18n_en = {
+  analytics: {
+    description:
+      'Google Analytics uses cookies to count page views and actions such as playing a song. You can change your choice on the Privacy page. Choose Continue to leave analytics off.',
+    allow_and_continue: 'Allow and continue',
+    continue: 'Continue',
+  },
   logs: {
     update_available:
       'There is a new version of the app available, do you want to reload to update? Make sure you close/refresh other tabs of the app',
@@ -84,6 +90,9 @@ export const i18n_en = {
   },
   confirm: {
     delete_song: `Are you sure you want to delete the song "{{song_name}}"?`,
+    // Asked before deleting the songs selected in a list of songs. number is how many.
+    'delete_songs+one': 'Delete {{number}} song?',
+    'delete_songs+other': 'Delete {{number}} songs?',
 
     confirm_import_opened_file: `You opened the files "{{files_names}}", do you want to import it?`,
   },
@@ -114,6 +123,9 @@ export const i18n_en = {
     confirm: 'Confirm',
     loading: 'Loading',
     privacy: 'Privacy',
+    legal_links: 'Legal',
+    terms_of_service: 'Terms of Service',
+    copyright_and_legal: 'Copyright & Legal Takedown',
     donate: 'Donate',
     open: 'Open',
     play: 'Play',
@@ -155,8 +167,7 @@ export const i18n_en = {
       'Clearing your browser cache / storage might delete your songs, make sure you make backups',
     persistent_storage_button:
       "Click the button below to make sure that your browser won't delete your songs if you lack storage",
-    privacy_policy:
-      'We use cookies for analytics, by continuing to use this app, you agree to our use of cookies, learn more:',
+    privacy_policy: 'We count how the app is used.',
     no_affiliation: 'This app is not affiliated with {{company_name}}, it is a fan made app.',
     composer_description:
       'Create or edit songs with a fully fledged music composer. Also with MIDI.',
@@ -325,12 +336,41 @@ export const i18n_en = {
             The songs won't be deleted`,
     filter_alphabetical: 'Alphabetical',
     'filter_date-created': 'Date created',
+    // The name of the list in a song's "⋯" menu that picks the folder the song is in.
+    song_folder: 'Folder',
+    // The name of the list in a folder's "⋯" menu that picks how its songs are ordered.
+    folder_sort: 'Sort songs',
     open_in_composer: 'Open in composer',
     recorded: 'Recorded', //recorded songs
     composed: 'Composed', //composed songs
     vsrg: 'VSRG', //vsrg songs, leave as is
     midi: 'MIDI', //midi songs, leave as is
     song_library: 'Library',
+    // Selecting several songs in a list of songs to act on them together. select is the first row
+    // of a song's "⋯" menu, select_songs a row of a folder's "⋯" menu; both start the selection.
+    select: 'Select',
+    select_songs: 'Select songs',
+    // The bar above the list while selecting. number is how many songs are selected.
+    selected_count: '{{number}} selected',
+    select_all: 'Select all',
+    // Takes the place of select_all once every song listed is selected.
+    select_none: 'Select none',
+    // The name of the "⋯" button of that bar, for screen readers and as its tooltip.
+    selection_actions: 'Actions for selected songs',
+    // The button that closes the bar and goes back to the usual list.
+    stop_selecting: 'Stop selecting',
+    // For screen readers: the checkbox of a song, and the checkbox of a folder that selects all of
+    // its songs.
+    select_song: 'Select "{{song_name}}"',
+    select_folder_songs: 'Select all songs in "{{folder_name}}"',
+    // For screen readers, beside the number shown on a closed folder. number is a number of songs.
+    folder_selected_count: 'Selected in this folder: {{number}}',
+    // The first, unselectable entry of the list of folders in the bar's "⋯" menu.
+    move_to_folder: 'Move to folder',
+    // Said once the selected songs were moved, downloaded or deleted. number is a number of songs.
+    songs_moved_to_folder: 'Songs moved: {{number}}',
+    songs_downloaded: 'Songs downloaded: {{number}}',
+    songs_deleted: 'Songs deleted: {{number}}',
   },
   settings: {
     toggle_metronome: 'Toggle metronome',
@@ -344,6 +384,11 @@ export const i18n_en = {
     memory_not_persisted_description: `The browser didn't allow to store data persistently, it might happen that you will lose
                             data when cache is automatically cleared. To get persistent storage, add the app to the home
                             screen. If that still doesn't work, make sure you do a backup often`,
+    // The Privacy section at the bottom of every Settings panel (RememberDeviceRow.svelte), whose
+    // title is common:privacy.
+    remember_device: 'Remember this device',
+    remember_device_note:
+      'This lets the app see that you came back, but never who you are. It turns itself off after 13 months.',
     props: {
       composer_bpm: 'Tempo (BPM)',
       composer_bpm_description:
@@ -627,6 +672,8 @@ export const i18n_en = {
     new_theme: 'New Theme',
     default_themes: 'Default Themes',
     edit_colors: 'Edit colors',
+    show_all_settings: 'Show all colors and backgrounds',
+    show_fewer_settings: 'Show fewer',
     preview: 'Preview',
     view_player: 'View player', //shows the player preview
     view_composer: 'View composer',
@@ -756,22 +803,32 @@ export const i18n_en = {
     logs_copied: 'Logs copied to the clipboard',
     logs_copy_failed: 'Could not copy the logs, try downloading them instead',
     no_logs: 'No errors logged',
+    error_code: 'Error code: {{code}}',
     report_instructions:
       'If something went wrong, download the logs and send them to us on Discord.',
   },
   donate: {
-    donate_message: `Each App I make takes months of learning and development. Added to that
-            are also the costs of hosting. With a higher budget I can afford to not
-            worry so much about how much I spend on the server, giving you the best
-            possible experience.
-
-            I care about giving users all features without
-            having to pay for it, neither having intrusive ads which can be annoying.
-            For this same reason, there is no source of income except donations.
-
-
-            I would be really thankful if you could consider donating in order to fund
-            development and costs.`,
+    title: 'Support {{APP_NAME}} Music',
+    lede: 'Donations help cover hosting and development for {{APP_NAME}} Music.',
+    promise_open_source: 'Open source',
+    support_title: 'Donate',
+    frequency_label: 'Donation frequency',
+    once: 'Once',
+    monthly: 'Monthly',
+    once_hint: 'You choose how much to give on PayPal or Ko-fi.',
+    donate_with_paypal: 'Donate with PayPal',
+    or_kofi: 'Or donate with Ko-fi',
+    monthly_hint: 'Choose a monthly amount on Ko-fi. Cancel at any time.',
+    monthly_with_kofi: 'Donate monthly on Ko-fi',
+    pays_title: 'What donations cover',
+    pays_servers: 'Hosting for accounts, sync and the Song Library',
+    pays_development: 'New instruments, features and fixes',
+    help_title: 'Other ways to help',
+    help_text: 'You can also help by telling a friend about the app.',
+    copy_link: 'Copy link',
+    link_copied: 'App link copied.',
+    join_discord: 'Join us on Discord',
+    star_github: 'Star on GitHub',
   },
   cache: {
     cache: 'Cache',
@@ -1441,6 +1498,1333 @@ export const i18n_en = {
       'change-6': 'New features for both composer and main page',
       'change-7': 'Feature rich customisability to make learning and composition easier',
     },
+  },
+  // Accounts, sync and the Song Library: what the app says for each answer of the music service
+  // (src/lib/music/messages.ts). "Song Library" is the name of the public library of songs.
+  music: {
+    // Shown when the sign-in ended on its own (it expired), with a "Sign in" button beside it.
+    signed_out: 'You are signed out.',
+    // A button label. The app says "sign in", never "log in".
+    sign_in: 'Sign in',
+    signed_in: 'Signed in.',
+    signed_in_as: 'Signed in as {{name}}',
+    sign_in_failed: "Couldn't sign in. Try again.",
+    sign_in_cancelled: 'Sign-in canceled.',
+    sign_in_expired: 'Signing in took too long. Try again.',
+    sign_in_unavailable: "Couldn't reach the sign-in service. Try again in a few minutes.",
+    account_suspended: 'Your account is suspended. Your songs on this device stay here.',
+    // A Closed Account: its deletion was asked for and is waiting out its days; signing in on the
+    // accounts site offers to cancel it.
+    account_closed:
+      'Your account is waiting to be deleted. To keep it, sign in on the accounts site and cancel the deletion. Your songs on this device stay here.',
+    account_removed: 'Your account was removed. Your songs on this device stay here.',
+    // wait is how long the service asks the app to wait, already written in the language of the
+    // page as a time from now, such as "in 30 seconds" or "in 2 hours".
+    rate_limited: 'Too many requests. Try again {{wait}}.',
+    no_answer: "Couldn't reach the service. Check your connection and try again.",
+    // The service could not take what the app sent: a fault of the app, or of what was typed. Said
+    // for songs, profiles and reports alike, so it names none of them.
+    input_refused:
+      "Couldn't send this. Check what you entered and try again. If it keeps happening, update the app.",
+    // A song the person chose to keep in their account is too large to be kept there.
+    file_too_large:
+      '"{{song_name}}" is too large to keep in your account. It stays on this device.',
+    file_too_large_to_publish: 'This song is too large to publish.',
+    // used and allowed are numbers of songs kept in the account.
+    allowance_full:
+      'Account full ({{used}} of {{allowed}} songs). Delete a song from your account or keep one only on this device.',
+    folder_limit_reached: 'Your account has reached its limit of {{max}} folders.',
+    not_a_song: 'This song could not be read, so it cannot be published.',
+    old_version: 'This song uses an older file format. Open the song, save it and try again.',
+    newer_version: 'This song uses a newer file format. Update the app and try again.',
+    // app is the name of the other app, "Sky Music" or "Genshin Music", which is not translated.
+    wrong_game: 'This song is for {{app}}. Publish it from {{app}}.',
+    // A chart is a song of the VSRG (rhythm game) modes.
+    chart_not_accepted: 'Rhythm game charts cannot be published yet.',
+    // Refused when it has fewer notes than notes, or lasts less than seconds: either one.
+    empty_song:
+      'This song is too short to publish. It needs at least {{notes}} notes and must last at least {{seconds}} seconds.',
+    already_in_library: 'This song is already in the Song Library.',
+    notes_hidden_by_owner:
+      "You can't publish this song because a song with the same notes was hidden from the Song Library.",
+    // A question: the page offers to publish without naming the original song.
+    remix_not_found:
+      'The original song is no longer in the Song Library. Publish without linking to it?',
+    remix_of_itself: "A song can't be a remix of itself.",
+    game_changed:
+      'The published song is for {{app}}. Use {{app}} to publish the updated song, or update only the text here.',
+    // The automatic check refused the words of a title, artist or description.
+    text_refused: "This can't be published as written. Change the wording and try again.",
+    // The automatic check refused the words of a profile name or description.
+    profile_text_refused: "This profile text couldn't be published. Change it and try again.",
+    automated_text_refused: 'An automatic check rejected this text.',
+    ask_human_review: 'Ask for human review',
+    // Under a field the app checks before sending: what in the text cannot be taken, and what to do.
+    // A tab, an invisible character or a character that changes the direction of text.
+    text_character: 'Remove any tabs or invisible characters, or retype the text.',
+    // A title, an original artist or a name holding a web address or an email address.
+    text_address: 'Remove any web or email addresses.',
+    // A song's description holding a link, a picture, an HTML tag or a web address.
+    text_outside: 'Remove any links, images, HTML tags or web addresses.',
+    // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".
+    text_claims:
+      "Choose a name that doesn't look like an official name for Specy, its apps or its staff.",
+    // The check of a text did not answer; it can stay so until the next day, so these promise no time.
+    text_check_unavailable: "Couldn't check the song text. Try again later.",
+    profile_check_unavailable: "Couldn't check your profile text. Try again later.",
+    // wait is as in rate_limited: the limit counts the songs published in one day from the first.
+    publishing_limit_reached: "You've reached your daily publishing limit. Publish again {{wait}}.",
+    published_song_not_found: 'This song is no longer in the Song Library.',
+    review_of_own_song: "You can't review your own song.",
+    author_not_found: "This profile is missing or isn't public.",
+    not_a_remix: "This song isn't a remix.",
+    // A handle is the unique @name of a profile in the Song Library.
+    handle_taken: 'This handle is taken.',
+    handle_reserved: 'This handle is not available.',
+    handle_rules:
+      'Use {{min}} to {{max}} characters: lowercase letters (a–z), digits and underscores. Start with a letter.',
+    // date is a date, already written in the language of the page.
+    handle_changed_recently: 'You can change your handle again on {{date}}.',
+  },
+  // The account in the app: the account page, the account button on the rail, the account row at
+  // the top of Settings, signing in and out, and the notices the music service sends. "Song
+  // Library" is the name of the public library of songs. The app says "sign in", never "log in".
+  account: {
+    // A button and the page's name: the person's account.
+    account: 'Account',
+    page_title: 'Your account',
+    page_description: 'Manage your {{app}} account, your profile and the songs in your account.',
+    // Under the person's name, beside whether their profile is public: app is the name of this app,
+    // "Sky Music" or "Genshin Music", which is not translated. No full stop: it is a short line.
+    signed_in_to: 'Signed in to {{app}}',
+    // app and other_app are "Sky Music" and "Genshin Music": each app has its own sign-in.
+    signed_in_separately: '{{app}} and {{other_app}} have separate sign-ins.',
+    // Opens the accounts site, where the email, password and name are changed.
+    account_settings: 'Account settings',
+    sign_out: 'Sign out',
+    // Under the page's title when no one is signed in.
+    signed_out_lead: "You're not signed in.",
+    // What an account adds, one line each beside an icon, under the line above.
+    perk_sync: 'Keep your songs on every device you sign in on',
+    perk_publish: 'Publish your songs in the Song Library',
+    perk_review: "Review other people's songs",
+    works_without_account: 'The rest of {{app}} works without an account.',
+    // The sign-in ended on its own (it expired); the songs of the account are still on the device.
+    // The title, then the text under it, beside a clock icon.
+    sign_in_ended_title: 'Your sign-in expired',
+    sign_in_ended:
+      "Your songs are still on this device. Sign in again to keep syncing them, or sign out to remove your account's songs from this device.",
+    // The main button when the sign-in expired.
+    sign_in_again: 'Sign in again',
+    not_signed_in: 'Not signed in',
+    keep_songs_everywhere: 'Sync songs across devices.',
+    songs_title: 'Songs in your account',
+    // used and allowed are numbers: how many songs the account holds, and how many it may hold.
+    allowance: '{{used}} of {{allowed}}',
+    // Worded with the count after the words, so that no language needs a plural for it.
+    allowance_songs: 'Songs in your account: {{used}} of {{allowed}}',
+    // Shown in place of the numbers before the service has said them.
+    allowance_unknown: 'Not counted yet',
+    // number is a number of songs.
+    only_on_device: 'Songs only on this device: {{number}}',
+    // A button beside the line above: it opens a list for choosing which of them to move.
+    move_songs: 'Move to account',
+    recently_deleted: 'Recently deleted',
+    // number is a number of songs.
+    recently_deleted_count: 'Recently deleted ({{number}})',
+    recently_deleted_text:
+      'Songs deleted from your account in the last 30 days. Restore a song to bring it back on every device.',
+    nothing_deleted: 'No songs deleted from your account in the last 30 days.',
+    // when is a time from now, already written in the language of the page, such as "in 12 days".
+    removed_for_good: 'Permanently deleted {{when}}',
+    restore: 'Restore',
+    // The name of the Restore button for screen readers; song_name is the name of a song.
+    restore_song: 'Restore "{{song_name}}"',
+    restored: '"{{song_name}}" is back in your account.',
+    // The song's 30 days ran out, or another device restored it, before Restore was pressed.
+    restore_gone: '"{{song_name}}" is no longer in Recently deleted.',
+    not_loaded: "Couldn't load this.",
+    // In the place of a whole page of accounts or the Song Library that could not be loaded: when
+    // the reason is something else than no connection, and when it is no connection.
+    page_not_loaded: "Couldn't load this page.",
+    page_offline: "You're offline. This page will load when you reconnect.",
+    // Under it: goes back to the page before, or to the Home page when there is none in the app.
+    go_back: 'Go back',
+    // Beside it on a page of the app's own that could not be loaded: opens the app's Home page.
+    go_home: 'Home',
+    try_again: 'Try again',
+    offline: "You're offline. Showing account info from your last connection.",
+    notices_title: 'Notices',
+    // A quiet line under the newest notices that shows the earlier ones in place; number is how many.
+    earlier_notices: 'Earlier notices ({{number}})',
+    // Shown while the app leaves for the accounts site to sign in.
+    signing_in: 'Signing in…',
+    // Shown instead of signing in when the app runs on a developer's computer against Beta's music
+    // service, which takes from a local address only the public reads of the Song Library.
+    sign_in_needs_local:
+      'This app is running locally against Beta, which only allows browsing the Song Library from this address. Use the local music service to sign in.',
+    // app is "Sky Music" or "Genshin Music". A question with the answers No and Yes.
+    sign_out_question:
+      'Sign out of {{app}} on this device?\n\nThe songs in your account are removed from this device and stay in your account.\nSongs only on this device stay here.',
+    saving_changes: 'Saving changes to your account…',
+    // songs is a list of song names, one per line.
+    not_saved_question:
+      "Couldn't save these songs to your account:\n\n{{songs}}\n\nKeep them on this device?",
+    keep_on_device: 'Keep on this device',
+    keep_on_device_text: 'They stay only on this device.',
+    remove_them: 'Remove songs',
+    remove_them_text: "You'll lose anything that hasn't synced.",
+    signed_out: 'Signed out.',
+    // Another account was signed in on this device while the person was deciding to sign out.
+    sign_out_stopped: 'Sign-out canceled because the account changed.',
+    // songs is a list of song names, such as "Lantern Rite and Paper Boats".
+    changed_songs_kept: 'These songs changed during sign-out and stayed on this device: {{songs}}',
+    unnamed_song: 'Unnamed song',
+    // A notice from the Song Library's moderators. title is the name of the person's song, and
+    // reason one of the sentences below.
+    notice_song_hidden: 'Your song "{{title}}" was hidden from the Song Library. {{reason}}',
+    notice_song_restored: '"{{title}}" is back in the Song Library. {{reason}}',
+    notice_profile_hidden: 'Your profile was hidden from the Song Library. {{reason}}',
+    notice_profile_restored: 'Your profile is back in the Song Library. {{reason}}',
+    notice_legal_basis: 'Legal basis',
+    notice_automated: 'This decision used an automated tool.',
+    notice_manual: 'A person made this decision.',
+    // The link under a moderation notice when a person made the decision: it opens the page to
+    // contest it. When an automated tool decided, the link asks for a human review instead.
+    notice_contest: 'Contest this decision',
+    download_music_data: 'Download music data',
+    download_platform_data: 'Download Platform account data',
+    download_music_data_error: "Couldn't download your music data. Try again.",
+    // The hourly limit for "Download music data". wait is as in rate_limited, such as "in 20 minutes".
+    download_music_data_limited: "You've reached the hourly download limit. Try again {{wait}}.",
+    // Shown with a "Sign in" button when the sign-in ended before the download could start.
+    download_music_data_signed_out:
+      'Your sign-in expired. Sign in again to download your music data.',
+    song_hidden_reason: {
+      broken: "It doesn't play properly.",
+      misleading: "Its title or description doesn't match the song.",
+      offensive: 'It has offensive content.',
+      copied: "It copies another person's song.",
+      copyright: 'We restricted it after a copyright notice.',
+      legal: 'A legal restriction applies.',
+      other: 'It breaks the rules of the Song Library.',
+    },
+    profile_hidden_reason: {
+      'offensive-name': 'Its name is offensive.',
+      'offensive-description': 'Its description is offensive.',
+      impersonation: 'It pretends to be someone else.',
+      'spam-links': 'Its links are spam.',
+      copyright: 'We restricted it after a copyright notice.',
+      legal: 'A legal restriction applies.',
+      other: 'It breaks the rules of the Song Library.',
+    },
+    restored_reason: {
+      reviewed: 'We reviewed it again and found it follows the rules.',
+      changed: 'The updated version follows the rules.',
+      mistake: 'It was hidden by mistake.',
+    },
+  },
+  // Listening to a song of the Song Library without opening it in the Player: it plays through the
+  // app's own instruments, with a small player at the bottom of the page.
+  listen: {
+    // A button that plays the song.
+    listen: 'Listen',
+    // The names of the button for screen readers; song_name is the name of a song.
+    listen_to: 'Listen to "{{song_name}}"',
+    pause_song: 'Pause "{{song_name}}"',
+    // While the song and its instruments load.
+    loading_song: 'Loading "{{song_name}}"…',
+    // The small player at the bottom of the page, for screen readers.
+    now_playing: 'Now playing',
+    // The bar that shows, and changes, where the song is, for screen readers.
+    position: 'Position in the song',
+    // position and duration are times such as "1:05" and "3:20", for screen readers.
+    position_of_duration: '{{position}} of {{duration}}',
+    // Closes the small player, which stops the song.
+    close_player: 'Stop and close',
+    cannot_play: "Couldn't play this song.",
+    // Every part of the song is muted, or it has no notes.
+    nothing_to_play: 'This song has no playable notes.',
+    // The Listening Limit: a song of the Song Library could not be opened for the person. Each is a
+    // question with "Sign in" as its main answer, and not_now beside it. A reader with no sign-in
+    // who could not be checked, or did not pass the check:
+    limit_sign_in: 'Sign in to keep listening to songs from the Song Library.',
+    // With no sign-in, too many different songs in an hour or a day; time is a wait such as
+    // "20 minutes" or "5 hours".
+    limit_signed_out:
+      "You've reached the listening limit. Sign in to keep listening, or try again in about {{time}}.",
+    // Signed in, the different songs an account may open in a day; limit is how many, and time
+    // when more may be opened, in the person's time zone, such as "09:00" or "Monday 09:00".
+    limit_signed_in:
+      "You've reached today's limit of {{limit}} different songs. You can open more at {{time}}. Songs you've already opened today still play.",
+    // Signed in, a limit over an hour, which only the owner gives an account; time as above.
+    limit_wait: "You've reached the listening limit. Try again in about {{time}}.",
+    // The answer that closes the question.
+    not_now: 'Not now',
+  },
+  // An author's profile in the Song Library, and the page where a person edits their own. A profile
+  // is named by its name and its handle, the unique @name of a profile. A "Download" is taking a
+  // song of the Song Library into one's own songs.
+  profile: {
+    // The page's name, in the address bar; and its description for search engines, where app is the
+    // app's name, such as "Sky Music".
+    page_title: 'Profile',
+    page_description: "Explore an author's songs and links in the {{app}} Song Library.",
+    // The description of one author's profile for search engines and link previews; author is
+    // their name.
+    author_description:
+      'Listen to, play and download songs by {{author}} in the {{app}} Song Library.',
+    edit_title: 'Edit your profile',
+    edit_description:
+      'Edit your name, handle, picture, description and links in the {{app}} Song Library.',
+    // In the profile's menu: shares the address of the profile.
+    share: 'Share',
+    link_copied: 'Profile link copied.',
+    link_not_copied: "Couldn't copy the profile link.",
+    // The description is cut after four lines: these show all of it, and cut it again.
+    show_more: 'Show more',
+    show_less: 'Show less',
+    // Under a profile that has no songs in the Song Library.
+    no_songs: 'No songs yet.',
+    // Shown to a person on their own profile before it is public.
+    not_public: 'Publish a song or save your profile here to make it public.',
+    set_up: 'Set up profile',
+    // The buttons that open the author's pages on other sites. For screen readers: name is their name
+    // there, and service the site's name, such as "YouTube".
+    links_label: 'Links',
+    link_label: '{{name}} on {{service}}',
+    // The names of the sites a profile can link to. Write them as the sites write themselves in the
+    // language; most keep their own name.
+    service: {
+      youtube: 'YouTube',
+      bilibili: 'bilibili',
+      discord: 'Discord',
+      x: 'X',
+      tiktok: 'TikTok',
+      twitch: 'Twitch',
+      weibo: 'Weibo',
+      niconico: 'niconico',
+      pixiv: 'pixiv',
+      instagram: 'Instagram',
+      soundcloud: 'SoundCloud',
+    },
+    // The card about one's own profile on the account page, and its state.
+    your_profile: 'Your profile',
+    state_public: 'Public in the Song Library',
+    state_not_public: 'Not public yet',
+    state_hidden: 'Hidden from the Song Library',
+    // Opens one's own profile as others see it.
+    view: 'View',
+    // On the account page, beside "View": opens the page that edits one's own profile.
+    edit_profile: 'Edit profile',
+    // On the account page, beside "Edit profile": opens one's own profile as others see it.
+    view_profile: 'View profile',
+    // Beside Save, at the foot of the editing page, while the form holds changes not saved yet.
+    unsaved_changes: 'Unsaved changes',
+    // The editing page's parts. The name is what the profile shows; the handle is the unique @name.
+    // The title of the editing page's first panel, which holds the name, the handle and the picture.
+    name_and_picture: 'Name and picture',
+    name: 'Name',
+    // A button that clears the name set here, so that the profile shows the account's name again.
+    use_account_name: 'Use account name',
+    name_follows_account: 'Leave blank to use your account name.',
+    handle: 'Handle',
+    handle_made_for_you: 'Leave blank to get a handle when you save.',
+    picture: 'Picture',
+    // The choice of no picture: the profile shows the first letter of its name in a circle.
+    picture_none: 'No picture',
+    // The name of each picture a profile chooses from, for screen readers and its tooltip: what its
+    // drawing shows, short. Each is a small round drawing of one thing in one colour.
+    picture_name: {
+      lyre: 'Classical lyre',
+      harp: 'Folk harp',
+      flute: 'Wooden flute',
+      horn: 'Coiled horn',
+      drum: 'Drum and sticks',
+      bell: 'Bell',
+      piano: 'Piano keys',
+      violin: 'Violin and bow',
+      star: 'Star',
+      moon: 'Crescent moon',
+      sun: 'Sun',
+      cloud: 'Cloud',
+      lantern: 'Paper lantern',
+      bird: 'Songbird',
+      candle: 'Candle',
+      compass: 'Pocket compass',
+      lute: 'Lute',
+      boat: 'Paper boat',
+    },
+    description: 'Description',
+    description_placeholder: 'Say who you are and what you play.',
+    // The formatting controls for the description, for screen readers and tooltips.
+    marks: 'Text formatting',
+    mark: {
+      bold: 'Bold',
+      italic: 'Italic',
+      heading: 'Heading',
+      list: 'List',
+      quote: 'Quote',
+    },
+    // Shows the description as others will see it.
+    preview: 'Preview',
+    // How many more characters the description can hold; the form is chosen by the count.
+    'characters_left+one': '{{number}} character left',
+    'characters_left+other': '{{number}} characters left',
+    links: 'Links',
+    // Beside "Links" on the editing page: how many links the profile has, of the most it can have;
+    // number and max are numbers, such as "2 of 6".
+    links_count: '{{number}} of {{max}}',
+    // For screen readers: the list of sites, and the name typed for one; service is the site's name.
+    link_service: 'Site',
+    link_name: 'Your name on {{service}}',
+    // What is typed for a link, shown in its empty box.
+    link_kind: {
+      handle: 'your name',
+      number: 'your user ID',
+      invite: 'invite code',
+    },
+    remove_link: 'Remove {{service}} link',
+    add_link: 'Add link',
+    // max is a number; the form is chosen by it.
+    'links_max+one': 'Up to {{max}} link.',
+    'links_max+other': 'Up to {{max}} links.',
+    link_empty: 'Fill in this field or remove the link.',
+    link_shape: 'Check what you entered. Enter only the part after the address shown.',
+    // max is a number of characters.
+    name_too_long: 'Use {{max}} characters or fewer.',
+    description_too_long: 'Use {{max}} characters or fewer.',
+    description_outside:
+      'Remove links, images and web addresses from your description. Add your pages under Links.',
+    // Said before the first save, when the profile is not public yet.
+    becomes_public: 'Saving makes your profile and published songs visible in the Song Library.',
+    saved: 'Profile saved.',
+    offline: "You're offline. Reconnect to save your profile.",
+    // An author's profile that could not be read with no connection.
+    author_offline: "You're offline. Reconnect to view this profile.",
+    // Asked before leaving for a link on a profile: service is the site's name, such as "YouTube",
+    // and address the whole address the link goes to, shown on its own line.
+    leave_for_link: 'Leave the app to open {{service}}?\n{{address}}',
+    // Asked before leaving the editing page with changes that are not saved.
+    leave_unsaved: 'Leave without saving your profile changes?',
+    // Said to screen readers while a save is under way, when the fields cannot be changed.
+    saving: 'Saving your profile… You can edit again when it finishes.',
+  },
+  // The Song Library read from elsewhere: the Player's Library tab, a quick search of the Song Library
+  // whose songs play on the keyboard without being kept; and, with no connection, the lists and the
+  // songs' pages the person saw earlier, kept on the device and marked as seen earlier.
+  library_reading: {
+    // The link beside the title of the Player's Library tab that opens the Song Library's own page.
+    full_library: 'Open Song Library',
+    // The title of a song in the Player's tab, for screen readers: pressing it plays the song on the
+    // keyboard. song_name is the song's title.
+    play_song: 'Play "{{song_name}}" without saving it',
+    // Said when a title is pressed while the Player records notes: a song played would hide the
+    // recording's Stop.
+    recording: 'Stop the recording before you play a song.',
+    // When something shown with no connection was seen, over the songs or on a song's page: when is written by the browser in the reader's language, such as
+    // "5 minutes ago" or "yesterday"; date is a day, such as "2 Dec 2026".
+    seen: 'Seen {{when}}',
+    seen_on: 'Seen on {{date}}',
+    // With no connection, when the list asked for was not kept: list says what is shown instead, such
+    // as "All songs", or what was searched with the number of filters chosen.
+    not_kept: "This list isn't available offline. Showing {{list}}.",
+    // For screen readers: the links to each list kept.
+    lists_label: 'Previously viewed lists',
+    // A list kept with no search, and one kept with a search: search is what was typed.
+    all_songs: 'All songs',
+    searched: '“{{search}}”',
+    // How many filters a list kept had; number is written, and the form is chosen by the count.
+    'filters+one': '{{number}} filter',
+    'filters+other': '{{number}} filters',
+  },
+  // The Song Library's page: songs other people published, searched, filtered, listened to and
+  // downloaded into the person's own songs. A "Download" is taking such a song into one's own songs.
+  library: {
+    // The page's name: on Home, as the page's title and in its address bar.
+    title: 'Song Library',
+    // The page's title where there is room for one word only, as on a phone held sideways.
+    title_short: 'Library',
+    // The page's main button, which opens the page that publishes one of the person's songs; and
+    // its shorter words on a phone.
+    publish_song: 'Publish a song',
+    publish_short: 'Publish',
+    // The link beside "Publish a song", shown while someone is signed in: it opens the page of the
+    // songs they published, with their figures. On a phone only its icon shows.
+    your_published_songs: 'Your published songs',
+    // The page's description for search engines; app is the app's name, such as "Sky Music".
+    page_description: 'Find, listen to and download songs from the {{app}} community.',
+    // Home's card for the page.
+    home_text: 'Find, listen to and download songs from other players.',
+    // The search box. It matches the title, the original artist and the person who published it.
+    search_placeholder: 'Search titles, artists, authors',
+    search_label: 'Search the Song Library',
+    // The search box's shorter hint, on a phone.
+    search_placeholder_short: 'Search songs',
+    clear_search: 'Clear search',
+    // Under the search box, while what is typed is too short to search: a word needs this many
+    // characters, except in Chinese, Japanese and Korean, where one character is enough. count is
+    // always 3, so the words can be written for that number.
+    search_too_short: 'Type at least {{count}} characters to search.',
+    // The order of the songs: the best first, or the newest first.
+    sort_label: 'Sort songs',
+    sort_best: 'Best',
+    sort_newest: 'Newest',
+    // The name of the order's choice in the filters.
+    sort_by: 'Sort by',
+    // The headings of the page's sections: the songs best rated, the newest songs, and, once a
+    // search, a filter or an order is chosen, the one list of songs that match.
+    best_rated: 'Best rated',
+    newest: 'Newest',
+    results: 'Results',
+    // Beside the heading of the whole list of the best rated songs: shows the two sections again.
+    best_and_newest: 'Best rated and newest',
+    // The button that shows and hides the filters, and the filters it shows.
+    filters: 'Filters',
+    filters_label: 'Song filters',
+    // Takes away every filter chosen.
+    clear: 'Clear',
+    clear_filters: 'Clear filters',
+    // In the filters: takes away every filter, the game chosen and the order.
+    clear_all: 'Clear all',
+    // A chosen filter, shown as a small button that takes it away; filter is what it filters by,
+    // such as "Lyre or Zither". For screen readers.
+    remove_filter: 'Remove filter {{filter}}',
+    game: 'Game',
+    // The songs of every game the apps are made for, not only this app's.
+    all_games: 'All games',
+    kind: 'Song type',
+    // A song written note by note in the composer, or played and recorded on the keyboard.
+    kind_composed: 'Composed',
+    kind_recorded: 'Recorded',
+    // How hard a song is to learn and play, from 1 to 5, worked out from its notes.
+    complexity: 'Complexity',
+    complexity_level: {
+      very_easy: 'Very easy',
+      easy: 'Easy',
+      medium: 'Medium',
+      hard: 'Hard',
+      very_hard: 'Very hard',
+    },
+    // level is one of the five words above.
+    complexity_of: 'Complexity: {{level}}',
+    // A filter that keeps the songs one person can play whole on one of the game's instruments.
+    // In the Song Library it is one chip named by this word, with the hint under the pointer;
+    // among a person's own songs it is a group of this name whose one chip is the second phrase.
+    playable: 'Playable',
+    playable_hint: 'Songs one person can play whole on one instrument',
+    playable_one_instrument: 'On one instrument',
+    // The same filter in one phrase, among the filters chosen; and a song's fact when one
+    // instrument has a key for every one of its notes.
+    playable_on_one: 'Playable on one instrument',
+    // The same fact once the song's file is read; instrument is that instrument's name.
+    playable_on: 'Playable on {{instrument}}',
+    // A song's fact when no one instrument has a key for every one of its notes.
+    playable_needs_more: 'Needs more than one instrument',
+    // How long a song lasts.
+    length: 'Length',
+    length_range: {
+      'under-1-min': 'Under 1 min',
+      '1-to-3-min': '1–3 min',
+      '3-to-5-min': '3–5 min',
+      'over-5-min': 'Over 5 min',
+    },
+    // time is a length such as "2:31", for screen readers.
+    length_of: 'Length: {{time}}',
+    instruments: 'Instruments',
+    // Shown on an instrument that cannot be chosen; max is a number.
+    instruments_max: 'Choose up to {{max}} instruments.',
+    // Shows every instrument; number is how many there are. And shows only the first few again.
+    instruments_all: 'All instruments ({{number}})',
+    instruments_fewer: 'Fewer instruments',
+    // Before a song's instruments, for screen readers; names is a list such as "Lyre, Zither".
+    instruments_of: 'Instruments: {{names}}',
+    categories: 'Categories',
+    category: {
+      game: 'Game music',
+      anime: 'Anime',
+      'film-tv': 'Film and TV',
+      pop: 'Pop',
+      rock: 'Rock',
+      electronic: 'Electronic',
+      classical: 'Classical',
+      jazz: 'Jazz',
+      folk: 'Folk',
+      holiday: 'Holidays',
+      meme: 'Memes',
+      original: 'Original music',
+    },
+    // A song made for the other app. app is that app's name, such as "Sky Music".
+    other_game: 'Made for {{app}}. The app converts it when you play or download it.',
+    // The average of a song's reviews, from 1 to 5 stars; number is how many reviews, written, and
+    // the form is chosen by it (i18next's plural forms: +one, +few, +many, +other).
+    'average_of+one': 'Average of {{number}} review',
+    'average_of+other': 'Average of {{number}} reviews',
+    // Before a song has enough reviews to show their average.
+    few_reviews: 'Not enough reviews yet',
+    // Shown quietly in a song's row where the average of its reviews would be, while it has too few
+    // reviews to show one. It describes the song ("a new song").
+    new_song: 'New',
+    // The name of "New" above for screen readers: the song is new, and has too few reviews to show
+    // their average.
+    new_song_label: 'New. Not enough reviews yet.',
+    // How many times a song was downloaded; number is written short, such as "1.2K", and the form
+    // is chosen by the count, as above.
+    'downloads+one': '{{number}} download',
+    'downloads+other': '{{number}} downloads',
+    // The button that downloads a song, for screen readers. song_name is the song's title.
+    download_song: 'Download "{{song_name}}"',
+    downloading: 'Downloading "{{song_name}}"…',
+    downloaded: 'Downloaded "{{song_name}}".',
+    // A song already downloaded: the tooltip of its button, and the button's name for screen
+    // readers, which opens the song in the Player.
+    in_your_songs: 'In your songs',
+    open_in_player: 'In your songs. Open "{{song_name}}" in the Player',
+    not_a_song: 'Couldn\'t open "{{song_name}}" as a song.',
+    // After the title and the author in the small player at the foot of the page, which together
+    // are a link to the song's own page.
+    open_song_page: 'Open song',
+    // In the small player at the foot of the page while the song listened to is being fetched; also
+    // said to screen readers. Written whole, with its own closing punctuation.
+    song_loading: 'Loading…',
+    // The person who published a song, for screen readers; name is their name.
+    songs_by: 'Songs by {{name}}',
+    songs_label: 'Songs',
+    show_more: 'Show more',
+    // Beside the heading of a section of songs: shows all of the section's songs.
+    see_all: 'See all',
+    loading_more: 'Loading more songs…',
+    // For screen readers, said each time the list changes; number is how many songs it shows,
+    // written after the words, so that no language needs a plural for it.
+    shown_count: 'Songs shown: {{number}}',
+    // At the foot of the open filters: how many songs match them. The library says how many it has
+    // shown, and whether it has more: number is written after the words, so that no language needs
+    // a plural for it.
+    matching: 'Matching songs: {{number}}',
+    matching_more: 'Matching songs: {{number}} or more',
+    // In the same place while the songs are being looked for.
+    matching_loading: 'Finding matches…',
+    // In the same place when the library gave no answer, so that the number is not known.
+    matching_unknown: "Couldn't count matches.",
+    // In the same place when, with no answer, songs seen earlier are shown under the filters; number
+    // is how many, written after the words, so that no language needs a plural for it.
+    matching_kept: 'Previously viewed songs shown: {{number}}',
+    no_results: 'No songs match.',
+    // After "No songs match." where the list shows.
+    try_another_search: 'Try another search.',
+    show_all_games: 'Show songs from all games',
+    empty: 'No songs in the Song Library yet.',
+    offline:
+      'You are offline. The Song Library needs a connection. You can still play the songs on this device.',
+    open_player: 'Open the Player',
+    no_answer: "Couldn't reach the Song Library.",
+    try_again: 'Try again',
+  },
+  // A song's own page in the Song Library, and what the person's own songs show of the Song
+  // Library. A "Download" is taking a song of the Song Library into one's own songs; a "Review" is
+  // a score from 1 to 5 stars; a "Remix" is a song made from another song of the Song Library.
+  library_song: {
+    // The page's description for search engines; app is the app's name, such as "Sky Music".
+    page_description: 'Listen to, play or download a song from the {{app}} Song Library.',
+    // The description of one song's page for search engines and link previews, when the song has
+    // none of its own; song_name is its title, author the name of the person who published it.
+    song_description:
+      'Listen to, play or download "{{song_name}}", published by {{author}} in the {{app}} Song Library.',
+    // artist is the person or group who made the music the song plays.
+    original_artist: 'Original artist: {{artist}}',
+    // The person who published the song, for screen readers; name is their name.
+    published_by: 'Published by {{name}}',
+    // A song made for the other app; app is that app's name, such as "Sky Music".
+    made_for: 'Made for {{app}}',
+    // The count of a song's reviews; number is written, and the form is chosen by it (i18next's
+    // plural forms: +one, +few, +many, +other).
+    'reviews_count+one': '{{number}} review',
+    'reviews_count+other': '{{number}} reviews',
+    tempo: 'Tempo',
+    // bpm is a number of beats per minute.
+    tempo_value: '{{bpm}} BPM',
+    notes: 'Notes',
+    published: 'Published',
+    // The last time the author published the song again.
+    updated: 'Last updated',
+    // The buttons of the page. Play opens the song in the Player without adding it to the
+    // person's songs; Practice and Approach are the Player's two modes for learning a song.
+    play: 'Play',
+    play_song: 'Play "{{song_name}}" in the Player',
+    practice: 'Practice',
+    approach: 'Approach',
+    practice_song: 'Practice "{{song_name}}" in the Player',
+    approach_song: 'Play "{{song_name}}" in Approach mode',
+    // The heading over the ways to open the song (Play, Practice, Approach, Edit a copy), and the
+    // short line under each of them.
+    open_in: 'Open song',
+    play_hint: 'Hear it played on the keyboard',
+    practice_hint: 'The song waits for each note',
+    approach_hint: 'Hit notes as the circles close',
+    edit_copy_hint: 'Rearrange it in the Composer',
+    // Said of Practice and Approach while the person does not have the song yet: one press
+    // downloads it, then opens it in the Player.
+    adds_to_your_songs: 'Downloads the song first',
+    // A quiet line under the buttons, shown while the person does not have the song yet.
+    download_again: 'Download again',
+    download_again_song: 'Download another copy of "{{song_name}}"',
+    downloaded_again: 'Downloaded another copy of "{{song_name}}".',
+    // Downloads the song and opens it in the composer, to make a new song from it.
+    edit_copy: 'Edit a copy',
+    edit_copy_song: 'Edit a copy of "{{song_name}}" in the Composer',
+    // Asked when the person already has a copy of the song, which may hold their own changes; the
+    // answers are the two below, each with its second line, and Cancel.
+    edit_copy_question: 'You already have "{{song_name}}". Which copy do you want to edit?',
+    edit_copy_open: 'Existing copy',
+    edit_copy_open_text: 'Save edits to the copy you have.',
+    edit_copy_new: 'New copy',
+    edit_copy_new_text: 'Download the song again and edit the new copy.',
+    // The "⋯" menu of the page.
+    share: 'Share',
+    link_copied: 'Song link copied.',
+    link_not_copied: "Couldn't copy the song link.",
+    report: 'Report',
+    // Opens the author's own song, the one they published.
+    view_in_my_songs: 'View in my songs',
+    // Before the title and the author of the song this one was made from.
+    edited_from: 'Remix of',
+    // The heading over the card of the song this one was made from.
+    edited_from_heading: 'Original song',
+    // The song's reviews.
+    reviews: 'Reviews',
+    // average is a number from 1 to 5, already written; for screen readers.
+    average_stars: 'Average: {{average}} out of 5 stars',
+    // The two optional scores of a review.
+    accuracy: 'Accuracy',
+    playability: 'Playability',
+    accuracy_help: 'How closely the song matches the original music',
+    playability_help: 'How comfortable the notes are to play on the instrument',
+    // How many reviews gave each number of stars, as five small bars; for screen readers. stars
+    // is a number from 1 to 5, and number how many reviews gave it, written after the words, so
+    // that no language needs a plural for it.
+    spread_label: 'Reviews by star count',
+    spread_row: 'Reviews giving {{stars}} out of 5: {{number}}',
+    // The person's own review of the song.
+    your_review: 'Your review',
+    overall: 'Overall',
+    optional: 'optional',
+    // The name of one star or dot, for screen readers; name is Overall, Accuracy or Playability,
+    // and score a number from 1 to 5.
+    score_of: '{{name}}: {{score}} out of 5',
+    review_saved: 'Review saved.',
+    review_removed: 'Review removed.',
+    // Said with a "Try again" button.
+    review_not_read: "Couldn't load your review.",
+    // After a review was sent and no answer came, and reading it again failed too.
+    review_not_known: "Couldn't confirm whether your review was saved. Try again.",
+    // Stars chosen while signed out are not sent when the person signs in as the song's author.
+    kept_score_own: "You can't review your own song. Your stars weren't submitted.",
+    remove_review: 'Remove my review',
+    // A question with the answers No and Yes; song_name is the song's title.
+    remove_review_question: 'Remove your review of "{{song_name}}"?',
+    sending: 'Sending…',
+    sign_in_to_review: 'Sign in to review this song.',
+    // Said under the line above, once a star was pressed.
+    score_kept: 'Your stars will be submitted when you sign in.',
+    offline: 'You are offline.',
+    // Remixes: songs other people made from this one.
+    made_from_this: 'Remixes',
+    // number is how many such songs there are in all.
+    show_all: 'Show all ({{number}})',
+    // name is the name of the person who published the song.
+    more_by: 'More by {{name}}',
+    // The song's notes, drawn as the Sheet Visualizer draws them.
+    sheet: 'Sheet',
+    show_whole_sheet: 'Show full sheet',
+    show_less_sheet: 'Show less',
+    sheet_not_shown: "Couldn't display the sheet.",
+    // The breakdown of why a song is hard to play by hand, shown on its page once its file is read.
+    complexity_heading: 'Complexity breakdown',
+    // Whether the song plays with one hand, either way, or requires both hands.
+    complexity_hands: {
+      'one-hand': 'One hand',
+      either: 'One or two hands',
+      'two-hands': 'Two hands',
+    },
+    // The fewest fingers per hand the song's chords need (1 to 4). Beginners play with one or two.
+    // number is written, and the form is chosen by the count.
+    'complexity_fingers+one': '{{number}} Finger per hand',
+    'complexity_fingers+other': '{{number}} Fingers per hand',
+    // Shown when a song exceeds typical human hand reach, finger count, or speed.
+    complexity_beyond_human: 'Beyond typical hand limits',
+    // Specific physical limits exceeded when complexity_beyond_human is shown.
+    complexity_beyond_reason: {
+      'too-many-keys': 'More than 8 buttons at once',
+      'unreachable-span': 'Wider than two hands can reach',
+      'extreme-speed': 'Faster than one hand can tap',
+    },
+    // One-line summary under the heading; first, second and third are names from complexity_pillar.
+    complexity_summary_light: 'Easy to play by hand.',
+    complexity_summary_beyond_human:
+      'Some parts go beyond what most players can reach or play by hand.',
+    complexity_summary_one: 'Main challenge is {{first}}.',
+    complexity_summary_two: 'Main challenges are {{first}} and {{second}}.',
+    complexity_summary_three: 'Main challenges are {{first}}, {{second}} and {{third}}.',
+    // The five dimensions of playing a song by hand.
+    complexity_pillar: {
+      pace: 'Pace & bursts',
+      chords: 'Chords & holds',
+      jumps: 'Movement & jumps',
+      hands: 'Two-hand coordination',
+      rhythm: 'Rhythm & patterns',
+    },
+    // Shown on a playability pillar that contributes effectively zero demand (0 filled diamonds).
+    complexity_pillar_none: 'None',
+    // The page's states.
+    not_found: 'This song is no longer in the Song Library.',
+    copy_still_yours: 'You still have your downloaded copy.',
+    back_to_library: 'Back to the Song Library',
+    // A filter of the Song Library's page: only the songs made from one song.
+    made_from_filter: 'Remixes of a song',
+    // Reporting a song or a profile to the people who look after the Song Library. song_name is
+    // the title of a song, name the name of a person.
+    report_song_question: 'Why are you reporting "{{song_name}}"?',
+    report_profile_question: 'Why are you reporting {{name}}?',
+    song_reason: {
+      broken: 'Broken or invalid song',
+      misleading: 'Spam or misleading',
+      offensive: 'Offensive',
+      copied: 'Copied without credit',
+      'not-made-from-original': 'Wrong original song',
+      other: 'Something else',
+    },
+    song_reason_text: {
+      broken: "The song is empty or won't play",
+      misleading: 'The title or description misrepresents the song',
+      offensive: 'The title, artist or description is offensive',
+      copied: "It is someone else's song, published as their own",
+      'not-made-from-original': "This song isn't a remix of the song it credits",
+      other: 'Something not listed here',
+    },
+    profile_reason: {
+      'offensive-name': 'Offensive name',
+      'offensive-description': 'Offensive description',
+      impersonation: 'Pretends to be someone else',
+      'spam-links': 'Spam links',
+      other: 'Something else',
+    },
+    // reason is one of the reasons above, as the person chose it.
+    report_title: 'Report: {{reason}}',
+    note_label: 'Note (optional)',
+    note_placeholder: 'Add details about your report',
+    // written and max are numbers: the characters written, and the most there may be.
+    note_count: '{{written}} / {{max}}',
+    send_report: 'Send report',
+    report_sent: 'Report sent.',
+    // In the "⋯" menu of a song downloaded from the Song Library, in the person's own songs.
+    open_in_library: 'Open in the Song Library',
+    // A mark on such a song when its author published it again since.
+    newer_version: 'New version in the Song Library',
+    download_new_version: 'Download new version',
+    new_version_downloaded: 'Downloaded the new version of "{{song_name}}".',
+    new_version_already: 'The new version of "{{song_name}}" is already in your songs.',
+    // The Filters of the list of songs: filter_origin names the group of chips "Yours" and
+    // "Downloads" (the songs the person made, and those downloaded from the Song Library).
+    // filters_in_use names the Filters button for screen readers while some are on; number is how
+    // many. filters_working_out is said while the Complexity and length of the person's songs are
+    // worked out, which can take a moment; number is how many songs are left.
+    filter_origin: 'Source',
+    filters_in_use: 'Active filters: {{number}}',
+    filters_working_out: 'Checking song Complexity and length. Songs left: {{number}}',
+  },
+  // Publishing one of the person's songs in the Song Library, publishing it again, and taking it
+  // down. What is published is a copy: the person's own song stays theirs. "Song Library" is the name
+  // of the public library of songs. The app says "sign in", never "log in".
+  publish: {
+    // The page's name, in the address bar; and its description for search engines, where app is
+    // the app's name, such as "Sky Music".
+    page_title: 'Publish a song',
+    page_description:
+      'Publish a song you made in {{app}} so others can find and play it in the Song Library.',
+    // In the "⋯" menu of a song in the person's songs, and for the song open in the composer.
+    publish_to_library: 'Publish to the Song Library',
+    publish_again: 'Publish again',
+    rights_confirmation:
+      'I have the right to publish this song and grant the license described in the Terms of Service.',
+    // The page's heading; title is the song's name.
+    title_first: 'Publish "{{title}}"',
+    title_again: 'Publish "{{title}}" again',
+    // The line under the heading of a first publishing.
+    copy_line: 'Publishing adds a copy to the Song Library. To share later edits, publish again.',
+    // When publishing again; title is the song's title in the Song Library.
+    replaces_line:
+      'This updates "{{title}}" in the Song Library and keeps its reviews and download count.',
+    // The page's two numbered panels: the song to publish, and what the Song Library shows with it.
+    step_song: 'Song',
+    step_details: 'Details',
+    // Opened with no song: a search box over the person's songs, each with a Select button
+    // (pick_song is its accessible name; name is the song's name).
+    search_songs: 'Search your songs',
+    pick: 'Select',
+    pick_song: 'Select "{{name}}"',
+    // In the place of the list when the person has no song the Song Library takes.
+    no_songs_to_pick: 'You have no recorded or composed songs on this device.',
+    // In the second panel, and in the bar at the bottom, before a song is picked.
+    pick_first: 'Select a song first.',
+    no_song_picked: 'No song selected',
+    // A button that goes back to the list of songs, to pick another.
+    change_song: 'Change song',
+    // A song the Song Library's moderators hid.
+    stays_hidden: 'This song stays hidden after you publish again. Only moderators can restore it.',
+    // The fields of the form, by name; each is also shown inside its field until something is typed.
+    title: 'Title',
+    artist: 'Original artist',
+    artist_placeholder: 'Who made the original music? (optional)',
+    description: 'Description',
+    description_placeholder: 'Description (optional)',
+    // written and max are numbers: the characters written, and the most there may be.
+    count: '{{written}} / {{max}}',
+    // max is a number of categories.
+    categories_max: 'Choose up to {{max}}.',
+    // Beside the name of the categories: number is how many are chosen, max the most there may be;
+    // both are written numbers, and the form is chosen by number (i18next's plural forms: +one,
+    // +few, +many, +other).
+    'categories_chosen+one': '{{number}} of {{max}} chosen',
+    'categories_chosen+other': '{{number}} of {{max}} chosen',
+    title_empty: 'Give the song a title.',
+    // max is a number of characters.
+    too_long: 'Use {{max}} characters or fewer.',
+    // A switch, when publishing again: on, the song is sent as it is now; off, only the text is.
+    use_song_now: 'Include changes to the song',
+    use_song_now_on: 'This updates the published song with your current version.',
+    use_song_now_off: 'This updates only the published text.',
+    // What the app worked out from the song (its game, kind, instruments, length, notes and
+    // Complexity), and, when only the text is published again, what the Song Library has.
+    facts_worked_out: 'Current song details',
+    facts_published: 'Published song details',
+    facts_unknown: "Couldn't read the song details.",
+    // number is written, and the form is chosen by it (i18next's plural forms: +one, +few, +many,
+    // +other).
+    'notes+one': '{{number}} note',
+    'notes+other': '{{number}} notes',
+    // After the title of the song this one was edited from; name is the name of its author.
+    by: 'by {{name}}',
+    // In the place of that title, when it could not be read.
+    credit_unknown: 'a song in the Song Library',
+    credit_helps: 'Credit links your remix to the original song.',
+    // title is the original song's title; a button that puts the credit back follows.
+    credit_removed: 'Removed credit for "{{title}}".',
+    credit_removed_unknown: 'Removed credit for the original song.',
+    credit_put_back: 'Restore credit',
+    // A button shown with the message that the original song is not in the library any more.
+    publish_without_credit: 'Publish without credit',
+    // When the Song Library already shows a song with the same notes: the person's own, or another
+    // person's. A button that opens that song's page follows, and, for the person's own, "Publish
+    // again".
+    already_yours: "You've already published this song.",
+    already_theirs: 'The Song Library already has a song with the same notes.',
+    open_it: 'Open song',
+    // A button: publishing again sends only the text, not the notes.
+    text_only: 'Update text only',
+    // The buttons of the form, and what they say while sending and offline.
+    publish: 'Publish',
+    sign_in_to_publish: 'Sign in to publish',
+    sign_in_to_publish_again: 'Sign in to publish this song again.',
+    sending: 'Publishing…',
+    offline: 'You are offline.',
+    // Asked before leaving the page with what was typed; the answers are No and Yes.
+    leave_unsaved: 'Leave without publishing? What you typed will be lost.',
+    // When publishing again; title is the song's name. A button to publish it as a new song follows.
+    gone: '"{{title}}" is no longer in the Song Library for this account. It may have been taken down or published from another account.',
+    publish_as_new: 'Publish as new',
+    // "Publish again" was chosen for one published song, and by the time the page opened the
+    // person's own song remembered another one (or none): name is the person's song's name.
+    remembers_another:
+      'Your song "{{name}}" now links to a different song in the Song Library. You can publish it again there.',
+    remembers_none:
+      'Your song "{{name}}" no longer links to that song in the Song Library. You can publish it as a new song.',
+    // The address names a song that is not on this device.
+    song_missing: "This song isn't on this device.",
+    // A line at the top of the song's page just after publishing, with a Share button.
+    now_in_library: 'Your song is in the Song Library. Share it?',
+    // The same line just after publishing a song again.
+    published_again_line: 'Your song is updated. Share it?',
+    // In the "⋯" menu of the page of the person's own song in the Song Library.
+    take_down: 'Take down',
+    // A question with the answers No and Yes; title is the song's title.
+    take_down_question:
+      'Take down "{{title}}"? The song and its reviews leave the Song Library immediately. You and anyone who downloaded it keep your copies.',
+    taken_down: '"{{title}}" was taken down.',
+    // Asked when taking a song down finds it is not in the Song Library under the account signed
+    // in (taken down from another device, or published from another account); the answers are No
+    // and Yes. title is the song's title.
+    not_found_forget:
+      '"{{title}}" is no longer listed under this account. Remove the link between your copy and the published song?',
+  },
+  // Where each of a person's songs is kept: in their account, or only on this device.
+  places: {
+    // The sync status marks in the Songs Panel, while signed in, and their accessible names.
+    in_account: 'In your account',
+    waiting: 'Waiting to sync',
+    on_device: 'Only on this device',
+    changed_elsewhere: 'Changed on another device. Choose which version to keep.',
+    // A song the account did not take, for a reason other than being full.
+    not_taken: "Couldn't save to your account. The song stays on this device.",
+    // The same, said once the person tried to move the song. song_name is the name of a song.
+    not_taken_song: 'Couldn\'t save "{{song_name}}" to your account. It stays on this device.',
+    // A folder the account would not keep, as it is named or as it already has as many as it can;
+    // name is the folder's name.
+    folder_not_taken:
+      'Couldn\'t save the folder "{{name}}" to your account. It stays on this device.',
+    // The line at the top of the list of songs. used and allowed are numbers of songs, written with
+    // the count after the words, so that no language needs a plural for it.
+    all_saved: 'Songs in your account: {{used}} of {{allowed}}. All changes saved.',
+    // The same, before the account has said how many songs it holds.
+    all_saved_uncounted: 'All changes saved.',
+    // number is a number of songs.
+    waiting_count: 'Songs waiting to sync: {{number}}',
+    offline_waiting: 'Offline. Songs waiting to sync: {{number}}',
+    offline_saved: 'Offline. All changes saved.',
+    // Sync is held back by the service's limit on calls; wait is when it goes on, already written
+    // in the language of the page as a time from now, such as "in 30 seconds" or "in 2 hours".
+    limited: 'Sync paused after too many requests. It resumes {{wait}}.',
+    // Songs deleted on this device, or kept only on it, that the account has not been told of yet.
+    // number is a number of songs.
+    leaving_count: 'Songs waiting for removal from your account: {{number}}',
+    offline_leaving: 'Offline. Songs waiting for removal from your account: {{number}}',
+    // Songs the account would not take, for a reason other than being full. number is a number of
+    // songs.
+    not_taken_count: 'Songs kept on this device after sync failed: {{number}}',
+    // A link that opens the choice between the two versions of the first such song. number is a
+    // number of songs.
+    changed_count: 'Songs changed on another device: {{number}}',
+    // Shown signed out, with a "Sign in" button beside it.
+    signed_out_line: 'Songs are saved only on this device.',
+    // The cross that hides the line above for good, for screen readers and as its tooltip.
+    hide_line: "Don't show again",
+    // The Filters of the list of songs, each a chip with an icon and one of these short words, that
+    // may be pressed together; with none pressed, every song shows. filter_place names the group of
+    // "Account" (the songs kept in the account) and "Device" (those only on this device), shown
+    // while signed in; "Yours" (the songs the person made) and "Downloads" (those downloaded from
+    // the Song Library) are the group by where a song came from. Keep each as short as the language
+    // allows.
+    filter_place: 'Saved in',
+    chip_account: 'Account',
+    chip_device: 'Device',
+    chip_mine: 'Yours',
+    chip_downloads: 'Downloads',
+    // In the "⋯" menu of a song.
+    move_to_account: 'Move to my account',
+    keep_on_device: 'Keep only on this device',
+    // A question with the answers No and Yes. song_name is the name of a song. Each other device
+    // that has the song keeps it as it is, as a song of that device's own, and edits made on one
+    // of them no longer reach the others.
+    keep_on_device_question:
+      'Keep "{{song_name}}" only on this device?\n\nThis removes it from your account and stops sync. Other devices with a copy keep it, only on that device.',
+    // The same two rows in the "⋯" menu of the songs selected in a list, each with how many of
+    // them it moves. number is a number of songs.
+    move_many_to_account: 'Move {{number}} to my account',
+    keep_many_on_device: 'Keep {{number}} only on this device',
+    // The question for many songs, as keep_on_device_question for one. number is how many songs
+    // move, with the songs that move together with them.
+    keep_many_on_device_question:
+      'Keep these songs only on this device? Songs: {{number}}.\n\nThis removes them from your account and stops sync. Other devices with copies keep them, only on that device.',
+    // Said after many songs were moved back to this device. number is a number of songs.
+    kept_many_on_device: 'Songs kept only on this device: {{number}}',
+    waiting_device_count: 'Songs waiting for removal from your account: {{number}}',
+    moved_to_account: 'Moved "{{song_name}}" to your account.',
+    kept_on_device: '"{{song_name}}" is now only on this device.',
+    // Said when a move could not reach the account yet; it goes on by itself later.
+    move_waiting_account: '"{{song_name}}" will move to your account when sync resumes.',
+    move_waiting_device: '"{{song_name}}" will be removed from your account when sync resumes.',
+    // A song moves with the songs that belong to it (a chart with the song it is played over), and
+    // the account has no room for all of them. needed and room are numbers of songs.
+    move_no_room:
+      'Not enough room in your account. Songs to move: {{needed}}. Space for: {{room}}.',
+    // The person was asked whether to move a song, and before they answered, another account was
+    // signed in on this device, or the song was changed: nothing was moved.
+    account_changed: 'Move canceled because the account changed.',
+    song_changed: '"{{song_name}}" changed before it could move. Try again.',
+    // The person has to pick one of the two versions before the song can move.
+    choose_first: '"{{song_name}}" changed on another device. Choose which version to keep first.',
+    // Said after a message that a song was added, imported or copied. The song may still be on its
+    // way to the account when this is said.
+    added_to_account: 'Syncing to your account.',
+    added_to_device: 'Saved only on this device.',
+    // Songs added together, some kept in the account and some only on this device. account and
+    // device are numbers of songs.
+    added_mixed: 'Syncing to your account: {{account}}. Only on this device: {{device}}.',
+    // message is the message that a song was added; place is one of the two sentences above, on a
+    // line of its own.
+    with_place: '{{message}}\n{{place}}',
+    // On the backup page, while signed in.
+    backup_line:
+      'A backup includes the songs on this device. Songs in your account are also kept there.',
+    // In the App's question that asks a new song's name, while signed in: where to keep the song.
+    // place_label names the two choices together, for screen readers.
+    place_label: 'Where to save the song',
+    place_account: 'In my account',
+    place_device: 'On this device',
+    // The list for choosing the songs to move to the account.
+    choose_title: 'Move songs to your account',
+    choose_text: 'Selected songs will sync to your account and stay on this device.',
+    // The list's counter. chosen is how many songs are chosen, room how many more songs the account
+    // has room for.
+    chosen_count: 'Chosen: {{chosen}} of {{room}}',
+    // The same, before the account has said how many songs it holds.
+    chosen_uncounted: 'Chosen: {{chosen}}',
+    // A button that moves the chosen songs to the account.
+    move: 'Move',
+    // Buttons beside the list's title: choose every song, or none. With less room in the account
+    // than the songs listed, the first becomes select_fitting, which keeps the songs chosen and
+    // adds the others, from the top of the list, while there is room.
+    select_all: 'Select all',
+    select_fitting: 'Select what fits',
+    select_none: 'None',
+    // number is a number of songs.
+    moved_many: 'Songs moved to your account: {{number}}',
+    songs_changed: 'Some songs changed before they could move. Try again.',
+    // In the list, when the account's room shrank while it was open (another device saved songs).
+    choose_over: 'Your account has less room now. Select fewer songs.',
+    // Said after a move of many songs, on a line of its own under how many moved and how many wait.
+    // number is a number of songs.
+    not_moved_count: "Songs that couldn't move: {{number}}. Kept on this device.",
+    // An error stopped a move of many songs.
+    move_failed: "Couldn't move the songs. Try again.",
+    // The person chose "In my account" for a new song, and before it was saved another account was
+    // signed in on this device, or none.
+    new_song_account_changed:
+      'The account changed while you were naming the song, so the song was saved only on this device.',
+    // The person chose "In my account" for a new song, and the account had no room for it when it
+    // was saved. reason says why, with the numbers, on a line of its own.
+    new_song_no_room: 'Your new song is saved only on this device.\n{{reason}}',
+    // The choice between two versions of a song changed both on this device and on another one.
+    // song_name is the name of a song.
+    versions_title: '"{{song_name}}" changed on another device.',
+    versions_text: 'Choose which version to keep.',
+    // The titles of the two versions, side by side.
+    version_device: 'On this device',
+    version_account: 'In your account',
+    // date is a date and a time, already written in the language of the page.
+    version_changed: 'Changed: {{date}}',
+    version_saved: 'Saved: {{date}}',
+    // In place of the line above, for a version whose time of change is not known.
+    version_time_unknown: 'Change date unknown',
+    // A version's notes and tracks, each a small pill beside its length (a time such as 2:31).
+    // number is a number, written; the form is chosen by that number (i18next's plural forms: +one,
+    // +few, +many, +other, as each language has them), so that the words agree with it.
+    'notes_count+one': '{{number}} note',
+    'notes_count+other': '{{number}} notes',
+    'tracks_count+one': '{{number}} track',
+    'tracks_count+other': '{{number}} tracks',
+    // The answers: "Keep this" sits in each of the two versions, side by side, and keeps that one;
+    // "Keep both" sits under them.
+    keep_this: 'Keep this',
+    // "Keep this" on each version, as a screen reader and voice control name it: it begins with the
+    // very words of keep_this, then says which version it keeps.
+    keep_this_device: 'Keep this version from this device',
+    keep_this_account: 'Keep this version from your account',
+    keep_both: 'Keep both',
+    keep_both_text: "Save this device's version as a separate song, only on this device.",
+    // The name of the copy of this device's version, a separate song only on this device, made when
+    // both are kept or when a save could not go over the song. song_name is the song's name.
+    kept_both_name: '{{song_name}} (this device)',
+    // A version's name, for its Listen button, for screen readers and in the player while it plays.
+    // song_name is the song's name.
+    version_name_device: '{{song_name}}, on this device',
+    version_name_account: '{{song_name}}, in your account',
+    // Shown in the choice when one of the versions changed while it was open.
+    versions_changed:
+      'A version changed while you were deciding. Review both versions and choose again.',
+    // The versions were chosen in another tab, or the song was deleted, while the person was asked.
+    versions_gone: '"{{song_name}}" no longer has two versions.',
+    versions_account_changed: 'The account changed before your choice could be saved.',
+    versions_failed: "Couldn't save your choice. Both versions are unchanged. Try again.",
+    // The same, when the copy of this device's version was made before it went wrong. copy_name is
+    // the copy's name.
+    versions_failed_copied:
+      'Saved this device\'s version as "{{copy_name}}". "{{song_name}}" still has two versions. Choose again.',
+    // The same, when the song already holds the version in the account.
+    versions_failed_replaced:
+      '"{{song_name}}" now contains your account version. Sync couldn\'t finish saving your choice. Choose again.',
+    // Said once the person chose. copy_name is the name of the copy, such as "Name (this device)".
+    kept_device: 'Kept this device\'s version of "{{song_name}}".',
+    kept_account: 'Kept your account\'s version of "{{song_name}}".',
+    kept_both:
+      'Kept both versions. "{{song_name}}" is in your account. "{{copy_name}}" is only on this device.',
+    // Said by the Composer when it saves a song that another device changed while it was open.
+    edit_kept_apart:
+      '"{{song_name}}" changed on another device while you were editing. Your edits are saved here. Choose which version to keep.',
+    // Said by the Composer when it saves a song that another device deleted while it was open.
+    edit_kept_local:
+      '"{{song_name}}" was deleted from your account on another device. Your edits are saved only on this device.',
+    // Said by the Composer when it saves a song that was changed meanwhile (in another tab, or here
+    // and on another device): the song stays as it is, and the save becomes a separate song, which
+    // the Composer shows from then on. copy_name is that song's name.
+    edit_copied:
+      '"{{song_name}}" changed while you were editing. Your edits are now open as a separate song on this device, "{{copy_name}}".',
+    // The same, when a newer version of the app, open in another tab, has taken over what this tab
+    // keeps of sync, so that it can save over no song: the save becomes a new song, only on this
+    // device, which the Composer shows from then on, until the app is reloaded. copy_name is that
+    // song's name.
+    edit_kept_for_update:
+      'A newer version of the app is open in another tab. Your edits are now open as a separate song on this device, "{{copy_name}}". Reload this tab to update.',
+    // The same, for a song deleted from the account on another device meanwhile.
+    edit_deleted_elsewhere:
+      '"{{song_name}}" was deleted from your account on another device. Your version is now open as a song only on this device.',
+    // The same, for a song no longer on this device: deleted in another tab, or taken off this
+    // device at a sign-out.
+    edit_gone:
+      '"{{song_name}}" is no longer on this device. Your version is now open as a new song only on this device.',
+    // Said by the Composer when, with no unsaved changes, it opens the newer version of its song.
+    edit_reloaded:
+      '"{{song_name}}" changed in another tab or on another device. The newer version is now open.',
+    // The person was asked whether to delete a song, and it was changed before they answered.
+    not_removed_changed:
+      '"{{song_name}}" changed before it could be deleted. Review it before trying again.',
+    // The rhythm chart generator made a chart, and a new roll would have replaced it, but the chart
+    // had been changed since (in another tab, or on another device). song_name is the chart's name.
+    roll_kept_apart: '"{{song_name}}" has edits, so the new chart was saved separately.',
+    // The person was asked whether to delete a folder (its songs are not deleted, only taken out of
+    // it), and some of its songs were changed before they answered: those stay in it, and the
+    // folder is not deleted. folder_name is the folder's name; songs is a list of the songs' names,
+    // already joined in the language of the page.
+    folder_not_removed:
+      'Couldn\'t delete "{{folder_name}}" because these songs changed: {{songs}}. They stayed in the folder. Review them before trying again.',
+  },
+  // Reporting a song or a profile, in one dialog of two steps: the reason, then an optional note.
+  report: {
+    // Beside the buttons of each step. at and of are numbers, already written.
+    step: 'Step {{at}} of {{of}}',
+    // Goes on from the reason chosen to the note.
+    continue: 'Continue',
+    // Goes back from the note to the reasons, keeping the note.
+    change_reason: 'Change reason',
+    legal_takedown: 'Copyright or legal takedown?',
+  },
+  own_songs: {
+    // The account card and the page with stats for the person's published songs.
+    page_title: 'Your published songs',
+    // The page's description for search engines; app is the app's name, such as "Sky Music".
+    page_description:
+      'See downloads, reviews and remixes for the songs you published to the {{app}} Song Library.',
+    // The state of a published song: shown to everyone, or hidden by the people who look after the
+    // Song Library.
+    state_public: 'Public',
+    state_hidden: 'Hidden',
+    // reason is one of the sentences that say why a song was hidden, such as "It has offensive
+    // content."
+    hidden_because: 'Hidden. {{reason}}',
+    // On the account page, the strip under a hidden song: this, in bold, then the sentence that says
+    // why, such as "It has offensive content.", then hidden_until. The stats page says the sentence
+    // that says why, then hidden_until.
+    why_hidden: 'Reason:',
+    hidden_until: 'Only you can see it until a moderator restores it.',
+    // The name for screen readers of "Publish again" in that strip; title is the song's title.
+    publish_again_named: 'Publish "{{title}}" again',
+    no_reviews: 'No reviews yet',
+    // number is how many more songs the page shows.
+    'more_songs+one': '{{number}} more published song',
+    'more_songs+other': '{{number}} more published songs',
+    // For screen readers, beside a song's average review: average is a number such as "4.5", and
+    // number how many reviews were given.
+    'review_label+one': 'Average: {{average}} out of 5 stars, from {{number}} review',
+    'review_label+other': 'Average: {{average}} out of 5 stars, from {{number}} reviews',
+    // Beside the account card's heading, opens the stats page for the person's published songs.
+    see_figures: 'View stats',
+    // When the person has published no song. action is the name of the menu item, "Publish to the
+    // Song Library", already translated.
+    none: 'You haven\'t published a song yet. In the Player or Composer, open a song\'s "⋯" menu and choose "{{action}}".',
+    open_library: 'Open the Song Library',
+    offline: "You're offline. Reconnect to see your song stats.",
+    // Beside "Publish again" in the menu of a published song, when the person's own song that was
+    // published is not on this device.
+    not_on_device: 'Song not on this device',
+    // Under the first cards of the page, beside "Show more": how many of the person's published songs
+    // are shown. shown and number are numbers; the form is chosen by number.
+    'shown_of+one': 'Showing {{shown}} of {{number}} song',
+    'shown_of+other': 'Showing {{shown}} of {{number}} songs',
+    // Shows the next cards.
+    show_more: 'Show more',
+    // The name, for screen readers, of the card of all the person's published songs together: its
+    // chart and its totals.
+    totals_title: 'All your published songs',
+    // Under the page's title: how many days the charts show, such as "Charts show the last 30 days".
+    'period+one': 'Charts show the last {{number}} day',
+    'period+other': 'Charts show the last {{number}} days',
+    // Above a chart, its number drawn big: the downloads of the days the charts show. days is how
+    // many days that is, the same number as in the line under the page's title; the form is chosen
+    // by number.
+    'period_downloads+one': '{{number}} download in the last {{days}} days',
+    'period_downloads+other': '{{number}} downloads in the last {{days}} days',
+    // In the strip at the bottom of a card: every download since the song was published.
+    'downloads_in_all+one': '{{number}} download in all',
+    'downloads_in_all+other': '{{number}} downloads in all',
+    // In the strip under the chart of all the songs: how many songs the person published.
+    'songs_count+one': '{{number}} song',
+    'songs_count+other': '{{number}} songs',
+    // Beside a song's average review on its card, how many reviews gave it, such as "(7)".
+    'reviews_short+one': '({{number}})',
+    'reviews_short+other': '({{number}})',
+    // For screen readers: the small chart on a song's card, a button that opens and closes the song's
+    // details under it (its full chart, who downloaded it, its reviews). title is the song's title.
+    details_of: 'Details for "{{title}}"',
+    // Under a song's title; date is a date such as "Oct 2, 2026".
+    published_on: 'Published {{date}}',
+    // Beside Accuracy or Playability when no review gave that score (each is optional).
+    not_rated: 'Not rated yet',
+    // The orders the songs can be listed in, offered once the person has published several. Newest
+    // is library:sort_newest.
+    sort_label: 'Sort your songs',
+    sort_downloads: 'Downloads',
+    sort_rating: 'Rating',
+    // Over the left end of a chart's top line: the most downloads of one day, which that line
+    // stands for.
+    'axis_most+one': '{{number}} a day',
+    'axis_most+other': '{{number}} a day',
+    // Under the totals, when the person has more published songs than the Song Library gives at
+    // once: number is how many, the newest, the totals are of.
+    'totals_newest+one': 'Totals include only your {{number}} most recent song.',
+    'totals_newest+other': 'Totals include only your {{number}} most recent songs.',
+    // A song's figures.
+    downloads: 'Downloads',
+    // Two small pills beside a song's number of downloads, "3 signed in" and "1,205 not signed in":
+    // number is how many of those downloads were by people signed in to an account, and by people who
+    // were not. Keep each part short: the line has little room.
+    'signed_in_count+one': '{{number}} signed in',
+    'signed_in_count+other': '{{number}} signed in',
+    'not_signed_in_count+one': '{{number}} not signed in',
+    'not_signed_in_count+other': '{{number}} not signed in',
+    // The chart of downloads by day. day is a short date, such as "Nov 20", which can end with a full
+    // stop of its own in some languages: no sentence ends with it. number is a number of downloads.
+    'day_downloads+one': '{{day}}: {{number}} download',
+    'day_downloads+other': '{{day}}: {{number}} downloads',
+    no_downloads_these_days: 'No downloads for these dates.',
+    // In place of the chart of a song with no downloads in its days: from and to are the first and
+    // the last of those days, short dates such as "Nov 20".
+    no_downloads_from_to: 'No downloads from {{from}} to {{to}}.',
+    // Two sentences under the chart: the downloads of all its days, then the most in one day, and
+    // which day that was.
+    'chart_total+one': '{{number}} download over this period.',
+    'chart_total+other': '{{number}} downloads over this period.',
+    'chart_most+one': 'Peak day was {{day}} with {{number}} download.',
+    'chart_most+other': 'Peak day was {{day}} with {{number}} downloads.',
+    // The name of the table that says what the chart shows, read by screen readers and shown by
+    // "Show as a table". title is the song's title, from and to are short dates.
+    chart_caption: 'Daily downloads for "{{title}}" from {{from}} to {{to}}',
+    // A button under the chart that shows the same as a table of the days, and hides it again.
+    show_table: 'Show as a table',
+    hide_table: 'Hide table',
+    // The heads of that table's columns.
+    day: 'Day',
+    with_sign_in: 'Signed in',
+    without_sign_in: 'Not signed in',
+    in_all: 'Total',
+    // Remixes: songs other people made from this one.
+    remixes: 'Remixes',
+    // In the strip at the bottom of a card, with no full stop.
+    no_remixes: 'No remixes yet',
+    // number is how many songs were made from this one.
+    'remixes_count+one': '{{number}} remix',
+    'remixes_count+other': '{{number}} remixes',
+    // For screen readers: the number of remixes on a song's card, a link that opens the Song Library
+    // showing only those songs. title is the song's title.
+    show_remixes_of: 'View remixes of "{{title}}"',
   },
 } as const;
 

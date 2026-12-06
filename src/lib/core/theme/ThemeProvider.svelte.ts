@@ -85,6 +85,13 @@ export class Theme {
         return false
     }
 
+    /**
+     * Whether load() has finished, with the saved theme or the default one: until then the page
+     * may be painted from the copy of the theme kept for the first paint (ThemeVars.svelte,
+     * themeCopy.ts), which ThemeVars removes, and replaces, once this is true.
+     */
+    loaded = $state(false)
+
     load = async () => {
         try {
             const themeId = _themeService.getCurrentThemeId()
@@ -96,6 +103,8 @@ export class Theme {
             }
         } catch (e) {
             console.error(e)
+        } finally {
+            this.loaded = true
         }
     }
     getId = () => {

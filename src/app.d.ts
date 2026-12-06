@@ -18,11 +18,49 @@
 
 declare global {
   namespace App {
-    // interface Error {}
-    // interface Locals {}
+    interface Error {
+      message: string;
+      /**
+       * Set by the client's handleError (src/hooks.client.ts) on an error that is the page's code
+       * not fetched with no connection, and only then: the root error page says the page could not
+       * be loaded, and loads it again once the connection is back, also when it is back already as
+       * the page mounts.
+       */
+      notLoaded?: true;
+    }
+    interface Locals {
+      /** The language the page is rendered in (src/hooks.server.ts, $i18n/renderLanguage.ts). */
+      lang: import('$i18n/i18n').AppLanguage;
+    }
     // interface PageData {}
-    // interface PageState {}
-    // interface Platform {}
+    interface PageState {
+      /**
+       * The song the Player opens when this navigation arrives, handed to it by the Song Library
+       * (src/lib/stores/PlayerSongRoute.ts); in no other entry: one of the person's songs by its
+       * ID, in a mode, or a song not theirs by the name it is held under for this navigation.
+       */
+      handedSong?:
+        | { readonly id: string; readonly mode?: 'practice' | 'approaching' }
+        | { readonly unsaved: string };
+      /**
+       * The Published Song just published from this App, as its page opens after the publishing
+       * (src/lib/components/music/library/PublishPage.svelte): the page says so, published first or
+       * `again`, and offers Share at once.
+       */
+      justPublished?: { readonly id: string; readonly again: boolean };
+      /**
+       * On the publish form's own entry when a page of the App opened it (openPublishPage, in
+       * src/lib/music/library/publish.svelte.ts), and kept when the form replaces its own address:
+       * its Cancel goes back in the history only then, and to the library otherwise.
+       */
+      publishOpenedInApp?: true;
+      /**
+       * What is open over the page with an entry of its own, a dialog or a menu, by the token of
+       * each opening, in the order they opened: Back takes the last off, and it closes
+       * (src/lib/components/shell/closesOnBack.svelte.ts).
+       */
+      layers?: readonly string[];
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { base } from '$app/paths';
+  import { asset } from '$app/paths';
   import type { BlogAuthor } from './types';
   import Row from '../layout/Row.svelte';
 
@@ -12,7 +12,7 @@
 {#snippet blogAuthorRenderer(author: BlogAuthor, size: string = '2.5rem', noName: boolean = false)}
   <Row gap="0.5rem" align="center">
     <img
-      src={author.picture ?? `${base}/assets/images/specy.png`}
+      src={author.picture ?? asset('assets/images/specy.png')}
       alt="{author.name} picture"
       style="width:{size};height:{size};border-radius:50%;border:solid 0.1rem var(--secondary)"
     />
@@ -29,7 +29,7 @@
   <div class="row" style="flex-wrap:wrap">
     {#each tags as tag (tag)}
       <div
-        style="padding:{padding};border-radius:2rem;background-color:var(--secondary);color:var(--secondary-text)"
+        style="padding:{padding};border-radius:var(--control-radius-small);box-shadow:var(--bevel);background-color:var(--secondary);color:var(--secondary-text)"
       >
         {tag}
       </div>

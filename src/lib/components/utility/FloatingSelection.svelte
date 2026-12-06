@@ -1,7 +1,8 @@
 <script lang="ts" generics="T extends string | number">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { clickOutside } from '$lib/utils/clickOutside';
   import IconButton from '../inputs/IconButton.svelte';
+  import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
 
   // The icon-triggered floating value picker ZenKeyboardMenu.svelte uses
   // for its pitch/instrument pickers.
@@ -21,14 +22,27 @@
     value,
     onChange,
     Icon,
+    label,
+    surface,
   }: {
     items: { value: T; label: string; key?: string }[];
     value: T;
     Icon: Snippet;
+    /** The name of the toggle, which shows only an icon, in the person's language. */
+    label: string;
     onChange: (val: T) => void;
+    /** Its name in the counts of what opens over the pages (closesOnBack), read once. */
+    surface: SurfaceName;
   } = $props();
 
   let open = $state(false);
+
+  // Back closes the choices the person opened, as a press beside them does.
+  const counted = closesOnBack(
+    untrack(() => surface),
+    () => open,
+    () => (open = false)
+  );
 
   function selectItem(item: T) {
     onChange(item);
@@ -39,12 +53,19 @@
 <div
   class="column"
   style="align-items:flex-end;gap:0.5rem"
-  use:clickOutside={{ active: open, onOutside: () => (open = false) }}
+  use:clickOutside={{
+    active: open,
+    onOutside: () => {
+      counted.closing('backdrop');
+      open = false;
+    },
+  }}
 >
   <IconButton
     onclick={() => (open = !open)}
     style="z-index:2;border-radius:1rem;border:solid 0.1rem var(--secondary)"
     toggled={open}
+    ariaLabel={label}
   >
     {@render Icon()}
   </IconButton>

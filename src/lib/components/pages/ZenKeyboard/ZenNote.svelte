@@ -187,7 +187,7 @@
 
   function parseBorderFill(status: NoteStatus) {
     if (status === 'clicked') return 'transparent';
-    else if (status === 'toClickNext' || status === 'toClickAndNext') return '#63aea7';
+    else if (status === 'toClickNext' || status === 'toClickAndNext') return 'var(--next-ring)';
     return 'var(--note-border-fill)';
   }
 

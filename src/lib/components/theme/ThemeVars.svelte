@@ -4,6 +4,8 @@
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
   import { colorToRGB } from '$core/utils/Utilities';
+  import { APP_NAME } from '$core/legacyConfig';
+  import { keptImage, removeThemeCopy, themeCopy, themeCopyKey } from './themeCopy';
 
   let { children } = $props();
 
@@ -24,6 +26,78 @@
       : backgroundDesaturate.darken(0.18).toString();
     map.set('--clicked-note', clickColor.toString());
     map.set('--note-border-fill', borderFill);
+    // LAYER COLOURS. Sheets are often split by hand, one hand on each layer, so a song's first
+    // layer (the main hand) and all of its later layers are drawn in two colours wherever the
+    // player shows its notes: the practice keyboard's notes to press, the keyboard's flash in
+    // playback, and the sheet frames (player, Sheet Visualizer, a library song's page). Every
+    // colour of that split is set here and nowhere else; the stylesheets only read these names.
+    // The main layer is the theme's accent and every later layer its complement, in all three.
+    const accent = theme.get('accent');
+    const layerOther = accent.rotate(180);
+    const layerOtherClicked = layerOther.isDark()
+      ? layerOther.mix(theme.get('note_background')).lighten(0.1)
+      : layerOther.mix(theme.get('note_background')).lighten(0.2);
+    // sheet frames
+    map.set('--layer-main', accent.toString());
+    map.set('--layer-main-text', theme.getText('accent').toString());
+    map.set('--layer-other', layerOther.toString());
+    map.set('--layer-other-text', theme.getTextColorFromBackground(layerOther).toString());
+    // the keyboard's flash when a song note sounds in playback
+    map.set('--layer-main-clicked', clickColor.toString());
+    map.set('--layer-other-clicked', layerOtherClicked.toString());
+    // the practice keyboard's note to press: the same pair as the sheet frames
+    map.set('--layer-main-to-click', accent.toString());
+    map.set('--layer-main-to-click-border', accent.darken(0.1).toString());
+    map.set('--layer-other-to-click', layerOther.toString());
+    map.set('--layer-other-to-click-border', layerOther.darken(0.1).toString());
+    // NEXT-NOTE RING: practice's ring on the key to press next. It sits inside the key, so a band
+    // of the key's own colour parts it from the page around the keyboard.
+    map.set('--next-ring', '#151414');
+    // The portrait bottom bar (App.css's PORTRAIT SHELL) lies over the page it scrolls, so a theme's
+    // see-through primary is drawn there at no less than 80% opaque. Clamped here rather than with
+    // CSS relative colours, which older Safari cannot read.
+    const primary = theme.get('primary');
+    map.set('--menu-bar-background', primary.alpha(Math.max(primary.alpha(), 0.8)).toString());
+    // THE PAPER'S TONES: the side panels are drawn on the theme's menu_background (the "paper"),
+    // and what sits on it takes tones derived from that one colour, so a theme sets none of them:
+    //  --menu-card: the settings cards and the "Create folder" slot, a step brighter than the paper
+    //  --menu-card-border / --menu-hairline: the card's edge and the lines between its rows
+    //  --menu-line: a rule drawn straight on the paper (under the account row)
+    //  --menu-well: the folders and the search field, a deeper tone the song rows sit in; the
+    //    formula the Songs panel always used for them, moved here so CSS can read it
+    //  --menu-well-line / --menu-well-edge: a divider inside a well, and the dashed slot's border
+    // The card and its lines are a small step off the paper, worked out on its opaque colour and
+    // then given the paper's own alpha back, so a see-through menu_background stays see-through.
+    const menuValue = theme.get('menu_background');
+    const menuAlpha = menuValue.alpha();
+    const menu = menuValue.alpha(1);
+    const white = Color('#ffffff');
+    const menuIsDark = menu.isDark();
+    const menuCard = (menuIsDark ? menu.mix(white, 0.025) : menu.mix(white, 0.12)).alpha(menuAlpha);
+    const menuCardBorder = (menuIsDark ? menu.mix(white, 0.12) : menu.darken(0.07)).alpha(
+      menuAlpha
+    );
+    const menuWell = theme.layer('menu_background', 0.35).lighten(0.2).alpha(1);
+    map.set('--menu-card', menuCard.toString());
+    map.set('--menu-card-text', theme.getTextColorFromBackground(menuCard.alpha(1)).toString());
+    map.set('--menu-card-border', menuCardBorder.toString());
+    map.set('--menu-hairline', menuCardBorder.mix(menuCard, 0.35).toString());
+    map.set('--menu-line', (menuIsDark ? menu.mix(white, 0.26) : menu.darken(0.16)).toString());
+    map.set('--menu-well', menuWell.toString());
+    map.set('--menu-well-text', theme.getTextColorFromBackground(menuWell).toString());
+    map.set('--menu-well-line', menuWell.darken(0.12).toString());
+    map.set('--menu-well-edge', menuWell.darken(0.22).toString());
+    // THE SELECTS' CHEVRON (App.css's `.app-select`), in the text colour of the primary surface the
+    // selects are drawn on. Spelled fully percent-encoded and unquoted so it survives both places
+    // this map is written: the inline style here and the first paint's stylesheet (themeCopy.ts).
+    const chevronFill = encodeURIComponent(theme.getText('primary').hex());
+    map.set(
+      '--select-chevron',
+      `url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22${chevronFill}%22%3E%3Cpath%20d=%22M16.59%208.59L12%2013.17%207.41%208.59%206%2010l6%206%206-6z%22/%3E%3C/svg%3E)`
+    );
+    // The glass blurs only under the App's own default theme (App.css's GLASS TOKENS): the built-in
+    // one, whose ID is null. Editing it makes a copy with an ID of its own, which is not it.
+    if (theme.getId() !== null) map.set('--glass-filter', 'none');
     for (const e of theme.toArray()) {
       const layers = [10, 20];
       const layersMore = [10, 15, 20];
@@ -58,9 +132,32 @@
     return map;
   });
   const styleString = $derived([...vars].map(([k, v]) => `${k}:${v}`).join(';'));
-  const rootBlock = $derived(
-    `:root{--html-background:${theme.get('background').alpha(1).toString()};--background:${theme.get('background').toString()};--primary:${theme.get('primary').toString()};--background-text:${theme.getText('background')};}`
-  );
+  const rootVars = $derived([
+    ['--html-background', theme.get('background').alpha(1).toString()],
+    ['--background', theme.get('background').toString()],
+    ['--primary', theme.get('primary').toString()],
+    ['--background-text', theme.getText('background').toString()],
+  ] as const);
+  const rootBlock = $derived(`:root{${rootVars.map(([k, v]) => `${k}:${v}`).join(';')};}`);
+
+  // Once the saved theme is applied, and each time a theme is: its copy for the next first paint,
+  // and the first paint's copy taken away, the theme being the App's own now (./themeCopy.ts).
+  $effect(() => {
+    if (!theme.loaded) return;
+    const image = keptImage(theme.getOther('backgroundImageMain'));
+    const copy = themeCopy(
+      rootVars,
+      vars,
+      theme.get('primary').toString(),
+      image === null ? null : { address: image, veil: theme.get('background').fade(0.1).toString() }
+    );
+    try {
+      localStorage.setItem(themeCopyKey(APP_NAME), JSON.stringify(copy));
+    } catch (error) {
+      console.error('theme: the copy for the first paint was not kept', error);
+    }
+    removeThemeCopy(document);
+  });
 </script>
 
 <svelte:head>

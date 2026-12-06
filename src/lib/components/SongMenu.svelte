@@ -23,18 +23,29 @@
 </script>
 
 <script lang="ts" generics="T extends SongMenuRowProps">
-  import type { Component, Snippet } from 'svelte';
+  import { untrack, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import FuzzySearch from 'fuzzy-search';
   import { Folder } from '$core/Folder';
   import type { SongType } from '$core/Songs/Song.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import Row from './layout/Row.svelte';
   import SongFolder from './SongFolder.svelte';
   import SongFolderContent from './SongFolderContent.svelte';
   import SongMenuSearch from './SongMenuSearch.svelte';
+  import PlaceStatus from './music/PlaceStatus.svelte';
+  import OriginFilter from './music/library/OriginFilter.svelte';
+  import { music } from '$lib/music/switch.svelte';
+  import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
+  import type { OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
+  import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
+  import SelectionRow from './SelectionRow.svelte';
+  import SelectionStrip from './SelectionStrip.svelte';
+  import { SongSelection, provideSongSelection } from './songSelection.svelte';
+  import { listedWithTicked, stillTicked } from './songSelection';
+  import type { TickedSong } from './songSelectionActions';
+  import { longPress } from './longPress';
 
   let {
     songs,
@@ -45,7 +56,9 @@
     baseType,
     exclude,
     onCreateFolder,
-    importButton,
+    actions,
+    places = true,
+    selectable = false,
   }: {
     songs: SongStorable[];
     SongComponent: Component<T>;
@@ -56,22 +69,70 @@
     exclude?: SongType[];
     onCreateFolder?: () => void;
     //the page's own import control (each page imports a different song kind),
-    //rendered in the search row where the create-folder button used to sit
-    importButton?: Snippet;
+    //the panel's own buttons, rendered after the search field in the same row (Import, Compose song)
+    actions?: Snippet;
+    //whether this is a Songs panel, which shows where the songs are kept (its status line and
+    //its filter by place) while the music switch is on; a list that only picks a song does not
+    places?: boolean;
+    //whether this panel has a Selection (CONTEXT.md): its rows carry a song's actions, so several
+    //songs can be ticked and acted on together. Read once, as the panel is made
+    selectable?: boolean;
   } = $props();
 
+  // The panel's Selection, kept as long as the panel is, through the menu closing and its tabs
+  // changing; null in a list without one, which also hides that of any panel around it.
+  const selection = untrack(() => selectable) ? new SongSelection() : null;
+  provideSongSelection(selection);
+  const selecting = $derived(selection?.active ?? false);
+
   let searchValue = $state('');
+  // Where each song is kept, while the music switch is on and the person signed in: the filter by
+  // place, null for every song, and the song whose row the status line asked to show.
+  let placeFilter: PlaceFilterChoice | null = $state.raw(null);
+  // Where each song came from, while the music switch is on: the filter of the person's own songs
+  // from their Downloads, null for every song. Its choice outlives its control, which goes with the
+  // switch: with the switch off the panel keeps no song by it.
+  let originFilter: OriginFilterChoice | null = $state.raw(null);
+  // The filter by Complexity and length, while the music switch is on, as the one by origin: null
+  // for every song.
+  let factsFilter: FactsFilterChoice | null = $state.raw(null);
+  let revealing: { readonly id: string } | null = $state.raw(null);
 
   function isInFolder(folders: Folder[], song: SongStorable) {
     return folders.some((f) => f.id === song.folderId);
   }
 
-  const filteredSongs = $derived.by(() => {
-    const excluded = songs.filter((s) => !exclude?.includes(s.type));
-    if (searchValue === '') return excluded;
-    const searcher = new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true });
-    return searcher.search(searchValue);
+  // The songs this panel may ever list: every song but those of the kinds it excludes.
+  const listable = $derived(songs.filter((s) => !exclude?.includes(s.type)));
+  // The ticked songs that still exist: one removed meanwhile (by sync, by another tab) drops out.
+  const tickedSongs: TickedSong[] = $derived.by(() => {
+    if (selection === null || !selecting) return [];
+    const byId = new Map(listable.flatMap((s) => (s.id === null ? [] : [[s.id, s] as const])));
+    return stillTicked(selection.ticked, byId).map((id) => {
+      const song = byId.get(id)!;
+      return { id, name: song.name, type: song.type };
+    });
   });
+
+  const filteredSongs = $derived.by(() => {
+    const excluded = listable.filter(
+      (s) =>
+        (placeFilter === null || placeFilter.keep(s.id)) &&
+        (originFilter === null || !music.on || originFilter.keep(s.id)) &&
+        (factsFilter === null || !music.on || factsFilter.keep(s.id))
+    );
+    const passing =
+      searchValue === ''
+        ? excluded
+        : new FuzzySearch(excluded, ['name'], { caseSensitive: false, sort: true }).search(
+            searchValue
+          );
+    // While selecting, a ticked song stays listed whatever the search and the filters say, after
+    // the songs they let through.
+    if (selection === null || !selecting) return passing;
+    return listedWithTicked(listable, passing, selection.ticked);
+  });
+  const listedIds = $derived(filteredSongs.flatMap((s) => (s.id === null ? [] : [s.id])));
 
   // filterType has 3 possible values, but only 'alphabetical' sorts - the
   // other two are equivalent, so they collapse into the one ternary below
@@ -112,11 +173,10 @@
     )
   );
 
-  const unselectedColor = $derived(ThemeProvider.layer('menu_background', 0.35).lighten(0.2));
-  const unselectedColorText = $derived(
-    ThemeProvider.getTextColorFromBackground(unselectedColor).toString()
-  );
-  const folderColor = $derived(ThemeProvider.getText('menu_background').toString());
+  // The folders and the search field are the panel's wells, in tones ThemeVars.svelte derives
+  // from the theme's menu_background (its PAPER'S TONES).
+  const wellColor = 'var(--menu-well)';
+  const wellText = 'var(--menu-well-text)';
 
   // `{...componentProps, data: song}` structurally equals T for any real
   // instantiation (the generic bound `T extends {data: SongStorable}`
@@ -126,34 +186,159 @@
   function rowProps(song: SongStorable): T {
     return { ...componentProps, data: song } as T;
   }
+
+  // The request to open a folder that holds the song whose row is being shown: a new one for each
+  // press, so that a folder closed again since opens again.
+  function openRequestFor(folderSongs: SongStorable[]): object | null {
+    const target = revealing;
+    return target !== null && folderSongs.some((song) => song.id === target.id) ? target : null;
+  }
+
+  // Whether this panel lists the song, whatever its search and its filter by place.
+  function shows(id: string): boolean {
+    return songs.some((song) => song.id === id && !exclude?.includes(song.type));
+  }
+
+  // Shows the row of a song this panel lists: its folder opened, the search and the filters
+  // cleared. The status line, a part behind the switch, then moves to its mark (PlaceStatus).
+  function reveal(id: string): void {
+    if (!shows(id)) return;
+    searchValue = '';
+    placeFilter = null;
+    originFilter = null;
+    factsFilter = null;
+    revealing = { id };
+  }
+
+  // Keeps as many of the panel's buttons beside the search field as fit with the field at its
+  // smallest, by priority: the last button first (the panel's main action, the accent one), then
+  // the others from the left; one that does not fit is passed over for the next. Each passed over
+  // is marked `data-above` and moves to the line above the field (the style block below): as the
+  // room only shrinks, none of them fits the field's line after the others, so flex never pulls
+  // one back down.
+  // The buttons are the caller's, rendered once by the snippet, so they are marked rather than
+  // moved: their DOM order, and so their order within each line, stays the caller's.
+  function prioritizeActions(actionsEl: HTMLElement) {
+    const row = actionsEl.parentElement;
+    if (row === null) return;
+    const search = row.firstElementChild;
+
+    function place() {
+      if (row === null) return;
+      // a FilePicker's hidden file input is a child too: it takes no room, so it has no say
+      const items = [...actionsEl.children].filter(
+        (el): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0
+      );
+      const rowStyle = getComputedStyle(row);
+      const gap = parseFloat(rowStyle.columnGap) || 0;
+      const searchMin =
+        search instanceof HTMLElement ? parseFloat(getComputedStyle(search).flexBasis) || 0 : 0;
+      // a pixel of slack for sub-pixel widths, so a button that just fits does not wrap the line
+      let room = row.clientWidth - searchMin - 1;
+      const byPriority = items.length === 0 ? [] : [items[items.length - 1], ...items.slice(0, -1)];
+      for (const item of byPriority) {
+        const needs = item.getBoundingClientRect().width + gap;
+        if (needs <= room) {
+          room -= needs;
+          item.removeAttribute('data-above');
+        } else {
+          item.setAttribute('data-above', '');
+        }
+      }
+    }
+
+    const sizes = new ResizeObserver(place);
+    function observeAll() {
+      sizes.disconnect();
+      sizes.observe(row!);
+      for (const el of actionsEl.children) sizes.observe(el);
+      place();
+    }
+    // a button the caller shows or hides changes the set to place
+    const children = new MutationObserver(observeAll);
+    children.observe(actionsEl, { childList: true });
+    observeAll();
+    return () => {
+      sizes.disconnect();
+      children.disconnect();
+    };
+  }
 </script>
 
-<div class={cls} {style}>
-  <Row justify="between" gap="0.5rem">
+{#snippet row(song: SongStorable)}
+  {#if selection !== null && selecting}
+    <SelectionRow {song} {selection} />
+  {:else if selection !== null}
+    <!-- Lays out nothing of its own: it names the song for a long press on its row. -->
+    <div class="song-press" data-song-id={song.id}>
+      <SongComponent {...rowProps(song)} />
+    </div>
+  {:else}
+    <SongComponent {...rowProps(song)} />
+  {/if}
+{/snippet}
+
+<div
+  class={['song-menu', cls]}
+  {style}
+  {@attach selection !== null &&
+    longPress({
+      enabled: () => !selection.active,
+      onLongPress: (id) => selection.start([id], 'long-press'),
+    })}
+>
+  {#if places && music.on}
+    <PlaceStatus part="top" {shows} {reveal} />
+  {/if}
+  <!-- The Filters button ends the search field, and its panel opens over the list, under the
+       row (the positioned element it is placed in): the panel's part of the Song Library places
+       both, while the switch is on. -->
+  <Row gap="0.375rem" class="song-menu-search-row">
     <SongMenuSearch
       value={searchValue}
       onInput={(v) => (searchValue = v)}
-      backgroundColor={unselectedColor.toString()}
-      textColor={unselectedColorText}
-    />
-    {@render importButton?.()}
+      backgroundColor={wellColor}
+      textColor={wellText}
+    >
+      {#snippet filters()}
+        {#if places && music.on}
+          <OriginFilter
+            place={placeFilter}
+            origin={originFilter}
+            facts={factsFilter}
+            onPlace={(choice) => (placeFilter = choice)}
+            onOrigin={(choice) => (originFilter = choice)}
+            onFacts={(choice) => (factsFilter = choice)}
+            {shows}
+          />
+        {/if}
+      {/snippet}
+    </SongMenuSearch>
+    {#if actions}
+      <div class="song-menu-actions" {@attach prioritizeActions}>{@render actions()}</div>
+    {/if}
   </Row>
+  {#if selection !== null && selecting}
+    <SelectionStrip {selection} listed={listedIds} songs={tickedSongs} />
+  {/if}
 
   {#if !exclude?.includes('composed')}
     <SongFolder
-      backgroundColor={unselectedColor.toString()}
-      headerColor={unselectedColorText}
-      color={folderColor}
+      backgroundColor={wellColor}
+      headerColor={wellText}
+      color={wellText}
       data={noFolderComposed}
       isDefault={true}
       defaultOpen={baseType === 'composed'}
+      openRequest={openRequestFor(noFolderComposed.songs)}
+      {places}
     >
       <SongFolderContent>
         {#each noFolderComposed.songs as song (song.id)}
-          <SongComponent {...rowProps(song)} />
+          {@render row(song)}
         {/each}
         {#if noFolderComposed.songs.length === 0}
-          <div style="padding:0.2rem;font-size:0.9rem">{t('menu:hint_no_recorded_songs')}</div>
+          <div class="folder-hint">{t('menu:hint_no_recorded_songs')}</div>
         {/if}
       </SongFolderContent>
     </SongFolder>
@@ -161,19 +346,21 @@
 
   {#if !exclude?.includes('recorded')}
     <SongFolder
-      backgroundColor={unselectedColor.toString()}
-      headerColor={unselectedColorText}
-      color={folderColor}
+      backgroundColor={wellColor}
+      headerColor={wellText}
+      color={wellText}
       data={noFolderRecorded}
       isDefault={true}
       defaultOpen={baseType === 'recorded'}
+      openRequest={openRequestFor(noFolderRecorded.songs)}
+      {places}
     >
       <SongFolderContent>
         {#each noFolderRecorded.songs as song (song.id)}
-          <SongComponent {...rowProps(song)} />
+          {@render row(song)}
         {/each}
         {#if noFolderRecorded.songs.length === 0}
-          <div style="padding:0.2rem;font-size:0.9rem">{t('menu:hint_no_recorded_songs')}</div>
+          <div class="folder-hint">{t('menu:hint_no_recorded_songs')}</div>
         {/if}
       </SongFolderContent>
     </SongFolder>
@@ -185,19 +372,21 @@
              a copy-paste bug in the original app, reproduced rather than
              corrected. -->
     <SongFolder
-      backgroundColor={unselectedColor.toString()}
-      headerColor={unselectedColorText}
-      color={folderColor}
+      backgroundColor={wellColor}
+      headerColor={wellText}
+      color={wellText}
       data={noFolderVsrg}
       isDefault={true}
       defaultOpen={baseType === 'recorded'}
+      openRequest={openRequestFor(noFolderVsrg.songs)}
+      {places}
     >
       <SongFolderContent>
         {#each noFolderVsrg.songs as song (song.id)}
-          <SongComponent {...rowProps(song)} />
+          {@render row(song)}
         {/each}
         {#if noFolderVsrg.songs.length === 0}
-          <div style="padding:0.2rem;font-size:0.9rem">{t('menu:hint_no_songs_in_folder')}</div>
+          <div class="folder-hint">{t('menu:hint_no_songs_in_folder')}</div>
         {/if}
       </SongFolderContent>
     </SongFolder>
@@ -208,29 +397,31 @@
     {@const recorded = folder.songs.filter((song) => song.type === 'recorded')}
     {@const vsrg = folder.songs.filter((song) => song.type === 'vsrg')}
     <SongFolder
-      backgroundColor={unselectedColor.toString()}
-      headerColor={unselectedColorText}
-      color={folderColor}
+      backgroundColor={wellColor}
+      headerColor={wellText}
+      color={wellText}
       data={folder}
+      openRequest={openRequestFor(folder.songs)}
+      {places}
     >
       {#if !exclude?.includes('composed') && composed.length > 0}
         <SongFolderContent title="Composed">
           {#each composed as song (song.id)}
-            <SongComponent {...rowProps(song)} />
+            {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
       {#if !exclude?.includes('recorded') && recorded.length > 0}
         <SongFolderContent title="Recorded">
           {#each recorded as song (song.id)}
-            <SongComponent {...rowProps(song)} />
+            {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
       {#if !exclude?.includes('vsrg') && vsrg.length > 0}
         <SongFolderContent title="Vsrg">
           {#each vsrg as song (song.id)}
-            <SongComponent {...rowProps(song)} />
+            {@render row(song)}
           {/each}
         </SongFolderContent>
       {/if}
@@ -240,7 +431,7 @@
                  excluded type shows neither the type's content nor this empty
                  message, leaving a blank body. Reproduced exactly. -->
       {#if composed.length === 0 && recorded.length === 0 && vsrg.length === 0}
-        <div style="padding:0.7rem;padding-top:0;font-size:0.9rem">{t('menu:folder_empty')}</div>
+        <div class="folder-hint folder-hint-own">{t('menu:folder_empty')}</div>
       {/if}
     </SongFolder>
   {/each}
@@ -249,11 +440,7 @@
        it reads as the empty slot at the end of the folder list rather than as
        another control in the search row. -->
   {#if onCreateFolder}
-    <button
-      class="create-folder"
-      onclick={onCreateFolder}
-      style="--create-folder-color:{unselectedColor.toString()};color:{folderColor}"
-    >
+    <button class="create-folder" onclick={onCreateFolder}>
       <svg
         stroke="currentColor"
         fill="currentColor"
@@ -269,25 +456,91 @@
       {t('menu:create_folder')}
     </button>
   {/if}
+
+  {#if places && music.on}
+    <PlaceStatus part="bottom" {shows} {reveal} />
+  {/if}
 </div>
 
 <style>
-  /* --create-folder-color is set inline to the same color the folders are
-     filled with, so the outline matches them under any theme. */
+  /* What an empty folder says in place of its rows. */
+  .folder-hint {
+    padding: 0.2rem;
+    font-size: 0.9rem;
+  }
+
+  /* a folder of the person's own, which has no SongFolderContent round its hint */
+  .folder-hint-own {
+    padding: 0 0.7rem 0.7rem;
+  }
+
+  /* The panel's blocks (the search row, each folder, the "Create folder" slot) 0.375rem apart. */
+  .song-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    /* fills the panel it is in, so the signed-out line (PlaceStatus' bottom part) can sit at the
+       panel's bottom, over its foot, however few folders there are */
+    flex-grow: 1;
+  }
+
+  /* SongMenuSearch's row, a layout component's: the Filters panel opens under it, over the list.
+     The field and the panel's own buttons share one line, the field taking what the buttons leave. */
+  :global(.song-menu-search-row) {
+    position: relative;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    align-items: center;
+  }
+
+  /* The panel's buttons are items of the row itself, so each one wraps on its own, and before the
+     field gives up its room: prioritizeActions keeps beside the field (order 1, after it) the ones
+     that fit with the field at 9rem, by priority, and marks the rest `data-above`. Those come after
+     them (order 2), so they start a new line, which the reversed wrap puts ABOVE the field, at its
+     right end. Too narrow even for them alone, they wrap among themselves. */
+  .song-menu-actions {
+    display: contents;
+  }
+
+  .song-menu-actions > :global(*) {
+    order: 1;
+  }
+
+  .song-menu-actions > :global([data-above]) {
+    order: 2;
+  }
+
+  /* A row of a panel with a Selection: a long press on it starts one, so holding it neither
+     selects its text nor opens the browser's own menu for it. Its rename field stays selectable. */
+  .song-press {
+    display: contents;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .song-press :global(input) {
+    -webkit-touch-callout: default;
+    user-select: text;
+  }
+
+  /* The empty slot at the end of the folder list: a dashed outline in the folders' own deeper tone
+     around the settings cards' own fill (ThemeVars.svelte's PAPER'S TONES), so it reads as a
+     place a folder can go rather than as one more folder or one more button. */
   .create-folder {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
     width: 100%;
-    margin: 0.4rem 0;
+    margin: 0;
     padding: 0.5rem;
-    border: solid 0.15rem var(--create-folder-color);
-    border-radius: 0.4rem;
-    background-color: transparent;
-    color: inherit;
+    border: dashed 1.5px var(--menu-well-edge);
+    border-radius: 0.625rem;
+    background-color: var(--menu-card);
+    color: var(--menu-card-text);
     font-family: inherit;
     font-size: 1rem;
+    font-weight: 700;
     cursor: pointer;
     transition:
       background-color 0.2s,
@@ -295,10 +548,10 @@
   }
 
   /* Pointer-only (see App.css's `.app-button:hover`): the button stays mounted after it creates a
-     folder, so on touch a latched hover would leave this outlined button permanently filled in. */
+     folder, so on touch a latched hover would leave it lit. */
   @media (hover: hover) {
     .create-folder:hover {
-      background-color: var(--create-folder-color);
+      filter: brightness(0.97);
     }
   }
 </style>

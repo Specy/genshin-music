@@ -7,12 +7,12 @@ is done when it reproduces every fixture byte-for-byte.
 
 ## Running
 
-- `npm test` — both games (runs `test:genshin` then `test:sky`)
-- `npm run test:genshin` / `npm run test:sky` — a single game
+- `pnpm test` — both games (runs `test:genshin` then `test:sky`)
+- `pnpm run test:genshin` / `pnpm run test:sky` — a single game
 
 ## Regenerating fixtures
 
-`npm run test:update-fixtures` is ONLY for adding fixtures under brand-new
+`pnpm run test:update-fixtures` is ONLY for adding fixtures under brand-new
 fixture names. It is never a way to make a failing test pass: if a comparison
 fails against an existing fixture, the fixture is ground truth and the code
 is wrong. See the header comment in `golden.ts`.

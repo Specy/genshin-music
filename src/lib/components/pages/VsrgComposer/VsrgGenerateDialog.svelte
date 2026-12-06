@@ -1,5 +1,7 @@
 <script lang="ts">
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { sayRollKeptApart } from '$lib/music/songPlaces.svelte';
+  import type { SongSeen } from '$lib/sync/engine';
   import { logger } from '$stores/LoggerStore.svelte';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import type { Song } from '$core/Songs/Song.svelte';
@@ -22,6 +24,8 @@
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import MultipleOptionSlider, { type Option } from '$cmp/MultipleOptionSlider.svelte';
   import IconWandMagicSparkles from '~icons/fa6-solid/wand-magic-sparkles';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import { emit } from '$lib/telemetry';
 
   // Mounted and unmounted with the modal, like MidiParser: the `{#if}` in the page IS this
   // dialog's lifecycle, which is also how "closing releases ownership" is implemented - the id of
@@ -51,6 +55,13 @@
     };
   } = $props();
 
+  // Back closes the dialog, which is drawn only while it is open, as its Close button does.
+  closesOnBack(
+    'vsrg-composer.generate',
+    () => true,
+    () => functions.onClose()
+  );
+
   type LaneChoice = '4' | '6';
 
   let level: ChartLevel = $state('normal');
@@ -67,6 +78,11 @@
    * run, so the first run adds rather than replaces.
    */
   let ownedSongId: string | null = $state(null);
+  /**
+   * That song as this dialog last wrote it, while sync runs (songsStore.seen): a re-roll replaces it
+   * only while nobody has written it since, nor changed it on another device. Null with no sync.
+   */
+  let ownedSeen: SongSeen | null = null;
   let outcome: {
     level: ChartLevel;
     seed: number;
@@ -157,6 +173,8 @@
   async function run() {
     if (!canRun) return;
     running = true;
+    //a re-roll is a run after this dialog already made a chart, whether or not it may replace it
+    const reroll = ownedSongId !== null;
     try {
       // The one legitimate place for a time- or random-derived value in this feature: the
       // generator is seeded from the caller so that same source + level + lanes + seed is a
@@ -182,15 +200,29 @@
           level: levelLabels[level],
         }),
       });
-      if (ownedSongId === null) {
+      let replaced = false;
+      if (ownedSongId !== null) {
+        // a re-roll REPLACES the song this dialog made and no other, and only while it is as this
+        // dialog wrote it: edited since in another tab, or changed on another device, it stays,
+        // and the roll becomes a chart of its own, which is said
+        const previous = ownedSongId;
+        result.song.set({ id: previous });
+        const done = await songsStore.replaceSong(result.song, ownedSeen);
+        replaced = done.written;
+        ownedSeen = done.seen;
+        if (!replaced) {
+          result.song.set({ id: null });
+          // Deleted since (in another tab, say): the roll is a chart of its own, and nothing stays
+          // to be said of; changed since, the chart made before stays as it is, which is said.
+          const before = await songsStore.getSongById(previous);
+          if (before !== null) sayRollKeptApart(before.name);
+        }
+      }
+      if (!replaced) {
         // addSong writes the new id onto the serialized payload only, so the live song is told
         ownedSongId = await songsStore.addSong(result.song);
         result.song.set({ id: ownedSongId });
-      } else {
-        // a re-roll REPLACES the song this dialog made and no other: generator-owned and unedited
-        // by definition, so nothing is lost and the library gains nothing to clean up
-        result.song.set({ id: ownedSongId });
-        await songsStore.updateSong(result.song);
+        ownedSeen = await songsStore.seen(ownedSongId);
       }
       outcome = {
         level,
@@ -200,6 +232,12 @@
         performed: result.performed,
         doubled: result.doubled,
       };
+      emit('vsrg.chart.generated', {
+        detail: level,
+        value: result.rating,
+        value2: keys,
+        value3: reroll ? 1 : 0,
+      });
       await functions.onOpenGenerated(result.song);
     } catch (error) {
       // generation asserts its own invariants by throwing (a lane collision, a background song
@@ -275,10 +313,13 @@
               <span class="text-ellipsis">{part.alias}</span>
               <span class="generate-part-detail">
                 {t('vsrg_composer:generate.part_notes', { notes: part.noteCount })}
-                {#if part.proposed && part.reason !== ''}
-                  · {t('vsrg_composer:generate.part_proposed', { reasons: part.reason })}
-                {/if}
               </span>
+              {#if part.proposed && part.reason !== ''}
+                <!-- Why it was proposed, on a line of its own under the count. -->
+                <span class="generate-part-detail">
+                  {t('vsrg_composer:generate.part_proposed', { reasons: part.reason })}
+                </span>
+              {/if}
             </Column>
             {#if part.noteCount > 0 && !part.performable}
               <span class="generate-part-doubled">

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { game } from '$game';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import AppBackground from '$cmp/theme/AppBackground.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
@@ -27,6 +28,8 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { rateChart } from '$core/Songs/vsrgRating';
+  import { VsrgRunTracker } from '$cmp/pages/VsrgPlayer/vsrgRun';
 
   let settings = $state(settingsService.getDefaultVsrgPlayerSettings());
   let song: VsrgSong | null = $state(null);
@@ -53,6 +56,8 @@
   const songAudioPlayer = new AudioPlayer('C');
   const keyboardAudioPlayer = new AudioPlayer('C');
   let lastTimestamp = 0;
+  /** The runs, counted: one event as each starts and one as it finishes or is left (vsrgRun.ts). */
+  const runs = new VsrgRunTracker();
 
   onMount(() => {
     settings = settingsService.getVsrgPlayerSettings();
@@ -67,7 +72,12 @@
       }
     );
     setPageVisited('vsrgPlayer');
+    // Captured on window, so that it runs BEFORE telemetry's own listener flushes the sinks as the
+    // page closes, and the run left goes out with that flush.
+    const offPageHide = on(window, 'pagehide', () => quitRun('page'), { capture: true });
     return () => {
+      offPageHide();
+      quitRun('page');
       songAudioPlayer.destroy();
       keyboardAudioPlayer.destroy();
       vsrgPlayerStore.resetScore();
@@ -76,7 +86,17 @@
     };
   });
 
-  async function onSongSelect(newSong: VsrgSong, type: VsrgSongSelectType) {
+  /** The run going is left before its end (nothing when none is, or its score already shows). */
+  function quitRun(reason: 'stop' | 'retry' | 'replaced' | 'page') {
+    runs.quit(reason, lastTimestamp, vsrgPlayerStore.score);
+  }
+
+  async function onSongSelect(
+    newSong: VsrgSong,
+    type: VsrgSongSelectType,
+    from: 'menu' | 'retry' = 'menu'
+  ) {
+    quitRun('replaced');
     const serializedAudioSong = await songsStore.getSongById(newSong.audioSongId);
     logger.showPill(t('logs:loading_instruments'), { spinner: true });
     if (serializedAudioSong) {
@@ -110,6 +130,10 @@
     if (type === 'play') {
       vsrgPlayerStore.setLayout(keyBinds.getVsrgKeybinds(newSong.keys));
       vsrgPlayerStore.playSong(newSong);
+      runs.start(
+        { rating: untrack(() => rateChart(newSong)), keys: newSong.keys, durationMs: songDuration },
+        from
+      );
     }
   }
 
@@ -132,6 +156,7 @@
   }
 
   function onStopSong() {
+    quitRun('stop');
     isPlaying = false;
     song = null;
     //stopping playback releases voices still held from hold notes
@@ -142,7 +167,8 @@
 
   function onRetrySong() {
     if (!song) return;
-    onSongSelect(song, 'play');
+    quitRun('retry');
+    onSongSelect(song, 'play', 'retry');
   }
 
   function handleTick(timestamp: number) {
@@ -151,6 +177,7 @@
     if (lastTimestamp >= songDuration + 2000) {
       isPlaying = false;
       vsrgPlayerStore.showScore();
+      runs.finish(vsrgPlayerStore.score);
     }
     if (lastTimestamp >= song.duration || timestamp < 0) return;
     if (audioSong) {
@@ -178,6 +205,7 @@
 
 <AppBackground page="Main">
   <PageMetadata
+    image={SHARE_IMAGES.vsrgPlayer}
     text={documentTitle(t('home:vsrg_player_title', { APP_NAME: game.display.name }))}
     description="Play or practice VSRG songs"
   />

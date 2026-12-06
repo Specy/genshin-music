@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {ThrottledEventLoop} from '../src/lib/core/ThrottledEventLoop'
 
 // Every test that starts a loop uses fake timers (the class' own polling loop is a real

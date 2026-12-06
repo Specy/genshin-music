@@ -1,5 +1,6 @@
 <script lang="ts">
   import { logger, LoggerStatus } from '$stores/LoggerStore.svelte';
+  import { t } from '$i18n/binding.svelte';
   import DecoratedCard from '../layout/DecoratedCard.svelte';
 
   // The Toast sub-component is inlined into the {#each} below rather than
@@ -67,7 +68,12 @@
             {/if}
           </div>
         {/if}
-        <div class="logger-text">{toast.text}</div>
+        <div class="logger-text">
+          {toast.text}
+          {#if toast.code !== undefined}
+            <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
+          {/if}
+        </div>
       </div>
       <div class="logger-progress-outer">
         <div
@@ -87,15 +93,23 @@
     logger.pillState.actions.length > 0 && 'pill-with-actions',
   ]}
 >
-  {#if logger.pillState.spinner}
-    <!-- Decorative only - the pill's text already says what is loading, so a screen reader
-         announcing the spinner as well would just repeat it. -->
-    <div class="pill-spinner" aria-hidden="true"></div>
+  <div class="pill-message">
+    {#if logger.pillState.spinner}
+      <!-- Decorative only - the pill's text already says what is loading, so a screen reader
+           announcing the spinner as well would just repeat it. -->
+      <div class="pill-spinner" aria-hidden="true"></div>
+    {/if}
+    <span>{logger.pillState.text}</span>
+  </div>
+  {#if logger.pillState.actions.length > 0}
+    <!-- The buttons on their own row under the message, at the pill's end: beside it, on a phone,
+         they squeezed the message into a column a word or two wide. -->
+    <div class="pill-actions">
+      {#each logger.pillState.actions as action (action)}
+        <button class="pill-button" type="button" onclick={action.onClick}>{action.text}</button>
+      {/each}
+    </div>
   {/if}
-  <span>{logger.pillState.text}</span>
-  {#each logger.pillState.actions as action (action)}
-    <button class="pill-button" type="button" onclick={action.onClick}>{action.text}</button>
-  {/each}
 </div>
 
 <style>
@@ -112,14 +126,18 @@
     z-index: 999;
   }
 
+  /* A toast is a DecoratedCard: its four stars sit on the corners of THIS border, so the border is
+     what joins them. Without it (the buttons' faint bevel in its place) the stars float on corners
+     with no line between them and the frame reads as broken. The App's radius, lifted off the page
+     by its drop shadow. */
   :global(.logger-toast) {
-    border-radius: 0.4rem;
+    border-radius: var(--control-radius);
     border: solid 2px var(--secondary);
     min-width: 15rem;
     background-color: var(--primary);
     box-shadow:
-      0 10px 15px -3px rgb(0 0 0 / 0.1),
-      0 4px 6px -4px rgb(0 0 0 / 0.1);
+      0 10px 15px -3px rgb(0 0 0 / 0.25),
+      0 4px 6px -4px rgb(0 0 0 / 0.2);
     color: var(--primary-text);
     display: flex;
     padding: 0.5rem;
@@ -149,38 +167,65 @@
     transform: scale(0.8) translateY(calc(-120% - 0.8rem));
   }
 
+  /* The status pill, in the App's glass (App.css's `--glass-fill`, blurred where the glass blurs)
+     with the buttons' bevel and radius: a floating bar like the mini player, not a coloured lozenge. */
   .pill {
     position: fixed;
-    border-radius: 1.5rem;
+    border-radius: var(--control-radius);
     padding: 0.5rem 1.5rem;
     gap: 0.6rem;
     transition: all 0.3s;
     min-height: 2.4rem;
-    background-color: rgba(var(--secondary-rgb), 0.9);
+    background-color: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
     top: 0.8rem;
     font-size: 0.8rem;
-    right: 50vw;
+    /* Centred by its left edge and as wide as its content up to the screen less a gutter. Pinned by
+       `right: 50vw` it could never be wider than half the screen, which wrapped a short message
+       into a column beside its buttons. */
+    left: 50%;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
     z-index: 998; /* Below logger */
     pointer-events: none;
     box-shadow:
-      0 10px 15px -3px rgb(0 0 0 / 0.1),
-      0 4px 6px -4px rgb(0 0 0 / 0.1);
-    color: var(--secondary-text);
+      var(--bevel),
+      0 10px 15px -3px rgb(0 0 0 / 0.25),
+      0 4px 6px -4px rgb(0 0 0 / 0.2);
+    color: var(--primary-text);
     opacity: 0;
-    transform: translateX(50%) translateY(calc(-120% - 0.8rem));
+    transform: translateX(-50%) translateY(calc(-120% - 0.8rem));
   }
 
   .pill-with-spinner {
     padding-left: 0.8rem;
   }
 
+  .pill-message {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    text-wrap: pretty;
+  }
+
   .pill-with-actions {
-    padding-right: 0.6rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+  }
+
+  .pill-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
   }
 
   .pill-visible {
     opacity: 1;
-    transform: translateY(0) translateX(50%);
+    transform: translateY(0) translateX(-50%);
     animation: delayBackdrop calc(0.2s * 1.2) forwards;
   }
 
@@ -210,8 +255,9 @@
     background-color: var(--primary);
     color: var(--primary-text);
     border: none;
-    border-radius: 1rem;
-    padding: 0.2rem 0.7rem;
+    border-radius: var(--control-radius-small);
+    box-shadow: var(--bevel);
+    padding: 0.3rem 0.9rem;
     font-size: inherit;
     font-family: inherit;
     cursor: pointer;
@@ -278,8 +324,18 @@
   .logger-text {
     flex: 1;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     white-space: pre-line;
     font-size: 0.9rem;
+  }
+
+  /* The code of the error's report, on a line of its own under the text, to be quoted. */
+  .logger-code {
+    flex-basis: 100%;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    opacity: 0.8;
+    user-select: all;
   }
 </style>

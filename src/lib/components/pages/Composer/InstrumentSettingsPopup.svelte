@@ -43,7 +43,8 @@
 
 <script lang="ts">
   import type { Pitch } from '$lib/games/types';
-  import { slide } from 'svelte/transition';
+  import { slide, type TransitionConfig } from 'svelte/transition';
+  import { cubicIn } from 'svelte/easing';
   import { InstrumentData } from '$core/Songs/SongClasses';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import InstrumentSpecificSettings from '$cmp/inputs/InstrumentSpecificSettings.svelte';
@@ -64,6 +65,7 @@
   import IconArrowsUpToLine from '~icons/fa6-solid/arrows-up-to-line';
   import IconArrowsDownToLine from '~icons/fa6-solid/arrows-down-to-line';
   import IconTrash from '~icons/fa6-solid/trash';
+  import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   let {
     instrument,
@@ -101,6 +103,18 @@
     disabled?: boolean;
   } = $props();
 
+  // Back closes the panel, which is drawn only while it is open, as "Done" does.
+  const surface = closesOnBack(
+    'composer.layer-settings',
+    () => true,
+    () => onClose()
+  );
+
+  function closeByPressBeside() {
+    surface.closing('backdrop');
+    onClose();
+  }
+
   seedSections();
 
   /**
@@ -109,6 +123,19 @@
    */
   const sectionSlide = () => ({
     duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 150,
+  });
+
+  /**
+   * THE WAY OUT IS THE WAY IN, BACKWARDS: the root's `fadeIn` (Utility.scss) played in reverse,
+   * the same fade and the same 0.95 scale, but quicker than its 200ms (user call 2026-12-05): a
+   * panel being dismissed should get out of the way. An outro's `t` runs `1 - easing(progress)`,
+   * so the ease-IN curve is what mirrors the opening's ease-out. A leaving panel takes no presses:
+   * a second tap on Done, or on a control under the cursor, would land on a layer already let go.
+   */
+  const fadeOut: (node: Element) => TransitionConfig = () => ({
+    duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 120,
+    easing: cubicIn,
+    css: (t) => `opacity: ${t}; transform: scale(${0.95 + 0.05 * t}); pointer-events: none;`,
   });
 
   /**
@@ -214,8 +241,15 @@
   </button>
 {/snippet}
 
-{#if !instrument}
-  <div class="floating-instrument-settings">
+<!-- THE ROOT IS OUTSIDE THE {#if} below so its outro is LOCAL to the block that removes the panel,
+     the composer's own `{#if isEditing}`: nested in this file's {#if} it would only play as a global
+     transition, which also holds the panel on screen while the whole page navigates away. -->
+<div
+  class="floating-instrument-settings"
+  use:clickOutside={{ active: !!instrument, ignoreFocusable: true, onOutside: closeByPressBeside }}
+  out:fadeOut
+>
+  {#if !instrument}
     <DecoratedCard
       class="settings-card settings-card-empty box-shadow"
       size="1.2rem"
@@ -223,12 +257,7 @@
     >
       {t('instrument_settings:no_instrument_selected')}
     </DecoratedCard>
-  </div>
-{:else}
-  <div
-    class="floating-instrument-settings"
-    use:clickOutside={{ active: true, ignoreFocusable: true, onOutside: onClose }}
-  >
+  {:else}
     <!-- the corner stars the composer's tools card wears, which is why this is a card INSIDE the
          root and not the root itself: the root has to be an element to carry clickOutside -->
     <DecoratedCard class="settings-card box-shadow" size="1.2rem" offset="0.1rem">
@@ -486,7 +515,12 @@
       </div>
 
       <div class="settings-footer">
-        <AppButton class="settings-delete row-centered" onclick={onDelete} {disabled}>
+        <AppButton
+          class="settings-delete row-centered"
+          variant="transparent"
+          onclick={onDelete}
+          {disabled}
+        >
           <IconTrash />
           {t('instrument_settings:delete_layer')}
         </AppButton>
@@ -495,8 +529,8 @@
         </AppButton>
       </div>
     </DecoratedCard>
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
   /* The root only places the panel; the card inside it is the panel. */
@@ -718,7 +752,6 @@
     gap: 0.4rem;
     padding: 0.4rem 0.5rem;
     margin-left: -0.5rem;
-    background-color: transparent;
     color: color-mix(in srgb, var(--red) 70%, var(--menu-background-text));
   }
 

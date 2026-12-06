@@ -14,9 +14,190 @@ import Liyue_Theme from "$lib/assets/images/themes/Liyue_Theme.jpg"
 import Snow_Theme from "$lib/assets/images/themes/Snow_Theme.gif"
 import Legacy_Bg from "$lib/assets/images/themes/Legacy_Bg_Theme.png"
 import Desert_Theme from "$lib/assets/images/themes/Desert_Theme.jpg"
+import Color from "color"
+import {game} from "$game"
 
+/**
+ * A flat theme (no background image) from its ten colours. Each colour's text is the light or dark
+ * text by the colour's lightness, as Theme.set() picks it. The notes take one of two colours: a
+ * game whose notes have a frame draws them light, like the frame's own cream, and one whose notes
+ * have none draws them in a tone of the page.
+ */
+interface FlatThemeColors {
+    background: string
+    primary: string
+    secondary: string
+    accent: string
+    composerAccent: string
+    icon: string
+    menu: string
+    notesFramed: string
+    notesPlain: string
+    mainLayer: string
+    secondaryLayer: string
+}
+
+function flatTheme(id: string, name: string, colors: FlatThemeColors): SerializedTheme {
+    const prop = <K extends string>(key: K, css: string, value: string) => ({
+        name: key,
+        css,
+        value,
+        text: Color(value).isDark() ? BASE_THEME_CONFIG.text.light : BASE_THEME_CONFIG.text.dark
+    })
+    return {
+        id,
+        type: 'theme',
+        editable: false,
+        other: {
+            backgroundImageMain: "",
+            backgroundImageComposer: "",
+            name,
+        },
+        data: {
+            background: prop("background", "background", colors.background),
+            primary: prop("primary", "primary", colors.primary),
+            secondary: prop("secondary", "secondary", colors.secondary),
+            accent: prop("accent", "accent", colors.accent),
+            composer_accent: prop("composer_accent", "composer-accent", colors.composerAccent),
+            icon_color: prop("icon_color", "icon-color", colors.icon),
+            menu_background: prop("menu_background", "menu-background", colors.menu),
+            note_background: prop(
+                "note_background",
+                "note-background",
+                game.features.hasNoteFrame ? colors.notesFramed : colors.notesPlain
+            ),
+            composer_main_layer: prop("composer_main_layer", "composer-main-layer", colors.mainLayer),
+            composer_secondary_layer: prop("composer_secondary_layer", "composer-secondary-layer", colors.secondaryLayer),
+        }
+    }
+}
+
+/** The flat themes. */
+const flatThemes: SerializedTheme[] = [
+    flatTheme("Dusk", "Dusk", {
+        background: "#2b313c",
+        primary: "#3a4352",
+        secondary: "#b59a74",
+        accent: "#5fb3a8",
+        composerAccent: "#2f8f86",
+        icon: "#e0c48f",
+        menu: "#f1e9db",
+        notesFramed: "#fdf8ee",
+        notesPlain: "#46526a",
+        mainLayer: "#e0c48f",
+        secondaryLayer: "#e07a55",
+    }),
+    flatTheme("Sakura_Night", "Sakura Night", {
+        background: "#2a2230",
+        primary: "#3b2f44",
+        secondary: "#c98da5",
+        accent: "#d2628f",
+        composerAccent: "#a8496f",
+        icon: "#f2c4d4",
+        menu: "#f6e8ee",
+        notesFramed: "#fff7f9",
+        notesPlain: "#4a3a55",
+        mainLayer: "#f2c4d4",
+        secondaryLayer: "#8fd3c6",
+    }),
+    flatTheme("Forest_Glade", "Forest Glade", {
+        background: "#1f2a25",
+        primary: "#2c3a33",
+        secondary: "#8fa67e",
+        accent: "#3f9a6c",
+        composerAccent: "#2f7d55",
+        icon: "#e6c77f",
+        menu: "#ece8d6",
+        notesFramed: "#fbf8ec",
+        notesPlain: "#354a40",
+        mainLayer: "#e6c77f",
+        secondaryLayer: "#d9774f",
+    }),
+    flatTheme("Deep_Ocean", "Deep Ocean", {
+        background: "#102229",
+        primary: "#17323c",
+        secondary: "#3f8e9e",
+        accent: "#2397ab",
+        composerAccent: "#1b7b8c",
+        icon: "#8fdde6",
+        menu: "#e3f0f0",
+        notesFramed: "#f1f9f8",
+        notesPlain: "#1f4552",
+        mainLayer: "#8fdde6",
+        secondaryLayer: "#f0a46a",
+    }),
+    flatTheme("Ember", "Ember", {
+        background: "#221d1b",
+        primary: "#322a27",
+        secondary: "#b0704a",
+        accent: "#d8743d",
+        composerAccent: "#b0582a",
+        icon: "#f0b984",
+        menu: "#f3e7dc",
+        notesFramed: "#fff6ee",
+        notesPlain: "#44372f",
+        mainLayer: "#f0b984",
+        secondaryLayer: "#6fb3c4",
+    }),
+    flatTheme("Amethyst", "Amethyst", {
+        background: "#1e1a2e",
+        primary: "#2b2542",
+        secondary: "#8a76c4",
+        accent: "#a68cf0",
+        composerAccent: "#6b4fc0",
+        icon: "#d7c8ff",
+        menu: "#ece7f8",
+        notesFramed: "#faf7ff",
+        notesPlain: "#3a3258",
+        mainLayer: "#d7c8ff",
+        secondaryLayer: "#f0b45a",
+    }),
+    flatTheme("Graphite", "Graphite", {
+        background: "#1c1d21",
+        primary: "#2a2c32",
+        secondary: "#6b707c",
+        accent: "#5b8def",
+        composerAccent: "#3f6cc0",
+        icon: "#c9ccd3",
+        menu: "#e8e9ec",
+        notesFramed: "#f6f6f4",
+        notesPlain: "#34373e",
+        mainLayer: "#c9ccd3",
+        secondaryLayer: "#f28b82",
+    }),
+]
+
+/**
+ * The App's default theme before Midnight Gold (ThemeSettings in $core/BaseSettings) took its
+ * place, kept as it was so that a person who liked it can pick it again.
+ */
+const T = BASE_THEME_CONFIG.text
+const classicTheme: SerializedTheme = {
+    id: "Classic",
+    type: 'theme',
+    editable: false,
+    other: {
+        backgroundImageMain: "",
+        backgroundImageComposer: "",
+        name: "Classic",
+    },
+    data: {
+        background: {name: "background", css: "background", value: "#394248", text: T.light},
+        primary: {name: "primary", css: "primary", value: "#495466", text: T.light},
+        secondary: {name: "secondary", css: "secondary", value: "#8c7063", text: T.light},
+        accent: {name: "accent", css: "accent", value: "#63aea7", text: T.dark},
+        composer_accent: {name: "composer_accent", css: "composer-accent", value: "#2A8C84", text: T.dark},
+        icon_color: {name: "icon_color", css: "icon-color", value: "#d3bd8e", text: T.dark},
+        menu_background: {name: "menu_background", css: "menu-background", value: "rgba(237, 229, 216, 0.95)", text: T.dark},
+        note_background: {name: "note_background", css: "note-background", value: game.themes.defaultNoteBackground, text: T.note},
+        composer_main_layer: {name: "composer_main_layer", css: "composer-main-layer", value: "#d3bd8e", text: T.dark},
+        composer_secondary_layer: {name: "composer_secondary_layer", css: "composer-secondary-layer", value: "#de6b45", text: T.dark},
+    }
+}
 
 const baseThemes: SerializedTheme[] = [
+    classicTheme,
+    ...flatThemes,
     {
         id: "Pink",
         type: 'theme',

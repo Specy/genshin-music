@@ -1,5 +1,9 @@
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import type {ComposerCache} from '$cmp/pages/Composer/ComposerCache'
+import {GRID_BAR_LINE_WIDTH, GRID_LINE_WIDTH} from '$cmp/pages/Composer/ComposerCache'
+//an inert row band stops short of its column's edge line, which is wider on a bar's last column
+const isRowBandWidth = (width: number) =>
+    width === COLUMN_WIDTH - GRID_LINE_WIDTH || width === COLUMN_WIDTH - GRID_BAR_LINE_WIDTH
 
 /**
  * The composer renderer's column POOL and its update() diff (2026-08-06 reactive-model plan,
@@ -464,6 +468,17 @@ const pixi = vi.hoisted(() => {
         constructor(_x: number, _y: number, _width: number, _height: number) {}
     }
 
+    //the hatch fill's tile offset (ComposerRenderer.hatchFill)
+    class FakeMatrix {
+        tx = 0
+        ty = 0
+        translate(x: number, y: number) {
+            this.tx += x
+            this.ty += y
+            return this
+        }
+    }
+
     const applications: FakeApplication[] = []
 
     /**
@@ -648,6 +663,7 @@ const pixi = vi.hoisted(() => {
         Application: FakeApplication,
         Container: FakeContainer,
         Graphics: FakeGraphics,
+        Matrix: FakeMatrix,
         Rectangle: FakeRectangle,
         Sprite: FakeSprite,
         Text: FakeText,
@@ -8360,7 +8376,7 @@ describe('the Pro View pointer', () => {
                     ([bandX, bandY, bandWidth, bandHeight]) =>
                         bandX === 0 &&
                         Math.abs(bandY - (inertRow * harness.rowHeight - cameraAtNotesEdge)) < 0.000001 &&
-                        bandWidth === COLUMN_WIDTH &&
+                        isRowBandWidth(bandWidth) &&
                         bandHeight === harness.rowHeight
                 )
             ).toBe(true)
@@ -8409,7 +8425,7 @@ describe('the Pro View pointer', () => {
                     ([bandX, bandY, bandWidth, bandHeight]) =>
                         bandX === 0 &&
                         Math.abs(bandY + harness.rowHeight + beyondRuler) < 0.000001 &&
-                        bandWidth === COLUMN_WIDTH &&
+                        isRowBandWidth(bandWidth) &&
                         bandHeight === harness.rowHeight
                 )
             ).toBe(false)

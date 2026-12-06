@@ -5,7 +5,7 @@
 // Game-agnostic: everything is read from the live game, so the identical assertions run
 // under both PUBLIC_GAMEs. The non-identity cases build their own throwaway Shape rather
 // than waiting for a content-driven Shape to ship.
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {game} from '$game'
 import {
     assertShapeAssignment, placeNotes, shapeNoteOf, shapeSlots,

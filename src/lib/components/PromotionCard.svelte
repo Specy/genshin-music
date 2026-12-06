@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
-  import { base } from '$app/paths';
+  import { gameAsset } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
   import { game } from '$game';
   import { t } from '$i18n/binding.svelte';
@@ -10,13 +10,12 @@
   import Column from './layout/Column.svelte';
   import Header from './header/Header.svelte';
   import AppLink from './AppLink.svelte';
-  import AppButton from './inputs/AppButton.svelte';
 
   const promotion = {
     id: '1',
     title: `Help fund ${game.meta.title}!`,
     description: `Donate to help us with the development of ${game.meta.title}!`,
-    image: `${base}/manifestData/main.webp`,
+    image: gameAsset('manifestData/main.webp'),
     url: '/donate',
   };
 
@@ -73,29 +72,33 @@
 
 {#if visible || alwaysVisible}
   <!-- padding="0": the image is edge-to-edge, the text columns pad themselves -->
-  <Card radius="0.4rem" padding="0" {style} class={[cls, 'promotion-card']}>
-    <img src={promotion.image} alt={promotion.title} class="promotion-image" />
+  <Card radius="var(--control-radius)" padding="0" {style} class={[cls, 'promotion-card']}>
+    <img src={promotion.image} alt="" class="promotion-image" />
 
-    <Row style="z-index:2" justify="between">
-      <Column style="padding:0.8rem 1rem" gap="0.4rem">
-        <Header type="h3">{promotion.title}</Header>
-        <div style="max-width:40ch;opacity:0.9">
-          {promotion.description}
-        </div>
-      </Column>
-      <Column justify="end" padding="0.5rem" class="promotion-right-side">
-        {#if !alwaysVisible}
-          <button class="promotion-close" onclick={close} title={t('home:close_promotion')}>
-            {@render faTimesIcon()}
-          </button>
-        {/if}
-        <AppLink href={promotion.url} {onclick}>
-          <AppButton cssVar="accent">
+    <!-- The whole card is the one link: a press anywhere on it goes to the promotion. "Find out
+         more" is drawn as the App's primary button, but is the link's own words, not a button in
+         a link (which would be a control inside a control). The close X stays outside the link,
+         over its corner, so that it is a control of its own. -->
+    <AppLink href={promotion.url} {onclick} class="promotion-link">
+      <Row justify="between" style="height:100%">
+        <Column style="padding:0.8rem 1rem" gap="0.4rem">
+          <Header type="h3">{promotion.title}</Header>
+          <div style="max-width:40ch;opacity:0.9">
+            {promotion.description}
+          </div>
+        </Column>
+        <Column justify="end" padding="0.5rem" class="promotion-right-side">
+          <span class="app-button app-button-accent promotion-more">
             {t('home:find_out_more')}
-          </AppButton>
-        </AppLink>
-      </Column>
-    </Row>
+          </span>
+        </Column>
+      </Row>
+    </AppLink>
+    {#if !alwaysVisible}
+      <button class="promotion-close" onclick={close} title={t('home:close_promotion')}>
+        {@render faTimesIcon()}
+      </button>
+    {/if}
   </Card>
 {/if}
 
@@ -107,8 +110,55 @@
        renders directly, so plain scoped CSS already reaches them. */
   :global(.promotion-card) {
     position: relative;
-    border: solid 0.1rem var(--secondary);
     overflow: hidden;
+  }
+
+  /* The App's bevel (App.css's `--bevel`) round the card, drawn over the picture that fills it,
+     which would cover an inset shadow on the card itself. Takes no pointer. */
+  :global(.promotion-card)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: inherit;
+    box-shadow: var(--bevel);
+    pointer-events: none;
+  }
+
+  /* AppLink renders the anchor itself, hence :global() on its class. */
+  :global(.promotion-link) {
+    position: relative;
+    z-index: 2;
+    display: block;
+    height: 100%;
+    color: inherit;
+    text-decoration: none;
+    border-radius: inherit;
+  }
+
+  :global(.promotion-link:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* The App's primary button, as AppButton's `cssVar="accent"` draws it; it lights up with the
+     card under the pointer, as the button did under it alone. */
+  .promotion-more {
+    display: inline-block;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    white-space: nowrap;
+    transition: filter 0.2s;
+  }
+
+  @media (hover: hover) {
+    :global(.promotion-link:hover) .promotion-more {
+      filter: brightness(1.1);
+    }
+
+    :global(.promotion-card:hover) .promotion-image {
+      transform: scale(1.02);
+    }
   }
 
   .promotion-image {
@@ -119,6 +169,7 @@
     width: 100%;
     height: 100%;
     filter: blur(0.1rem);
+    transition: transform 0.3s;
     mask: linear-gradient(to left, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.05) 60%);
   }
 

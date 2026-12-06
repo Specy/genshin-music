@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it} from 'vite-plus/test'
 import {variantSettingOf} from '$lib/games/instrumentSettings'
 import {
     ApproachingNote,
@@ -15,6 +15,7 @@ import {
     Recording,
     Song,
     TempoChunk,
+    TempoChunkColumn,
     UndoHistory,
     VisualChunk,
     VisualSong,
@@ -50,9 +51,22 @@ import {reactiveArray} from './signals.svelte'
  * One describe block below per direction, then the reflection that keeps the OUT table complete.
  */
 
+/** What a song remembers of the Song Library: both parts, so every copy of the field is exercised. */
+function songLibrary() {
+    return {downloadedFrom: {id: 'Downloaded_from-0123', version: 4}, publishedAs: {id: 'Published_as-012345'}}
+}
+
+/** A recorded song that remembers the Song Library, which nothing but a load sets on one. */
+function liveRecordedSong(): RecordedSong {
+    const song = buildRecordedSong()
+    song.library = songLibrary()
+    return song
+}
+
 /** A composed song in the state a live editing session leaves it in, not construction defaults. */
 function liveComposedSong(): ComposedSong {
     const song = buildComposedSong()
+    song.library = songLibrary()
     //through the mutators on purpose: they are what assign the `$state.raw` arrays
     song.addInstrument(INSTRUMENTS[0])
     song.toggleBreakpoint(2)
@@ -63,6 +77,7 @@ function liveComposedSong(): ComposedSong {
 /** A vsrg song in the state a live editing session leaves it in, not construction defaults. */
 function liveVsrgSong(): VsrgSong {
     const song = new VsrgSong('plain vsrg')
+    song.library = songLibrary()
     song.addTrack(INSTRUMENTS[0])
     song.createHitObjectInTrack(0, 500, 0)
     //so that VsrgTrackModifier.serialize() is on the exercised path rather than skipped by an
@@ -127,7 +142,7 @@ const PATHS: PersistencePath[] = [
         label: 'RecordedSong.serialize()',
         covers: [],
         run: () => {
-            const song = buildRecordedSong()
+            const song = liveRecordedSong()
             return {model: song, payload: song.serialize()}
         },
     },
@@ -137,7 +152,7 @@ const PATHS: PersistencePath[] = [
         label: 'serializeForDownload(RecordedSong) with the legacy sheet fields',
         covers: [],
         run: () => {
-            const song = buildRecordedSong()
+            const song = liveRecordedSong()
             return {model: song, payload: serializeForDownload(song, true).file}
         },
     },
@@ -145,7 +160,7 @@ const PATHS: PersistencePath[] = [
         label: 'RecordedSong.clone().serialize()',
         covers: [],
         run: () => {
-            const clone = buildRecordedSong().clone()
+            const clone = liveRecordedSong().clone()
             return {model: clone, payload: clone.serialize()}
         },
     },
@@ -153,7 +168,7 @@ const PATHS: PersistencePath[] = [
         label: 'RecordedSong.toComposedSong().serialize()',
         covers: [],
         run: () => {
-            const composed = buildRecordedSong().toComposedSong()
+            const composed = liveRecordedSong().toComposedSong()
             return {model: composed, payload: composed.serialize()}
         },
     },
@@ -358,7 +373,7 @@ describe('clone() shares nothing with the song it copied', () => {
     })
 
     it('RecordedSong.clone()', () => {
-        const song = buildRecordedSong()
+        const song = liveRecordedSong()
         assertNoSharedState('RecordedSong.clone()', song, song.clone())
     })
 
@@ -411,7 +426,7 @@ type ModelClass =
 
 function modelClasses(): ModelClass[] {
     const composed = liveComposedSong()
-    const recorded = buildRecordedSong()
+    const recorded = liveRecordedSong()
     const vsrg = liveVsrgSong()
     return [
         {label: 'Song', klass: Song, noInstance: 'abstract; reflected through the three concrete songs below'},
@@ -430,6 +445,8 @@ function modelClasses(): ModelClass[] {
         {label: 'ApproachingNote', klass: ApproachingNote, instance: new ApproachingNote({time: 0, index: 0})},
         {label: 'VisualSong', klass: VisualSong, instance: new VisualSong(220)},
         {label: 'TempoChunk', klass: TempoChunk, instance: new TempoChunk(0, [])},
+        //exported for the song page's placeholder frames (SongSheet.svelte); a display row, never stored
+        {label: 'TempoChunkColumn', klass: TempoChunkColumn, instance: new TempoChunkColumn([])},
         //two different classes genuinely called `Chunk`, in two files (see VisualSong.ts's header)
         {label: 'Chunk (RecordedSong)', klass: Chunk, instance: new Chunk([], 0)},
         {label: 'Chunk (VisualSong)', klass: VisualChunk, instance: new VisualChunk()},
@@ -501,7 +518,7 @@ function exportedModelClasses(): { source: string, klass: object }[] {
  *   hand. What the second test does guarantee is that no serialize-SHAPED member of any of those
  *   classes can be added, renamed or deleted without going red.
  * - a class that is not EXPORTED from its module is invisible to both (VisualSong's internal
- *   TempoChunkNote/TempoChunkColumn are the only ones today; nothing serializes them).
+ *   TempoChunkNote is the only one today; nothing serializes it).
  * - "classified" means a row in PATHS or a documented reason in NOT_PERSISTED. Neither test runs
  *   the method, so a `covers` entry is a claim about the row's payload, not an execution trace.
  */

@@ -24,7 +24,7 @@
   );
 </script>
 
-<div class="column" style="gap:0.4rem">
+<div class="shortcut-list">
   {#each items as [key, value] (key)}
     <ShortcutElement
       mapKey={key}
@@ -38,3 +38,13 @@
     />
   {/each}
 </div>
+
+<style>
+  /* As many columns of rows as the panel holds, each at least 18rem: a wide panel no longer has
+     one narrow column of rows down its left third. One column on a phone, where 18rem is all of it. */
+  .shortcut-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.4rem 0.6rem;
+  }
+</style>
