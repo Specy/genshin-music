@@ -1,7 +1,9 @@
 {
   "analytics": {
     "allow_usage": "Consenti le statistiche di utilizzo",
-    "description": "Google Analytics usa i cookie per contare le pagine visitate e azioni come la riproduzione di un brano. Puoi cambiare la tua scelta nella pagina Privacy."
+    "description": "Google Analytics usa i cookie per contare le pagine visitate e azioni come la riproduzione di un brano. Puoi cambiare la tua scelta nella pagina Privacy. Scegli Continua per lasciare disattivate le statistiche di utilizzo.",
+    "allow_and_continue": "Consenti e continua",
+    "continue": "Continua"
   },
   "logs": {
     "update_available": "È disponibile una nuova versione dell'app. Vuoi ricaricare la pagina per aggiornarla? Assicurati di chiudere o aggiornare le altre schede dell'app",

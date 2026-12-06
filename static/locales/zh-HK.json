@@ -1,7 +1,9 @@
 {
   "analytics": {
     "allow_usage": "允許使用情況統計",
-    "description": "Google Analytics 使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在私隱頁面更改選擇。"
+    "description": "Google Analytics 使用 Cookie 統計頁面瀏覽和播放歌曲等操作。你可以在私隱頁面更改選擇。 選擇「繼續」以保持使用情況統計關閉。",
+    "allow_and_continue": "允許並繼續",
+    "continue": "繼續"
   },
     "logs": {
         "update_available": "發現新版本應用，是否刷新介面進行更新？請關閉/刷新其他打開應用的分頁。",

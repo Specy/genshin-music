@@ -1,7 +1,9 @@
 {
   "analytics": {
     "allow_usage": "Permitir las estadísticas de uso",
-    "description": "Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad."
+    "description": "Google Analytics usa cookies para contar las páginas que visitas y acciones como reproducir una canción. Puedes cambiar tu elección en la página de privacidad. Elige Continuar para dejar desactivadas las estadísticas de uso.",
+    "allow_and_continue": "Permitir y continuar",
+    "continue": "Continuar"
   },
   "logs": {
     "update_available": "Hay una nueva versión de la aplicación disponible, ¿quieres recargarla para actualizarla? Asegúrate de cerrar/actualizar otras pestañas de la aplicación.",

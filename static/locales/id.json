@@ -1,7 +1,9 @@
 {
   "analytics": {
     "allow_usage": "Izinkan analitik penggunaan",
-    "description": "Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi."
+    "description": "Google Analytics memakai cookie untuk menghitung kunjungan halaman dan tindakan seperti memutar lagu. Anda bisa mengubah pilihan di halaman Privasi. Pilih Lanjutkan agar analitik tetap nonaktif.",
+    "allow_and_continue": "Izinkan dan lanjutkan",
+    "continue": "Lanjutkan"
   },
     "logs": {
         "update_available": "Ada versi baru yang tersedia, apakah Anda ingin memuat ulang untuk memperbarui aplikasi ini? Pastikan Anda menutup/memuat ulang tab lain yang terbuka",

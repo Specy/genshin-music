@@ -56,7 +56,6 @@
   import IconMobileScreenButton from '~icons/fa6-solid/mobile-screen-button';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import IconHardDrive from '~icons/fa6-solid/hard-drive';
-  import IconCheck from '~icons/fa6-solid/check';
   import IconHeart from '~icons/lucide/heart';
   import IconCompactDisc from '~icons/fa6-solid/compact-disc';
   import IconMusicPlayer from '~icons/bi/music-player-fill';
@@ -96,7 +95,11 @@
   // Guessing wrong now costs a first-time visitor one shift, once, on the only load where they
   // have never seen the app anyway. Guessing wrong the other way cost every returning user a
   // shift on every load.
+  const firstVisitKey = APP_NAME + '_Visited';
+  const welcomeNoticeKey = APP_NAME + '_WelcomeNotice_2';
   let hasVisited = $state(true);
+  let analyticsChoice = $state<boolean | null>(null);
+  const analyticsSelected = $derived(analyticsChoice ?? googleAnalyticsConsent.state !== 'denied');
   const analyticsDescription = $props.id();
   let isTwa = $state(false);
   // Browsers with no install prompt to offer (every iOS browser - they are all WebKit - plus
@@ -124,9 +127,16 @@
   // Empty when highlighting is off, so no route literal below can match.
   const currentPage = $derived(highlightCurrentPage ? appPathname(page.url.pathname) : '');
 
-  function closeWelcomeScreen() {
-    localStorage.setItem(APP_NAME + '_Visited', JSON.stringify(true));
+  function continueFromWelcome(allowAnalytics: boolean) {
+    setGoogleAnalyticsConsent(allowAnalytics);
+    localStorage.setItem(welcomeNoticeKey, 'true');
     hasVisited = true;
+
+    // The old marker still lets the rest of the app recognize returning visitors.
+    if (localStorage.getItem(firstVisitKey) === null) {
+      localStorage.setItem(firstVisitKey, 'true');
+      void askForStorage();
+    }
   }
 
   async function askForStorage() {
@@ -140,7 +150,6 @@
       console.error(e);
       logger.error(t('logs:storage_persisted_error'), 5000);
     }
-    closeWelcomeScreen();
   }
 
   async function handleSpecyClick(e: MouseEvent) {
@@ -163,8 +172,7 @@
   }
 
   onMount(() => {
-    const storedHasVisited = localStorage.getItem(APP_NAME + '_Visited');
-    hasVisited = storedHasVisited === 'true';
+    hasVisited = localStorage.getItem(welcomeNoticeKey) === 'true';
 
     isTwa = isTWA();
     showInstallGuide =
@@ -389,9 +397,9 @@
         <label>
           <input
             type="checkbox"
-            checked={googleAnalyticsConsent.state === 'granted'}
+            checked={analyticsSelected}
             aria-describedby={analyticsDescription}
-            onchange={(event) => setGoogleAnalyticsConsent(event.currentTarget.checked)}
+            onchange={(event) => (analyticsChoice = event.currentTarget.checked)}
           />
           {t('analytics:allow_usage')}
         </label>
@@ -409,16 +417,23 @@
             {t('home:no_affiliation', { company_name: game.display.company.name })}
           </p>
         </div>
-        <button
-          class="home-accept-storage"
-          onclick={() => {
-            closeWelcomeScreen();
-            askForStorage();
-          }}
-        >
-          <IconCheck />
-          {t('common:confirm')}
-        </button>
+        <div class="home-welcome-actions">
+          <button
+            type="button"
+            class="home-welcome-button"
+            onclick={() => continueFromWelcome(false)}
+          >
+            {t('analytics:continue')}
+          </button>
+          <button
+            type="button"
+            class="home-welcome-button home-welcome-allow"
+            disabled={!analyticsSelected}
+            onclick={() => continueFromWelcome(true)}
+          >
+            {t('analytics:allow_and_continue')}
+          </button>
+        </div>
       </div>
     </section>
   {/if}
@@ -919,31 +934,42 @@
     text-underline-offset: 0.15em;
   }
 
-  .home-accept-storage {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-left: auto;
-    border: none;
+  .home-welcome-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-inline-size: min(16rem, 100%);
+    max-inline-size: 100%;
+    gap: 0.5rem;
+    margin-inline-start: auto;
+  }
+
+  .home-welcome-button {
+    min-height: 2rem;
     padding: 0.3rem 0.9rem;
+    border: 1px solid var(--secondary);
     border-radius: 0.3rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .home-welcome-allow {
+    border-color: var(--accent);
     background-color: var(--accent);
     color: var(--accent-text);
-    font-size: 0.85rem;
-    cursor: pointer;
-    transition:
-      filter 0.15s,
-      transform 0.12s;
+  }
+
+  .home-welcome-button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 
   @media (hover: hover) {
-    .home-accept-storage:hover {
+    .home-welcome-button:hover:enabled {
       filter: brightness(1.1);
     }
-  }
-
-  .home-accept-storage:active {
-    transform: scale(0.97);
   }
 
   /* Was one rule with `.home-dont-show-again *`; that half moved to Home.svelte, which owns the

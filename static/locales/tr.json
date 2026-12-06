@@ -1,7 +1,9 @@
 {
   "analytics": {
     "allow_usage": "Kullanım analizine izin ver",
-    "description": "Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz."
+    "description": "Google Analytics, sayfa görüntülemelerini ve şarkı çalma gibi işlemleri saymak için çerez kullanır. Seçiminizi Gizlilik sayfasından değiştirebilirsiniz. Analizi kapalı tutmak için Devam et’i seçin.",
+    "allow_and_continue": "İzin ver ve devam et",
+    "continue": "Devam et"
   },
     "logs": {
         "update_available": "Uygulamanın yeni bir sürümü mevcut, güncellemek için sayfayı yenilemek ister misiniz? Uygulamanın diğer sekmelerini kapattığınızdan veya yenilediğinizden emin olun.",
