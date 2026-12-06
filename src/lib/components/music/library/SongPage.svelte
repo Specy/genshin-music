@@ -37,7 +37,7 @@
   import IconRotate from '~icons/fa6-solid/rotate';
   import IconTrash from '~icons/fa6-solid/trash';
   import IconTag from '~icons/lucide/tag';
-  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
   import { shortDescription, songLd } from '$lib/music/library/structuredData';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import PageHeading from '../../shell/PageHeading.svelte';
@@ -48,12 +48,13 @@
   import { hasTooltip } from '../../utility/tooltip';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
   import ListenButton from '../ListenButton.svelte';
-  import MiniPlayer from '../MiniPlayer.svelte';
+  import MiniPlayerRoom from '../MiniPlayerRoom.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import type { ComplexityBreakdown as ComplexityBreakdownData } from '@specy/song-format/complexity';
   import BannerArt from '../../theme/BannerArt.svelte';
   import ComplexityBreakdown from './ComplexityBreakdown.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
+  import PlayableMark from './PlayableMark.svelte';
   import FactPill from './FactPill.svelte';
   import { authorName, listenKeyOf } from './LibrarySongRow.svelte';
   import { authorPageOf, readSongIdParam, songPageOf } from '$lib/music/library/addresses';
@@ -76,6 +77,7 @@
   import { emit } from '$lib/telemetry';
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import {
+    FITS_ONE_KEYBOARD_FROM,
     SONG_CATEGORIES,
     type LibrarySong,
     type LibrarySongPage,
@@ -286,6 +288,8 @@
     readonly song: ReturnType<typeof songOfFile>;
     /** Undefined while it is still worked out from the file; null where it cannot be. */
     readonly complexity: ComplexityBreakdownData | null | undefined;
+    /** The instrument that has a key for every note of the file; null while unknown, or for none. */
+    readonly fitOn: string | null;
     readonly seen: { readonly at: number; readonly owner: Owner | undefined } | null;
     readonly keptFor: Owner;
     readonly failed: boolean;
@@ -512,6 +516,7 @@
         key,
         song: null,
         complexity: null,
+        fitOn: null,
         seen: null,
         keptFor: null,
         failed: got.error !== null,
@@ -527,18 +532,25 @@
       failed: false,
     };
     // Publish the sheet immediately so SongSheet and offline Play are never blocked on Complexity.
-    sheet = { ...baseSheet, complexity: undefined };
+    sheet = { ...baseSheet, complexity: undefined, fitOn: null };
 
     let complexity: ComplexityBreakdownData | null = null;
+    let fitOn: string | null = null;
     try {
-      const { complexityFromRaw } = await import('@specy/song-format/complexity');
+      const [{ complexityFromRaw }, { keyboardFitFromRaw }] = await Promise.all([
+        import('@specy/song-format/complexity'),
+        import('@specy/song-format/keyboardFit'),
+      ]);
       complexity = complexityFromRaw(got.song)?.breakdown ?? null;
+      // Named only for a song that fits whole, as the fact beside it says of the song.
+      const fit = keyboardFitFromRaw(got.song);
+      if (fit !== null && fit.percent >= FITS_ONE_KEYBOARD_FROM) fitOn = fit.instrument;
     } catch {
       // Keep the sheet rendered without a breakdown if the dynamic Complexity module fails to load.
     }
     if (!alive || req !== sheetRequest || song === null || listenKeyOf(song) !== key) return;
     // Null too: the breakdown's place, held until now, is given up.
-    sheet = { ...baseSheet, complexity };
+    sheet = { ...baseSheet, complexity, fitOn };
   }
 
   async function readMoreBy(author: string, of: string, asked: number) {
@@ -790,6 +802,7 @@
 />
 
 <PageMetadata
+  image={SHARE_IMAGES.library}
   text={documentTitle(song?.title ?? t('library:title'))}
   {description}
   type={song === null ? 'website' : 'music.song'}
@@ -972,6 +985,9 @@
               <ComplexityMark level={song.facts.complexity} tooltip={false} labelled />
             </FactPill>
             <FactPill>
+              <PlayableMark fit={song.facts.keyboardFit} instrument={sheetShown?.fitOn ?? null} />
+            </FactPill>
+            <FactPill>
               <IconClock aria-hidden="true" />
               <span
                 aria-label={t('library:length_of', {
@@ -1102,8 +1118,9 @@
         {/if}
       </section>
 
-      <!-- Both are drawn from the song's file, read in the browser: until then each holds its
-           place, unseen, from the first paint (prerendered too), so nothing under them moves. -->
+      <!-- Both are drawn from the song's file, read in the browser: until then each is drawn from
+           the first paint (prerendered too) with skeletons for its data, so nothing under them
+           moves. -->
       {#if sheetShown === null || sheetShown.complexity === undefined}
         <ComplexityBreakdown breakdown={null} class="song-complexity-place" />
       {:else if sheetShown.complexity !== null}
@@ -1205,7 +1222,8 @@
       </div>
     {/if}
   {/if}
-  <MiniPlayer />
+  <!-- The mini player is the library layout's (LibraryListenBar): its room, under the content. -->
+  <MiniPlayerRoom />
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->

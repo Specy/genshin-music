@@ -39,7 +39,7 @@ function songOf(n: number, changes: Partial<LibrarySong> = {}): LibrarySong {
         title: `Song ${n}`,
         artist: n % 2 === 0 ? 'Some Artist' : null,
         author: {id: 'profile-ben-00000001', handle: 'ben_plays', displayName: n % 3 === 0 ? null : 'Ben', picture: n % 2 === 0 ? 'lyre' : null},
-        facts: {game: GAME, kind: 'composed', instruments: ['Lyre', 'Zither'], lengthMs: 61_000, noteCount: 120, bpm: 220, complexity: 3},
+        facts: {game: GAME, kind: 'composed', instruments: ['Lyre', 'Zither'], lengthMs: 61_000, noteCount: 120, bpm: 220, complexity: 3, keyboardFit: 100},
         downloads: 1282,
         reviews: {count: 4, overall: 4.25, accuracy: null, playability: 3.5},
         publishedAt: new Date(Date.UTC(2026, 10, 3, 12)),
@@ -128,7 +128,9 @@ describe('lists', () => {
         const long = (view: number) => Array.from({length: KEPT_LIST_SONGS_MAX}, (_, n) => songOf(view * 100 + n, {title: 'A long title '.repeat(60)}))
         for (let view = 0; view < KEPT_LISTS_MAX; view++) await keeper.keepList(null, `q=${view}`, long(view))
         const lists = await keeper.lists(null)
-        const bytes = lists.reduce((total, list) => total + new TextEncoder().encode(JSON.stringify(list.songs)).byteLength, 0)
+        // Measured as the lists are kept: a date as its number, which is shorter than as the text JSON would write.
+        const kept = (list: (typeof lists)[number]) => list.songs.map(song => ({...song, publishedAt: song.publishedAt.getTime(), updatedAt: song.updatedAt.getTime()}))
+        const bytes = lists.reduce((total, list) => total + new TextEncoder().encode(JSON.stringify(kept(list))).byteLength, 0)
         expect(lists.length).toBeLessThan(KEPT_LISTS_MAX)
         expect(lists.length).toBeGreaterThan(0)
         expect(bytes).toBeLessThanOrEqual(KEPT_LISTS_BYTES_MAX)

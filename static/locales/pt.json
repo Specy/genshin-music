@@ -1554,6 +1554,12 @@
       "very_hard": "Muito difícil"
     },
     "complexity_of": "Complexidade: {{level}}",
+    "playable": "Tocável",
+    "playable_hint": "Músicas que uma pessoa consegue tocar inteiras com um só instrumento",
+    "playable_one_instrument": "Com um só instrumento",
+    "playable_on_one": "Tocável com um só instrumento",
+    "playable_on": "Tocável com {{instrument}}",
+    "playable_needs_more": "Precisa de mais de um instrumento",
     "length": "Duração",
     "length_range": {
       "under-1-min": "Menos de 1 min",
@@ -1699,7 +1705,9 @@
       "either": "Uma ou duas mãos",
       "two-hands": "Duas mãos"
     },
-    "complexity_fingers": "Dedos por mão: {{number}}",
+    "complexity_fingers+one": "{{number}} dedo por mão",
+    "complexity_fingers+many": "{{number}} de dedos por mão",
+    "complexity_fingers+other": "{{number}} dedos por mão",
     "complexity_beyond_human": "Além dos limites manuais habituais",
     "complexity_beyond_reason": {
       "too-many-keys": "Mais de 8 teclas ao mesmo tempo",

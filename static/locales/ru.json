@@ -1558,6 +1558,12 @@
             "very_hard": "Очень сложно"
         },
         "complexity_of": "Сложность: {{level}}",
+        "playable": "Можно сыграть",
+        "playable_hint": "Песни, которые один человек может сыграть целиком на одном инструменте",
+        "playable_one_instrument": "На одном инструменте",
+        "playable_on_one": "Можно сыграть на одном инструменте",
+        "playable_on": "Можно сыграть на: {{instrument}}",
+        "playable_needs_more": "Нужно больше одного инструмента",
         "length": "Длительность",
         "length_range": {
             "under-1-min": "Меньше 1 мин",
@@ -1706,7 +1712,10 @@
             "either": "Одна или две руки",
             "two-hands": "Две руки"
         },
-        "complexity_fingers": "Пальцев на руку: {{number}}",
+        "complexity_fingers+one": "{{number}} палец на руку",
+        "complexity_fingers+few": "{{number}} пальца на руку",
+        "complexity_fingers+many": "{{number}} пальцев на руку",
+        "complexity_fingers+other": "{{number}} пальца на руку",
         "complexity_beyond_human": "За пределами обычной игры руками",
         "complexity_beyond_reason": {
             "too-many-keys": "Больше 8 клавиш одновременно",

@@ -35,6 +35,7 @@
   import Chip from '../../inputs/Chip.svelte';
   import BannerArt from '../../theme/BannerArt.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
+  import PlayableMark from './PlayableMark.svelte';
   import FactPill from './FactPill.svelte';
   import PageHeader from './PageHeader.svelte';
   import PanelCard from '$cmp/layout/PanelCard.svelte';
@@ -1072,6 +1073,7 @@
               <div class="publish-chips-row">
                 <FactPill>{t(`library:kind_${facts.kind}`)}</FactPill>
                 <FactPill><ComplexityMark level={facts.complexity} labelled /></FactPill>
+                <FactPill><PlayableMark fit={facts.keyboardFit} /></FactPill>
                 <FactPill>
                   <IconClock aria-hidden="true" />
                   <span aria-label={t('library:length_of', { time })}>{time}</span>

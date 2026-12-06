@@ -8,8 +8,10 @@
  * One at a time: a listen stops the one before it, and pauses the Player's song if one is playing;
  * the Player starting a song stops the listen, as the switch turning off does. Leaving the page stops
  * it, unless a mini player shows it and the next page is one that shows a mini player too (the Song
- * Library's and the account's): then it goes on from page to page. The pages that play, which keep
- * whether they play to themselves, are never reached with a listen still going.
+ * Library's and the account's): then it goes on from page to page. A song's own page is the
+ * exception: going to another song's page stops it, as that page offers its own song to listen to.
+ * The pages that play, which keep whether they play to themselves, are never reached with a listen
+ * still going.
  */
 import { untrack } from 'svelte';
 import type { TransportTimer } from '$lib/audio/ComposerTransport';
@@ -77,6 +79,32 @@ export interface Leaving {
   readonly to: string | null;
   /** Settles when the next page is shown, or rejects when the navigation does not happen. */
   readonly arrived: Promise<unknown>;
+  /** The id of the Published Song whose page it goes to; null or left out for any other page. */
+  readonly songId?: string | null;
+}
+
+/** The Song Library's page of one song, by SvelteKit route id. */
+const SONG_PAGE = '/[library=library]/song/[id]/[[slug]]';
+
+/** What a navigation that begins (beforeNavigate's) says of where it leaves the page for. */
+export function leavingOf(navigation: {
+  readonly to: {
+    readonly route: { readonly id: string | null };
+    readonly params: Record<string, string> | null;
+  } | null;
+  readonly complete: Promise<unknown>;
+}): Leaving {
+  const to = navigation.to;
+  return {
+    to: to?.route.id ?? null,
+    arrived: navigation.complete,
+    songId: to !== null && to.route.id === SONG_PAGE ? (to.params?.id ?? null) : null,
+  };
+}
+
+/** Whether the listen `key` (listenKeyOf's "library:<id>:<version>") is of the Published Song `id`. */
+function isListenOf(key: string, id: string): boolean {
+  return key.startsWith(`library:${id}:`);
 }
 
 export interface ListenStoreInputs {
@@ -336,6 +364,8 @@ export class ListenStore {
   leavePage(leaving: Leaving): void {
     if (this.current === null) return;
     if (this.minis === 0 || !showsMiniPlayer(leaving.to)) return this.stop();
+    // Another song's page: the listen does not follow the person there, over the song they open.
+    if (leaving.songId != null && !isListenOf(this.current.key, leaving.songId)) return this.stop();
     const carry: Carry = { cancel: () => {} };
     this.carry?.cancel();
     this.carry = carry;

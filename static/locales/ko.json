@@ -1546,6 +1546,12 @@
       "very_hard": "매우 어려움"
     },
     "complexity_of": "복잡도: {{level}}",
+    "playable": "연주 가능",
+    "playable_hint": "한 사람이 악기 하나로 끝까지 연주할 수 있는 곡",
+    "playable_one_instrument": "악기 하나로",
+    "playable_on_one": "악기 하나로 연주 가능",
+    "playable_on": "연주 가능: {{instrument}}",
+    "playable_needs_more": "악기가 두 개 이상 필요",
     "length": "길이",
     "length_range": {
       "under-1-min": "1분 미만",
@@ -1685,7 +1691,7 @@
       "either": "한 손 또는 양손",
       "two-hands": "양손"
     },
-    "complexity_fingers": "한 손의 손가락 수: {{number}}",
+    "complexity_fingers+other": "한 손에 손가락 {{number}}개",
     "complexity_beyond_human": "일반적인 손 연주 한계 초과",
     "complexity_beyond_reason": {
       "too-many-keys": "동시에 8개 초과 키 입력",

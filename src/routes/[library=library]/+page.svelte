@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { browser } from '$app/env';
   import { game } from '$game';
-  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
   import { libraryLd } from '$lib/music/library/structuredData';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
@@ -34,7 +34,11 @@
 
 {#if rendered !== null || music.on || starting}
   <DefaultPage scroll showBack>
-    <PageMetadata text={documentTitle(t('library:title'))} {description}>
+    <PageMetadata
+      text={documentTitle(t('library:title'))}
+      {description}
+      image={SHARE_IMAGES.library}
+    >
       <!-- Machine-generated from the page's title and description; jsonLdScriptTag escapes < > &. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html structuredData}

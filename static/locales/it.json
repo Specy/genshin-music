@@ -1554,6 +1554,12 @@
       "very_hard": "Molto difficile"
     },
     "complexity_of": "Complessità: {{level}}",
+    "playable": "Suonabile",
+    "playable_hint": "Brani che una persona può suonare per intero con un solo strumento",
+    "playable_one_instrument": "Con un solo strumento",
+    "playable_on_one": "Suonabile con un solo strumento",
+    "playable_on": "Suonabile con {{instrument}}",
+    "playable_needs_more": "Richiede più di uno strumento",
     "length": "Durata",
     "length_range": {
       "under-1-min": "Meno di 1 min",
@@ -1699,7 +1705,9 @@
       "either": "Una o due mani",
       "two-hands": "Due mani"
     },
-    "complexity_fingers": "Dita per mano: {{number}}",
+    "complexity_fingers+one": "{{number}} dito per mano",
+    "complexity_fingers+many": "{{number}} di dita per mano",
+    "complexity_fingers+other": "{{number}} dita per mano",
     "complexity_beyond_human": "Oltre i limiti manuali abituali",
     "complexity_beyond_reason": {
       "too-many-keys": "Più di 8 tasti insieme",

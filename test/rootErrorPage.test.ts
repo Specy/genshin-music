@@ -25,7 +25,8 @@ vi.mock('$lib/components/shell/AppInit.svelte', () => ({default: () => {}}))
 vi.mock('$lib/components/shell/Home.svelte', () => ({default: () => {}}))
 const state = vi.hoisted(() => {
     const page: {url: URL; state: object; status: number; error: App.Error | null; route: {id: string}; params: object; data: object} = {url: new URL('http://localhost/composer'), state: {}, status: 500, error: {message: 'Internal Error'}, route: {id: '/composer'}, params: {}, data: {}}
-    return {page}
+    // No navigation runs: the layout's bar for a slow one (NavigationProgress) shows nothing.
+    return {page, navigating: {to: null}}
 })
 vi.mock('$app/state', () => state)
 
@@ -66,6 +67,9 @@ function show(status: number, error: App.Error | null) {
 }
 
 beforeAll(() => {
+    // jsdom has no matchMedia, which the layout's NavigationProgress asks about motion with.
+    window.matchMedia ??= (query: string) =>
+        Object.assign(new EventTarget(), {matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}}) as unknown as MediaQueryList
     const holder = document.createElement('div')
     document.body.append(holder)
     layout = mount(Layout, {target: holder, props: {children: createRawSnippet(() => ({render: () => '<span></span>'}))}})

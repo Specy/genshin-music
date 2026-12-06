@@ -1164,13 +1164,11 @@ html:has(.default-page-scroll) {
   color: var(--primary-text);
   text-decoration: unset;
   background-color: var(--primary);
-  transition: all 0.2s;
 }
 
-.middle-size-page:hover {
-  filter: brightness(1.1);
-  transform: scale(1.02);
-}
+/* Its hover and press live in HomeContent.svelte, beside the other home buttons', so all of them
+   respond alike. The old hover here (brightness and a 1.02 grow) was not guarded to pointers, so on
+   touch a tapped tile stayed grown until the next tap. */
 
 @media only screen and (max-width: 920px) {
   /* menu.module.scss's own mobile block */

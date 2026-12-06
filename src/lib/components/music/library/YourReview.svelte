@@ -3,7 +3,8 @@
 <script lang="ts">
   /**
    * "Your review" on a song's page (the interface study, 3.7, and the addition A8). One press on a
-   * star saves the overall score; Accuracy and Playability appear once it is set, picked with five
+   * star saves the overall score, and a press of the score already set takes it back (Overall's
+   * removes the Review); Accuracy and Playability appear once it is set, picked with five
    * stars as it is, each with a line under its name that says what it is, which describes its stars;
    * each score is sent when pressed, with a small spinner on its row, and put back with the reason
    * when refused; "Remove my review" asks first. What was saved, removed or
@@ -57,8 +58,9 @@
     },
   ] as const satisfies readonly { id: ScoreRow; name: string; help: string }[]);
 
+  /** A press of the score already pressed takes it back, as it does signed in. */
   function pressSignedOut(score: ReviewScore) {
-    pressed = { songId, score };
+    pressed = kept === score ? null : { songId, score };
   }
 
   async function remove() {

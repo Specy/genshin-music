@@ -15,6 +15,7 @@ export type FilterGroup =
   | 'lengths'
   | 'instruments'
   | 'categories'
+  | 'playable'
   | 'made-from';
 
 function sameList(a: readonly unknown[], b: readonly unknown[]): boolean {
@@ -31,6 +32,7 @@ export function filterChanges(before: LibraryView, after: LibraryView): FilterGr
   if (!sameList(before.lengths, after.lengths)) changed.push('lengths');
   if (!sameList(before.instruments, after.instruments)) changed.push('instruments');
   if (!sameList(before.categories, after.categories)) changed.push('categories');
+  if (before.playable !== after.playable) changed.push('playable');
   if (before.madeFrom !== after.madeFrom) changed.push('made-from');
   return changed;
 }

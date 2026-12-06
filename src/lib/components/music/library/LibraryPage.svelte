@@ -40,7 +40,8 @@
   import Chip from '../../inputs/Chip.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
-  import MiniPlayer from '../MiniPlayer.svelte';
+  import MiniPlayerRoom from '../MiniPlayerRoom.svelte';
+  import { miniPlayerParts } from '../miniPlayerParts.svelte';
   import LibraryFilters from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibraryEarlier from './LibraryEarlier.svelte';
@@ -683,6 +684,12 @@
         text: list.format(view.kinds.map((kind) => t(`library:kind_${kind}`))),
         next: { ...view, kinds: [] },
       });
+    if (view.playable)
+      chips.push({
+        id: 'playable',
+        text: t('library:playable_on_one'),
+        next: { ...view, playable: false },
+      });
     if (view.complexity.length > 0)
       chips.push({
         id: 'complexity',
@@ -711,6 +718,9 @@
       });
     return chips;
   });
+
+  // The library layout's mini player shows this page's buttons for the song while it is open.
+  miniPlayerParts.offerActions(() => miniActions);
 </script>
 
 <svelte:window
@@ -1081,7 +1091,8 @@
       </section>
     {/if}
   </div>
-  <MiniPlayer actions={miniActions} />
+  <!-- The mini player is the library layout's (LibraryListenBar): its room, under the content. -->
+  <MiniPlayerRoom />
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->

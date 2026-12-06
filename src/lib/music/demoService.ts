@@ -17,6 +17,7 @@ import { RecordedSong, type SerializedRecordedSong } from '$core/Songs/RecordedS
 import { ComposedSong, type SerializedComposedSong } from '$core/Songs/ComposedSong.svelte';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { APP_NAME } from '$core/legacyConfig';
+import { PITCHES } from '$core/sharedConfig';
 import { game as currentGame } from '$game';
 import { encodeSongFile } from '../sync/songFile';
 import type { MusicProfile } from '../sync/service';
@@ -186,12 +187,18 @@ function baseSongs(): RecordedSong[] {
   });
 }
 
-/** `base` played `times` over, as a composed song on every third, to vary length and kind. */
+/**
+ * `base` played `times` over, as a composed song on every third, to vary length and kind. With
+ * `spread`, a recorded one gets a second Track on its first one's instrument, a Basepoint higher,
+ * that doubles its first two notes there: no one instrument has a key for every note of it then,
+ * as the library's "Playable" filter leaves out.
+ */
 function variant(
   base: RecordedSong,
   times: number,
   composed: boolean,
-  title: string
+  title: string,
+  spread = false
 ): SerializedComposedSong | SerializedRecordedSong {
   const song = base.clone();
   const end = Math.max(0, ...base.notes.map((note) => note.time + note.duration)) + 400;
@@ -203,7 +210,26 @@ function variant(
     })
   ).flat();
   song.name = title;
-  return composed ? song.toComposedSong().serialize() : song.serialize();
+  if (composed) return song.toComposedSong().serialize();
+  const first = song.instruments[0];
+  if (spread && first !== undefined) {
+    const from = PITCHES.indexOf(first.pitch || song.pitch);
+    const to = (from + 1) % PITCHES.length;
+    song.addInstrument(first.name);
+    const added = song.instruments.length - 1;
+    song.instruments[added]?.set({ pitch: PITCHES[to] });
+    const doubled = base.notes
+      .filter((note) => note.trackIndex === 0)
+      .slice(0, 2)
+      .map((note) => {
+        const copy = note.clone();
+        copy.id += to - from;
+        copy.trackIndex = added;
+        return copy;
+      });
+    song.notes = [...song.notes, ...doubled].sort((a, b) => a.time - b.time);
+  }
+  return song.serialize();
 }
 
 const fileOf = (song: SerializedSong) =>
@@ -240,7 +266,14 @@ async function seedDemo(standIn: MusicAppStandIn, now: number): Promise<void> {
   );
   const ids: string[] = [];
   for (const [index, title] of TITLES.entries()) {
-    const serialized = variant(pick(bases, index), 1 + ((index * 7) % 40), index % 3 === 0, title);
+    // Every fourth song is spread over two Basepoints, where it is recorded.
+    const serialized = variant(
+      pick(bases, index),
+      1 + ((index * 7) % 40),
+      index % 3 === 0,
+      title,
+      index % 4 === 1
+    );
     // Every seventh song is the other game's, as the library shows with "All games".
     const song: SerializedSong =
       index % 7 === 6

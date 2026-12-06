@@ -73,7 +73,7 @@ describe('one\'s published songs and their figures, with the switch off', () => 
         show(SongsRoute)
         await vi.dynamicImportSettled()
         expect(target.textContent).toContain('404')
-        expect(target.querySelector('.own-figures, .own-figures-placeholder, .own-figures-more, .downloads-chart, .account-placeholder')).toBeNull()
+        expect(target.querySelector('.own-figures, .own-figures-placeholder, .own-figures-more-songs, .downloads-chart, .account-placeholder')).toBeNull()
         expect(localStorage.length).toBe(0)
     })
 

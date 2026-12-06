@@ -9,7 +9,7 @@
  * code for the server's BAD_REQUEST. Each call can be refused by a limit of its own (limitCall). The
  * demo imports it behind import.meta.env.DEV, which a production build drops.
  */
-import { complexity, songFacts, timedNotes, type SongFile } from '@specy/song-format';
+import { complexity, keyboardFit, songFacts, timedNotes, type SongFile } from '@specy/song-format';
 import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
 import { searchable, searchedWords } from './library/view';
@@ -19,6 +19,7 @@ import {
   READER_PASS_MAX_LENGTH,
   READER_PASS_SECONDS,
   type LibraryFileInput,
+  FITS_ONE_KEYBOARD_FROM,
   GAMES,
   HANDLE_CHANGE_DAYS,
   HANDLE_HOLD_DAYS,
@@ -696,6 +697,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
                 noteCount: facts.noteCount,
                 bpm: facts.bpm,
                 complexity: complexity(read.song).level,
+                // A chart has none, and is not published: its kind is none of the published ones.
+                keyboardFit: read.song.type === 'vsrg' ? 0 : keyboardFit(read.song).percent,
               },
         fingerprint: notesFingerprint(read.song),
         remembersLibrary: read.song.library !== undefined,
@@ -1172,6 +1175,9 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
             songs: ownSongs(at.me.id).map((song) => ({
               id: song.id,
               title: song.title,
+              artist: song.artist,
+              game: song.facts.game,
+              publishedAt: new Date(song.publishedAt),
               state: song.state,
               hiddenFor: song.hiddenFor,
               downloads: {
@@ -1375,6 +1381,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
               ) &&
               any(query.instruments, (name) => song.facts.instruments.includes(name)) &&
               any(query.categories, (category) => song.categories.includes(category)) &&
+              (query.fitsOneKeyboard !== true ||
+                song.facts.keyboardFit >= FITS_ONE_KEYBOARD_FROM) &&
               (query.madeFrom === undefined || song.remixOf === query.madeFrom)
             );
           });

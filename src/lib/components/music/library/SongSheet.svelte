@@ -19,12 +19,14 @@
    * While this song is the one listened to (`listenKey`), the sheet follows it as the Player's
    * sheet card follows a run (ADR-0010, SheetFollow): the frame being heard is marked, a rest as
    * its time comes too, and its row is centred inside the panel, never by scrolling the page.
-   * Paused, the mark stays; stopped, ended or another song's listen, the sheet is back at its start.
+   * Paused, the mark stays; ended or another song's listen, the sheet is back at its start. Closed
+   * (the mini player's cross), the mark goes and the sheet stays where it was, until it is folded or
+   * opened, or another listen begins.
    *
    * With no song yet (null: its file is read in the browser, after the page is drawn), the panel
-   * is drawn with its first rows of empty frames, unseen and out of reach: the page keeps its
-   * place from the first paint, prerendered included, and nothing under it moves when the sheet
-   * comes.
+   * is drawn with its heading and settings, and its first rows of empty frames pulse as a skeleton,
+   * out of reach: the page keeps its place from the first paint, prerendered included, and nothing
+   * under it moves when the sheet comes.
    */
   import { onMount, tick, untrack } from 'svelte';
   import { browser } from '$app/env';
@@ -34,6 +36,7 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { TempoChunk, TempoChunkColumn, VisualSong, sheetTimeline } from '$core/Songs/VisualSong';
   import { SheetFollow } from '../../pages/SheetVisualizer/sheetFollow.svelte';
+  import { listenStore } from '$stores/ListenStore.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
   import SheetFrame2 from '../../pages/SheetVisualizer/SheetFrame2.svelte';
@@ -154,6 +157,25 @@
   );
   const listen = $derived(follow.listen);
   /**
+   * The listen was closed while the sheet followed it: the sheet keeps the place it followed to,
+   * rather than jumping back to its start under the person. Set before the frames are drawn again,
+   * so the sheet never shows its first rows for a frame.
+   */
+  let kept = $state(false);
+  let wasFollowed = false;
+  $effect.pre(() => {
+    const now = listen;
+    const closed = listenStore.current === null;
+    untrack(() => {
+      if (now !== null) kept = false;
+      else if (wasFollowed && closed) kept = true;
+      else if (!closed) kept = false;
+      wasFollowed = now !== null;
+    });
+  });
+  /** Laid out as while followed: the whole sheet in the box, at the first rows' height when folded. */
+  const followed = $derived(listen !== null || kept);
+  /**
    * While the song is read: the first rows, of empty frames. As many as the server drew until the
    * page is mounted, so that hydration meets the same frames; the person's own count after.
    */
@@ -172,13 +194,7 @@
   ]);
   /** Followed, the first rows hold the whole sheet behind their fade, for it to scroll through. */
   const shown = $derived(
-    sheet === null
-      ? waiting
-        ? placeholder
-        : []
-      : whole || listen !== null
-        ? sheet.chunks
-        : first.chunks
+    sheet === null ? (waiting ? placeholder : []) : whole || followed ? sheet.chunks : first.chunks
   );
 
   /** The frame being heard, in drawing order; -1 when the song is not followed. */
@@ -206,7 +222,7 @@
   $effect(() => {
     void viewWidth;
     void shown;
-    if (listen === null || frames === undefined) {
+    if (!followed || frames === undefined) {
       rows = null;
       return;
     }
@@ -245,6 +261,8 @@
     const box = view;
     if (box === undefined) return;
     untrack(() => {
+      // Closed where it stood: nothing to follow, and the sheet stays.
+      if (row < 0 && kept) return;
       let top = 0;
       if (row >= 0 && metrics !== null) {
         const center = metrics.start + row * (metrics.height + metrics.gap) + metrics.height / 2;
@@ -265,6 +283,7 @@
    */
   async function toggleWhole() {
     whole = !whole;
+    if (!whole) kept = false;
     if (!sidewaysPhone.current) return;
     await tick();
     panel?.scrollIntoView({
@@ -282,14 +301,13 @@
       'song-sheet-cut': cut,
       'song-sheet-whole': more && whole,
       'song-sheet-pilled': more,
-      'song-sheet-followed': listen !== null,
+      'song-sheet-followed': followed,
       'song-sheet-drawn': sheet !== null || waiting,
       'song-sheet-waiting': waiting,
     },
   ]}
-  aria-labelledby={waiting ? undefined : 'song-sheet-title'}
-  aria-hidden={waiting ? 'true' : undefined}
-  inert={waiting}
+  aria-labelledby="song-sheet-title"
+  aria-busy={waiting ? 'true' : undefined}
   bind:this={panel}
 >
   {#snippet heading()}
@@ -370,7 +388,13 @@
       style={cutHeight === null ? undefined : `height:${cutHeight}px`}
     >
       {@render heading()}
-      <div class="song-sheet-frames" bind:this={frames} style={gridStyle}>
+      <div
+        class="song-sheet-frames"
+        bind:this={frames}
+        style={gridStyle}
+        aria-hidden={waiting ? 'true' : undefined}
+        inert={waiting}
+      >
         {#each shown as chunk, index (index)}
           <SheetFrame2
             {chunk}
@@ -430,9 +454,21 @@
     width: 100%;
   }
 
-  /* Holding its place until the song is read. */
-  .song-sheet-waiting {
-    visibility: hidden;
+  /* Until the song is read, its empty frames pulse as a skeleton. */
+  .song-sheet-waiting .song-sheet-frames {
+    animation: song-sheet-skeleton-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes song-sheet-skeleton-pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .song-sheet-waiting .song-sheet-frames {
+      animation: none;
+    }
   }
 
   .song-sheet {

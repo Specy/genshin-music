@@ -1546,6 +1546,12 @@
             "very_hard": "非常困难"
         },
         "complexity_of": "复杂度：{{level}}",
+        "playable": "可演奏",
+        "playable_hint": "一个人用一种乐器就能完整演奏的歌曲",
+        "playable_one_instrument": "单一乐器",
+        "playable_on_one": "可用一种乐器演奏",
+        "playable_on": "可用{{instrument}}演奏",
+        "playable_needs_more": "需要多种乐器",
         "length": "时长",
         "length_range": {
             "under-1-min": "1 分钟以内",
@@ -1685,7 +1691,7 @@
             "either": "单手或双手",
             "two-hands": "双手"
         },
-        "complexity_fingers": "每只手的手指数：{{number}}",
+        "complexity_fingers+other": "每只手 {{number}} 根手指",
         "complexity_beyond_human": "超出常规手弹极限",
         "complexity_beyond_reason": {
             "too-many-keys": "同时按下超过 8 个键",

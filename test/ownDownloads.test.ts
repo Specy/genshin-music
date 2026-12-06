@@ -246,7 +246,7 @@ describe('a Download among the person\'s songs', () => {
         await vi.waitFor(() => expect(rowNames()).toEqual(['My Own Tune']))
         await vi.waitFor(() => expect(menuOf('My Own Tune')).toContain('Rename'))
         await openFilters()
-        expect(groupNames()).toEqual(['Complexity', 'Length'])
+        expect(groupNames()).toEqual(['Complexity', 'Length', 'Playable'])
         expect(versions).not.toHaveBeenCalled()
     })
 
@@ -262,7 +262,7 @@ describe('a Download among the person\'s songs', () => {
         await openFilters()
         // A group of the Filters, named "Origin", while the panel lists a Download; each chip says
         // whether it is pressed, and with none pressed every song shows.
-        await vi.waitFor(() => expect(groupNames()).toEqual(['Source', 'Complexity', 'Length']))
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Source', 'Complexity', 'Length', 'Playable']))
         expect(chipsOf('Source').map(one => text(one))).toEqual(['Yours', 'Downloads'])
         expect(chipsOf('Source').map(one => one.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
         chipOf('Source', 'Downloads').click()
@@ -297,7 +297,7 @@ describe('a Download among the person\'s songs', () => {
         showPanel(songs)
         await openFilters()
         // Both in the one panel of Filters, each a group of chips.
-        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Source', 'Complexity', 'Length']), {timeout: 10000})
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Source', 'Complexity', 'Length', 'Playable']), {timeout: 10000})
         expect(chipsOf('Saved in').map(one => text(one))).toEqual(['Account', 'Device'])
         expect(chipsOf('Source').map(one => text(one))).toEqual(['Yours', 'Downloads'])
         const chip = (value: string) => value === 'account' || value === 'device'
@@ -336,7 +336,7 @@ describe('a Download among the person\'s songs', () => {
         showPanel(songs)
         await openFilters()
         await vi.waitFor(() => expect(target.querySelector('.song-filters')).not.toBeNull(), {timeout: 10000})
-        expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length'])
+        expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length', 'Playable'])
         expect(chipsOf('Saved in').map(one => text(one))).toEqual(['Account', 'Device'])
     })
 

@@ -124,6 +124,7 @@ describe('the Complexity breakdown', () => {
                 pillars: {pace: 0.8, chords: 0, jumps: 0, hands: 0, rhythm: 0.4},
                 drivers: [],
                 handStyle: 'one-hand',
+                fingers: 1,
                 layout: 'genshin-3x7',
                 beyondHuman: false,
                 beyondHumanReasons: [],
@@ -134,7 +135,7 @@ describe('the Complexity breakdown', () => {
         expect(heading.id).toBeTruthy()
         expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
         expect(text(heading)).toBe('Complexity breakdown')
-        expect(text(one('.complexity-badges'))).toBe('One hand')
+        expect(text(one('.complexity-badges'))).toBe('One hand 1 Finger per hand')
         expect(target.querySelector('.complexity-beyond')).toBeNull()
         expect(target.querySelector('.complexity-reasons')).toBeNull()
         expect(text(one('.complexity-summary'))).toBe('Easy to play by hand.')
@@ -161,15 +162,17 @@ describe('the Complexity breakdown', () => {
                 pillars: {pace: 6.2, chords: 8.5, jumps: 1.0, hands: 5.4, rhythm: 2.1},
                 drivers: ['chords', 'pace', 'hands'],
                 handStyle: 'two-hands',
+                fingers: 3,
                 layout: 'genshin-3x7',
                 beyondHuman: true,
                 beyondHumanReasons: ['too-many-keys', 'unreachable-span'],
             },
         })
         expect(text(one('.complexity-badges'))).toContain('Two hands')
+        expect(text(one('.complexity-badges'))).toContain('3 Fingers per hand')
         expect(text(one('.complexity-beyond'))).toBe('Beyond typical hand limits')
         expect([...target.querySelectorAll('.complexity-reason')].map(el => text(el))).toEqual([
-            'More than 10 buttons at once',
+            'More than 8 buttons at once',
             'Wider than two hands can reach',
         ])
         expect(text(one('.complexity-summary'))).toBe(
@@ -187,6 +190,7 @@ describe('the Complexity breakdown', () => {
                 pillars: {pace: 0.5, chords: 1.2, jumps: 0, hands: 0.4, rhythm: 0},
                 drivers: [],
                 handStyle: 'two-hands',
+                fingers: 2,
                 layout: 'straight-piano',
                 beyondHuman: true,
                 beyondHumanReasons: ['unreachable-span'],

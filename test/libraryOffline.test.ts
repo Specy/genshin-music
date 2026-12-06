@@ -52,6 +52,7 @@ import {ANA, clearLibraryKept, keptRecords, startHarness, type Harness} from './
 import {openAt} from './libraryAddress.svelte'
 import LibraryPage from '../src/lib/components/music/library/LibraryPage.svelte'
 import SongPage from '../src/lib/components/music/library/SongPage.svelte'
+import LibraryListenBar from '../src/lib/components/music/library/LibraryListenBar.svelte'
 import MusicShell from '../src/lib/components/music/MusicShell.svelte'
 import {songService} from '../src/lib/core/Services/SongService'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
@@ -305,6 +306,8 @@ describe("the library's page beside a list kept", () => {
         notAnswering('list')
         openAt('/library')
         show(LibraryPage)
+        // The mini player is the library layout's, beside the page.
+        show(LibraryListenBar)
         await vi.waitFor(() => expect(earlier()).not.toBeNull())
         earlier()?.querySelector<HTMLButtonElement>('.listen-button')?.click()
         await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())

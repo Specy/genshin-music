@@ -18,13 +18,31 @@ class PageVisitStore {
 
 const store = new PageVisitStore();
 
+/**
+ * The versions of the pages the person has seen. "New" (the home page's tags, the toast of a page's
+ * changes) is for someone who comes back after an update, never for a first visit: so the first
+ * time the App is opened, with no record and no sign of an earlier visit (the welcome closed), the
+ * record starts at every page's current version, and only later changes are new to them.
+ */
+function readVisited(): Record<string, number> {
+  const stored = localStorage.getItem(localStorageKey);
+  if (stored !== null) return JSON.parse(stored) || {};
+  const returning = localStorage.getItem(APP_NAME + '_Visited') !== null;
+  if (returning) return {};
+  const seeded = Object.fromEntries(
+    Object.entries(PAGES_VERSIONS).map(([key, page]) => [key, page.version])
+  );
+  localStorage.setItem(localStorageKey, JSON.stringify(seeded));
+  return seeded;
+}
+
 export function hasVisitedPage(pageKey: PagesVersionsKeys): boolean {
   void store.tick;
   // SSR/prerendering guard (same pattern as PwaStore.load()/GlobalConfigStore.load()): no
   // localStorage during the build's prerender pass. Defaults to "visited" (no badge)
   // server-side; the client corrects it post-hydration.
   if (typeof localStorage === 'undefined') return true;
-  const visitedPages = JSON.parse(localStorage.getItem(localStorageKey) || '{}');
+  const visitedPages = readVisited();
   const visitedPageVersion = visitedPages[pageKey] ?? -1;
   // Pages at version 0 have no changelog entries to flag, so they're always treated as visited.
   if (!(PAGES_VERSIONS[pageKey]?.version > 0)) return true;
@@ -35,7 +53,7 @@ export function hasVisitedPage(pageKey: PagesVersionsKeys): boolean {
 export function setPageVisited(key: PagesVersionsKeys) {
   // Same SSR guard as hasVisitedPage() above.
   if (typeof localStorage === 'undefined') return;
-  const visitedPages = JSON.parse(localStorage.getItem(localStorageKey) || '{}');
+  const visitedPages = readVisited();
   const currentVersion = PAGES_VERSIONS[key].version;
   const visitedVersion = visitedPages[key] ?? -1;
   //if there are changes to this page, log them

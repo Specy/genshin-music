@@ -151,6 +151,74 @@ export function totalsOf(songs: readonly SongFigures[]): FiguresTotals {
   };
 }
 
+/** The Downloads of a song's days in all: what its chart counts, apart from those before its days. */
+export function daysTotalOf(days: readonly DayDownloads[]): number {
+  let total = 0;
+  for (const one of days) total += one.signedIn + one.signedOut;
+  return total;
+}
+
+/**
+ * The days of all the songs as one, the oldest first: each day's Downloads added up across them, for
+ * the chart of every song together. Every song is read on the same days; a day only some give is
+ * still counted.
+ */
+export function combinedDays(
+  songs: readonly Pick<SongFigures, 'downloadsByDay'>[]
+): DayDownloads[] {
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and read here, never shown
+  const days = new Map<string, { signedIn: number; signedOut: number }>();
+  for (const song of songs)
+    for (const one of song.downloadsByDay) {
+      const held = days.get(one.day) ?? { signedIn: 0, signedOut: 0 };
+      days.set(one.day, {
+        signedIn: held.signedIn + one.signedIn,
+        signedOut: held.signedOut + one.signedOut,
+      });
+    }
+  return [...days]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([day, counts]) => ({ day, ...counts }));
+}
+
+/**
+ * The average of every song's Reviews together, each song weighing as many Reviews as it has: null
+ * while no song has an average.
+ */
+export function averageOf(songs: readonly Pick<SongFigures, 'reviews'>[]): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const song of songs) {
+    if (song.reviews.overall === null || song.reviews.count === 0) continue;
+    sum += song.reviews.overall * song.reviews.count;
+    count += song.reviews.count;
+  }
+  return count === 0 ? null : sum / count;
+}
+
+/** The orders the page can list the songs in: as the service gives them, newest first, or by a figure. */
+export const FIGURES_ORDERS = ['newest', 'downloads', 'rating'] as const;
+export type FiguresOrder = (typeof FIGURES_ORDERS)[number];
+
+/**
+ * The songs in `order`: `newest` as given; `downloads` the most Downloads in all first; `rating` the
+ * best average first, then the most Reviews, a song with no average last. Songs that tie keep the
+ * order they were given in.
+ */
+export function orderedSongs<T extends Pick<SongFigures, 'downloads' | 'reviews'>>(
+  songs: readonly T[],
+  order: FiguresOrder
+): readonly T[] {
+  if (order === 'newest') return songs;
+  const by =
+    order === 'downloads'
+      ? (a: T, b: T) => downloadsOf(b) - downloadsOf(a)
+      : (a: T, b: T) =>
+          (b.reviews.overall ?? -1) - (a.reviews.overall ?? -1) ||
+          b.reviews.count - a.reviews.count;
+  return [...songs].sort(by);
+}
+
 /** A day of the figures, `YYYY-MM-DD` in UTC, as the language writes a short date, such as "Nov 20"; the day as given for one that is not a day. */
 export function dayWords(day: string, locale: string): string {
   const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);

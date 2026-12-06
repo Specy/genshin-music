@@ -4,7 +4,8 @@
  * shared. The address is read with the Contract's own limits, and what does not fit them is dropped,
  * never sent: a search too long, an order or a filter the Contract does not know, an instrument's
  * name too long, more instruments than a query may name. A song's page opens it with `madeFrom`, to
- * show only the Remixes made directly from that song (the study, 3.8).
+ * show only the Remixes made directly from that song (the study, 3.8). `playable` keeps the songs
+ * one person can play whole on one instrument: the Contract's `fitsOneKeyboard`.
  */
 import { PUBLISHED_SONG_ID_PATTERN } from '../../core/Songs/songLibrary';
 import {
@@ -38,6 +39,8 @@ export interface LibraryView {
   readonly lengths: readonly LengthRange[];
   readonly instruments: readonly string[];
   readonly categories: readonly SongCategory[];
+  /** Only the songs that fit one keyboard whole (the Contract's FITS_ONE_KEYBOARD_FROM). */
+  readonly playable: boolean;
   /** Only the Remixes made directly from this Published Song; '' for none. */
   readonly madeFrom: string;
 }
@@ -51,6 +54,7 @@ export const EMPTY_VIEW: LibraryView = {
   lengths: [],
   instruments: [],
   categories: [],
+  playable: false,
   madeFrom: '',
 };
 
@@ -64,6 +68,7 @@ export const ADDRESS_NAMES = {
   lengths: 'length',
   instruments: 'instrument',
   categories: 'category',
+  playable: 'playable',
   madeFrom: 'madeFrom',
 } as const;
 
@@ -166,6 +171,7 @@ export function readLibraryAddress(params: ReadQuery): LibraryView {
     lengths: knownOf(params.getAll(ADDRESS_NAMES.lengths), LENGTH_RANGES),
     instruments: instrumentsOf(params.getAll(ADDRESS_NAMES.instruments)),
     categories: knownOf(params.getAll(ADDRESS_NAMES.categories), SONG_CATEGORIES),
+    playable: params.get(ADDRESS_NAMES.playable) === '1',
     madeFrom: readMadeFrom(params.get(ADDRESS_NAMES.madeFrom)),
   };
 }
@@ -186,6 +192,7 @@ export function libraryAddress(view: LibraryView): URLSearchParams {
   for (const range of view.lengths) params.append(ADDRESS_NAMES.lengths, range);
   for (const name of view.instruments) params.append(ADDRESS_NAMES.instruments, name);
   for (const category of view.categories) params.append(ADDRESS_NAMES.categories, category);
+  if (view.playable) params.set(ADDRESS_NAMES.playable, '1');
   if (view.madeFrom !== '') params.set(ADDRESS_NAMES.madeFrom, view.madeFrom);
   return params;
 }
@@ -204,6 +211,7 @@ export function queryOf(view: LibraryView, game: Game, cursor?: string): Library
     ...(view.lengths.length > 0 && { lengths: view.lengths }),
     ...(view.instruments.length > 0 && { instruments: view.instruments }),
     ...(view.categories.length > 0 && { categories: view.categories }),
+    ...(view.playable && { fitsOneKeyboard: true }),
     ...(view.madeFrom !== '' && { madeFrom: view.madeFrom }),
   };
 }
@@ -218,11 +226,12 @@ export function narrowed(view: LibraryView): boolean {
   return view.search !== '' || filtersChosen(view) > 0;
 }
 
-/** How many filters are chosen, each value once, and "all games" and "made from" as one each. */
+/** How many filters are chosen, each value once, and "all games", "playable" and "made from" as one each. */
 export function filtersChosen(view: LibraryView): number {
   return (
     (view.allGames ? 1 : 0) +
     (view.madeFrom !== '' ? 1 : 0) +
+    (view.playable ? 1 : 0) +
     view.kinds.length +
     view.complexity.length +
     view.lengths.length +

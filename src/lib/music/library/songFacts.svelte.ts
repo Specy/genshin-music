@@ -1,5 +1,6 @@
 /**
- * The Complexity and length of the person's own songs, for the Songs panel's filters by them
+ * The Complexity and length of the person's own songs, and whether each fits one keyboard, for the
+ * Songs panel's filters by them
  * (src/lib/components/music/library/SongFilterMenu.svelte). A song of the person's keeps neither:
  * they are worked out from the song as publishing works them out (./publishFacts.ts), only while
  * such a filter is on, one song after another, yielding in between, as the page that publishes
@@ -10,12 +11,14 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { songService } from '$core/Services/SongService';
 import type { SongStorable } from '$core/Songs/Song.svelte';
-import type { Complexity, LengthRange } from '../contract';
+import { FITS_ONE_KEYBOARD_FROM, type Complexity, type LengthRange } from '../contract';
 
 /** What the filters read of a song. */
 export interface SongFactsKnown {
   readonly complexity: Complexity;
   readonly length: LengthRange;
+  /** Whether one person can play it whole on one instrument, as the Song Library's filter reads it. */
+  readonly playable: boolean;
 }
 
 /**
@@ -96,7 +99,11 @@ export function workOut(
                 facts:
                   worked === null
                     ? null
-                    : { complexity: worked.complexity, length: lengthOf(worked.lengthMs) },
+                    : {
+                        complexity: worked.complexity,
+                        length: lengthOf(worked.lengthMs),
+                        playable: worked.keyboardFit >= FITS_ONE_KEYBOARD_FROM,
+                      },
               });
             }
           }
@@ -123,31 +130,36 @@ export function forgetFacts(): void {
 }
 
 /**
- * The Songs panel's filter by Complexity and length: the songs it keeps, of the levels and the
- * ranges chosen (any of each, both groups together). A song not worked out yet is not kept until it
- * is, so that the list only grows as the songs are worked out.
+ * The Songs panel's filter by Complexity, length and fitting one keyboard: the songs it keeps, of
+ * the levels and the ranges chosen (any of each, the groups together), and only the playable ones
+ * when that is asked. A song not worked out yet is not kept until it is, so that the list only
+ * grows as the songs are worked out.
  */
 export interface FactsFilterChoice {
   readonly complexity: readonly Complexity[];
   readonly lengths: readonly LengthRange[];
+  readonly playable: boolean;
   readonly keep: (id: string | null) => boolean;
 }
 
-/** The filter of `complexity` and `lengths`; null when neither has anything chosen. */
+/** The filter of `complexity`, `lengths` and `playable`; null when none of them is chosen. */
 export function factsFilter(
   complexity: readonly Complexity[],
-  lengths: readonly LengthRange[]
+  lengths: readonly LengthRange[],
+  playable = false
 ): FactsFilterChoice | null {
-  if (complexity.length === 0 && lengths.length === 0) return null;
+  if (complexity.length === 0 && lengths.length === 0 && !playable) return null;
   return {
     complexity,
     lengths,
+    playable,
     keep: (id) => {
       const facts = factsOf(id);
       if (facts === null || facts === undefined) return false;
       return (
         (complexity.length === 0 || complexity.includes(facts.complexity)) &&
-        (lengths.length === 0 || lengths.includes(facts.length))
+        (lengths.length === 0 || lengths.includes(facts.length)) &&
+        (!playable || facts.playable)
       );
     },
   };

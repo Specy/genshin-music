@@ -14,8 +14,10 @@
   /**
    * The Song Library's filters, as a panel that floats under the row that opens it, over the
    * page's content rather than pushing it down; on a phone, a sheet at the bottom of the screen.
-   * Its first line holds the order (Best or Newest), the game (this App's or all games) and the
-   * kind; then a line of chips each for the Complexity, the length in the Contract's four ranges,
+   * Its first line holds the order (Best or Newest), the game (this App's or all games), the kind
+   * and the "Playable" chip, which keeps the songs one person can play whole on one instrument and
+   * has no name beside it, so that it fits on that line; then a line of chips each for the
+   * Complexity, the length in the Contract's four ranges,
    * the instruments and the categories, and a foot with what the page says of the songs that
    * match, "Clear all" and "Done". Each change is applied as soon as it is made. None chosen in a
    * group means all of it; chips are OR inside a group and AND across groups, as the Contract's
@@ -288,6 +290,15 @@
           </Chip>
         {/each}
       </div>
+    </div>
+    <div class="library-filter-short">
+      <Chip
+        on={view.playable}
+        title={t('library:playable_hint')}
+        onclick={() => onChange({ ...view, playable: !view.playable })}
+      >
+        {t('library:playable')}
+      </Chip>
     </div>
   </div>
   <div class="library-filter">

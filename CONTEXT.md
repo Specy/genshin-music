@@ -101,12 +101,16 @@ A per-track flag that narrows playback to the solo set: while any track is Solo,
 _Avoid_: exclusive solo (soloing one track never un-solos another)
 
 **Complexity**:
-How hard a song is to play by hand on its Shape, derived from its audible Tracks (obeying Mute and Solo, ignoring Stranded Notes, and counting held Duration only on instruments with Sustain) — never authored or stored in the song file. Expressed at a glance as a 1–5 level (Very easy to Very hard) alongside a five-pillar breakdown (Pace & bursts, Chords & holds, Movement & jumps, Two-hand coordination, Rhythm & patterns) and hand style (one hand, either, or two hands). Distinct from a VSRG chart's 1–10 Rating.
+How hard a song is to play by hand on its Shape, derived from its audible Tracks (obeying Mute and Solo, ignoring Stranded Notes, and counting held Duration only on instruments with Sustain) — never authored or stored in the song file. Expressed at a glance as a 1–5 level (Very easy to Very hard) alongside a five-pillar breakdown (Pace & bursts, Chords & holds, Movement & jumps, Two-hand coordination, Rhythm & patterns), hand style (one hand, either, or two hands) and the fingers per hand the song's chords need (1–4). The level is graded for a beginner: one finger per hand, or two when the chords need them, on one hand or both, whichever is easier. Nobody plays with five fingers of a hand; more fingers marks a more advanced player. Distinct from a VSRG chart's 1–10 Rating.
 _Avoid_: difficulty (overloaded with VSRG Judgment Difficulty), press rate (the retired placeholder metric)
 
 **Complexity Layout**:
-The physical 2D button geometry and hand-comfort rules (positions, comfortable one-hand span, optional grip and travel cost overrides) that teach the Complexity engine how human hands move on a Shape — one per Shape (`genshin-3x7`, `sky-3x5`, `genshin-2x4`, or a future straight piano).
+The physical 2D button geometry and hand-comfort rules (positions, comfortable one-hand span, finger spacing, optional grip and travel cost overrides) that teach the Complexity engine how human hands move on a Shape — one per Shape (`genshin-3x7`, `sky-3x5`, `genshin-2x4`, or a future straight piano).
 _Avoid_: keyboard layout (overloaded with Label Set and user keybinds)
+
+**Keyboard Fit**:
+How much of a song one keyboard can play: the largest share of its counted notes that a single instrument of the game, set to a single Basepoint, has a key for. Derived from the audible Tracks as Complexity is (Mute and Solo obeyed, Stranded Notes left out) — never authored or stored in the song file. A note of a Pitched Button fits wherever a Pitched Button sounds its Note Number, so Tracks on different instruments fit together while their notes stay on keys one keyboard holds, and a song moved whole to another Basepoint fits as it did. A note of an Assigned Button fits only its own Track's instrument at that Track's Basepoint: its number is an identity, never a pitch. A Track on an instrument with no Pitched Button (a drum, an SFX pad) is accompaniment, left uncounted while the song has any other note. A song that fits whole (100%) can be played by one person on one instrument.
+_Avoid_: range, playable range (overloaded — see Addressable Span and Editable Zone), coverage
 
 ### Composer Views
 

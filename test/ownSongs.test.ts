@@ -31,7 +31,7 @@ import {openAt} from './libraryAddress.svelte'
 import OwnSongsCard from '../src/lib/components/music/library/OwnSongsCard.svelte'
 import OwnSongsPage from '../src/lib/components/music/library/OwnSongsPage.svelte'
 import AccountPage from '../src/lib/components/music/AccountPage.svelte'
-import {barPath, barsOf, chartOf, dayWords, OwnFigures, totalsOf} from '../src/lib/music/library/figures.svelte'
+import {averageOf, barPath, barsOf, chartOf, combinedDays, dayWords, daysTotalOf, orderedSongs, OwnFigures, totalsOf} from '../src/lib/music/library/figures.svelte'
 import {changesOf, hearTabs, publishedSongsChanged} from '../src/lib/music/library/publishedChanges.svelte'
 import {takeDown} from '../src/lib/music/library/publish.svelte'
 import {music} from '../src/lib/music/switch.svelte'
@@ -73,6 +73,13 @@ const fileOf = (name: string) => new File([encodeSongFile({...buildComposedSong(
 const day = (ago: number) => new Date(NOW - ago * DAY_MS).toISOString().slice(0, 10)
 /** A day as the page writes it in English, its spaces as text() reads them. */
 const shownDay = (of: string) => dayWords(of, 'en').replace(/\s+/g, ' ')
+/** Opens a song card's details on the figures page, by its small chart. */
+function openDetails(card: Element) {
+    const trend = card.querySelector<HTMLButtonElement>('.own-figures-trend')
+    if (trend === null) throw new Error('no small chart')
+    trend.click()
+    flushSync()
+}
 
 /**
  * Whether the page's styles give `element` a ring of its own while the keyboard is on it: the App
@@ -172,6 +179,38 @@ describe('what the figures are worked out into', () => {
         // Rounded at the top only, and never more than the bar allows.
         expect(barPath({x: 0, width: 8, y: 20, height: 20})).toBe('M0,40 V24 Q0,20 4,20 H4 Q8,20 8,24 V40 Z')
         expect(barPath({x: 0, width: 8, y: 38, height: 2})).toBe('M0,40 V40 Q0,38 2,38 H6 Q8,38 8,40 V40 Z')
+    })
+
+    it('adds every song\'s days up as one, the oldest first, and counts the Downloads of a song\'s days', () => {
+        const days = combinedDays([
+            figures({downloadsByDay: [{day: '2026-11-02', signedIn: 1, signedOut: 0}, {day: '2026-11-03', signedIn: 0, signedOut: 4}]}),
+            figures({downloadsByDay: [{day: '2026-11-01', signedIn: 2, signedOut: 0}, {day: '2026-11-03', signedIn: 1, signedOut: 1}]}),
+        ])
+        expect(days).toEqual([
+            {day: '2026-11-01', signedIn: 2, signedOut: 0},
+            {day: '2026-11-02', signedIn: 1, signedOut: 0},
+            {day: '2026-11-03', signedIn: 1, signedOut: 5},
+        ])
+        expect(combinedDays([])).toEqual([])
+        expect(daysTotalOf(days)).toBe(9)
+    })
+
+    it('averages every song\'s Reviews together, each song weighing as many as it has; none without an average', () => {
+        const reviewed = (count: number, overall: number | null) => figures({reviews: {count, overall, accuracy: null, playability: null}})
+        expect(averageOf([reviewed(3, 5), reviewed(1, 1), reviewed(0, null)])).toBe(4)
+        expect(averageOf([reviewed(0, null)])).toBeNull()
+        expect(averageOf([])).toBeNull()
+    })
+
+    it('orders the songs newest first as given, by Downloads in all, or by rating then Reviews, ties kept in order', () => {
+        const song = (title: string, downloads: number, count: number, overall: number | null) =>
+            figures({title, downloads: {signedIn: 0, signedOut: downloads}, reviews: {count, overall, accuracy: null, playability: null}})
+        const songs = [song('A', 5, 0, null), song('B', 9, 2, 4), song('C', 5, 5, 4), song('D', 1, 1, 5)]
+        const titles = (list: readonly SongFigures[]) => list.map(one => one.title)
+        expect(orderedSongs(songs, 'newest')).toBe(songs)
+        expect(titles(orderedSongs(songs, 'downloads'))).toEqual(['B', 'A', 'C', 'D'])
+        expect(titles(orderedSongs(songs, 'rating'))).toEqual(['D', 'C', 'B', 'A'])
+        expect(titles(songs)).toEqual(['A', 'B', 'C', 'D'])
     })
 
     it('writes a day of the service, in UTC, as each language writes a short date, kept on one line', () => {
@@ -351,46 +390,79 @@ describe('the account page\'s card', () => {
 })
 
 describe('the page of one\'s figures', () => {
-    it('shows the totals, then a card for each song with its Downloads, Reviews and Remixes', async () => {
+    it('shows how many days the charts show, every song together, then a card for each song with its Downloads, Reviews and Remixes', async () => {
         harness = await startHarness()
         const {starfall} = await seedAna(harness)
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
         expect(hasVisitedPage('ownSongs')).toBe(true)
-        expect(all('.own-figures-tile').map(tile => text(tile))).toEqual(['3 Songs', '1,208 Downloads', '4 Reviews', '1 Remix'])
+        expect(text(field('.own-figures-period'))).toBe('Charts show the last 30 days')
+        // Three songs are few enough to need no order.
+        expect(field('.own-figures-order')).toBeNull()
+        // Every song together: the Downloads of these days as a chart, then the totals.
+        const summary = field('.own-figures-summary')
+        if (summary === null) throw new Error('no summary')
+        expect(summary.getAttribute('aria-label')).toBe('All your published songs')
+        expect(text(summary.querySelector('.own-figures-total'))).toBe('1,208 downloads in the last 30 days')
+        expect(summary.querySelector('.downloads-chart svg')).not.toBeNull()
+        expect(text(summary.querySelector('.own-figures-strip'))).toBe('3 songs 4.0 4 reviews 1 remix 1,208 downloads in all')
         expect(all('.own-figures-title').map(title => text(title))).toEqual(['Paper Boats', 'Old Tune', 'Starfall Overture'])
         const card = all('.own-figures-song')[2]
-        // The total as one counted sentence, its number drawn big.
-        expect(text(card.querySelector('.own-figures-total-said'))).toBe('1,208 downloads')
-        expect(text(card.querySelector('.own-figures-big'))).toBe('1,208')
-        // The split as small pills, each part counted in the form its number asks for; the row of them
-        // wraps, a whole pill to the next line, and no dot of its own is left between them.
-        const parts = all('.own-figures-split-part', card)
+        // When it was first published, under its title; it names no artist and is of this game.
+        expect(text(card.querySelector('.own-figures-sub'))).toBe(`Published ${new Intl.DateTimeFormat('en', {dateStyle: 'medium'}).format(NOW - 20 * DAY_MS)}`)
+        // One line of its totals since it was published: its Downloads, the average of its Reviews
+        // with their count, and its Remixes as a link to the library showing only them.
+        const facts = all('.own-figures-facts > *', card)
+        expect(facts.map(fact => text(fact))).toEqual(['1,208', '4.0 (4)', '1'])
+        expect(facts.map(fact => fact.getAttribute('aria-label'))).toEqual([
+            '1,208 downloads',
+            'Average: 4.0 out of 5 stars, from 4 reviews',
+            'View remixes of "Starfall Overture"',
+        ])
+        expect(facts[2].getAttribute('href')).toBe(`/library?games=all&madeFrom=${starfall}`)
+        // Public says nothing: only a hidden song wears a pill.
+        expect(card.querySelector('.own-figures-pill')).toBeNull()
+        // Its details stay closed until its small chart is pressed, which opens them under it.
+        const trend = card.querySelector<HTMLButtonElement>('.own-figures-trend')
+        if (trend === null) throw new Error('no small chart')
+        expect(trend.getAttribute('aria-label')).toBe('Details for "Starfall Overture"')
+        expect(trend.getAttribute('aria-expanded')).toBe('false')
+        expect(card.querySelector('.own-figures-details')).toBeNull()
+        trend.click()
+        flushSync()
+        expect(trend.getAttribute('aria-expanded')).toBe('true')
+        const details = card.querySelector('.own-figures-details')
+        if (details === null) throw new Error('no details')
+        expect(details.id).toBe(trend.getAttribute('aria-controls'))
+        // The Downloads of these days as one counted sentence, its number drawn big.
+        expect(text(details.querySelector('.own-figures-total'))).toBe('1,208 downloads in the last 30 days')
+        expect(text(details.querySelector('.own-figures-big'))).toBe('1,208')
+        // Who downloaded it as small pills, each part counted in the form its number asks for; the row
+        // of them wraps, a whole pill to the next line, and no dot of its own is left between them.
+        const parts = all('.own-figures-split-part', details)
         expect(parts.map(part => text(part))).toEqual(['3 signed in', '1,205 not signed in'])
-        const split = card.querySelector('.own-figures-split')
+        const split = details.querySelector('.own-figures-split')
         if (split === null) throw new Error('no split')
         expect(getComputedStyle(split).flexWrap).toBe('wrap')
-        expect(all('.own-figures-split *', card).filter(one => text(one) === '·')).toEqual([])
-        expect(text(card.querySelector('.own-figures-total'))).toBe('1,208 downloads 3 signed in 1,205 not signed in')
+        expect(all('.own-figures-split *', details).filter(one => text(one) === '·')).toEqual([])
         // The Reviews: the average with the count, the scores with enough of their own, the spread.
-        expect(text(card.querySelector('.own-figures-average'))).toBe('4.0 4 reviews')
-        expect(all('.own-figures-score', card).map(score => text(score))).toEqual(['Accuracy 4.0', 'Playability 5.0'])
-        expect(all('.own-figures-spread-row', card).map(row => row.getAttribute('aria-label'))).toEqual([
+        expect(text(details.querySelector('.own-figures-average'))).toBe('4.0 4 reviews')
+        expect(all('.own-figures-score', details).map(score => text(score))).toEqual(['Accuracy 4.0', 'Playability 5.0'])
+        expect(all('.own-figures-spread-row', details).map(row => row.getAttribute('aria-label'))).toEqual([
             'Reviews giving 5 out of 5: 1',
             'Reviews giving 4 out of 5: 2',
             'Reviews giving 3 out of 5: 1',
             'Reviews giving 2 out of 5: 0',
             'Reviews giving 1 out of 5: 0',
         ])
-        // The Remixes, as a link to the library showing only them.
-        expect(text(card.querySelector('.own-figures-remixes'))).toBe('Remixes 1 remix View remixes')
-        const remixes = card.querySelector('.own-figures-remixes a')
-        expect(remixes?.getAttribute('href')).toBe(`/library?games=all&madeFrom=${starfall}`)
-        expect(remixes?.getAttribute('aria-label')).toBe('View remixes of "Starfall Overture"')
-        // A song with nothing yet says so.
+        trend.click()
+        flushSync()
+        expect(card.querySelector('.own-figures-details')).toBeNull()
+        // A song with neither Downloads nor a Review has no details to open, and says so in its line.
         const boats = all('.own-figures-song')[0]
-        expect(text(boats.querySelector('.own-figures-reviews'))).toBe('Reviews No reviews yet')
-        expect(text(boats.querySelector('.own-figures-remixes'))).toBe('Remixes No remixes yet.')
+        expect(all('.own-figures-facts > *', boats).map(fact => text(fact))).toEqual(['0', 'No reviews yet', '0'])
+        expect(all('.own-figures-facts > *', boats)[2].getAttribute('aria-label')).toBe('0 remixes')
+        expect(boats.querySelector('.own-figures-trend, .own-figures-details, .downloads-chart')).toBeNull()
     })
 
     it('draws the Downloads by day, and says the same to a screen reader in a table of the days', async () => {
@@ -399,6 +471,7 @@ describe('the page of one\'s figures', () => {
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
         const card = all('.own-figures-song')[2]
+        openDetails(card)
         const chart = card.querySelector('.downloads-chart')
         if (chart === null) throw new Error('no chart')
         expect(chart.querySelector('.downloads-chart-plot')?.getAttribute('aria-hidden')).toBe('true')
@@ -413,17 +486,30 @@ describe('the page of one\'s figures', () => {
         expect(rows[0]).toBe(`${first} 0 0 0`)
         expect(rows[FIGURES_DAYS - 4]).toBe(`${shownDay(day(3))} 2 5 7`)
         expect(rows[FIGURES_DAYS - 1]).toBe(`${today} 1 1,200 1,201`)
-        // Above the chart, until a day is chosen: the downloads of these days, as a short mark.
-        expect(text(chart.querySelector('.downloads-chart-mark-shown'))).toBe('1,208 downloads over this period')
-        // A song with none in these days: one quiet line in place of an empty chart and its table.
-        const none = all('.own-figures-song')[0].querySelector('.downloads-chart')
-        // It names the days, as the song may have Downloads from before them.
-        expect(text(none?.querySelector('.downloads-chart-none') ?? null)).toBe(`No downloads from ${first} to ${today}.`)
-        expect(none?.querySelector('svg, table, .downloads-chart-toggle, .downloads-chart-line')).toBeNull()
-        expect(text(all('.own-figures-song')[0].querySelector('.own-figures-total'))).toBe('0 downloads')
+        // The most of one day over the chart's top line; above it, nothing until a day is chosen.
+        expect(text(chart.querySelector('.downloads-chart-most'))).toBe('1,201 a day')
+        expect(chart.querySelector('.downloads-chart-mark-shown')).toBeNull()
     })
 
-    it('says of a hidden song why, and what the person can do', async () => {
+    it('draws a song with Reviews but no Downloads in these days with one quiet line in place of its chart, naming the days', async () => {
+        harness = await startHarness()
+        const {boats} = await seedAna(harness)
+        harness.standIn.addReview(boats, 'listener-9', {overall: 3})
+        show(OwnSongsPage)
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
+        const card = all('.own-figures-song')[0]
+        openDetails(card)
+        const none = card.querySelector('.downloads-chart')
+        const first = shownDay(day(FIGURES_DAYS - 1))
+        const today = shownDay(day(0))
+        // It names the days, as the song may have Downloads from before them.
+        expect(text(none?.querySelector('.downloads-chart-none') ?? null)).toBe(`No downloads from ${first} to ${today}.`)
+        expect(none?.querySelector('svg, table, .downloads-chart-toggle, .downloads-chart-line, .own-figures-total')).toBeNull()
+        // A score no Review gave is not rated yet.
+        expect(all('.own-figures-score', card).map(score => text(score))).toEqual(['Accuracy Not rated yet', 'Playability Not rated yet'])
+    })
+
+    it('says of a hidden song why, and that only the person can see it', async () => {
         harness = await startHarness()
         await seedAna(harness)
         show(OwnSongsPage)
@@ -431,7 +517,7 @@ describe('the page of one\'s figures', () => {
         const old = all('.own-figures-song')[1]
         expect(text(old.querySelector('.own-figures-pill'))).toBe('Hidden')
         expect(text(old.querySelector('.own-figures-hidden'))).toBe(
-            'Its title or description doesn\'t match the song. Only you can see this song. You can edit and publish it again or take it down. Only moderators can restore it to the Song Library.'
+            'Its title or description doesn\'t match the song. Only you can see it until a moderator restores it.'
         )
         expect(old.querySelector('.own-figures-title a')).toBeNull()
         expect(all('.own-figures-hidden')).toHaveLength(1)
@@ -590,16 +676,16 @@ describe('the page of one\'s figures', () => {
         }))
         const figures = vi.spyOn(harness.standIn.service.library, 'figures').mockResolvedValueOnce({ok: true, value: {songs}})
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(all('.own-figures-tile').map(tile => text(tile))).toEqual(['1,000 Songs', '1,000 Downloads', '0 Reviews', '0 Remixes']))
+        await vi.waitFor(() => expect(all('.own-figures-summary .own-figures-fact').map(fact => text(fact))).toEqual(['1,000 songs', 'No reviews yet', 'No remixes yet', '1,000 downloads in all']))
         expect(text(field('.own-figures-newest'))).toBe('Totals include only your 1,000 most recent songs.')
         // The totals are of all of them; the cards are drawn a page at a time.
         expect(all('.own-figures-song')).toHaveLength(20)
-        expect(text(field('.own-figures-more'))).toBe('Showing 20 of 1,000 songs Show more')
+        expect(text(field('.own-figures-more-songs'))).toBe('Showing 20 of 1,000 songs Show more')
         unmount(mounted ?? {})
         mounted = null
         figures.mockResolvedValueOnce({ok: true, value: {songs: songs.slice(0, OWN_PUBLISHED_LIST_MAX - 1)}})
         show(OwnSongsPage)
-        await vi.waitFor(() => expect(all('.own-figures-tile').map(tile => text(tile))[0]).toBe('999 Songs'))
+        await vi.waitFor(() => expect(all('.own-figures-summary .own-figures-fact').map(fact => text(fact))[0]).toBe('999 songs'))
         expect(field('.own-figures-newest')).toBeNull()
     })
 
@@ -613,7 +699,7 @@ describe('the page of one\'s figures', () => {
         vi.spyOn(harness.standIn.service.library, 'figures').mockResolvedValueOnce({ok: true, value: {songs}})
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(20))
-        expect(all('.own-figures-tile').map(tile => text(tile))[0]).toBe('45 Songs')
+        expect(all('.own-figures-summary .own-figures-fact').map(fact => text(fact))[0]).toBe('45 songs')
         expect(field('.own-figures-newest')).toBeNull()
         button('Show more').click()
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(40))
@@ -621,13 +707,13 @@ describe('the page of one\'s figures', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(all('.own-figures-title')[20]))
         expect(text(all('.own-figures-title')[20])).toBe('Song 20')
         expect(focusRing(all('.own-figures-title')[20])).toBe(true)
-        expect(text(field('.own-figures-more'))).toBe('Showing 40 of 45 songs Show more')
+        expect(text(field('.own-figures-more-songs'))).toBe('Showing 40 of 45 songs Show more')
         button('Show more').click()
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(45))
         await vi.waitFor(() => expect(document.activeElement).toBe(all('.own-figures-title')[40]))
         // All are drawn: nothing more to show, and the line that said how many says that all are.
-        expect(text(field('.own-figures-more'))).toBe('Showing 45 of 45 songs')
-        expect(field('.own-figures-more [role="status"]')).not.toBeNull()
+        expect(text(field('.own-figures-more-songs'))).toBe('Showing 45 of 45 songs')
+        expect(field('.own-figures-more-songs [role="status"]')).not.toBeNull()
         expect(all('button').filter(one => text(one) === 'Show more')).toEqual([])
     })
 
@@ -648,7 +734,7 @@ describe('the page of one\'s figures', () => {
         harness.standIn.signInAs(MIRA)
         await harness.engine.refreshSignIn()
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(20))
-        expect(text(field('.own-figures-more'))).toBe('Showing 20 of 45 songs Show more')
+        expect(text(field('.own-figures-more-songs'))).toBe('Showing 20 of 45 songs Show more')
     })
 
     it('with no connection, Publish again and Take down are disabled with the reason', async () => {
@@ -788,6 +874,7 @@ describe('the chart', () => {
         })
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
+        openDetails(all('.own-figures-song')[2])
         const chart = all('.own-figures-song')[2].querySelector('.downloads-chart')
         const svg = chart?.querySelector('.downloads-chart-svg')
         if (chart == null || svg == null) throw new Error('no chart')
@@ -807,7 +894,9 @@ describe('the chart', () => {
             flushSync()
         }
         const line = () => text(chart.querySelector('.downloads-chart-mark-shown'))
+        // Until a day is chosen, the mark says nothing.
         const summary = line()
+        expect(summary).toBe('')
         const today = shownDay(day(0))
         // A finger going down chooses nothing yet: it may be scrolling the page.
         pointer('pointerdown', 'touch', 0)

@@ -195,10 +195,11 @@ function parseFacts(value: unknown): PublishedFacts | undefined {
   const lengthMs = count(value.lengthMs);
   const noteCount = count(value.noteCount);
   const bpm = count(value.bpm);
+  const keyboardFit = count(value.keyboardFit);
   if (game === undefined || kind === undefined || complexity === undefined) return undefined;
   if (instruments === undefined || lengthMs === undefined) return undefined;
-  if (noteCount === undefined || bpm === undefined) return undefined;
-  return { game, kind, instruments, lengthMs, noteCount, bpm, complexity };
+  if (noteCount === undefined || bpm === undefined || keyboardFit === undefined) return undefined;
+  return { game, kind, instruments, lengthMs, noteCount, bpm, complexity, keyboardFit };
 }
 
 function parseReviews(value: unknown): ReviewSummary | undefined {

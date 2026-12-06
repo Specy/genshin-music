@@ -37,9 +37,11 @@
    * headed by its icon and name, with the five-diamond ComplexityMark and its level's word at the
    * right on one row at its foot.
    *
-   * With no breakdown yet (null: the file is read in the browser, after the page is drawn), it is
-   * drawn as a light song's, unseen and out of reach: the page keeps its place from the first
-   * paint, prerendered included, and nothing under it moves when the breakdown comes.
+   * With no breakdown yet (null: the file is read in the browser, after the page is drawn), the
+   * panel is drawn as it will be, its heading and the five pillars' names included, with skeletons
+   * in place of what is read from the file: the badges, the summary and each pillar's level. The
+   * page keeps its place from the first paint, prerendered included, and nothing under it moves
+   * when the breakdown comes.
    */
   import type { Component } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
@@ -57,16 +59,17 @@
     breakdown: given,
     class: cls,
   }: {
-    /** Null while the song's file is being read: the panel holds its place, unseen. */
+    /** Null while the song's file is being read: the panel shows skeletons for its data. */
     breakdown: Breakdown | null;
     class?: ClassValue;
   } = $props();
 
-  /** What the panel is drawn from while it holds its place: one line of summary, five cards. */
+  /** What the panel is drawn from while it waits: one line of summary, five cards. */
   const STAND_IN: Breakdown = {
     pillars: { pace: 0, chords: 0, jumps: 0, hands: 0, rhythm: 0 },
     drivers: [],
     handStyle: 'either',
+    fingers: 1,
     layout: '',
     beyondHuman: false,
     beyondHumanReasons: [],
@@ -117,24 +120,40 @@
 </script>
 
 <section
-  class={['complexity-breakdown', 'glass', { 'complexity-waiting': waiting }, cls]}
-  aria-labelledby={waiting ? undefined : headingId}
-  aria-hidden={waiting ? 'true' : undefined}
-  inert={waiting}
+  class={['complexity-breakdown', 'glass', cls]}
+  aria-labelledby={headingId}
+  aria-busy={waiting ? 'true' : undefined}
 >
   <header class="complexity-header">
     <h2 id={headingId} class="complexity-heading">
       {t('library_song:complexity_heading')}
     </h2>
     <div class="complexity-badges">
-      <FactPill>{t(`library_song:complexity_hands.${breakdown.handStyle}`)}</FactPill>
+      {#if waiting}
+        <span class="complexity-skeleton complexity-skeleton-pill" aria-hidden="true"></span>
+        <span class="complexity-skeleton complexity-skeleton-pill" aria-hidden="true"></span>
+      {:else}
+        <FactPill>{t(`library_song:complexity_hands.${breakdown.handStyle}`)}</FactPill>
+        <FactPill>
+          {t('library_song:complexity_fingers', {
+            count: breakdown.fingers,
+            number: breakdown.fingers,
+          })}
+        </FactPill>
+      {/if}
       {#if breakdown.beyondHuman}
         <span class="complexity-beyond">{t('library_song:complexity_beyond_human')}</span>
       {/if}
     </div>
   </header>
 
-  <p class="complexity-summary">{summary}</p>
+  {#if waiting}
+    <p class="complexity-summary" aria-hidden="true">
+      <span class="complexity-skeleton complexity-skeleton-line"></span>
+    </p>
+  {:else}
+    <p class="complexity-summary">{summary}</p>
+  {/if}
 
   {#if breakdown.beyondHuman && breakdown.beyondHumanReasons.length > 0}
     <ul class="complexity-reasons">
@@ -149,7 +168,10 @@
       <li
         class={[
           'complexity-pillar',
-          { 'complexity-pillar-driver': row.driver, 'complexity-pillar-quiet': row.level === 0 },
+          {
+            'complexity-pillar-driver': row.driver,
+            'complexity-pillar-quiet': row.level === 0 && !waiting,
+          },
         ]}
       >
         <span class="complexity-pillar-name">
@@ -157,7 +179,14 @@
           {row.name}
         </span>
         <span class="complexity-pillar-level">
-          {#if row.level === 0}
+          {#if waiting}
+            <span class="complexity-empty-diamonds complexity-skeleton" aria-hidden="true">
+              {#each EMPTY_DIAMONDS as dot (dot)}
+                <span class="complexity-empty-diamond"></span>
+              {/each}
+            </span>
+            <span class="complexity-skeleton complexity-skeleton-word" aria-hidden="true"></span>
+          {:else if row.level === 0}
             <span class="complexity-empty-diamonds" aria-hidden="true">
               {#each EMPTY_DIAMONDS as dot (dot)}
                 <span class="complexity-empty-diamond"></span>
@@ -166,7 +195,9 @@
           {:else}
             <ComplexityMark level={row.level} tooltip={false} />
           {/if}
-          <span class="complexity-pillar-word">{row.word}</span>
+          {#if !waiting}
+            <span class="complexity-pillar-word">{row.word}</span>
+          {/if}
         </span>
       </li>
     {/each}
@@ -174,9 +205,53 @@
 </section>
 
 <style>
-  /* Holding its place until the breakdown comes. */
-  .complexity-waiting {
-    visibility: hidden;
+  /* SKELETONS: what is read from the song's file, while it is read. Each is the size of what comes
+     in its place, so nothing moves when the breakdown comes. */
+  .complexity-skeleton {
+    animation: complexity-skeleton-pulse 1.4s ease-in-out infinite;
+  }
+
+  .complexity-skeleton-pill {
+    display: inline-block;
+    width: 6.5rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    background-color: color-mix(in srgb, var(--primary-text) 10%, transparent);
+  }
+
+  .complexity-skeleton-pill + .complexity-skeleton-pill {
+    width: 5.25rem;
+  }
+
+  .complexity-skeleton-line,
+  .complexity-skeleton-word {
+    display: inline-block;
+    height: 0.8em;
+    border-radius: 0.25rem;
+    background-color: color-mix(in srgb, var(--primary-text) 14%, transparent);
+    vertical-align: middle;
+  }
+
+  .complexity-skeleton-line {
+    width: min(18rem, 70%);
+  }
+
+  .complexity-skeleton-word {
+    width: 2.75rem;
+    margin-left: auto;
+    font-size: 0.8125rem;
+  }
+
+  @keyframes complexity-skeleton-pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .complexity-skeleton {
+      animation: none;
+    }
   }
 
   .complexity-breakdown {

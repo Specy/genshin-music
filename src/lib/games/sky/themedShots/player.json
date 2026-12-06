@@ -1,0 +1,86 @@
+{
+  "atlas": "manifestData/player-themed.webp",
+  "width": 1440,
+  "height": 610,
+  "cropTop": 290,
+  "sourceHeight": 900,
+  "maskHeight": 1413.7592,
+  "layers": [
+    {
+      "color": "#000"
+    },
+    {
+      "color": "var(--html-background)",
+      "tile": 0,
+      "y": 0.0374
+    },
+    {
+      "image": true
+    },
+    {
+      "color": "var(--note-background)",
+      "tile": 1,
+      "y": 7.724
+    },
+    {
+      "color": "var(--primary)",
+      "tile": 2,
+      "y": 15.4105
+    },
+    {
+      "color": "var(--layer-other-to-click)",
+      "tile": 3,
+      "y": 23.0971
+    },
+    {
+      "color": "var(--accent)",
+      "tile": 4,
+      "y": 30.7836
+    },
+    {
+      "color": "var(--layer-main-to-click)",
+      "tile": 5,
+      "y": 38.4702
+    },
+    {
+      "color": "var(--layer-other-to-click-border)",
+      "tile": 6,
+      "y": 46.1567
+    },
+    {
+      "color": "var(--primary-darken-10)",
+      "tile": 7,
+      "y": 53.8433
+    },
+    {
+      "color": "#fff",
+      "tile": 8,
+      "y": 61.5298
+    },
+    {
+      "color": "var(--secondary)",
+      "tile": 9,
+      "y": 69.2164
+    },
+    {
+      "color": "var(--layer-main-to-click-border)",
+      "tile": 10,
+      "y": 76.9029
+    },
+    {
+      "color": "var(--next-ring)",
+      "tile": 11,
+      "y": 84.5895
+    },
+    {
+      "color": "var(--icon-color)",
+      "tile": 12,
+      "y": 92.276
+    },
+    {
+      "color": "var(--primary-text)",
+      "tile": 13,
+      "y": 99.9626
+    }
+  ]
+}

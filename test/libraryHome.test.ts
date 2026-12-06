@@ -68,6 +68,8 @@ describe('the Song Library on Home', () => {
     })
 
     it('is a card under the two big ones once the switch is on, marked "New!" until the library is opened', async () => {
+        // Someone who has opened the App before: on a first visit nothing is new (PageVisitStore).
+        localStorage.setItem(`${APP_NAME}_Visited`, 'true')
         music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
         showHome()
         await vi.waitFor(() => expect(target.querySelector('.library-home-card')).not.toBeNull())

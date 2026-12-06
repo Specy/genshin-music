@@ -2009,6 +2009,19 @@ export const i18n_en = {
     },
     // level is one of the five words above.
     complexity_of: 'Complexity: {{level}}',
+    // A filter that keeps the songs one person can play whole on one of the game's instruments.
+    // In the Song Library it is one chip named by this word, with the hint under the pointer;
+    // among a person's own songs it is a group of this name whose one chip is the second phrase.
+    playable: 'Playable',
+    playable_hint: 'Songs one person can play whole on one instrument',
+    playable_one_instrument: 'On one instrument',
+    // The same filter in one phrase, among the filters chosen; and a song's fact when one
+    // instrument has a key for every one of its notes.
+    playable_on_one: 'Playable on one instrument',
+    // The same fact once the song's file is read; instrument is that instrument's name.
+    playable_on: 'Playable on {{instrument}}',
+    // A song's fact when no one instrument has a key for every one of its notes.
+    playable_needs_more: 'Needs more than one instrument',
     // How long a song lasts.
     length: 'Length',
     length_range: {
@@ -2234,11 +2247,15 @@ export const i18n_en = {
       either: 'One or two hands',
       'two-hands': 'Two hands',
     },
+    // The fewest fingers per hand the song's chords need (1 to 4). Beginners play with one or two.
+    // number is written, and the form is chosen by the count.
+    'complexity_fingers+one': '{{number}} Finger per hand',
+    'complexity_fingers+other': '{{number}} Fingers per hand',
     // Shown when a song exceeds typical human hand reach, finger count, or speed.
     complexity_beyond_human: 'Beyond typical hand limits',
     // Specific physical limits exceeded when complexity_beyond_human is shown.
     complexity_beyond_reason: {
-      'too-many-keys': 'More than 10 buttons at once',
+      'too-many-keys': 'More than 8 buttons at once',
       'unreachable-span': 'Wider than two hands can reach',
       'extreme-speed': 'Faster than one hand can tap',
     },
@@ -2694,11 +2711,9 @@ export const i18n_en = {
     // reason is one of the sentences that say why a song was hidden, such as "It has offensive
     // content."
     hidden_because: 'Hidden. {{reason}}',
-    // Under the reason on the stats page.
-    hidden_what_to_do:
-      'Only you can see this song. You can edit and publish it again or take it down. Only moderators can restore it to the Song Library.',
     // On the account page, the strip under a hidden song: this, in bold, then the sentence that says
-    // why, such as "It has offensive content.", then hidden_until.
+    // why, such as "It has offensive content.", then hidden_until. The stats page says the sentence
+    // that says why, then hidden_until.
     why_hidden: 'Reason:',
     hidden_until: 'Only you can see it until a moderator restores it.',
     // The name for screen readers of "Publish again" in that strip; title is the song's title.
@@ -2721,23 +2736,48 @@ export const i18n_en = {
     // Beside "Publish again" in the menu of a published song, when the person's own song that was
     // published is not on this device.
     not_on_device: 'Song not on this device',
-    // The totals of all the person's published songs, each a number with its name under it: the
-    // name alone, in the form that number asks for (the number is written above it).
     // Under the first cards of the page, beside "Show more": how many of the person's published songs
     // are shown. shown and number are numbers; the form is chosen by number.
     'shown_of+one': 'Showing {{shown}} of {{number}} song',
     'shown_of+other': 'Showing {{shown}} of {{number}} songs',
     // Shows the next cards.
     show_more: 'Show more',
+    // The name, for screen readers, of the card of all the person's published songs together: its
+    // chart and its totals.
     totals_title: 'All your published songs',
-    'total_songs+one': 'Song',
-    'total_songs+other': 'Songs',
-    'total_downloads+one': 'Download',
-    'total_downloads+other': 'Downloads',
-    'total_reviews+one': 'Review',
-    'total_reviews+other': 'Reviews',
-    'total_remixes+one': 'Remix',
-    'total_remixes+other': 'Remixes',
+    // Under the page's title: how many days the charts show, such as "Charts show the last 30 days".
+    'period+one': 'Charts show the last {{number}} day',
+    'period+other': 'Charts show the last {{number}} days',
+    // Above a chart, its number drawn big: the downloads of the days the charts show. days is how
+    // many days that is, the same number as in the line under the page's title; the form is chosen
+    // by number.
+    'period_downloads+one': '{{number}} download in the last {{days}} days',
+    'period_downloads+other': '{{number}} downloads in the last {{days}} days',
+    // In the strip at the bottom of a card: every download since the song was published.
+    'downloads_in_all+one': '{{number}} download in all',
+    'downloads_in_all+other': '{{number}} downloads in all',
+    // In the strip under the chart of all the songs: how many songs the person published.
+    'songs_count+one': '{{number}} song',
+    'songs_count+other': '{{number}} songs',
+    // Beside a song's average review on its card, how many reviews gave it, such as "(7)".
+    'reviews_short+one': '({{number}})',
+    'reviews_short+other': '({{number}})',
+    // For screen readers: the small chart on a song's card, a button that opens and closes the song's
+    // details under it (its full chart, who downloaded it, its reviews). title is the song's title.
+    details_of: 'Details for "{{title}}"',
+    // Under a song's title; date is a date such as "Oct 2, 2026".
+    published_on: 'Published {{date}}',
+    // Beside Accuracy or Playability when no review gave that score (each is optional).
+    not_rated: 'Not rated yet',
+    // The orders the songs can be listed in, offered once the person has published several. Newest
+    // is library:sort_newest.
+    sort_label: 'Sort your songs',
+    sort_downloads: 'Downloads',
+    sort_rating: 'Rating',
+    // Over the left end of a chart's top line: the most downloads of one day, which that line
+    // stands for.
+    'axis_most+one': '{{number}} a day',
+    'axis_most+other': '{{number}} a day',
     // Under the totals, when the person has more published songs than the Song Library gives at
     // once: number is how many, the newest, the totals are of.
     'totals_newest+one': 'Totals include only your {{number}} most recent song.',
@@ -2759,9 +2799,6 @@ export const i18n_en = {
     // In place of the chart of a song with no downloads in its days: from and to are the first and
     // the last of those days, short dates such as "Nov 20".
     no_downloads_from_to: 'No downloads from {{from}} to {{to}}.',
-    // A short mark above the chart, with no full stop: the downloads of all its days.
-    'days_downloads+one': '{{number}} download over this period',
-    'days_downloads+other': '{{number}} downloads over this period',
     // Two sentences under the chart: the downloads of all its days, then the most in one day, and
     // which day that was.
     'chart_total+one': '{{number}} download over this period.',
@@ -2781,13 +2818,13 @@ export const i18n_en = {
     in_all: 'Total',
     // Remixes: songs other people made from this one.
     remixes: 'Remixes',
-    no_remixes: 'No remixes yet.',
+    // In the strip at the bottom of a card, with no full stop.
+    no_remixes: 'No remixes yet',
     // number is how many songs were made from this one.
     'remixes_count+one': '{{number}} remix',
     'remixes_count+other': '{{number}} remixes',
-    // A link that opens the Song Library showing only those songs; and its name for screen readers,
-    // where title is the song's title.
-    show_remixes: 'View remixes',
+    // For screen readers: the number of remixes on a song's card, a link that opens the Song Library
+    // showing only those songs. title is the song's title.
     show_remixes_of: 'View remixes of "{{title}}"',
   },
 } as const;

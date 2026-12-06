@@ -32,7 +32,8 @@
   import { hasTooltip } from '../../utility/tooltip';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
-  import MiniPlayer from '../MiniPlayer.svelte';
+  import MiniPlayerRoom from '../MiniPlayerRoom.svelte';
+  import { miniPlayerParts } from '../miniPlayerParts.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
   import SongCard from '../library/SongCard.svelte';
@@ -62,7 +63,7 @@
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
   import { report } from '$lib/music/report.svelte';
   import { linkAddress, serviceName } from '$lib/music/profile';
-  import { documentTitle, jsonLdScriptTag } from '$lib/seo';
+  import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import { authorLd, shortDescription } from '$lib/music/library/structuredData';
   import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
@@ -357,9 +358,13 @@
       : shortDescription(author.description) ||
           t('profile:author_description', { author: authorName(author), app: game.display.name })
   );
+
+  // The library layout's mini player shows this page's buttons for the song while it is open.
+  miniPlayerParts.offerActions(() => miniActions);
 </script>
 
 <PageMetadata
+  image={SHARE_IMAGES.library}
   text={documentTitle(author === null ? t('profile:page_title') : authorName(author))}
   description={metaDescription}
   type={author === null ? 'website' : 'profile'}
@@ -629,7 +634,8 @@
       </div>
     </div>
   {/if}
-  <MiniPlayer actions={miniActions} />
+  <!-- The mini player is the library layout's (LibraryListenBar): its room, under the content. -->
+  <MiniPlayerRoom />
 </div>
 
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->

@@ -138,6 +138,7 @@ function listInput(json: unknown): LibraryQuery | null {
     ...(typeof json['cursor'] === 'string' && { cursor: json['cursor'] }),
     ...(typeof json['limit'] === 'number' && { limit: json['limit'] }),
     ...(typeof json['madeFrom'] === 'string' && { madeFrom: json['madeFrom'] }),
+    ...(json['fitsOneKeyboard'] === true && { fitsOneKeyboard: true }),
     kinds: known(PUBLISHED_KINDS, json['kinds']),
     complexity: known(COMPLEXITY_LEVELS, json['complexity']),
     lengths: known(LENGTH_RANGES, json['lengths']),

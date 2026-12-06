@@ -52,6 +52,7 @@ import {listenToLibrary} from '../src/lib/sync/hooks'
 import {clearLibraryKept, startHarness, type Harness} from './musicHarness.svelte'
 import {openAt, testPage, visits} from './libraryAddress.svelte'
 import LibraryPage from '../src/lib/components/music/library/LibraryPage.svelte'
+import LibraryListenBar from '../src/lib/components/music/library/LibraryListenBar.svelte'
 import {songService} from '../src/lib/core/Services/SongService'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
@@ -80,6 +81,8 @@ const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 
 let harness: Harness | null = null
 let mounted: ReturnType<typeof mount> | null = null
+/** Mounted beside the page, as the library layout's mini player is. */
+let beside: ReturnType<typeof mount>[] = []
 let target: HTMLDivElement
 
 function show(component: Component) {
@@ -177,6 +180,8 @@ beforeEach(() => {
 afterEach(async () => {
     if (mounted !== null) unmount(mounted)
     mounted = null
+    for (const one of beside) unmount(one)
+    beside = []
     listenStore.stop()
     target.remove()
     harness?.stop()
@@ -239,6 +244,8 @@ describe('the view in the address', () => {
         await choose(() => target.querySelector<HTMLButtonElement>('.library-filters [data-value="all"]')?.click(), {otherGames: true})
         await choose(() => chip('Composed').click(), {kinds: ['composed']})
         await choose(() => chip('Recorded').click(), {kinds: ['recorded', 'composed']})
+        await choose(() => chip('Playable').click(), {fitsOneKeyboard: true})
+        expect(chip('Playable').getAttribute('aria-pressed')).toBe('true')
         await choose(() => chip('Easy').click(), {complexity: [2]})
         await choose(() => chip('3–5 min').click(), {lengths: ['3-to-5-min']})
         const instruments = [...target.querySelectorAll('.library-filters .library-filter')].find(group => text(group.querySelector('.library-filter-name')) === 'Instruments')
@@ -253,6 +260,7 @@ describe('the view in the address', () => {
         expect(params.get('sort')).toBe('newest')
         expect(params.get('games')).toBe('all')
         expect(params.getAll('kind')).toEqual(['recorded', 'composed'])
+        expect(params.get('playable')).toBe('1')
         expect(params.getAll('complexity')).toEqual(['2'])
         expect(params.getAll('length')).toEqual(['3-to-5-min'])
         expect(params.getAll('instrument')).toHaveLength(1)
@@ -260,20 +268,22 @@ describe('the view in the address', () => {
         // A choice made again takes it away, and none chosen in a group means all of it.
         await choose(() => chip('Anime').click(), {order: 'newest'})
         expect(lastQuery(list)?.categories).toBeUndefined()
+        await choose(() => chip('Playable').click(), {order: 'newest'})
+        expect(lastQuery(list)?.fitsOneKeyboard).toBeUndefined()
     })
 
     it('shows the chosen filters as chips that take them away, and "Clear" takes them all', async () => {
         harness = await startHarness({signedIn: false})
         const list = listCalls(harness)
-        openAt('/library?q=moon&games=all&kind=composed&complexity=1&complexity=2')
+        openAt('/library?q=moon&games=all&kind=composed&playable=1&complexity=1&complexity=2')
         show(LibraryPage)
         await vi.waitFor(() => expect(target.querySelector('.library-chosen')).not.toBeNull())
         const chips = [...target.querySelectorAll('.library-chosen .chip')]
-        expect(chips.map(chip => text(chip))).toEqual(['All games', 'Composed', 'Very easy or Easy'])
-        expect(chips[2].getAttribute('aria-label')).toBe('Remove filter Very easy or Easy')
-        ;(chips[2] as HTMLButtonElement).click()
+        expect(chips.map(chip => text(chip))).toEqual(['All games', 'Composed', 'Playable on one instrument', 'Very easy or Easy'])
+        expect(chips[3].getAttribute('aria-label')).toBe('Remove filter Very easy or Easy')
+        ;(chips[3] as HTMLButtonElement).click()
         await vi.waitFor(() => expect(lastQuery(list)?.complexity).toBeUndefined())
-        expect(lastQuery(list)).toMatchObject({otherGames: true, kinds: ['composed'], search: 'moon'})
+        expect(lastQuery(list)).toMatchObject({otherGames: true, kinds: ['composed'], fitsOneKeyboard: true, search: 'moon'})
         button('Clear').click()
         await vi.waitFor(() => expect(lastQuery(list)).toEqual({game: GAME, order: 'best', limit: LIBRARY_PAGE_DEFAULT, search: 'moon'}))
         expect(target.querySelector('.library-chosen')).toBeNull()
@@ -960,6 +970,9 @@ describe('the mini player on the page', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         show(LibraryPage)
+        // The mini player is the library layout's, beside the page, which offers it Download.
+        beside.push(mount(LibraryListenBar, {target}))
+        flushSync()
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
         cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.listen-button')?.click()
         await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
@@ -1004,7 +1017,11 @@ describe('the filters\' tray', () => {
         const tray = target.querySelector('.library-filters')
         expect(target.querySelector('.library-filters-button')?.getAttribute('aria-expanded')).toBe('true')
         expect([...(tray?.querySelectorAll('.library-filter-name') ?? [])].map(name => text(name))).toEqual(['Sort by', 'Game', 'Song type', 'Complexity', 'Length', 'Instruments', 'Categories'])
-        expect(tray?.querySelectorAll('.library-filter-line .library-filter-short')).toHaveLength(3)
+        // The order, the game, the kind, and "Playable", a chip with no name beside it.
+        const first = [...(tray?.querySelectorAll('.library-filter-line .library-filter-short') ?? [])]
+        expect(first).toHaveLength(4)
+        expect(text(first[3])).toBe('Playable')
+        expect(first[3].querySelector('.chip')?.getAttribute('title')).toBe('Songs one person can play whole on one instrument')
         // The service answers no total: the songs it has listed, all of them here.
         expect(text(tray?.querySelector('.library-tray-matching') ?? null)).toBe('Matching songs: 2')
         // Nothing chosen, in the library's own order: no "Clear all" yet, and "Done" on the right.

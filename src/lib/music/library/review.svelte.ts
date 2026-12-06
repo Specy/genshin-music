@@ -211,12 +211,23 @@ export class ReviewDraft {
   };
 
   /**
-   * Sends the Review with `score` on `row`: shown at once, with the row marked as sending; put
-   * back and said why when it is refused. A press while another is sent does nothing, and so does
-   * one on Accuracy or Playability before the overall score is set.
+   * A press of `score` on `row`. A press of the score already set takes it back: on Overall the
+   * whole Review is removed, on Accuracy or Playability that score alone. A press while another is
+   * sent does nothing.
    */
   press = async (row: ScoreRow, score: ReviewScore): Promise<void> => {
-    if (!this.read || this.own || this.sending !== null || this.shown[row] === score) return;
+    if (!this.read || this.own || this.sending !== null) return;
+    if (this.shown[row] !== score) return this.send(row, score);
+    if (row === 'overall') return this.remove();
+    return this.send(row, null);
+  };
+
+  /**
+   * Sends the Review with `score` on `row` (null takes Accuracy's or Playability's back): shown at
+   * once, with the row marked as sending; put back and said why when it is refused. Accuracy or
+   * Playability before the overall score is set is not sent.
+   */
+  private send = async (row: ScoreRow, score: ReviewScore | null): Promise<void> => {
     const before = this.shown;
     const overall = row === 'overall' ? score : before.overall;
     if (overall === null) return;
@@ -240,7 +251,7 @@ export class ReviewDraft {
     if (answer.ok) {
       this.sending = null;
       this.take(answer.value);
-      emit('library.song.reviewed', { detail: row, value: score });
+      if (score !== null) emit('library.song.reviewed', { detail: row, value: score });
       this.say(t('library_song:review_saved'), 'success', row === 'overall');
       this.changed();
       return;

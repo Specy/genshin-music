@@ -55,7 +55,10 @@ function show<Props extends Record<string, unknown>>(component: Component<Props>
 const settle = () => new Promise(resolve => setTimeout(resolve, 30))
 const text = (element: Element | null = target) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
-/** Each song's Complexity and length in minutes, as publishing would work them out; by its name. */
+/**
+ * Each song's Complexity and length in minutes, as publishing would work them out; by its name.
+ * Deep Water alone does not fit one keyboard.
+ */
 let facts: Record<string, readonly [Complexity, number]> = {}
 const FACTS: Record<string, readonly [Complexity, number]> = {
     'Above the Clouds': [1, 0.5],
@@ -68,7 +71,8 @@ function workedOut(song: SerializedSong): PublishedFacts | null {
     const known = facts[song.name]
     if (known === undefined) return null
     const [complexity, minutes] = known
-    return {game: 'genshin', kind: 'composed', instruments: ['Lyre'], lengthMs: minutes * 60_000, noteCount: 5, bpm: 160, complexity}
+    const keyboardFit = song.name === 'Deep Water' ? 60 : 100
+    return {game: 'genshin', kind: 'composed', instruments: ['Lyre'], lengthMs: minutes * 60_000, noteCount: 5, bpm: 160, complexity, keyboardFit}
 }
 /** The names of the songs worked out so far, in the order they were. */
 const workedOutNames = () => vi.mocked(workedOutFacts).mock.calls.map(([song]) => song.name)
@@ -254,23 +258,24 @@ describe('the Filters button, at the end of the search field', () => {
         panel()
         search('Tapes')
         await openFilters()
-        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length']), {timeout: 10000})
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length', 'Playable']), {timeout: 10000})
         expect(target.querySelector('.song-filters-count')).toBeNull()
         expect(() => buttonNamed('Clear all')).toThrow()
         press('Saved in', 'Account')
         press('Complexity', 'Very easy')
         press('Complexity', 'Medium')
         press('Length', '1–3 min')
-        // A place, two levels and a range: four.
-        expect(filtersButton().getAttribute('aria-label')).toBe('Active filters: 4')
-        expect(text(target.querySelector('.song-filters-count'))).toBe('4')
+        press('Playable', 'On one instrument')
+        // A place, two levels, a range and playable: five.
+        expect(filtersButton().getAttribute('aria-label')).toBe('Active filters: 5')
+        expect(text(target.querySelector('.song-filters-count'))).toBe('5')
         expect(filtersButton().classList.contains('song-filters-button-on')).toBe(true)
         buttonNamed('Clear all').click()
         flushSync()
         expect(filtersButton().getAttribute('aria-label')).toBe('Filters')
         expect(target.querySelector('.song-filters-count')).toBeNull()
         expect(filtersButton().classList.contains('song-filters-button-on')).toBe(false)
-        expect([...chipsOf('Saved in'), ...chipsOf('Complexity'), ...chipsOf('Length')].map(chip => chip.getAttribute('aria-pressed'))).not.toContain('true')
+        expect([...chipsOf('Saved in'), ...chipsOf('Complexity'), ...chipsOf('Length'), ...chipsOf('Playable')].map(chip => chip.getAttribute('aria-pressed'))).not.toContain('true')
         expect(() => buttonNamed('Clear all')).toThrow()
         expect(target.querySelector<HTMLInputElement>('.search input')?.value).toBe('Tapes')
         expect(names()).toEqual(['Basement Tapes'])
@@ -284,7 +289,7 @@ describe('the groups of the Filters', () => {
         panel()
         await openFilters()
         await settle()
-        expect(groupNames()).toEqual(['Complexity', 'Length'])
+        expect(groupNames()).toEqual(['Complexity', 'Length', 'Playable'])
         expect(target.querySelector('.song-filters')).toBeNull()
         for (const group of target.querySelectorAll('.song-filter-menu .song-filter-group')) expect(group.getAttribute('role')).toBe('group')
         // The Song Library's levels and ranges, each a chip saying whether it is pressed; the
@@ -297,7 +302,7 @@ describe('the groups of the Filters', () => {
         switchOn(signedIn(ids, []))
         panel()
         await openFilters()
-        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length']), {timeout: 10000})
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length', 'Playable']), {timeout: 10000})
         expect(chipsOf('Saved in').map(chip => text(chip))).toEqual(['Account', 'Device'])
     })
 })
@@ -308,7 +313,7 @@ describe('the search and the filters together', () => {
         switchOn(signedIn(ids, ['Above the Clouds', 'Basement Tapes']))
         panel()
         await openFilters()
-        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length']), {timeout: 10000})
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length', 'Playable']), {timeout: 10000})
         press('Complexity', 'Medium')
         await vi.waitFor(() => expect(names()).toEqual(['Basement Tapes', 'Cold Harbour']))
         // Every song worked out now.
@@ -330,6 +335,11 @@ describe('the search and the filters together', () => {
         search('Deep')
         expect(names()).toEqual(['Deep Water'])
         search('')
+        expect(names()).toEqual(['Cold Harbour', 'Deep Water'])
+        // And only what one instrument can play whole.
+        press('Playable', 'On one instrument')
+        expect(names()).toEqual(['Cold Harbour'])
+        press('Playable', 'On one instrument')
         expect(names()).toEqual(['Cold Harbour', 'Deep Water'])
     })
 })
@@ -408,10 +418,10 @@ describe('Complexity and length, worked out from the songs', () => {
         await vi.waitFor(() => expect(left.at(-1)).toBe(0))
         stop()
         expect(left).toEqual([4, 3, 2, 1, 0])
-        expect(factsOf(ids['Above the Clouds'])).toEqual({complexity: 1, length: 'under-1-min'})
-        expect(factsOf(ids['Basement Tapes'])).toEqual({complexity: 3, length: '1-to-3-min'})
-        expect(factsOf(ids['Cold Harbour'])).toEqual({complexity: 3, length: '3-to-5-min'})
-        expect(factsOf(ids['Deep Water'])).toEqual({complexity: 5, length: 'over-5-min'})
+        expect(factsOf(ids['Above the Clouds'])).toEqual({complexity: 1, length: 'under-1-min', playable: true})
+        expect(factsOf(ids['Basement Tapes'])).toEqual({complexity: 3, length: '1-to-3-min', playable: true})
+        expect(factsOf(ids['Cold Harbour'])).toEqual({complexity: 3, length: '3-to-5-min', playable: true})
+        expect(factsOf(ids['Deep Water'])).toEqual({complexity: 5, length: 'over-5-min', playable: false})
         // A song nothing is worked out of (as a chart) is known as such: no filter keeps it.
         facts = {}
         const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Not a Song'})

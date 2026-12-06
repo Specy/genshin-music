@@ -59,6 +59,19 @@
   import IconHeart from '~icons/lucide/heart';
   import IconCompactDisc from '~icons/fa6-solid/compact-disc';
   import IconMusicPlayer from '~icons/bi/music-player-fill';
+  import ThemedScreenshot, { type ThemedShot } from './ThemedScreenshot.svelte';
+  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
+
+  // The cards' pictures in the theme that is on, where the game has a themed shot of that page
+  // (games/<id>/themedShots/<page>.json); where it has none, the plain screenshot.
+  const themedShots = import.meta.glob<ThemedShot>('$game/themedShots/*.json', {
+    eager: true,
+    import: 'default',
+  });
+  const themedShot = (name: string): ThemedShot | undefined =>
+    Object.entries(themedShots).find(([path]) => path.endsWith(`/${name}.json`))?.[1];
+  const playerShot = themedShot('player');
+  const composerShot = themedShot('composer');
 
   let {
     // Popup only: every link closes the overlay it floats over. The page variant leaves this
@@ -453,10 +466,19 @@
       style={hasVisitedPage('composer') ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
-      <div
-        class="home-content-background"
-        style="background-image:url('{gameAsset('manifestData/composer.webp')}')"
-      ></div>
+      {#if composerShot}
+        <div class="home-content-background">
+          <ThemedScreenshot
+            shot={composerShot}
+            backgroundImage={ThemeProvider.getOther('backgroundImageComposer')}
+          />
+        </div>
+      {:else}
+        <div
+          class="home-content-background"
+          style="background-image:url('{gameAsset('manifestData/composer.webp')}')"
+        ></div>
+      {/if}
       <div class="home-content-main">
         <div class="home-content-head">
           <h2 class="home-content-title">
@@ -482,10 +504,19 @@
       style={hasVisitedPage('player') ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
-      <div
-        class="home-content-background"
-        style="background-image:url('{gameAsset('manifestData/player.webp')}')"
-      ></div>
+      {#if playerShot}
+        <div class="home-content-background">
+          <ThemedScreenshot
+            shot={playerShot}
+            backgroundImage={ThemeProvider.getOther('backgroundImageMain')}
+          />
+        </div>
+      {:else}
+        <div
+          class="home-content-background"
+          style="background-image:url('{gameAsset('manifestData/player.webp')}')"
+        ></div>
+      {/if}
       <div class="home-content-main">
         <div class="home-content-head">
           <h2 class="home-content-title">
@@ -705,7 +736,6 @@
     border-radius: var(--control-radius);
     position: relative;
     text-decoration: none;
-    transition: all 0.15s ease-out;
     cursor: pointer;
   }
 
@@ -719,11 +749,6 @@
     :global(.home-content-element:hover) {
       filter: brightness(1.08);
     }
-  }
-
-  :global(.home-content-element:active) {
-    transform: scale(0.98);
-    transition: all 0.1s ease-out;
   }
 
   /* Fully there down to 36% of the card, gone by 73%: the screenshot reads as a picture of the tool
@@ -1038,7 +1063,6 @@
     font-weight: 700;
     cursor: pointer;
     box-shadow: var(--bevel);
-    transition: filter 0.1s linear;
   }
 
   /* THE GLASS IS DRAWN BY `::before`, BEHIND THE CHIP, and not by the chip itself: a
@@ -1119,17 +1143,12 @@
     border-radius: var(--control-radius);
     color: var(--primary-text);
     text-decoration: none;
-    transition: all 0.15s ease-out;
   }
 
   @media (hover: hover) {
     :global(.library-home-card:hover) {
       filter: brightness(1.08);
     }
-  }
-
-  :global(.library-home-card:active) {
-    transform: scale(0.98);
   }
 
   :global(.library-home-card) :global(.library-home-icon) {
@@ -1222,8 +1241,43 @@
 
   @media (hover: hover) {
     .middle-size-pages-wrapper :global(.middle-size-page:hover) {
-      transform: none;
       filter: brightness(1.08);
+    }
+  }
+
+  /* THE PRESS, ONE FOR EVERY BUTTON ON THE PAGE: the two cards, the Song Library row, the three
+     tools and the link chips under them all shrink by the same amount and light up by the same
+     amount while held, so a press reads the same whichever one you touch. The light-up is the
+     colour change touch gets (it has no hover); on a pointer it goes past the hover's 1.08 so the
+     press still shows. Kept after every hover rule above: same specificity, so the later one
+     wins. Reduced motion keeps the colour and drops the shrink. */
+  :global(.home-content-element),
+  :global(.library-home-card),
+  .middle-size-pages-wrapper :global(.middle-size-page),
+  .page-redirect-wrapper :global(a),
+  .page-redirect-wrapper :global(button) {
+    transition:
+      transform 0.15s ease-out,
+      filter 0.15s ease-out;
+  }
+
+  :global(.home-content-element:active),
+  :global(.library-home-card:active),
+  .middle-size-pages-wrapper :global(.middle-size-page:active),
+  .page-redirect-wrapper :global(a:active),
+  .page-redirect-wrapper :global(button:active) {
+    transform: scale(0.96);
+    filter: brightness(1.15);
+    transition-duration: 0.08s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.home-content-element:active),
+    :global(.library-home-card:active),
+    .middle-size-pages-wrapper :global(.middle-size-page:active),
+    .page-redirect-wrapper :global(a:active),
+    .page-redirect-wrapper :global(button:active) {
+      transform: none;
     }
   }
 

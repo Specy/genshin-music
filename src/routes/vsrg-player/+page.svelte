@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { game } from '$game';
   import { onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
@@ -205,6 +205,7 @@
 
 <AppBackground page="Main">
   <PageMetadata
+    image={SHARE_IMAGES.vsrgPlayer}
     text={documentTitle(t('home:vsrg_player_title', { APP_NAME: game.display.name }))}
     description="Play or practice VSRG songs"
   />

@@ -11,6 +11,7 @@
   import ThemeVars from '$lib/components/theme/ThemeVars.svelte';
   import RootMetadata from '$lib/components/shell/RootMetadata.svelte';
   import Logger from '$lib/components/shell/Logger.svelte';
+  import NavigationProgress from '$lib/components/shell/NavigationProgress.svelte';
   import AsyncPrompt from '$lib/components/shell/AsyncPrompt.svelte';
   import BodyDropper from '$lib/components/utility/BodyDropper.svelte';
   import AppInit from '$lib/components/shell/AppInit.svelte';
@@ -152,6 +153,7 @@
 <ThemeVars>
   <BodyDropper showDropArea={true} onDrop={handleDrop} />
   <Logger />
+  <NavigationProgress />
   <AsyncPrompt />
   <AppInit />
   <MusicOnly load={() => import('$lib/components/music/MusicShell.svelte')} />

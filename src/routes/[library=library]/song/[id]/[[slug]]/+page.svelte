@@ -3,7 +3,7 @@
   import { browser } from '$app/env';
   import { resolve } from '$app/paths';
   import { game } from '$game';
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
@@ -37,6 +37,7 @@
 {:else if starting}
   <DefaultPage scroll showBack>
     <PageMetadata
+      image={SHARE_IMAGES.library}
       text={documentTitle(t('library:title'))}
       description={t('library_song:page_description', { app: game.display.name })}
     />

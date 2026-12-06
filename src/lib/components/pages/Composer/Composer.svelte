@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -3064,6 +3064,7 @@
 {/snippet}
 
 <PageMetadata
+  image={SHARE_IMAGES.composer}
   text={song.name !== 'Untitled'
     ? documentTitle(`${song.name} - ${t('home:composer_name')}`)
     : documentTitle(t('home:composer_title', { APP_NAME: game.display.name }))}

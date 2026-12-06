@@ -219,7 +219,8 @@ describe('the Sheet panel following the listen', () => {
         flushSync()
         expect(listenStore.current).toBeNull()
         expect(marked()).toEqual([])
-        expect(sheet()?.classList.contains('song-sheet-followed')).toBe(false)
+        // Closed while this sheet followed it: no mark, and the sheet stays laid out where it stood.
+        expect(sheet()?.classList.contains('song-sheet-followed')).toBe(true)
     })
 
     it('scrolls at once, not smoothly, for a person who asks for less motion', async () => {

@@ -19,7 +19,7 @@
   import SongActionButton from '../inputs/SongActionButton.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip } from '../utility/tooltip';
-  import { listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
+  import { leavingOf, listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let {
@@ -59,7 +59,7 @@
   beforeNavigate((navigation) => {
     if (onlyShallow(navigation)) return;
     if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
-    listenStore.leavePage({ to: navigation.to?.route.id ?? null, arrived: navigation.complete });
+    listenStore.leavePage(leavingOf(navigation));
   });
 
   function press(event: MouseEvent) {

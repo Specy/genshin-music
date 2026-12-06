@@ -51,6 +51,7 @@ export {
   PUBLISHED_KINDS,
   PUBLISHED_SONG_STATES,
   COMPLEXITY_LEVELS,
+  FITS_ONE_KEYBOARD_FROM,
   SONG_CATEGORIES,
   SONG_CATEGORIES_MAX,
   PUBLISHED_TITLE_MAX,
@@ -125,6 +126,7 @@ export type SongFileRefusal = Of<typeof Contract.SongFileRefusal>;
 export type PublishedKind = Of<typeof Contract.PublishedKind>;
 export type PublishedSongState = Of<typeof Contract.PublishedSongState>;
 export type Complexity = Of<typeof Contract.Complexity>;
+export type KeyboardFit = Of<typeof Contract.KeyboardFit>;
 export type SongCategory = Of<typeof Contract.SongCategory>;
 
 /**
@@ -158,7 +160,17 @@ export type ProfileLink = Of<typeof Contract.ProfileLink>;
 export type ProfileTextField = Of<typeof Contract.ProfileTextField>;
 export type ProfileChange = Of<typeof Contract.ProfileChange>;
 export type OwnProfile = Of<typeof Contract.OwnProfile>;
-export type SongFigures = Of<typeof Contract.SongFigures>;
+/**
+ * A Published Song's figures. Its game, original artist and first publishing came to the Contract
+ * after the client the App pins (specy-services, SongFigures): optional here until the App pins a
+ * client with them, which makes them required, as the service sends them. The pinned client passes
+ * an answer on as it came, so a service that sends them is read already.
+ */
+export type SongFigures = Of<typeof Contract.SongFigures> & {
+  readonly game?: Game;
+  readonly artist?: string | null;
+  readonly publishedAt?: Date;
+};
 /** One day of an author's figures: a day in UTC, as YYYY-MM-DD, and its Downloads. */
 export type DayDownloads = SongFigures['downloadsByDay'][number];
 

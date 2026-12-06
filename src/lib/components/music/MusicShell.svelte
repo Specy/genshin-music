@@ -3,7 +3,7 @@
    * What accounts say on every page, mounted once in the root layout while the switch is on
    * (the interface study, 3.2 and 3.12): the toast that says how the return from the accounts site
    * went; the pill "You are signed out" with "Sign in", when the sign-in ended on the service's
-   * side, until pressed or closed; the notice, once, that the Account is refused; and each unread
+   * side, until pressed or closed (closed, it stays closed until the next sign-in ends); the notice, once, that the Account is refused; and each unread
    * notice of the service, once, as a dialog, after the App's own welcome and update prompts; the
    * list for choosing songs to move to the Account, which the account page opens (the study, 3.3);
    * and the choice between the two versions of a song changed on another device. The list and the
@@ -28,6 +28,28 @@
 
   /** Remembers the refusal last told, so that it is told once, not at every opening. */
   const REFUSAL_TOLD = `${APP_NAME}_music_refusal_told`;
+  /**
+   * Remembers that the person closed "You are signed out": the sign-in that ended stays ended from
+   * one opening to the next, and the pill is not shown again for it. Forgotten at the next sign-in.
+   */
+  const SIGNED_OUT_CLOSED = `${APP_NAME}_music_signed_out_closed`;
+
+  function signedOutClosed(): boolean {
+    try {
+      return localStorage.getItem(SIGNED_OUT_CLOSED) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  function rememberSignedOutClosed(closed: boolean) {
+    try {
+      if (closed) localStorage.setItem(SIGNED_OUT_CLOSED, '1');
+      else localStorage.removeItem(SIGNED_OUT_CLOSED);
+    } catch {
+      // Without storage the pill is closed for this opening only.
+    }
+  }
 
   const dialogs = new NoticeDialogs();
   onDestroy(() => dialogs.stop());
@@ -100,6 +122,7 @@
           text: t('common:close'),
           onClick: () => {
             pillShown = false;
+            rememberSignedOutClosed(true);
             logger.hidePill();
           },
         },
@@ -146,8 +169,10 @@
 
   $effect(() => {
     if (!music.ready) return;
-    if (ended) untrack(showSignedOutPill);
-    else if (pillShown) {
+    if (account.kind === 'signed-in') untrack(() => rememberSignedOutClosed(false));
+    if (ended) {
+      if (!untrack(signedOutClosed)) untrack(showSignedOutPill);
+    } else if (pillShown) {
       pillShown = false;
       untrack(logger.hidePill);
     }

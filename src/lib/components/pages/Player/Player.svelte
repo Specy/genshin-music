@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { page } from '$app/state';
@@ -896,6 +896,7 @@
 </script>
 
 <PageMetadata
+  image={SHARE_IMAGES.player}
   text={documentTitle(t('home:player_title', { APP_NAME: game.display.name }))}
   description="Learn how to play songs, play them by hand and record them. Use the approaching circles mode or the guided tutorial to learn sections of a song at your own pace. Share your sheets or import existing ones."
 />

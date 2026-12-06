@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { game } from '$game';
   import AppBackground from '$cmp/theme/AppBackground.svelte';
   import { onMount } from 'svelte';
@@ -996,6 +996,7 @@
 
 <AppBackground page="Composer">
   <PageMetadata
+    image={SHARE_IMAGES.vsrgComposer}
     text={vsrg.name && vsrg.name !== 'Untitled'
       ? documentTitle(`${vsrg.name} - ${t('home:vsrg_composer_name')}`)
       : documentTitle(t('home:vsrg_composer_title', { APP_NAME: game.display.name }))}

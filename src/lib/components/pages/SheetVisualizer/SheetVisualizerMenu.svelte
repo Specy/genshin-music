@@ -28,6 +28,10 @@
     onSettingsUpdate,
     class: cls = '',
     style = '',
+    //the page is useless without a song, so it opens straight onto the song list; bound, so the
+    //page's own "Select song" can open it there again
+    open = $bindable(true),
+    selectedPage = $bindable('Songs'),
   }: {
     currentSong: SerializedSong | null;
     onSongLoaded: (song: SerializedSong) => void;
@@ -35,11 +39,10 @@
     onSettingsUpdate: (update: SettingUpdate) => void;
     class?: ClassValue;
     style?: string;
+    open?: boolean;
+    selectedPage?: string;
   } = $props();
 
-  //the page is useless without a song, so it opens straight onto the song list
-  let selectedPage = $state('Songs');
-  let open = $state(true);
   let wrapperEl: HTMLDivElement | undefined = $state();
 
   // QUIRK: open is read only inside the onOutside closure below, not the effect body, so toggling

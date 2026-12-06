@@ -2,7 +2,7 @@
 export const LIBRARY_EVENTS = [
   /** A search of the Song Library (its page, or the Player's Library tab) is answered, once per new search text; value = the songs on its first page (0 for none). Never the text. */
   'library.search',
-  /** The person changes the Song Library page's order or a filter (the filters' panel, a chip, Clear filters, All games, the made-from line); detail = the group (order, games, kinds, complexity, lengths, instruments, categories, made-from), one event per group the change touched. */
+  /** The person changes the Song Library page's order or a filter (the filters' panel, a chip, Clear filters, All games, the made-from line); detail = the group (order, games, kinds, complexity, lengths, instruments, categories, playable, made-from), one event per group the change touched. */
   'library.filter.changed',
   /** A Published Song's page shows its song, once per song as it first shows; detail = its kind (recorded or composed). */
   'library.song.viewed',

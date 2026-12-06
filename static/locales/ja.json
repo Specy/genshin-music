@@ -1546,6 +1546,12 @@
             "very_hard": "とても難しい"
         },
         "complexity_of": "複雑さ：{{level}}",
+        "playable": "演奏可能",
+        "playable_hint": "1人が楽器1つで最後まで演奏できる曲",
+        "playable_one_instrument": "楽器1つで",
+        "playable_on_one": "楽器1つで演奏可能",
+        "playable_on": "{{instrument}}で演奏可能",
+        "playable_needs_more": "複数の楽器が必要",
         "length": "長さ",
         "length_range": {
             "under-1-min": "1分未満",
@@ -1685,7 +1691,7 @@
             "either": "片手または両手",
             "two-hands": "両手"
         },
-        "complexity_fingers": "片手の指の数：{{number}}",
+        "complexity_fingers+other": "片手に指{{number}}本",
         "complexity_beyond_human": "通常の手演奏の限界を超える箇所あり",
         "complexity_beyond_reason": {
             "too-many-keys": "9キー以上の同時押し",

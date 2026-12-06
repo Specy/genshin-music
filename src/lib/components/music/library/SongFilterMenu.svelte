@@ -73,11 +73,13 @@
 
   const complexity = $derived(facts?.complexity ?? []);
   const lengths = $derived(facts?.lengths ?? []);
+  const playable = $derived(facts?.playable ?? false);
   const chosen = $derived(
     (music.signedIn && place !== null ? 1 : 0) +
       (origin !== null ? 1 : 0) +
       complexity.length +
-      lengths.length
+      lengths.length +
+      (playable ? 1 : 0)
   );
   const counts = $derived(new Intl.NumberFormat(language()));
 
@@ -238,7 +240,9 @@
           <Chip
             on={complexity.includes(level)}
             onclick={() =>
-              onFacts(factsFilter(toggled(complexity, level, COMPLEXITY_LEVELS), lengths))}
+              onFacts(
+                factsFilter(toggled(complexity, level, COMPLEXITY_LEVELS), lengths, playable)
+              )}
           >
             <ComplexityMark {level} tooltip={false} />
             {t(`library:complexity_level.${COMPLEXITY_WORDS[level]}`)}
@@ -252,11 +256,20 @@
         {#each LENGTH_RANGES as range (range)}
           <Chip
             on={lengths.includes(range)}
-            onclick={() => onFacts(factsFilter(complexity, toggled(lengths, range, LENGTH_RANGES)))}
+            onclick={() =>
+              onFacts(factsFilter(complexity, toggled(lengths, range, LENGTH_RANGES), playable))}
           >
             {t(`library:length_range.${range}`)}
           </Chip>
         {/each}
+      </div>
+    </div>
+    <div class="song-filter-group" role="group" aria-labelledby="{id}-playable">
+      <span class="song-filter-name" id="{id}-playable">{t('library:playable')}</span>
+      <div class="song-filter-chips">
+        <Chip on={playable} onclick={() => onFacts(factsFilter(complexity, lengths, !playable))}>
+          {t('library:playable_one_instrument')}
+        </Chip>
       </div>
     </div>
     <div class="song-filter-foot">

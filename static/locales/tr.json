@@ -1550,6 +1550,12 @@
             "very_hard": "Çok zor"
         },
         "complexity_of": "Karmaşıklık: {{level}}",
+        "playable": "Çalınabilir",
+        "playable_hint": "Tek kişinin tek enstrümanla baştan sona çalabileceği şarkılar",
+        "playable_one_instrument": "Tek enstrümanla",
+        "playable_on_one": "Tek enstrümanla çalınabilir",
+        "playable_on": "{{instrument}} ile çalınabilir",
+        "playable_needs_more": "Birden fazla enstrüman gerekir",
         "length": "Süre",
         "length_range": {
             "under-1-min": "1 dk altı",
@@ -1692,7 +1698,8 @@
             "either": "Tek veya iki el",
             "two-hands": "İki el"
         },
-        "complexity_fingers": "El başına parmak: {{number}}",
+        "complexity_fingers+one": "El başına {{number}} parmak",
+        "complexity_fingers+other": "El başına {{number}} parmak",
         "complexity_beyond_human": "Alışılmış el sınırlarının ötesinde",
         "complexity_beyond_reason": {
             "too-many-keys": "Aynı anda 8’dan fazla tuş",

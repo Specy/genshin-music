@@ -2,8 +2,8 @@
 
 <script lang="ts">
   /**
-   * The mini player (the interface study, 3.4 and 3.6) that the Song Library's pages mount at
-   * their foot: a dark bar floating over the page's column (`.floating-bar`, with a fill and a blur
+   * The mini player (the interface study, 3.4 and 3.6) floating at the foot of the Song Library's
+   * pages and the Sheet Visualizer: a dark bar floating over the page's column (`.floating-bar`, with a fill and a blur
    * of its own, which do not follow the theme's transparency), low and thin so that it takes little
    * of the page's height, its buttons drawn smaller than their targets. It holds the song being
    * listened to: play and pause, its title and author, the time played and
@@ -12,15 +12,16 @@
    * on from page to page. It rises in when a listen starts, and sinks out the way it came when the
    * listen ends or is closed.
    *
-   * A page mounts it as the last thing in its scrolling content: while it shows, it leaves room
-   * there as tall as itself, so that the end of the page is never under it. A page may give it
-   * buttons of its own for the song, before "Open song" (`actions`, given the listen's key): the
-   * Song Library's is Download. A listen that carries the address of its song's page (its request's
+   * The Song Library's is mounted once by its layout (LibraryListenBar), so that it stays on screen
+   * from page to page, with no `room`: each page keeps that room itself (MiniPlayerRoom). Mounted by
+   * a page as the last thing in its scrolling content, it leaves that room there itself. A page may
+   * give it buttons of its own for the song, before "Open song" (`actions`, given the listen's key,
+   * or offered through miniPlayerParts by the page under the layout's): the Song Library's is
+   * Download. A listen that carries the address of its song's page (its request's
    * `page`) has "Open song ›", a link to it, unless that page is the one open. While the song
    * loads, one status region that stays says so.
    */
   import { onMount, type Snippet } from 'svelte';
-  import { fly, slide, type TransitionConfig } from 'svelte/transition';
   import { beforeNavigate } from '$app/navigation';
   import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
@@ -33,18 +34,25 @@
   import AppLink from '../AppLink.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip } from '../utility/tooltip';
-  import { listenStore } from '$stores/ListenStore.svelte';
+  import { leavingOf, listenStore } from '$stores/ListenStore.svelte';
   import { songTime } from '$lib/music/listen/time';
   import { language, t } from '$i18n/binding.svelte';
+  import MiniPlayerRoom from './MiniPlayerRoom.svelte';
+  import { miniPlayerLeave, miniPlayerParts } from './miniPlayerParts.svelte';
 
   /** How far an arrow key moves the song, in seconds. */
   const STEP_S = 5;
-  /** How long the player takes to leave: as long as it takes to rise (mini-player-rise). */
-  const LEAVE_MS = 200;
-  /** Its easing, the mirror of the rise's ease-out: slow to start, quick at the end. */
-  const easeIn = (t: number) => t * t * t;
 
-  let { actions }: { actions?: Snippet<[string]> } = $props();
+  let {
+    actions,
+    room = true,
+  }: {
+    /** The page's own buttons for the song; those offered through miniPlayerParts when left out. */
+    actions?: Snippet<[string]>;
+    /** Whether it leaves its room under the page's content itself (MiniPlayerRoom). */
+    room?: boolean;
+  } = $props();
+  const pageActions = $derived(actions ?? miniPlayerParts.actions);
 
   /** The site's base, before every address in the App: '' at the root of its site. */
   const base = resolve('/').replace(/\/$/, '');
@@ -54,7 +62,7 @@
   beforeNavigate((navigation) => {
     if (onlyShallow(navigation)) return;
     if (navigation.to?.url.pathname === navigation.from?.url.pathname) return;
-    listenStore.leavePage({ to: navigation.to?.route.id ?? null, arrived: navigation.complete });
+    listenStore.leavePage(leavingOf(navigation));
   });
 
   const current = $derived(listenStore.current);
@@ -76,8 +84,6 @@
   } | null>(null);
   const dragged = $derived(drag !== null && drag.key === current?.key ? drag.toS : null);
   let bar: HTMLDivElement | undefined = $state();
-  /** How tall the player is, measured, for the room it leaves under the page's content. */
-  let height = $state(0);
   const shownS = $derived(dragged ?? current?.positionS ?? 0);
   const share = $derived(durationS > 0 ? Math.min(1, Math.max(0, shownS / durationS)) : 0);
   /**
@@ -145,22 +151,6 @@
     if (from?.isConnected) from.focus({ preventScroll: true });
   }
 
-  /**
-   * The player's leaving, the mirror of its rise: down and out, and the room it kept under the
-   * page closing with it, so that the end of the page glides back rather than jumps. At once with
-   * less motion asked for, or where the page cannot animate (the test DOM has no Web Animations).
-   */
-  function leave(node: HTMLElement, part: 'bar' | 'room'): TransitionConfig {
-    if (
-      typeof node.animate !== 'function' ||
-      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    )
-      return { duration: 0 };
-    return part === 'bar'
-      ? fly(node, { y: '0.5rem', duration: LEAVE_MS, easing: easeIn })
-      : slide(node, { duration: LEAVE_MS, easing: easeIn });
-  }
-
   function step(event: KeyboardEvent) {
     if (!ready) return;
     const to =
@@ -181,19 +171,16 @@
 
 <!-- Says that the song is loading: there from the start, so that what comes into it is heard. -->
 <div class="mini-player-status" role="status">{loading ? t('library:song_loading') : ''}</div>
+{#if room}
+  <MiniPlayerRoom />
+{/if}
 {#if current !== null}
-  <div
-    class="mini-player-room"
-    aria-hidden="true"
-    style:--mini-player-measured={height > 0 ? `${height}px` : undefined}
-    out:leave={'room'}
-  ></div>
   <div
     class={['mini-player', 'floating-bar']}
     role="region"
     aria-label={t('listen:now_playing')}
-    bind:offsetHeight={height}
-    out:leave={'bar'}
+    bind:offsetHeight={miniPlayerParts.height}
+    out:miniPlayerLeave={'bar'}
   >
     <button
       type="button"
@@ -218,12 +205,22 @@
         </Tooltip>
       {/if}
     </button>
-    <div class="mini-player-song">
-      <div class="mini-player-name">{current.name}</div>
+    {#snippet songInfo()}
+      <span class="mini-player-name">{current.name}</span>
       {#if current.author !== null}
-        <div class="mini-player-author">{current.author}</div>
+        <span class="mini-player-author">{current.author}</span>
       {/if}
-    </div>
+    {/snippet}
+    <!-- The title and author open the song's page too, as "Open song" does, where it has one. -->
+    {#if pageOfSong !== null}
+      <AppLink class={['mini-player-song', 'mini-player-song-page']} href={pageOfSong}>
+        {@render songInfo()}
+      </AppLink>
+    {:else}
+      <div class="mini-player-song">
+        {@render songInfo()}
+      </div>
+    {/if}
     <div class="mini-player-progress">
       {#if loading}
         <!-- Said to a screen reader by the status region, which stays when the time comes. -->
@@ -266,7 +263,7 @@
       {/if}
     </div>
     <div class="mini-player-buttons">
-      {@render actions?.(current.key)}
+      {@render pageActions?.(current.key)}
       {#if pageOfSong !== null}
         <AppLink class="mini-player-song-link" href={pageOfSong}>
           <span class="mini-player-open">{t('library:open_song_page')}</span>
@@ -289,16 +286,6 @@
 {/if}
 
 <style>
-  /* Keeps the end of the page's own content above the player, which is held over it: as tall as
-     the player (measured, and a guess until then) and the space under it, less the page's own
-     padding at its foot (.default-page in App.css, restated here), so that the column's gap
-     before this is all that shows between the content and the player. */
-  .mini-player-room {
-    --mini-player-measured: 3.375rem;
-    flex-shrink: 0;
-    height: calc(var(--mini-player-measured) + 0.625rem - 2rem);
-  }
-
   /* Over the page's column (.default-content-column in App.css): 67.5rem at most, centred in the
      room right of the rail, with the page's own gutters. */
   .mini-player {
@@ -427,11 +414,32 @@
     }
   }
 
-  .mini-player-song {
+  /* The title and its author: a link to the song's page where it has one (AppLink's own <a>, so
+     :global), drawn as the plain text it is otherwise, the title underlined under a pointer. */
+  .mini-player :global(.mini-player-song) {
     display: flex;
     flex: 0 1 15.625rem;
     flex-direction: column;
     min-width: 0;
+  }
+
+  .mini-player :global(.mini-player-song-page) {
+    border-radius: 0.375rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .mini-player :global(.mini-player-song-page:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .mini-player :global(.mini-player-song-page:hover .mini-player-name) {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
   }
 
   .mini-player-name,
@@ -572,7 +580,7 @@
   }
 
   /* A phone: the page's gutters, lower still, the bar's own tighter padding, and its words and
-     buttons smaller. */
+     buttons smaller (MiniPlayerRoom follows its height). */
   @media only screen and (max-width: 920px) {
     .mini-player {
       --mini-player-button: 2.25rem;
@@ -582,10 +590,6 @@
       bottom: 0.25rem;
       gap: 0.25rem 0.5rem;
       border-radius: 0.75rem;
-    }
-
-    .mini-player-room {
-      height: calc(var(--mini-player-measured) + 0.25rem - 0.875rem);
     }
 
     .mini-player-name {
@@ -601,7 +605,7 @@
       flex-wrap: nowrap;
     }
 
-    .mini-player-song {
+    .mini-player :global(.mini-player-song) {
       flex: 0 1 11rem;
     }
 
@@ -610,16 +614,11 @@
     }
   }
 
-  /* The rail is a bar along the bottom in portrait: the player sits just above it, and the page
-     keeps the rail's height and 1rem under its content. */
+  /* The rail is a bar along the bottom in portrait: the player sits just above it. */
   @media screen and (orientation: portrait) {
     .mini-player {
       left: 2rem;
       bottom: calc(var(--menu-size) + 0.25rem);
-    }
-
-    .mini-player-room {
-      height: calc(var(--mini-player-measured) + 0.25rem - 1rem);
     }
   }
 
@@ -637,14 +636,14 @@
       padding-top: 0;
     }
 
-    .mini-player-song {
+    .mini-player :global(.mini-player-song) {
       flex: 1 1 0;
     }
 
     .mini-player-progress {
       order: -1;
       flex-basis: 100%;
-      padding: 0 0.125rem;
+      padding: 0 0.375rem;
     }
 
     .mini-player-bar {

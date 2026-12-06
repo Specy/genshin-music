@@ -48,6 +48,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
 import {ANA, clearLibraryKept, startHarness, visited, type Harness} from './musicHarness.svelte'
 import {openAt, testPage} from './libraryAddress.svelte'
 import SongPage from '../src/lib/components/music/library/SongPage.svelte'
+import LibraryListenBar from '../src/lib/components/music/library/LibraryListenBar.svelte'
 import ReportNote from '../src/lib/components/music/ReportNote.svelte'
 import {songService} from '../src/lib/core/Services/SongService'
 import {songsStore} from '../src/lib/stores/SongsStore.svelte'
@@ -257,8 +258,10 @@ describe('the page in each state', () => {
         const facts = [...target.querySelectorAll('.song-facts .fact-pill')].map(pill => text(pill))
         expect(facts[0]).toBe('Composed')
         expect(facts[1]).toMatch(/^(Very easy|Easy|Medium|Hard|Very hard)$/)
-        expect(facts[2]).toMatch(/^\d+:\d\d$/)
-        expect(facts).toHaveLength(4)
+        // One instrument has a key for every note: named once the song's file is read.
+        expect(facts[2]).toMatch(/^Playable on (one instrument|\w[\w ]*)$/)
+        expect(facts[3]).toMatch(/^\d+:\d\d$/)
+        expect(facts).toHaveLength(5)
         expect(text(target.querySelector('.reviews-average'))).toBe('★ 4.3 4 reviews')
         expect(target.querySelector('.song-description')?.textContent).toBe('A cover.\nThe second half is harder.')
         expect(target.querySelector('.song-category a')?.getAttribute('href')).toBe('/library?category=anime')
@@ -407,6 +410,8 @@ describe('the actions', () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
+        // The mini player is the library layout's, beside the page.
+        show(LibraryListenBar)
         target.querySelector<HTMLButtonElement>('.song-actions .listen-button')?.click()
         await vi.waitFor(() => expect(listenStore.current?.key).toBe(`library:${ids['Moonlit Path']}:1`))
         await vi.waitFor(() => expect(target.querySelector('.mini-player')).not.toBeNull())
@@ -1477,11 +1482,13 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         expect(pressed(stars('Playability'))).toBe(3)
         expect(stars('Playability').map(shape)).toEqual([filled, filled, filled, outline, outline])
         expect(pressed(stars('Accuracy'))).toBe(0)
-        // The score already set, pressed again, sends nothing.
+        // The score already set, pressed again, is taken back: the review is saved without it.
         stars('Playability')[2].click()
-        flushSync()
-        expect(target.querySelector('.your-review-sending')).toBeNull()
-        expect(put).toHaveBeenCalledTimes(2)
+        await vi.waitFor(() => expect(put).toHaveBeenLastCalledWith({songId, overall: 4}))
+        await sent()
+        expect(put).toHaveBeenCalledTimes(3)
+        expect(pressed(stars('Playability'))).toBe(0)
+        expect(stars('Playability').map(shape)).toEqual(Array(5).fill(outline))
     })
 
     it('draws the hero\'s Download in its "again" look once the person has the song, and only then', async () => {
@@ -1568,6 +1575,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         const panel = target.querySelector('.complexity-breakdown')
         expect(text(panel?.querySelector('.complexity-heading') ?? null)).toBe('Complexity breakdown')
         expect(panel?.querySelectorAll('.complexity-pillar')).toHaveLength(5)
-        expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull()
+        // The sheet draws its frames in its own time: beside the breakdown, never held back by it.
+        await vi.waitFor(() => expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull())
     })
 })

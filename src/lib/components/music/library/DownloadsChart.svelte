@@ -4,11 +4,11 @@
   /**
    * A Published Song's Downloads for each of the days the service gives, the oldest first, as a
    * small chart of bars drawn in plain SVG with the theme's colours: one bar for each day, as tall
-   * as its share of the most, on a baseline, with the most of one day written at the left of its
-   * top. On the right of the line above it, beside the caller's `head`, a mark says the Downloads
-   * of these days in all; a mouse pointing at a day says its date and its Downloads there instead,
-   * and a tap or a click chooses a day, which stays chosen, brighter than the others, until the
-   * next. A day is chosen as the press ends, by the main button or a finger that did not move: a
+   * as its share of the most, on a baseline, with the most of one day written over the left end of
+   * its top line ("12 a day"), under the caller's `head` (which says the Downloads of these days in
+   * all). Over the right end of that line, a mark says the date and the Downloads of the day a mouse
+   * points at, or of the day a tap or a click chose, which stays chosen, brighter than the others,
+   * until the next; with no day pointed at or chosen, the mark is empty. A day is chosen as the press ends, by the main button or a finger that did not move: a
    * finger scrolling the page over the chart chooses nothing. The chart itself is hidden from
    * screen readers, which read the same in a table of the days instead: each day's date, and its
    * Downloads with and without a sign-in and in all. "Show as a table" shows that table to anyone,
@@ -47,24 +47,17 @@
   const last = $derived(
     chart.days.length > 0 ? dayWords(chart.days[chart.days.length - 1].day, language()) : ''
   );
-  /** What the mark above the chart can say: the Downloads of these days in all, then each day's. */
-  const marks = $derived([
-    {
-      key: 'total',
-      text: t('own_songs:days_downloads', {
-        count: chart.total,
-        number: numbers.format(chart.total),
-      }),
-    },
-    ...chart.days.map((one) => ({
+  /** What the mark above the chart can say: each day's date and Downloads. */
+  const marks = $derived(
+    chart.days.map((one) => ({
       key: one.day,
       text: t('own_songs:day_downloads', {
         day: dayWords(one.day, language()),
         count: one.total,
         number: numbers.format(one.total),
       }),
-    })),
-  ]);
+    }))
+  );
   /** The total of the days, and the busiest of them: two sentences, each counted on its own. */
   const summary = $derived(
     chart.most === null
@@ -92,37 +85,31 @@
 </script>
 
 <div class="downloads-chart">
-  {#if head !== undefined || chart.most !== null}
-    <div class="downloads-chart-top">
-      <div class="downloads-chart-head">
-        {#if head !== undefined}{@render head()}{/if}
-      </div>
-      {#if chart.most !== null}
-        <!-- Every text the mark can say, laid over each other at the right with one shown, as wide
-             as what it says: the room keeps the width of the longest, so that nothing moves as a
-             day is chosen. -->
-        <div class="downloads-chart-line" aria-hidden="true">
-          {#each marks as mark, index (mark.key)}
-            <span
-              class={[
-                'downloads-chart-mark',
-                { 'downloads-chart-mark-shown': index === (active === null ? 0 : active + 1) },
-              ]}
-            >
-              {mark.text}
-            </span>
-          {/each}
-        </div>
-      {/if}
-    </div>
+  {#if head !== undefined}
+    <div class="downloads-chart-head">{@render head()}</div>
   {/if}
   {#if chart.most === null}
     <div class="downloads-chart-none">{summary}</div>
   {:else}
     <div class="downloads-chart-grid">
-      <span class="downloads-chart-most" aria-hidden="true">{numbers.format(chart.most.total)}</span
-      >
       <div class="downloads-chart-plot" bind:clientWidth={width} aria-hidden="true">
+        <span class="downloads-chart-most">
+          {t('own_songs:axis_most', {
+            count: chart.most.total,
+            number: numbers.format(chart.most.total),
+          })}
+        </span>
+        <!-- Every text the mark can say, laid over each other at the right with at most one shown,
+             as wide as what it says. -->
+        <div class="downloads-chart-line">
+          {#each marks as mark, index (mark.key)}
+            <span
+              class={['downloads-chart-mark', { 'downloads-chart-mark-shown': index === active }]}
+            >
+              {mark.text}
+            </span>
+          {/each}
+        </div>
         <svg
           role="presentation"
           class={['downloads-chart-svg', { 'downloads-chart-svg-chosen': active !== null }]}
@@ -233,29 +220,23 @@
     min-width: 0;
   }
 
-  /* The caller's head on the left and the mark on the right, on one line above the chart while
-     the head keeps room enough; the mark under it on the right where it does not. */
-  .downloads-chart-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.3rem 0.6rem;
-  }
-
   .downloads-chart-head {
-    flex: 1 1 10rem;
     min-width: 0;
   }
 
+  /* Over the right end of the chart's top line, in the room above it that the most of one day
+     shares on the left. */
   .downloads-chart-line {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
     display: grid;
     justify-items: end;
-    min-width: 0;
-    max-width: 100%;
-    margin-left: auto;
-    padding-top: 0.2rem;
+    max-width: 70%;
+    padding-bottom: 0.2rem;
     font-size: 0.8rem;
     font-variant-numeric: lining-nums tabular-nums;
+    pointer-events: none;
   }
 
   .downloads-chart-mark {
@@ -282,17 +263,16 @@
     opacity: 0.8;
   }
 
-  /* The most of one day at the left of the chart's top line, as an axis has it; the days under the
-     chart. */
+  /* The chart with the days under it; the most of one day stands over the left end of its top
+     line, in the room left above it. */
   .downloads-chart-grid {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 0.4rem;
-    margin-top: 0.3rem;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 1.6rem;
   }
 
   .downloads-chart-plot {
-    grid-column: 2;
+    position: relative;
     min-width: 0;
   }
 
@@ -303,14 +283,16 @@
   }
 
   .downloads-chart-most {
-    grid-row: 1;
-    grid-column: 1;
-    align-self: start;
-    font-size: 0.7rem;
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    padding-bottom: 0.2rem;
+    color: var(--text-quiet);
+    font-size: 0.75rem;
     line-height: 1;
     font-variant-numeric: lining-nums tabular-nums;
-    opacity: 0.75;
-    transform: translateY(-40%);
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   .downloads-chart-top-line {
@@ -349,7 +331,6 @@
   }
 
   .downloads-chart-axis {
-    grid-column: 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

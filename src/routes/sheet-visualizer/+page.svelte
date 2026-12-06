@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { documentTitle } from '$lib/seo';
+  import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { game } from '$game';
@@ -27,6 +27,7 @@
   import { SheetFollow } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
   import ListenButton from '$cmp/music/ListenButton.svelte';
   import MiniPlayer from '$cmp/music/MiniPlayer.svelte';
+  import IconMusic from '~icons/fa6-solid/music';
 
   let sheet = $state<VisualSong | null>(null);
   let currentSong = $state<SerializedSong | null>(null);
@@ -37,6 +38,14 @@
   // through handleSettingChange. The values below are read off this rather than held
   // separately, so there is one source for each.
   let settings = $state(settingsService.getDefaultSheetVisualizerSettings());
+  // The menu's state, bound: it opens on its song list, and "Select song" opens it there again.
+  let menuOpen = $state(true);
+  let menuPage = $state('Songs');
+
+  function openSongList() {
+    menuPage = 'Songs';
+    menuOpen = true;
+  }
 
   const keyboardLayout = $derived(settings.noteNameType.value);
   // THE TEXT UNDER THE SHEET is written in the frames' own note names, except when the frames show
@@ -213,6 +222,8 @@
 <DefaultPage excludeMenu={true} class="page-no-print">
   {#snippet menu()}
     <SheetVisualizerMenu
+      bind:open={menuOpen}
+      bind:selectedPage={menuPage}
       class="no-print"
       onSongLoaded={(song) => (currentSong = song)}
       {currentSong}
@@ -221,6 +232,7 @@
     />
   {/snippet}
   <PageMetadata
+    image={SHARE_IMAGES.sheetVisualizer}
     text={pageTitle}
     description="Learn a sheet in a visual way, convert the song into text format or print it as pdf"
   />
@@ -236,17 +248,22 @@
         <h2 class="sheet-title text-ellipsis" style="margin-top:0.8rem">
           {currentSong ? currentSong.name : t('sheet_visualizer:no_song_selected')}
         </h2>
-        {#if currentSong && listenRequest}
-          <!-- The 0.4rem that used to be an inline margin-left is the .sheet-header gap now:
-               identical spacing between the two while they sit side by side, and nothing inline
-               for the portrait rule (which stacks them) to have to fight with !important. -->
-          <div class="sheet-actions">
+        <!-- The 0.4rem that used to be an inline margin-left is the .sheet-header gap now:
+             identical spacing between the two while they sit side by side, and nothing inline
+             for the portrait rule (which stacks them) to have to fight with !important. -->
+        <div class="sheet-actions">
+          {#if currentSong && listenRequest}
             <ListenButton song={listenRequest} labelled />
             <AppButton onclick={printSheet} style="min-width:fit-content">
               {t('sheet_visualizer:print_as_pdf')}
             </AppButton>
-          </div>
-        {/if}
+          {/if}
+          <!-- Opens the menu on its song list, as the page opens. -->
+          <AppButton onclick={openSongList} style="min-width:fit-content">
+            {#snippet icon()}<IconMusic />{/snippet}
+            {t('common:select_song')}
+          </AppButton>
+        </div>
       </div>
       <div style="color:var(--background-text)">
         {t('sheet_visualizer:sheet_visualizer_instructions')}

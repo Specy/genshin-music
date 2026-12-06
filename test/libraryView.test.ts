@@ -35,7 +35,7 @@ describe('the address of the Song Library', () => {
     })
 
     it('reads every filter, the order and the search it holds', () => {
-        expect(read('q=+moon+river+&sort=newest&games=all&kind=composed&complexity=2&complexity=4&length=over-5-min&instrument=Lyre&instrument=Piano&category=anime')).toEqual({
+        expect(read('q=+moon+river+&sort=newest&games=all&kind=composed&complexity=2&complexity=4&length=over-5-min&instrument=Lyre&instrument=Piano&category=anime&playable=1')).toEqual({
             search: 'moon river',
             order: 'newest',
             allGames: true,
@@ -44,8 +44,13 @@ describe('the address of the Song Library', () => {
             lengths: ['over-5-min'],
             instruments: ['Lyre', 'Piano'],
             categories: ['anime'],
+            playable: true,
             madeFrom: '',
         })
+        // "Playable" is on with 1 alone, and is written back so.
+        expect(read('playable=yes').playable).toBe(false)
+        expect(read('').playable).toBe(false)
+        expect(libraryAddress({...EMPTY_VIEW, playable: true}).toString()).toBe('playable=1')
     })
 
     it('drops what the Contract does not know or would refuse', () => {
@@ -132,7 +137,7 @@ describe('the query a view sends', () => {
     })
 
     it('sends each filter as the Contract names it, and the cursor of the page before', () => {
-        const view = read('q=moon&sort=newest&games=all&kind=recorded&complexity=1&length=under-1-min&instrument=Piano&category=pop')
+        const view = read('q=moon&sort=newest&games=all&kind=recorded&complexity=1&length=under-1-min&instrument=Piano&category=pop&playable=1')
         expect(queryOf(view, 'sky', 'cursor-1')).toEqual({
             game: 'sky',
             order: 'newest',
@@ -145,14 +150,15 @@ describe('the query a view sends', () => {
             lengths: ['under-1-min'],
             instruments: ['Piano'],
             categories: ['pop'],
+            fitsOneKeyboard: true,
         })
     })
 })
 
 describe('choosing filters', () => {
     it('counts the filters chosen and clears them, keeping the search and the order', () => {
-        const view = read('q=moon&sort=newest&games=all&kind=recorded&complexity=1&complexity=2')
-        expect(filtersChosen(view)).toBe(4)
+        const view = read('q=moon&sort=newest&games=all&kind=recorded&complexity=1&complexity=2&playable=1')
+        expect(filtersChosen(view)).toBe(5)
         expect(narrowed(view)).toBe(true)
         expect(withoutFilters(view)).toEqual({...EMPTY_VIEW, search: 'moon', order: 'newest'})
         expect(narrowed({...EMPTY_VIEW, order: 'newest'})).toBe(false)

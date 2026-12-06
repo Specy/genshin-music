@@ -1546,6 +1546,12 @@
             "very_hard": "Sangat sulit"
         },
         "complexity_of": "Kerumitan: {{level}}",
+        "playable": "Bisa dimainkan",
+        "playable_hint": "Lagu yang bisa dimainkan satu orang sampai selesai dengan satu instrumen",
+        "playable_one_instrument": "Dengan satu instrumen",
+        "playable_on_one": "Bisa dimainkan dengan satu instrumen",
+        "playable_on": "Bisa dimainkan dengan {{instrument}}",
+        "playable_needs_more": "Perlu lebih dari satu instrumen",
         "length": "Durasi",
         "length_range": {
             "under-1-min": "Di bawah 1 mnt",
@@ -1685,7 +1691,7 @@
             "either": "Satu atau dua tangan",
             "two-hands": "Dua tangan"
         },
-        "complexity_fingers": "Jari per tangan: {{number}}",
+        "complexity_fingers+other": "{{number}} jari per tangan",
         "complexity_beyond_human": "Melampaui batas tangan pada umumnya",
         "complexity_beyond_reason": {
             "too-many-keys": "Lebih dari 8 tombol sekaligus",
