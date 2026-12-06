@@ -196,13 +196,14 @@ describe('the account page\'s card', () => {
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
         // Their number beside the heading, once they are read.
         expect(text(field('h2'))).toBe('Your published songs 3')
-        // No average before a Review: says so, then the Downloads, quiet at none.
-        expect(all('.own-songs-row').map(row => `${text(row.querySelector('.own-songs-main'))} ${text(row.querySelector('.own-songs-figures'))}`)).toEqual([
-            'Paper Boats Public No reviews yet 0',
-            'Old Tune Hidden No reviews yet 0',
-            'Starfall Overture Public 4.0 1.2K',
+        // Its title, its state, then the strip's three columns: no average before a Review (says so),
+        // the Downloads and the Remixes, quiet at none.
+        expect(all('.own-songs-row').map(row => `${text(row.querySelector('.own-songs-main'))} ${text(row.querySelector('.own-songs-state'))} ${text(row.querySelector('.own-songs-figures'))}`)).toEqual([
+            'Paper Boats Public No reviews yet 0 0',
+            'Old Tune Hidden No reviews yet 0 0',
+            'Starfall Overture Public 4.0 1.2K 1',
         ])
-        expect(all('.own-songs-row')[0].querySelectorAll('[role="img"]')).toHaveLength(1)
+        expect(all('.own-songs-row')[0].querySelectorAll('[role="img"]')).toHaveLength(2)
         // A hidden song's row is marked, with a sign before its state, and a strip under it says why.
         expect(all('.own-songs-row').map(row => row.classList.contains('own-songs-row-hidden'))).toEqual([false, true, false])
         expect(all('.own-songs-row')[1].querySelector('.own-songs-state svg')).not.toBeNull()
@@ -216,6 +217,7 @@ describe('the account page\'s card', () => {
         expect(all('[role="img"]', starfall).map(figure => figure.getAttribute('aria-label'))).toEqual([
             'Average: 4.0 out of 5 stars, from 4 reviews',
             '1.2K downloads',
+            '1 remix',
         ])
         // A hidden song has no page to open.
         expect(starfall.querySelector('a')?.getAttribute('href')).toMatch(/^\/library\/song\/song\w+\/starfall-overture$/)

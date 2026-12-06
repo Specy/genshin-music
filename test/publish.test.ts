@@ -431,7 +431,7 @@ describe('publishing a song', () => {
         await openForm(id)
         type(titleField(), 'Starfall')
         publishButton()?.click()
-        await vi.waitFor(() => expect(text(field('.publish-song-message'))).toContain('The Song Library could not take this.'))
+        await vi.waitFor(() => expect(text(field('.publish-song-message'))).toContain("Couldn't send this."))
         expect(text(field('.publish-song-message'))).not.toContain('connection')
         expect(titleField()?.value).toBe('Starfall')
     })
@@ -482,7 +482,7 @@ describe('publishing a song', () => {
         const short = await ownSong({...buildComposedSong().serialize(), name: 'Tiny'})
         await openForm(short)
         publishButton()?.click()
-        await vi.waitFor(() => expect(text(songMessage())).toBe('This song is too short to publish. It needs at least 10 notes over 2 seconds.'))
+        await vi.waitFor(() => expect(text(songMessage())).toBe('This song is too short to publish. It needs at least 10 notes and must last at least 2 seconds.'))
         closePage()
 
         // The check of the text does not answer: try again later.

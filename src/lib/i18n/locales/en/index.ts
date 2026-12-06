@@ -1508,15 +1508,19 @@ export const i18n_en = {
     sign_in_expired: 'Signing in took too long. Try again.',
     sign_in_unavailable: "Couldn't reach the sign-in service. Try again in a few minutes.",
     account_suspended: 'Your account is suspended. Your songs on this device stay here.',
-    account_closed: 'Your account is closing. Your songs on this device stay here.',
+    // A Closed Account: its deletion was asked for and is waiting out its days; signing in on the
+    // accounts site offers to cancel it.
+    account_closed:
+      'Your account is waiting to be deleted. To keep it, sign in on the accounts site and cancel the deletion. Your songs on this device stay here.',
     account_removed: 'Your account was removed. Your songs on this device stay here.',
     // wait is how long the service asks the app to wait, already written in the language of the
     // page as a time from now, such as "in 30 seconds" or "in 2 hours".
     rate_limited: 'Too many requests. Try again {{wait}}.',
     no_answer: "Couldn't reach the service. Check your connection and try again.",
-    // The service could not take what the app sent: a fault of the app, or of what was typed.
+    // The service could not take what the app sent: a fault of the app, or of what was typed. Said
+    // for songs, profiles and reports alike, so it names none of them.
     input_refused:
-      'The Song Library could not take this. Check what you typed and try again. If it keeps happening, update the app.',
+      "Couldn't send this. Check what you entered and try again. If it keeps happening, update the app.",
     // A song the person chose to keep in their account is too large to be kept there.
     file_too_large:
       '"{{song_name}}" is too large to keep in your account. It stays on this device.',
@@ -1532,8 +1536,9 @@ export const i18n_en = {
     wrong_game: 'This song is for {{app}}. Publish it from {{app}}.',
     // A chart is a song of the VSRG (rhythm game) modes.
     chart_not_accepted: 'Rhythm game charts cannot be published yet.',
+    // Refused when it has fewer notes than notes, or lasts less than seconds: either one.
     empty_song:
-      'This song is too short to publish. It needs at least {{notes}} notes over {{seconds}} seconds.',
+      'This song is too short to publish. It needs at least {{notes}} notes and must last at least {{seconds}} seconds.',
     already_in_library: 'This song is already in the Song Library.',
     notes_hidden_by_owner:
       "You can't publish this song because a song with the same notes was hidden from the Song Library.",
@@ -2092,7 +2097,7 @@ export const i18n_en = {
     show_all_games: 'Show songs from all games',
     empty: 'No songs in the Song Library yet.',
     offline:
-      'You are offline. The Song Library needs a connection. Your own songs are all on this device.',
+      'You are offline. The Song Library needs a connection. You can still play the songs on this device.',
     open_player: 'Open the Player',
     no_answer: "Couldn't reach the Song Library.",
     try_again: 'Try again',
@@ -2135,7 +2140,7 @@ export const i18n_en = {
     // The heading over the ways to open the song (Play, Practice, Approach, Edit a copy), and the
     // short line under each of them.
     open_in: 'Open song',
-    play_hint: 'Free play on the keyboard',
+    play_hint: 'Hear it played on the keyboard',
     practice_hint: 'The song waits for each note',
     approach_hint: 'Hit notes as the circles close',
     edit_copy_hint: 'Rearrange it in the Composer',
@@ -2515,12 +2520,13 @@ export const i18n_en = {
     song_changed: '"{{song_name}}" changed before it could move. Try again.',
     // The person has to pick one of the two versions before the song can move.
     choose_first: '"{{song_name}}" changed on another device. Choose which version to keep first.',
-    // Said after a message that a song was added, imported or copied.
-    added_to_account: 'Kept in your account.',
+    // Said after a message that a song was added, imported or copied. The song may still be on its
+    // way to the account when this is said.
+    added_to_account: 'Syncing to your account.',
     added_to_device: 'Saved only on this device.',
     // Songs added together, some kept in the account and some only on this device. account and
     // device are numbers of songs.
-    added_mixed: 'Kept in your account: {{account}}. Kept only on this device: {{device}}.',
+    added_mixed: 'Syncing to your account: {{account}}. Only on this device: {{device}}.',
     // message is the message that a song was added; place is one of the two sentences above, on a
     // line of its own.
     with_place: '{{message}}\n{{place}}',

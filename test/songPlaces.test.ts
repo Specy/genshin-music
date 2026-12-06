@@ -959,7 +959,7 @@ describe('a song added with no question', () => {
             const [id] = await add(harness, 'Paper Boats')
             sayWithPlace('Cloned song: "A"', text => said.push(text), [id])
             await vi.waitFor(() => expect(said).toHaveLength(2))
-            expect(said[1]).toBe('Cloned song: "A"\nKept in your account.')
+            expect(said[1]).toBe('Cloned song: "A"\nSyncing to your account.')
             expect(testSync.state.songs.has(id)).toBe(true)
         } finally {
             stop()
@@ -977,7 +977,7 @@ describe('a song added with no question', () => {
             expect(harness.engine.placeForNewSong(false).place).toBe('device')
             const said: string[] = []
             sayWithPlace('Added', text => said.push(text), [id])
-            await vi.waitFor(() => expect(said).toEqual(['Added\nKept in your account.']))
+            await vi.waitFor(() => expect(said).toEqual(['Added\nSyncing to your account.']))
         } finally {
             stop()
         }
@@ -991,7 +991,7 @@ describe('a song added with no question', () => {
             const ids = await add(harness, 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven')
             const said: string[] = []
             sayWithPlace('Imported 7 songs', text => said.push(text), ids)
-            await vi.waitFor(() => expect(said).toEqual(['Imported 7 songs\nKept in your account: 2. Kept only on this device: 5.']))
+            await vi.waitFor(() => expect(said).toEqual(['Imported 7 songs\nSyncing to your account: 2. Only on this device: 5.']))
             expect([...testSync.state.songs.keys()].sort()).toEqual(['song-new-0', 'song-new-1'])
         } finally {
             stop()

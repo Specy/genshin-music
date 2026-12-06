@@ -694,7 +694,7 @@ describe('the account page', () => {
         harness.standIn.refuseAccount('closed')
         await testAccountStore.refresh()
         show(AccountPage)
-        expect(text()).toContain('Your account is closing. Your songs on this device stay here.')
+        expect(text()).toContain('Your account is waiting to be deleted. To keep it, sign in on the accounts site and cancel the deletion. Your songs on this device stay here.')
         expect(button('Sign out').disabled).toBe(false)
     })
 })

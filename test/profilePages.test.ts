@@ -444,7 +444,7 @@ describe('another author\'s profile', () => {
             openAt(`/library/author/${MIRA.id}`)
             show(AuthorPage)
             await vi.waitFor(() => expect(text()).toContain('You\'re offline. Reconnect to view this profile.'))
-            expect(text()).not.toContain('Your own songs are all on this device')
+            expect(text()).not.toContain('You can still play the songs on this device')
         } finally {
             Object.defineProperty(navigator, 'onLine', {value: true, configurable: true})
         }

@@ -532,7 +532,7 @@ describe('the states of the list', () => {
         harness.standIn.setOffline(true)
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         show(LibraryPage)
-        await vi.waitFor(() => expect(text()).toContain('You are offline. The Song Library needs a connection. Your own songs are all on this device.'))
+        await vi.waitFor(() => expect(text()).toContain('You are offline. The Song Library needs a connection. You can still play the songs on this device.'))
         button('Open the Player').click()
         await vi.waitFor(() => expect(visits).toContain('/player'))
     })

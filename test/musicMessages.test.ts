@@ -87,7 +87,7 @@ describe('the music messages', () => {
         expectComplete(HANDLE_RULES_MESSAGE)
         // A call the service could not take is never said as being offline.
         expect(musicText(messageOf({code: 'INPUT_REFUSED'}) ?? {key: 'no_answer'})).toBe(
-            'The Song Library could not take this. Check what you typed and try again. If it keeps happening, update the app.')
+            "Couldn't send this. Check what you entered and try again. If it keeps happening, update the app.")
     })
 
     it('say how long to wait as the service gives it, in seconds, minutes or hours rounded up, the way each language says a wait', () => {
