@@ -1463,8 +1463,16 @@
   /* Cap the song-picker panel at 60vh so Step 2 stays visible; header and search stay pinned
      above while only the song list scrolls. */
   .publish-page :global(.publish-picker-panel) {
+    /* The panel body's bottom padding (PanelCard), which the song list reaches across. */
+    --publish-pick-end: 1.375rem;
     max-height: 60vh;
     overflow: hidden;
+  }
+
+  @media only screen and (max-width: 920px) {
+    .publish-page :global(.publish-picker-panel) {
+      --publish-pick-end: 0.875rem;
+    }
   }
 
   .publish-page :global(.publish-picker-panel .panel-card-head) {
@@ -1574,17 +1582,43 @@
     opacity: 0.85;
   }
 
+  /* THE LIST REACHES FROM THE SEARCH BOX TO THE CARD'S BOTTOM EDGE, as the App's other scrollers
+     do (App.css, .panel-content-wrapper): it takes the gap above it and the body's bottom padding as
+     its own padding, and the mask fades rows out across both bands, so a row scrolled past
+     disappears under the search box and at the card's edge rather than being cut off. Scrolled to
+     either end, nothing is in a band and nothing fades. The scrollbar's track stays out of the
+     bands, and scroll-padding keeps a focused row clear of them. */
   .publish-pick-list {
+    --publish-pick-start: 1rem;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     gap: 0.5rem;
     min-height: 0;
-    margin: 0;
-    padding: 0.125rem 0.25rem 0.125rem 0.125rem;
+    margin: calc(-1 * var(--publish-pick-start)) 0 calc(-1 * var(--publish-pick-end));
+    padding: var(--publish-pick-start) 0.25rem var(--publish-pick-end) 0.125rem;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: var(--publish-pick-start) var(--publish-pick-end);
     list-style: none;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--publish-pick-start),
+      #000 calc(100% - var(--publish-pick-end)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--publish-pick-start),
+      #000 calc(100% - var(--publish-pick-end)),
+      transparent
+    );
+  }
+
+  .publish-pick-list::-webkit-scrollbar-track {
+    margin-block: var(--publish-pick-start) var(--publish-pick-end);
   }
 
   /* The whole row picks: the Pick button's target covers it. */
