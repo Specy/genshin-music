@@ -106,9 +106,11 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
     case 'CURSOR_NOT_VALID':
       return null;
     // The Listening Limit's refusals [0042] are said by a question of their own, which offers signing
-    // in (library/listeningPrompts.ts), never by a toast.
+    // in (library/listeningPrompts.ts), never by a toast; a check of proof of work the service does
+    // not offer is never said: the read goes with no pass.
     case 'CHECK_NEEDED':
     case 'CHECK_FAILED':
+    case 'WORK_NOT_OFFERED':
     case 'PASS_NEEDED':
     case 'LISTENING_LIMIT_REACHED':
       return null;

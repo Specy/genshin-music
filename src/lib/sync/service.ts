@@ -85,7 +85,9 @@ export type SignInState = Of<typeof Contract.SignInState>;
 
 /**
  * An error the Contract declares, as the App holds it: its code, with its data spread in. Read
- * from the client's own error types, so that each code carries exactly the data the Contract says.
+ * from the client's own error types, so that each code carries exactly the data the Contract says;
+ * data the Contract makes optional (CHECK_NEEDED's `checks`) is spread in as fields that may be
+ * missing.
  */
 export type ContractErrorView<E> = E extends {
   readonly code: infer C extends string;
@@ -94,7 +96,9 @@ export type ContractErrorView<E> = E extends {
 }
   ? unknown extends D
     ? { readonly code: C }
-    : { readonly code: C } & View<D>
+    : undefined extends D
+      ? { readonly code: C } & Partial<View<Exclude<D, undefined>>>
+      : { readonly code: C } & View<D>
   : never;
 
 /** The App's own codes: a call that got no answer the Contract knows, and one whose input was refused. */
