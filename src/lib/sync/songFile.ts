@@ -1,14 +1,18 @@
 /**
  * A song's file as it travels to and from the music App Service: the song exactly as the device
  * stores it, as JSON, compressed with gzip by fflate, which the app already ships for its backups.
- * gzip because every runtime can open it (a browser's DecompressionStream, a Worker, any tool), and
- * fflate's synchronous gzip because it is already in the bundle and needs no stream plumbing.
+ * gzip because every runtime can open it (a browser's DecompressionStream, a Worker, any tool).
+ * The synchronous helpers here run inside the song-file Web Worker (./songFile.worker.ts, via
+ * ./songFileWorker.ts) in the browser and directly in Node/tests/SSR.
  */
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import type { SerializedSong, SongType } from '$core/Songs/Song.svelte';
 
 /** The compression a song's file is sent with, by name. */
 export const SONG_FILE_COMPRESSION = 'gzip';
+
+/** Default deflate level: within ~0–5% of level 9 in size while faster to compress. */
+export const SONG_FILE_GZIP_LEVEL = 6;
 
 const SONG_TYPES: readonly SongType[] = ['recorded', 'composed', 'midi', 'vsrg'];
 
@@ -44,7 +48,9 @@ function withoutDbKey(song: SerializedSong): Record<string, unknown> {
 }
 
 export function encodeSongFile(song: SerializedSong): Uint8Array<ArrayBuffer> {
-  return new Uint8Array(gzipSync(strToU8(JSON.stringify(withoutDbKey(song))), { level: 9 }));
+  return new Uint8Array(
+    gzipSync(strToU8(JSON.stringify(withoutDbKey(song))), { level: SONG_FILE_GZIP_LEVEL })
+  );
 }
 
 /**

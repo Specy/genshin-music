@@ -206,6 +206,34 @@ describe('the page opening', () => {
         expect(playedOn()).toEqual([first, late])
     })
 
+    it('does not open again what replaces a placeholder that has opened: it takes the opening up where it is', async () => {
+        const placeholder = block('div')
+        const shapes = [block('header'), block()]
+        placeholder.append(...shapes)
+        root.append(placeholder)
+        open(root)
+        expect(playedOn()).toEqual(shapes)
+
+        // The content arrives at once: it carries on from where the placeholder's opening was.
+        const page = block('div')
+        const parts = [block('header'), block(), block()]
+        page.append(...parts)
+        placeholder.replaceWith(page)
+        await mutationsDelivered()
+        expect(playedOn().slice(2)).toEqual(parts)
+        const delays = played.slice(2).map(play => Number(play.options.delay))
+        for (const [index, delay] of delays.entries()) expect(delay).toBeLessThanOrEqual(index * 45)
+        const now = performance.now()
+
+        // Once the opening is over, what replaces the content is simply there.
+        const spy = vi.spyOn(performance, 'now').mockReturnValue(now + 1000)
+        const again = [block(), block()]
+        page.replaceWith(...again)
+        await mutationsDelivered()
+        spy.mockRestore()
+        expect(again.some(part => played.some(play => play.element === part))).toBe(false)
+    })
+
     it.each([
         ['a key is pressed', () => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'a'}))],
         ['the pointer is pressed', () => window.dispatchEvent(new Event('pointerdown'))],

@@ -1,5 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
-import {SONG_FILE_COMPRESSION, decodeSongFile, encodeSongFile, sameContent, sameSong} from '../src/lib/sync/songFile'
+import {SONG_FILE_COMPRESSION, SONG_FILE_GZIP_LEVEL, decodeSongFile, encodeSongFile, sameContent, sameSong} from '../src/lib/sync/songFile'
+import {handleSongFileMessage, type SongFileWorkerRequest, type SongFileWorkerResponse} from '../src/lib/sync/songFile.worker'
+import {createSongFileCodec, type SongFileWorkerLike} from '../src/lib/sync/songFileWorker'
 import {SONG_FILE_MAX_BYTES} from '../src/lib/sync/service'
 import {MUSIC_SERVICE_ORIGIN, isMusicServiceAddress} from '../src/lib/sync/config'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
@@ -59,10 +61,133 @@ describe('a song\'s file as it travels', () => {
         expect(sameSong(song, {...song, bpm: song.bpm + 1})).toBe(false)
     })
 
+    it('uses level 6 gzip compression', () => {
+        expect(SONG_FILE_GZIP_LEVEL).toBe(6)
+    })
+
     it('two songs hold the same content when only their ID, name, folder or memory of the Song Library differ', () => {
         expect(sameContent(song, {...song, id: 'other', name: 'Renamed', folderId: 'folder-1'})).toBe(true)
         expect(sameContent(song, {...song, library: {publishedAs: {id: 'published-song-00042'}}})).toBe(true)
         expect(sameContent(song, {...song, bpm: song.bpm + 1})).toBe(false)
+    })
+
+    describe('worker codec', () => {
+        function fakeWorker() {
+            const messageListeners: Array<(event: MessageEvent<SongFileWorkerResponse>) => void> = []
+            const errorListeners: Array<() => void> = []
+            const inbox: SongFileWorkerRequest[] = []
+            let terminated = false
+            const worker: SongFileWorkerLike = {
+                postMessage(message) {
+                    inbox.push(message)
+                },
+                addEventListener(type: 'message' | 'error' | 'messageerror', listener: unknown) {
+                    if (type === 'message') messageListeners.push(listener as (event: MessageEvent<SongFileWorkerResponse>) => void)
+                    else errorListeners.push(listener as () => void)
+                },
+                terminate() {
+                    terminated = true
+                },
+            }
+            return {
+                worker,
+                inbox,
+                isTerminated: () => terminated,
+                deliver(index = 0) {
+                    const [request] = inbox.splice(index, 1)
+                    const {response} = handleSongFileMessage(request)
+                    for (const listener of messageListeners) listener({data: response} as MessageEvent<SongFileWorkerResponse>)
+                },
+                crash() {
+                    for (const listener of errorListeners) listener()
+                },
+            }
+        }
+
+        it('round-trips encode and decode through a reused worker, even out of order', async () => {
+            const created: ReturnType<typeof fakeWorker>[] = []
+            const codec = createSongFileCodec(() => {
+                const next = fakeWorker()
+                created.push(next)
+                return next.worker
+            }, 0)
+
+            const second = {...song, id: 'song-2', bpm: song.bpm + 10}
+            const firstEncode = codec.encode(song)
+            const secondEncode = codec.encode(second)
+            expect(created).toHaveLength(1)
+            expect(created[0].inbox).toHaveLength(2)
+
+            // Resolve second before first to verify ID correlation.
+            created[0].deliver(1)
+            created[0].deliver(0)
+            const [bytes1, bytes2] = await Promise.all([firstEncode, secondEncode])
+
+            const decode1 = codec.decode(bytes1, 'song-1')
+            const decode2 = codec.decode(bytes2, 'song-2')
+            created[0].deliver(0)
+            created[0].deliver(0)
+            const [back1, back2] = await Promise.all([decode1, decode2])
+
+            expect(back1 && sameSong(back1, song)).toBe(true)
+            expect(back2 && sameSong(back2, second)).toBe(true)
+            // Caller's Uint8Array must stay intact (never detached).
+            expect(bytes1.byteLength).toBeGreaterThan(0)
+            expect(bytes2.byteLength).toBeGreaterThan(0)
+            codec.dispose()
+            expect(created[0].isTerminated()).toBe(true)
+        })
+
+        it('falls back synchronously when workers are unavailable, throw, or crash mid-flight', async () => {
+            const noWorker = createSongFileCodec(() => null, 0)
+            const syncBytes = await noWorker.encode(song)
+            const syncBack = await noWorker.decode(syncBytes, 'song-1')
+            expect(syncBack && sameSong(syncBack, song)).toBe(true)
+
+            const crashing = fakeWorker()
+            let spawns = 0
+            const codec = createSongFileCodec(() => {
+                spawns += 1
+                return crashing.worker
+            }, 0)
+            const inFlight = codec.encode(song)
+            crashing.crash()
+            const recovered = await inFlight
+            expect(crashing.isTerminated()).toBe(true)
+            expect(decodeSongFile(recovered, 'song-1')).not.toBeNull()
+            // Subsequent calls stay on the synchronous fallback rather than respawning a broken worker.
+            const after = await codec.encode(song)
+            expect(spawns).toBe(1)
+            expect(decodeSongFile(after, 'song-1')).not.toBeNull()
+        })
+
+        it('terminates an idle worker and respawns lazily on the next call', async () => {
+            vi.useFakeTimers()
+            try {
+                const created: ReturnType<typeof fakeWorker>[] = []
+                const codec = createSongFileCodec(() => {
+                    const next = fakeWorker()
+                    created.push(next)
+                    return next.worker
+                }, 500)
+
+                const p1 = codec.encode(song)
+                created[0].deliver(0)
+                await p1
+                expect(created[0].isTerminated()).toBe(false)
+
+                vi.advanceTimersByTime(500)
+                expect(created[0].isTerminated()).toBe(true)
+
+                const p2 = codec.encode(song)
+                expect(created).toHaveLength(2)
+                created[1].deliver(0)
+                await p2
+                codec.dispose()
+            } finally {
+                vi.useRealTimers()
+            }
+        })
     })
 })
 

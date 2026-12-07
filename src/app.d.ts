@@ -37,11 +37,13 @@ declare global {
       /**
        * The song the Player opens when this navigation arrives, handed to it by the Song Library
        * (src/lib/stores/PlayerSongRoute.ts); in no other entry: one of the person's songs by its
-       * ID, in a mode, or a song not theirs by the name it is held under for this navigation.
+       * ID, in a mode, a song not theirs by the name it is held under for this navigation, or
+       * `reveal` to open its folder in the Songs panel and center it without playing it.
        */
       handedSong?:
         | { readonly id: string; readonly mode?: 'practice' | 'approaching' }
-        | { readonly unsaved: string };
+        | { readonly unsaved: string }
+        | { readonly reveal: string };
       /**
        * The Published Song just published from this App, as its page opens after the publishing
        * (src/lib/components/music/library/PublishPage.svelte): the page says so, published first or

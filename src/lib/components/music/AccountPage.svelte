@@ -618,10 +618,9 @@
   .account-warning {
     position: relative;
     padding: 0.625rem 0.875rem;
-    border: 1px solid var(--orange);
-    border-left-width: 0.25rem;
-    border-radius: 0.625rem;
-    background-color: color-mix(in srgb, var(--orange) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--orange) 65%, transparent);
+    border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--orange) 12%, transparent);
     font-weight: 600;
   }
 

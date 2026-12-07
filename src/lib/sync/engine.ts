@@ -80,7 +80,8 @@ import {
   type ServiceErrorCode,
   type SongVersion,
 } from './service';
-import { decodeSongFile, encodeSongFile, sameContent, sameSong } from './songFile';
+import { sameContent, sameSong } from './songFile';
+import { decodeSongFileInWorker, encodeSongFileInWorker } from './songFileWorker';
 import { serializedCopy } from '$core/Songs/songLibrary';
 import { inTabLock, type SyncLock, type TabChannel } from './tabs';
 import { MemoryReplaced } from './replaced';
@@ -1626,7 +1627,10 @@ export class SyncEngine {
       if (got.error.code === 'SONG_NOT_FOUND') return;
       throw new PassStopped(got.error);
     }
-    const song = decodeSongFile(new Uint8Array(await got.value.file.arrayBuffer()), id);
+    const song = await decodeSongFileInWorker(
+      new Uint8Array(await got.value.file.arrayBuffer()),
+      id
+    );
     if (song === null) {
       console.error('sync: the Account holds a file that is no song', id);
       return;
@@ -1821,7 +1825,7 @@ export class SyncEngine {
       );
       return;
     }
-    const bytes = encodeSongFile({ ...song, name: songNameForService(song.name) });
+    const bytes = await encodeSongFileInWorker({ ...song, name: songNameForService(song.name) });
     if (bytes.length > SONG_FILE_MAX_BYTES) {
       await this.refuseTooLarge(id, sentEdit);
       return;
@@ -1891,7 +1895,7 @@ export class SyncEngine {
   ): Promise<void> {
     const got = await this.service.songs.get({ id });
     const song = got.ok
-      ? decodeSongFile(new Uint8Array(await got.value.file.arrayBuffer()), id)
+      ? await decodeSongFileInWorker(new Uint8Array(await got.value.file.arrayBuffer()), id)
       : null;
     if (got.ok && song !== null) {
       await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());

@@ -32,6 +32,12 @@ export async function openInPlayer(id: string, mode: HandedMode = 'play'): Promi
   await goto(resolve('/player'), { state: { handedSong } });
 }
 
+/** Shows the person's song `id` in the Player's Songs panel without playing it; nothing with the switch off. */
+export async function revealInPlayer(id: string): Promise<void> {
+  if (!music.on) return;
+  await goto(resolve('/player'), { state: { handedSong: { reveal: id } } });
+}
+
 /** The song not the person's that the last such navigation hands over, by the name it carries. */
 const unsaved = new Map<string, RecordedSong | ComposedSong>();
 let handings = 0;
@@ -66,15 +72,25 @@ export interface HandedPlayer {
   /** Whether the Player is still there and the person has done nothing in it yet. */
   readonly untouched: () => boolean;
   readonly play: (song: RecordedSong | ComposedSong, mode: HandedMode) => void;
+  /** Opens the Songs panel, expands the folder holding `id` and centers its row without playing. */
+  readonly reveal?: (id: string) => void;
 }
 
 /**
- * Plays the song handed to this navigation, once the Player is ready, and answers whether it did:
+ * Plays or reveals the song handed to this navigation, and answers whether it did:
  * not when the song is no longer among the person's songs (or no longer held, for one not theirs),
  * is no song the Player plays, or the person began anything in the Player before it was ready.
  */
 export async function playHandedSong(handed: HandedSong, player: HandedPlayer): Promise<boolean> {
-  if (page.state.handedSong === handed) await goto('', { shallow: true, replace: true, state: {} });
+  if (page.state.handedSong === handed) {
+    const { handedSong: _cleared, ...rest } = page.state;
+    await goto('', { shallow: true, replace: true, state: rest });
+  }
+  if ('reveal' in handed) {
+    if (!player.untouched() || player.reveal === undefined) return false;
+    player.reveal(handed.reveal);
+    return true;
+  }
   let song: RecordedSong | ComposedSong | null = null;
   let mode: HandedMode = 'play';
   if ('unsaved' in handed) {

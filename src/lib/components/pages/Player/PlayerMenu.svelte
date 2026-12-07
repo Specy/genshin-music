@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { Midi } from '@tonejs/midi';
@@ -75,12 +75,15 @@
     data,
     inPreview = false,
     recording = false,
+    revealSong = null,
   }: {
     functions: MenuFunctions;
     data: { settings: PlayerSettingsDataType };
     inPreview?: boolean;
     /** Whether notes are being recorded: the Song Library's tab plays nothing over a recording. */
     recording?: boolean;
+    /** Song to reveal in the Songs panel without playing it. */
+    revealSong?: { readonly id: string } | null;
   } = $props();
 
   const excludedSongs: SongType[] = ['vsrg'];
@@ -89,8 +92,25 @@
   // time): a top-level destructure of a $props() field only captures its initial value, so it
   // would go stale if the parent later passes new functions. Same reasoning in PlayerSongRow.svelte.
 
-  let isOpen = $state(false);
+  let isOpen = $state(untrack(() => revealSong !== null));
   let selectedMenu = $state('Songs');
+  let activeReveal = $state.raw<{ readonly id: string } | null>(untrack(() => revealSong));
+  let lastReveal = untrack(() => revealSong);
+
+  $effect(() => {
+    if (revealSong === lastReveal) return;
+    lastReveal = revealSong;
+    activeReveal = revealSong;
+    if (revealSong !== null) {
+      selectedMenu = 'Songs';
+      isOpen = true;
+    }
+  });
+
+  // Closing the menu or switching away from Songs cancels any reveal still waiting on song load.
+  $effect(() => {
+    if (!isOpen || selectedMenu !== 'Songs') activeReveal = null;
+  });
   let searchInput = $state('');
   let searchedSongs: SearchedSongType[] = $state([]);
   let searchStatus = $state('');
@@ -485,6 +505,7 @@
           onCreateFolder={createFolder}
           SongComponent={PlayerSongRow}
           selectable
+          revealSong={activeReveal}
           componentProps={{
             folders: folderStore.folders,
             currentSongId: playerStore.song?.id ?? null,

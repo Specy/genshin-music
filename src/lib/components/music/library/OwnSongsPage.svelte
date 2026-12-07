@@ -184,6 +184,16 @@
   />
 {/snippet}
 
+{#snippet period()}
+  <span class="own-figures-period">
+    <IconCalendar aria-hidden="true" />
+    {t('own_songs:period', {
+      count: FIGURES_DAYS,
+      number: numbers.whole.format(FIGURES_DAYS),
+    })}
+  </span>
+{/snippet}
+
 <!-- The Downloads of the days the charts show, as one counted sentence, its number drawn big
      wherever the language puts it. -->
 {#snippet daysTotal(total: number)}
@@ -219,7 +229,7 @@
 {:else if shown.kind === 'offline' || shown.kind === 'failed'}
   <div class="own-figures">
     {@render heading()}
-    <Card glass gap="0.8rem" padding="1.25rem 1.375rem">
+    <Card class="own-figures-alone" glass gap="0.8rem" padding="1.25rem 1.375rem">
       <div class="own-figures-line">
         <div class="own-figures-state" role="status">
           {#if shown.kind === 'offline'}
@@ -236,9 +246,14 @@
     </Card>
   </div>
 {:else if shown.songs.length === 0}
+  <!-- Shaped as the placeholder's top: the line under the title stays, and the card is as tall
+       as the card of totals was, so nothing jumps when there are no songs. -->
   <div class="own-figures">
     {@render heading()}
-    <Card glass gap="0.8rem" padding="1.25rem 1.375rem">
+    <div class="own-figures-toolbar">
+      {@render period()}
+    </div>
+    <Card class="own-figures-alone" glass gap="0.8rem" padding="1.25rem 1.375rem">
       <div>{t('own_songs:none', { action: t('publish:publish_to_library') })}</div>
       <div class="own-figures-buttons">
         <AppButton onclick={() => void goto(libraryPath)}>{t('own_songs:open_library')}</AppButton>
@@ -249,13 +264,7 @@
   <div class="own-figures">
     {@render heading()}
     <div class="own-figures-toolbar">
-      <span class="own-figures-period">
-        <IconCalendar aria-hidden="true" />
-        {t('own_songs:period', {
-          count: FIGURES_DAYS,
-          number: numbers.whole.format(FIGURES_DAYS),
-        })}
-      </span>
+      {@render period()}
       {#if orderable}
         <div class="own-figures-order">
           <span class="own-figures-muted">{t('library:sort_by')}</span>
@@ -761,11 +770,25 @@
       0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
   }
 
+  /* At least as tall as the placeholder's shapes (OwnSongsPlaceholder), so that nothing jumps when
+     the songs come: the card of totals' chart and strip, and each song's card. A card that stands
+     alone, saying there are no songs or why they could not be read, is as tall as the card of
+     totals. */
   .own-figures-summary-chart {
+    min-height: 10.5625rem;
     padding: 0.875rem 1rem 0.375rem;
   }
 
+  .own-figures-song {
+    min-height: 7.4375rem;
+  }
+
+  .own-figures :global(.own-figures-alone) {
+    min-height: 12.6875rem;
+  }
+
   .own-figures-strip {
+    min-height: 2.125rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1264,6 +1287,14 @@
       gap: 0.5rem;
     }
 
+    .own-figures-song {
+      min-height: 7.1875rem;
+    }
+
+    .own-figures :global(.own-figures-alone) {
+      min-height: 13.875rem;
+    }
+
     .own-figures-head {
       padding: 0.5rem 0.5rem 0.25rem 0.75rem;
     }
@@ -1292,6 +1323,7 @@
     }
 
     .own-figures-strip {
+      min-height: 3.3125rem;
       column-gap: 0.75rem;
       padding: 0.375rem 0.5rem 0.375rem 0.75rem;
       font-size: 0.8125rem;

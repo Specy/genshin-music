@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts" generics="T extends SongMenuRowProps">
-  import { untrack, type Component, type Snippet } from 'svelte';
+  import { onDestroy, tick, untrack, type Component, type Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import FuzzySearch from 'fuzzy-search';
   import { Folder } from '$core/Folder';
@@ -59,6 +59,7 @@
     actions,
     places = true,
     selectable = false,
+    revealSong = null,
   }: {
     songs: SongStorable[];
     SongComponent: Component<T>;
@@ -77,6 +78,8 @@
     //whether this panel has a Selection (CONTEXT.md): its rows carry a song's actions, so several
     //songs can be ticked and acted on together. Read once, as the panel is made
     selectable?: boolean;
+    //a song to reveal in this panel: opens its folder, centers its row, and briefly highlights it
+    revealSong?: { readonly id: string } | null;
   } = $props();
 
   // The panel's Selection, kept as long as the panel is, through the menu closing and its tabs
@@ -96,11 +99,90 @@
   // The filter by Complexity and length, while the music switch is on, as the one by origin: null
   // for every song.
   let factsFilter: FactsFilterChoice | null = $state.raw(null);
-  let revealing: { readonly id: string } | null = $state.raw(null);
+  let menuEl: HTMLDivElement | undefined = $state();
+  let revealing: { readonly id: string; readonly instant?: boolean } | null = $state.raw(
+    untrack(() =>
+      revealSong !== null && songReadyToReveal(revealSong.id)
+        ? { id: revealSong.id, instant: true }
+        : null
+    )
+  );
+  let highlightedId: string | null = $state(null);
+  let completedReveal: { readonly id: string } | null = null;
+  let revealRun = 0;
+  let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
   function isInFolder(folders: Folder[], song: SongStorable) {
     return folders.some((f) => f.id === song.folderId);
   }
+
+  // Whether `id` is listed by this panel and its containing folder is ready (if it belongs to a
+  // custom folder whose metadata is currently mid-sync, wait for that sync so we open the custom
+  // folder instead of falling back to the default folder).
+  function songReadyToReveal(id: string): boolean {
+    const song = songs.find((s) => s.id === id && !exclude?.includes(s.type));
+    if (song === undefined) return false;
+    if (song.folderId !== null && !isInFolder(folderStore.folders, song) && folderStore.syncing)
+      return false;
+    return true;
+  }
+
+  function clearHighlight() {
+    if (highlightTimer !== null) {
+      clearTimeout(highlightTimer);
+      highlightTimer = null;
+    }
+    highlightedId = null;
+  }
+
+  onDestroy(() => {
+    revealRun += 1;
+    clearHighlight();
+  });
+
+  async function centerRow(id: string, run: number) {
+    await tick();
+    if (run !== revealRun) return;
+    // Clear the one-shot folder open request now that the folder has adopted it, so closing
+    // the folder and later clearing a search will never pop it back open.
+    if (revealing?.id === id) revealing = null;
+    const row = menuEl?.querySelector<HTMLElement>(`[data-song-row="${CSS.escape(id)}"]`);
+    if (row === null || row === undefined) return;
+    row.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    const titleButton = row.querySelector<HTMLElement>('.song-row-title');
+    titleButton?.focus({ preventScroll: true });
+    clearHighlight();
+    highlightedId = id;
+    highlightTimer = setTimeout(() => {
+      if (highlightedId === id) highlightedId = null;
+      highlightTimer = null;
+    }, 2000);
+  }
+
+  $effect(() => {
+    const request = revealSong;
+    if (request === null) {
+      completedReveal = null;
+      revealRun += 1;
+      clearHighlight();
+      return;
+    }
+    if (request === completedReveal) return;
+    if (!songReadyToReveal(request.id)) return;
+    completedReveal = request;
+    const run = ++revealRun;
+    untrack(() => {
+      if (selection?.active) selection.close();
+      searchValue = '';
+      placeFilter = null;
+      originFilter = null;
+      factsFilter = null;
+      if (revealing?.id !== request.id) {
+        revealing = { id: request.id, instant: true };
+      }
+      void centerRow(request.id, run);
+    });
+  });
 
   // The songs this panel may ever list: every song but those of the kinds it excludes.
   const listable = $derived(songs.filter((s) => !exclude?.includes(s.type)));
@@ -189,7 +271,7 @@
 
   // The request to open a folder that holds the song whose row is being shown: a new one for each
   // press, so that a folder closed again since opens again.
-  function openRequestFor(folderSongs: SongStorable[]): object | null {
+  function openRequestFor(folderSongs: SongStorable[]): { readonly instant?: boolean } | null {
     const target = revealing;
     return target !== null && folderSongs.some((song) => song.id === target.id) ? target : null;
   }
@@ -270,15 +352,26 @@
     <SelectionRow {song} {selection} />
   {:else if selection !== null}
     <!-- Lays out nothing of its own: it names the song for a long press on its row. -->
-    <div class="song-press" data-song-id={song.id}>
+    <div
+      class={['song-press', song.id !== null && song.id === highlightedId && 'song-row-revealed']}
+      data-song-id={song.id}
+    >
       <SongComponent {...rowProps(song)} />
     </div>
   {:else}
-    <SongComponent {...rowProps(song)} />
+    <div
+      class={[
+        'song-row-slot',
+        song.id !== null && song.id === highlightedId && 'song-row-revealed',
+      ]}
+    >
+      <SongComponent {...rowProps(song)} />
+    </div>
   {/if}
 {/snippet}
 
 <div
+  bind:this={menuEl}
   class={['song-menu', cls]}
   {style}
   {@attach selection !== null &&
@@ -521,6 +614,37 @@
   .song-press :global(input) {
     -webkit-touch-callout: default;
     user-select: text;
+  }
+
+  .song-row-slot {
+    display: contents;
+  }
+
+  /* Brief spotlight on a song row revealed from outside the panel (e.g. "View in my songs"). */
+  .song-row-revealed > :global(.song-row) {
+    animation: song-row-reveal 2s ease-out;
+  }
+
+  @keyframes song-row-reveal {
+    0%,
+    35% {
+      box-shadow:
+        0 0 0 2px var(--accent),
+        var(--bevel);
+    }
+
+    100% {
+      box-shadow: var(--bevel);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .song-row-revealed > :global(.song-row) {
+      animation: none;
+      box-shadow:
+        0 0 0 2px var(--accent),
+        var(--bevel);
+    }
   }
 
   /* The empty slot at the end of the folder list: a dashed outline in the folders' own deeper tone

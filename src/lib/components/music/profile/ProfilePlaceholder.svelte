@@ -176,7 +176,7 @@
   .placeholder-handle-hint {
     min-block-size: calc(2lh + 0.75rem);
     padding: 0.375rem 0.75rem;
-    border-inline-start: 0.25rem solid transparent;
+    border: 1px solid transparent;
     font-size: 0.9375rem;
     box-sizing: border-box;
   }

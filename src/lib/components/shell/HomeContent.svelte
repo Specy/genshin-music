@@ -36,7 +36,7 @@
     readStoredAppScale,
     storeAppScale,
   } from './appScale';
-  import { appPathname, gameAsset } from '$lib/utils/appPathname';
+  import { appPathname } from '$lib/utils/appPathname';
   import { APP_NAME } from '$core/legacyConfig';
   import { IS_BETA } from '$lib/env';
   import type { PagesVersionsKeys } from '$core/PagesVersions';
@@ -56,19 +56,9 @@
   import IconHeart from '~icons/lucide/heart';
   import IconCompactDisc from '~icons/fa6-solid/compact-disc';
   import IconMusicPlayer from '~icons/bi/music-player-fill';
-  import ThemedScreenshot, { type ThemedShot } from './ThemedScreenshot.svelte';
+  import HomeComposerCardArt from './HomeComposerCardArt.svelte';
+  import HomePlayerCardArt from './HomePlayerCardArt.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
-
-  // The cards' pictures in the theme that is on, where the game has a themed shot of that page
-  // (games/<id>/themedShots/<page>.json); where it has none, the plain screenshot.
-  const themedShots = import.meta.glob<ThemedShot>('$game/themedShots/*.json', {
-    eager: true,
-    import: 'default',
-  });
-  const themedShot = (name: string): ThemedShot | undefined =>
-    Object.entries(themedShots).find(([path]) => path.endsWith(`/${name}.json`))?.[1];
-  const playerShot = themedShot('player');
-  const composerShot = themedShot('composer');
 
   let {
     // Popup only: every link closes the overlay it floats over. The page variant leaves this
@@ -448,19 +438,9 @@
       style={hasVisitedPage('composer') ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
-      {#if composerShot}
-        <div class="home-content-background">
-          <ThemedScreenshot
-            shot={composerShot}
-            backgroundImage={ThemeProvider.getOther('backgroundImageComposer')}
-          />
-        </div>
-      {:else}
-        <div
-          class="home-content-background"
-          style="background-image:url('{gameAsset('manifestData/composer.webp')}')"
-        ></div>
-      {/if}
+      <div class="home-content-background">
+        <HomeComposerCardArt backgroundImage={ThemeProvider.getOther('backgroundImageComposer')} />
+      </div>
       <div class="home-content-main">
         <div class="home-content-head">
           <h2 class="home-content-title">
@@ -486,19 +466,9 @@
       style={hasVisitedPage('player') ? undefined : `--new-text:"${t('common:new')}!"`}
       onclick={onNavigate}
     >
-      {#if playerShot}
-        <div class="home-content-background">
-          <ThemedScreenshot
-            shot={playerShot}
-            backgroundImage={ThemeProvider.getOther('backgroundImageMain')}
-          />
-        </div>
-      {:else}
-        <div
-          class="home-content-background"
-          style="background-image:url('{gameAsset('manifestData/player.webp')}')"
-        ></div>
-      {/if}
+      <div class="home-content-background">
+        <HomePlayerCardArt backgroundImage={ThemeProvider.getOther('backgroundImageMain')} />
+      </div>
       <div class="home-content-main">
         <div class="home-content-head">
           <h2 class="home-content-title">

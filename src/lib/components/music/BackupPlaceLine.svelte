@@ -9,10 +9,10 @@
 
 <style>
   .backup-place-line {
-    padding: 0.5rem 0.7rem;
-    border-left: 0.25rem solid var(--accent);
-    border-radius: 0.3rem;
-    background-color: var(--primary);
+    padding: 0.625rem 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+    border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
     color: var(--primary-text);
   }
 </style>

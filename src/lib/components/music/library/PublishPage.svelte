@@ -531,7 +531,11 @@
         answer = { request: asked.request, shown: { kind: 'missing' } };
         return;
       }
-      const file = now === null ? undefined : publishFileOf(now);
+      const file = now === null ? undefined : await publishFileOf(now);
+      if (!still()) {
+        if (alive) sending = false;
+        return;
+      }
       const text = textOf(sent);
       emit('library.publish.started', { detail: publishing });
       started = true;
@@ -1946,9 +1950,9 @@
     justify-content: space-between;
     gap: 0.4rem 0.8rem;
     padding: 0.375rem 0.75rem;
-    border-left: 0.25rem solid var(--red);
+    border: 1px solid color-mix(in srgb, var(--red) 65%, transparent);
     border-radius: 0.5rem;
-    background-color: var(--inner-tile);
+    background-color: color-mix(in srgb, var(--red) 12%, var(--inner-tile));
     color: var(--primary-text);
     font-size: 0.9375rem;
     font-weight: 600;

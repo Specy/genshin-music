@@ -8,14 +8,24 @@ import { songsStore } from './SongsStore.svelte';
 
 class FolderStore {
   folders: Folder[] = $state([]);
+  /** True while an IndexedDB sync of folders is actively in flight. */
+  syncing = $state(false);
+  #syncsInFlight = 0;
 
   sync = async () => {
-    const folders = await _folderService.getFolders();
-    this.folders.splice(
-      0,
-      this.folders.length,
-      ...folders.map((folder) => Folder.deserialize(folder))
-    );
+    this.#syncsInFlight += 1;
+    this.syncing = true;
+    try {
+      const folders = await _folderService.getFolders();
+      this.folders.splice(
+        0,
+        this.folders.length,
+        ...folders.map((folder) => Folder.deserialize(folder))
+      );
+    } finally {
+      this.#syncsInFlight -= 1;
+      if (this.#syncsInFlight === 0) this.syncing = false;
+    }
   };
   createFolder = async (name: string) => {
     if (name === '_None') name = 'None';

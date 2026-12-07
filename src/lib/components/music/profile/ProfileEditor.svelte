@@ -905,7 +905,7 @@
 
   .profile-handle-feedback > .profile-hint {
     min-block-size: calc(2lh + 0.75rem);
-    border-inline-start: 0.25rem solid transparent;
+    border: 1px solid transparent;
   }
 
   .profile-handle-feedback > .covered {
@@ -923,9 +923,9 @@
 
   .profile-problem {
     padding: 0.375rem 0.75rem;
-    border-inline-start: 0.25rem solid var(--red);
-    border-radius: 0.375rem;
-    background-color: var(--inner-tile);
+    border: 1px solid color-mix(in srgb, var(--red) 65%, transparent);
+    border-radius: 0.5rem;
+    background-color: color-mix(in srgb, var(--red) 12%, var(--inner-tile));
     color: var(--primary-text);
     font-size: 0.9375rem;
     line-height: 1.35;

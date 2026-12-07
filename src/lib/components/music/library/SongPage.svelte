@@ -73,7 +73,7 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
-  import { openInPlayer } from '$stores/PlayerSongRoute';
+  import { openInPlayer, revealInPlayer } from '$stores/PlayerSongRoute';
   import { emit } from '$lib/telemetry';
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import {
@@ -849,7 +849,7 @@
     {#if away !== null}
       <div class={['song-offline-line', 'glass-plain']}>
         <span class="song-offline-words" role="status">
-          <IconWifi />
+          <span class="song-banner-badge" aria-hidden="true"><IconWifi /></span>
           {away}
           {#if shown.seen !== undefined}
             <span class="song-seen">{seenWords(shown.seen.at)}</span>
@@ -864,11 +864,14 @@
     {#if page.state.justPublished?.id === song.id}
       {@const shared = song}
       <div class={['song-published', 'glass-plain']} role="status">
-        <span
-          >{page.state.justPublished.again
-            ? t('publish:published_again_line')
-            : t('publish:now_in_library')}</span
-        >
+        <span class="song-published-words">
+          <span class="song-banner-badge" aria-hidden="true"><IconCheck /></span>
+          <span
+            >{page.state.justPublished.again
+              ? t('publish:published_again_line')
+              : t('publish:now_in_library')}</span
+          >
+        </span>
         <AppButton style="min-width:unset" onclick={() => void shareSong(addressOf(shared))}>
           {#snippet icon()}<IconShare />{/snippet}
           {t('library_song:share')}
@@ -1043,7 +1046,7 @@
             <AppButton
               class="song-keep"
               disabled={pressing !== null}
-              onclick={() => void act('view', () => openInPlayer(copy))}
+              onclick={() => void act('view', () => revealInPlayer(copy))}
             >
               {#snippet icon()}<IconFolderOpen />{/snippet}
               {t('library_song:view_in_my_songs')}
@@ -1244,13 +1247,15 @@
 
   .song-published,
   .song-offline-line {
+    --banner-tone: var(--accent);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem 1rem;
-    padding: 0.375rem 0.5rem 0.375rem 0.875rem;
-    border-left: 0.25rem solid var(--accent);
+    padding: 0.5rem 0.625rem 0.5rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--banner-tone) 65%, transparent);
     border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--banner-tone) 12%, var(--glass-fill));
     font-weight: 600;
   }
 
@@ -1259,17 +1264,30 @@
   }
 
   .song-offline-line {
-    border-left-color: var(--orange);
+    --banner-tone: var(--orange);
     font-size: 0.9375rem;
   }
 
+  .song-published-words,
   .song-offline-words {
     display: flex;
     flex: 1;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.625rem;
     min-height: 2.25rem;
+  }
+
+  .song-banner-badge {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    background-color: color-mix(in srgb, var(--banner-tone) 18%, transparent);
+    color: var(--banner-tone);
+    font-size: 1rem;
   }
 
   /* When the page kept was seen, after the offline line, at its end. */

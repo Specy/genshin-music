@@ -613,7 +613,7 @@ describe("one's own Published Song", () => {
         // Practising takes nothing into their songs: it is there.
         expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Starfall Overture" in the Player')
         button('View in my songs').click()
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}}))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {reveal: mine}}}))
         openAt(`/library/song/${publishedId}`)
         await vi.waitFor(() => expect(action('Play').disabled).toBe(false))
         action('Play').click()
@@ -1033,7 +1033,7 @@ describe('Reviews', () => {
         expect(target.querySelector('.your-review')).toBeNull()
         await vi.waitFor(() => expect(button('View in my songs')).toBeTruthy())
         button('View in my songs').click()
-        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine}}}))
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {reveal: mine}}}))
     })
 })
 

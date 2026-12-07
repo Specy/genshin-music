@@ -11,7 +11,7 @@
  */
 import { APP_NAME } from '$core/legacyConfig';
 import { accountStore } from '$stores/AccountStore.svelte';
-import { decodeSongFile } from '$lib/sync/songFile';
+import { decodeSongFileInWorker } from '$lib/sync/songFileWorker';
 import {
   COMPLEXITY_LEVELS,
   GAMES,
@@ -692,10 +692,9 @@ export async function readKeptSongFile(
   const owner = keeper.owner();
   const kept = await keeper.file(owner, song);
   if (kept === null || keeper.owner() !== owner) return null;
-  const decoded = decodeSongFile(kept.bytes, song.id);
-  return decoded === null
-    ? null
-    : { ok: true, song: decoded, seen: null, kept: { account: kept.account } };
+  const decoded = await decodeSongFileInWorker(kept.bytes, song.id);
+  if (decoded === null || keeper.owner() !== owner) return null;
+  return { ok: true, song: decoded, seen: null, kept: { account: kept.account } };
 }
 
 /**
@@ -732,7 +731,7 @@ export async function readSongFile(
   const answer = await passes.readFile(service, song);
   if (!answer.ok) return { ok: false, error: answer.error };
   const bytes = new Uint8Array(await answer.value.file.arrayBuffer());
-  const decoded = decodeSongFile(bytes, song.id);
+  const decoded = await decodeSongFileInWorker(bytes, song.id);
   if (decoded === null) return { ok: false, error: null };
   void keeper.keepFile(owner, song, bytes);
   return { ok: true, song: decoded, seen: null, kept: null };

@@ -25,7 +25,7 @@ import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { gotoAfterSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
 import { syncHooks } from '$lib/sync/hooks';
-import { encodeSongFile } from '$lib/sync/songFile';
+import { encodeSongFileInWorker } from '$lib/sync/songFileWorker';
 import { language, t } from '$i18n/binding.svelte';
 import {
   PUBLISHED_ARTIST_MAX,
@@ -256,8 +256,8 @@ export function publishedCopyOf(song: SerializedSong): SerializedSong {
 }
 
 /** The file of a publishing: the copy (publishedCopyOf), compressed as a Synced Song's is. */
-export function publishFileOf(song: SerializedSong): File {
-  return new File([encodeSongFile(publishedCopyOf(song))], 'song.json.gz', {
+export async function publishFileOf(song: SerializedSong): Promise<File> {
+  return new File([await encodeSongFileInWorker(publishedCopyOf(song))], 'song.json.gz', {
     type: 'application/gzip',
   });
 }

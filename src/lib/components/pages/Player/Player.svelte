@@ -105,6 +105,16 @@
 
   let { inPreview = false }: { inPreview?: boolean } = $props();
 
+  // Arriving from the Song Library's "View in my songs": start with the Songs panel open on the
+  // first paint so closesOnBack treats it as opened with the page (no Back-button trap) and no
+  // panel-open transition fights centering the row. `onMount` below still clears the history state.
+  const initialHanded = untrack(() =>
+    music.on && !inPreview ? (page.state.handedSong ?? null) : null
+  );
+  let revealSong = $state.raw<{ readonly id: string } | null>(
+    initialHanded !== null && 'reveal' in initialHanded ? { id: initialHanded.reveal } : null
+  );
+
   /**
    * The Player's usage summaries (playerTelemetry.ts): one event per stretch of a loaded song and
    * one for the keys pressed with none, never one per key or run. Not in the Theme page's preview.
@@ -200,6 +210,9 @@
               if (mode === 'practice') playerStore.practice(song, 0, notes);
               else if (mode === 'approaching') playerStore.approaching(song, 0, notes);
               else playerStore.play(song, 0);
+            },
+            reveal: (id) => {
+              if (revealSong?.id !== id) revealSong = { id };
             },
           })
         )
@@ -913,6 +926,7 @@
   data={{ settings }}
   {inPreview}
   recording={isRecording}
+  {revealSong}
 />
 <div class="right-panel appear-on-mount">
   <div class="upper-right">

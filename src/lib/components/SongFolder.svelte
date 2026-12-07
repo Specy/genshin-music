@@ -62,7 +62,8 @@
     defaultOpen?: boolean;
     // A request to open the folder, as a list does to show a song's row in it: each new object
     // opens it once more, a folder the person closed since included. Null asks nothing.
-    openRequest?: object | null;
+    // `instant` skips the slide intro so scroll centering measures the final layout immediately.
+    openRequest?: { readonly instant?: boolean } | null;
     // Whether this folder belongs to a Songs panel that shows sync state on its rows.
     places?: boolean;
   } = $props();
@@ -72,9 +73,13 @@
   // (Svelte allows assigning to a $derived to override it until its
   // dependency changes again).
   let expanded = $derived(defaultOpen);
+  let instantOpen = $state(false);
   // Each new request opens the folder, whatever the person did with it since; none closes it.
   $effect.pre(() => {
-    if (openRequest !== null) expanded = true;
+    if (openRequest !== null) {
+      instantOpen = openRequest.instant === true;
+      expanded = true;
+    }
   });
   let isRenaming = $state(false);
   let folderName = $derived(data.name);
@@ -105,6 +110,7 @@
 
   function toggleExpanded() {
     if (isRenaming) return;
+    instantOpen = false;
     expanded = !expanded;
   }
 
@@ -320,7 +326,7 @@
        keyframe hack. Collapsed content leaves the DOM entirely: it can't
        paint over siblings or take keyboard focus. -->
   {#if expanded}
-    <div class="column" transition:slide={{ duration: 200 }}>
+    <div class="column" transition:slide={{ duration: instantOpen ? 0 : 200 }}>
       {@render children?.()}
     </div>
   {/if}

@@ -986,11 +986,13 @@
       <!-- The service gave no answer: offline as the browser says, or the library not answering. -->
       <div class={['library-state', online ? 'library-state-failed' : 'library-state-offline']}>
         <div class="library-state-words">
-          {#if online}
-            <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
-          {:else}
-            <IconWifi class="library-state-icon" aria-hidden="true" />
-          {/if}
+          <span class="library-state-badge" aria-hidden="true">
+            {#if online}
+              <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+            {:else}
+              <IconWifi class="library-state-icon" aria-hidden="true" />
+            {/if}
+          </span>
           <span>{online ? t('library:no_answer') : t('library:offline')}</span>
         </div>
         <div class="library-state-buttons">
@@ -1007,7 +1009,9 @@
     {:else if shown.kind === 'failed' || shown.kind === 'limited'}
       <div class={['library-state', 'library-state-failed']}>
         <div class="library-state-words">
-          <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+          <span class="library-state-badge" aria-hidden="true">
+            <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+          </span>
           <span>{shown.kind === 'limited' ? errorText(shown.error) : t('library:no_answer')}</span>
         </div>
         <div class="library-state-buttons">{@render tryAgain()}</div>
@@ -1041,7 +1045,9 @@
           {:else}
             <div class={['library-state', 'library-state-failed']}>
               <div class="library-state-words">
-                <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+                <span class="library-state-badge" aria-hidden="true">
+                  <IconTriangleExclamation class="library-state-icon" aria-hidden="true" />
+                </span>
                 <span>
                   {newestShown.kind === 'limited'
                     ? errorText(newestShown.error)
@@ -1531,8 +1537,8 @@
     margin-top: 0.625rem;
   }
 
-  /* Each state with its icon: none found, no connection, no answer; the last two with the App's
-     own orange and red on the edge, as the song's page says it is offline. */
+  /* Each state with its icon: none found, no connection, no answer; the last two framed and lightly
+     tinted in the App's own orange and red, matching the song and account notices. */
   .library-state-words {
     display: flex;
     flex: 1 1 14rem;
@@ -1546,20 +1552,33 @@
     color: var(--icon-color);
   }
 
-  .library-state-offline {
-    border-left: solid 0.3rem var(--orange);
+  .library-state-badge {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.5625rem;
+    background-color: color-mix(in srgb, var(--state-tone) 18%, transparent);
+    color: var(--state-tone);
   }
 
-  .library-state-offline :global(.library-state-icon) {
-    color: var(--orange);
+  .library-state-badge :global(.library-state-icon) {
+    font-size: 1.125rem;
+    color: inherit;
+  }
+
+  .library-state-offline {
+    --state-tone: var(--orange);
   }
 
   .library-state-failed {
-    border-left: solid 0.3rem var(--red);
+    --state-tone: var(--red);
   }
 
-  .library-state-failed :global(.library-state-icon) {
-    color: var(--red);
+  :is(.library-state-offline, .library-state-failed) {
+    border-color: color-mix(in srgb, var(--state-tone) 65%, transparent);
+    background-color: color-mix(in srgb, var(--state-tone) 12%, var(--glass-fill));
   }
 
   .library-state-buttons {

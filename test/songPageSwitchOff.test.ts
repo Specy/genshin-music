@@ -46,7 +46,7 @@ import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import ComposerSongRow from '../src/lib/components/pages/Composer/ComposerSongRow.svelte'
 import {music, startMusic} from '../src/lib/music/switch.svelte'
-import {openInPlayer, playUnsavedInPlayer} from '../src/lib/stores/PlayerSongRoute'
+import {openInPlayer, playUnsavedInPlayer, revealInPlayer} from '../src/lib/stores/PlayerSongRoute'
 import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
 import {goto} from '$app/navigation'
 
@@ -130,8 +130,9 @@ describe('a Published Song\'s page, with the switch off', () => {
         expect(loaded.has('ReportNote')).toBe(false)
     })
 
-    it('hands no song to the Player, to play or to practise', async () => {
+    it('hands no song to the Player, to play, practise or reveal', async () => {
         await openInPlayer('song-1', 'practice')
+        await revealInPlayer('song-1')
         await playUnsavedInPlayer(new RecordedSong('Starfall Overture'))
         expect(goto).not.toHaveBeenCalled()
     })

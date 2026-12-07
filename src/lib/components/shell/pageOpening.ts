@@ -35,9 +35,11 @@ const FADE_MS = 150;
 const STAGGER_MS = 45;
 // The fifth block and every one after it start together, so a long page still opens in 0.48s.
 const LAST_TURN = 4;
-// A page whose content is read after it opens (a song's page, swapping its placeholder for the
-// song) is still opening when that content arrives a moment later: blocks that arrive this soon,
-// before the person has pressed or typed anything, open too.
+// A page whose content is read after it opens is still opening when that content arrives a moment
+// later: blocks that arrive this soon, before the person has pressed or typed anything, open too.
+// Content that replaces a placeholder which has opened (a song's page, swapping its placeholder for
+// the song) does not open a second time: it takes the placeholder's opening up where it is, and
+// once that is over it is simply there.
 const SETTLING_MS = 1500;
 
 /**
@@ -81,34 +83,72 @@ function blocksOf(found: HTMLElement[], levels: Set<Node>): HTMLElement[] {
   return blocks;
 }
 
-function play(blocks: readonly HTMLElement[]) {
+/** The blocks the opening has played, each with the moment its opening began (performance.now()). */
+type Opened = Map<HTMLElement, number>;
+
+/**
+ * Opens `blocks` as one opening that began at `since`: now, for blocks that open on their own, or
+ * the moment the blocks they replace began opening. A block then takes the opening up where it is,
+ * and one whose turn is already over is simply there.
+ */
+function play(blocks: readonly HTMLElement[], opened: Opened, began?: number) {
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const now = performance.now();
+  const since = began ?? now;
+  const elapsed = now - since;
   let turn = 0;
   for (const block of blocks) {
     // No Web Animations (the test environment): the page is simply there.
     if (typeof block.animate !== 'function' || animating(block)) continue;
     // Below the window, a block is not seen opening (a long changelog has dozens of them).
     if (block.getBoundingClientRect().top > window.innerHeight) continue;
+    const duration = still ? FADE_MS : DURATION_MS;
+    const delay = (still ? 0 : Math.min(turn, LAST_TURN) * STAGGER_MS) - elapsed;
+    turn += 1;
+    opened.set(block, since);
+    if (delay + duration <= 0) continue;
     block.animate(still ? FADE : RISE, {
-      duration: still ? FADE_MS : DURATION_MS,
-      delay: still ? 0 : Math.min(turn, LAST_TURN) * STAGGER_MS,
+      duration,
+      delay,
       easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
       fill: 'backwards',
     });
-    turn += 1;
   }
+}
+
+/**
+ * The earliest moment an opened block among `removed`, or inside one, began opening, or null when
+ * none of them had opened. The blocks found are forgotten: they are no longer on the page.
+ */
+function replacedSince(removed: readonly Node[], opened: Opened): number | null {
+  let since: number | null = null;
+  for (const [block, at] of opened) {
+    if (!removed.some((node) => node === block || node.contains(block))) continue;
+    since = Math.min(since ?? at, at);
+    opened.delete(block);
+  }
+  return since;
 }
 
 export function openPage(root: HTMLElement): () => void {
   const levels = new Set<Node>();
-  play(blocksOf(drawnChildren(root, levels), levels));
+  const opened: Opened = new Map();
+  play(blocksOf(drawnChildren(root, levels), levels), opened);
+  // Once a block that opened is taken away (a placeholder giving way to what it stood for), what
+  // arrives after it takes the opening up where it is, rather than opening a second time.
+  let replaced: number | null = null;
 
   const observer = new MutationObserver((records) => {
-    const arrived = records
-      .filter((record) => levels.has(record.target))
+    const changes = records.filter((record) => levels.has(record.target));
+    const removed = replacedSince(
+      changes.flatMap((record) => [...record.removedNodes]),
+      opened
+    );
+    if (removed !== null) replaced = Math.min(replaced ?? removed, removed);
+    const arrived = changes
       .flatMap((record) => [...record.addedNodes])
       .flatMap((node) => (node instanceof Element ? drawn(node, levels) : []));
-    play(blocksOf(arrived, levels));
+    play(blocksOf(arrived, levels), opened, replaced ?? undefined);
   });
   observer.observe(root, { childList: true, subtree: true });
   const settled = () => observer.disconnect();

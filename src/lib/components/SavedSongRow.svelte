@@ -98,7 +98,8 @@
     if (id === null || !mustPickFirst(id)) return;
     event.preventDefault();
     void pickFirst(id, name).then((go) => {
-      if (go) void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+      if (go)
+        void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
     });
   }
 
@@ -171,6 +172,7 @@
     showPlace && 'song-row-with-place',
     primaryAction?.showLabel && 'song-row-with-labeled-action',
   ]}
+  data-song-row={song.id ?? undefined}
 >
   {#if hasConflict}
     {@render place()}
