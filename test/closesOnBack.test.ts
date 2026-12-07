@@ -293,3 +293,118 @@ describe('Back closes what is open over the page', () => {
         expect(depth()).toBe(2)
     })
 })
+
+/** The person pressing Escape, where the focus is; true when nothing took it. */
+function pressEscape({repeat = false} = {}): boolean {
+    const event = new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true, repeat})
+    const target = document.activeElement ?? document.body
+    const reached = target.dispatchEvent(event)
+    flushSync()
+    return reached
+}
+
+describe('Escape closes what is open over the page', () => {
+    it('closes what is open and takes its entry off, so Back goes where it went before', async () => {
+        const dialog = openable()
+        dialog.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        expect(pressEscape()).toBe(false)
+        expect(dialog.open).toBe(false)
+        expect(dialog.closedByBack).toBe(1)
+        await vi.waitFor(() => expect(depth()).toBe(0))
+        dialog.destroy()
+    })
+
+    it('closes one a press, the last opened first', () => {
+        const under = openable()
+        const over = openable()
+        under.set(true)
+        over.set(true)
+        pressEscape()
+        expect(over.open).toBe(false)
+        expect(under.open).toBe(true)
+        pressEscape()
+        expect(under.open).toBe(false)
+        under.destroy()
+        over.destroy()
+    })
+
+    it('leaves the key to the page with nothing open', () => {
+        const heard = vi.fn()
+        window.addEventListener('keydown', heard)
+        const dialog = openable()
+        expect(pressEscape()).toBe(true)
+        expect(heard).toHaveBeenCalledOnce()
+        window.removeEventListener('keydown', heard)
+        dialog.destroy()
+    })
+
+    it('takes the key without closing what is shown but cannot be closed, and keeps it from the page', () => {
+        const heard = vi.fn()
+        window.addEventListener('keydown', heard)
+        const question = openable({shown: () => true})
+        flushSync()
+        expect(pressEscape()).toBe(false)
+        expect(question.closedByBack).toBe(0)
+        expect(heard).not.toHaveBeenCalled()
+        window.removeEventListener('keydown', heard)
+        question.destroy()
+    })
+
+    it('passes over what is open but hidden, for what is under it', () => {
+        let hidden = false
+        const under = openable()
+        const over = openable({hidden: () => hidden})
+        under.set(true)
+        over.set(true)
+        hidden = true
+        pressEscape()
+        expect(over.open).toBe(true)
+        expect(under.open).toBe(false)
+        under.destroy()
+        over.destroy()
+    })
+
+    it('closes nothing on a held key\'s repeats, and takes them', () => {
+        const under = openable()
+        const over = openable()
+        under.set(true)
+        over.set(true)
+        pressEscape()
+        expect(pressEscape({repeat: true})).toBe(false)
+        expect(under.open).toBe(true)
+        under.destroy()
+        over.destroy()
+    })
+
+    it('closes a menu that started open with its page, which has no entry', async () => {
+        const menu = openable({open: true, openWithPage: true})
+        flushSync()
+        pressEscape()
+        expect(menu.open).toBe(false)
+        await new Promise(resolve => setTimeout(resolve, 5))
+        expect(goto).not.toHaveBeenCalled()
+        expect(window.history.go).not.toHaveBeenCalled()
+        menu.destroy()
+    })
+
+    it('forgets what was destroyed', () => {
+        const dialog = openable()
+        dialog.set(true)
+        dialog.destroy()
+        expect(pressEscape()).toBe(true)
+    })
+
+    it('gives the focus back to what had it as it opened, when the close left it nowhere', async () => {
+        const button = document.createElement('button')
+        document.body.append(button)
+        button.focus()
+        const dialog = openable()
+        dialog.set(true)
+        button.blur()
+        pressEscape()
+        await vi.waitFor(() => expect(document.activeElement).toBe(button))
+        button.remove()
+        dialog.destroy()
+    })
+})

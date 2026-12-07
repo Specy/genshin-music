@@ -59,7 +59,7 @@
   import DecoratedCard from '../layout/DecoratedCard.svelte';
   import IconButton from '../inputs/IconButton.svelte';
   import { giveFocusBack, keepTabInside } from '../utility/focus';
-  import { closesOnBack, type SurfaceClosing, type SurfaceName } from './closesOnBack.svelte';
+  import { closesOnBack, type SurfaceName } from './closesOnBack.svelte';
   import type {
     DialogBack,
     DialogClose,
@@ -144,23 +144,17 @@
   // closed while it cannot be (busy) stays, and Back is spent. A question closes with Back where it
   // can be closed unanswered (cancellable, which is what lets a press beside it close it), as that
   // press would; the questions the leave guard asks in the middle of a navigation get no entry
-  // (canLeave).
+  // (canLeave). Escape closes it the same way (closesOnBack answers it for every frame), and is
+  // taken without closing it while it cannot be: a question that must be answered, a busy dialog.
+  // A frame under another (a dialog opened behind a question) leaves the key to the topmost.
   const counted = closesOnBack(
     untrack(() => surface),
     () => close !== undefined && isOpen && (modal !== undefined || close.backdrop === true),
     () => {
       if (close !== undefined && !close.disabled) close.onclose();
     },
-    { shown: () => isOpen }
+    { shown: () => isOpen, hidden: () => !topmostIs(me) }
   );
-
-  /**
-   * Says how the close about to be made is made, for the counts (closesOnBack): for a caller that
-   * closes it by a key of its own, as AsyncPrompt does on Escape.
-   */
-  export function closing(how: Parameters<SurfaceClosing['closing']>[0]): void {
-    counted.closing(how);
-  }
 
   // Open while it is shown: in the list of the frames open, before focus is given below.
   $effect(() => {
@@ -182,19 +176,13 @@
   });
 
   // In the capture phase, before AsyncPrompt's own keys and the App's shortcuts: Tab stays inside
-  // the topmost frame, and a dialog of the caller's own answers Escape and keeps keys from the page.
+  // the topmost frame, and a dialog of the caller's own keeps keys from the page. Escape is
+  // closesOnBack's, which has taken it before this hears it.
   function onWindowKeydown(event: KeyboardEvent) {
     if (!isOpen || frame === undefined || !topmostIs(me)) return;
+    if (event.key === 'Escape') return;
     if (event.key === 'Tab') keepTabInside(event, frame);
-    if (modal === undefined) return;
-    if (event.key === 'Escape') {
-      if (keysHeld) event.stopPropagation();
-      if (close === undefined || close.disabled) return;
-      counted.closing('escape');
-      close.onclose();
-      return;
-    }
-    if (!keysHeld) return;
+    if (modal === undefined || !keysHeld) return;
     if (event.target instanceof Node && frame.contains(event.target)) return;
     event.stopPropagation();
     if (event.key === 'Tab') return;

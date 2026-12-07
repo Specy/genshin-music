@@ -139,7 +139,7 @@
     button?.focus();
   }
 
-  // Back closes the panel the person opened, as "Done" does.
+  // Back and Escape close the panel the person opened, as "Done" does.
   const surface = closesOnBack(
     'songs.filters',
     () => open,
@@ -166,15 +166,7 @@
   }
 </script>
 
-<svelte:document
-  onclick={pressedOutside}
-  onkeydown={(event) => {
-    if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
-    event.preventDefault();
-    surface.closing('escape');
-    close();
-  }}
-/>
+<svelte:document onclick={pressedOutside} />
 
 <span class="song-filters-at">
   <button

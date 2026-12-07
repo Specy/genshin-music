@@ -27,13 +27,14 @@
   // Back closes the menu's panel the person opened. Followed by `open` alone: a menu hidden for a
   // while (the Composer playing) keeps its entry, and comes back open. A menu that starts open with
   // its page (VSRG Player, Zen Keyboard, Sheet Visualizer) gets no entry for it, so the first Back
-  // leaves the page.
+  // leaves the page. Escape closes it too, one that started open included, but not while it is
+  // hidden: the key then goes to what is under it, or to the page.
   const name = untrack(() => surface);
   closesOnBack(
     name,
     () => ctx.open,
     () => ctx.setOpen(false),
-    { openWithPage: true }
+    { openWithPage: true, hidden: () => !ctx.visible }
   );
 
   // The panel the menu shows is counted as the tab chosen in it: once as the menu opens on it, and

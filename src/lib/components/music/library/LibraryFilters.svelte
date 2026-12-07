@@ -181,11 +181,14 @@
     button?.focus();
   }
 
-  // Back closes the panel, which the page draws only while it is open, as "Done" does.
+  // Back and Escape close the panel, which the page draws only while it is open, as "Done" does;
+  // a panel on its way out (inert while it leaves) is closed already, and leaves Escape to what is
+  // under it.
   const surface = closesOnBack(
     'library.filters',
     () => true,
-    () => close()
+    () => close(),
+    { hidden: () => panel?.inert === true }
   );
 
   /** Clears every chip, the game and the order; the search stays. Its button goes with them. */
@@ -214,15 +217,7 @@
   }
 </script>
 
-<svelte:document
-  onclick={pressedOutside}
-  onkeydown={(event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || panel?.inert) return;
-    event.preventDefault();
-    surface.closing('escape');
-    close();
-  }}
-/>
+<svelte:document onclick={pressedOutside} />
 
 {#snippet instrumentChips(names: readonly string[])}
   {#each names as name (name)}

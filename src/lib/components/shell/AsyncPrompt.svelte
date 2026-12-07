@@ -34,11 +34,6 @@
     };
   });
 
-  // Each question's frame, told when Escape closes it, for the counts of how it closed.
-  let confirmFrame: ReturnType<typeof DialogFrame> | undefined = $state();
-  let promptFrame: ReturnType<typeof DialogFrame> | undefined = $state();
-  let selectFrame: ReturnType<typeof DialogFrame> | undefined = $state();
-
   const promptState = asyncPromptStore.promptState;
   const confirmState = asyncPromptStore.confirmState;
   const selectState = asyncPromptStore.selectState;
@@ -97,10 +92,6 @@
 
   function handleConfirmKeydown(e: KeyboardEvent) {
     if (!confirmState.deferred) return;
-    if (e.key === 'Escape' && confirmState.cancellable) {
-      confirmFrame?.closing('escape');
-      asyncPromptStore.answerConfirm(null);
-    }
     // A safe question leaves Enter to the browser, which presses the button that has focus.
     if (e.key === 'Enter' && !confirmState.safe) asyncPromptStore.answerConfirm(true);
   }
@@ -134,15 +125,9 @@
     selectButtons[selectState.focus]?.focus();
   });
 
-  function handleSelectKeydown(e: KeyboardEvent) {
-    if (!selectState.deferred) return;
-    // No Enter default here, unlike the confirm dialog: with one button per option there is no
-    // "the affirmative one" to pick, and guessing would answer a question the user did not.
-    if (e.key === 'Escape' && selectState.cancellable) {
-      selectFrame?.closing('escape');
-      asyncPromptStore.answerSelect(null);
-    }
-  }
+  // No keys of its own: no Enter default, unlike the confirm dialog, as with one button per option
+  // there is no "the affirmative one" to pick, and guessing would answer a question the user did
+  // not. Escape is the frame's, for every question (closesOnBack).
 
   // ---- Prompt dialog ----
   let promptIsMounted = $state(false);
@@ -178,28 +163,21 @@
     const onButton = document.activeElement instanceof HTMLButtonElement;
     if (e.key === 'Enter' && promptState.place !== null && onButton) return;
     if (e.key === 'Enter' && value) asyncPromptStore.answerPrompt(value);
-    if (e.key === 'Escape' && promptState.cancellable) {
-      promptFrame?.closing('escape');
-      asyncPromptStore.answerPrompt(null);
-    }
   }
 
   // Fires unconditionally (no `deferred` gate - the input can only be
-  // focused while the dialog is visible anyway) so Enter/Escape still work
+  // focused while the dialog is visible anyway) so Enter still works
   // while the input itself has focus, even while handleWindowKeydown below
-  // is suppressed for as long as this input is focused.
+  // is suppressed for as long as this input is focused. Escape is the frame's (closesOnBack),
+  // which hears it before the input does.
   function handlePromptInputKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter' && value) asyncPromptStore.answerPrompt(value);
-    if (e.key === 'Escape' && promptState.cancellable) {
-      promptFrame?.closing('escape');
-      asyncPromptStore.answerPrompt(null);
-    }
   }
 
   /**
    * A question's keys, heard only while it is the topmost (DialogFrame's `keys`), and never while
    * an <input> anywhere has focus: handlePromptInputKeydown above is what still handles
-   * Enter/Escape while the prompt's own input has it.
+   * Enter while the prompt's own input has it.
    */
   function unlessTyping(handle: (e: KeyboardEvent) => void) {
     return (e: KeyboardEvent) => {
@@ -211,7 +189,6 @@
 
 <!-- A press beside a question that can be closed unanswered closes it, as it always did. -->
 <DialogFrame
-  bind:this={confirmFrame}
   surface="app.confirm"
   bind:overlay={confirmOverlay}
   head={{ question: confirmState.question }}
@@ -246,7 +223,6 @@
 </DialogFrame>
 
 <DialogFrame
-  bind:this={promptFrame}
   surface="app.prompt"
   head={{ question: promptState.question }}
   headId={promptQuestionId}
@@ -294,7 +270,6 @@
 </DialogFrame>
 
 <DialogFrame
-  bind:this={selectFrame}
   surface="app.select"
   bind:overlay={selectOverlay}
   head={{ question: selectState.question }}
@@ -304,7 +279,6 @@
     onclose: () => asyncPromptStore.answerSelect(null),
     backdrop: selectState.cancellable,
   }}
-  keys={unlessTyping(handleSelectKeydown)}
   turn={selectState.deferred}
   mounted={selectIsMounted}
   shown={selectState.deferred !== null}

@@ -12,6 +12,7 @@ export function openable({
     openWithPage = false,
     surface = 'test.dialog' as SurfaceName,
     shown = undefined as (() => boolean) | undefined,
+    hidden = undefined as (() => boolean) | undefined,
 } = {}) {
     const s = $state({open, closedByBack: 0})
     let closing: SurfaceClosing | null = null
@@ -23,13 +24,14 @@ export function openable({
                 s.open = false
                 s.closedByBack += 1
             },
-            {openWithPage, shown}
+            {openWithPage, shown, hidden}
         )
     })
     return {
         get open() {
             return s.open
         },
+        /** How often its close was called: by Back, or by Escape. */
         get closedByBack() {
             return s.closedByBack
         },

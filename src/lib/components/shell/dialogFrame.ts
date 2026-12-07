@@ -17,8 +17,8 @@ export type DialogHead =
 export type DialogLook = Pick<AnswersLook, 'width' | 'actions'>;
 
 /**
- * How a dialog closes unanswered: `onclose`, which Escape calls for a dialog held modal (the App's
- * questions answer Escape themselves, in AsyncPrompt), and, each off unless asked for, a close
+ * How a dialog closes unanswered: `onclose`, which Escape and Back call (closesOnBack; for one of
+ * the App's questions only where it is cancellable), and, each off unless asked for, a close
  * button in the frame's corner and a press on the backdrop beside it. None of them closes it while
  * `disabled`.
  */

@@ -208,6 +208,17 @@ describe('closesOnBack counts what opens over the page', () => {
         dialog.destroy()
     })
 
+    it('counts a close by the Escape key as Escape', async () => {
+        const dialog = openable({surface: 'composer.duration'})
+        dialog.set(true)
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}))
+        flushSync()
+        await moment()
+        expect(dialog.open).toBe(false)
+        expect(surfaceEvents()[1]).toMatchObject({name: 'surface.close', value2: CLOSE_CODES.escape})
+        dialog.destroy()
+    })
+
     it('counts the closing of what closes with its component', async () => {
         const popover = openable({surface: 'composer.duration'})
         popover.set(true)

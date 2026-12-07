@@ -184,7 +184,7 @@
   //initialized `let` to 'closed' and rejects the comparison as overlap-free
   const isFullscreen = $derived.by(() => fullscreenPhase === 'open');
 
-  // Back closes the expanded sheet the person opened, as Escape does.
+  // Back and Escape close the expanded sheet the person opened.
   const surface = closesOnBack(
     'player.sheet-fullscreen',
     () => isFullscreen,
@@ -738,12 +738,6 @@
     updateScrollThumb();
   }
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if (!isFullscreen || e.code !== 'Escape') return;
-    surface.closing('escape');
-    collapseFullscreen();
-  }
-
   function handleWindowPointerDown(e: PointerEvent) {
     if (fullscreenPhase !== 'open') return;
     const target = e.target as Element | null;
@@ -756,11 +750,7 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={handleKeyDown}
-  onpointerdown={handleWindowPointerDown}
-  onresize={handleWindowResize}
-/>
+<svelte:window onpointerdown={handleWindowPointerDown} onresize={handleWindowResize} />
 
 {#snippet expandIcon()}
   <svg

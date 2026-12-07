@@ -152,7 +152,9 @@
 
   onMount(() => {
     // Hardcoded key, not routed through createShortcutListener - unlike this codebase's other
-    // shortcut registrations, this one is not user-rebindable.
+    // shortcut registrations, this one is not user-rebindable. Heard only with nothing open over
+    // the page: an open panel (or dropdown, dialog) takes Escape first and closes (closesOnBack),
+    // so the strip hides on the press after that.
     KeyboardProvider.register(
       'Escape',
       () => {

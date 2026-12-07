@@ -237,7 +237,7 @@ describe('Sheet Card', () => {
         expect(target.querySelector('.player-sheet-card-expanded')).not.toBeNull()
 
         // Reversing mid-reveal waits for its end instead of jumping to a fully-open hide clip.
-        window.dispatchEvent(new KeyboardEvent('keydown', {code: 'Escape'}))
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape'}))
         flushSync()
         expect(target.querySelector('.player-sheet-card-closing')).toBeNull()
         expect(frames().map(f => f.dataset.frameIndex)).toEqual(['0', '1', '2'])
@@ -271,7 +271,7 @@ describe('Sheet Card', () => {
         vi.advanceTimersByTime(251)
         flushSync()
 
-        window.dispatchEvent(new KeyboardEvent('keydown', {code: 'Escape'}))
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape'}))
         flushSync()
         expect(target.querySelector('.player-sheet-card-closing')).not.toBeNull()
 
@@ -494,7 +494,7 @@ describe('Sheet Card', () => {
         expect(top).toBeCloseTo(firstTop + 10 * pageHeight, 5)
 
         // they belong to the expanded view alone - collapsed, the card IS the window
-        window.dispatchEvent(new KeyboardEvent('keydown', {code: 'Escape'}))
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape'}))
         flushSync()
         vi.advanceTimersByTime(251)
         flushSync()

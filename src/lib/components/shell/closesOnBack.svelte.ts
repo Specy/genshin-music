@@ -35,6 +35,21 @@
  *   drawn, with the hooks run: the App's pass that by too (onlyShallow), or the leave guard of a
  *   page that has one would undo every Back and the page could not be left.
  *
+ * Escape closes them too, one a press, the one on top first: what the person sees open over the
+ * page, whether it has an entry or not (a menu that started open with its page has none, and
+ * closes on Escape all the same). Escape never goes back in the history itself, and never leaves a
+ * page: with nothing open it is the page's own key (the Player's, the VSRG pages').
+ *
+ * - What is on top is what opened last of what is shown now. A dialog that is not the topmost of
+ *   the App's dialog frames (one opened behind a question) is passed over for the one that is.
+ * - What is on top takes the key whether or not it can close now: a question that must be answered,
+ *   a dialog that is busy, stay as they are, and the key does not reach the page behind them (the
+ *   VSRG Composer's deselect, the VSRG Player's stop).
+ * - A held key closes only the first: its repeats are taken and do nothing, so that holding it
+ *   does not close everything open one after another.
+ * - Closed by Escape, it gives the focus back to what had it as it opened when the focus would
+ *   otherwise be lost (left on the page's body), as a keyboard needs.
+ *
  * Each thing that closes on Back is named (its `surface`, an event word such as
  * `composer.layer-settings`), and counted as it opens and closes (`surface.open`, `surface.close`
  * with the ms it was open and how it closed: $lib/telemetry/surfaces.ts). Every opening is counted,
@@ -239,6 +254,65 @@ export function backToPagesOwnEntry(): void {
   });
 }
 
+/** Something open over the page as Escape sees it: see the header on which one a press closes. */
+interface Escapable {
+  /** When it was last shown, in the order of the openings: the latest is on top. */
+  shownAt: number;
+  readonly shown: () => boolean;
+  readonly hidden: () => boolean;
+  /** Whether it can be closed now: what Back would close it by. */
+  readonly closable: () => boolean;
+  readonly close: () => void;
+  /** What had the focus as it was shown, for Escape to give it back to. */
+  focusBefore: Element | null;
+}
+
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, read only on a key press
+const escapables = new Set<Escapable>();
+let showings = 0;
+
+function onTop(): Escapable | undefined {
+  let top: Escapable | undefined;
+  for (const one of escapables) {
+    if (!one.shown() || one.hidden()) continue;
+    if (top === undefined || one.shownAt > top.shownAt) top = one;
+  }
+  return top;
+}
+
+/** Gives the focus back after an Escape when the close left it nowhere. */
+async function focusBack(before: Element | null): Promise<void> {
+  await tick();
+  const now = document.activeElement;
+  if (now !== null && now !== document.body) return;
+  if (before instanceof HTMLElement && before.isConnected) before.focus();
+}
+
+/**
+ * Heard before anything else on the page (the window, in the capture phase), so that what is open
+ * takes the key before the page's own shortcuts do. Taken with stopPropagation, not
+ * stopImmediatePropagation: what only watches the keys on the window (the counts of activity) still
+ * hears it. DialogFrame's own window listener leaves Escape to this one.
+ */
+function onEscape(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || event.isComposing) return;
+  const top = onTop();
+  if (top === undefined) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.repeat || !top.closable()) return;
+  const before = top.focusBefore;
+  top.close();
+  void focusBack(before);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', onEscape, { capture: true });
+  import.meta.hot?.dispose(() =>
+    window.removeEventListener('keydown', onEscape, { capture: true })
+  );
+}
+
 /** What a caller of closesOnBack tells of a closing it makes, for the count of how it closed. */
 export interface SurfaceClosing {
   /**
@@ -264,18 +338,40 @@ export interface SurfaceClosing {
  * get an entry, and the first Back would only close the menu instead of leaving the page. Not for
  * what is drawn only once it is open (a dialog under an `{#if}`): its start IS its opening. It is
  * not counted as opened either until it is opened again.
+ *
+ * Escape closes it by `close` as well, while it is the one on top (the header says which), and
+ * takes the key without closing it while `shown` says it is open and `isOpen` that it cannot be
+ * closed. It closes on Escape even where it started open with its page. `hidden`, read as the key
+ * is pressed, passes it over for what is under it: open, but not to be seen now (a menu the
+ * Composer hides while it plays, a panel on its way out).
  */
 export function closesOnBack(
   surface: SurfaceName,
   isOpen: () => boolean,
   close: () => void,
-  { openWithPage = false, shown }: { openWithPage?: boolean; shown?: () => boolean } = {}
+  {
+    openWithPage = false,
+    shown,
+    hidden = () => false,
+  }: { openWithPage?: boolean; shown?: () => boolean; hidden?: () => boolean } = {}
 ): SurfaceClosing {
   const watch = new SurfaceWatch(surface);
   const closeByBack = () => {
     watch.closing('back');
     close();
   };
+  const escapable: Escapable = {
+    shownAt: 0,
+    shown: shown ?? isOpen,
+    hidden,
+    closable: isOpen,
+    close: () => {
+      watch.closing('escape');
+      close();
+    },
+    focusBefore: null,
+  };
+  escapables.add(escapable);
   let layer: Layer | null = null;
   let starting = openWithPage;
   $effect(() => {
@@ -296,6 +392,10 @@ export function closesOnBack(
   $effect(() => {
     const now = (shown ?? isOpen)();
     untrack(() => {
+      if (now) {
+        escapable.shownAt = showings += 1;
+        escapable.focusBefore = document.activeElement;
+      }
       const first = countStarting;
       countStarting = false;
       if (now && first) return;
@@ -305,6 +405,7 @@ export function closesOnBack(
   });
   // No dependency: its cleanup runs once, as the component is destroyed.
   $effect(() => () => {
+    escapables.delete(escapable);
     watch.closed();
     if (layer === null) return;
     release(layer);
