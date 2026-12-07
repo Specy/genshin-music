@@ -2,7 +2,7 @@ name: Beta Deploy
 on:
   push:
     branches:
-      - Dev
+      - beta
   workflow_dispatch:
     inputs:
       version:
