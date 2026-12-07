@@ -9,6 +9,7 @@
    * AsyncPrompt places it behind MusicPart, so that a prompt with the switch off loads none of it.
    */
   import MultipleOptionSlider from '../MultipleOptionSlider.svelte';
+  import PlaceIcon from './PlaceIcon.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
   import type { SongPlace } from '$lib/sync/memory';
@@ -29,18 +30,22 @@
   const lineId = `${uid}-line`;
 </script>
 
+{#snippet deviceIcon()}<PlaceIcon place="device" />{/snippet}
+{#snippet accountIcon()}<PlaceIcon place="account" />{/snippet}
+
 <div class="place-choice">
   <MultipleOptionSlider
     label={t('places:place_label')}
-    style="width:100%;min-height:2.75rem;--slider-option-white-space:normal;--slider-option-padding:0.3rem 0.75rem"
+    style="width:100%;min-height:2.25rem;--slider-option-white-space:normal;--slider-option-padding:0.2rem 0.5rem"
     options={[
+      { value: 'device', text: t('places:place_device'), color, labelIcon: deviceIcon },
       {
         value: 'account',
         text: t('places:place_account'),
         color,
+        labelIcon: accountIcon,
         disabled: !accountAvailable,
       },
-      { value: 'device', text: t('places:place_device'), color },
     ]}
     selected={accountAvailable ? place : 'device'}
     describedBy={allowance === null ? undefined : lineId}

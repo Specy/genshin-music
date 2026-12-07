@@ -122,7 +122,7 @@
     overflow-y: scroll;
     right: 0;
     top: 0rem;
-    padding: 0.8rem 0;
+    padding: 0.8rem 0 1.75rem;
     z-index: 999;
   }
 

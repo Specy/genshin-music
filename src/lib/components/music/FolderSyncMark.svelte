@@ -34,7 +34,8 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    margin-left: 0.45rem;
+    margin-left: auto;
+    padding-left: 0.45rem;
     font-size: 0.85rem;
     opacity: 0.75;
   }

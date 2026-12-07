@@ -246,9 +246,7 @@
          in, it has a slot of its own size from the row's first paint, so that neither the mark
          loading a moment later nor a mark changing to a wider icon moves the name. -->
     {#if music.on && music.signedIn}
-      <span
-        style="display:inline-flex;flex-shrink:0;align-self:center;align-items:center;justify-content:center;width:1.8rem"
-      >
+      <span class="song-place-slot">
         <PlaceMark id={data.id} name={data.name} />
       </span>
     {/if}

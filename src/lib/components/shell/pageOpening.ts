@@ -41,8 +41,8 @@ const LAST_TURN = 4;
 const SETTLING_MS = 1500;
 
 /**
- * The drawn boxes among `parent`'s children, looking through `display: contents`. Every element
- * looked into is added to `levels`: what arrives in one of them later is a block too.
+ * The drawn boxes among `parent`'s children. Look through `display: contents` and wrappers
+ * around a reading veil so the veil stays visible. Track each wrapper for content that arrives later.
  */
 function drawnChildren(parent: Element, levels: Set<Node>): HTMLElement[] {
   levels.add(parent);
@@ -52,10 +52,10 @@ function drawnChildren(parent: Element, levels: Set<Node>): HTMLElement[] {
 function drawn(element: Element, levels: Set<Node>): HTMLElement[] {
   if (!(element instanceof HTMLElement)) return [];
   const style = getComputedStyle(element);
-  if (style.display === 'contents') {
+  if (style.display === 'none' || style.position === 'fixed') return [];
+  if (style.display === 'contents' || element.matches('.reading-veil, :has(.reading-veil)')) {
     return drawnChildren(element, levels);
   }
-  if (style.display === 'none' || style.position === 'fixed') return [];
   const box = element.getBoundingClientRect();
   return box.width > 1 && box.height > 1 ? [element] : [];
 }

@@ -16,6 +16,8 @@
      * both, and a mixed row would leave the icons' neighbours reading as the only pressable ones.
      */
     icon?: Snippet;
+    /** A decorative icon shown alongside the visible label. */
+    labelIcon?: Snippet;
     /**
      * Which side this option's tooltip opens on - only an ICON option has one. The default
      * (`bottom`, centred on the button) is right for a slider with room around it and wrong for
@@ -111,6 +113,7 @@
       class={[
         option === selectedOption && 'multiple-options-selected',
         option.icon && 'multiple-option-icon',
+        option.labelIcon && 'multiple-option-with-label-icon',
         hasTooltip(Boolean(option.icon)),
       ]}
     >
@@ -119,6 +122,11 @@
         <Tooltip position={option.tooltipPosition}>
           {option.text}
         </Tooltip>
+      {:else if option.labelIcon}
+        <span class="multiple-option-label-icon" aria-hidden="true">
+          {@render option.labelIcon()}
+        </span>
+        <span>{capitalize(option.text)}</span>
       {:else}
         {capitalize(option.text)}
       {/if}
@@ -185,6 +193,18 @@
     align-items: center;
     justify-content: center;
     padding: 0 0.6rem;
+  }
+
+  .multiple-option-with-label-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+  }
+
+  .multiple-option-label-icon {
+    display: inline-flex;
+    flex-shrink: 0;
   }
 
   .multiple-option-slider-overlay {

@@ -1,7 +1,6 @@
 <script lang="ts">
   // The live home screen: the '/' route's whole body. Home.svelte is the same content in the old
   // floating-popup wrapper, kept dormant - see HomeContent.svelte's header for the revert steps.
-  import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
@@ -47,15 +46,8 @@
   // every navigation after it. Deciding in afterNavigate instead would mean rendering the page at
   // its natural opacity first and only then asking it to animate in from nothing.
   //
-  // A plain const, not $state: which navigation created this instance cannot change during its
-  // life, and SvelteKit builds a fresh HomePage for every arrival at '/'.
-  // When arriving from a page that already painted the dimmed reading background (DefaultPage),
-  // keep the background overlay steady at full opacity and animate only the content inside it, so
-  // a bright theme wallpaper never flashes through an opacity-0 backdrop.
+  // Only the content animates. The wallpaper veil paints at full opacity from the first frame.
   const animateEntry = browserHistoryStore.hasSettledFirstNavigation;
-  const animateBackground = animateEntry && !browserHistoryStore.previousPageHadDimmedBackground;
-
-  onMount(() => browserHistoryStore.enterDimmedPage());
 
   const metadataKeys = {
     genshin: { title: 'home:title_genshin', description: 'home:description_genshin' },
@@ -87,7 +79,7 @@
      shares, and the whole point of it being a sibling here is that it does NOT come and go with
      the page under it. Fading it in on arrival would make the one fixed thing on screen blink.
      Not the other pages' staggered opening (pageOpening.ts) either: Home keeps its own. -->
-<div class="home-page column" class:animate-entry={animateBackground}>
+<div class="home-page column">
   <!-- THE FIRST SCREEN is exactly what the page showed before the about text existed: at least the
        visible height, its bottom bar at the bottom. The about text starts after it, below the fold
        wherever the screen is - so when HomeAbout hides itself after hydration, nothing on screen
@@ -97,7 +89,7 @@
        the window, its content's is the whole scroll height. -->
   <div class="home-page-body column">
     <ReadingBackground />
-    <div class="home-page-content column" class:animate-entry={animateEntry && !animateBackground}>
+    <div class={['home-page-content', 'column', animateEntry && 'animate-entry']}>
       <div class="home-first-screen column">
         <HomeContent alwaysShowTitle />
       </div>
@@ -151,10 +143,7 @@
 
      Concrete lengths in the keyframes, never a var(): Chrome composites transform/opacity
      animations and reads a var()-valued keyframe as its FALLBACK at the animation's edges, which
-     snaps the first and last frame somewhere else entirely. `.home-page` is `position: relative`
-     and holds no fixed descendants, so the transform is free to make it a containing block for
-     the quarter-second it runs. */
-  .home-page.animate-entry,
+     snaps the first and last frame somewhere else entirely. */
   .home-page-content.animate-entry {
     animation: home-page-enter 0.25s ease-out;
   }
@@ -175,7 +164,6 @@
      it is the half that costs a motion-sensitive user something. Swapping animation-name rather
      than setting `animation: none` so the page still cannot flash in at full opacity. */
   @media (prefers-reduced-motion: reduce) {
-    .home-page.animate-entry,
     .home-page-content.animate-entry {
       animation-name: home-page-enter-fade;
     }

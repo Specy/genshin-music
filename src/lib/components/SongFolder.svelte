@@ -188,9 +188,6 @@
       {:else}
         <div class="folder-name text-ellipsis">{data.name}</div>
       {/if}
-      {#if places && music.on && music.signedIn}
-        <FolderSyncMark songs={data.songs} />
-      {/if}
       {#if !expanded && tickedHere > 0}
         <span class="folder-tick-count">
           <span aria-hidden="true">{tickedHereText}</span>
@@ -198,6 +195,9 @@
             >{t('menu:folder_selected_count', { number: tickedHereText })}</span
           >
         </span>
+      {/if}
+      {#if places && music.on && music.signedIn}
+        <FolderSyncMark songs={data.songs} />
       {/if}
     </div>
     {#if selecting}

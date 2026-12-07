@@ -8,7 +8,7 @@
   //
   // The page opens (pageOpening.ts) when it is reached from another page of the App; on a cold load
   // its column only fades in, as it was drawn from the prerendered HTML before any script ran.
-  import { onMount, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { onlyShallow } from '$lib/utils/shallowNavigation';
   import type { ClassValue } from 'svelte/elements';
@@ -73,8 +73,6 @@
   // describes the navigation before it, false for the session's first page.
   const arrivedInApp = browserHistoryStore.hasSettledFirstNavigation;
 
-  onMount(() => browserHistoryStore.enterDimmedPage());
-
   /** How tall the on-screen keyboard is, in pixels, while a field of the page is typed in (fieldsInSight). */
   let keyboard = $state(0);
 </script>
@@ -125,9 +123,9 @@
     scroll-margin-top: 3rem;
   }
 
-  /* No travel: the column may hold sticky and fixed bars, and a transform on it, even for 0.3s,
-     would make it their containing block. */
-  .default-content-cold {
+  /* Keep the reading veil at full opacity, including a blog post's veil inside the column.
+     Other columns fade in place so their sticky and fixed bars keep their positioning. */
+  .default-content-cold:not(:global(.reading-veil), :has(:global(.reading-veil))) {
     animation: default-content-fade 0.3s ease-out;
   }
 

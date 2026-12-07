@@ -834,6 +834,7 @@
 
   .author-actions :global(.author-edit) {
     min-height: 2.75rem;
+    padding-left: 0.875rem;
     border-radius: 0.625rem;
   }
 
@@ -1095,7 +1096,7 @@
     }
 
     .author-actions :global(.author-edit) {
-      padding: 0.5rem 0.75rem;
+      padding: 0.5rem 0.875rem;
     }
 
     .author-link {

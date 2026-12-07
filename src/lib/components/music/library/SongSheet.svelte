@@ -272,7 +272,7 @@
         );
       }
       if (Math.abs(box.scrollTop - top) < 1) return;
-      box.scrollTo({ top, behavior: reducedMotion.current ? 'instant' : 'smooth' });
+      box.scrollTo({ top, behavior: 'instant' });
     });
   });
 

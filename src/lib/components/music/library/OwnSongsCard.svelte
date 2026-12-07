@@ -537,11 +537,11 @@
   .own-songs-placeholder {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: var(--account-song-list-gap);
   }
 
   .own-songs-placeholder-line {
-    height: 4.25rem;
+    height: var(--account-song-placeholder-height);
     border-radius: var(--radius-card);
     background-color: var(--inner-tile);
     opacity: 0.6;

@@ -120,11 +120,11 @@
 
   .placeholder-songs-list {
     display: grid;
-    gap: 0.5rem;
+    gap: var(--account-song-list-gap);
   }
 
   .placeholder-song {
-    height: 4.25rem;
+    height: var(--account-song-placeholder-height);
     border-radius: var(--radius-card);
   }
 
@@ -136,17 +136,17 @@
 
   .placeholder-allowance {
     width: 3.25rem;
-    height: 1rem;
+    height: var(--account-allowance-line-height);
   }
 
   .placeholder-meter {
-    height: 0.625rem;
+    height: var(--account-meter-height);
   }
 
   .placeholder-deleted {
     display: flex;
     align-items: center;
-    min-height: 3rem;
+    min-height: var(--account-deleted-height);
     padding-inline: 1rem;
     border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
     border-radius: var(--radius-card);

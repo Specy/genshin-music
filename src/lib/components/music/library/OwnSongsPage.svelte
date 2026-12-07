@@ -362,7 +362,7 @@
           song.game !== undefined && appGame !== null && song.game !== appGame ? song.game : null}
         {@const artist = song.artist ?? null}
         {@const open = opened.has(song.id)}
-        {@const detailed = downloads > 0 || reviews.count > 0}
+        {@const trend = barsOf(chartOf(song.downloadsByDay).days, TREND_WIDTH, TREND_HEIGHT)}
         <li
           class={[
             'own-figures-card',
@@ -493,42 +493,39 @@
                 </AppLink>
               {/if}
             </div>
-            {#if detailed}
-              {@const trend = barsOf(chartOf(song.downloadsByDay).days, TREND_WIDTH, TREND_HEIGHT)}
-              <button
-                type="button"
-                class={['own-figures-trend', { 'own-figures-trend-open': open }]}
-                aria-expanded={open}
-                aria-controls="{id}-{song.id}"
-                aria-label={t('own_songs:details_of', { title: song.title })}
-                onclick={() => (open ? opened.delete(song.id) : opened.add(song.id))}
+            <button
+              type="button"
+              class={['own-figures-trend', { 'own-figures-trend-open': open }]}
+              aria-expanded={open}
+              aria-controls="{id}-{song.id}"
+              aria-label={t('own_songs:details_of', { title: song.title })}
+              onclick={() => (open ? opened.delete(song.id) : opened.add(song.id))}
+            >
+              <svg
+                aria-hidden="true"
+                class="own-figures-trend-svg"
+                width={TREND_WIDTH}
+                height={TREND_HEIGHT}
+                viewBox="0 0 {TREND_WIDTH} {TREND_HEIGHT}"
+                preserveAspectRatio="none"
               >
-                <svg
-                  aria-hidden="true"
-                  class="own-figures-trend-svg"
-                  width={TREND_WIDTH}
-                  height={TREND_HEIGHT}
-                  viewBox="0 0 {TREND_WIDTH} {TREND_HEIGHT}"
-                  preserveAspectRatio="none"
-                >
-                  {#each trend as bar, index (index)}
-                    {#if bar.height > 0}
-                      <path class="own-figures-trend-bar" d={barPath(bar)} />
-                    {/if}
-                  {/each}
-                  <line
-                    class="own-figures-trend-base"
-                    x1="0"
-                    x2={TREND_WIDTH}
-                    y1={TREND_HEIGHT - 0.5}
-                    y2={TREND_HEIGHT - 0.5}
-                  />
-                </svg>
-                <IconChevronDown aria-hidden="true" class="own-figures-chevron" />
-              </button>
-            {/if}
+                {#each trend as bar, index (index)}
+                  {#if bar.height > 0}
+                    <path class="own-figures-trend-bar" d={barPath(bar)} />
+                  {/if}
+                {/each}
+                <line
+                  class="own-figures-trend-base"
+                  x1="0"
+                  x2={TREND_WIDTH}
+                  y1={TREND_HEIGHT - 0.5}
+                  y2={TREND_HEIGHT - 0.5}
+                />
+              </svg>
+              <IconChevronDown aria-hidden="true" class="own-figures-chevron" />
+            </button>
           </div>
-          {#if open && detailed}
+          {#if open}
             <div class="own-figures-details" id="{id}-{song.id}">
               <section class="own-figures-part own-figures-downloads">
                 <h3 class="own-figures-part-title">{t('own_songs:downloads')}</h3>
@@ -846,8 +843,7 @@
     overflow-wrap: anywhere;
   }
 
-  .own-figures-title:focus-visible,
-  .own-figures-title :global(.own-figures-title-link:focus-visible) {
+  .own-figures-title:focus-visible {
     outline: 2px solid var(--icon-color);
     outline-offset: 2px;
     border-radius: 0.25rem;
@@ -856,6 +852,22 @@
   .own-figures-title :global(.own-figures-title-link) {
     color: inherit;
     text-decoration: none;
+  }
+
+  .own-figures-title :global(.own-figures-title-link)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+  }
+
+  .own-figures-title :global(.own-figures-title-link:focus-visible) {
+    outline: none;
+  }
+
+  .own-figures-title :global(.own-figures-title-link:focus-visible)::after {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   @media (hover: hover) {
@@ -898,9 +910,16 @@
   }
 
   .own-figures-more {
+    flex-shrink: 0;
+  }
+
+  .own-figures-more,
+  .own-figures-game,
+  .own-figures-facts :global(.own-figures-remixes),
+  .own-figures-trend,
+  .own-figures-details {
     position: relative;
     z-index: 1;
-    flex-shrink: 0;
   }
 
   /* The "⋯" as the account page's cards have it: a tile with no edge of its own. */

@@ -224,7 +224,7 @@ describe('the mark on each kind of song row', () => {
             kind.render(song)
             const first = room()
             expect(first).not.toBeNull()
-            expect(first?.getAttribute('style')).toContain('width:1.8rem')
+            expect(first?.classList.contains('song-place-slot')).toBe(true)
             await vi.waitFor(() => expect(marks()).toHaveLength(1))
             expect(room()).toBe(first)
             expect(first?.contains(marks()[0])).toBe(true)

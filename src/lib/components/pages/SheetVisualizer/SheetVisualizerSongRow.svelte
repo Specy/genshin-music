@@ -42,11 +42,11 @@
   <!-- Signed in, the row carries the mark of where the song is kept, which may be a button of its
        own: so the mark and the name that loads the song are side by side, and the row itself is
        no button. Signed out, and with the switch off, the row is as it always was. -->
-  <div class="song-row" style="{selectedStyle}padding:0 0 0 0.5rem">
+  <div class="song-row" style={selectedStyle}>
     <PlaceMark id={data.id} name={data.name} />
     <div
       class="song-name"
-      style="padding:0.5rem 0.8rem 0.5rem 0.3rem;margin-right:0"
+      style="padding:0.1875rem 0.5rem 0.1875rem 0.3rem;margin-right:0"
       onclick={handleClick}
       onkeydown={handleKeydown}
       role="button"

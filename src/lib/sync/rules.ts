@@ -64,8 +64,8 @@ export interface NewSongPlace {
 }
 
 /**
- * The place of a new song [0037]. Where a prompt asks the song's name, "in my account" while the
- * Allowance has room; with the Allowance full it cannot be picked, and the device is preselected.
+ * The place of a new song [0037]. The name prompt opens with "On this device" selected.
+ * The account can be picked if the Allowance has room.
  * Where no prompt appears (a file read from disk, a copy), the person's last choice, or the device
  * when that is the Account and it is full (chosen: the song would only be refused). A Download
  * from the Song Library starts on this device without changing the person's last choice.
@@ -79,7 +79,7 @@ export function placeForNewSong(input: {
   if (!input.signedIn) return { place: 'device', accountAvailable: false };
   const room = hasRoom(input.allowance);
   if (!room) return { place: 'device', accountAvailable: false };
-  return { place: input.prompted ? 'account' : input.lastPlace, accountAvailable: true };
+  return { place: input.prompted ? 'device' : input.lastPlace, accountAvailable: true };
 }
 
 /** A record for a song that is to go to the Account, put at once or after the hold. */

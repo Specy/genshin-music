@@ -839,12 +839,13 @@
 
   .allowance-numbers {
     font-size: 1.0625rem;
+    line-height: var(--account-allowance-line-height);
     font-weight: 700;
     font-variant-numeric: lining-nums tabular-nums;
   }
 
   .allowance-bar {
-    height: 0.625rem;
+    height: var(--account-meter-height);
     border-radius: 0.3125rem;
     background-color: color-mix(in srgb, currentColor 16%, transparent);
     overflow: hidden;
@@ -887,7 +888,7 @@
     align-items: center;
     gap: 0.625rem;
     width: 100%;
-    min-height: 3rem;
+    min-height: var(--account-deleted-height);
     padding: 0.375rem 0.75rem 0.375rem 1rem;
     border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
     border-radius: var(--radius-card);

@@ -200,7 +200,10 @@
         <IconPlay class="mini-player-play-icon" />
       {/if}
       {#if current.phase !== 'loading'}
-        <Tooltip position="top" style="left:0;white-space:nowrap">
+        <Tooltip
+          position="top"
+          style="left:50%;translate:-50% 0;width:max-content;white-space:nowrap"
+        >
           {current.phase === 'playing' ? t('common:pause') : t('common:play')}
         </Tooltip>
       {/if}

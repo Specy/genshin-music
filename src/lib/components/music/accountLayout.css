@@ -1,6 +1,11 @@
 /* Shared by the signed-in dashboard and its loading skeleton. */
 .account-page {
   --account-picture-size: 5.25rem;
+  --account-song-placeholder-height: 4.25rem;
+  --account-song-list-gap: 0.5rem;
+  --account-allowance-line-height: 1.3125rem;
+  --account-meter-height: 0.625rem;
+  --account-deleted-height: 3rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -109,6 +114,15 @@
 .account-page .account-columns > * {
   flex: 999 1 32.5rem;
   min-width: 0;
+}
+
+/* Reserve the same two song rows and the same storage controls as the loading skeleton. */
+.account-page .account-columns > :is(.own-songs-card, .placeholder-songs) .panel-card-body {
+  min-height: calc(2 * var(--account-song-placeholder-height) + var(--account-song-list-gap));
+}
+
+.account-page .account-columns > .account-storage .panel-card-body {
+  min-height: calc(var(--account-meter-height) + 1rem + var(--account-deleted-height));
 }
 
 .account-page .account-columns > .account-storage {

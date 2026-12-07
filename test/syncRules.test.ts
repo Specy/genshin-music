@@ -50,9 +50,9 @@ describe('the place of a new song [0037]', () => {
             .toEqual({place: 'device', accountAvailable: false})
     })
 
-    it('is "in my account" at a prompt while the Allowance has room, whatever was chosen last', () => {
-        expect(placeForNewSong({signedIn: true, prompted: true, lastPlace: 'device', allowance: room}))
-            .toEqual({place: 'account', accountAvailable: true})
+    it('preselects the device at a prompt even if the last choice was the account', () => {
+        expect(placeForNewSong({signedIn: true, prompted: true, lastPlace: 'account', allowance: room}))
+            .toEqual({place: 'device', accountAvailable: true})
     })
 
     it('cannot be the account with the Allowance full, and the device is preselected', () => {
@@ -70,8 +70,8 @@ describe('the place of a new song [0037]', () => {
     })
 
     it('counts an Allowance not heard of yet as having room', () => {
-        expect(placeForNewSong({signedIn: true, prompted: true, lastPlace: 'device', allowance: null}).place)
-            .toBe('account')
+        expect(placeForNewSong({signedIn: true, prompted: true, lastPlace: 'device', allowance: null}))
+            .toEqual({place: 'device', accountAvailable: true})
     })
 })
 

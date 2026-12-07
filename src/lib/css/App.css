@@ -1406,6 +1406,20 @@ html:has(.default-page-scroll) {
   transition: all 0.2s;
 }
 
+.song-row:has(> .song-place-slot, > .place-mark) {
+  padding-left: 0.3125rem;
+}
+
+.song-place-slot {
+  display: inline-flex;
+  flex: 0 0 1.8rem;
+  align-items: center;
+}
+
+.song-row .place-mark:not(.place-mark-changed) {
+  margin-left: 0;
+}
+
 .song-row-current {
   background-color: var(--secondary);
   color: var(--secondary-text);

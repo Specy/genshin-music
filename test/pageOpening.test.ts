@@ -5,7 +5,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // fade in one after the other when it opens, and at no other time. DefaultPage plays it on an
 // arrival from another page of the App (a cold load only fades its column), MusicOnly when a whole
 // page arrives behind the music switch, and Home not at all: Home keeps its own entry transition
-// (`animate-entry`, a CSS animation of the whole page), played on an arrival from another page of
+// (`animate-entry`, a CSS animation of the content), played on an arrival from another page of
 // the App and not on a cold load.
 //
 // jsdom has no Web Animations and lays nothing out. So `animate` is stubbed to record what it is
@@ -43,7 +43,6 @@ const original = {
     getBoundingClientRect: Element.prototype.getBoundingClientRect,
     matchMedia: window.matchMedia,
     arrivedInApp: browserHistoryStore.hasSettledFirstNavigation,
-    dimmedBackground: browserHistoryStore.previousPageHadDimmedBackground,
 }
 
 function stubWebAnimations() {
@@ -105,7 +104,6 @@ afterEach(() => {
     Element.prototype.getBoundingClientRect = original.getBoundingClientRect
     window.matchMedia = original.matchMedia
     browserHistoryStore.hasSettledFirstNavigation = original.arrivedInApp
-    browserHistoryStore.previousPageHadDimmedBackground = original.dimmedBackground
     music.service = null
 })
 
@@ -298,11 +296,10 @@ describe('where the page opening is played', () => {
         ['reached from another page of the App, with its own entry transition', true],
     ])('Home does not play the opening, %s', async (_, arrivedInApp) => {
         browserHistoryStore.hasSettledFirstNavigation = arrivedInApp
-        browserHistoryStore.previousPageHadDimmedBackground = false
         show(HomePage, {})
         await mutationsDelivered()
-        expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(arrivedInApp)
-        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(false)
+        expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(false)
+        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(arrivedInApp)
         const firstScreen = target.querySelector<HTMLElement>('.home-first-screen')!
         expect(firstScreen.querySelector('.home-content')).not.toBeNull()
         expect(played).toEqual([])
@@ -311,27 +308,12 @@ describe('where the page opening is played', () => {
         expect(played.length).toBeGreaterThan(0)
     })
 
-    it('Home skips transitioning its background overlay when arriving from a page that already has one, and transitions it when coming from a page without one', () => {
+    it('opens the content inside a reading veil without animating the veil or its ancestors', () => {
         browserHistoryStore.hasSettledFirstNavigation = true
+        show(DefaultPage, {
+            children: snippet('<div><header>Title</header><article><div class="reading-veil"><p>Text</p></div></article></div>'),
+        })
 
-        // Leaving a DefaultPage (dimmed reading background): snapshot before unmount -> background stays steady, content animates.
-        const reading = mount(DefaultPage, {target, props: {children: snippet('<p>Library</p>')}})
-        flushSync()
-        browserHistoryStore.snapshotDimmedBackground()
-        unmount(reading)
-        target.innerHTML = ''
-
-        const fromDimmed = mount(HomePage, {target, props: {}})
-        flushSync()
-        expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(false)
-        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(true)
-        unmount(fromDimmed)
-        target.innerHTML = ''
-
-        // Leaving an un-dimmed page (e.g. Player/Composer, no DefaultPage mounted): background transitions in too.
-        browserHistoryStore.snapshotDimmedBackground()
-        show(HomePage, {})
-        expect(target.querySelector('.home-page')?.classList.contains('animate-entry')).toBe(true)
-        expect(target.querySelector('.home-page-content')?.classList.contains('animate-entry')).toBe(false)
+        expect(played.map(({element}) => element.tagName)).toEqual(['HEADER', 'P'])
     })
 })

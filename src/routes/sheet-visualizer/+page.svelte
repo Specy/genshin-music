@@ -1,7 +1,6 @@
 <script lang="ts">
   import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
-  import { MediaQuery } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { isComposedOrRecorded } from '$core/utils/Utilities';
@@ -192,7 +191,6 @@
    * current frame: the sheet is the page here, so the page scrolls. A row is told by where its
    * cells stand, the grid's columns being the stylesheet's to choose upright.
    */
-  const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
   let followedRow: number | null = null;
   $effect(() => {
     const frame = follow.frame;
@@ -207,7 +205,7 @@
       followedRow = cell.offsetTop;
       cell.scrollIntoView({
         block: 'center',
-        behavior: reducedMotion.current ? 'instant' : 'smooth',
+        behavior: 'instant',
       });
     });
   });
