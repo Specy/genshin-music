@@ -404,10 +404,12 @@
         "loading_instrument": "楽器の読み込み中: {{instrument}}..."
     },
     "vsrg_composer": {
+        "edit_chart": "譜面を編集",
         "delete_track_question": "このトラックを削除してもよろしいですか？すべてのノートが削除されます。",
         "cannot_delete_last_track": "最後のトラックは削除できません",
         "snap": "スナップ",
         "background_song": "背景曲",
+        "use_as_background": "背景曲に設定",
         "background_song_info": "バックグラウンドで再生する曲を選択できます",
         "no_background_song_selected": "背景曲が選択されていません",
         "instrument_modifiers": "楽器修飾子",
@@ -452,6 +454,7 @@
         }
     },
     "vsrg_player": {
+        "play_chart": "譜面をプレイ",
         "amazing": "Amazing",
         "perfect": "Perfect",
         "great": "Great",
@@ -507,6 +510,7 @@
         }
     },
     "sheet_visualizer": {
+        "view_sheet": "楽譜を表示",
         "merge_empty_spaces": "空白を結合",
         "no_song_selected": "曲が選択されていません",
         "print_as_pdf": "PDFとして印刷",

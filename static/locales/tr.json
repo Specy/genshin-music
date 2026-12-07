@@ -405,10 +405,12 @@
         "loading_instrument": "{{instrument}} enstrümanı yükleniyor..."
     },
     "vsrg_composer": {
+        "edit_chart": "Beatmap'i düzenle",
         "delete_track_question": "Bu parçayı silmek istediğinizden emin misiniz? Tüm notalar silinecek",
         "cannot_delete_last_track": "Son parçayı silemezsiniz",
         "snap": "Yapış",
         "background_song": "Arka plan müziği",
+        "use_as_background": "Arka plan olarak kullan",
         "background_song_info": "Şarkılarınızdan birini arka planda çalmak için seçebilirsiniz",
         "no_background_song_selected": "Arka plan müziği seçilmedi",
         "instrument_modifiers": "Enstrüman düzenleyici",
@@ -453,6 +455,7 @@
         }
     },
     "vsrg_player": {
+        "play_chart": "Beatmap'i oyna",
         "amazing": "Efsanevi",
         "perfect": "Mükemmel",
         "great": "Harika",
@@ -508,6 +511,7 @@
         }
     },
     "sheet_visualizer": {
+        "view_sheet": "Notayı görüntüle",
         "merge_empty_spaces": "Fazla boşlukları birleştir",
         "no_song_selected": "Müzik seçilmedi",
         "print_as_pdf": "PDF olarak yazdır",

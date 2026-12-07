@@ -407,10 +407,12 @@
         "loading_instrument": "Загрузка инструмента: {{instrument}}..."
     },
     "vsrg_composer": {
+        "edit_chart": "Изменить карту",
         "delete_track_question": "Are you sure you want to remove this track? All notes will be deleted.",
         "cannot_delete_last_track": "Cannot delete last track",
         "snap": "Snap",
         "background_song": "Background Song",
+        "use_as_background": "Использовать как фон",
         "background_song_info": "You can select one of your songs to be played on the background",
         "no_background_song_selected": "No background song selected",
         "instrument_modifiers": "Instrument modifiers",
@@ -455,6 +457,7 @@
         }
     },
     "vsrg_player": {
+        "play_chart": "Играть карту",
         "amazing": "Amazing",
         "perfect": "Perfect",
         "great": "Great",
@@ -510,6 +513,7 @@
         }
     },
     "sheet_visualizer": {
+        "view_sheet": "Показать ноты",
         "merge_empty_spaces": "Merge empty spaces",
         "no_song_selected": "No song selected",
         "print_as_pdf": "Print as PDF",

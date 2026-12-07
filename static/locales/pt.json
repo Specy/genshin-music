@@ -406,10 +406,12 @@
     "loading_instrument": "Carregando instrumento: {{instrument}}..."
   },
   "vsrg_composer": {
+    "edit_chart": "Editar beatmap",
     "delete_track_question": "Tem certeza de que deseja remover esta faixa? Todas as notas serão excluídas.",
     "cannot_delete_last_track": "Não é possível excluir a última faixa",
     "snap": "Fixar",
     "background_song": "Música de fundo",
+    "use_as_background": "Usar como fundo",
     "background_song_info": "Você pode selecionar uma das suas músicas para tocar ao fundo",
     "no_background_song_selected": "Nenhuma música de fundo selecionada",
     "instrument_modifiers": "Modificadores de instrumento",
@@ -454,6 +456,7 @@
     }
   },
   "vsrg_player": {
+    "play_chart": "Jogar beatmap",
     "amazing": "Espetacular!",
     "perfect": "Perfeito",
     "great": "Ótimo",
@@ -509,6 +512,7 @@
     }
   },
   "sheet_visualizer": {
+    "view_sheet": "Ver partitura",
     "merge_empty_spaces": "Unir espaços vazios",
     "no_song_selected": "Nenhuma música selecionada",
     "print_as_pdf": "Imprimir como PDF",

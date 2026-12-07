@@ -406,10 +406,12 @@
     "loading_instrument": "Caricamento dello strumento: {{instrument}}..."
   },
   "vsrg_composer": {
+    "edit_chart": "Modifica mappa",
     "delete_track_question": "Vuoi davvero rimuovere questa traccia? Tutte le note verranno eliminate.",
     "cannot_delete_last_track": "Impossibile eliminare l'ultima traccia",
     "snap": "Snap",
     "background_song": "Brano di sottofondo",
+    "use_as_background": "Usa come sottofondo",
     "background_song_info": "Puoi selezionare uno dei tuoi brani da riprodurre in sottofondo",
     "no_background_song_selected": "Nessun brano di sottofondo selezionato",
     "instrument_modifiers": "Modificatori dello strumento",
@@ -454,6 +456,7 @@
     }
   },
   "vsrg_player": {
+    "play_chart": "Gioca mappa",
     "amazing": "Incredibile",
     "perfect": "Perfetto",
     "great": "Ottimo",
@@ -509,6 +512,7 @@
     }
   },
   "sheet_visualizer": {
+    "view_sheet": "Vedi spartito",
     "merge_empty_spaces": "Unisci gli spazi vuoti",
     "no_song_selected": "Nessun brano selezionato",
     "print_as_pdf": "Stampa come PDF",

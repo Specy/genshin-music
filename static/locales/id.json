@@ -404,10 +404,12 @@
         "loading_instrument": "Memuat instrumen: {{instrument}}..."
     },
     "vsrg_composer": {
+        "edit_chart": "Edit beatmap",
         "delete_track_question": "Apakah Anda yakin ingin menghapus trek ini? Semua note akan dihapus.",
         "cannot_delete_last_track": "Tidak dapat menghapus trek terakhir",
         "snap": "Geser",
         "background_song": "Lagu Latar Belakang",
+        "use_as_background": "Gunakan sebagai latar belakang",
         "background_song_info": "Anda dapat memilih salah satu lagu untuk diputar di latar belakang",
         "no_background_song_selected": "Tidak ada lagu latar belakang yang dipilih",
         "instrument_modifiers": "Pengubah instrumen",
@@ -452,6 +454,7 @@
         }
     },
     "vsrg_player": {
+        "play_chart": "Mainkan beatmap",
         "amazing": "Menakjubkan",
         "perfect": "Sempurna",
         "great": "Hebat",
@@ -507,6 +510,7 @@
         }
     },
     "sheet_visualizer": {
+        "view_sheet": "Lihat lembar not",
         "merge_empty_spaces": "Gabungkan ruang kosong",
         "no_song_selected": "Tidak ada lagu yang dipilih",
         "print_as_pdf": "Cetak sebagai PDF",

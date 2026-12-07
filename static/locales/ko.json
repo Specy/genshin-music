@@ -404,10 +404,12 @@
     "loading_instrument": "악기를 불러오는 중: {{instrument}}..."
   },
   "vsrg_composer": {
+    "edit_chart": "채보 편집",
     "delete_track_question": "정말로 이 트랙을 삭제하고 싶으십니까? 모든 노트가 제거 될 것입니다.",
     "cannot_delete_last_track": "최소 한개 이상의 트랙이 필요합니다",
     "snap": "자동 정렬",
     "background_song": "배경 음악",
+    "use_as_background": "배경 음악으로 사용",
     "background_song_info": "배경 음악으로 재생할 곡을 사용자의 곡에서 가져올 수 있습니다",
     "no_background_song_selected": "선택된 배경 음악이 없습니다",
     "instrument_modifiers": "악기 조정 옵션",
@@ -452,6 +454,7 @@
     }
   },
   "vsrg_player": {
+    "play_chart": "채보 플레이",
     "amazing": "Amazing",
     "perfect": "Perfect",
     "great": "Great",
@@ -507,6 +510,7 @@
     }
   },
   "sheet_visualizer": {
+    "view_sheet": "악보 보기",
     "merge_empty_spaces": "빈 공간 합치기",
     "no_song_selected": "노래가 선택되지 않았습니다",
     "print_as_pdf": "PDF 형식으로 인쇄하기",

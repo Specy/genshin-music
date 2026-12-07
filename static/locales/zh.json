@@ -404,10 +404,12 @@
         "loading_instrument": "加载乐器: {{instrument}}..."
     },
     "vsrg_composer": {
+        "edit_chart": "编辑谱面",
         "delete_track_question": "您确定要删除此曲目吗？所有音符都将被删除。",
         "cannot_delete_last_track": "无法删除最后一首曲目",
         "snap": "捕捉",
         "background_song": "背景歌曲",
+        "use_as_background": "设为背景歌曲",
         "background_song_info": "您可以选择一首歌曲在后台播放",
         "no_background_song_selected": "未选择背景歌曲",
         "instrument_modifiers": "乐器修饰符",
@@ -452,6 +454,7 @@
         }
     },
     "vsrg_player": {
+        "play_chart": "游玩谱面",
         "amazing": "Amazing",
         "perfect": "Perfect",
         "great": "Great",
@@ -507,6 +510,7 @@
         }
     },
     "sheet_visualizer": {
+        "view_sheet": "查看乐谱",
         "merge_empty_spaces": "合并空格",
         "no_song_selected": "未选择歌曲",
         "print_as_pdf": "打印为 PDF",
