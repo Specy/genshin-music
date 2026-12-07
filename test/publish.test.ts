@@ -1394,7 +1394,7 @@ describe('the rows\' "⋯"', () => {
     }
 
     const menuOf = (name: string) => {
-        const row = [...target.querySelectorAll('.song-row')].find(one => text(one.querySelector('.song-name > div')) === name)
+        const row = [...target.querySelectorAll('.song-row')].find(one => text(one.querySelector('.song-name-text')) === name)
         return [...(row?.querySelectorAll<HTMLButtonElement>('.floating-dropdown-children button') ?? [])]
     }
 
@@ -1415,6 +1415,31 @@ describe('the rows\' "⋯"', () => {
             harness.stop()
             harness = null
             await songService._clearAll()
+        }
+    })
+
+    it('waits for the open song menu to finish going back before opening Publish', async () => {
+        harness = await startHarness()
+        const id = await ownSong(longSong('Menu Song'))
+        openAt('/player')
+        showPanel([{id, folderId: null, name: 'Menu Song', type: 'composed', _thisIsNotASerializedSong: null}], 'player')
+        const menu = target.querySelector<HTMLElement>('.song-row .floating-dropdown')!
+        vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 32, 32))
+        const back = vi.spyOn(window.history, 'go').mockImplementation(() => {})
+        Object.defineProperty(navigator, 'userActivation', {value: {isActive: true}, configurable: true})
+        try {
+            menu.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+            await vi.waitFor(() => expect(testPage.state.layers).toHaveLength(1))
+            menuOf('Menu Song').find(one => text(one) === 'Publish to the Song Library')!.click()
+            await vi.waitFor(() => expect(back).toHaveBeenCalledWith(-1))
+            expect(goto).toHaveBeenCalledTimes(1)
+
+            testPage.state = {}
+            window.dispatchEvent(new PopStateEvent('popstate'))
+            await vi.waitFor(() => expect(testPage.url.pathname).toBe('/library/publish'))
+            expect(testPage.url.searchParams.get('song')).toBe(id)
+        } finally {
+            Reflect.deleteProperty(navigator, 'userActivation')
         }
     })
 

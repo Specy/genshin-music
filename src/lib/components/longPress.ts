@@ -11,8 +11,8 @@ export interface LongPressOptions {
   readonly slop?: number;
 }
 
-/** Controls that keep their own press: a long press never starts on them. */
-const OWN_PRESS = 'button, a, input, select, textarea';
+/** Controls that keep their own press: a long press never starts on them (except the song title). */
+const OWN_PRESS = 'button:not(.song-row-title), a, input, select, textarea';
 /** How long after a long press is released its click may still arrive, in milliseconds. */
 const CLICK_WINDOW = 1000;
 

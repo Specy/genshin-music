@@ -9,7 +9,6 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 import type { ReadQuery } from './view';
-import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { APP_NAME } from '$core/legacyConfig';
 import { songService } from '$core/Services/SongService';
@@ -24,6 +23,7 @@ import { songsStore } from '$stores/SongsStore.svelte';
 import { accountStore } from '$stores/AccountStore.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
+import { gotoAfterSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
 import { syncHooks } from '$lib/sync/hooks';
 import { encodeSongFile } from '$lib/sync/songFile';
 import { language, t } from '$i18n/binding.svelte';
@@ -96,8 +96,7 @@ export async function openPublishPage(
   const replacing = options.replacing;
   const state: App.PageState =
     replacing === undefined || replacing.openedInApp ? { publishOpenedInApp: true } : {};
-  // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the IDs after it
-  await goto(address, {
+  await gotoAfterSurfaceHistory(address, {
     replace: replacing !== undefined,
     ...(replacing !== undefined ? { reset: false } : {}),
     state,

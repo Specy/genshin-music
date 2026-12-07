@@ -29,8 +29,8 @@
    * signed in.
    */
   import { onMount, untrack } from 'svelte';
-  import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { gotoAfterSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
   import { songRoute } from '$lib/music/library/addresses';
   import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
   import IconRotate from '~icons/fa6-solid/rotate';
@@ -97,7 +97,9 @@
     <SongMenuRow
       text={t('common:open')}
       onclick={() => {
-        void goto(resolve('/[library=library]/song/[id]/[[slug]]', songRoute(song.id, song.title)));
+        void gotoAfterSurfaceHistory(
+          resolve('/[library=library]/song/[id]/[[slug]]', songRoute(song.id, song.title))
+        );
       }}
     >
       {#snippet icon()}<IconArrowUpRightFromSquare />{/snippet}

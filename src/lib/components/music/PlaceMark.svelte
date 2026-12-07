@@ -4,8 +4,8 @@
   /**
    * The mark of where a song is kept, while signed in (the interface study, 3.3): in the Account,
    * waiting to be saved to it, only on this device, or changed on another device, that one in
-   * orange and a button. Placed before the name in every song row, beside the row's own action
-   * rather than inside it, and after the name in the Composer's song info, through MusicPart. The
+   * orange and a button. Placed before the name in song rows and after the name in the Composer's
+   * song info. In rows, a status mark shares the song's click target. A conflict has its own button. The
    * Account and this device are drawn with the icons of the panel's filters (PlaceIcon.svelte).
    */
   import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';

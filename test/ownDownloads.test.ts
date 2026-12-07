@@ -56,7 +56,7 @@ const toasts = () => logger.toasts.map(toast => toast.text)
 const fileOf = (name: string) => new File([encodeSongFile({...buildComposedSong().serialize(), name})], 'song.json.gz', {type: 'application/gzip'})
 const noop = () => {}
 /** A row's name, without its tooltip. */
-const nameOf = (row: Element) => text(row.querySelector('.song-name > div'))
+const nameOf = (row: Element) => text(row.querySelector('.song-name-text'))
 const rowNames = () => [...target.querySelectorAll('.song-row')].map(nameOf)
 const rowOf = (name: string) => {
     const found = [...target.querySelectorAll('.song-row')].find(row => nameOf(row) === name)
@@ -196,7 +196,7 @@ describe('a Download among the person\'s songs', () => {
         showPanel(songs)
         await vi.waitFor(() => expect(menuOf('My Moonlit Path')).toContain('Open in the Song Library'))
         menuRow('My Moonlit Path', 'Open in the Song Library').click()
-        expect(goto).toHaveBeenLastCalledWith(`/library/song/${second}`)
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/song/${second}`))
     })
 
     it('downloads the new version as a new song beside the old one, and the mark goes', async () => {

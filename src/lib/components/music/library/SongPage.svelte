@@ -17,6 +17,7 @@
    */
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
+  import { waitForSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { appBase } from '$lib/utils/appPathname';
@@ -609,7 +610,9 @@
   async function takeDownSong(taken: { readonly id: string; readonly title: string }) {
     const service = music.service;
     if (service === null) return;
-    if ((await takeDown(service, taken)) !== 'gone' || !alive || id !== taken.id) return;
+    if ((await takeDown(service, taken)) !== 'gone') return;
+    await waitForSurfaceHistory();
+    if (!alive || id !== taken.id) return;
     await goto(resolve('/[account=account]/songs', { account: 'account' }), { replace: true });
   }
 

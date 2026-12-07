@@ -109,11 +109,9 @@ function panel() {
 }
 
 // Each row's name, without its mark's tooltip, in the order of the names.
-const names = () => [...target.querySelectorAll('.song-row')].map(row => {
-    const copy = row.cloneNode(true)
-    if (copy instanceof Element) for (const mark of copy.querySelectorAll('.place-mark')) mark.remove()
-    return copy.textContent?.trim() ?? ''
-}).sort()
+const names = () => [...target.querySelectorAll('.song-row')].map(row =>
+    row.querySelector('.song-name-text')?.textContent?.trim() ?? ''
+).sort()
 
 const filtersButton = () => {
     const found = target.querySelector<HTMLButtonElement>('.song-filters-button')

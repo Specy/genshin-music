@@ -140,8 +140,7 @@ describe('a Published Song\'s page, with the switch off', () => {
         const root = join(__dirname, '..', 'src')
         for (const [shown, part] of [
             ['lib/components/SongMenu.svelte', 'OriginFilter'],
-            ['lib/components/pages/Player/PlayerSongRow.svelte', 'DownloadMark'],
-            ['lib/components/pages/Composer/ComposerSongRow.svelte', 'DownloadMark'],
+            ['lib/components/SavedSongRow.svelte', 'DownloadMark'],
         ] as const) {
             const source = readFileSync(join(root, shown), 'utf8')
             expect(source, shown).toMatch(new RegExp(`\\{#if[^}]*\\bmusic\\.on\\b[^}]*\\}[\\s\\S]*?<${part}\\b`))

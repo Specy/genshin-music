@@ -80,6 +80,7 @@ describe('ComposerSongRow focus handoff', () => {
                     toggleMenu,
                     loadSong,
                     downloadSong: vi.fn(),
+                    exportSongAudio: vi.fn(),
                 },
             },
         })
@@ -92,9 +93,9 @@ describe('ComposerSongRow focus handoff', () => {
         target.remove()
     })
 
-    function songButton(): HTMLElement {
-        const button = target.querySelector<HTMLElement>('.song-name[role="button"]')
-        if (!button) throw new Error('composer song role-button was not rendered')
+    function songButton(): HTMLButtonElement {
+        const button = target.querySelector<HTMLButtonElement>('button.song-name')
+        if (!button) throw new Error('composer song button was not rendered')
         return button
     }
 
@@ -130,17 +131,13 @@ describe('ComposerSongRow focus handoff', () => {
         expect(toggleMenu).toHaveBeenCalledWith(false)
     })
 
-    it.each(['Enter', ' '])('keeps native-equivalent %j keyboard activation and releases focus', async key => {
+    it('uses a native, focusable button for keyboard activation', () => {
         const button = songButton()
         button.focus()
-        const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
 
-        expect(button.dispatchEvent(event)).toBe(false)
-
-        expect(event.defaultPrevented).toBe(true)
-        expect(document.activeElement).not.toBe(button)
-        await vi.waitFor(() => expect(loadSong).toHaveBeenCalledWith(mocks.serialized))
-        expect(toggleMenu).toHaveBeenCalledWith(false)
+        expect(button.type).toBe('button')
+        expect(button.tabIndex).toBe(0)
+        expect(document.activeElement).toBe(button)
     })
 
     it('leaves focus and selection untouched for unrelated keys', () => {
@@ -156,7 +153,7 @@ describe('ComposerSongRow focus handoff', () => {
         expect(loadSong).not.toHaveBeenCalled()
     })
 
-    it.each(['Enter', ' '])('leaves %j to the nested rename input', key => {
+    it.each(['Enter', ' '])('leaves %j to the rename input', key => {
         const input = startRenaming()
         const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
 

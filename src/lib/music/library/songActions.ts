@@ -9,6 +9,7 @@
  * stays in their songs, said by its toast. Loaded only while the music switch is on.
  */
 import { goto } from '$app/navigation';
+import { waitForSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
 import { resolve } from '$app/paths';
 import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
@@ -212,7 +213,9 @@ export async function editCopy(
     else if (choice === 'new') id = await downloadAndSay(service, song, 'again', 'composed');
     else return;
   }
-  if (id === null || !still()) return;
+  if (id === null) return;
+  await waitForSurfaceHistory();
+  if (!still()) return;
   emit('library.song.opened', { detail: 'composer' });
   // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
   await goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);

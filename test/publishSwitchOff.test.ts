@@ -111,12 +111,11 @@ describe('publishing, with the switch off', () => {
     it('gates publishing UI behind the switch in the rows and composer menu', () => {
         const root = join(__dirname, '..', 'src')
         for (const [shown, part] of [
-            ['lib/components/pages/Player/PlayerSongRow.svelte', 'PublishMenuRow'],
-            ['lib/components/pages/Composer/ComposerSongRow.svelte', 'PublishMenuRow'],
+            ['lib/components/SavedSongRow.svelte', 'PublishMenuRow'],
             ['lib/components/pages/Composer/ComposerMenu.svelte', 'PublishOpenSong'],
         ] as const) {
             const source = readFileSync(join(root, shown), 'utf8')
-            expect(source, shown).toMatch(new RegExp(`\\{#if music\\.on\\}[\\s\\S]*?<${part}\\b`))
+            expect(source, shown).toMatch(new RegExp(`\\{#if music\\.on\\b[^}]*\\}[\\s\\S]*?<${part}\\b`))
         }
     })
 })

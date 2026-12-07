@@ -325,7 +325,7 @@ describe('the account page\'s card', () => {
         // The form is told which Published Song the row is about, and checks the song still remembers it.
         await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replace: false, state: {publishOpenedInApp: true}}))
         menuRow(starfallRow, 'Open').click()
-        expect(goto).toHaveBeenCalledWith(`/library/song/${starfall}/starfall-overture`)
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/song/${starfall}/starfall-overture`))
 
         menuRow(starfallRow, 'Take down').click()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
@@ -458,11 +458,15 @@ describe('the page of one\'s figures', () => {
         trend.click()
         flushSync()
         expect(card.querySelector('.own-figures-details')).toBeNull()
-        // A song with neither Downloads nor a Review has no details to open, and says so in its line.
+        // A song with neither Downloads nor a Review still shows its flat small chart, closed at first.
         const boats = all('.own-figures-song')[0]
         expect(all('.own-figures-facts > *', boats).map(fact => text(fact))).toEqual(['0', 'No reviews yet', '0'])
         expect(all('.own-figures-facts > *', boats)[2].getAttribute('aria-label')).toBe('0 remixes')
-        expect(boats.querySelector('.own-figures-trend, .own-figures-details, .downloads-chart')).toBeNull()
+        const boatsTrend = boats.querySelector<HTMLButtonElement>('.own-figures-trend')
+        expect(boatsTrend).not.toBeNull()
+        expect(boatsTrend?.getAttribute('aria-expanded')).toBe('false')
+        expect(boatsTrend?.querySelectorAll('.own-figures-trend-bar')).toHaveLength(0)
+        expect(boats.querySelector('.own-figures-details, .downloads-chart')).toBeNull()
     })
 
     it('draws the Downloads by day, and says the same to a screen reader in a table of the days', async () => {

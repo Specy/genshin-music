@@ -5,8 +5,8 @@
    * author published a newer version, "Download the new version", as a new song beside this one.
    * MusicPart places them only while the music switch is on; for any other song they are absent.
    */
-  import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { gotoAfterSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
   import { songRoute } from '$lib/music/library/addresses';
   import IconBookOpen from '~icons/fa6-solid/book-open';
   import IconCircleArrowUp from '~icons/fa6-solid/circle-arrow-up';
@@ -33,7 +33,9 @@
 
   function open(publishedId: string) {
     menu?.close();
-    void goto(resolve('/[library=library]/song/[id]/[[slug]]', songRoute(publishedId)));
+    void gotoAfterSurfaceHistory(
+      resolve('/[library=library]/song/[id]/[[slug]]', songRoute(publishedId))
+    );
   }
 
   async function downloadNewer(publishedId: string) {

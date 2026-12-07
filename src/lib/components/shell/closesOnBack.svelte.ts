@@ -118,6 +118,19 @@ function inOrder(step: () => Promise<void>): void {
   });
 }
 
+/** Waits for a surface that just opened or closed to finish updating browser history. */
+export async function waitForSurfaceHistory(): Promise<void> {
+  await tick();
+  await queue;
+}
+
+/** Use for route changes triggered by closing a menu or answering a dialog. */
+export async function gotoAfterSurfaceHistory(...args: Parameters<typeof goto>): Promise<void> {
+  await waitForSurfaceHistory();
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- callers resolve the destination
+  await goto(...args);
+}
+
 function stateLayers(): readonly string[] {
   return page.state.layers ?? [];
 }

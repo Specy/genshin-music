@@ -156,15 +156,11 @@ describe('the mark on each kind of song row', () => {
                 expect(marks()[0].dataset.place).toBe(place)
                 expect(marks()[0].getAttribute('aria-label')).toBe(label)
                 expect(marks()[0].querySelector('.place-mark-spinner') !== null).toBe(place === 'waiting')
-                // Before the song's name, beside the area that opens it rather than inside it: in
-                // the Player's and the composer's rows, in the room kept for it (the next test).
-                const name = target.querySelector('.song-name')
+                const button = target.querySelector('button.song-name')
+                const name = button?.querySelector('.song-name-text')
                 expect(name?.textContent).toContain('Starfall Overture')
-                expect(name?.contains(marks()[0])).toBe(false)
-                const beside = [...(name?.parentElement?.children ?? [])].find(child => child.contains(marks()[0]))
-                expect(beside).toBeDefined()
-                expect(beside?.compareDocumentPosition(name ?? marks()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-                expect(marks()[0].compareDocumentPosition(name ?? marks()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+                expect(marks()[0].closest('button')).toBe(button)
+                expect(marks()[0].compareDocumentPosition(name!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
             }
 
             switchOn(signedIn({songs: new Map([['song-1', CHANGED]]), changedElsewhere: ['song-1']}))
@@ -201,16 +197,17 @@ describe('the mark on each kind of song row', () => {
             switchOn(SIGNED_OUT_STATE)
             kind.render(song)
             await settle()
-            // Publishing is offered signed out too (the interface study, 3.13), in the "⋯" of the
-            // Player's and the composer's rows: that row is the one difference, and taken out, the
-            // row is as it was.
-            if (kind.name === 'PlayerSongRow' || kind.name === 'ComposerSongRow') {
+            // Publishing is offered signed out for songs the library accepts.
+            if (kind.type !== 'vsrg') {
                 const publishRow = () => [...target.querySelectorAll('.floating-dropdown-children button')]
-                    .find(row => row.textContent?.includes('Publish to the Song Library'))
+                    .find(one => one.textContent?.includes('Publish to the Song Library'))
                 await vi.waitFor(() => expect(publishRow()).toBeDefined())
                 publishRow()?.remove()
             }
-            expect(markup()).toBe(today)
+            // The white space between the rows is not drawn in the menu, which lays them out as a
+            // column: what the rows taken out leave of it is no difference.
+            const rows = (html: string) => html.replace(/>\s+</g, '> <')
+            expect(rows(markup())).toBe(rows(today))
         })
     }
 
@@ -219,7 +216,7 @@ describe('the mark on each kind of song row', () => {
             const song = storable('song-1', 'Starfall Overture', kind.type)
             // The room before the name: the mark comes in behind the switch a moment after its row,
             // and the mark of another place may be wider; neither moves the name.
-            const room = () => target.querySelector('.song-name')?.previousElementSibling ?? null
+            const room = () => target.querySelector('.song-name > .song-place-slot')
             switchOn(signedIn({songs: new Map([['song-1', UP_TO_DATE]])}))
             kind.render(song)
             const first = room()
@@ -693,11 +690,9 @@ describe('the filter by place, in the Songs panel search', () => {
         show(SongMenu, {songs, SongComponent: SheetVisualizerSongRow, componentProps: {current: null, onClick: () => {}}, baseType: 'composed'})
     }
     // Each row's name, without its mark's tooltip.
-    const names = () => [...target.querySelectorAll('.song-row')].map(row => {
-        const copy = row.cloneNode(true)
-        if (copy instanceof Element) for (const mark of copy.querySelectorAll('.place-mark')) mark.remove()
-        return copy.textContent?.trim()
-    })
+    const names = () => [...target.querySelectorAll('.song-row')].map(row =>
+        row.querySelector('.song-name-text')?.textContent?.trim()
+    )
 
     const filtersButton = () => target.querySelector<HTMLButtonElement>('.song-filters-button')
     /** The chips of the filter by place, in the Filters. */
@@ -759,8 +754,13 @@ describe('the filter by place, in the Songs panel search', () => {
         await vi.waitFor(() => expect(filtersButton()).not.toBeNull(), {timeout: 10000})
         await settle()
         target.querySelector('.song-filters-at')?.remove()
+        // Publishing is offered signed out inside each song's menu.
+        const publishRows = () => [...target.querySelectorAll('.floating-dropdown-children button')]
+            .filter(one => one.textContent?.includes('Publish to the Song Library'))
+        await vi.waitFor(() => expect(publishRows()).toHaveLength(songs.length))
+        for (const row of publishRows()) row.remove()
         // Apart from the space the field leaves before where they were.
-        const spaced = (html: string) => html.replace(/\s+/g, ' ')
+        const spaced = (html: string) => html.replace(/\s+/g, ' ').replace(/>\s+</g, '> <')
         expect(spaced(markup())).toBe(spaced(today))
         expect(target.querySelector('.search-grow')).toBeNull()
 
@@ -781,6 +781,8 @@ describe('the filter by place, in the Songs panel search', () => {
         expect(line?.textContent).toContain('Songs are saved only on this device.')
         line?.remove()
         target.querySelector('.song-filters-at')?.remove()
+        await vi.waitFor(() => expect(publishRows()).toHaveLength(songs.length))
+        for (const row of publishRows()) row.remove()
         expect(spaced(markup())).toBe(spaced(today))
     })
 

@@ -155,7 +155,7 @@ describe('the Sheet panel following the listen', () => {
         listenStore.seek(1.25)
         flushSync()
         await vi.waitFor(() => expect(marked()).toEqual([12]))
-        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(1), behavior: 'smooth'}))
+        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(1), behavior: 'instant'}))
 
         // Playing on: the mark moves with the clock, not only when the mini player's time does.
         const before = listenStore.positionNow()
@@ -164,7 +164,7 @@ describe('the Sheet panel following the listen', () => {
         expect(listenStore.positionNow()).toBeGreaterThan(before + 0.8)
         await vi.waitFor(() => expect(marked()).toEqual([heardNow()]))
         expect(heardNow()).toBeGreaterThanOrEqual(21)
-        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(3), behavior: 'smooth'}))
+        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(3), behavior: 'instant'}))
     })
 
     it('paused, keeps the mark where the listen stands, which a seek moves and the clock does not', async () => {
@@ -190,7 +190,7 @@ describe('the Sheet panel following the listen', () => {
         flushSync()
         expect(listenStore.current?.phase).toBe('paused')
         await vi.waitFor(() => expect(marked()).toEqual([4]))
-        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(0), behavior: 'smooth'}))
+        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(0), behavior: 'instant'}))
     })
 
     it('another song\'s listen, or none, leaves no mark and the sheet at its start', async () => {
@@ -245,7 +245,7 @@ describe('the Sheet panel following the listen', () => {
         listenStore.seek(2.05)
         flushSync()
         await vi.waitFor(() => expect(marked()).toEqual([20]))
-        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(2, START), behavior: 'smooth'}))
+        await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(2, START), behavior: 'instant'}))
         expect(centred(2, START)).not.toBe(centred(2))
     })
 })

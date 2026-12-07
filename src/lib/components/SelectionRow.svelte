@@ -1,12 +1,6 @@
 <script lang="ts">
-  /**
-   * A song's row while its Songs Panel is selecting (CONTEXT.md, "Selection"): the song's name and
-   * a checkbox, the whole row ticking and unticking it. It keeps the shape of a page row, so that
-   * nothing moves as a Selection starts: signed in, the mark of where the song is kept stays first,
-   * in its slot; the name stays where it was; and the checkbox stands last, where the row's "⋯"
-   * button was. The mark may be a button of its own, so it sits beside the label, not inside it.
-   */
   import type { SongStorable } from '$core/Songs/Song.svelte';
+  import { placeMarkOf } from '$lib/music/placeMarks.svelte';
   import { music } from '$lib/music/switch.svelte';
   import PlaceMark from './music/PlaceMark.svelte';
   import TickBox from './inputs/TickBox.svelte';
@@ -16,15 +10,24 @@
   let { song, selection }: { song: SongStorable; selection: SongSelection } = $props();
 
   const ticked = $derived(song.id !== null && selection.has(song.id));
+  const showPlace = $derived(music.on && music.signedIn);
+  const hasConflict = $derived(showPlace && placeMarkOf(song.id)?.kind === 'changed-elsewhere');
 </script>
 
+{#snippet place()}
+  <span class="song-place-slot">
+    <PlaceMark id={song.id} name={song.name} />
+  </span>
+{/snippet}
+
 <div class={['song-row', 'selection-row', ticked && 'selection-row-ticked']}>
-  {#if music.on && music.signedIn}
-    <span class="selection-row-mark">
-      <PlaceMark id={song.id} name={song.name} />
-    </span>
+  {#if hasConflict}
+    {@render place()}
   {/if}
-  <label class="selection-row-label">
+  <label class={['selection-row-label', showPlace && 'selection-row-label-with-place']}>
+    {#if showPlace && !hasConflict}
+      {@render place()}
+    {/if}
     <span class="selection-row-name">{song.name}</span>
     <span class="selection-row-box">
       <TickBox
@@ -50,16 +53,6 @@
     user-select: none;
   }
 
-  /* As wide as the slot the page rows keep for the mark, after the row's own padding. */
-  .selection-row-mark {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 1.8rem;
-    margin-left: 0.625rem;
-  }
-
   .selection-row-label {
     display: flex;
     flex: 1;
@@ -70,8 +63,16 @@
     cursor: pointer;
   }
 
-  .selection-row-mark + .selection-row-label {
-    padding-left: 0.375rem;
+  .selection-row-label-with-place {
+    padding-inline-start: 0.3125rem;
+  }
+
+  .selection-row > .song-place-slot {
+    margin-inline-start: 0.3125rem;
+  }
+
+  .song-place-slot + .selection-row-label {
+    padding-inline-start: 0;
   }
 
   /* The margins of a page row's name. */

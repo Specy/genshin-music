@@ -340,7 +340,7 @@ export const i18n_en = {
     song_folder: 'Folder',
     // The name of the list in a folder's "⋯" menu that picks how its songs are ordered.
     folder_sort: 'Sort songs',
-    open_in_composer: 'Open in composer',
+    open_in_composer: 'Open in Composer',
     recorded: 'Recorded', //recorded songs
     composed: 'Composed', //composed songs
     vsrg: 'VSRG', //vsrg songs, leave as is
@@ -580,10 +580,12 @@ export const i18n_en = {
     loading_instrument: 'Loading instrument: {{instrument}}...',
   },
   vsrg_composer: {
+    edit_chart: 'Edit chart',
     delete_track_question: 'Are you sure you want to remove this track? All notes will be deleted.',
     cannot_delete_last_track: 'Cannot delete last track',
     snap: 'Snap', //this means snapping to a point, like anchoring to it
     background_song: 'Background Song',
+    use_as_background: 'Use as background',
     background_song_info: 'You can select one of your songs to be played on the background',
     no_background_song_selected: 'No background song selected',
     instrument_modifiers: 'Instrument modifiers',
@@ -632,6 +634,7 @@ export const i18n_en = {
     },
   },
   vsrg_player: {
+    play_chart: 'Play chart',
     amazing: 'Amazing',
     perfect: 'Perfect',
     great: 'Great',
@@ -691,6 +694,7 @@ export const i18n_en = {
     },
   },
   sheet_visualizer: {
+    view_sheet: 'View sheet',
     merge_empty_spaces: 'Merge empty spaces',
     no_song_selected: 'No song selected',
     print_as_pdf: 'Print as PDF',
@@ -1692,14 +1696,19 @@ export const i18n_en = {
     // The link under a moderation notice when a person made the decision: it opens the page to
     // contest it. When an automated tool decided, the link asks for a human review instead.
     notice_contest: 'Contest this decision',
-    download_music_data: 'Download music data',
-    download_platform_data: 'Download Platform account data',
-    download_music_data_error: "Couldn't download your music data. Try again.",
-    // The hourly limit for "Download music data". wait is as in rate_limited, such as "in 20 minutes".
+    download_data_title: 'Download your data',
+    download_music_data: 'Download my music account data',
+    download_music_data_description:
+      'Includes your music profile, synced and published songs, folders, and reviews from both Genshin Music and Sky Music.',
+    download_platform_data: 'Open Specy account downloads',
+    download_platform_data_description:
+      'Go to Specy account settings to download your email address, sign-in details, and connected apps.',
+    download_music_data_error: 'Couldn’t download your music account data. Try again.',
+    // wait is as in rate_limited, such as "in 20 minutes".
     download_music_data_limited: "You've reached the hourly download limit. Try again {{wait}}.",
-    // Shown with a "Sign in" button when the sign-in ended before the download could start.
+    // A session that expired while the page was open. The next control signs in again.
     download_music_data_signed_out:
-      'Your sign-in expired. Sign in again to download your music data.',
+      'Your sign-in expired. Sign in again to download your music account data.',
     song_hidden_reason: {
       broken: "It doesn't play properly.",
       misleading: "Its title or description doesn't match the song.",
@@ -2827,5 +2836,3 @@ export const i18n_en = {
     show_remixes_of: 'View remixes of "{{title}}"',
   },
 } as const;
-
-//console.log(JSON.stringify(i18n_en, null, 4))

@@ -241,12 +241,12 @@ describe('the question of a new song\'s name', () => {
     for (const place of ASKING) {
         const question = () => t(place.key)
 
-        it(`from ${place.what}: with room, "In my account" is chosen and the line counts the songs`, async () => {
+        it(`from ${place.what}: with room, "On this device" is preselected, "In my account" is enabled, and the line counts the songs`, async () => {
             switchOn(signedIn())
             const answer = askSongName(question())
             await vi.waitFor(() => expect(choice()).not.toBeNull())
             expect(text()).toContain(question())
-            expect(chosenPlace()).toBe('account')
+            expect(chosenPlace()).toBe('device')
             expect(option('account')?.disabled).toBe(false)
             expect(option('account')?.textContent?.trim()).toBe('In my account')
             expect(option('device')?.textContent?.trim()).toBe('On this device')
@@ -262,7 +262,7 @@ describe('the question of a new song\'s name', () => {
             expect(button('Ok').style.backgroundColor).toBe('var(--accent)')
             answerName('Starfall Overture')
             // Given for the Account it was asked for.
-            expect(await answer).toEqual({name: 'Starfall Overture', place: {place: 'account', account: ANA.id}})
+            expect(await answer).toEqual({name: 'Starfall Overture', place: {place: 'device', account: ANA.id}})
         })
 
         it(`from ${place.what}: "On this device" can be chosen instead`, async () => {
@@ -321,7 +321,10 @@ describe('the question of a new song\'s name', () => {
     it('the account filling while the question is open moves the choice to this device', async () => {
         switchOn(signedIn({allowance: {allowed: 50, used: 49}}))
         const answer = askSongName('Write the song name')
-        await vi.waitFor(() => expect(chosenPlace()).toBe('account'))
+        await vi.waitFor(() => expect(choice()).not.toBeNull())
+        option('account')?.click()
+        flushSync()
+        expect(chosenPlace()).toBe('account')
         testSync.state = signedIn({allowance: {allowed: 50, used: 50}})
         flushSync()
         expect(chosenPlace()).toBe('device')
@@ -395,7 +398,10 @@ describe('the question of a new song\'s name', () => {
         const stop = listenToLibrary(h.engine)
         try {
             const answer = askSongName('Write the song name')
-            await vi.waitFor(() => expect(chosenPlace()).toBe('account'))
+            await vi.waitFor(() => expect(choice()).not.toBeNull())
+            option('account')?.click()
+            flushSync()
+            expect(chosenPlace()).toBe('account')
             // Ana signs out and Ben signs in, in another tab, while the question is open.
             h.standIn.signInAs(BEN)
             await h.engine.refreshSignIn()
@@ -423,7 +429,10 @@ describe('the question of a new song\'s name', () => {
         try {
             // Room for one song: the question offers the account, as one song fits.
             const answer = askSongName('Write the song name')
-            await vi.waitFor(() => expect(chosenPlace()).toBe('account'))
+            await vi.waitFor(() => expect(choice()).not.toBeNull())
+            option('account')?.click()
+            flushSync()
+            expect(chosenPlace()).toBe('account')
             answerName('Moonlit Chart')
             const named = await answer
             sayNotKept(syncHooks.songAdded('chart', named?.place))

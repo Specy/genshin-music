@@ -18,7 +18,7 @@ vi.mock('$app/navigation', () => ({
 
 import {goto} from '$app/navigation'
 import {openable} from './closesOnBackHarness.svelte'
-import {backToPagesOwnEntry, withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
+import {backToPagesOwnEntry, gotoAfterSurfaceHistory, withoutEntries} from '../src/lib/components/shell/closesOnBack.svelte'
 import {testPage} from './closesOnBackPage.svelte'
 
 /** Moves through the history as the browser does: later, then saying so with popstate. */
@@ -95,6 +95,26 @@ describe('Back closes what is open over the page', () => {
         await vi.waitFor(() => expect(depth()).toBe(0))
         expect(window.history.go).toHaveBeenCalledWith(-1)
         expect(dialog.closedByBack).toBe(0)
+        dialog.destroy()
+    })
+
+    it('holds a route change until Back has removed the closing dialog’s entry', async () => {
+        const dialog = openable()
+        dialog.set(true)
+        await vi.waitFor(() => expect(depth()).toBe(1))
+        const back = vi.mocked(window.history.go).mockImplementation(() => {})
+        vi.mocked(goto).mockClear()
+        vi.mocked(goto).mockResolvedValueOnce(undefined)
+
+        dialog.set(false)
+        const destination = gotoAfterSurfaceHistory('/library/publish', {state: {publishOpenedInApp: true}})
+        await vi.waitFor(() => expect(back).toHaveBeenCalledWith(-1))
+        expect(goto).not.toHaveBeenCalled()
+
+        travel(-1)
+        await destination
+        expect(depth()).toBe(0)
+        expect(goto).toHaveBeenCalledWith('/library/publish', {state: {publishOpenedInApp: true}})
         dialog.destroy()
     })
 

@@ -1,0 +1,375 @@
+<script lang="ts">
+  import type { Component, Snippet } from 'svelte';
+  import { resolve } from '$app/paths';
+  import { gotoAfterSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
+  import IconClone from '~icons/fa6-solid/clone';
+  import IconDownload from '~icons/fa6-solid/download';
+  import IconEdit from '~icons/fa6-solid/pen-to-square';
+  import IconFolder from '~icons/fa6-solid/folder';
+  import IconPen from '~icons/fa6-solid/pen';
+  import IconTrash from '~icons/fa6-solid/trash';
+  import { APP_NAME } from '$core/legacyConfig';
+  import { fileService } from '$core/Services/FileService';
+  import { songService } from '$core/Services/SongService';
+  import type { Folder } from '$core/Folder';
+  import { serializeForDownload } from '$core/Songs/legacySheetExport';
+  import type { SongStorable } from '$core/Songs/Song.svelte';
+  import { t } from '$i18n/binding.svelte';
+  import { placeMarkOf } from '$lib/music/placeMarks.svelte';
+  import { markText } from '$lib/music/places';
+  import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
+  import { music } from '$lib/music/switch.svelte';
+  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
+  import { folderStore } from '$stores/FoldersStore.svelte';
+  import { logger } from '$stores/LoggerStore.svelte';
+  import { songsStore } from '$stores/SongsStore.svelte';
+  import AppLink from './AppLink.svelte';
+  import FaEllipsisH from './icons/FaEllipsisH.svelte';
+  import SongActionButton from './inputs/SongActionButton.svelte';
+  import PlaceMark from './music/PlaceMark.svelte';
+  import PlaceMenuRow from './music/PlaceMenuRow.svelte';
+  import SelectMenuRow from './music/SelectMenuRow.svelte';
+  import DownloadMark from './music/library/DownloadMark.svelte';
+  import DownloadMenuRows from './music/library/DownloadMenuRows.svelte';
+  import PublishMenuRow from './music/library/PublishMenuRow.svelte';
+  import type { SurfaceName } from './shell/closesOnBack.svelte';
+  import FloatingDropdown from './utility/FloatingDropdown.svelte';
+  import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
+  import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
+  import Tooltip from './utility/Tooltip.svelte';
+  import { hasTooltip } from './utility/tooltip';
+
+  let {
+    song,
+    surface,
+    folders = folderStore.folders,
+    currentSongId = null,
+    onOpen,
+    openTooltip,
+    primaryAction,
+    quickActions,
+    edit,
+    renameLocked = false,
+    rename = (name, id) => songsStore.renameSong(id, name),
+    download = downloadSheet,
+    downloadMidi,
+    exportAudio,
+    duplicate,
+    remove = removeSong,
+  }: {
+    song: SongStorable;
+    surface: SurfaceName;
+    folders?: Folder[];
+    currentSongId?: string | null;
+    onOpen: (event: MouseEvent) => void;
+    openTooltip?: string;
+    primaryAction?: { icon: Component; label: string; showLabel?: boolean };
+    quickActions?: Snippet<[open: (event: MouseEvent) => void]>;
+    edit?: () => void;
+    renameLocked?: boolean;
+    rename?: (name: string, id: string) => void;
+    download?: () => void;
+    downloadMidi?: () => void;
+    exportAudio?: () => void;
+    duplicate?: () => void;
+    remove?: (name: string, id: string) => void;
+  } = $props();
+
+  const isCurrent = $derived(currentSongId !== null && song.id === currentSongId);
+  const showPlace = $derived(music.on && music.signedIn);
+  const placeView = $derived(showPlace ? placeMarkOf(song.id) : null);
+  const hasConflict = $derived(placeView?.kind === 'changed-elsewhere');
+  const placeDescription = $derived(
+    placeView && !hasConflict ? markText(placeView, song.name) : ''
+  );
+  const descriptionId = $props.id();
+  const titleTooltip = $derived(primaryAction?.label ?? openTooltip);
+  const isChart = $derived(song.type === 'vsrg');
+  let isRenaming = $state(false);
+  let draftName = $state('');
+
+  function open(event: MouseEvent) {
+    if (!isRenaming) onOpen(event);
+  }
+
+  function openComposer(event: MouseEvent) {
+    const { id, name, type } = song;
+    if (type === 'recorded') logger.warn(t('logs:converting_recorded_to_composed_warning'), 5000);
+    if (id === null || !mustPickFirst(id)) return;
+    event.preventDefault();
+    void pickFirst(id, name).then((go) => {
+      if (go) void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+    });
+  }
+
+  function toggleRename() {
+    const { id, name } = song;
+    if (id === null || renameLocked) return;
+    guarded(id, name, () => {
+      if (isRenaming) rename(draftName, id);
+      else draftName = song.name;
+      isRenaming = !isRenaming;
+    });
+  }
+
+  async function changeFolder(event: Event & { currentTarget: HTMLSelectElement }) {
+    const select = event.currentTarget;
+    const folderId = select.value;
+    const { id, name } = song;
+    if (id === null) return;
+    if (mustPickFirst(id) && !(await pickFirst(id, name))) {
+      select.value = song.folderId ?? '_None';
+      return;
+    }
+    const serialized = await songService.getOneSerializedFromStorable(song);
+    if (serialized === null) return logger.error(t('logs:could_not_find_song'));
+    await songsStore.addSongToFolder(serialized, folderId === '_None' ? null : folderId);
+  }
+
+  async function downloadSheet() {
+    try {
+      const serialized = await songService.getOneSerializedFromStorable(song);
+      if (serialized === null) return logger.error(t('logs:could_not_find_song'));
+      const { file, droppedNotes } =
+        serialized.type === 'vsrg'
+          ? { file: serialized, droppedNotes: 0 }
+          : serializeForDownload(songService.parseSong(serialized));
+      await fileService.downloadSong(file, `${serialized.name}.${APP_NAME.toLowerCase()}sheet`);
+      if (droppedNotes > 0) {
+        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
+      }
+    } catch (error) {
+      console.error(error);
+      logger.error(t('logs:error_downloading_songs'));
+    }
+  }
+
+  function removeSong(name: string, id: string) {
+    return songsStore.removeAsked(
+      id,
+      name,
+      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+    );
+  }
+
+  function confirmRemoval() {
+    const { id, name } = song;
+    if (id !== null) guarded(id, name, () => remove(name, id));
+  }
+</script>
+
+{#snippet place()}
+  <span class="song-place-slot">
+    <PlaceMark id={song.id} name={song.name} />
+  </span>
+{/snippet}
+
+<div
+  class={[
+    'song-row',
+    isCurrent && 'song-row-current',
+    showPlace && 'song-row-with-place',
+    primaryAction?.showLabel && 'song-row-with-labeled-action',
+  ]}
+>
+  {#if hasConflict}
+    {@render place()}
+  {/if}
+  {#if isRenaming}
+    <div class="song-name song-row-title">
+      {#if showPlace && !hasConflict}
+        {@render place()}
+      {/if}
+      <input
+        class="song-name-input song-rename"
+        aria-label={t('menu:song_name')}
+        bind:value={draftName}
+        disabled={renameLocked}
+        {@attach (element) => element.focus()}
+      />
+    </div>
+  {:else}
+    <button
+      type="button"
+      class="song-name song-row-title"
+      aria-label={song.name}
+      aria-describedby={placeDescription ? descriptionId : undefined}
+      onclick={open}
+    >
+      {#if showPlace && !hasConflict}
+        {@render place()}
+      {/if}
+      {#if placeDescription}
+        <span id={descriptionId} hidden>{placeDescription}</span>
+      {/if}
+      <span class={['song-row-title-text', hasTooltip(titleTooltip)]}>
+        <span class="song-name-text">{song.name}</span>
+        {#if titleTooltip}
+          <Tooltip>{titleTooltip}</Tooltip>
+        {/if}
+      </span>
+    </button>
+  {/if}
+  {#if music.on && !isChart}
+    <DownloadMark id={song.id} />
+  {/if}
+  <div class="song-buttons-wrapper">
+    {@render quickActions?.(open)}
+    {#if primaryAction}
+      <SongActionButton
+        class={['song-row-primary', primaryAction.showLabel && 'song-row-primary-with-label']}
+        onclick={open}
+        disabled={isRenaming}
+        ariaLabel={primaryAction.label}
+        tooltip={primaryAction.label}
+      >
+        <primaryAction.icon aria-hidden="true" />
+        {#if primaryAction.showLabel}
+          <span class="song-row-primary-label">{primaryAction.label}</span>
+        {/if}
+      </SongActionButton>
+    {/if}
+    <FloatingDropdown
+      {surface}
+      Icon={FaEllipsisH}
+      ignoreClickOutside={isRenaming}
+      tooltip={t('settings:more_options')}
+      onClose={() => (isRenaming = false)}
+    >
+      <SelectMenuRow id={song.id} />
+      <FloatingDropdownRow onclick={toggleRename} disabled={renameLocked || song.id === null}>
+        <IconPen style="margin-right:0.4rem" />
+        <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
+      </FloatingDropdownRow>
+      <FloatingDropdownRow style="padding:0 0.4rem">
+        <IconFolder style="margin-right:0.4rem" />
+        <select
+          class="dropdown-select"
+          aria-label={t('menu:song_folder')}
+          value={song.folderId ?? '_None'}
+          onchange={changeFolder}
+          disabled={song.id === null}
+        >
+          <option value="_None">{t('common:none')}</option>
+          {#each folders as folder (folder.id)}
+            <option value={folder.id}>{folder.name}</option>
+          {/each}
+        </select>
+      </FloatingDropdownRow>
+      {#if showPlace}
+        <PlaceMenuRow id={song.id} name={song.name} />
+      {/if}
+      {#if music.on && !isChart}
+        <DownloadMenuRows id={song.id} />
+        <PublishMenuRow id={song.id} name={song.name} type={song.type} />
+      {/if}
+      {#if edit}
+        <FloatingDropdownRow onclick={edit}>
+          <IconEdit style="margin-right:0.4rem" />
+          <FloatingDropdownText text={t('common:edit_song')} />
+        </FloatingDropdownRow>
+      {:else if !isChart && song.id !== null}
+        <AppLink
+          href={'/composer?songId=' + encodeURIComponent(song.id)}
+          class="app-button app-button-flat row row-centered"
+          style="padding:0.4rem;min-width:unset;text-decoration:none"
+          onclick={openComposer}
+        >
+          <IconEdit style="margin-right:0.4rem" />
+          <FloatingDropdownText text={t('common:edit_song')} />
+        </AppLink>
+      {/if}
+      <FloatingDropdownRow onclick={download}>
+        <IconDownload style="margin-right:0.4rem" />
+        <FloatingDropdownText text={t('common:download')} />
+      </FloatingDropdownRow>
+      {#if downloadMidi}
+        <FloatingDropdownRow onclick={downloadMidi}>
+          <IconDownload style="margin-right:0.4rem" />
+          <FloatingDropdownText text={t('common:download_midi')} />
+        </FloatingDropdownRow>
+      {/if}
+      {#if exportAudio}
+        <FloatingDropdownRow onclick={exportAudio}>
+          <IconDownload style="margin-right:0.4rem" />
+          <FloatingDropdownText text={t('menu:export_as_audio')} />
+        </FloatingDropdownRow>
+      {/if}
+      {#if duplicate}
+        <FloatingDropdownRow onclick={duplicate}>
+          <IconClone style="margin-right:0.4rem" />
+          <FloatingDropdownText text={t('composer:clone_song')} />
+        </FloatingDropdownRow>
+      {/if}
+      <FloatingDropdownRow onclick={confirmRemoval} disabled={song.id === null}>
+        <IconTrash style="color:#ed4557;margin-right:0.4rem" />
+        <FloatingDropdownText text={t('common:delete')} />
+      </FloatingDropdownRow>
+    </FloatingDropdown>
+  </div>
+</div>
+
+<style>
+  .song-row-with-labeled-action {
+    container: saved-song-row / inline-size;
+  }
+
+  .song-buttons-wrapper :global(.song-row-primary:disabled) {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .song-row-primary-label {
+    display: none;
+  }
+
+  @container saved-song-row (min-width: 20rem) {
+    .song-buttons-wrapper :global(.song-row-primary-with-label) {
+      width: auto;
+      gap: 0.375rem;
+      padding-inline: 0.5rem;
+    }
+
+    .song-row-primary-label {
+      display: block;
+      max-inline-size: 10rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.875rem;
+    }
+
+    .song-buttons-wrapper :global(.song-row-primary-with-label .tooltip) {
+      visibility: hidden;
+    }
+  }
+
+  .song-row-with-place {
+    padding-inline-start: 0.3125rem;
+  }
+
+  .song-row-title {
+    gap: 0.375rem;
+    align-self: stretch;
+    height: auto;
+  }
+
+  button.song-row-title {
+    background: transparent;
+    color: inherit;
+    border: 0;
+    padding: 0;
+    font-family: inherit;
+    text-align: start;
+  }
+
+  .song-row-title-text {
+    min-width: 0;
+  }
+
+  .song-rename {
+    width: 100%;
+    min-width: 0;
+    color: inherit;
+  }
+</style>

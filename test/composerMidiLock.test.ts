@@ -204,6 +204,8 @@ describe('locked controls cannot mutate before the parent guard', () => {
     );
     expect(menu).toContain('songLocked: data.songLocked');
     expect(row).toContain('const renameLocked = $derived(songLocked && isCurrent)');
-    expect(row).toContain('disabled={renameLocked}');
+    expect(row).toContain('{renameLocked}');
+    const savedSongRow = readFileSync('src/lib/components/SavedSongRow.svelte', 'utf8');
+    expect(savedSongRow).toContain('disabled={renameLocked || song.id === null}');
   });
 });

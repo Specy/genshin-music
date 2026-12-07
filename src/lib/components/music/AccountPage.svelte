@@ -92,8 +92,8 @@
   const signedInId = $derived(account.kind === 'signed-in' ? account.profile.id : null);
   const notices = $derived(accountStore.notices);
   /**
-   * Why "Download my data" did not give a file: the limit on downloads, with how long until the next
-   * one; a sign-in that ended; or anything else, which the person can try again.
+   * Why the music account download did not give a file: the download limit and when it resets,
+   * an expired sign-in, or a failure the person can retry.
    */
   type ExportFailure =
     | { readonly kind: 'limited'; readonly retryAfterSeconds: number }
@@ -342,46 +342,6 @@
       {/if}
     </div>
 
-    {#if signedInId !== null && music.service?.accountData !== undefined}
-      <div class="account-data-actions" aria-busy={exporting}>
-        <AppButton disabled={offline || exporting} onclick={downloadMusicData}>
-          {#snippet icon()}<IconDownload />{/snippet}
-          {t('account:download_music_data')}
-        </AppButton>
-        <AppLink
-          href={`${ACCOUNT_SETTINGS_ADDRESS}#download-data`}
-          target="_blank"
-          rel="noreferrer"
-          class="account-data-link"
-        >
-          {t('account:download_platform_data')}
-          <IconExternalLink aria-hidden="true" />
-        </AppLink>
-      </div>
-      {#if exportFailure?.kind === 'signed-out'}
-        <div class="account-line account-warning" role="alert">
-          <span>{t('account:download_music_data_signed_out')}</span>
-          <div class="account-buttons">
-            <AppButton
-              cssVar="accent"
-              onclick={() => void signIn(undefined, { landOnAccount: true })}
-            >
-              {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
-              {t('music:sign_in')}
-            </AppButton>
-          </div>
-        </div>
-      {:else if exportFailure?.kind === 'limited'}
-        <p class="account-warning" role="alert">
-          {t('account:download_music_data_limited', {
-            wait: waitOf(exportFailure.retryAfterSeconds, language()),
-          })}
-        </p>
-      {:else if exportFailure?.kind === 'failed'}
-        <p class="account-warning" role="alert">{t('account:download_music_data_error')}</p>
-      {/if}
-    {/if}
-
     {#if notices.length > 0}
       <section class="account-notices" aria-labelledby="{id}-notices">
         <h2 class="account-unseen" id="{id}-notices">{t('account:notices_title')}</h2>
@@ -514,6 +474,54 @@
         </div>
       </PanelCard>
     </div>
+
+    {#if signedInId !== null && music.service?.accountData !== undefined}
+      <PanelCard title={t('account:download_data_title')} titleId="account-data" divided={false}>
+        <div class="account-data-actions">
+          <div class="account-data-option" aria-busy={exporting}>
+            <AppButton disabled={offline || exporting} onclick={downloadMusicData}>
+              {#snippet icon()}<IconDownload aria-hidden="true" />{/snippet}
+              {t('account:download_music_data')}
+            </AppButton>
+            <p>{t('account:download_music_data_description')}</p>
+          </div>
+          <div class="account-data-option">
+            <AppLink
+              href={`${ACCOUNT_SETTINGS_ADDRESS}#download-data`}
+              target="_blank"
+              rel="noreferrer"
+              class="account-data-link"
+            >
+              {t('account:download_platform_data')}
+              <IconExternalLink aria-hidden="true" />
+            </AppLink>
+            <p>{t('account:download_platform_data_description')}</p>
+          </div>
+        </div>
+        {#if exportFailure?.kind === 'signed-out'}
+          <div class="account-line account-warning" role="alert">
+            <span>{t('account:download_music_data_signed_out')}</span>
+            <div class="account-buttons">
+              <AppButton
+                cssVar="accent"
+                onclick={() => void signIn(undefined, { landOnAccount: true })}
+              >
+                {#snippet icon()}<IconSignIn aria-hidden="true" />{/snippet}
+                {t('music:sign_in')}
+              </AppButton>
+            </div>
+          </div>
+        {:else if exportFailure?.kind === 'limited'}
+          <p class="account-warning" role="alert">
+            {t('account:download_music_data_limited', {
+              wait: waitOf(exportFailure.retryAfterSeconds, language()),
+            })}
+          </p>
+        {:else if exportFailure?.kind === 'failed'}
+          <p class="account-warning" role="alert">{t('account:download_music_data_error')}</p>
+        {/if}
+      </PanelCard>
+    {/if}
   </div>
 {/if}
 
@@ -733,16 +741,16 @@
     font-size: 0.9375rem;
   }
 
-  /* The Platform's own page for its data, opened in a new tab: a quiet line in the page's text
-     colour (not the browser's link blue), underlined on hover, with the mark of a link that leaves. */
+  /* The page for the Specy account export opens in a new tab. */
   .account-data-actions :global(.account-data-link) {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    color: var(--text-quiet);
+    min-height: 2.75rem;
+    color: var(--primary-text);
     font-size: 0.9375rem;
     font-weight: 600;
-    text-decoration: none;
+    text-decoration: underline;
     text-underline-offset: 0.2em;
   }
 
@@ -754,8 +762,7 @@
 
   @media (hover: hover) {
     .account-data-actions :global(.account-data-link:hover) {
-      color: inherit;
-      text-decoration: underline;
+      text-decoration-thickness: 2px;
     }
   }
 

@@ -37,13 +37,6 @@
     </div>
   </div>
 
-  {#if showDataActions}
-    <div class="account-data-actions" aria-hidden="true">
-      {@render button(t('account:download_music_data'))}
-      <span class="placeholder-block placeholder-label">{t('account:download_platform_data')}</span>
-    </div>
-  {/if}
-
   <div class="account-columns" aria-hidden="true">
     <PanelCard title={t('own_songs:page_title')} divided={false} class="placeholder-songs">
       {#snippet actions()}
@@ -67,6 +60,27 @@
       </div>
     </PanelCard>
   </div>
+
+  {#if showDataActions}
+    <div aria-hidden="true">
+      <PanelCard title={t('account:download_data_title')} titleId="account-data" divided={false}>
+        <div class="account-data-actions">
+          <div class="account-data-option">
+            {@render button(t('account:download_music_data'))}
+            <p class="placeholder-block placeholder-label">
+              {t('account:download_music_data_description')}
+            </p>
+          </div>
+          <div class="account-data-option">
+            {@render button(t('account:download_platform_data'))}
+            <p class="placeholder-block placeholder-label">
+              {t('account:download_platform_data_description')}
+            </p>
+          </div>
+        </div>
+      </PanelCard>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -110,6 +124,10 @@
     min-width: 0;
     color: transparent;
     overflow-wrap: anywhere;
+  }
+
+  .account-placeholder .account-data-option .placeholder-label {
+    color: transparent;
   }
 
   .placeholder-song-actions {

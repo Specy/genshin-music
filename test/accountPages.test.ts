@@ -355,9 +355,14 @@ describe('the account page', () => {
         music.service = {...harness.standIn.service, accountData: {download}}
         const save = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
         show(AccountPage)
-        const platformLink = target.querySelector<HTMLAnchorElement>('.account-data-actions a')
+        const exports = target.querySelector('section[aria-labelledby="account-data"]')
+        const storage = target.querySelector('.account-columns')
+        expect(storage?.nextElementSibling).toBe(exports)
+        expect(exports?.textContent).toContain('from both Genshin Music and Sky Music')
+        const platformLink = exports?.querySelector('a')
+        expect(platformLink?.textContent).toContain('Open Specy account downloads')
         expect(platformLink?.href).toBe(`${ACCOUNT_SETTINGS_ADDRESS}#download-data`)
-        button('Download music data').click()
+        button('Download my music account data').click()
         await vi.waitFor(() => expect(save).toHaveBeenCalledWith(archive, 'specy-music-data.json'))
         expect(download).toHaveBeenCalledTimes(1)
     })
@@ -367,9 +372,9 @@ describe('the account page', () => {
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'NO_ANSWER' as const}}))
         music.service = {...harness.standIn.service, accountData: {download}}
         show(AccountPage)
-        button('Download music data').click()
+        button('Download my music account data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain('Try again.'))
-        expect(button('Download music data').disabled).toBe(false)
+        expect(button('Download my music account data').disabled).toBe(false)
     })
 
     it('says when the person can download their music data again once the hourly limit refused it', async () => {
@@ -377,13 +382,13 @@ describe('the account page', () => {
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'RATE_LIMITED' as const, retryAfterSeconds: 1141}}))
         music.service = {...harness.standIn.service, accountData: {download}}
         show(AccountPage)
-        button('Download music data').click()
+        button('Download my music account data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
             'You\'ve reached the hourly download limit. Try again in 20 minutes.'
         ))
         // Just under an hour reads as an hour.
         download.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 3590}})
-        button('Download music data').click()
+        button('Download my music account data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain("You've reached the hourly download limit. Try again in 1 hour."))
     })
 
@@ -392,9 +397,9 @@ describe('the account page', () => {
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'SIGNED_OUT' as const}}))
         music.service = {...harness.standIn.service, accountData: {download}}
         show(AccountPage)
-        button('Download music data').click()
+        button('Download my music account data').click()
         await vi.waitFor(() => expect(target.querySelector('[role="alert"]')?.textContent).toContain(
-            'Your sign-in expired. Sign in again to download your music data.'
+            'Your sign-in expired. Sign in again to download your music account data.'
         ))
         button('Sign in').click()
         await vi.waitFor(() => expect(visited).toHaveLength(1))
