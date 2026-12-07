@@ -38,7 +38,7 @@
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import ProfilePicture, { pictureName } from '../ProfilePicture.svelte';
-  import AccountPlaceholder from '../AccountPlaceholder.svelte';
+  import ProfilePlaceholder from './ProfilePlaceholder.svelte';
   import LinkServiceIcon from './LinkServiceIcon.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
@@ -411,7 +411,7 @@
     </Card>
   </div>
 {:else if !music.ready || signedInId === null || (own === null && readFor !== signedInId)}
-  <AccountPlaceholder />
+  <ProfilePlaceholder />
 {:else if own === null || form === null}
   <div class="profile-editor">
     <Card glass padding="1.25rem 1.5rem" gap="0.8rem">

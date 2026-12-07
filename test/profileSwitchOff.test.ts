@@ -22,7 +22,7 @@ vi.mock('../src/lib/components/music/profile/ProfileEditor.svelte', track('Profi
 vi.mock('../src/lib/components/music/profile/ProfileDescription.svelte', track('ProfileDescription'))
 vi.mock('../src/lib/components/music/profile/LinkServiceIcon.svelte', track('LinkServiceIcon'))
 vi.mock('../src/lib/components/music/profile/AuthorPlaceholder.svelte', track('AuthorPlaceholder'))
-vi.mock('../src/lib/components/music/AccountPlaceholder.svelte', track('AccountPlaceholder'))
+vi.mock('../src/lib/components/music/profile/ProfilePlaceholder.svelte', track('ProfilePlaceholder'))
 vi.mock('../src/lib/components/music/ProfilePicture.svelte', track('ProfilePicture'))
 vi.mock('../src/lib/components/music/pictures/Lyre.svelte', track('Lyre'))
 vi.mock('../src/lib/components/music/pictures/Harp.svelte', track('Harp'))

@@ -7,15 +7,15 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import OwnSongsPage from '$cmp/music/library/OwnSongsPage.svelte';
-  import AccountPlaceholder from '$cmp/music/AccountPlaceholder.svelte';
+  import OwnSongsPlaceholder from '$cmp/music/library/OwnSongsPlaceholder.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // One's own Published Songs with their figures, /account/songs: there only where /account is
-  // (src/lib/music/musicPagesBuilt.ts). Until the start ends the page shows the shape of its cards, and with
-  // the switch off it is the App's "page not found". The page itself is loaded behind the switch
-  // (MusicOnly), and so is the shape shown until the start ends, which a load with the switch off
-  // never asks for.
+  // (src/lib/music/musicPagesBuilt.ts). Until the start ends the page shows its header and the
+  // shape of its cards (the same OwnSongsPage shows until the songs are read, so nothing jumps
+  // between them), and with the switch off it is the App's "page not found". The page itself is
+  // loaded behind the switch (MusicOnly).
   const starting = $derived(musicStarting(browser));
 </script>
 
@@ -29,7 +29,7 @@
     {#if music.on}
       <OwnSongsPage />
     {:else}
-      <AccountPlaceholder />
+      <OwnSongsPlaceholder />
     {/if}
   </DefaultPage>
 {:else}

@@ -48,7 +48,7 @@ afterEach(() => {
 describe('a part that could not be loaded', () => {
     it('MusicOnly says so with "Try again", which loads it', async () => {
         music.service = musicAppStandIn({clock: {now: () => Date.now(), after: () => () => {}}, game: 'genshin'}).service
-        const load = failingOnce<{default: Component}>(() => import('../src/lib/components/music/AccountPlaceholder.svelte'))
+        const load = failingOnce<{default: Component}>(() => import('../src/lib/components/music/AccountDashboardPlaceholder.svelte'))
         mounted = mount(MusicOnly, {target, props: {load}})
         flushSync()
         await vi.waitFor(() => expect(text()).toBe('Couldn\'t load this. Try again'))
@@ -175,7 +175,7 @@ describe('a part that could not be loaded', () => {
 
     it('with the switch off, neither shows anything nor loads', async () => {
         expect(music.on).toBe(false)
-        const only = failingOnce<{default: Component}>(() => import('../src/lib/components/music/AccountPlaceholder.svelte'))
+        const only = failingOnce<{default: Component}>(() => import('../src/lib/components/music/AccountDashboardPlaceholder.svelte'))
         const part = failingOnce(() => import('../src/lib/components/inputs/AppButton.svelte'))
         mounted = mount(MusicOnly, {target, props: {load: only}})
         const second = mount(MusicPart, {target, props: {load: part, props: {}}})

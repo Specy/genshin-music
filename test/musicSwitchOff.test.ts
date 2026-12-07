@@ -116,7 +116,7 @@ describe('with the switch off', () => {
     it('and a part shows once the switch is on', async () => {
         music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
         try {
-            show(MusicOnly, {load: () => import('../src/lib/components/music/AccountPlaceholder.svelte')})
+            show(MusicOnly, {load: () => import('../src/lib/components/music/AccountDashboardPlaceholder.svelte')})
             await settle()
             flushSync()
             expect(target.querySelector('.account-placeholder')).not.toBeNull()

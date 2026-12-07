@@ -39,7 +39,7 @@
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
-  import AccountPlaceholder from '../AccountPlaceholder.svelte';
+  import OwnSongsPlaceholder from './OwnSongsPlaceholder.svelte';
   import DownloadsChart from './DownloadsChart.svelte';
   import PageHeader from './PageHeader.svelte';
   import OwnSongMenu from './OwnSongMenu.svelte';
@@ -176,15 +176,6 @@
   onoffline={() => (online = false)}
 />
 
-{#snippet placeholder()}
-  <div class="own-figures-placeholder" aria-busy="true">
-    <div class="placeholder-block placeholder-totals"></div>
-    {#each [0, 1] as card (card)}
-      <div class="placeholder-block placeholder-card"></div>
-    {/each}
-  </div>
-{/snippet}
-
 {#snippet heading()}
   <PageHeader
     class="own-figures-heading"
@@ -223,13 +214,8 @@
       </div>
     </Card>
   </div>
-{:else if !music.ready || account === null || shown.kind === 'signed-out'}
-  <AccountPlaceholder />
-{:else if shown.kind === 'loading'}
-  <div class="own-figures">
-    {@render heading()}
-    {@render placeholder()}
-  </div>
+{:else if !music.ready || account === null || shown.kind === 'signed-out' || shown.kind === 'loading'}
+  <OwnSongsPlaceholder />
 {:else if shown.kind === 'offline' || shown.kind === 'failed'}
   <div class="own-figures">
     {@render heading()}
@@ -1243,39 +1229,6 @@
 
   .own-figures-score-value {
     font-variant-numeric: lining-nums tabular-nums;
-  }
-
-  .own-figures-placeholder {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .placeholder-block {
-    border-radius: var(--radius-card);
-    background-color: rgba(var(--primary-rgb), var(--glass-opacity));
-    opacity: 0.6;
-    animation: own-figures-pulse 1.4s ease-in-out infinite;
-  }
-
-  .placeholder-totals {
-    height: 8rem;
-  }
-
-  .placeholder-card {
-    height: 12rem;
-  }
-
-  @keyframes own-figures-pulse {
-    50% {
-      opacity: 0.3;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .placeholder-block {
-      animation: none;
-    }
   }
 
   @media only screen and (max-width: 920px) {

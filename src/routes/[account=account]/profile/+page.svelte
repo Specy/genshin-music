@@ -6,13 +6,14 @@
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import ProfileEditor from '$cmp/music/profile/ProfileEditor.svelte';
-  import AccountPlaceholder from '$cmp/music/AccountPlaceholder.svelte';
+  import ProfilePlaceholder from '$cmp/music/profile/ProfilePlaceholder.svelte';
   import PageHeader from '$cmp/music/library/PageHeader.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
   // Editing one's profile, /account/profile: there only where /account is (src/lib/music/musicPagesBuilt.ts).
-  // Until the start ends the page shows the shape of its cards, and with the switch off it is the
+  // Until the start ends the page shows the shape of its cards (the same ProfileEditor shows until
+  // the profile is read, so nothing jumps between them), and with the switch off it is the
   // App's "page not found". The page itself is loaded behind the switch (MusicOnly), and so is the
   // shape shown until the start ends, which a load with the switch off never asks for. The way back
   // and the title are drawn here, so that they stand while the rest loads; the title is the page's
@@ -35,7 +36,7 @@
       {#if music.on}
         <ProfileEditor />
       {:else}
-        <AccountPlaceholder />
+        <ProfilePlaceholder />
       {/if}
     </div>
   </DefaultPage>

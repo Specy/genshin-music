@@ -21,7 +21,7 @@ vi.mock('../src/lib/components/music/library/OwnSongsPage.svelte', track('OwnSon
 vi.mock('../src/lib/components/music/library/OwnSongsCard.svelte', track('OwnSongsCard'))
 vi.mock('../src/lib/components/music/library/OwnSongMenu.svelte', track('OwnSongMenu'))
 vi.mock('../src/lib/components/music/library/DownloadsChart.svelte', track('DownloadsChart'))
-vi.mock('../src/lib/components/music/AccountPlaceholder.svelte', track('AccountPlaceholder'))
+vi.mock('../src/lib/components/music/library/OwnSongsPlaceholder.svelte', track('OwnSongsPlaceholder'))
 vi.mock('../src/lib/music/library/figures.svelte', track('figures'))
 vi.mock('../src/lib/music/library/publish.svelte', track('publish'))
 vi.mock('../src/lib/stores/AccountStore.svelte', track('AccountStore'))
