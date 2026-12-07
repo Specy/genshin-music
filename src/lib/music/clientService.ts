@@ -202,8 +202,11 @@ export function openClientService(
     library: {
       readerPass: (input) =>
         settle(() => client.library.readerPass(input), musicContract.library.readerPass),
-      readerChallenge: () =>
-        settle(() => client.library.readerChallenge({}), musicContract.library.readerChallenge),
+      readerChallenge: (signal) =>
+        settle(
+          () => client.library.readerChallenge({}, { signal }),
+          musicContract.library.readerChallenge
+        ),
       publish: (input) =>
         settle(
           () => client.library.publish({ ...input, categories: listOf(input.categories) }),

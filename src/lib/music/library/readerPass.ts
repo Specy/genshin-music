@@ -17,8 +17,8 @@
  * run, as no library page open; one that could not load, as Turnstile in mainland China; or one that
  * did not pass) a read goes with none, which the service still answers for the songs this reader
  * opened today and a few more a day: signing in is offered only when that read is refused. A check
- * that hangs instead of failing is given CHECK_BUDGET_MS, and one that ran out of it is not run again
- * until who is signed in changes or the page loads again, so that no other listen waits for it. The
+ * that hangs instead of failing is given CHECK_BUDGET_MS by the keeper. If the keeper's timer
+ * expires, the check is not run again until who is signed in changes or the page loads again. The
  * refusals that are left are said by a question that offers signing in (./listeningPrompts.ts).
  *
  * Only the browser reads files: the pages rendered on the server never do, and nothing here runs
@@ -40,8 +40,8 @@ export const RENEW_BEFORE_MS = 5 * 60 * 1000;
 /**
  * How long a listen waits for the check before it reads with no pass, as the check counts as one that
  * cannot run here: Turnstile's script can hang rather than fail. A check that shows the person
- * something to answer (CheckWatch.asking) has the time a person takes instead, and one that works
- * on the device (CheckWatch.extend) the time it says.
+ * something to answer (CheckWatch.asking) has the time a person takes instead. The work has its
+ * own deadline (CheckWatch.extend).
  */
 export const CHECK_BUDGET_MS = 5_000;
 
@@ -65,10 +65,10 @@ export interface CheckWatch {
   /** Says that the check shows the person something to answer (a checkbox): its budget ends there. */
   readonly asking: () => void;
   /**
-   * Gives the check `ms` from now in place of what was left of its budget: proof of work, once its
-   * challenge came, for as long as the device may work on it.
+   * Gives the next check `ms` from now in place of what was left of its budget, or clears the
+   * keeper's timer when that check has its own deadline.
    */
-  readonly extend: (ms: number) => void;
+  readonly extend: (ms: number | null) => void;
   /** Aborted when the budget ran out: the check stops, since its answer is no longer waited for. */
   readonly signal: AbortSignal;
 }
@@ -233,9 +233,9 @@ export class ReaderPassKeeper {
   }
 
   /**
-   * Runs the check within CHECK_BUDGET_MS, unless it asks the person something, or works for longer
-   * (CheckWatch.extend): one that runs out of it is stopped, answers nothing, and is not run again
-   * for who is signed in now.
+   * Runs the check within CHECK_BUDGET_MS, unless it asks the person something or sets its own
+   * deadline. One that runs out of the keeper's budget is stopped, answers nothing, and is not
+   * run again for who is signed in now.
    */
   #run(
     check: HumanCheck,
@@ -248,7 +248,6 @@ export class ReaderPassKeeper {
     const stop = new AbortController();
     return new Promise<CheckRun>((resolve) => {
       let settled = false;
-      let asking = false;
       const ranOut = () => {
         if (settled) return;
         console.warn('library: the check took too long, and is not waited for again');
@@ -256,7 +255,7 @@ export class ReaderPassKeeper {
         stop.abort();
         done(UNAVAILABLE);
       };
-      let budget = setTimeout(ranOut, CHECK_BUDGET_MS);
+      let budget: ReturnType<typeof setTimeout> | undefined = setTimeout(ranOut, CHECK_BUDGET_MS);
       const done = (run: CheckRun) => {
         if (settled) return;
         settled = true;
@@ -266,14 +265,11 @@ export class ReaderPassKeeper {
       const watch: CheckWatch = {
         service: asked.service,
         checks: asked.checks,
-        asking: () => {
-          asking = true;
-          clearTimeout(budget);
-        },
+        asking: () => clearTimeout(budget),
         extend: (ms) => {
-          if (settled || asking) return;
+          if (settled) return;
           clearTimeout(budget);
-          budget = setTimeout(ranOut, ms);
+          budget = ms === null ? undefined : setTimeout(ranOut, ms);
         },
         signal: stop.signal,
       };

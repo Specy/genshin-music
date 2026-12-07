@@ -14,6 +14,10 @@ const {loaded, track} = vi.hoisted(() => {
     return {loaded, track}
 })
 vi.mock('../src/lib/components/music/library/PlayerLibraryTab.svelte', track('PlayerLibraryTab'))
+vi.mock('../src/lib/components/music/library/ReaderCheck.svelte', track('ReaderCheck'))
+vi.mock('../src/lib/music/library/readerCheck', track('readerCheck'))
+vi.mock('../src/lib/music/library/proofWork', track('proofWork'))
+vi.mock('../src/lib/music/library/proof.worker?worker', track('proof.worker'))
 vi.mock('../src/lib/components/music/library/LibrarySongRow.svelte', track('LibrarySongRow'))
 vi.mock('../src/lib/music/library/kept', track('kept'))
 vi.mock('../src/lib/stores/ListenStore.svelte', track('ListenStore'))
@@ -79,6 +83,9 @@ describe("the Player's Library tab, with the switch off", () => {
         expect(text(panel)).not.toContain('Open Song Library')
         // Nothing waits to load: what the tab would load starts as its effects run, and they have.
         flushSync()
+        for (const name of ['PlayerLibraryTab', 'ReaderCheck', 'readerCheck', 'proofWork', 'proof.worker']) {
+            expect(loaded.has(name), name).toBe(false)
+        }
         expect(fetched).not.toHaveBeenCalled()
     })
 

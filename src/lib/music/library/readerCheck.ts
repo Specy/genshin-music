@@ -17,6 +17,7 @@
  */
 import { readerProofToken, type ReaderProofSolution } from '@specy/specy-client/music/proof';
 import { READER_PASS_CHECK_ACTION, type ReaderChallenge, type ReaderCheck } from '../contract';
+import type { MusicAppService } from '../service';
 import type { CheckRun, CheckWatch, HumanCheck } from './readerPass';
 import type { ProofRequest } from './proofWork';
 import { proofAnswerOf } from './proofWork';
@@ -193,15 +194,8 @@ export function turnstileCheck(
 export const WORKERS_MAX = 4;
 /** How many share it where the browser does not say how many cores the device has. */
 const WORKERS_UNSAID = 2;
-/**
- * How long the keeper waits for the device to work out a challenge, once it came, before the read
- * goes with no pass: a few seconds on a low-end phone, as the service sets its difficulty, and a
- * hard stop past that. A check that ran out of it is not run again (CHECK_BUDGET_MS), so that a
- * device too slow for the work does not work again before each listen.
- */
+/** How long the work may take, including asking for its challenge and solving it. */
 export const WORK_MS = 20_000;
-/** When the work stops of itself, should nothing stop it first: a little after WORK_MS. */
-export const WORK_STOP_MS = WORK_MS + 1_000;
 /**
  * How long Turnstile has, when the work follows it, to give its token or show its checkbox before
  * the work runs in its place; it may hang rather than fail where it cannot load.
@@ -227,32 +221,51 @@ export interface ProofWorker {
 /** Where the work runs: how many cores the device says it has, and a new worker. */
 export interface WorkPlace {
   readonly cores: () => number | undefined;
-  readonly worker: () => Promise<ProofWorker>;
+  readonly worker: (signal: AbortSignal) => Promise<ProofWorker | null>;
 }
 
 /** The browser's: the worker's script, of the App's own origin, loaded the first time one starts. */
 const browserWork = (): WorkPlace => ({
   cores: () => navigator.hardwareConcurrency,
-  worker: async () => {
+  worker: async (signal) => {
     const { default: ProofWorkerScript } = await import('./proof.worker?worker');
-    return new ProofWorkerScript({ name: 'proof-of-work' });
+    return signal.aborted ? null : new ProofWorkerScript({ name: 'proof-of-work' });
   },
 });
 
 /** A challenge from the service; null when it offers none (WORK_NOT_OFFERED), is limited or does not answer. */
-async function challengeFrom(watch: CheckWatch): Promise<ReaderChallenge | null> {
-  try {
-    const answer = await watch.service.library.readerChallenge();
-    return answer.ok ? answer.value.challenge : null;
-  } catch (error) {
-    console.warn('library: no challenge came', error);
-    return null;
-  }
+function challengeFrom(
+  service: MusicAppService,
+  signal: AbortSignal
+): Promise<ReaderChallenge | null> {
+  return new Promise((resolve) => {
+    const stopped = () => resolve(null);
+    async function ask() {
+      try {
+        const answer = await service.library.readerChallenge(signal);
+        resolve(answer.ok ? answer.value.challenge : null);
+      } catch (error) {
+        if (!signal.aborted) console.warn('library: no challenge came', error);
+        resolve(null);
+      } finally {
+        signal.removeEventListener('abort', stopped);
+      }
+    }
+    signal.addEventListener('abort', stopped, { once: true });
+    void ask();
+  });
+}
+
+/** Stops a step when its caller stops; answers what removes that link when the step ends. */
+function stopWith(signal: AbortSignal, step: AbortController): () => void {
+  const stop = () => step.abort();
+  signal.addEventListener('abort', stop, { once: true });
+  return () => signal.removeEventListener('abort', stop);
 }
 
 /**
  * The first solution of `challenge` that one of the workers finds, each from its own counter, as many
- * apart as there are workers; null when none does, the signal stops the work, or WORK_STOP_MS passes.
+ * apart as there are workers; null when none does or the signal stops the work.
  * Every worker is ended as soon as there is an answer.
  */
 function solve(
@@ -268,7 +281,6 @@ function solve(
     const done = (solution: ReaderProofSolution | null) => {
       if (settled) return;
       settled = true;
-      clearTimeout(cap);
       signal.removeEventListener('abort', stopped);
       for (const worker of workers) end(worker);
       resolve(solution);
@@ -279,14 +291,14 @@ function solve(
       left -= 1;
       if (left === 0) done(null);
     };
-    const cap = setTimeout(() => {
-      console.warn('library: the work took too long');
-      done(null);
-    }, WORK_STOP_MS);
     signal.addEventListener('abort', stopped);
     for (let start = 0; start < count; start++) {
-      place.worker().then(
+      place.worker(signal).then(
         (worker) => {
+          if (worker === null) {
+            finished();
+            return;
+          }
           if (settled) {
             end(worker);
             return;
@@ -324,21 +336,31 @@ function end(worker: ProofWorker): void {
 }
 
 /**
- * Proof of work [0046]: asks the service (CheckWatch.service) for a challenge, has the keeper wait
- * WORK_MS for it (CheckWatch.extend), works it out in min(WORKERS_MAX, cores) Web Workers, and answers
- * its token. Nothing, when the service offers no work, is limited or does not answer, when the keeper
- * stops it, or past WORK_STOP_MS where nothing stops it (the keeper waits for a person's checkbox).
+ * Proof of work [0046]: asks for a challenge and works it out in Web Workers under one deadline.
+ * The work's deadline stops only this step, so the next check can still run.
  */
 export function workCheck(place: WorkPlace = browserWork()): HumanCheck {
   return {
     async run(watch) {
       if (watch.signal.aborted) return UNAVAILABLE;
-      const challenge = await challengeFrom(watch);
-      if (challenge === null || watch.signal.aborted) return UNAVAILABLE;
-      watch.extend(WORK_MS);
-      const solution = await solve(challenge, place, watch.signal);
-      if (solution === null) return UNAVAILABLE;
-      return { kind: 'token', token: readerProofToken(challenge, solution), by: 'work' };
+      watch.extend(null);
+      const step = new AbortController();
+      const signal = step.signal;
+      const release = stopWith(watch.signal, step);
+      const timer = setTimeout(() => {
+        console.warn('library: the work took too long');
+        step.abort();
+      }, WORK_MS);
+      try {
+        const challenge = await challengeFrom(watch.service, signal);
+        if (challenge === null || signal.aborted) return UNAVAILABLE;
+        const solution = await solve(challenge, place, signal);
+        if (solution === null || signal.aborted) return UNAVAILABLE;
+        return { kind: 'token', token: readerProofToken(challenge, solution), by: 'work' };
+      } finally {
+        clearTimeout(timer);
+        release();
+      }
     },
   };
 }
@@ -448,7 +470,7 @@ export function fallbackCheck(
 /**
  * The check of a library page: Turnstile in `container` with the build's site key, or the stand-in
  * with none or in the demo (`demo`, its verdict), then the work; in the demo's `nothing-loads`,
- * nothing at all. `close` takes Turnstile's widget away.
+ * nothing at all. `close` takes Turnstile's widget away and stops any work in progress.
  */
 export function pageCheck(
   container: HTMLElement,
@@ -461,5 +483,24 @@ export function pageCheck(
     siteKey === '' || demo !== null
       ? { ...standInCheck(demo ?? 'passed'), close() {} }
       : turnstileCheck(container, siteKey);
-  return { ...fallbackCheck(turnstile, work), close: turnstile.close };
+  const check = fallbackCheck(turnstile, work);
+  const closed = new AbortController();
+  return {
+    async run(watch) {
+      if (closed.signal.aborted || watch.signal.aborted) return UNAVAILABLE;
+      const run = new AbortController();
+      const releaseWatch = stopWith(watch.signal, run);
+      const releasePage = stopWith(closed.signal, run);
+      try {
+        return await check.run({ ...watch, signal: run.signal });
+      } finally {
+        releaseWatch();
+        releasePage();
+      }
+    },
+    close() {
+      closed.abort();
+      turnstile.close();
+    },
+  };
 }

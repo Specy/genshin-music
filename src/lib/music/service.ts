@@ -89,7 +89,9 @@ export interface MusicAppService extends MusicService {
      * pass's check, from the same network, within five minutes. WORK_NOT_OFFERED while the service
      * offers none.
      */
-    readerChallenge(): Promise<Answer<{ readonly challenge: ReaderChallenge }, 'WORK_NOT_OFFERED'>>;
+    readerChallenge(
+      signal?: AbortSignal
+    ): Promise<Answer<{ readonly challenge: ReaderChallenge }, 'WORK_NOT_OFFERED'>>;
     /** A first publishing, public at once; it gives the profile a handle and makes it public. */
     publish(input: PublishInput): Promise<Answer<Published, Signed | PublishingRefusal>>;
     publishAgain(

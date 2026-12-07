@@ -57,7 +57,7 @@
   import ComposerShortcuts from '$cmp/pages/HelpTab/ComposerShortcuts.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
   import LibrarySearchedSong, { type SearchedSongType } from '$cmp/LibrarySearchedSong.svelte';
-  import PlayerLibraryTab from '$cmp/music/library/PlayerLibraryTab.svelte';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
   import { music } from '$lib/music/switch.svelte';
 
   type MenuFunctions = {
@@ -582,10 +582,13 @@
            off, the old library under the panel's title. -->
       <MenuPanel title={music.on ? undefined : t('menu:song_library')} id="Library">
         {#if music.on}
-          <PlayerLibraryTab
-            open={isOpen && selectedMenu === 'Library'}
-            play={playPicked('library-tab')}
-            {recording}
+          <MusicPart
+            load={() => import('$cmp/music/library/PlayerLibraryTab.svelte')}
+            props={{
+              open: isOpen && selectedMenu === 'Library',
+              play: playPicked('library-tab'),
+              recording,
+            }}
           />
         {:else}
           <div>

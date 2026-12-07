@@ -542,6 +542,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     const key = await keyOf(held.challenge, sent.solution.counter);
     if (!key.startsWith(held.challenge.parameters.keyPrefix) || key !== sent.solution.derivedKey)
       return false;
+    // Verification can overlap. Claim the verified challenge in one synchronous step.
+    if (held.used) return false;
     held.used = true;
     return true;
   }

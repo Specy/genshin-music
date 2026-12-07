@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
-import {fallbackCheck, NEXT_CHECK_MS, pageCheck, STAND_IN_CHECK_TOKENS, standInCheck, TURNSTILE_FIRST_MS, WORK_MS, WORK_STOP_MS, workCheck, workersFor, type CheckMemory, type ProofWorker, type WorkPlace} from '../src/lib/music/library/readerCheck'
+import {fallbackCheck, NEXT_CHECK_MS, pageCheck, STAND_IN_CHECK_TOKENS, standInCheck, TURNSTILE_FIRST_MS, WORK_MS, workCheck, workersFor, type CheckMemory, type ProofWorker, type WorkPlace} from '../src/lib/music/library/readerCheck'
 import {proofAnswerOf, proofRequestOf, serveProofWork, type ProofRequest, type ProofScope} from '../src/lib/music/library/proofWork'
 import {CHECK_BUDGET_MS, ReaderPassKeeper, type CheckRun, type CheckWatch, type HumanCheck} from '../src/lib/music/library/readerPass'
 import {musicAppStandIn, STAND_IN_WORK, type MusicStandInOptions, type StandInListening} from '../src/lib/music/standIn'
@@ -33,7 +33,7 @@ function standInOf(options: Partial<MusicStandInOptions> = {}) {
 /** What the keeper tells a run of the check, with what the check told it. */
 function watchOf(service = standInOf().service, checks: CheckWatch['checks'] = null) {
     const stop = new AbortController()
-    const told = {asking: 0, extended: [] as number[]}
+    const told = {asking: 0, extended: [] as (number | null)[]}
     const watch: CheckWatch = {service, checks, asking: () => { told.asking += 1 }, extend: ms => { told.extended.push(ms) }, signal: stop.signal}
     return {watch, stop, told}
 }
@@ -152,8 +152,8 @@ describe('the check of proof of work', () => {
         expect(standIn.calls).toContain('library.readerChallenge')
         expect(workers.started.map(worker => worker.sent[0])).toEqual([0, 1, 2].map(start => expect.objectContaining({kind: 'solve', start, step: 3})))
         expect(workers.started.every(worker => worker.ended)).toBe(true)
-        // The keeper waits for the work as long as it may take, once the challenge came.
-        expect(told.extended).toEqual([WORK_MS])
+        // The work sets its own deadline.
+        expect(told.extended).toEqual([null])
         // The service takes the token once, for a pass that reads songs under the limits for work.
         const pass = await standIn.service.library.readerPass({check: run.kind === 'token' ? run.token : ''})
         expect(pass.ok).toBe(true)
@@ -175,7 +175,7 @@ describe('the check of proof of work', () => {
         expect(workers.started).toEqual([])
     })
 
-    it('stops, ending every worker, when the keeper stops it, and on its own after WORK_STOP_MS', async () => {
+    it('stops, ending every worker, when the keeper stops it, and after WORK_MS including the challenge request', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {})
         const stopped = workersHere(2, true)
         const {watch, stop} = watchOf()
@@ -185,16 +185,16 @@ describe('the check of proof of work', () => {
         expect(await running).toEqual({kind: 'unavailable'})
         expect(stopped.started.every(worker => worker.ended && worker.sent.at(-1)?.kind === 'stop')).toBe(true)
 
-        // A challenge that comes at once, so that the time is the work's alone.
+        const delay = 3_000
         const service = standInOf().service
         const answer = await service.library.readerChallenge()
-        vi.spyOn(service.library, 'readerChallenge').mockResolvedValue(answer)
+        vi.spyOn(service.library, 'readerChallenge').mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(answer), delay)))
         vi.useFakeTimers()
         const capped = workersHere(2, true)
         const late = workCheck(capped.place).run(watchOf(service).watch)
-        await vi.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(delay)
         expect(capped.started).toHaveLength(2)
-        await vi.advanceTimersByTimeAsync(WORK_STOP_MS - 1)
+        await vi.advanceTimersByTimeAsync(WORK_MS - delay - 1)
         expect(capped.started.some(worker => worker.ended)).toBe(false)
         await vi.advanceTimersByTimeAsync(1)
         expect(await late).toEqual({kind: 'unavailable'})
@@ -326,21 +326,57 @@ describe('the keeper with proof of work', () => {
         expect(stopped).toBe(true)
     })
 
-    it('stops work too slow for the device at WORK_MS, ending its workers, and does not run it again before each listen', async () => {
+    it('stops a stalled challenge request even after a Turnstile checkbox expires', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const workers = workersHere()
+        const untilExpiry = 60_000
+        const turnstile = turnstileOf({kind: 'unavailable'}, {asks: true, ms: untilExpiry})
+        const w = await world(fallbackCheck(turnstile, workCheck(workers.place), freshMemory()))
+        const library = w.standIn.service.library
+        const answer = await library.readerChallenge()
+        const pending = Promise.withResolvers<typeof answer>()
+        const requested = vi.spyOn(library, 'readerChallenge').mockReturnValue(pending.promise)
+        vi.useFakeTimers()
+        const outcome = w.keeper.passFor(w.standIn.service)
+        await vi.advanceTimersByTimeAsync(untilExpiry - 1)
+        expect(requested).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(WORK_MS)
+        expect(requested.mock.calls[0]?.[0]?.aborted).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await outcome).toEqual({kind: 'none'})
+        expect(requested.mock.calls[0]?.[0]?.aborted).toBe(true)
+        pending.resolve(answer)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(workers.started).toEqual([])
+    })
+
+    it('gives Turnstile a fresh budget after work times out and can run checks again in the same session', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {})
         const slow = workersHere(2, true)
-        const w = await world(workCheck(slow.place))
+        const turnstile = {
+            run: vi.fn<HumanCheck['run']>()
+                .mockImplementationOnce(turnstileOf({kind: 'unavailable'}, {ms: NEXT_CHECK_MS - 1}).run)
+                .mockImplementationOnce(turnstileOf(TURNSTILE_TOKEN, {ms: NEXT_CHECK_MS - 1}).run),
+        }
+        const w = await world(fallbackCheck(turnstile, workCheck(slow.place), freshMemory()), {readerChecks: ['work', 'turnstile']})
         const answer = await w.standIn.service.library.readerChallenge()
         vi.spyOn(w.standIn.service.library, 'readerChallenge').mockResolvedValue(answer)
         vi.useFakeTimers()
         const outcome = w.keeper.passFor(w.standIn.service)
         await vi.advanceTimersByTimeAsync(WORK_MS - 1)
-        expect(slow.started.some(worker => worker.ended)).toBe(false)
-        await vi.advanceTimersByTimeAsync(1)
-        expect(await outcome).toEqual({kind: 'none'})
-        expect(slow.started.every(worker => worker.ended)).toBe(true)
-        expect(await w.keeper.passFor(w.standIn.service)).toEqual({kind: 'none'})
         expect(slow.started).toHaveLength(2)
+        expect(slow.started.some(worker => worker.ended)).toBe(false)
+        expect(turnstile.run).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(slow.started.every(worker => worker.ended)).toBe(true)
+        expect(turnstile.run).toHaveBeenCalledTimes(1)
+        await vi.advanceTimersByTimeAsync(NEXT_CHECK_MS - 1)
+        expect(await outcome).toEqual({kind: 'none'})
+        const next = w.keeper.passFor(w.standIn.service)
+        await vi.advanceTimersByTimeAsync(WORK_MS + NEXT_CHECK_MS - 1)
+        expect(await next).toMatchObject({kind: 'pass'})
+        expect(slow.started).toHaveLength(4)
+        expect(turnstile.run).toHaveBeenCalledTimes(2)
     })
 
     it('works out one new challenge after a token of work that failed, as on another network, and only once', async () => {
@@ -407,6 +443,20 @@ describe('the stand-in\'s proof of work', () => {
         expect(await standIn.service.library.readerPass({check: wrong})).toEqual({ok: false, error: {code: 'CHECK_FAILED'}})
         const notACounter = readerProofToken(answer.value.challenge, {counter: -1, derivedKey: '00', time: 1})
         expect(await standIn.service.library.readerPass({check: notACounter})).toEqual({ok: false, error: {code: 'CHECK_FAILED'}})
+        const solution = await solveReaderChallenge(answer.value.challenge)
+        if (solution === null) throw new Error('not solved')
+        expect((await standIn.service.library.readerPass({check: readerProofToken(answer.value.challenge, solution)})).ok).toBe(true)
+    })
+
+    it('gives only one pass for concurrent submissions of the same solved challenge', async () => {
+        const standIn = standInOf()
+        const check = await solvedToken(standIn)
+        const answers = await Promise.all([
+            standIn.service.library.readerPass({check}),
+            standIn.service.library.readerPass({check}),
+        ])
+        expect(answers.filter(answer => answer.ok)).toHaveLength(1)
+        expect(answers.filter(answer => !answer.ok)).toEqual([{ok: false, error: {code: 'CHECK_FAILED'}}])
     })
 })
 
@@ -435,5 +485,34 @@ describe('the page\'s check', () => {
         expect(workers.started).toEqual([])
         expect(standIn.calls).toEqual([])
         expect(document.querySelector('script[src*="challenges.cloudflare.com"]')).toBeNull()
+    })
+
+    it('aborts a pending challenge on close and starts no workers even if it answers later', async () => {
+        const service = standInOf().service
+        const answer = await service.library.readerChallenge()
+        const pending = Promise.withResolvers<typeof answer>()
+        const requested = vi.spyOn(service.library, 'readerChallenge').mockReturnValue(pending.promise)
+        const workers = workersHere()
+        const check = pageCheck(document.createElement('div'), '', 'cannot-load', workCheck(workers.place))
+        const {watch} = watchOf(service, ['work'])
+        const run = check.run(watch)
+        expect(requested).toHaveBeenCalledTimes(1)
+        check.close()
+        expect(await run).toEqual({kind: 'unavailable'})
+        expect(requested.mock.calls[0]?.[0]?.aborted).toBe(true)
+        pending.resolve(answer)
+        expect(await check.run(watch)).toEqual({kind: 'unavailable'})
+        expect(requested).toHaveBeenCalledTimes(1)
+        expect(workers.started).toEqual([])
+    })
+
+    it('terminates every running worker on close', async () => {
+        const workers = workersHere(2, true)
+        const check = pageCheck(document.createElement('div'), '', 'cannot-load', workCheck(workers.place))
+        const run = check.run(watchOf(undefined, ['work']).watch)
+        await vi.waitFor(() => expect(workers.started).toHaveLength(2))
+        check.close()
+        expect(await run).toEqual({kind: 'unavailable'})
+        expect(workers.started.every(worker => worker.ended && worker.sent.at(-1)?.kind === 'stop')).toBe(true)
     })
 })
