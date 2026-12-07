@@ -23,16 +23,33 @@
     flex-direction: column;
     gap: 0.5rem;
     margin-block-start: auto;
-    padding-block-start: 2rem;
+    /* At least 5rem between the page's content and the footer's line, on every page that has it. */
+    padding-block-start: 5rem;
     color: var(--background-text);
     line-height: 1.4;
     text-align: center;
   }
 
   p {
+    position: relative;
     margin: 0;
     padding-block-start: 0.875rem;
-    border-block-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  }
+
+  /* The line over the footer, fading out towards both ends. */
+  p::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      color-mix(in srgb, currentColor 25%, transparent) 25%,
+      color-mix(in srgb, currentColor 25%, transparent) 75%,
+      transparent
+    );
   }
 
   nav {

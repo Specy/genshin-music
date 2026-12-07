@@ -1404,6 +1404,7 @@
 
   .publish-rights {
     padding: 0.875rem 1rem;
+    border-radius: var(--radius-panel);
     line-height: 1.4;
   }
 
