@@ -936,8 +936,10 @@
                       {@const instruments = instrumentsOf(worked)}
                       <span>{t(`library:kind_${worked.kind}`)}</span>
                       {#if instruments !== ''}
-                        <span class="publish-pick-instruments">
-                          <IconMusic aria-hidden="true" />{instruments}
+                        <span class="publish-pick-instruments" title={instruments}>
+                          <IconMusic aria-hidden="true" /><span
+                            class="publish-pick-instruments-names">{instruments}</span
+                          >
                         </span>
                       {/if}
                       <span class="publish-pick-fact">
@@ -1645,11 +1647,20 @@
   /* The instruments together in one small pill, a step off the row's tile. */
   .publish-pick-instruments {
     min-width: 0;
+    max-width: min(26rem, 100%);
     padding: 0.0625rem 0.5rem;
     border-radius: 0.375rem;
     background-color: var(--primary);
     color: var(--primary-text);
     font-weight: 600;
+  }
+
+  /* One line at most: what does not fit ends in "…", and the whole list is the pill's title. */
+  .publish-pick-instruments-names {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .publish-pick-line :global(svg) {
