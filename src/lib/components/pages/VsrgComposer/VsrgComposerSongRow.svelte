@@ -43,6 +43,6 @@
     {currentSongId}
     surface="vsrg-composer.song-menu"
     onOpen={openSong}
-    primaryAction={{ icon: IconPencil, label: t('vsrg_composer:edit_chart') }}
+    primaryAction={{ icon: IconPencil, label: t('vsrg_composer:edit_chart'), iconSize: '0.9rem' }}
   />
 {/if}

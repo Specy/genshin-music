@@ -93,7 +93,7 @@
     {currentSongId}
     surface="composer.song-menu"
     onOpen={openInComposer}
-    primaryAction={{ icon: IconPencil, label: t('menu:open_in_composer') }}
+    primaryAction={{ icon: IconPencil, label: t('menu:open_in_composer'), iconSize: '0.9rem' }}
     {renameLocked}
     rename={(name, id) => functions.renameSong(name, id)}
     edit={editSong}

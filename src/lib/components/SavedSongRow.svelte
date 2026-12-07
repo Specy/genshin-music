@@ -63,7 +63,7 @@
     currentSongId?: string | null;
     onOpen: (event: MouseEvent) => void;
     openTooltip?: string;
-    primaryAction?: { icon: Component; label: string; showLabel?: boolean };
+    primaryAction?: { icon: Component; label: string; showLabel?: boolean; iconSize?: string };
     quickActions?: Snippet<[open: (event: MouseEvent) => void]>;
     edit?: () => void;
     renameLocked?: boolean;
@@ -225,7 +225,12 @@
         ariaLabel={primaryAction.label}
         tooltip={primaryAction.label}
       >
-        <primaryAction.icon aria-hidden="true" />
+        <primaryAction.icon
+          aria-hidden="true"
+          style={primaryAction.iconSize
+            ? `width:${primaryAction.iconSize};height:${primaryAction.iconSize}`
+            : undefined}
+        />
         {#if primaryAction.showLabel}
           <span class="song-row-primary-label">{primaryAction.label}</span>
         {/if}
@@ -347,7 +352,7 @@
   }
 
   .song-row-with-place {
-    padding-inline-start: 0.3125rem;
+    padding-inline-start: 0.8rem;
   }
 
   .song-row-title {

@@ -1407,17 +1407,21 @@ html:has(.default-page-scroll) {
 }
 
 .song-row:has(> .song-place-slot, > .place-mark) {
-  padding-left: 0.3125rem;
+  padding-left: 0.8rem;
 }
 
 .song-place-slot {
   display: inline-flex;
-  flex: 0 0 1.8rem;
+  flex: 0 0 1.5rem;
   align-items: center;
 }
 
 .song-row .place-mark:not(.place-mark-changed) {
   margin-left: 0;
+}
+
+.song-row .song-place-slot .place-mark-changed {
+  margin-inline: -0.25rem;
 }
 
 .song-row-current {

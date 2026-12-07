@@ -64,11 +64,11 @@
   }
 
   .selection-row-label-with-place {
-    padding-inline-start: 0.3125rem;
+    padding-inline-start: 0.8rem;
   }
 
   .selection-row > .song-place-slot {
-    margin-inline-start: 0.3125rem;
+    margin-inline-start: 0.8rem;
   }
 
   .song-place-slot + .selection-row-label {
