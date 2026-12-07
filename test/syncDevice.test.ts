@@ -1,6 +1,12 @@
 import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {SONG_FILE_COMPRESSION, SONG_FILE_GZIP_LEVEL, decodeSongFile, encodeSongFile, sameContent, sameSong} from '../src/lib/sync/songFile'
-import {handleSongFileMessage, type SongFileWorkerRequest, type SongFileWorkerResponse} from '../src/lib/sync/songFile.worker'
+import {
+    handleSongFileMessage,
+    startSongFileWorker,
+    type SongFileWorkerRequest,
+    type SongFileWorkerResponse,
+    type SongFileWorkerScope,
+} from '../src/lib/sync/songFileWorkerService'
 import {createSongFileCodec, type SongFileWorkerLike} from '../src/lib/sync/songFileWorker'
 import {SONG_FILE_MAX_BYTES} from '../src/lib/sync/service'
 import {MUSIC_SERVICE_ORIGIN, isMusicServiceAddress} from '../src/lib/sync/config'
@@ -79,7 +85,7 @@ describe('a song\'s file as it travels', () => {
             let terminated = false
             const worker: SongFileWorkerLike = {
                 postMessage(message) {
-                    inbox.push(message)
+                    inbox.push(structuredClone(message))
                 },
                 addEventListener(type: 'message' | 'error' | 'messageerror', listener: unknown) {
                     if (type === 'message') messageListeners.push(listener as (event: MessageEvent<SongFileWorkerResponse>) => void)
@@ -89,14 +95,21 @@ describe('a song\'s file as it travels', () => {
                     terminated = true
                 },
             }
+            const emit = (response: SongFileWorkerResponse) => {
+                const cloned = structuredClone(response)
+                for (const listener of messageListeners) listener({data: cloned} as MessageEvent<SongFileWorkerResponse>)
+            }
             return {
                 worker,
                 inbox,
                 isTerminated: () => terminated,
+                ready() {
+                    emit({type: 'ready'})
+                },
                 deliver(index = 0) {
                     const [request] = inbox.splice(index, 1)
                     const {response} = handleSongFileMessage(request)
-                    for (const listener of messageListeners) listener({data: response} as MessageEvent<SongFileWorkerResponse>)
+                    emit(response)
                 },
                 crash() {
                     for (const listener of errorListeners) listener()
@@ -104,18 +117,64 @@ describe('a song\'s file as it travels', () => {
             }
         }
 
-        it('round-trips encode and decode through a reused worker, even out of order', async () => {
+        function inThreadWorker(): SongFileWorkerLike & {readonly terminated: () => boolean} {
+            const clientMessageListeners: Array<(event: MessageEvent<SongFileWorkerResponse>) => void> = []
+            const workerMessageListeners: Array<(event: MessageEvent<SongFileWorkerRequest>) => void> = []
+            let terminated = false
+            const scope: SongFileWorkerScope = {
+                addEventListener(_type, listener) {
+                    workerMessageListeners.push(listener)
+                },
+                postMessage(response) {
+                    const cloned = structuredClone(response)
+                    queueMicrotask(() => {
+                        if (terminated) return
+                        for (const listener of clientMessageListeners) {
+                            listener({data: cloned} as MessageEvent<SongFileWorkerResponse>)
+                        }
+                    })
+                },
+            }
+            startSongFileWorker(scope)
+            return {
+                postMessage(request) {
+                    if (terminated) return
+                    const cloned = structuredClone(request)
+                    queueMicrotask(() => {
+                        if (terminated) return
+                        for (const listener of workerMessageListeners) {
+                            listener({data: cloned} as MessageEvent<SongFileWorkerRequest>)
+                        }
+                    })
+                },
+                addEventListener(type: 'message' | 'error' | 'messageerror', listener: unknown) {
+                    if (type === 'message') {
+                        clientMessageListeners.push(listener as (event: MessageEvent<SongFileWorkerResponse>) => void)
+                    }
+                },
+                terminate() {
+                    terminated = true
+                },
+                terminated: () => terminated,
+            }
+        }
+
+        it('holds requests until ready and round-trips encode and decode, even out of order', async () => {
             const created: ReturnType<typeof fakeWorker>[] = []
             const codec = createSongFileCodec(() => {
                 const next = fakeWorker()
                 created.push(next)
                 return next.worker
-            }, 0)
+            }, {idleMs: 0, silenceMs: 0})
 
             const second = {...song, id: 'song-2', bpm: song.bpm + 10}
             const firstEncode = codec.encode(song)
             const secondEncode = codec.encode(second)
             expect(created).toHaveLength(1)
+            // Requests are held until the worker announces readiness.
+            expect(created[0].inbox).toHaveLength(0)
+
+            created[0].ready()
             expect(created[0].inbox).toHaveLength(2)
 
             // Resolve second before first to verify ID correlation.
@@ -138,27 +197,89 @@ describe('a song\'s file as it travels', () => {
             expect(created[0].isTerminated()).toBe(true)
         })
 
-        it('falls back synchronously when workers are unavailable, throw, or crash mid-flight', async () => {
-            const noWorker = createSongFileCodec(() => null, 0)
+        it('runs end-to-end through startSongFileWorker with structuredClone and falls back on non-cloneable input without killing the worker', async () => {
+            let spawns = 0
+            const codec = createSongFileCodec(() => {
+                spawns += 1
+                return inThreadWorker()
+            }, {idleMs: 0, silenceMs: 0})
+
+            const bytes = await codec.encode(song)
+            const back = await codec.decode(bytes, 'song-1')
+            expect(back && sameSong(back, song)).toBe(true)
+            expect(spawns).toBe(1)
+
+            // Non-cloneable input (like a reactive proxy or function property) falls back per call
+            // while keeping the healthy worker alive.
+            const uncloneable = {...song, extra: () => {}} as unknown as typeof song
+            const fallbackBytes = await codec.encode(uncloneable)
+            expect(decodeSongFile(fallbackBytes, 'song-1')).not.toBeNull()
+
+            const afterBytes = await codec.encode(song)
+            expect(decodeSongFile(afterBytes, 'song-1')).not.toBeNull()
+            expect(spawns).toBe(1)
+            codec.dispose()
+        })
+
+        it('falls back synchronously on unavailable or crashed workers, respawns cleanly, and ignores stale worker events', async () => {
+            const noWorker = createSongFileCodec(() => null, {idleMs: 0, silenceMs: 0})
             const syncBytes = await noWorker.encode(song)
             const syncBack = await noWorker.decode(syncBytes, 'song-1')
             expect(syncBack && sameSong(syncBack, song)).toBe(true)
 
-            const crashing = fakeWorker()
-            let spawns = 0
+            const created: ReturnType<typeof fakeWorker>[] = []
             const codec = createSongFileCodec(() => {
-                spawns += 1
-                return crashing.worker
-            }, 0)
+                const next = fakeWorker()
+                created.push(next)
+                return next.worker
+            }, {idleMs: 0, silenceMs: 0})
+
             const inFlight = codec.encode(song)
-            crashing.crash()
+            created[0].ready()
+            created[0].crash()
             const recovered = await inFlight
-            expect(crashing.isTerminated()).toBe(true)
+            expect(created[0].isTerminated()).toBe(true)
             expect(decodeSongFile(recovered, 'song-1')).not.toBeNull()
-            // Subsequent calls stay on the synchronous fallback rather than respawning a broken worker.
-            const after = await codec.encode(song)
-            expect(spawns).toBe(1)
-            expect(decodeSongFile(after, 'song-1')).not.toBeNull()
+
+            // Next call spawns a fresh worker instead of staying permanently disabled.
+            const nextCall = codec.encode(song)
+            expect(created).toHaveLength(2)
+            created[1].ready()
+            // A late error from the dead first worker must not disturb the replacement.
+            created[0].crash()
+            expect(created[1].isTerminated()).toBe(false)
+            created[1].deliver(0)
+            expect(decodeSongFile(await nextCall, 'song-1')).not.toBeNull()
+            codec.dispose()
+        })
+
+        it('terminates a silent worker after the watchdog timeout, falls back, and respawns next call', async () => {
+            vi.useFakeTimers()
+            try {
+                const created: ReturnType<typeof fakeWorker>[] = []
+                const codec = createSongFileCodec(() => {
+                    const next = fakeWorker()
+                    created.push(next)
+                    return next.worker
+                }, {idleMs: 0, silenceMs: 400})
+
+                // Worker never even announces ready.
+                const stalled = codec.encode(song)
+                vi.advanceTimersByTime(400)
+                const fallbackBytes = await stalled
+                expect(created[0].isTerminated()).toBe(true)
+                expect(decodeSongFile(fallbackBytes, 'song-1')).not.toBeNull()
+
+                // Next call spawns a fresh worker and completes normally.
+                const next = codec.encode(song)
+                expect(created).toHaveLength(2)
+                created[1].ready()
+                created[1].deliver(0)
+                expect(decodeSongFile(await next, 'song-1')).not.toBeNull()
+                codec.dispose()
+            } finally {
+                vi.useRealTimers()
+            }
         })
 
         it('terminates an idle worker and respawns lazily on the next call', async () => {
@@ -169,9 +290,10 @@ describe('a song\'s file as it travels', () => {
                     const next = fakeWorker()
                     created.push(next)
                     return next.worker
-                }, 500)
+                }, {idleMs: 500, silenceMs: 0})
 
                 const p1 = codec.encode(song)
+                created[0].ready()
                 created[0].deliver(0)
                 await p1
                 expect(created[0].isTerminated()).toBe(false)
@@ -181,6 +303,7 @@ describe('a song\'s file as it travels', () => {
 
                 const p2 = codec.encode(song)
                 expect(created).toHaveLength(2)
+                created[1].ready()
                 created[1].deliver(0)
                 await p2
                 codec.dispose()

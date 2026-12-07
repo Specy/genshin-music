@@ -300,6 +300,9 @@ export default defineConfig({
     ],
   },
   plugins,
+  worker: {
+    format: 'es',
+  },
   // The development server's pages are rendered as the Worker would render them: the Cloudflare
   // adapter has the server's dependencies pre-bundled for a "neutral" platform, which reads no
   // package's `main` unless told to. A dependency of a dependency that has only `main` (q, under

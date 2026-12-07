@@ -1,14 +1,20 @@
 /**
  * Runs song-file gzip compression and decompression in a lazy, reusable Web Worker so large
- * songs do not block the main thread. Falls back cleanly to the synchronous helpers in ./songFile.ts
- * whenever Web Workers are unavailable (SSR, tests) or fail.
+ * songs do not block the main thread. Follows the ready-handshake, silence-watchdog, and
+ * recoverable-worker lifecycle: a worker that errors or falls silent falls back synchronously for
+ * in-flight calls and is replaced on the next request. Where Web Workers are unavailable (SSR,
+ * tests), calls run directly on the calling thread.
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { decodeSongFile, encodeSongFile } from './songFile';
-import type { SongFileWorkerRequest, SongFileWorkerResponse } from './songFile.worker';
+import SongFileWorker from './songFile.worker?worker';
+import type { SongFileWorkerRequest, SongFileWorkerResponse } from './songFileWorkerService';
+
+/** How long a worker with requests in flight may stay silent before being treated as dead. */
+export const SONG_FILE_WORKER_SILENCE_MS = 30_000;
 
 /** How long an idle worker stays warm before being terminated to free memory. */
-const IDLE_TERMINATE_MS = 60_000;
+export const SONG_FILE_WORKER_IDLE_MS = 60_000;
 
 export interface SongFileWorkerLike {
   postMessage(message: SongFileWorkerRequest): void;
@@ -26,6 +32,11 @@ export interface SongFileCodec {
   dispose(): void;
 }
 
+export interface SongFileCodecOptions {
+  readonly idleMs?: number;
+  readonly silenceMs?: number;
+}
+
 type PendingEntry =
   | {
       readonly kind: 'encode';
@@ -38,65 +49,124 @@ type PendingEntry =
       readonly fallback: () => SerializedSong | null;
     };
 
+interface WorkerState {
+  readonly worker: SongFileWorkerLike;
+  /** Whether the worker has announced its listener; until then requests are held in order. */
+  ready: boolean;
+  readonly held: SongFileWorkerRequest[];
+}
+
 export function createSongFileCodec(
   createWorker: () => SongFileWorkerLike | null,
-  idleMs = IDLE_TERMINATE_MS
+  options: SongFileCodecOptions = {}
 ): SongFileCodec {
-  let worker: SongFileWorkerLike | null = null;
-  let disabled = false;
+  const idleMs = options.idleMs ?? SONG_FILE_WORKER_IDLE_MS;
+  const silenceMs = options.silenceMs ?? SONG_FILE_WORKER_SILENCE_MS;
+
+  let state: WorkerState | null = null;
   let nextId = 1;
+  let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   const pending = new Map<number, PendingEntry>();
 
-  function clearIdle(): void {
+  function clearTimers(): void {
+    if (watchdogTimer !== null) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
     if (idleTimer !== null) {
       clearTimeout(idleTimer);
       idleTimer = null;
     }
   }
 
-  function scheduleIdle(): void {
-    clearIdle();
-    if (worker === null || pending.size > 0 || idleMs <= 0) return;
-    idleTimer = setTimeout(() => {
-      idleTimer = null;
-      if (pending.size === 0 && worker !== null) {
-        worker.terminate();
-        worker = null;
-      }
-    }, idleMs);
+  function resolveFallback(entry: PendingEntry): void {
+    if (entry.kind === 'encode') entry.resolve(entry.fallback());
+    else entry.resolve(entry.fallback());
   }
 
-  function failAllAndDisable(): void {
-    clearIdle();
-    const broken = worker;
-    worker = null;
-    disabled = true;
-    broken?.terminate();
-    const entries = [...pending.values()];
-    pending.clear();
-    for (const entry of entries) {
-      if (entry.kind === 'encode') entry.resolve(entry.fallback());
-      else entry.resolve(entry.fallback());
+  /**
+   * The worker said something or was given work: arm the silence watchdog while requests wait,
+   * and arm the idle timer once nothing is in flight.
+   */
+  function heard(): void {
+    clearTimers();
+    const active = state;
+    if (active === null) return;
+    if (pending.size > 0) {
+      if (silenceMs > 0) {
+        watchdogTimer = setTimeout(() => {
+          watchdogTimer = null;
+          failAndReset(active);
+        }, silenceMs);
+      }
+    } else if (idleMs > 0) {
+      idleTimer = setTimeout(() => {
+        idleTimer = null;
+        end(active);
+      }, idleMs);
     }
   }
 
-  function ensureWorker(): SongFileWorkerLike | null {
-    if (disabled) return null;
-    if (worker !== null) return worker;
+  /** Ends a worker so the next request starts a fresh one. */
+  function end(target: WorkerState): void {
+    if (state !== target) return;
+    clearTimers();
+    state = null;
+    target.worker.terminate();
+  }
+
+  /** Terminates a failed or silent worker and resolves every waiting request synchronously. */
+  function failAndReset(target: WorkerState): void {
+    if (state !== target) return;
+    end(target);
+    const entries = [...pending.values()];
+    pending.clear();
+    for (const entry of entries) resolveFallback(entry);
+  }
+
+  function postToWorker(target: WorkerState, request: SongFileWorkerRequest): void {
+    try {
+      // Structured-cloned rather than transferred so callers that retain `bytes` (e.g. kept.ts)
+      // never see a detached buffer.
+      target.worker.postMessage(request);
+    } catch {
+      // Non-cloneable input (e.g. a reactive proxy) or closed worker: fall back per call without
+      // tearing down a healthy worker.
+      const entry = pending.get(request.id);
+      if (entry === undefined) return;
+      pending.delete(request.id);
+      resolveFallback(entry);
+    }
+  }
+
+  function ensureWorker(): WorkerState | null {
+    if (state !== null) return state;
     let created: SongFileWorkerLike | null;
     try {
       created = createWorker();
     } catch {
-      disabled = true;
       return null;
     }
-    if (created === null) {
-      disabled = true;
-      return null;
-    }
+    if (created === null) return null;
+
+    const next: WorkerState = { worker: created, ready: false, held: [] };
+    state = next;
+
     created.addEventListener('message', (event) => {
+      if (state !== next) return;
       const data = event.data;
+      if ('type' in data) {
+        if (data.type === 'ready' && !next.ready) {
+          next.ready = true;
+          for (const queued of next.held.splice(0)) {
+            if (state !== next) return;
+            if (pending.has(queued.id)) postToWorker(next, queued);
+          }
+          heard();
+        }
+        return;
+      }
       const entry = pending.get(data.id);
       if (entry === undefined) return;
       pending.delete(data.id);
@@ -105,62 +175,54 @@ export function createSongFileCodec(
       } else {
         entry.resolve(data.ok && data.kind === 'decode' ? data.song : entry.fallback());
       }
-      scheduleIdle();
+      heard();
     });
-    created.addEventListener('error', failAllAndDisable);
-    created.addEventListener('messageerror', failAllAndDisable);
-    worker = created;
-    return worker;
+    // A worker that fails to load or dies answers nothing: fall back for waiting requests and let
+    // the next call start a fresh worker.
+    created.addEventListener('error', () => failAndReset(next));
+    created.addEventListener('messageerror', () => failAndReset(next));
+
+    return next;
+  }
+
+  function enqueue(request: SongFileWorkerRequest, entry: PendingEntry): void {
+    const active = ensureWorker();
+    if (active === null) {
+      resolveFallback(entry);
+      return;
+    }
+    pending.set(request.id, entry);
+    if (active.ready) postToWorker(active, request);
+    else active.held.push(request);
+    heard();
   }
 
   function encode(song: SerializedSong): Promise<Uint8Array<ArrayBuffer>> {
-    const active = ensureWorker();
-    if (active === null) return Promise.resolve(encodeSongFile(song));
-    clearIdle();
-    const id = nextId++;
     return new Promise<Uint8Array<ArrayBuffer>>((resolve) => {
-      pending.set(id, { kind: 'encode', resolve, fallback: () => encodeSongFile(song) });
-      try {
-        active.postMessage({ id, kind: 'encode', song });
-      } catch {
-        // Non-cloneable input (e.g. a reactive proxy) or closed worker: fall back without hanging.
-        pending.delete(id);
-        scheduleIdle();
-        resolve(encodeSongFile(song));
-      }
+      const id = nextId++;
+      enqueue(
+        { id, kind: 'encode', song },
+        { kind: 'encode', resolve, fallback: () => encodeSongFile(song) }
+      );
     });
   }
 
   function decode(bytes: Uint8Array, songId: string): Promise<SerializedSong | null> {
-    const active = ensureWorker();
-    if (active === null) return Promise.resolve(decodeSongFile(bytes, songId));
-    clearIdle();
-    const id = nextId++;
     return new Promise<SerializedSong | null>((resolve) => {
-      pending.set(id, { kind: 'decode', resolve, fallback: () => decodeSongFile(bytes, songId) });
-      try {
-        // Structured-cloned rather than transferred so callers that retain `bytes` (e.g. kept.ts)
-        // never see a detached buffer.
-        active.postMessage({ id, kind: 'decode', bytes, songId });
-      } catch {
-        pending.delete(id);
-        scheduleIdle();
-        resolve(decodeSongFile(bytes, songId));
-      }
+      const id = nextId++;
+      enqueue(
+        { id, kind: 'decode', bytes, songId },
+        { kind: 'decode', resolve, fallback: () => decodeSongFile(bytes, songId) }
+      );
     });
   }
 
   function dispose(): void {
-    clearIdle();
-    const active = worker;
-    worker = null;
-    active?.terminate();
+    if (state !== null) end(state);
+    else clearTimers();
     const entries = [...pending.values()];
     pending.clear();
-    for (const entry of entries) {
-      if (entry.kind === 'encode') entry.resolve(entry.fallback());
-      else entry.resolve(entry.fallback());
-    }
+    for (const entry of entries) resolveFallback(entry);
   }
 
   return { encode, decode, dispose };
@@ -168,7 +230,7 @@ export function createSongFileCodec(
 
 const defaultCodec = createSongFileCodec(() => {
   if (typeof Worker === 'undefined') return null;
-  return new Worker(new URL('./songFile.worker.ts', import.meta.url), { type: 'module' });
+  return new SongFileWorker();
 });
 
 /** Compresses a song file in a background Web Worker (falls back synchronously if unavailable). */
