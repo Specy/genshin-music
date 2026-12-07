@@ -46,13 +46,23 @@ function writeDemoCookie(on: boolean): void {
 /**
  * The demo's stand-in check of a reader with no sign-in (library/readerCheck.ts): `passed` unless
  * `?music-demo-check=failed`, `unavailable` (the check gives the service no answer, which lets
- * the pass through) or `cannot-load` (no check at all, as Turnstile in mainland China) asks for
- * another, kept for the tab.
+ * the pass through), `cannot-load` (Turnstile does not load, as in mainland China, and the device
+ * works out the stand-in's proof of work in its place [0046]) or `nothing-loads` (no check at all)
+ * asks for another, kept for the tab.
  */
 export const MUSIC_DEMO_CHECK = 'music-demo-check';
 
-/** What the stand-in check does: give a token of a verdict, or not run at all (`cannot-load`). */
-export const STAND_IN_VERDICTS = ['passed', 'failed', 'unavailable', 'cannot-load'] as const;
+/**
+ * What the stand-in check does: give a token of a verdict, leave it to proof of work (`cannot-load`),
+ * or not run at all (`nothing-loads`).
+ */
+export const STAND_IN_VERDICTS = [
+  'passed',
+  'failed',
+  'unavailable',
+  'cannot-load',
+  'nothing-loads',
+] as const;
 export type StandInVerdict = (typeof STAND_IN_VERDICTS)[number];
 
 export function demoCheckVerdict(

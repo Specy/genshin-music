@@ -14,7 +14,7 @@ import {buildComposedSong} from './builders'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 const ANA = {id: 'profile-ana-00000001', displayName: 'Ana'}
-const SMALL: StandInListening = {account: {hour: null, day: 3}, caller: {hour: 2, day: 4}, callerWithoutPass: {hour: 2, day: 1}}
+const SMALL: StandInListening = {account: {hour: null, day: 3}, caller: {hour: 2, day: 4}, callerWithWork: {hour: 2, day: 3}, callerWithoutPass: {hour: 2, day: 1}}
 
 let now = Date.parse('2026-12-03T10:00:00Z')
 

@@ -81,6 +81,8 @@ export {
   READER_PASS_SECONDS,
   CHECK_TOKEN_MAX_LENGTH,
   READER_PASS_CHECK_ACTION,
+  READER_CHECKS,
+  READER_CHALLENGE_ALGORITHM,
   LISTENING_PERIODS,
 } from '@specy/specy-client/music';
 
@@ -206,6 +208,13 @@ export type ListeningPeriod = Of<typeof Contract.ListeningPeriod>;
 export type ReaderPassInput = InputOf<Library['readerPass']>;
 /** A Reader Pass: a short-lived signed value the App never reads, and when it runs out. */
 export type ReaderPass = OutputOf<Library['readerPass']>;
+/**
+ * A check a Reader Pass with no sign-in may be given for [0046]: Turnstile, or proof of work, which
+ * the device works out when Turnstile cannot load.
+ */
+export type ReaderCheck = Of<typeof Contract.ReaderCheck>;
+/** A challenge of proof of work, which the device works out and sends back whole in its token. */
+export type ReaderChallenge = Of<typeof Contract.ReaderChallenge>;
 
 // ---- the errors, each code with its data ----
 

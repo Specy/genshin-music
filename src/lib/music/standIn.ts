@@ -11,6 +11,11 @@
  */
 import { complexity, keyboardFit, songFacts, timedNotes, type SongFile } from '@specy/song-format';
 import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
+import {
+  READER_PROOF_TOKEN_PREFIX,
+  solveReaderChallenge,
+  type ReaderProofSolution,
+} from '@specy/specy-client/music/proof';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
 import { searchable, searchedWords } from './library/view';
 import { SONG_FILE_MAX_BYTES, type MusicProfile, type RefusalReason } from '../sync/service';
@@ -18,6 +23,9 @@ import {
   CHECK_TOKEN_MAX_LENGTH,
   READER_PASS_MAX_LENGTH,
   READER_PASS_SECONDS,
+  READER_CHALLENGE_ALGORITHM,
+  type ReaderChallenge,
+  type ReaderCheck,
   type LibraryFileInput,
   FITS_ONE_KEYBOARD_FROM,
   GAMES,
@@ -211,8 +219,10 @@ export interface StandInListeningLimit {
 export interface StandInListening {
   /** A signed-in Account, across both Apps. */
   readonly account: StandInListeningLimit;
-  /** A caller with no sign-in and a Reader Pass. */
+  /** A caller with no sign-in and a Reader Pass for the check. */
   readonly caller: StandInListeningLimit;
+  /** A caller with no sign-in and a Reader Pass for proof of work [0046], which reads fewer songs. */
+  readonly callerWithWork: StandInListeningLimit;
   /** A caller with no pass, inside the same count: SONGS_WITHOUT_PASS a day. */
   readonly callerWithoutPass: StandInListeningLimit;
 }
@@ -221,8 +231,15 @@ export interface StandInListening {
 export const STAND_IN_LISTENING: StandInListening = {
   account: { hour: null, day: 300 },
   caller: { hour: 30, day: 100 },
+  callerWithWork: { hour: 20, day: 50 },
   callerWithoutPass: { hour: 30, day: 10 },
 };
+
+/**
+ * The stand-in's proof of work [0046]: a challenge's cost and how many counters a device tries at
+ * most, small, so that a test or the demo works one out in a moment, as the local service's does.
+ */
+export const STAND_IN_WORK = { cost: 50, tries: 8 } as const;
 
 export interface MusicStandInOptions {
   readonly clock: { now(): number };
@@ -234,6 +251,12 @@ export interface MusicStandInOptions {
   readonly authorizeUrl?: (returnTo: string) => string;
   /** The origins a sign-in may come back to; any http or https address when left out. */
   readonly returnOrigins?: readonly string[];
+  /**
+   * The checks CHECK_NEEDED names, in their order: Turnstile and then the work when left out, and
+   * none at all with null, as a service from before proof of work [0046]. The work is offered
+   * unless they leave it out.
+   */
+  readonly readerChecks?: readonly ReaderCheck[] | null;
 }
 
 /** A song put in the library as if its author had published it, past the checks of publishing. */
@@ -401,6 +424,64 @@ function dayOf(time: number): string {
 
 const HANDLE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
+/** How long a challenge of proof of work lasts, as the service's: five minutes. */
+const READER_CHALLENGE_SECONDS = 300;
+
+function randomHex(bytes: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('');
+}
+
+/**
+ * The key of one counter of a challenge, in hex: the device's own solver, asked to try that counter
+ * alone (the next it would try is past the last four-byte one) with no prefix to meet; '' for a
+ * counter that is not one.
+ */
+async function keyOf(challenge: ReaderChallenge, counter: number): Promise<string> {
+  const anyKey = { ...challenge, parameters: { ...challenge.parameters, keyPrefix: '' } };
+  try {
+    const solved = await solveReaderChallenge(anyKey, { start: counter, step: 2 ** 32 });
+    return solved?.derivedKey ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The challenge's signature and the solution a token of proof of work carries; null for one unread. */
+function proofOf(
+  token: string
+): { readonly signature: string; readonly solution: ReaderProofSolution } | null {
+  try {
+    const base64 = token
+      .slice(READER_PROOF_TOKEN_PREFIX.length)
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (!isRecord(payload) || !isRecord(payload.challenge) || !isRecord(payload.solution))
+      return null;
+    const { signature } = payload.challenge;
+    const { counter, derivedKey, time } = payload.solution;
+    if (
+      typeof signature !== 'string' ||
+      typeof counter !== 'number' ||
+      typeof derivedKey !== 'string'
+    )
+      return null;
+    return {
+      signature,
+      solution: { counter, derivedKey, time: typeof time === 'number' ? time : 0 },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   const { clock, game } = options;
   const listening = options.listening ?? STAND_IN_LISTENING;
@@ -415,8 +496,55 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   const passes = new Map<
     string,
     | { readonly kind: 'account'; readonly account: string; readonly expiresAt: number }
-    | { readonly kind: 'caller'; readonly network: number; readonly expiresAt: number }
+    | {
+        readonly kind: 'caller';
+        readonly network: number;
+        readonly expiresAt: number;
+        /** Given for proof of work, not the check. */
+        readonly work: boolean;
+      }
   >();
+  const readerChecks =
+    options.readerChecks === undefined ? (['turnstile', 'work'] as const) : options.readerChecks;
+  const workOffered = readerChecks === null || readerChecks.includes('work');
+  // The challenges of proof of work given, by their signature: to the network of the time, until
+  // they run out, and each for one pass.
+  const challenges = new Map<
+    string,
+    { readonly challenge: ReaderChallenge; readonly network: number; used: boolean }
+  >();
+
+  /** A new challenge, solved by a counter drawn from STAND_IN_WORK.tries, as the server draws it. */
+  async function newChallenge(): Promise<ReaderChallenge> {
+    const parameters: ReaderChallenge['parameters'] = {
+      algorithm: READER_CHALLENGE_ALGORITHM,
+      cost: STAND_IN_WORK.cost,
+      data: {},
+      expiresAt: Math.floor(clock.now() / 1000) + READER_CHALLENGE_SECONDS,
+      keyLength: 32,
+      keyPrefix: '',
+      keySignature: randomHex(32),
+      nonce: randomHex(16),
+      salt: randomHex(16),
+    };
+    const counter = Math.floor(Math.random() * STAND_IN_WORK.tries);
+    const key = await keyOf({ parameters, signature: '' }, counter);
+    // The first half of the counter's key, as the server shows it.
+    return { parameters: { ...parameters, keyPrefix: key.slice(0, 32) }, signature: randomHex(32) };
+  }
+
+  /** Whether a token of proof of work solves a challenge given here, to this network, unused and in time. */
+  async function workPasses(token: string): Promise<boolean> {
+    const sent = proofOf(token);
+    const held = sent === null ? undefined : challenges.get(sent.signature);
+    if (sent === null || held === undefined || held.used || held.network !== network) return false;
+    if (held.challenge.parameters.expiresAt * 1000 <= clock.now()) return false;
+    const key = await keyOf(held.challenge, sent.solution.counter);
+    if (!key.startsWith(held.challenge.parameters.keyPrefix) || key !== sent.solution.derivedKey)
+      return false;
+    held.used = true;
+    return true;
+  }
   const opened = new Map<string, { readonly day: string; readonly songs: Map<string, number> }>();
   const fileReads: LibraryFileInput[] = [];
 
@@ -1011,12 +1139,31 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           passes.set(pass, { kind: 'account', account: profile.id, expiresAt });
           return { ok: true, value: { pass, expiresAt: new Date(expiresAt) } };
         }
-        if (check === undefined) return { ok: false, error: { code: 'CHECK_NEEDED' } };
-        // The check giving the service no answer lets the pass through, as the service does.
-        if (check !== STAND_IN_CHECK_TOKENS.passed && check !== STAND_IN_CHECK_TOKENS.unavailable)
-          return { ok: false, error: { code: 'CHECK_FAILED' } };
-        passes.set(pass, { kind: 'caller', network, expiresAt });
+        if (check === undefined)
+          return {
+            ok: false,
+            error:
+              readerChecks === null
+                ? { code: 'CHECK_NEEDED' }
+                : { code: 'CHECK_NEEDED', checks: [...readerChecks] },
+          };
+        const work = check.startsWith(READER_PROOF_TOKEN_PREFIX);
+        // The check giving the service no answer lets the pass through, as the service does; a token
+        // of proof of work passes or fails, never "no answer".
+        const passed = work
+          ? workOffered && (await workPasses(check))
+          : check === STAND_IN_CHECK_TOKENS.passed || check === STAND_IN_CHECK_TOKENS.unavailable;
+        if (!passed) return { ok: false, error: { code: 'CHECK_FAILED' } };
+        passes.set(pass, { kind: 'caller', network, expiresAt, work });
         return { ok: true, value: { pass, expiresAt: new Date(expiresAt) } };
+      },
+      async readerChallenge() {
+        const stop = gate('library.readerChallenge');
+        if (stop !== null) return { ok: false, error: stop };
+        if (!workOffered) return { ok: false, error: { code: 'WORK_NOT_OFFERED' } };
+        const challenge = await newChallenge();
+        challenges.set(challenge.signature, { challenge, network, used: false });
+        return { ok: true, value: { challenge } };
       },
       async publish(input) {
         const stop = gate('library.publish');
@@ -1447,7 +1594,12 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
                 },
               };
           } else {
-            const limit = valid === null ? listening.callerWithoutPass : listening.caller;
+            const limit =
+              valid === null
+                ? listening.callerWithoutPass
+                : valid.work
+                  ? listening.callerWithWork
+                  : listening.caller;
             const admitted = admit(`network:${network}`, id, limit);
             if (!admitted.ok)
               return valid === null

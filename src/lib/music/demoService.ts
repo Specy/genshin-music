@@ -49,12 +49,14 @@ const DEMO_TEXT_CHECK = 'music-demo-text-check';
 
 /**
  * The demo's Listening Limits [0042], small so that each refusal can be met in a few listens: three
- * songs a day with no pass, then the pass's four an hour and six a day signed out, and eight a day
- * signed in. A page load seeds the demo again, and its counts with it.
+ * songs a day with no pass, then the pass's four an hour and six a day signed out (three and five
+ * for a pass of proof of work, `?music-demo-check=cannot-load`), and eight a day signed in. A page
+ * load seeds the demo again, and its counts with it.
  */
 export const DEMO_LISTENING: StandInListening = {
   account: { hour: null, day: 8 },
   caller: { hour: 4, day: 6 },
+  callerWithWork: { hour: 3, day: 5 },
   callerWithoutPass: { hour: 4, day: 3 },
 };
 

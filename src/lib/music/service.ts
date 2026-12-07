@@ -31,6 +31,7 @@ import type {
   PublishAgainInput,
   PublishedFile,
   PublishInput,
+  ReaderChallenge,
   ReaderPass,
   ReaderPassInput,
   ReportInput,
@@ -82,6 +83,13 @@ export interface MusicAppService extends MusicService {
     readerPass(
       input: ReaderPassInput
     ): Promise<Answer<ReaderPass, 'ACCOUNT_REFUSED' | 'CHECK_NEEDED' | 'CHECK_FAILED'>>;
+    /**
+     * A challenge of proof of work [0046], for a Reader Pass with no sign-in where CHECK_NEEDED
+     * offers `work`: the device works it out (library/readerCheck.ts) and sends its token as the
+     * pass's check, from the same network, within five minutes. WORK_NOT_OFFERED while the service
+     * offers none.
+     */
+    readerChallenge(): Promise<Answer<{ readonly challenge: ReaderChallenge }, 'WORK_NOT_OFFERED'>>;
     /** A first publishing, public at once; it gives the profile a handle and makes it public. */
     publish(input: PublishInput): Promise<Answer<Published, Signed | PublishingRefusal>>;
     publishAgain(

@@ -2,8 +2,11 @@
  * The Reader Pass [0042], kept in memory only: every read of a Published Song's file carries it, so
  * that the music service counts the songs its reader opens under their Listening Limit. Signed in,
  * `library.readerPass` gives one for the Account with no check; signed out it answers CHECK_NEEDED,
- * the check runs (Turnstile, on the library's pages: ./readerCheck.ts) and the pass is asked for
- * again with its token, at once, since a token is for one use and lasts five minutes.
+ * with the checks it takes in the order to try them, the check runs (Turnstile, or proof of work
+ * where Turnstile cannot load [0046], on the library's pages: ./readerCheck.ts) and the pass is asked
+ * for again with its token, at once, since a token is for one use and lasts five minutes. A token of
+ * proof of work that fails (its challenge was given to another network, as a phone moving between
+ * Wi-Fi and mobile data meets) is worked out once more on a new challenge, once.
  *
  * A pass is renewed with less than five minutes left, and on PASS_NEEDED from a read (one that ran
  * out, or was given to another network address, as a phone moving between Wi-Fi and mobile data
@@ -21,7 +24,13 @@
  * Only the browser reads files: the pages rendered on the server never do, and nothing here runs
  * there.
  */
-import type { LibraryFileInput, MusicError, PublishedFile, ReaderPass } from '../contract';
+import type {
+  LibraryFileInput,
+  MusicError,
+  PublishedFile,
+  ReaderCheck,
+  ReaderPass,
+} from '../contract';
 import type { Answer, MusicAppService } from '../service';
 import { music } from '../switch.svelte';
 
@@ -31,19 +40,35 @@ export const RENEW_BEFORE_MS = 5 * 60 * 1000;
 /**
  * How long a listen waits for the check before it reads with no pass, as the check counts as one that
  * cannot run here: Turnstile's script can hang rather than fail. A check that shows the person
- * something to answer (CheckWatch.asking) has the time a person takes instead.
+ * something to answer (CheckWatch.asking) has the time a person takes instead, and one that works
+ * on the device (CheckWatch.extend) the time it says.
  */
 export const CHECK_BUDGET_MS = 5_000;
 
-/** What the check gives: a token for one use, or nothing, when it cannot run here. */
+/**
+ * What the check gives: a token for one use, or nothing, when it cannot run here. A token of proof
+ * of work says so (`by`), since one that fails is worked out again on a new challenge.
+ */
 export type CheckRun =
-  | { readonly kind: 'token'; readonly token: string }
+  | { readonly kind: 'token'; readonly token: string; readonly by?: ReaderCheck }
   | { readonly kind: 'unavailable' };
 
 /** What a run of the check is told by the keeper, and tells it. */
 export interface CheckWatch {
+  /** The service the pass is asked of, which a check of proof of work asks for its challenge. */
+  readonly service: MusicAppService;
+  /**
+   * The checks the service takes, in the order to try them, as CHECK_NEEDED named them; null when it
+   * named none, as a service from before proof of work [0046].
+   */
+  readonly checks: readonly ReaderCheck[] | null;
   /** Says that the check shows the person something to answer (a checkbox): its budget ends there. */
   readonly asking: () => void;
+  /**
+   * Gives the check `ms` from now in place of what was left of its budget: proof of work, once its
+   * challenge came, for as long as the device may work on it.
+   */
+  readonly extend: (ms: number) => void;
   /** Aborted when the budget ran out: the check stops, since its answer is no longer waited for. */
   readonly signal: AbortSignal;
 }
@@ -169,9 +194,10 @@ export class ReaderPassKeeper {
   async #ask(service: MusicAppService, session: number): Promise<PassOutcome> {
     let answer = await askPass(service, {});
     if (!answer.ok && answer.error.code === 'CHECK_NEEDED') {
-      const check = this.#place.check();
+      const checks = checksOf(answer.error.checks);
+      let check = this.#place.check();
       if (check === null || this.#checkGone === session) return this.#lasting(service);
-      let run = await this.#run(check, session);
+      let run = await this.#run(check, { session, service, checks });
       // The page whose check it was closed while it ran (the person went on to another page, its
       // checkbox unanswered): the check of the page open now runs in its place, once.
       const next = this.#place.check();
@@ -180,10 +206,24 @@ export class ReaderPassKeeper {
         next !== null &&
         next !== check &&
         this.#checkGone !== session
-      )
-        run = await this.#run(next, session);
+      ) {
+        check = next;
+        run = await this.#run(check, { session, service, checks });
+      }
       if (run.kind === 'unavailable') return this.#lasting(service);
       answer = await askPass(service, { check: run.token });
+      // Proof of work whose token failed, as one sent from another network than its challenge was
+      // given to: one new challenge, worked out once more, once.
+      if (
+        !answer.ok &&
+        answer.error.code === 'CHECK_FAILED' &&
+        run.by === 'work' &&
+        session === this.#place.session() &&
+        this.#checkGone !== session
+      ) {
+        const again = await this.#run(check, { session, service, checks: ['work'] });
+        if (again.kind === 'token') answer = await askPass(service, { check: again.token });
+      }
     }
     // A pass for whoever was signed in before is no one's now.
     if (session !== this.#place.session()) return NONE;
@@ -193,27 +233,50 @@ export class ReaderPassKeeper {
   }
 
   /**
-   * Runs the check within CHECK_BUDGET_MS, unless it asks the person something: one that runs out of
-   * it is stopped, answers nothing, and is not run again for who is signed in now.
+   * Runs the check within CHECK_BUDGET_MS, unless it asks the person something, or works for longer
+   * (CheckWatch.extend): one that runs out of it is stopped, answers nothing, and is not run again
+   * for who is signed in now.
    */
-  #run(check: HumanCheck, session: number): Promise<CheckRun> {
+  #run(
+    check: HumanCheck,
+    asked: {
+      readonly session: number;
+      readonly service: MusicAppService;
+      readonly checks: readonly ReaderCheck[] | null;
+    }
+  ): Promise<CheckRun> {
     const stop = new AbortController();
     return new Promise<CheckRun>((resolve) => {
       let settled = false;
-      const budget = setTimeout(() => {
+      let asking = false;
+      const ranOut = () => {
         if (settled) return;
         console.warn('library: the check took too long, and is not waited for again');
-        this.#checkGone = session;
+        this.#checkGone = asked.session;
         stop.abort();
         done(UNAVAILABLE);
-      }, CHECK_BUDGET_MS);
+      };
+      let budget = setTimeout(ranOut, CHECK_BUDGET_MS);
       const done = (run: CheckRun) => {
         if (settled) return;
         settled = true;
         clearTimeout(budget);
         resolve(run);
       };
-      const watch: CheckWatch = { asking: () => clearTimeout(budget), signal: stop.signal };
+      const watch: CheckWatch = {
+        service: asked.service,
+        checks: asked.checks,
+        asking: () => {
+          asking = true;
+          clearTimeout(budget);
+        },
+        extend: (ms) => {
+          if (settled || asking) return;
+          clearTimeout(budget);
+          budget = setTimeout(ranOut, ms);
+        },
+        signal: stop.signal,
+      };
       const failed = (error: unknown) => {
         console.warn('library: the check did not run', error);
         done(UNAVAILABLE);
@@ -273,6 +336,16 @@ export class ReaderPassKeeper {
       return NO_ANSWER;
     }
   }
+}
+
+/**
+ * The checks CHECK_NEEDED named, each once, in their order; null when it named none, and the check's
+ * own order is followed.
+ */
+function checksOf(named: readonly ReaderCheck[] | undefined): readonly ReaderCheck[] | null {
+  if (named === undefined) return null;
+  const once = named.filter((check, at) => named.indexOf(check) === at);
+  return once.length === 0 ? null : once;
 }
 
 async function askPass(
