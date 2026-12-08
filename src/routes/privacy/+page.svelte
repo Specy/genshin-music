@@ -63,11 +63,12 @@
     <h2>Song Library checks</h2>
     <p>
       The Song Library may use Cloudflare Turnstile to check that you are a person before giving you
-      a Reader Pass. Where Turnstile cannot load, the App instead works out a small puzzle on your
-      device for a few seconds and sends the answer only to the music App Service. To choose which
-      of the two to try first, the App Service reads the country Cloudflare gives for your
-      connection, and keeps nothing of it. The App keeps the pass in memory. Where the app offers
-      the older Song Library search, that search also sends your search text to its search service.
+      a Reader Pass. In mainland China, where Turnstile often cannot load, the App may instead work
+      out a small puzzle on your device for a few seconds and send the answer only to the music App
+      Service. To decide whether to offer the puzzle, the App Service reads the country Cloudflare
+      gives for your connection, and keeps nothing of it. The App keeps the pass in memory. Where
+      the app offers the older Song Library search, that search also sends your search text to its
+      search service.
     </p>
 
     <h2>Usage counts</h2>
