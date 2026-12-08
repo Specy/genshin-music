@@ -15,6 +15,14 @@ import { t } from '$i18n/binding.svelte';
 import { copyName } from './places';
 import { UNKNOWN_MARK, type EditedSong, type EditorSession } from './editorSession.svelte';
 
+/**
+ * Sends the song `id` to the Account now if an edit of it waits, as the person pressing Save or the
+ * editor letting go of it asks (ADR-0025): nothing is called when nothing waits.
+ */
+export function sendNow(id: string): void {
+  syncStore.sendNow(id);
+}
+
 /** The stored song `id` with the version an editor opens it at; null with no song, or no sync. */
 export async function openSong(id: string): Promise<OpenedSong | null> {
   const { engine } = syncStore;

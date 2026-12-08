@@ -1,5 +1,6 @@
 import { on } from 'svelte/events';
 import { browserDevice } from '$lib/sync/browserDevice';
+import { browserPage } from '$lib/sync/browserPage';
 import { SIGNED_OUT_STATE, SyncEngine, type SyncState } from '$lib/sync/engine';
 import { listenToLibrary } from '$lib/sync/hooks';
 import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
@@ -73,6 +74,9 @@ class SyncStore {
       lock: sharedLock(`${storageId}-sync`),
       songLock: sharedLock(`${storageId}-sync-songs`),
       tabs: tabs?.sync,
+      // Hidden, the page sends what waits and stops its timed reads; shown again, it reads when
+      // the last read is old (ADR-0025).
+      page: browserPage(),
       // Each song sync could not save goes on the Error logs page, with its cause, whether or
       // not a toast said it: most are met by a pass that no one is watching.
       refused: (song, refusal) =>
@@ -127,6 +131,14 @@ class SyncStore {
       // As above.
     }
   }
+
+  /**
+   * Sends now what waits to go to the Account, of the song `id` alone when given, as pressing Save
+   * or closing a song asks (ADR-0025). Nothing is called when nothing waits, or sync is not running.
+   */
+  sendNow = (id?: string): void => {
+    this.engine?.sendNow(id).catch((error: unknown) => console.error('sync', error));
+  };
 
   stop = () => {
     this.stopAll?.();

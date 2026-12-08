@@ -281,6 +281,71 @@ describe('Sheet Card', () => {
         expect(frames().map(f => f.dataset.frameIndex)).toEqual(['0', '1'])
     })
 
+    it('slides the current page back into the inline card\'s place as it collapses', async () => {
+        // Too short to scroll, playing on its second page: the expanded view sits at the top, so a
+        // collapse that only clipped ended on the FIRST page and then snapped to the current one.
+        vi.useFakeTimers()
+        manyFrames(17, 10)
+        playerControlsStore.setState({size: 17, position: 0, end: 17, current: 16})
+        render()
+        expect(frames().map(f => f.dataset.frameIndex)[0]).toBe('10')
+
+        const surface = target.querySelector<HTMLElement>('.player-sheet-surface')!
+        const scroll = target.querySelector<HTMLElement>('.player-sheet-scroll')!
+        vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 100.25))
+        Object.defineProperty(scroll, 'clientHeight', {configurable: true, value: 320})
+        Object.defineProperty(scroll, 'scrollTop', {configurable: true, writable: true, value: 0})
+        Object.defineProperty(frames()[0], 'offsetHeight', {configurable: true, value: 48})
+
+        // jsdom has no Web Animations: record what each one would animate, and never finish them
+        // (the fallback timers drive the phases)
+        const animations: {element: Element, keyframes: Keyframe[]}[] = []
+        Object.defineProperty(Element.prototype, 'animate', {
+            configurable: true,
+            writable: true,
+            value(this: Element, keyframes: Keyframe[]) {
+                animations.push({element: this, keyframes})
+                return {cancel() {}, finished: new Promise(() => {})}
+            },
+        })
+        const slideOf = (selector: string) =>
+            animations.find(({element}) => element.matches(selector))!.keyframes
+                .map(keyframe => keyframe.transform)
+        try {
+            target.querySelector<HTMLButtonElement>('.player-sheet-expand button')!.click()
+            await tick()
+            await tick()
+            await tick()
+            flushSync()
+            const revealFrom = slideOf('.player-chunks-window')[0]
+            //the second page's rows open where the inline card had them, two rows up the content
+            expect(Number.parseFloat(revealFrom!.replace('translateY(', ''))).toBeLessThan(0)
+            vi.advanceTimersByTime(251)
+            flushSync()
+
+            animations.length = 0
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape'}))
+            flushSync()
+            expect(target.querySelector('.player-sheet-card-closing')).not.toBeNull()
+            // The hide ends exactly where the reveal began: the current page on the inline pixels,
+            // with the page bounds riding along with it.
+            expect(slideOf('.player-chunks-window')).toEqual(['translateY(0px)', revealFrom])
+            expect(slideOf('.player-sheet-page-bounds')).toEqual(['translateY(0px)', revealFrom])
+            expect(frames().map(f => Number(f.dataset.frameIndex))).toEqual(
+                expect.arrayContaining([10, 11, 12, 13, 14, 15, 16])
+            )
+
+            vi.advanceTimersByTime(251)
+            flushSync()
+            expect(target.querySelector('.player-sheet-card-closing')).toBeNull()
+            expect(frames().map(f => f.dataset.frameIndex)).toEqual(
+                ['10', '11', '12', '13', '14', '15', '16']
+            )
+        } finally {
+            delete (Element.prototype as {animate?: unknown}).animate
+        }
+    })
+
     it('windows a long song by whole-song row and drops a popover whose row unmounts', async () => {
         //fake timers so the 250ms fallback can stand in for the reveal Web Animation's finish
         vi.useFakeTimers()

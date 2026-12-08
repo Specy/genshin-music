@@ -947,6 +947,8 @@ export const i18n_en = {
     delete_themes: 'Delete themes',
   },
   composer: {
+    // On the Save button's tooltip, while the song holds changes not saved on this device yet.
+    unsaved_changes: 'Unsaved changes',
     normal_view: 'Normal composer',
     pro_view: 'PRO composer',
     add_new_page: 'Add new page',
@@ -2203,13 +2205,14 @@ export const i18n_en = {
     approach: 'Approach',
     practice_song: 'Practice "{{song_name}}" in the Player',
     approach_song: 'Play "{{song_name}}" in Approach mode',
-    // The heading over the ways to open the song (Play, Practice, Approach, Edit a copy), and the
-    // short line under each of them.
+    // The heading over the ways to open the song (Play, Practice, Approach, Edit a copy), on a Song
+    // Library song's page and on a shared song's page, and the short line under each of them, which
+    // says what happens. Keep the lines short: they sit in small tiles, on phones too.
     open_in: 'Open song',
-    play_hint: 'Hear it played on the keyboard',
-    practice_hint: 'The song waits for each note',
-    approach_hint: 'Hit notes as the circles close',
-    edit_copy_hint: 'Rearrange it in the Composer',
+    play_hint: 'Watch it played on the keyboard',
+    practice_hint: 'Learn to play this song on the keyboard',
+    approach_hint: 'Learn the timing of this song',
+    edit_copy_hint: 'Edit your own copy in the Composer',
     // Said of Practice and Approach while the person does not have the song yet: one press
     // downloads it, then opens it in the Player.
     adds_to_your_songs: 'Downloads the song first',
@@ -2509,6 +2512,13 @@ export const i18n_en = {
     // The sync status marks in the Songs Panel, while signed in, and their accessible names.
     in_account: 'In your account',
     waiting: 'Waiting to sync',
+    // A song whose changes are being sent to the account right now.
+    sending: 'Syncing',
+    // On the Composer's Save button, for a song whose saved changes wait to go to the account.
+    // "Save" is the button's own name (common:save): pressing it sends them at once.
+    waiting_save_now: 'Waiting to sync. Press Save to sync now.',
+    // The same while the device is offline.
+    waiting_offline: "Offline. Your changes sync when you're back online.",
     on_device: 'Only on this device',
     changed_elsewhere: 'Changed on another device. Choose which version to keep.',
     // A song the account did not take, for a reason other than being full.
@@ -2954,8 +2964,6 @@ export const i18n_en = {
     add: 'Add to my songs',
     // The same button, read out by screen readers. song_name is the page's title.
     add_song: 'Add "{{song_name}}" to your songs, only on this device',
-    // A short line under the buttons: where a song added from a link is kept.
-    add_note: 'Songs you add are kept only on this device.',
     // After adding. song_name is the song's own name.
     added: 'Added "{{song_name}}" to your songs.',
     not_added: "Couldn't add the song to your songs.",
@@ -2965,6 +2973,12 @@ export const i18n_en = {
     // Shown when the song changed after the person added it: adds the song as it is now, as
     // another song.
     add_new_version: 'Add the new version',
+    // Read out by screen readers after Practice, Approach and Edit a copy while the person has no
+    // copy of the song from this link: pressing one adds the song to their songs first.
+    adds_first: 'Adds it to your songs first',
+    // The line under "New copy", when the person edits a song they added from this link before:
+    // the song is added again and the new copy opens in the Composer.
+    edit_copy_new_text: 'Add the song again and edit the new copy.',
     // Under the buttons, when the person added the song from this link before.
     added_before: 'You added this song before.',
     changed_since: 'This song changed since you added it.',

@@ -2,20 +2,26 @@
  * What a Share Link's page does with the song it opens (the share-links design, "The page a Share
  * Link opens"; specy-services' decision 0047): reads its file at the version the page answered,
  * with no Reader Pass and nothing counted; works out its facts on this device, as a Download's page
- * shows them, with the song format package; plays it in the Player without keeping it; and adds it
- * to the person's songs, always only on this device, as a copy (serializedCopy: what it was published
- * as forgotten, in no folder), with its own name, which the page itself never shows. A song added is
- * remembered for the link on this device (./shareNotes.ts), so that the page opened again offers it.
- * Loaded only while the music switch is on, by the link's page.
+ * shows them, with the song format package; plays it in the Player without keeping it; adds it to
+ * the person's songs, always only on this device, as a copy (serializedCopy: what it was published
+ * as forgotten, in no folder), with its own name, which the page itself never shows; and, as a
+ * Library song's page does, opens it to Practice, to Approach and to edit a copy, which add it
+ * first when the person has no copy from the link. A song added is remembered for the link on this
+ * device (./shareNotes.ts), so that the page opened again offers it. Loaded only while the music
+ * switch is on, by the link's page.
  */
 import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { serializedCopy } from '$core/Songs/songLibrary';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { waitForSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
-import { playUnsavedInPlayer } from '$stores/PlayerSongRoute';
+import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
+import { openInPlayer, playUnsavedInPlayer, type HandedMode } from '$stores/PlayerSongRoute';
 import { t } from '$i18n/binding.svelte';
 import { emit } from '$lib/telemetry';
 import { decodeSongFileInWorker } from '$lib/sync/songFileWorker';
@@ -31,6 +37,7 @@ import {
   type ShareLinkPage,
 } from './contract';
 import type { MusicAppService } from './service';
+import { composedOf } from './library/download';
 import { sayWithPlace } from './songPlaces.svelte';
 import { shareNotes, type ShareNote, type ShareNotes } from './shareNotes';
 
@@ -143,6 +150,13 @@ export async function playShared(song: SerializedSong, still: () => boolean): Pr
 }
 
 /**
+ * What a copy added from a link is: the song as it was shared, or (for Edit a copy) a composed song,
+ * as the composer makes a recorded one it opens, so that saving there asks no name and leaves no
+ * second song.
+ */
+export type SharedForm = 'as-shared' | 'composed';
+
+/**
  * "Add to my songs" (and "Add the new version"): a copy of the link's song among the person's songs,
  * always only on this device, leaving their last choice of place as it was: they move it to their
  * account themselves if they want it there. It keeps the name its sharer gave it. The song added is
@@ -152,16 +166,19 @@ export async function playShared(song: SerializedSong, still: () => boolean): Pr
 export async function addShared(
   link: Pick<ShareLinkPage, 'id' | 'version'>,
   song: SerializedSong,
-  notes: ShareNotes = shareNotes
+  notes: ShareNotes = shareNotes,
+  form: SharedForm = 'as-shared'
 ): Promise<string | null> {
   const got = opened(song);
   if (got === null) {
     logger.error(t('shared_song:not_a_song'));
     return null;
   }
+  const made =
+    form === 'composed' && got.song instanceof RecordedSong ? composedOf(got.song) : got.song;
   let songId: string;
   try {
-    songId = await songsStore.addSong(got.song, 'device');
+    songId = await songsStore.addSong(made, 'device');
   } catch (error) {
     console.error('music: the shared song was not added', error);
     logger.error(t('shared_song:not_added'));
@@ -169,13 +186,79 @@ export async function addShared(
   }
   await notes.keep(link.id, { songId, version: link.version });
   emit('library.share.added');
-  sayWithPlace(
-    t('shared_song:added', { song_name: got.song.name }),
-    (text) => logger.success(text),
-    [songId]
-  );
+  sayWithPlace(t('shared_song:added', { song_name: made.name }), (text) => logger.success(text), [
+    songId,
+  ]);
   if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
   return songId;
+}
+
+/**
+ * Practice and Approach, which need the song among the person's songs, as a Library song's do: one
+ * press opens the person's copy from this link (`kept`) in that mode, or adds the song first, says
+ * so, and opens the new copy, once the person is still on the page (`still`). Answers the ID of a
+ * song it added, or null when it added none.
+ */
+export async function practiseShared(
+  link: Pick<ShareLinkPage, 'id' | 'version'>,
+  song: SerializedSong,
+  mode: Exclude<HandedMode, 'play'>,
+  kept: string | null,
+  still: () => boolean
+): Promise<string | null> {
+  const added = kept === null ? await addShared(link, song) : null;
+  const id = kept ?? added;
+  if (id !== null && still()) await openInPlayer(id, mode);
+  return added;
+}
+
+type EditChoice = 'open' | 'new' | 'cancel';
+
+/**
+ * Edit a copy, opened in the composer, as a Library song's: with no copy from this link, the song
+ * added first, composed (SharedForm); with one, which may hold the person's own changes, they choose
+ * to open it or to add a new copy, the one they have first and focused, as it changes nothing.
+ * `title` is the page's title. Answers the ID of a song it added, or null when it added none.
+ */
+export async function editShared(
+  link: Pick<ShareLinkPage, 'id' | 'version'>,
+  song: SerializedSong,
+  title: string,
+  kept: string | null,
+  still: () => boolean
+): Promise<string | null> {
+  let added: string | null = null;
+  let id: string | null;
+  if (kept === null) id = added = await addShared(link, song, shareNotes, 'composed');
+  else {
+    const choice = await asyncSelect<EditChoice>(
+      t('library_song:edit_copy_question', { song_name: title }),
+      [
+        {
+          value: 'open',
+          text: t('library_song:edit_copy_open'),
+          description: t('library_song:edit_copy_open_text'),
+        },
+        {
+          value: 'new',
+          text: t('library_song:edit_copy_new'),
+          description: t('shared_song:edit_copy_new_text'),
+        },
+        { value: 'cancel', text: t('common:cancel') },
+      ],
+      true,
+      { focus: 'open' }
+    );
+    if (choice === 'open') id = kept;
+    else if (choice === 'new') id = added = await addShared(link, song, shareNotes, 'composed');
+    else return null;
+  }
+  if (id === null) return added;
+  await waitForSurfaceHistory();
+  if (!still()) return added;
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
+  await goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+  return added;
 }
 
 /**

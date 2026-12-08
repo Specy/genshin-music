@@ -139,7 +139,7 @@ async function downloadOnce(
 }
 
 /** A recorded song as the composer makes it composed when it opens one (Composer.svelte, loadSong). */
-function composedOf(recorded: RecordedSong): ComposedSong {
+export function composedOf(recorded: RecordedSong): ComposedSong {
   recorded.bpm = 400;
   return recorded.toComposedSong(4);
 }

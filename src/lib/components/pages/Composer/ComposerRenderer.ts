@@ -372,19 +372,20 @@ const PRO_ARROW_HIT_HEIGHT = 32;
  * that page - its counterLimit columns (what the button adds) at their real width and the notes
  * region's full height, marked by faint dotted lines, inside a border that hugs them with no padding
  * and glued to the last column (user revisions, same day: it reads as "add these columns" and takes
- * exactly the room they will) - with a plus in the middle of whatever part of it is on screen. The
- * lines on a bar's edge (every `beatMarks` columns) are a little firmer than the rest, the way the
+ * exactly the room they will) - with a plus in its middle. The plus stays there when only part of
+ * the page is on screen (user, same day: the whole page is what a tap hits, so the plus need not
+ * chase the part that shows). The lines on a bar's edge (every `beatMarks` columns) are a little firmer than the rest, the way the
  * real grid groups its columns into bars.
  *
  * LIKE COLUMNS IN THE PRO VIEW TOO: drawn under the Editable Zone's dim and lines, so the zone frames
- * the ghost page exactly as it frames the real ones, and the plus stands in the middle of the part of
- * the zone that is on screen (addPagePlusY) so it is never the dimmed part of the page.
+ * the ghost page exactly as it frames the real ones, and the plus stands in the middle of the zone's
+ * band (addPagePlusY), so it is never in the dimmed part of the page; it scrolls with the band.
  *
  * Drawn in `stripText`, the theme's readable ink for the canvas' clear colour (that empty canvas is
  * `primary` - see COLUMN_RULER_TICK_WIDTH's block), at a whisper of a fill and a firmer outline so
  * it reads as a place to tap rather than as more song.
  */
-/** The least room the plus keeps from the card's edges, around its backing. */
+/** The least room around the plus' backing that a zone's band must leave for it (addPagePlusY). */
 const ADD_PAGE_INSET = 6;
 /** The plus' backing's corner radius (the card itself is square, like the columns it continues). */
 const ADD_PAGE_RADIUS = 6;
@@ -1828,7 +1829,7 @@ export class ComposerRenderer {
     backing: number;
     columnWidth: number;
   } | null = null;
-  /** The plus' size, written by drawAddPage - syncAddPage keeps the plus inside the card with it. */
+  /** The plus' size, written by drawAddPage - addPagePlusY asks whether the zone's band holds it. */
   private addPagePlusSize = 0;
   /** Whether a mouse is over the button (it brightens and the cursor becomes a pointer). */
   private addPageHovered = false;
@@ -6222,9 +6223,10 @@ export class ComposerRenderer {
 
   /**
    * WHERE THE PLUS STANDS VERTICALLY, in the notes region: its middle - or, in the Pro View, the
-   * middle of the part of the Editable Zone's band that is on screen (drawProZone's own two edges),
-   * so the plus is never in the dimmed part of the page. A band too thin to hold it, or none on
-   * screen, falls back to the region's middle.
+   * middle of the Editable Zone's whole band (drawProZone's own two edges), so the plus is never in
+   * the dimmed part of the page. It scrolls with the band, also off the screen: it does not move to
+   * the part of the band that is on screen (the whole page takes the tap). A band too thin to hold
+   * it falls back to the region's middle.
    */
   private addPagePlusY(): number {
     const middle = this.height / 2;
@@ -6232,11 +6234,8 @@ export class ComposerRenderer {
     if (!this.state.proView || !zone) return middle;
     const axis = this.proAxis();
     const rowHeight = this.proRowHeightPx();
-    const top = Math.max(rowForNumber(axis, zone.max) * rowHeight - this.cameraY, 0);
-    const bottom = Math.min(
-      (rowForNumber(axis, zone.min) + 1) * rowHeight - this.cameraY,
-      this.height
-    );
+    const top = rowForNumber(axis, zone.max) * rowHeight - this.cameraY;
+    const bottom = (rowForNumber(axis, zone.min) + 1) * rowHeight - this.cameraY;
     const room = this.addPagePlusSize * (1 + 2 * ADD_PAGE_PLUS_BACKING) + 2 * ADD_PAGE_INSET;
     return bottom - top < room ? middle : (top + bottom) / 2;
   }
@@ -6244,9 +6243,8 @@ export class ComposerRenderer {
   /**
    * PUT THE BUTTON WHERE THE SONG ENDS: the container's x on the last column's right edge, read off
    * the offset notesColumnsContainer was just given (so the two cannot drift a frame apart), and the
-   * plus in the middle of the part of the card that is on screen - so while any of the page is
-   * showing the plus is too, and it slides in with the card rather than waiting off-screen at the
-   * card's centre.
+   * plus in the card's middle, where it stays however much of the card is on screen (ADD_PAGE_INSET's
+   * block): the card scrolls in with the plus on it.
    *
    * Called from applyScrollPosition (every frame that moves the columns: a few number writes), from
    * applyCameraY (the Pro View's plus follows the zone's band) and from drawNotesStage (every
@@ -6280,19 +6278,9 @@ export class ComposerRenderer {
       this.addPageDrawn = { ...card, ink, backing, columnWidth };
       this.drawAddPage(card, ink, backing, columnWidth);
     }
-    const x = this.notesColumnsContainer.x + this.state.columns.length * this.columnSize.width;
-    this.addPageContainer.x = x;
-    const cardLeft = x + card.left;
-    const cardRight = x + card.right;
-    const onScreen = (Math.max(cardLeft, 0) + Math.min(cardRight, this.width)) / 2;
-    //...but never out of the card: when only a sliver of it is showing, the plus stands at the
-    //card's edge and slides in with it
-    const margin = this.addPagePlusSize / 2 + ADD_PAGE_INSET;
-    const centre =
-      cardRight - cardLeft < margin * 2
-        ? (cardLeft + cardRight) / 2
-        : clamp(onScreen, cardLeft + margin, cardRight - margin);
-    this.addPagePlus.x = centre - x;
+    this.addPageContainer.x =
+      this.notesColumnsContainer.x + this.state.columns.length * this.columnSize.width;
+    this.addPagePlus.x = (card.left + card.right) / 2;
     this.addPagePlus.y = this.addPagePlusY();
   }
 

@@ -36,6 +36,7 @@
   import { InstrumentPickSession } from './instrumentPickSession';
   import CanvasTool from './CanvasTool.svelte';
   import InstrumentControls from './InstrumentControls.svelte';
+  import { composerCanvasCssSize } from './composerCanvasGeometry';
   import IconUndo from '~icons/lucide/undo-2';
   import IconRedo from '~icons/lucide/redo-2';
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
@@ -305,6 +306,30 @@
    * `.composer-grid-pro.composer-grid-in-preview`).
    */
   const proView = $derived(Boolean(settings.proView.value));
+  /**
+   * THE LAYER LIST REACHES THE CANVAS' BOTTOM EDGE (user request 2026-12-08). The list was as tall
+   * as its rows, so with a few layers its box stopped short of the canvas beside it and the column
+   * ended in a ragged step. The row the canvas stands in is measured (`bind:clientHeight` below)
+   * because nothing else knows its height in every mode: the /theme preview's canvas is sized in px
+   * by the renderer itself. Until that first measurement lands, composerCanvasCssSize's expression
+   * stands in for it - it is the very height `.canvas-wrapper` is given before the canvas exists,
+   * so on /composer the list is already the right height in the prerendered page and does not move
+   * when the measurement replaces it. In the preview it is null and the list keeps its own height
+   * for that first frame.
+   *
+   * THE NORMAL COMPOSER ONLY (user revision 2026-12-08). In the Pro View the canvas runs to the
+   * window's bottom, so the list would fill the whole column; there it stays as tall as its rows,
+   * and leaving the variable unset is what does that (the rule's fallback is no minimum at all).
+   *
+   * THE ONE PLACE THIS TURNS INTO A RULE is `.instruments-button-wrapper`'s `min-height` in
+   * InstrumentControls.svelte.
+   */
+  let canvasRowHeight = $state(0);
+  const canvasRowHeightCss = $derived.by(() => {
+    if (proView) return undefined;
+    if (canvasRowHeight > 0) return `${canvasRowHeight}px`;
+    return composerCanvasCssSize({ inPreview: Boolean(inPreview) })?.height;
+  });
   /**
    * Whether the Pro View's keyboard sheet is up. EPHEMERAL and never persisted (spec §5): every
    * composer mount starts with it lowered, and it means nothing at all in the Compressed View,
@@ -2129,8 +2154,9 @@
     return true;
   }
 
+  /** The Save button: saves the song, then sends it to the Account now if it waits (ADR-0025). */
   async function updateThisSong() {
-    updateSong(song, 'button');
+    if (await updateSong(song, 'button')) editing.sendNow(song.id);
   }
 
   async function askForSongUpdate() {
@@ -3098,7 +3124,9 @@
     proView && keyboardSheetRaised && 'composer-grid-pro-raised',
   ]}
 >
-  <div class="column composer-left-control">
+  <!-- `--canvas-row-height` is the canvas' row (see `canvasRowHeight`); InstrumentControls takes the
+       layer list's `min-height` from it, less this column's play button and undo/redo row. -->
+  <div class="column composer-left-control" style:--canvas-row-height={canvasRowHeightCss}>
     <AppButton
       class="flex-centered"
       style="height:3rem;min-height:3rem;border-radius:0.3rem;background-color:var(--primary-darken-10)"
@@ -3180,7 +3208,11 @@
          canvas keeps its own height either way (App.css gives `.canvas-wrapper` `align-self:
          flex-start` there). Inline rather than in App.css because an inline `height` is exactly
          what a stylesheet rule cannot override. -->
-    <div class="row" style="height:{proView ? '100%' : 'fit-content'};width:100%">
+    <div
+      class="row"
+      style="height:{proView ? '100%' : 'fit-content'};width:100%"
+      bind:clientHeight={canvasRowHeight}
+    >
       <!--
         BOTH KEYS, AS ONE STRING. A flip of either one changes the canvas' size, every column
         texture in the ComposerCache and (for `proView`) which end of the canvas the mini-timeline
@@ -3358,6 +3390,7 @@
     settings,
     hasChanges: songIsDirty,
     currentSongId: song.id,
+    currentSongName: song.name,
     songLocked,
   }}
   functions={{

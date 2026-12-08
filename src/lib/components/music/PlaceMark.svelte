@@ -3,21 +3,17 @@
 <script lang="ts">
   /**
    * The mark of where a song is kept, while signed in (the interface study, 3.3): in the Account,
-   * waiting to be saved to it, only on this device, or changed on another device, that one in
-   * orange and a button. Placed before the name in song rows and after the name in the Composer's
-   * song info. In rows, a status mark shares the song's click target. A conflict has its own button. The
-   * Account and this device are drawn with the icons of the panel's filters (PlaceIcon.svelte).
+   * waiting to be saved to it, being sent, only on this device, or changed on another device, that
+   * one in orange and a button. Placed before the name in song rows and after the name in the
+   * Composer's song info. In rows, a status mark shares the song's click target. A conflict has its
+   * own button. Each is drawn by PlaceGlyph.svelte, as the Composer's Save button draws it.
    */
-  import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';
-  import IconCodeCompare from '~icons/fa6-solid/code-compare';
-  import IconSpinner from '~icons/fa6-solid/spinner';
-  import PlaceIcon, { PLACE_GLYPH_INK } from './PlaceIcon.svelte';
+  import PlaceGlyph from './PlaceGlyph.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip, type TooltipPosition } from '../utility/tooltip';
   import { markText } from '$lib/music/places';
   import { pickFirst } from '$lib/music/songGuard';
   import { followPlaces, placeMarkOf } from '$lib/music/placeMarks.svelte';
-  import { inkScale, type Ink } from '../utility/inkFit';
 
   let {
     id,
@@ -28,20 +24,16 @@
   followPlaces();
   // The song's own mark: it changes only when that song's does.
   const view = $derived(placeMarkOf(id));
-  const kind = $derived(view?.kind ?? null);
   const text = $derived(view === null ? '' : markText(view, name));
 
   /**
    * EVERY MARK BY ITS INK, at one side length (`--place-mark-side` below, inkFit.ts), so that a
-   * narrow phone, a wide cloud and the round spinner read as one size (user, 2026-12-08). Each
-   * glyph's height is that length times its own scale; PlaceIcon does the same for its three.
+   * narrow phone, a wide cloud and the round spinner read as one size (user, 2026-12-08).
    */
   const SIDE = 'var(--place-mark-side)';
-  const ROUND: Ink = [1, 1];
-  const sizedBy = (ink: Ink) => `height:calc(${SIDE} * ${inkScale(ink).toFixed(3)});width:auto`;
 </script>
 
-{#if kind === 'changed-elsewhere'}
+{#if view?.kind === 'changed-elsewhere'}
   <!-- The choice between the two versions opens from here. -->
   <button
     class={['place-mark', 'place-mark-changed', hasTooltip(true)]}
@@ -53,28 +45,18 @@
       if (id !== null) void pickFirst(id, name);
     }}
   >
-    <IconCodeCompare style={sizedBy(ROUND)} />
+    <PlaceGlyph {view} side={SIDE} />
     <Tooltip position={tooltipPosition}>{text}</Tooltip>
   </button>
-{:else if kind !== null}
+{:else if view !== null}
   <span
     class={['place-mark', hasTooltip(true)]}
     data-place-mark={id}
-    data-place={kind}
+    data-place={view.kind}
     role="img"
     aria-label={text}
   >
-    {#if kind === 'in-account'}
-      <PlaceIcon place="account" side={SIDE} />
-    {:else if kind === 'waiting'}
-      {#if view?.refusal === null}
-        <IconSpinner class="place-mark-spinner" style={sizedBy(ROUND)} />
-      {:else}
-        <IconCloudArrowUp style={sizedBy(PLACE_GLYPH_INK.cloud)} />
-      {/if}
-    {:else}
-      <PlaceIcon place="device" side={SIDE} />
-    {/if}
+    <PlaceGlyph {view} side={SIDE} />
     <Tooltip position={tooltipPosition}>{text}</Tooltip>
   </span>
 {/if}
@@ -122,21 +104,5 @@
   .place-mark-changed:focus-visible {
     outline: solid 2px var(--icon-color);
     outline-offset: 2px;
-  }
-
-  .place-mark :global(.place-mark-spinner) {
-    animation: place-mark-spin 1.2s linear infinite;
-  }
-
-  @keyframes place-mark-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .place-mark :global(.place-mark-spinner) {
-      animation: none;
-    }
   }
 </style>

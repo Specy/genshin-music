@@ -26,6 +26,7 @@ import {
 } from './memory';
 import {
   READ_EVERY_MS,
+  READ_ON_RETURN_MS,
   agreed,
   anythingWaiting,
   catchUpAfter,
@@ -49,6 +50,7 @@ import {
   refusalHolds,
   resolved,
   roomLeft,
+  savedEdit,
   shownLinks,
   signOutPlan,
   songChangeEffect,
@@ -92,17 +94,37 @@ import { span } from '$lib/telemetry';
 
 export interface SyncClock {
   now(): number;
-  /** Runs `task` after `ms`; the answer cancels it. */
-  after(ms: number, task: () => void): () => void;
+  /** Runs `task` after `ms`; the answer cancels it. A test's clock may wait for what it answers. */
+  after(ms: number, task: () => Promise<void>): () => void;
 }
 
 export const REAL_CLOCK: SyncClock = {
   now: () => Date.now(),
   after(ms, task) {
-    const handle = setTimeout(task, ms);
+    const handle = setTimeout(() => void task(), ms);
     return () => clearTimeout(handle);
   },
 };
+
+/** Whether the page is shown, and when that changes: timed reads run only while it is (ADR-0025). */
+export interface PageVisibility {
+  visible(): boolean;
+  /**
+   * Calls `changed` each time the page is shown or hidden; the answer stops it. A test's page may
+   * wait for what `changed` answers.
+   */
+  onChange(changed: () => Promise<void>): () => void;
+}
+
+/** A page always shown, for the tests and wherever no document says otherwise. */
+const ALWAYS_SHOWN: PageVisibility = { visible: () => true, onChange: () => () => {} };
+
+/**
+ * Whether a pass reads the Account's changes before it sends (ADR-0025): `always`; `stale`, when the
+ * last read is older than READ_ON_RETURN_MS (a start, a page shown again); `due`, when the timed read
+ * is due on a page that is shown; `never`, only when what it sends needs it (sendsNeedRead).
+ */
+type ReadAsk = 'always' | 'stale' | 'due' | 'never';
 
 export interface SyncEngineParts {
   readonly service: MusicService;
@@ -118,6 +140,8 @@ export interface SyncEngineParts {
   readonly songLock?: SyncLock;
   readonly clock?: SyncClock;
   readonly tabs?: TabChannel;
+  /** Whether the page is shown: always, when left out. */
+  readonly page?: PageVisibility;
   /**
    * Told of each song the service did not take, as the refusal is kept, with the song's name on
    * the device: for the Error logs page, which shows it whether or not anyone was told (SyncStore).
@@ -137,6 +161,8 @@ export interface SyncState {
   readonly songs: ReadonlyMap<string, SongMark>;
   /** How many songs have something waiting to be sent: an edit, a deletion or a move. */
   readonly waiting: number;
+  /** The songs being put now, while their calls are on their way: waiting is not sending. */
+  readonly sending: ReadonlySet<string>;
   /**
    * How many of those wait to leave the Account: deleted on this device, or moved back to it,
    * and the service not told yet.
@@ -176,6 +202,7 @@ export const SIGNED_OUT_STATE: SyncState = {
   lastPlace: 'account',
   songs: new Map(),
   waiting: 0,
+  sending: new Set(),
   leaving: 0,
   changedElsewhere: [],
   activity: { busy: false, offline: false, limited: false, retryAt: null },
@@ -399,6 +426,11 @@ interface RecordedMove {
 /** Which held edits a pass sends at once: every song's, none, or one song's alone. */
 type Flush = boolean | { readonly only: string };
 
+/** Whether `flush` sends the held edit of the song `id` at once. */
+function flushes(flush: Flush, id: string): boolean {
+  return typeof flush === 'boolean' ? flush : flush.only === id;
+}
+
 /** A pass stops at an answer that no step can go past: no answer, a refusal, a sign-in ended. */
 class PassStopped extends Error {
   constructor(readonly reason: ServiceError) {
@@ -429,17 +461,30 @@ export class SyncEngine {
   private readonly songLock: SyncLock;
   private readonly clock: SyncClock;
   private readonly tabs: TabChannel | undefined;
+  private readonly page: PageVisibility;
   private readonly refused: SyncEngineParts['refused'];
   private current: SyncState = SIGNED_OUT_STATE;
   private readonly listeners = new Set<(state: SyncState) => void>();
   private cancelTimer: (() => void) | null = null;
   private stopListening: (() => void) | null = null;
+  private stopWatchingPage: (() => void) | null = null;
   private busy = false;
   private offline = false;
   /** Whether the last pass was stopped by a limit on calls, until a pass gets through. */
   private limited = false;
   private touched = false;
-  private sent = false;
+  /** In a pass: whether it has read the Account's changes yet. */
+  private readThisPass = false;
+  /**
+   * In a pass: whether it sent something after which the Account is read again, so that the
+   * Allowance and the order of changes are the service's word: anything but an edit the service
+   * took of a song it already held (ADR-0025).
+   */
+  private readAfter = false;
+  /** In a pass: whether it made any call, which is what a round's timing measures. */
+  private called = false;
+  /** The songs being put now (SyncState.sending). */
+  private readonly sending = new Set<string>();
   private lastPassAt = 0;
   private keptAsLocal: string[] = [];
   private signOutWaiting: StoppedSignOut | null = null;
@@ -459,6 +504,7 @@ export class SyncEngine {
     this.songLock = parts.songLock ?? inTabLock();
     this.clock = parts.clock ?? REAL_CLOCK;
     this.tabs = parts.tabs;
+    this.page = parts.page ?? ALWAYS_SHOWN;
     this.refused = parts.refused;
   }
 
@@ -473,13 +519,14 @@ export class SyncEngine {
     return () => this.listeners.delete(listener);
   }
 
-  /** Starts: hears the other tabs, asks the service who is signed in, and syncs. */
+  /** Starts: hears the other tabs, follows the page, asks the service who is signed in, and syncs. */
   async start(): Promise<void> {
     this.stopped = false;
     this.stopListening =
       this.tabs?.listen(() => {
         void this.refreshState().then(() => this.device.refreshed());
       }) ?? null;
+    this.stopWatchingPage = this.page.onChange(() => this.pageChanged());
     await this.refreshState();
     await this.refreshSignIn();
   }
@@ -490,6 +537,22 @@ export class SyncEngine {
     this.cancelTimer = null;
     this.stopListening?.();
     this.stopListening = null;
+    this.stopWatchingPage?.();
+    this.stopWatchingPage = null;
+  }
+
+  /**
+   * The page was hidden or shown again (ADR-0025). Hidden: what waits is sent now, as when the person
+   * leaves, and timed reads stop. Shown: the Account is read when the last read is older than
+   * READ_ON_RETURN_MS, so that what another device did meanwhile shows at once.
+   */
+  private async pageChanged(): Promise<void> {
+    try {
+      if (this.page.visible()) await this.pass(false, 'stale');
+      else await this.sendNow();
+    } catch (error) {
+      console.error('sync', error);
+    }
   }
 
   /** Whether the state has been read from the device's memory once: who is signed in is known. */
@@ -641,10 +704,7 @@ export class SyncEngine {
         const now = this.clock.now();
         await this.memory.changeSong(id, (stored) => {
           if (stored === undefined) return undefined;
-          const edited =
-            stored.intent === 'synced'
-              ? { ...stored, changed: true, edit: stored.edit + 1, editedAt: now }
-              : stored;
+          const edited = stored.intent === 'synced' ? savedEdit(stored, now) : stored;
           return effect.kind === 'hold'
             ? { ...edited, other: effect.other, refusal: null }
             : edited;
@@ -901,7 +961,8 @@ export class SyncEngine {
       await this.setSession({ kind: 'signed-in', profile });
     });
     await this.publish();
-    await this.pass(false);
+    // Another tab may have read a moment ago: an Account new here has never been read.
+    await this.pass(false, 'stale');
   }
 
   /**
@@ -967,9 +1028,7 @@ export class SyncEngine {
   private recordSaved(id: string): Promise<SongRecord | undefined> {
     const now = this.clock.now();
     return this.memory.changeSong(id, (stored) =>
-      stored?.intent === 'synced'
-        ? { ...stored, changed: true, edit: stored.edit + 1, editedAt: now }
-        : stored
+      stored?.intent === 'synced' ? savedEdit(stored, now) : stored
     );
   }
 
@@ -1157,7 +1216,7 @@ export class SyncEngine {
     } catch (error) {
       console.error('sync: after a pick', error);
     }
-    void this.pass(false).catch((error: unknown) => console.error('sync', error));
+    void this.pass(false, 'always').catch((error: unknown) => console.error('sync', error));
     return outcome;
   }
 
@@ -1201,7 +1260,7 @@ export class SyncEngine {
     if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
     const leaving = session.profile.id;
     if (account !== undefined && account !== leaving) return { kind: 'account-changed' };
-    await this.pass(true);
+    await this.pass(true, 'always');
     const waiting = (await this.memory.songs()).filter(
       (record) => record.account === leaving && contentWaiting(record)
     );
@@ -1249,12 +1308,21 @@ export class SyncEngine {
    * its link does not open an older version than the one on the screen; the others' stay held.
    */
   syncNow(id?: string): Promise<void> {
-    return this.pass(id === undefined ? true : { only: id });
+    return this.pass(id === undefined ? true : { only: id }, 'always');
+  }
+
+  /**
+   * Sends now what waits, without holding edits back: those of every song, or, given `id`, of that
+   * song alone, as pressing Save, closing the song or hiding the page asks (ADR-0025). The Account
+   * is read only when what is sent needs it, and nothing is called when nothing waits.
+   */
+  sendNow(id?: string): Promise<void> {
+    return this.pass(id === undefined ? true : { only: id }, 'never');
   }
 
   /** Reads and sends as the engine would on its own: held edits stay held. */
   nudge(): Promise<void> {
-    return this.pass(false);
+    return this.pass(false, 'always');
   }
 
   /** The Synced Songs deleted in the last 30 days. */
@@ -1276,7 +1344,7 @@ export class SyncEngine {
       return { code: 'NO_ANSWER' };
     }
     if (!answer.ok) return answer.error;
-    await this.pass(false);
+    await this.pass(false, 'always');
     return null;
   }
 
@@ -1284,9 +1352,11 @@ export class SyncEngine {
 
   /**
    * One pass. `flush` sends held edits too: of every song (true), of none (false), or of one song
-   * alone (`only`), whose edit is then sent at once and every other song's after its hold.
+   * alone (`only`), whose edit is then sent at once and every other song's after its hold. `ask`
+   * says whether it reads the Account's changes before it sends (readsFirst). A pass with nothing
+   * to read or send calls nothing.
    */
-  private async pass(flush: Flush): Promise<void> {
+  private async pass(flush: Flush, ask: ReadAsk): Promise<void> {
     if (this.stopped) return;
     await this.lock.run(async () => {
       const { session, endOwed } = await this.memory.device();
@@ -1295,25 +1365,30 @@ export class SyncEngine {
       const profile = session.profile.id;
       if ((await this.memory.account(profile)).retryAt > this.clock.now()) return;
       this.busy = true;
-      // A round that ends well is timed; one stopped by a failure is not.
+      // A round that ends well is timed, when it called the service; one stopped by a failure is not.
       const round = span('timing.sync.round');
       try {
-        this.sent = false;
+        this.readThisPass = false;
+        this.readAfter = false;
+        this.called = false;
         await this.leaveEmptiedFolders(profile);
-        await this.readChanges(profile);
+        if (await this.readsFirst(profile, flush, ask)) await this.readChanges(profile);
         await this.sendFolders(profile);
         await this.sendSongs(profile, flush);
-        // Read once more after sending: the device's own changes come back as already seen, and
-        // the Allowance is the service's word on what was just sent.
-        if (this.sent) await this.readChanges(profile);
-        await this.memory.changeAccount(profile, (stored) => ({
-          ...stored,
-          retryAt: 0,
-          failures: 0,
-        }));
-        this.offline = false;
-        this.limited = false;
-        round();
+        // Read once more after sending what changes what the Account counts or holds: the device's
+        // own changes come back as already seen, and the Allowance is the service's word on it.
+        if (this.readAfter) await this.readChanges(profile);
+        // A pass that called nothing learned nothing of the service: what it last said stands.
+        if (this.called) {
+          await this.memory.changeAccount(profile, (stored) => ({
+            ...stored,
+            retryAt: 0,
+            failures: 0,
+          }));
+          this.offline = false;
+          this.limited = false;
+          round();
+        }
       } catch (error) {
         // A newer build took the memory over: nothing more is noted, and the person is asked to
         // reload (SyncStore).
@@ -1376,16 +1451,77 @@ export class SyncEngine {
   }
 
   /**
+   * Whether a pass reads the Account's changes before it sends (ADR-0025): as `ask` says, and
+   * whenever what it sends needs it (sendsNeedRead).
+   */
+  private async readsFirst(profile: ProfileId, flush: Flush, ask: ReadAsk): Promise<boolean> {
+    const account = await this.memory.account(profile);
+    const since = this.clock.now() - account.readAt;
+    if (ask === 'always') return true;
+    if (ask === 'stale' && since >= READ_ON_RETURN_MS) return true;
+    if (ask === 'due' && this.page.visible() && since >= READ_EVERY_MS) return true;
+    return this.sendsNeedRead(profile, account, flush);
+  }
+
+  /**
+   * Whether what a pass would send now needs the Account's changes read first, as every pass read
+   * them before ADR-0025: everything but an edit of a song the Account already holds. Such an edit
+   * finds out for itself whether the song moved on in the Account (put answers VERSION_MOVED_ON),
+   * and the pass reads then. A catch-up under way, an Account never read here and any work on folders
+   * read first.
+   */
+  private async sendsNeedRead(
+    profile: ProfileId,
+    account: AccountRecord,
+    flush: Flush
+  ): Promise<boolean> {
+    if (account.catchUp !== null || (account.readAt === 0 && account.position === 0)) return true;
+    if (await this.folderWorkWaits(profile)) return true;
+    const now = this.clock.now();
+    for (const record of await this.memory.songs()) {
+      if (record.account !== profile) continue;
+      const send = whatToSend(record, true, account.allowance, now, flushes(flush, record.id));
+      if (send.kind === 'delete' || send.kind === 'make-local') return true;
+      if (send.kind === 'put' && send.startedFrom === 0) return true;
+    }
+    return false;
+  }
+
+  /** Whether sendFolders would send anything now: a folder to remove, put or enrol. */
+  private async folderWorkWaits(profile: ProfileId): Promise<boolean> {
+    const records = new Map(
+      (await this.memory.folders())
+        .filter((record) => record.account === profile)
+        .map((record) => [record.id, record])
+    );
+    for (const record of records.values())
+      if (record.pending === 'remove' || (record.pending === 'put' && !record.refused)) return true;
+    const held = await this.foldersHeld(profile);
+    return (await this.device.folders()).some(
+      ({ id }) => id !== null && isServiceId(id) && held.has(id) && !records.has(id)
+    );
+  }
+
+  /**
    * Reads what changed in the Account and takes it, then notes which of its folders hold a Synced
    * Song now, even after a read cut off half way: an emptying noted after this one is this
-   * device's own (leaveEmptiedFolders).
+   * device's own (leaveEmptiedFolders). A read that ends is noted for every tab (readAt).
    */
   private async readChanges(profile: ProfileId): Promise<void> {
+    this.called = true;
     try {
       await this.readChangePages(profile);
     } finally {
       await this.noteHeldFolders(profile);
     }
+    this.readThisPass = true;
+    // What was sent before it is in what it read.
+    this.readAfter = false;
+    const readAt = this.clock.now();
+    await this.memory.changeAccount(profile, (stored) => ({
+      ...stored,
+      readAt: Math.max(stored.readAt, readAt),
+    }));
   }
 
   private async readChangePages(profile: ProfileId): Promise<void> {
@@ -1691,6 +1827,7 @@ export class SyncEngine {
 
   /** Fetches the Account's version of a song and does with it what fetchedEffect says. */
   private async fetchAccountVersion(profile: ProfileId, id: string): Promise<void> {
+    this.called = true;
     const got = await this.service.songs.get({ id });
     if (!got.ok) {
       // Gone since: the change that removed it comes later in the order.
@@ -1775,7 +1912,8 @@ export class SyncEngine {
       if (record.account !== profile || record.pending === null) continue;
       const { id } = record;
       if (record.pending === 'remove') {
-        this.sent = true;
+        this.called = true;
+        this.readAfter = true;
         need(await this.service.folders.remove({ id }));
         await this.memory.changeFolder(id, (stored) =>
           stored?.pending === 'remove' ? undefined : stored
@@ -1789,7 +1927,8 @@ export class SyncEngine {
         await this.memory.changeFolder(id, (stored) => stored && { ...stored, refused: true });
         continue;
       }
-      this.sent = true;
+      this.called = true;
+      this.readAfter = true;
       const answer = await this.service.folders.put({
         id,
         name,
@@ -1815,12 +1954,7 @@ export class SyncEngine {
       .filter((record) => record.account === profile)
       .sort((a, b) => Number(a.intent === 'synced') - Number(b.intent === 'synced'));
     for (const record of records)
-      await this.sendSong(
-        profile,
-        record.id,
-        typeof flush === 'boolean' ? flush : flush.only === record.id,
-        1
-      );
+      await this.sendSong(profile, record.id, flushes(flush, record.id), 1);
   }
 
   private async sendSong(
@@ -1845,7 +1979,8 @@ export class SyncEngine {
         await this.fetchAccountVersion(profile, id);
         return;
       case 'delete': {
-        this.sent = true;
+        this.called = true;
+        this.readAfter = true;
         const answer = await this.service.songs.delete({ id, startedFrom: send.startedFrom });
         if (answer.ok || answer.error.code === 'SONG_NOT_FOUND') {
           await this.memory.changeSong(id, (stored) =>
@@ -1859,7 +1994,8 @@ export class SyncEngine {
         throw new PassStopped(answer.error);
       }
       case 'make-local': {
-        this.sent = true;
+        this.called = true;
+        this.readAfter = true;
         const answer = await this.service.songs.makeLocal({ id, startedFrom: send.startedFrom });
         if (answer.ok || answer.error.code === 'SONG_NOT_FOUND') {
           const version = answer.ok ? answer.value.version : 0;
@@ -1906,20 +2042,42 @@ export class SyncEngine {
       await this.refuse(id, song.name, { code: 'FILE_TOO_LARGE', edit: sentEdit });
       return;
     }
-    this.sent = true;
-    const answer = await this.service.songs.put({
-      id,
-      startedFrom,
-      file: new File([bytes], `${id}.json.gz`, { type: 'application/gzip' }),
-    });
+    this.called = true;
+    this.sending.add(id);
+    this.showSending();
+    let answer: Awaited<ReturnType<MusicService['songs']['put']>>;
+    try {
+      answer = await this.service.songs.put({
+        id,
+        startedFrom,
+        file: new File([bytes], `${id}.json.gz`, { type: 'application/gzip' }),
+      });
+    } finally {
+      this.sending.delete(id);
+      this.showSending();
+    }
     if (answer.ok) {
       const { version } = answer.value;
-      await this.memory.changeSong(id, (stored) => stored && afterPut(stored, version, sentEdit));
+      // A new song counts against the Allowance; an edit of a song the Account held changes
+      // nothing a read would bring back but this device's own put (ADR-0025).
+      if (startedFrom === 0) this.readAfter = true;
+      const now = this.clock.now();
+      await this.memory.changeSong(
+        id,
+        (stored) => stored && afterPut(stored, version, sentEdit, now)
+      );
       return;
     }
+    this.readAfter = true;
     const { error } = answer;
     switch (error.code) {
       case 'VERSION_MOVED_ON':
+        // Sent without reading first: the pass reads now, as it would have before sending, and the
+        // song goes again from what the read left, so that it ends as it would have (ADR-0025).
+        if (!this.readThisPass) {
+          await this.readChanges(profile);
+          return this.sendSong(profile, id, true, triesLeft);
+        }
         return this.movedOn(profile, id, error.version, triesLeft);
       case 'ALLOWANCE_FULL':
         await this.memory.changeAccount(profile, (stored) => ({
@@ -2019,7 +2177,7 @@ export class SyncEngine {
   /** Sends a move just recorded, and says what became of each of its songs. */
   private async sendMove(move: RecordedMove, to: SongPlace): Promise<MoveOutcome> {
     await this.publish();
-    await this.pass(false);
+    await this.pass(false, 'always');
     const { profile, songs } = move;
     const { allowance } = await this.memory.account(profile);
     const done: string[] = [];
@@ -2206,6 +2364,7 @@ export class SyncEngine {
       lastPlace: account?.lastPlace ?? 'account',
       songs,
       waiting: records.filter(anythingWaiting).length,
+      sending: new Set(this.sending),
       leaving: records.filter((record) => record.intent !== 'synced').length,
       changedElsewhere: records.flatMap((record) => (record.other === null ? [] : [record.id])),
       activity: {
@@ -2220,6 +2379,12 @@ export class SyncEngine {
       refusedFolders: await this.refusedFolders(profile),
       links: shownLinks(account?.links ?? [], records, profile),
     };
+    for (const listener of this.listeners) listener(this.current);
+  }
+
+  /** Tells the listeners which songs are being put now, without reading the memory again. */
+  private showSending(): void {
+    this.current = { ...this.current, sending: new Set(this.sending) };
     for (const listener of this.listeners) listener(this.current);
   }
 
@@ -2245,8 +2410,15 @@ export class SyncEngine {
     if (session.kind !== 'signed-in') return;
     const account = await this.memory.account(session.profile.id);
     const now = this.clock.now();
-    let due = account.retryAt > now ? account.retryAt : this.lastPassAt + READ_EVERY_MS;
-    if (account.retryAt <= now) {
+    const retrying = account.retryAt > now;
+    // The timed read is due READ_EVERY_MS after the last read in any tab, and only on a page that
+    // is shown (ADR-0025); a hidden page wakes for what it has to send alone.
+    let due = retrying
+      ? account.retryAt
+      : this.page.visible()
+        ? account.readAt + READ_EVERY_MS
+        : Infinity;
+    if (!retrying) {
       for (const record of await this.memory.songs()) {
         if (record.account !== account.profile) continue;
         const send = whatToSend(record, true, account.allowance, now, false);
@@ -2254,8 +2426,13 @@ export class SyncEngine {
         else if (send.kind !== 'none') due = Math.min(due, now);
       }
     }
+    if (due === Infinity) return;
     // At least a second after the last pass, so that nothing can make passes run back to back.
     const wait = Math.max(due, this.lastPassAt + 1000) - now;
-    this.cancelTimer = this.clock.after(Math.max(0, wait), () => void this.pass(false));
+    // A pass after a failure reads again when the last read is not recent: it may be the one cut off.
+    const ask: ReadAsk = retrying ? 'stale' : 'due';
+    this.cancelTimer = this.clock.after(Math.max(0, wait), () =>
+      this.pass(false, ask).catch((error: unknown) => console.error('sync', error))
+    );
   }
 }

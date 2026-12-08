@@ -155,7 +155,9 @@ describe('the mark on each kind of song row', () => {
                 await vi.waitFor(() => expect(marks()).toHaveLength(1))
                 expect(marks()[0].dataset.place).toBe(place)
                 expect(marks()[0].getAttribute('aria-label')).toBe(label)
-                expect(marks()[0].querySelector('.place-mark-spinner') !== null).toBe(place === 'waiting')
+                // Waiting is still, a cloud with an arrow: the spinner is only for a song being sent.
+                expect(marks()[0].querySelector('[data-glyph]')?.getAttribute('data-glyph')).toBe(place)
+                expect(marks()[0].querySelector('.place-glyph-spinner')).toBeNull()
                 const button = target.querySelector('button.song-name')
                 const name = button?.querySelector('.song-name-text')
                 expect(name?.textContent).toContain('Starfall Overture')
@@ -255,8 +257,20 @@ describe('the mark on each kind of song row', () => {
         rowKinds()[0].render(storable('song-1', 'Starfall Overture'))
         await vi.waitFor(() => expect(marks()).toHaveLength(1))
         expect(marks()[0].dataset.place).toBe('waiting')
-        expect(marks()[0].querySelector('.place-mark-spinner')).toBeNull()
+        expect(marks()[0].querySelector('[data-glyph]')?.getAttribute('data-glyph')).toBe('not-taken')
         expect(marks()[0].getAttribute('aria-label')).toBe('Account full (50 of 50 songs). Delete a song from your account or keep one only on this device.')
+    })
+
+    it('a song being sent spins, and only while its call is on its way (ADR-0025)', async () => {
+        switchOn(signedIn({songs: new Map([['song-1', WAITING]]), sending: new Set(['song-1'])}))
+        rowKinds()[0].render(storable('song-1', 'Starfall Overture'))
+        await vi.waitFor(() => expect(marks()).toHaveLength(1))
+        expect(marks()[0].dataset.place).toBe('sending')
+        expect(marks()[0].getAttribute('aria-label')).toBe('Syncing')
+        expect(marks()[0].querySelector('.place-glyph-spinner')).not.toBeNull()
+        testSync.state = signedIn({songs: new Map([['song-1', WAITING]])})
+        await vi.waitFor(() => expect(marks()[0].dataset.place).toBe('waiting'))
+        expect(marks()[0].querySelector('.place-glyph-spinner')).toBeNull()
     })
 })
 
@@ -290,7 +304,7 @@ describe('the marks, many at once', () => {
         first.dispose()
     })
 
-    it('shows a spinner on a folder while a song inside it is waiting to sync, and hides it once saved', async () => {
+    it('marks a folder while a song inside it waits to sync, spins it only while one is sent, and hides it once saved', async () => {
         const favourites = new Folder('Favourites', 'folder-1', [])
         folderStore.folders.push(favourites)
         try {
@@ -305,23 +319,29 @@ describe('the marks, many at once', () => {
                 SongComponent: SheetVisualizerSongRow,
                 componentProps: {current: null, onClick: () => {}},
             })
-            const folderSpinner = (name: string) =>
+            const folderMark = (name: string) =>
                 [...target.querySelectorAll('.folder-header-button')]
                     .find(header => header.textContent?.includes(name))
-                    ?.querySelector('[data-folder-sync] .folder-sync-spinner') ?? null
-            await vi.waitFor(() => expect(folderSpinner('Favourites')).not.toBeNull())
-            expect(folderSpinner('Composed')).toBeNull()
+                    ?.querySelector<HTMLElement>('[data-folder-sync]') ?? null
+            await vi.waitFor(() => expect(folderMark('Favourites')?.dataset.folderSync).toBe('waiting'))
+            expect(folderMark('Favourites')?.querySelector('.place-glyph-spinner')).toBeNull()
+            expect(folderMark('Composed')).toBeNull()
 
-            // Once saved, the folder spinner goes away.
+            // While the song is being sent, the folder spins.
+            testSync.state = signedIn({songs: new Map([['song-1', WAITING], ['song-2', UP_TO_DATE]]), sending: new Set(['song-1'])})
+            await vi.waitFor(() => expect(folderMark('Favourites')?.dataset.folderSync).toBe('sending'))
+            expect(folderMark('Favourites')?.querySelector('.place-glyph-spinner')).not.toBeNull()
+
+            // Once saved, the folder's mark goes away.
             testSync.state = signedIn({songs: new Map([['song-1', UP_TO_DATE], ['song-2', UP_TO_DATE]])})
-            await vi.waitFor(() => expect(folderSpinner('Favourites')).toBeNull())
+            await vi.waitFor(() => expect(folderMark('Favourites')).toBeNull())
 
-            // A refused song does not spin the folder either.
+            // A refused song does not mark the folder either.
             testSync.state = signedIn({
                 songs: new Map([['song-1', {status: 'refused', refusal: {code: 'ALLOWANCE_FULL'}}], ['song-2', UP_TO_DATE]]),
             })
             await settle()
-            expect(folderSpinner('Favourites')).toBeNull()
+            expect(folderMark('Favourites')).toBeNull()
         } finally {
             folderStore.folders.splice(0, folderStore.folders.length)
         }
@@ -908,7 +928,7 @@ describe('the Backup page', () => {
         switchOn(signedIn())
         show(MusicPart, {load, props: {}, signedIn: true})
         // Waits for the line itself, which comes in behind a dynamic import.
-        await vi.waitFor(() => expect(text()).toBe('A backup includes the songs on this device. Songs in your account are also kept there.'))
+        await vi.waitFor(() => expect(text()).toBe('When you back up songs, the file includes songs kept only on this device and songs in your account. The songs in your account stay available if this browser’s data is cleared.'))
         const page = readFileSync('src/routes/backup/+page.svelte', 'utf8')
         expect(page).toMatch(/\{#if music\.on && music\.signedIn\}[\s\S]*?<BackupPlaceLine\s*\/>/)
     })

@@ -89,6 +89,11 @@ class TestSync {
         music.sessionRead = state !== SIGNED_OUT_STATE
         music.changedElsewhere = changedElsewhereOf(state, music.changedElsewhere)
     }
+
+    /** As SyncStore does: sends now what waits, through the engine when one runs (ADR-0025). */
+    sendNow(id?: string): void {
+        this.engine?.sendNow(id).catch((error: unknown) => console.error('sync', error))
+    }
 }
 
 export const testSync = new TestSync()

@@ -29,8 +29,16 @@ import {
 import { music } from './switch.svelte';
 import type { PlaceFilterChoice } from './songPlaces.svelte';
 
-/** The four marks of the study's table, before a song's name while signed in. */
-export type PlaceMarkKind = 'in-account' | 'waiting' | 'on-device' | 'changed-elsewhere';
+/**
+ * The four marks of the study's table, before a song's name while signed in, and `sending` for a
+ * song that waits while its call is on its way (ADR-0025): waiting is not sending.
+ */
+export type PlaceMarkKind =
+  | 'in-account'
+  | 'waiting'
+  | 'sending'
+  | 'on-device'
+  | 'changed-elsewhere';
 
 /**
  * What a song's mark shows, in plain values, so that two views of the same mark are equal
@@ -57,7 +65,7 @@ export function markView(state: SyncState, id: string | null): PlaceMarkView | n
     case 'changed-elsewhere':
       return { kind: 'changed-elsewhere', ...plain };
     case 'waiting':
-      return { kind: 'waiting', ...plain };
+      return { kind: state.sending.has(id) ? 'sending' : 'waiting', ...plain };
     case 'refused': {
       const { allowance } = state;
       const refusal = mark.refusal === null ? 'other' : refusalKindOf(mark.refusal, allowance);
@@ -84,6 +92,8 @@ export function markText(view: PlaceMarkView, name: string): string {
       return t('places:on_device');
     case 'changed-elsewhere':
       return t('places:changed_elsewhere');
+    case 'sending':
+      return t('places:sending');
     case 'waiting':
       switch (view.refusal) {
         case null:
@@ -94,6 +104,24 @@ export function markText(view: PlaceMarkView, name: string): string {
           return refusalText(view.refusal, name, null) ?? t('places:not_taken');
       }
   }
+}
+
+/**
+ * What the Composer's Save button says of where its song is (ADR-0025): the song's mark in words,
+ * and for an edit that waits, that pressing Save sends it now, or why it cannot go yet.
+ */
+export function saveText(
+  view: PlaceMarkView,
+  name: string,
+  activity: SyncState['activity']
+): string {
+  if (view.kind !== 'waiting' || view.refusal !== null) return markText(view, name);
+  if (activity.limited && activity.retryAt !== null)
+    return t('places:limited', {
+      wait: waitOf(Math.max(1, (activity.retryAt - Date.now()) / 1000), language()),
+    });
+  if (activity.offline) return t('places:waiting_offline');
+  return t('places:waiting_save_now');
 }
 
 export { allowanceFullText };

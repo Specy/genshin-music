@@ -673,16 +673,21 @@ describe('a press made to dismiss a composer overlay is not an edit', () => {
     );
   });
 
-  it('gates those two gestures and nothing else the canvas does', () => {
+  it('gates those two gestures and the add-page button, and nothing else the canvas does', () => {
     //everything handed to the renderer at construction, up to its geometry report
     const handedToTheRenderer = composerCanvas.slice(
       composerCanvas.indexOf('new ComposerRendererClass('),
       composerCanvas.indexOf('onGeometryChange:')
     );
-    //TWO READS, one per cell gesture. `selectColumn`, `toggleBreakpoint`, `onKeyboardDismiss` and
-    //the hold's drag/end go over unwrapped, which is what keeps a dismissing tap that lands on
-    //column selection, seeking or a scroll harmless-but-functional (the maintainer's scope)
-    expect(handedToTheRenderer.match(/pressDismissedOverlay/g)).toHaveLength(2);
+    //THREE READS, one per cell gesture and one for the add-page button the canvas draws past the
+    //last column - adding a page is an edit too. `selectColumn`, `toggleBreakpoint`,
+    //`onKeyboardDismiss` and the hold's drag/end go over unwrapped, which is what keeps a
+    //dismissing tap that lands on column selection, seeking or a scroll harmless-but-functional
+    //(the maintainer's scope)
+    expect(handedToTheRenderer.match(/pressDismissedOverlay/g)).toHaveLength(3);
+    expect(handedToTheRenderer).toMatch(
+      /onAddPage: \(\) => \{\s*if \(pressDismissedOverlay \|\| songLocked\) return;\s*onAddPage\(\);/
+    );
     //...and the pixi side is told nothing about the menu at all: the flag never crosses into it
     const composerRenderer = readFileSync(
       'src/lib/components/pages/Composer/ComposerRenderer.ts',

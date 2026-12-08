@@ -33,13 +33,31 @@ import { sameContent, sameSong } from './songFile';
 import { readSongLibrary } from '$core/Songs/songLibrary';
 
 /**
- * How long an edit is held back before it is sent, so that the composer's automatic saves, a few
- * edits apart, become one call rather than one each (chosen: 10 seconds).
+ * How long an edit is held back before it is sent, so that saves a few seconds apart become one
+ * call rather than one each (chosen: 10 seconds).
  */
 export const SEND_HOLD_MS = 10_000;
 
-/** How often the device asks what changed while nothing else makes it ask (chosen: 5 minutes). */
-export const READ_EVERY_MS = 5 * 60_000;
+/**
+ * How long after a song was last sent its next edit is held back, so that a song being edited goes
+ * to the Account at most this often rather than at each of the Composer's automatic saves (ADR-0025,
+ * chosen: 5 minutes). The person ends the wait whenever they like: pressing Save, closing the song
+ * and leaving the page send it at once (SyncEngine.sendNow).
+ */
+export const SEND_GAP_MS = 5 * 60_000;
+
+/**
+ * How often a page that is shown asks what changed while nothing else makes it ask (ADR-0025,
+ * chosen: 30 minutes). A hidden page does not ask at all.
+ */
+export const READ_EVERY_MS = 30 * 60_000;
+
+/**
+ * How long since the last read a page that is shown again, or a starting App, asks what changed at
+ * once (ADR-0025, chosen: 5 minutes): a device picked up after another one was used shows what the
+ * other did, and a person going back and forth between tabs costs no read.
+ */
+export const READ_ON_RETURN_MS = 5 * 60_000;
 
 /** How long to wait after a pass got no answer, by how many in a row did (chosen). */
 export const NO_ANSWER_WAITS_MS = [5_000, 15_000, 60_000, 5 * 60_000] as const;
@@ -97,6 +115,22 @@ export function newSongRecord(id: string, account: ProfileId, editedAt: number):
     other: null,
     refusal: null,
     versionChangedAt: null,
+    waitingSince: null,
+    sentAt: null,
+  };
+}
+
+/**
+ * The record once the person saved the song at `now`: an edit that waits to be sent. The hold runs
+ * from the first change not sent yet (`waitingSince`), so that saves in a row cannot put it off.
+ */
+export function savedEdit(record: SongRecord, now: number): SongRecord {
+  return {
+    ...record,
+    changed: true,
+    edit: record.edit + 1,
+    editedAt: now,
+    waitingSince: record.changed ? (record.waitingSince ?? record.editedAt) : now,
   };
 }
 
@@ -238,9 +272,13 @@ export function refusalHolds(
 /**
  * What the device sends for a song [0037]: a deletion or a move back to the device from the
  * version it last agreed with, and a put from that version once the edit has been held back,
- * unless the person has to pick between two versions first. `flush` sends without holding back,
- * as signing out does. A Synced Song missing on the device is fetched again rather than deleted
- * (chosen): a database cleared or broken on one device must never delete songs everywhere.
+ * unless the person has to pick between two versions first. An edit is held SEND_HOLD_MS after the
+ * first change not sent yet, and SEND_GAP_MS after the song was last sent (ADR-0025): a change after
+ * a quiet spell goes 10 seconds later, and a song being edited goes at most every 5 minutes, however
+ * often it is saved. `flush` sends without holding
+ * back, as signing out and pressing Save do. A Synced Song missing on the device is fetched again
+ * rather than deleted (chosen): a database cleared or broken on one device must never delete songs
+ * everywhere.
  */
 export function whatToSend(
   record: SongRecord,
@@ -264,20 +302,31 @@ export function whatToSend(
   if (!onDevice) return record.version === 0 ? { kind: 'forget' } : { kind: 'fetch' };
   if (record.other !== null || !record.changed) return { kind: 'none' };
   if (refusalHolds(record.refusal, record.edit, allowance)) return { kind: 'none' };
-  const at = record.editedAt + SEND_HOLD_MS;
+  const at = Math.max(
+    (record.waitingSince ?? record.editedAt) + SEND_HOLD_MS,
+    record.sentAt === null ? 0 : record.sentAt + SEND_GAP_MS
+  );
   if (!flush && now < at) return { kind: 'later', at };
   return { kind: 'put', startedFrom: record.version, edit: record.edit };
 }
 
-/** The record once a put from `sentEdit` was written as `version`. */
-export function afterPut(record: SongRecord, version: SongVersion, sentEdit: number): SongRecord {
+/** The record once a put from `sentEdit` was written as `version`, at `now`. */
+export function afterPut(
+  record: SongRecord,
+  version: SongVersion,
+  sentEdit: number,
+  now: number
+): SongRecord {
   return {
     ...record,
     version: Math.max(record.version, version),
     // The service answers a put with no time.
     versionChangedAt: version > record.version ? null : record.versionChangedAt,
     changed: record.edit !== sentEdit,
+    // An edit saved while the put was on its way waits from now, behind the gap.
+    waitingSince: record.edit !== sentEdit ? now : null,
     refusal: null,
+    sentAt: now,
   };
 }
 
@@ -315,6 +364,7 @@ export function resolved(
   other: HeldVersion,
   choice: ConflictChoice
 ): SongRecord {
+  // A pick to send goes at once: neither the hold nor the gap since the last put holds it back.
   if (choice === 'device')
     return {
       ...record,
@@ -323,6 +373,8 @@ export function resolved(
       changed: true,
       edit: record.edit + 1,
       editedAt: 0,
+      waitingSince: 0,
+      sentAt: null,
       other: null,
       refusal: null,
     };
@@ -334,6 +386,8 @@ export function resolved(
     changed: local,
     edit: local ? record.edit + 1 : record.edit,
     editedAt: local ? 0 : record.editedAt,
+    waitingSince: local ? 0 : record.waitingSince,
+    sentAt: local ? null : record.sentAt,
     other: null,
     refusal: null,
   };

@@ -1326,10 +1326,10 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         // A real list of tiles, each a button with its word and the line that says what it does.
         const tiles = [...(open?.querySelectorAll<HTMLButtonElement>('ul > li > button.song-open-tile') ?? [])]
         expect(tiles.map(one => [text(one.querySelector('.song-open-word')), text(one.querySelector('.song-open-hint'))])).toEqual([
-            ['Play', 'Hear it played on the keyboard'],
-            ['Practice', 'The song waits for each note'],
-            ['Approach', 'Hit notes as the circles close'],
-            ['Edit a copy', 'Rearrange it in the Composer'],
+            ['Play', 'Watch it played on the keyboard'],
+            ['Practice', 'Learn to play this song on the keyboard'],
+            ['Approach', 'Learn the timing of this song'],
+            ['Edit a copy', 'Edit your own copy in the Composer'],
         ])
         // Named by what each does to this song, the line being only a reminder.
         expect(tiles.map(one => one.getAttribute('aria-label'))).toEqual([

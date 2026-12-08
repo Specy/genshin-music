@@ -353,6 +353,17 @@
     border-bottom: 1px solid var(--bevel-dark);
     margin-top: 0.2rem;
     z-index: 2;
+    /* AT LEAST AS TALL AS THE CANVAS BESIDE IT, in the normal composer only (user request
+       2026-12-08), measured from the top of the column: `--canvas-row-height` is set on
+       `.composer-left-control` by Composer.svelte, and 5.4rem is what stands above this box in that
+       column - the play button's 3rem, the undo/redo row's 0.2rem margin and 2rem height, and this
+       box's own 0.2rem margin-top. The "add layer" button's `margin-top: auto` below then holds it
+       at the foot.
+       `min(…, 100%)` caps it at the column, whose height is definite (`100vh - 5rem` on /composer,
+       App.css's preview rule there), so a canvas taller than the column cannot push the list down
+       over the song info. Unset (the Pro View, which Composer.svelte leaves out), the fallback
+       leaves the box its own height. */
+    min-height: calc(min(var(--canvas-row-height, 0px), 100%) - 5.4rem);
   }
 
   .instruments-button-wrapper :global(.new-instrument-button) {

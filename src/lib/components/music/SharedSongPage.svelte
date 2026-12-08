@@ -8,17 +8,24 @@
    * text ("A shared song" when it did not), never the name inside its file, which nobody checked;
    * who shared it, by their public handle, a link to their author page, once their profile is
    * public; the song's game, kind, Complexity, Keyboard Fit and instruments, worked out on this
-   * device from its file as a Download's page shows them; Play, which opens it in the Player without
-   * keeping it; "Add to my songs", which keeps a copy only on this device (../../music/sharedSong.ts);
-   * and Report in its "⋯". A song added from this link before is remembered on this device
-   * (../../music/shareNotes.ts): the page then offers "Open my copy", and "Add the new version" once
-   * the song changed. A link that no longer works shows SharedLinkGone. Loaded only while the music
-   * switch is on (src/routes/[shared=shared]/[id]/[[slug]]), or as the server renders the link.
+   * device from its file as a Download's page shows them; Listen, which plays it on the page; "Add
+   * to my songs", which keeps a copy only on this device (../../music/sharedSong.ts); the ways to
+   * open it a Library song's page has (OpenSongTiles): Play, which opens it in the Player without
+   * keeping it, and Practice, Approach and Edit a copy, which add it first when there is no copy
+   * from this link; and Report in its "⋯". A song added from this link before is remembered on this
+   * device (../../music/shareNotes.ts): the page then offers "Open my copy", and "Add the new
+   * version" once the song changed. A link that no longer works shows SharedLinkGone. Loaded only
+   * while the music switch is on (src/routes/[shared=shared]/[id]/[[slug]]), or as the server
+   * renders the link.
    */
   import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import { game as appGameConfig } from '$game';
   import IconMusic from '~icons/fa6-solid/music';
+  import IconPlayMusic from '~icons/lucide/music';
+  import IconCrosshairs from '~icons/lucide/crosshair';
+  import IconApproach from '~icons/lucide/circle-dot';
+  import IconPenToSquare from '~icons/lucide/pencil';
   import IconPlus from '~icons/fa6-solid/plus';
   import IconFolderOpen from '~icons/fa6-solid/folder-open';
   import IconRotate from '~icons/fa6-solid/rotate';
@@ -35,18 +42,25 @@
   import { musicGameOf } from '$lib/music/accountView';
   import { APP_NAMES } from '$lib/music/messages';
   import { report } from '$lib/music/report.svelte';
-  import { authorPagePath, readShareLinkIdParam } from '$lib/music/library/addresses';
+  import {
+    authorPagePath,
+    readShareLinkIdParam,
+    shareLinkAddress,
+  } from '$lib/music/library/addresses';
   import { errorText } from '$lib/music/library/songActions';
   import type { MusicError, ShareLinkPage } from '$lib/music/contract';
   import type { ShareNote } from '$lib/music/shareNotes';
   import {
     addShared,
+    editShared,
     noteOf,
     playShared,
+    practiseShared,
     readSharedFile,
     sharedFacts,
     type SharedFacts,
   } from '$lib/music/sharedSong';
+  import type { ListenRequest } from '$stores/ListenStore.svelte';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import PageMetadata from '../shell/PageMetadata.svelte';
@@ -58,8 +72,10 @@
   import { hasTooltip } from '../utility/tooltip';
   import FaEllipsisH from '../icons/FaEllipsisH.svelte';
   import BannerArt from '../theme/BannerArt.svelte';
+  import ListenButton from './ListenButton.svelte';
   import ComplexityMark from './library/ComplexityMark.svelte';
   import FactPill from './library/FactPill.svelte';
+  import OpenSongTiles, { type OpenWay } from './library/OpenSongTiles.svelte';
   import PlayableMark from './library/PlayableMark.svelte';
   import SongMenuRow from './library/SongMenuRow.svelte';
   import SharedLinkGone from './SharedLinkGone.svelte';
@@ -155,7 +171,7 @@
   const newer = $derived(kept !== null && link !== null && link.version > kept.version);
 
   /** The one action under way on the page: a second press waits for it to settle. */
-  let pressing = $state<'play' | 'add' | 'open' | null>(null);
+  let pressing = $state<'play' | 'practice' | 'approaching' | 'edit' | 'add' | 'open' | null>(null);
 
   const instruments = $derived(
     facts == null ? '' : [...new Set(facts.instruments)].map(tInstrument).join(', ')
@@ -329,6 +345,91 @@
     });
   }
 
+  /**
+   * Listen: the song as its file was read, played on the page; off until the file is read. Every
+   * version of the link is a listen of its own.
+   */
+  const listen: ListenRequest | null = $derived.by(() => {
+    if (link === null) return null;
+    const of = link;
+    return {
+      key: `shared:${of.id}:${of.version}`,
+      name: title,
+      author: of.author === null ? null : `@${of.author.handle}`,
+      page: shareLinkAddress(of.id, of.title),
+      song: async () => {
+        if (song === null) throw new Error('the shared song is not read yet');
+        return song;
+      },
+    };
+  });
+
+  /**
+   * The ways to open the song, as a Library song's page has them: Play, which keeps nothing, then
+   * Practice, Approach and Edit a copy, which add the song first when there is no copy from this
+   * link, and say so to a screen reader.
+   */
+  const ways = $derived.by((): OpenWay[] => {
+    if (link === null) return [];
+    const of = link;
+    const file = song;
+    const copy = kept?.songId ?? null;
+    const off = file === null || pressing !== null;
+    const first = copy === null ? `. ${t('shared_song:adds_first')}` : '';
+    const added = (songId: string | null, still: () => boolean) => {
+      if (songId !== null && still()) note = { link: of.id, note: { songId, version: of.version } };
+    };
+    const modes = (['practice', 'approaching'] as const).map((mode) => ({
+      id: mode,
+      Icon: mode === 'practice' ? IconCrosshairs : IconApproach,
+      word: mode === 'practice' ? t('library_song:practice') : t('library_song:approach'),
+      hint: mode === 'practice' ? t('library_song:practice_hint') : t('library_song:approach_hint'),
+      label: `${
+        mode === 'practice'
+          ? t('library_song:practice_song', { song_name: title })
+          : t('library_song:approach_song', { song_name: title })
+      }${first}`,
+      disabled: off,
+      tooltip: undefined,
+      run: () => {
+        if (file !== null)
+          void act(mode, async (still) =>
+            added(await practiseShared(of, file, mode, copy, still), still)
+          );
+      },
+    }));
+    return [
+      {
+        id: 'play',
+        Icon: IconPlayMusic,
+        word: t('library_song:play'),
+        hint: t('library_song:play_hint'),
+        label: t('library_song:play_song', { song_name: title }),
+        disabled: off,
+        tooltip: undefined,
+        run: () => {
+          if (file !== null) void act('play', (still) => playShared(file, still).then(() => {}));
+        },
+      },
+      ...modes,
+      {
+        id: 'edit',
+        Icon: IconPenToSquare,
+        word: t('library_song:edit_copy'),
+        hint: t('library_song:edit_copy_hint'),
+        label: `${t('library_song:edit_copy_song', { song_name: title })}${first}`,
+        disabled: off,
+        tooltip: undefined,
+        run: () => {
+          if (file !== null)
+            void act('edit', async (still) =>
+              added(await editShared(of, file, title, copy, still), still)
+            );
+        },
+      },
+    ];
+  });
+
   /** The page's "⋯", where focus goes back once a report started from it ends. */
   let titleRow: HTMLDivElement | null = $state(null);
 </script>
@@ -441,26 +542,12 @@
         </div>
       {/if}
 
-      <!-- Play in the accent; then the person's copy once they added it from this link, else
+      <!-- Listen in the accent; then the person's copy once they added it from this link, else
            "Add to my songs", and "Add the new version" once the song changed since. -->
       <div class="shared-actions">
-        <AppButton
-          class="shared-play"
-          disabled={song === null || pressing !== null}
-          ariaLabel={t('library_song:play_song', { song_name: title })}
-          onclick={() => {
-            if (song !== null) void act('play', (still) => playShared(song, still).then(() => {}));
-          }}
-        >
-          {#snippet icon()}
-            {#if pressing === 'play' || (song === null && fileShown === undefined)}
-              <IconSpinner class="listen-spinner" />
-            {:else}
-              <IconMusic />
-            {/if}
-          {/snippet}
-          {t('library_song:play')}
-        </AppButton>
+        {#if listen !== null}
+          <ListenButton song={listen} labelled class="shared-listen" disabled={song === null} />
+        {/if}
         {#if kept !== null}
           {@const copy = kept.songId}
           <AppButton
@@ -494,13 +581,12 @@
           </AppButton>
         {/if}
       </div>
-      <p class="shared-note">
-        {kept === null
-          ? t('shared_song:add_note')
-          : newer
-            ? t('shared_song:changed_since')
-            : t('shared_song:added_before')}
-      </p>
+      {#if kept !== null}
+        <p class="shared-note">
+          {newer ? t('shared_song:changed_since') : t('shared_song:added_before')}
+        </p>
+      {/if}
+      <OpenSongTiles {ways} {pressing} />
     </div>
   {:else if shown.kind === 'loading'}
     <div aria-busy="true"><SharedSongPlaceholder /></div>
@@ -694,23 +780,26 @@
     gap: 0.5rem;
   }
 
-  /* Two equal buttons under a line, as a song's page has them: Play in the accent, and the outlined
-     one that keeps it, or the quiet tile that opens the copy kept. */
+  /* Two equal buttons under a line, as a song's page has them: Listen in the accent, and the
+     outlined one that keeps it, or the quiet tile that opens the copy kept. No button is narrower
+     than its label: when a label does not fit in half the line, they stack, each the full width,
+     and a phone upright stacks them always (below), as a song's page does. */
   .shared-actions {
+    --shared-actions-gap: 0.625rem;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.625rem;
+    gap: var(--shared-actions-gap);
     padding-top: 1.125rem;
     border-top: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
   }
 
   .shared-actions :global(.app-button) {
     display: inline-flex;
-    flex: 1 1 12.5rem;
+    flex: 1 1 calc(50% - var(--shared-actions-gap));
     justify-content: center;
     align-items: center;
     gap: 0.625rem;
-    min-width: 0;
+    min-width: max-content;
     height: 3.25rem;
     margin: 0;
     padding: 0 1.375rem;
@@ -718,7 +807,7 @@
     white-space: nowrap;
   }
 
-  .shared-actions :global(.shared-play) {
+  .shared-actions :global(.shared-listen) {
     background-color: var(--accent);
     color: var(--accent-text);
     font-size: 1.1875rem;
@@ -769,14 +858,23 @@
       font-size: 1.875rem;
     }
 
+    .shared-actions {
+      --shared-actions-gap: 0.5rem;
+    }
+
     .shared-actions :global(.app-button) {
-      flex-basis: 8.75rem;
       height: 3rem;
       padding: 0 1rem;
     }
 
     .shared-actions :global(.shared-keep-again) {
       padding: 0 calc(1rem + 2px);
+    }
+  }
+
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    .shared-actions :global(.app-button) {
+      flex-basis: 100%;
     }
   }
 </style>

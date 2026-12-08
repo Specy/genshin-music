@@ -93,6 +93,13 @@ export interface SongRecord {
    * when the device fetched that version, null otherwise (one it sent itself, or an older build).
    */
   readonly versionChangedAt: number | null;
+  /**
+   * When the first change not sent yet was made, by this device's clock: the hold before a put
+   * runs from it (rules.ts whatToSend). Null when not known, and then `editedAt` stands for it.
+   */
+  readonly waitingSince: number | null;
+  /** When this device last put the song, by its clock: null when never, or before this was kept. */
+  readonly sentAt: number | null;
 }
 
 /**
@@ -183,6 +190,11 @@ export interface AccountRecord {
   readonly retryAt: number;
   /** How many passes in a row got no answer, for how long to wait before the next. */
   readonly failures: number;
+  /**
+   * When a read of the Account's changes last ended, by the device's clock, in any tab: 0 when
+   * never, or before this was kept. Every tab times its reads from it, so tabs read as one.
+   */
+  readonly readAt: number;
 }
 
 /** Who the app acts as, as far as this device knows. */
@@ -218,6 +230,7 @@ export function newAccountRecord(profile: ProfileId): AccountRecord {
     links: [],
     retryAt: 0,
     failures: 0,
+    readAt: 0,
   };
 }
 
@@ -410,6 +423,9 @@ export function parseSongRecord(value: unknown): SongRecord | undefined {
     refusal,
     // A record from an older build has none: the time is not known.
     versionChangedAt: parseTime(value.versionChangedAt),
+    // Nor these: the hold runs from the last edit, and nothing waits on an earlier put.
+    waitingSince: parseTime(value.waitingSince),
+    sentAt: parseTime(value.sentAt),
   };
 }
 
@@ -463,6 +479,8 @@ export function parseAccountRecord(value: unknown): AccountRecord | undefined {
     links: parseLinks(value.links),
     retryAt,
     failures,
+    // A record from an older build has none: the next read is due at once.
+    readAt: parseTime(value.readAt) ?? 0,
   };
 }
 

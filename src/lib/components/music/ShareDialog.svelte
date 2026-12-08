@@ -8,8 +8,8 @@
    * the link is on its way it says so; a full account is said with a way to the account page; a
    * link that could not be made, why. A song shared by its Share Link also offers Stop sharing.
    * Drawn in the App's dialog frame (DialogFrame), which holds it modal: Tab stays in it, focus goes
-   * back as it closes, the App's keys do not reach the page behind it, and Escape, its close button
-   * and a press beside it close it. Placed once in MusicShell. Inside the frame it wears the Song
+   * back as it closes, the App's keys do not reach the page behind it, and Escape, its Close button
+   * and a press beside it close it; it has no close button in its corner, as Close is under it. Placed once in MusicShell. Inside the frame it wears the Song
    * Library's look (HANDOFF.md): the field an inner tile, and buttons a finger's height.
    */
   import IconShareNodes from '~icons/fa6-solid/share-nodes';
@@ -77,7 +77,7 @@
       head={lead === undefined
         ? { title: t('share:title', { song_name: open.name }) }
         : { title: t('share:title', { song_name: open.name }), text: lead }}
-      close={{ onclose: () => open.close(), button: true, backdrop: true }}
+      close={{ onclose: () => open.close(), backdrop: true }}
       modal={{ returnFocus: open.returnFocus, focus: () => field }}
     >
       {#snippet icon()}
@@ -192,15 +192,16 @@
     font-weight: 700;
   }
 
-  /* The field and Copy on one line; Copy goes under the field where the line is too short. */
+  /* The field and Copy always on one line: the field takes what Copy leaves, and its address ends
+     in an ellipsis (the whole of it is selected as it is focused). */
   .share-address-row {
     display: flex;
-    flex-wrap: wrap;
+    align-items: stretch;
     gap: 0.5rem;
   }
 
   .share-address-field {
-    flex: 1 1 14rem;
+    flex: 1 1 0;
     box-sizing: border-box;
     min-width: 0;
     min-height: 2.75rem;

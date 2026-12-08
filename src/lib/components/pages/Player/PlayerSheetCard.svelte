@@ -67,7 +67,8 @@
    * jsdom has no Element.animate; there the 250ms fallback timers drive the phase machine alone.
    */
   let revealAnimations: Animation[] = [];
-  let hideAnimation: Animation | null = null;
+  /** The hide's clip first (it drives the phase machine), then the row slides that ride with it. */
+  let hideAnimations: Animation[] = [];
   let hasCenteredThisOpen = $state(false);
   let collapseAfterReveal = false;
   let resizeRevision = 0;
@@ -101,6 +102,11 @@
   function cancelRevealAnimations() {
     for (const animation of revealAnimations) animation.cancel();
     revealAnimations = [];
+  }
+
+  function cancelHideAnimations() {
+    for (const animation of hideAnimations) animation.cancel();
+    hideAnimations = [];
   }
 
   /** Clip the surface to the collapsed height and grow it open; slide the mounted rows along. */
@@ -147,22 +153,91 @@
     );
   }
 
-  /** The reverse clip, held at the collapsed height until finishCollapse swaps the layout in. */
+  type HideLanding = { fromShift: number; toShift: number; endHeight: number };
+
+  /**
+   * WHERE THE HIDE LANDS: on the current PAGE, its first row marginTop below the card's top,
+   * exactly where the inline card that replaces the expanded one draws it. A clip alone ended on
+   * whatever sat at the top of the scroll box - the song's first page on a song too short to
+   * scroll, rows half a screen above the playing frame on a centred long one - and the inline
+   * swap then snapped to the right page. This is the reveal run backwards: the reveal slides the
+   * rows from the page-anchored offset to the centred one, the hide slides them back.
+   *
+   * Mounts every row the slide passes over, and returns null when there is no page to land on.
+   */
+  function prepareHide(): HideLanding | null {
+    const el = scrollElement;
+    const pageLength = playerControlsStore.currentPage.length;
+    if (!el || pageLength === 0 || totalRows === 0) return null;
+    const { rowHeight, rowGap, marginTop, marginBottom } = virtualMetrics;
+    const pitch = rowHeight + rowGap;
+    const firstRow = Math.floor(pageIndexOffset / safeColumns);
+    const pageRows = Math.floor((pageIndexOffset + pageLength - 1) / safeColumns) - firstRow + 1;
+    //from the CURRENT page, not the height measured at open: the run may have flipped onto a
+    //shorter last page since, or a resize changed the frame height
+    const endHeight = marginTop + pageRows * rowHeight + (pageRows - 1) * rowGap + marginBottom;
+    // At scrollTop = firstRow * pitch the page's first row sits where the inline card has it (the
+    // offset the reveal opens from); the rows' translate makes up the difference from here.
+    const pageTop = firstRow * pitch;
+    const viewportHeight = el.clientHeight;
+    let scrollTop = el.scrollTop;
+    let fromShift = 0;
+    // Scrolled away from the page by more than a screen, the slide would sweep rows that are not
+    // mounted (and a whole song of them, in 150ms). Jump onto the page instead; only the clip moves.
+    if (Math.abs(scrollTop - pageTop) > viewportHeight) {
+      el.scrollTop = clampScrollTop(pageTop, viewportHeight);
+      //read back: the browser snaps the write to its scroll granularity (319 for 318.6)
+      scrollTop = el.scrollTop;
+      //near the song's tail the scroll range stops short of the page; the translate carries the rest
+      fromShift = scrollTop - pageTop;
+    }
+    const rangeTop = Math.min(scrollTop, pageTop);
+    const rangeBottom = Math.max(scrollTop + viewportHeight, pageTop + endHeight);
+    setVirtualRange(rangeTop, rangeBottom - rangeTop);
+    return { fromShift, toShift: scrollTop - pageTop, endHeight };
+  }
+
+  /**
+   * The reverse of the reveal: the clip closes onto the current page while the rows slide that
+   * page into the inline card's place. Both hold their end state until finishCollapse swaps the
+   * inline layout in, which then shows the same page on the same pixels.
+   */
   function animateHide() {
+    cancelHideAnimations();
     if (!surfaceElement || typeof surfaceElement.animate !== 'function') return;
     const surfaceHeight = surfaceElement.getBoundingClientRect().height;
-    const inset = Math.max(0, surfaceHeight - collapsedHeight);
+    const landing = prepareHide();
+    const inset = Math.max(0, surfaceHeight - (landing?.endHeight ?? collapsedHeight));
+    const options = { duration: ANIMATION_DURATION_MS, easing: 'ease-in', fill: 'both' as const };
     const animation = surfaceElement.animate(
       [
         { clipPath: 'inset(0 0 0 0 round 0.5rem)' },
         { clipPath: `inset(0 0 ${inset}px 0 round 0.5rem)` },
       ],
-      { duration: ANIMATION_DURATION_MS, easing: 'ease-in', fill: 'both' }
+      options
     );
-    hideAnimation = animation;
+    hideAnimations = [animation];
+    if (landing && scrollElement) {
+      //the same pair the reveal slides, for the same reason: the page-bounds overlay lives in the
+      //rows' scroll coordinates and would otherwise be left a whole slide off its page
+      const slidingElements = scrollElement.querySelectorAll(
+        '.player-chunks-window, .player-sheet-page-bounds'
+      );
+      for (const element of slidingElements) {
+        hideAnimations.push(
+          element.animate(
+            [
+              { transform: `translateY(${landing.fromShift}px)` },
+              { transform: `translateY(${landing.toShift}px)` },
+            ],
+            options
+          )
+        );
+      }
+    }
     animation.finished.then(
       () => {
-        if (hideAnimation === animation) finishCollapse();
+        if (hideAnimations.includes(animation)) finishCollapse();
       },
       () => {}
     );
@@ -191,7 +266,8 @@
     () => collapseFullscreen()
   );
   //while closing, the card still shows the full-song virtual surface - the shrink clips over the
-  //content the user was scrolling instead of snapping to one page mid-flight
+  //content the user was scrolling, sliding the current page into place, instead of snapping to
+  //one page mid-flight
   const showsAllFrames = $derived(fullscreenPhase !== 'closed');
   // The card STAYS MOUNTED through a fullscreen run transition: every restart empties the pages
   // for a moment (stopSong clears, the mode repopulates), and unmounting on that made "Go to here"
@@ -212,8 +288,7 @@
     if (playerStore.eventType === 'stop') {
       clearAnimationFallback();
       cancelRevealAnimations();
-      hideAnimation?.cancel();
-      hideAnimation = null;
+      cancelHideAnimations();
       fullscreenPhase = 'closed';
       hasCenteredThisOpen = false;
       collapseAfterReveal = false;
@@ -599,8 +674,9 @@
   function handleSheetScroll() {
     // The first programmatic scroll fires a native event. Until reveal ends, keep the deliberately
     // larger union band that already covers both initial and final centring positions; shrinking
-    // it here would make animationend remount the missing upper rows at the hand-off.
-    if (showsAllFrames && scrollElement && hasCenteredThisOpen) {
+    // it here would make animationend remount the missing upper rows at the hand-off. The hide
+    // owns its band the same way (prepareHide's own scrollTop write lands here too).
+    if (fullscreenPhase === 'open' && scrollElement && hasCenteredThisOpen) {
       setVirtualRange(scrollElement.scrollTop, scrollElement.clientHeight);
     }
     updateScrollThumb();
@@ -701,10 +777,9 @@
   function finishCollapse() {
     if (fullscreenPhase !== 'closing') return;
     clearAnimationFallback();
-    //cancelled in the same task as the phase flip: the held end clip and the inline layout that
-    //replaces it land in one paint
-    hideAnimation?.cancel();
-    hideAnimation = null;
+    //cancelled in the same task as the phase flip: the held end clip and slide and the inline
+    //layout that replaces them land in one paint
+    cancelHideAnimations();
     fullscreenPhase = 'closed';
     revealFromShift = 0;
     revealCenterShift = 0;
@@ -950,6 +1025,13 @@
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: none;
+  }
+
+  /* The hide slides the rows by an amount fixed at its start from the scroll offset; a wheel or a
+     touch fling in those 150ms would move the rows out from under it. Hidden, not visible: still a
+     scroll container, so the offset the slide was computed from is kept. */
+  .player-sheet-card-closing .player-sheet-scroll {
+    overflow-y: hidden;
   }
 
   .player-sheet-card-expanded .player-sheet-scroll::-webkit-scrollbar,

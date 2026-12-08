@@ -169,7 +169,7 @@ describe('a shared song, read and added', () => {
 })
 
 describe('the page a Share Link opens', () => {
-    it('shows the title the service let through, the facts, Play and Add; once added, Open my copy', async () => {
+    it('shows the title the service let through, the facts, Listen, Add and the ways to open it; once added, Open my copy', async () => {
         const h = harness!
         const id = await sharedByAna(h, 'Starfall Overture')
         h.standIn.endSignIn()
@@ -178,8 +178,10 @@ describe('the page a Share Link opens', () => {
         await vi.waitFor(() => expect(button('Add to my songs').disabled).toBe(false))
         expect(text()).toContain('Shared song')
         expect(text()).toContain('Composed')
-        expect(text()).toContain('Songs you add are kept only on this device.')
-        expect(buttons()).toContain('Play')
+        expect(text()).not.toContain('Songs you add are kept only on this device.')
+        expect(buttons()).toContain('Listen')
+        const tiles = [...target.querySelectorAll('.song-open-tile .song-open-word')].map(one => one.textContent?.trim())
+        expect(tiles).toEqual(['Play', 'Practice', 'Approach', 'Edit a copy'])
         button('Add to my songs').click()
         await vi.waitFor(() => expect(buttons()).toContain('Open my copy'))
         expect(buttons()).not.toContain('Add to my songs')

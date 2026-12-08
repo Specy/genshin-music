@@ -1,9 +1,9 @@
 import {describe, expect, it, vi} from 'vite-plus/test'
-import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type SyncClock, type SyncEngineParts} from '../src/lib/sync/engine'
+import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type PageVisibility, type SyncClock, type SyncEngineParts} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
 import {inMemorySyncMemory, parseAccountRecord, type SyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
-import {SEND_HOLD_MS, type OpenedVersion} from '../src/lib/sync/rules'
+import {READ_ON_RETURN_MS, SEND_GAP_MS, SEND_HOLD_MS, type OpenedVersion} from '../src/lib/sync/rules'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
@@ -2432,5 +2432,307 @@ describe('the stand-in, as the server answers', () => {
         expect((await service.songs.put({id: 's1', startedFrom: 0, file: songFile('x')})).ok).toBe(true)
         w.later(30_000)
         expect((await service.folders.put({id: 'f1', name: 'F', sortOrder: 'alphabetical'})).ok).toBe(true)
+    })
+})
+
+/**
+ * A device whose timers run as the test moves its clock, each awaited in turn, and whose page the
+ * test hides and shows: for how often sync calls the service (ADR-0025).
+ */
+function timedDevice() {
+    let now = 1_700_000_000_000
+    let timers: {readonly at: number, readonly task: () => Promise<void>}[] = []
+    const clock: SyncClock = {
+        now: () => now,
+        after(ms, task) {
+            const timer = {at: now + ms, task}
+            timers.push(timer)
+            return () => { timers = timers.filter(other => other !== timer) }
+        },
+    }
+    const standIn = musicServiceStandIn(clock)
+    standIn.signInAs(PROFILE)
+    const memory = inMemorySyncMemory()
+    const library = inMemoryDevice()
+    const lock = inTabLock()
+    const songLock = inTabLock()
+    const tabs = inMemoryTabs()
+    let shown = true
+    const watching = new Set<() => Promise<void>>()
+    const page: PageVisibility = {
+        visible: () => shown,
+        onChange(changed) {
+            watching.add(changed)
+            return () => { watching.delete(changed) }
+        },
+    }
+    const tab = () => new SyncEngine({service: standIn.service, memory, device: library, lock, songLock, clock, tabs: tabs.channel(), page})
+    const engine = tab()
+    return {
+        standIn, library, memory, engine, tab,
+        /** The calls made since the `from`th, or how many of them were `name`. */
+        since: (from: number) => standIn.calls.slice(from),
+        count: (name: string, from: number) => standIn.calls.slice(from).filter(call => call === name).length,
+        /** Moves the clock on by `ms`, running each timer that comes due on the way, in order. */
+        async run(ms: number) {
+            const end = now + ms
+            for (;;) {
+                const next = timers.filter(timer => timer.at <= end).sort((x, y) => x.at - y.at)[0]
+                if (next === undefined) break
+                timers = timers.filter(timer => timer !== next)
+                now = Math.max(now, next.at)
+                await next.task()
+            }
+            now = end
+        },
+        async hide() {
+            shown = false
+            for (const changed of [...watching]) await changed()
+        },
+        async show() {
+            shown = true
+            for (const changed of [...watching]) await changed()
+        },
+        async add(id: string, name: string, folderId: string | null = null) {
+            await library.writeSong({...buildComposedSong().serialize(), id, name, folderId})
+            await engine.songAdded(id, chosen('account', engine))
+        },
+        /** A save of the song, as the Composer's autosave makes one. */
+        async save(id: string, patch: Partial<SerializedSong>) {
+            const song = await library.song(id)
+            if (song === null) throw new Error(`no song ${id}`)
+            await library.writeSong({...song, ...patch})
+            await engine.songSaved(id)
+        },
+    }
+}
+
+describe('how often sync calls the service (ADR-0025)', () => {
+    it('puts a song being edited about every 5 minutes and reads twice an hour, however fast it is saved', async () => {
+        for (const every of [12_000, 3_000]) {
+            const d = timedDevice()
+            await d.engine.start()
+            await d.add('s1', 'Draft')
+            await d.run(SEND_HOLD_MS)
+            expect(d.standIn.song('s1')?.version).toBe(1)
+            const from = d.standIn.calls.length
+            for (let at = 0; at < 3_600_000; at += every) {
+                await d.save('s1', {name: `Draft ${at}`})
+                await d.run(every)
+            }
+            expect(d.count('songs.put', from), `saved every ${every} ms`).toBe(12)
+            expect(d.count('changes.read', from), `saved every ${every} ms`).toBe(2)
+            expect(d.since(from)).toHaveLength(14)
+            expect(d.standIn.song('s1')?.song?.name).toBe(`Draft ${3_600_000 - every}`)
+        }
+    }, 30000)
+
+    it('reads twice in an idle hour while the page is shown, and not at all while it is hidden', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        const from = d.standIn.calls.length
+        await d.run(3_600_000)
+        expect(d.since(from)).toEqual(['changes.read', 'changes.read'])
+        await d.hide()
+        const hidden = d.standIn.calls.length
+        await d.run(3_600_000)
+        expect(d.since(hidden)).toEqual([])
+    })
+
+    it('reads as the page is shown again only when the last read is 5 minutes old', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        await d.hide()
+        await d.run(READ_ON_RETURN_MS - 1_000)
+        const from = d.standIn.calls.length
+        await d.show()
+        expect(d.since(from)).toEqual([])
+        await d.hide()
+        await d.run(2_000)
+        await d.show()
+        expect(d.since(from)).toEqual(['changes.read'])
+    })
+
+    it('sends what waits as the page is hidden, and a hidden page still sends, all without reading', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        await d.add('s1', 'Draft')
+        await d.run(SEND_HOLD_MS)
+        await d.save('s1', {name: 'Edited'})
+        let from = d.standIn.calls.length
+        await d.hide()
+        expect(d.since(from)).toEqual(['songs.put'])
+        expect(d.standIn.song('s1')?.song?.name).toBe('Edited')
+        // Saved in a tab left composing in the background: it goes after the gap.
+        await d.save('s1', {name: 'Later'})
+        from = d.standIn.calls.length
+        await d.run(SEND_GAP_MS)
+        expect(d.since(from)).toEqual(['songs.put'])
+        expect(d.standIn.song('s1')?.song?.name).toBe('Later')
+    })
+
+    it('sends a song at once when asked, as Save asks, and calls nothing when nothing waits', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        await d.add('s1', 'Draft')
+        await d.run(SEND_HOLD_MS)
+        await d.save('s1', {name: 'Saved'})
+        const from = d.standIn.calls.length
+        await d.engine.sendNow('s1')
+        expect(d.since(from)).toEqual(['songs.put'])
+        await d.engine.sendNow('s1')
+        await d.engine.sendNow()
+        expect(d.since(from)).toEqual(['songs.put'])
+        expect(d.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+    })
+
+    it('reads first, and after, when what it sends is more than an edit of a song the Account holds', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        let from = d.standIn.calls.length
+        await d.add('s1', 'New')
+        await d.engine.sendNow('s1')
+        expect(d.since(from)).toEqual(['changes.read', 'songs.put', 'changes.read'])
+        // A folder the song goes to with it.
+        from = d.standIn.calls.length
+        await d.library.writeFolder({id: 'folder-1', name: 'Favourites', sortOrder: 'alphabetical'})
+        await d.engine.folderSaved('folder-1')
+        await d.save('s1', {folderId: 'folder-1'})
+        await d.engine.sendNow('s1')
+        expect(d.since(from)).toEqual(['changes.read', 'folders.put', 'songs.put', 'changes.read'])
+        // A read from the start under way.
+        await d.memory.changeAccount(PROFILE.id, (stored) => ({...stored, catchUp: {songs: [], folders: [], links: []}}))
+        await d.save('s1', {name: 'Caught up'})
+        from = d.standIn.calls.length
+        await d.engine.sendNow('s1')
+        expect(d.since(from)[0]).toBe('changes.read')
+        // A deletion, which empties the folder of Synced Songs: it leaves the Account too.
+        from = d.standIn.calls.length
+        await d.library.removeSong('s1')
+        await d.engine.songRemoved('s1')
+        await d.engine.sendNow()
+        expect(d.since(from)).toEqual(['changes.read', 'folders.remove', 'songs.delete', 'changes.read'])
+    })
+
+    it('reads once for two tabs of one device', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        const other = d.tab()
+        const from = d.standIn.calls.length
+        await other.start()
+        expect(d.since(from)).toEqual(['signIn.current'])
+        await d.run(3_600_000)
+        expect(d.count('changes.read', from)).toBe(2)
+    })
+
+    it('says which song is being put while its call is on its way', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        await d.add('s1', 'Draft')
+        const seen: boolean[] = []
+        const stop = d.engine.subscribe(state => seen.push(state.sending.has('s1')))
+        await d.engine.sendNow('s1')
+        stop()
+        expect(seen).toContain(true)
+        expect(seen.at(-1)).toBe(false)
+        expect(d.engine.state.sending.size).toBe(0)
+    })
+})
+
+describe('an edit sent without reading first ends as it would after a read (ADR-0025)', () => {
+    type Devices = Awaited<ReturnType<typeof signedIn>>
+
+    /** What device A holds, remembers and says, and what the Account holds of s1. */
+    async function endOf(w: Devices) {
+        // When it last read is the one thing the two ways leave apart.
+        const {readAt: _readAt, ...account} = await w.a.memory.account(PROFILE.id)
+        return {
+            songs: [...w.a.library.songsById.values()],
+            folders: [...w.a.library.foldersById.values()],
+            records: await w.a.memory.songs(),
+            account,
+            marks: [...w.a.engine.state.songs],
+            changedElsewhere: w.a.engine.state.changedElsewhere,
+            keptAsLocal: w.a.engine.state.keptAsLocal,
+            inAccount: w.standIn.song('s1'),
+        }
+    }
+
+    /**
+     * Device B does `elsewhere` to s1 after both took it, then A's edit of it is sent: reading first,
+     * as every pass did before, and without. Both ways end the same; answers each way's end.
+     */
+    async function bothWays(elsewhere: (w: Devices) => Promise<void>, inFolder = false) {
+        const ends: (Awaited<ReturnType<typeof endOf>> & {calls: string[]})[] = []
+        for (const readFirst of [true, false]) {
+            const w = await signedIn()
+            if (inFolder) {
+                await w.a.library.writeFolder({id: 'folder-1', name: 'Favourites', sortOrder: 'alphabetical'})
+                await w.a.engine.folderSaved('folder-1')
+                await w.a.addIn('s1', 'Base', 'folder-1', 'account')
+            } else await w.a.add('s1', 'Base', 'account')
+            await w.a.engine.syncNow()
+            await w.b.engine.syncNow()
+            await elsewhere(w)
+            await w.a.edit('s1', 'Edited on A')
+            const from = w.standIn.calls.length
+            await (readFirst ? w.a.engine.syncNow('s1') : w.a.engine.sendNow('s1'))
+            ends.push({...(await endOf(w)), calls: w.standIn.calls.slice(from)})
+        }
+        const [read, sent] = ends
+        const {calls: _readCalls, ...readEnd} = read
+        const {calls: sentCalls, ...sentEnd} = sent
+        expect(sentEnd).toEqual(readEnd)
+        expect(sentCalls[0]).toBe('songs.put')
+        return {read, sent}
+    }
+
+    it('changed on another device: the two versions wait for the person to pick', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.edit('s1', 'Edited on B')
+            await b.engine.syncNow()
+        })
+        expect(sent.changedElsewhere).toEqual(['s1'])
+        expect(sent.inAccount?.song?.name).toBe('Edited on B')
+    })
+
+    it('deleted on another device: the edit stays here, as a Local Song', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.library.removeSong('s1')
+            await b.engine.songRemoved('s1')
+            await b.engine.syncNow()
+        })
+        expect(sent.keptAsLocal).toEqual(['s1'])
+        expect(sent.records).toEqual([])
+        expect(sent.inAccount?.state).toBe('deleted')
+        expect(sent.songs.map(song => song.name)).toEqual(['Edited on A'])
+    })
+
+    it('moved back to another device: the song stays here, as a Local Song', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.engine.moveToDevice(['s1'])
+            await b.engine.syncNow()
+        })
+        expect(sent.records).toEqual([])
+        expect(sent.inAccount?.state).toBe('local')
+        expect(sent.songs.map(song => song.name)).toEqual(['Edited on A'])
+    })
+
+    it('its folder removed on another device: the song left the folder there, so the versions wait for a pick', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.library.removeFolder('folder-1')
+            await b.engine.folderRemoved('folder-1')
+            await b.engine.songSaved('s1')
+            await b.engine.syncNow()
+        }, true)
+        expect(sent.changedElsewhere).toEqual(['s1'])
+        expect(sent.folders).toEqual([])
+    })
+
+    it('nothing changed elsewhere: the edit is one call', async () => {
+        const {read, sent} = await bothWays(async () => {})
+        expect(read.calls).toEqual(['changes.read', 'songs.put'])
+        expect(sent.calls).toEqual(['songs.put'])
+        expect(sent.inAccount?.song?.name).toBe('Edited on A')
     })
 })

@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test'
 import {
+    SEND_GAP_MS,
     SEND_HOLD_MS,
     afterPut,
     catchUpAfter,
@@ -17,6 +18,7 @@ import {
     openedVersion,
     placeForNewSong,
     resolved,
+    savedEdit,
     shownLinks,
     signOutPlan,
     syncedSongIds,
@@ -28,7 +30,14 @@ import {
     waitAfterNoAnswer,
     whatToSend,
 } from '../src/lib/sync/rules'
-import {parseFolderRecord, type SongRecord, type SongWrites} from '../src/lib/sync/memory'
+import {
+    newAccountRecord,
+    parseAccountRecord,
+    parseFolderRecord,
+    parseSongRecord,
+    type SongRecord,
+    type SongWrites,
+} from '../src/lib/sync/memory'
 import {buildComposedSong} from './builders'
 
 // The rules of sync (src/lib/sync/rules.ts) as plain functions. A song file is game-dependent,
@@ -171,8 +180,57 @@ describe('what the device sends', () => {
     })
 
     it('keeps an edit made while a put was on its way', () => {
-        expect(afterPut(record({changed: true, edit: 5}), 4, 4)).toMatchObject({version: 4, changed: true})
-        expect(afterPut(record({changed: true, edit: 4}), 4, 4)).toMatchObject({version: 4, changed: false})
+        expect(afterPut(record({changed: true, edit: 5}), 4, 4, now)).toMatchObject({version: 4, changed: true})
+        expect(afterPut(record({changed: true, edit: 4}), 4, 4, now)).toMatchObject({version: 4, changed: false})
+    })
+
+    it('holds the first change after a quiet spell 10 seconds from that change, however many saves follow', () => {
+        const first = savedEdit(record(), now)
+        expect(first).toMatchObject({changed: true, edit: 5, editedAt: now, waitingSince: now})
+        const again = savedEdit(savedEdit(first, now + 4_000), now + 8_000)
+        expect(again).toMatchObject({edit: 7, editedAt: now + 8_000, waitingSince: now})
+        expect(whatToSend(again, true, null, now + 9_000, false)).toEqual({kind: 'later', at: now + SEND_HOLD_MS})
+        expect(whatToSend(again, true, null, now + SEND_HOLD_MS, false)).toEqual({kind: 'put', startedFrom: 3, edit: 7})
+    })
+
+    it('sends a song being edited at most every 5 minutes after its last put, unless asked to send now', () => {
+        const sent = afterPut(record({changed: true, edit: 4}), 4, 4, now)
+        expect(sent).toMatchObject({changed: false, sentAt: now, waitingSince: null})
+        const edited = savedEdit(sent, now + 12_000)
+        expect(whatToSend(edited, true, null, now + 60_000, false)).toEqual({kind: 'later', at: now + SEND_GAP_MS})
+        expect(whatToSend(edited, true, null, now + SEND_GAP_MS, false)).toEqual({kind: 'put', startedFrom: 4, edit: 5})
+        expect(whatToSend(edited, true, null, now + 60_000, true)).toEqual({kind: 'put', startedFrom: 4, edit: 5})
+        // A first change long after the last put is held 10 seconds alone.
+        const later = savedEdit(sent, now + SEND_GAP_MS * 3)
+        expect(whatToSend(later, true, null, now + SEND_GAP_MS * 3, false))
+            .toEqual({kind: 'later', at: now + SEND_GAP_MS * 3 + SEND_HOLD_MS})
+    })
+
+    it('starts the gap again from a put that an edit came during', () => {
+        const during = afterPut(record({changed: true, edit: 6}), 4, 5, now)
+        expect(during).toMatchObject({changed: true, sentAt: now, waitingSince: now})
+        expect(whatToSend(during, true, null, now + SEND_HOLD_MS, false)).toEqual({kind: 'later', at: now + SEND_GAP_MS})
+    })
+
+    it('holds from the last edit a record kept before the first change was', () => {
+        const older = record({changed: true, editedAt: now, waitingSince: null, sentAt: null})
+        expect(whatToSend(older, true, null, now, false)).toEqual({kind: 'later', at: now + SEND_HOLD_MS})
+    })
+
+    it('sends a pick of this device\'s version at once, whenever the song was last sent', () => {
+        const other = {version: 6, song: song(), changedAt: null, local: null}
+        const picked = resolved(record({changed: true, other, sentAt: now, waitingSince: now}), other, 'device')
+        expect(whatToSend(picked, true, null, now + 1, false)).toEqual({kind: 'put', startedFrom: 6, edit: 5})
+    })
+})
+
+describe('what sync remembers, as an earlier build kept it', () => {
+    it('reads a song record with no waitingSince or sentAt, and an account record with no readAt', () => {
+        const {waitingSince: _w, sentAt: _s, ...older} = newSongRecord('s1', 'p1', 5)
+        expect(parseSongRecord(older)).toMatchObject({id: 's1', editedAt: 5, waitingSince: null, sentAt: null})
+        const {readAt: _r, ...olderAccount} = newAccountRecord('p1')
+        expect(parseAccountRecord({...olderAccount, position: 7})).toMatchObject({position: 7, readAt: 0})
+        expect(parseAccountRecord({...olderAccount, readAt: 42})).toMatchObject({readAt: 42})
     })
 })
 

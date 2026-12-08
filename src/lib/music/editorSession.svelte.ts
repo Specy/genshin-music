@@ -127,9 +127,14 @@ export class EditorSession {
   #settling: Promise<void> | null = null;
   /** The saves asked for, one at a time. */
   readonly #turns = new SaveTurns<EditedSong, boolean>();
+  /** The stored song the editor shows, by ID, for letting go of it (#shows). */
+  #shown: string | null = null;
 
   constructor(parts: EditorParts) {
     this.parts = parts;
+    // The editor closes: its song goes to the Account now, if an edit of it waits. The editor saved
+    // before it was let close (the Composer's prepareToLeave), so the last save is in what goes.
+    $effect(() => () => this.#shows(null));
     $effect(() => {
       if (!music.on || !music.signedIn) return;
       let stopped = false;
@@ -145,6 +150,29 @@ export class EditorSession {
         stop();
       };
     });
+  }
+
+  /**
+   * Sends the stored song `id` to the Account now if an edit of it waits, as pressing Save asks
+   * (ADR-0025). Nothing is called when nothing waits, the switch is off or nobody is signed in.
+   */
+  sendNow(id: string | null): void {
+    if (id === null || !music.on || !music.signedIn) return;
+    import('./editorSync.svelte').then(
+      (part) => part.sendNow(id),
+      (error: unknown) => console.error('music: sending the song', error)
+    );
+  }
+
+  /**
+   * The editor shows the stored song `id` now, or none: the song it showed before, if another, goes
+   * to the Account now if an edit of it waits. The editor saved it before it went on (the Composer's
+   * loadSong and createNewSong), so that save is in what goes.
+   */
+  #shows(id: string | null): void {
+    const before = this.#shown;
+    this.#shown = id;
+    if (before !== id) this.sendNow(before);
   }
 
   /** Whether a save of the song `id` asks sync first (save): with the switch on, a stored song. */
@@ -172,6 +200,7 @@ export class EditorSession {
     this.opened = opened;
     this.read = opened === null ? read : null;
     this.#settling = null;
+    this.#shows(opened?.id ?? read?.id ?? null);
   }
 
   /**
@@ -182,6 +211,7 @@ export class EditorSession {
     this.opened = null;
     this.read = null;
     this.#settling = null;
+    this.#shows(song.id);
     const { id } = song;
     if (!music.on || id === null) return;
     if (music.sessionRead && !music.signedIn) this.read = song.serialize();

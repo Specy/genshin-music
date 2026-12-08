@@ -86,7 +86,7 @@ Signed in:
 Public lane, no credentials, plain GET:
 
 - `public.shares.get({ id }) → { id, game, title: string | null, version, author: { id, handle } |
-null }`, the title as [The shown title](#the-shown-title) says. Kept `KEEP_SECONDS.song` (60 s).
+  null }`, the title as [The shown title](#the-shown-title) says. Kept `KEEP_SECONDS.song` (60 s).
   `SHARE_LINK_NOT_FOUND`, not kept.
 - `public.shares.file({ id, version }) → file`. Only the current version exists (one object per
   Synced Song); any other is `SHARE_LINK_NOT_FOUND`, not kept. Kept `KEEP_SECONDS.file` (600 s).
@@ -141,7 +141,7 @@ is accepted.
 - `contract.ts`/`service.ts`: the new calls and errors; both stand-ins (`music/standIn.ts`,
   `sync/standIn.ts`) implement them, so the App and its browser tests run without the service.
 - Sync engine: applies `song-shared`/`song-unshared` into `syncStore.state` (`links: Map<songId,
-linkId>`).
+  linkId>`).
 - `addresses.ts` gains `shareLinkAddress(id, title)` and `sharedSongAddress(id, title)` (the
   Library page's address with `?from=share`), on its own slug. `shareSong()` on the Library page
   hands out the second.

@@ -40,6 +40,8 @@
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import DonateButton from '$cmp/DonateButton.svelte';
   import PublishOpenSong from '$cmp/music/library/PublishOpenSong.svelte';
+  import SaveState from '$cmp/music/SaveState.svelte';
+  import { saveStateOf } from '$lib/music/saveState.svelte';
   import { music } from '$lib/music/switch.svelte';
 
   let {
@@ -54,6 +56,8 @@
       // the id of the song open in the composer (null while it is unsaved), so its row in the
       // song list can show it is the one being edited
       currentSongId: string | null;
+      // its name, for what the Save button says of it
+      currentSongName: string;
       songLocked: boolean;
     };
     functions: {
@@ -79,6 +83,20 @@
   } = $props();
 
   const excludedSongs: SongType[] = ['vsrg'];
+
+  // WHERE THE SONG IS, ON ITS SAVE BUTTON (ADR-0025): while signed in, a badge with its mark, and the
+  // words as its title and accessible name; pressing Save also sends an edit that waits to sync.
+  // Signed out, only "Save".
+  const saveState = $derived(
+    music.on && music.signedIn
+      ? saveStateOf(data.currentSongId, data.currentSongName, data.hasChanges)
+      : null
+  );
+  const saveLabel = $derived(
+    saveState === null || saveState.lines.length === 0
+      ? t('common:save')
+      : `${t('common:save')}: ${saveState.lines.join(' ')}`
+  );
 
   // THE SIDEBAR IS A COLUMN OF THE PAGE ON DESKTOP, not something the user opens. Above
   // COMPOSER_MOBILE_MAX_WIDTH App.css pushes `.composer-grid` clear of the strip and hides the
@@ -266,10 +284,16 @@
   </MenuButton>
   <MenuButton
     onclick={functions.updateThisSong}
-    class={data.hasChanges ? 'not-saved' : ''}
-    ariaLabel="Save"
+    class={[data.hasChanges && 'not-saved', 'has-save-state']}
+    ariaLabel={saveLabel}
+    title={saveState === null || saveState.lines.length === 0
+      ? undefined
+      : saveState.lines.join('\n')}
   >
     <RailIcon glyph="save" />
+    {#if saveState?.view}
+      <SaveState view={saveState.view} />
+    {/if}
   </MenuButton>
   <MenuItem id="Songs" ariaLabel={t('menu:open_songs_menu')}>
     <RailIcon glyph="songs" />
