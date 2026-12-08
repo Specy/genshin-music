@@ -151,15 +151,19 @@ export type FetchedEffect =
  * What the Account's version of a song does to the device [0037]: a device that is only behind
  * takes it without asking; one with an edit of its own keeps it and holds the Account's beside it.
  * A device that holds the very same song is not in conflict with it, whoever wrote it (chosen: it
- * also settles a put whose answer was lost).
+ * also settles a put whose answer was lost). `deviceAsSent` is the device's song as this device
+ * sends it (serviceSong.ts songAsSent: in the current format, its name cut), which is what such a
+ * put left in the Account when the device keeps the song in an older format (ADR-0024).
  */
 export function fetchedEffect(
   record: SongRecord | undefined,
   deviceSong: SerializedSong | null,
-  fetched: SerializedSong
+  fetched: SerializedSong,
+  deviceAsSent: SerializedSong | null = deviceSong
 ): FetchedEffect {
   if (deviceSong === null) return { kind: 'take' };
-  if (sameSong(deviceSong, fetched)) return { kind: 'adopt' };
+  if (sameSong(deviceSong, fetched) || (deviceAsSent !== null && sameSong(deviceAsSent, fetched)))
+    return { kind: 'adopt' };
   // A Local Song under the same ID, left when an earlier sign-out kept it: the two are the same
   // song apart, so the person picks as for any song changed on another device (chosen).
   if (record === undefined) return { kind: 'hold' };

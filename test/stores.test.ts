@@ -48,6 +48,20 @@ describe('HomeStore', () => {
 })
 
 describe('LogsStore', () => {
+    it('keeps each error toast as a log, and sends no Error Report for it', async () => {
+        const {setSinks} = await import('../src/lib/telemetry')
+        const report = vi.fn(() => 'TOAST234')
+        setSinks([], report)
+        logsStore.clearLogs()
+        logger.error('Couldn\'t save "Song" to your account. It stays on this device.')
+        logger.warn('Only a warning')
+        expect(logsStore.logs.map(log => [log.source, log.message])).toEqual([
+            ['toast', 'Couldn\'t save "Song" to your account. It stays on this device.'],
+        ])
+        expect(logsStore.logs[0].code).toBeUndefined()
+        expect(report).not.toHaveBeenCalled()
+    })
+
     it('dedupes by error identity', () => {
         logsStore.clearLogs()
         const err = new Error('x')

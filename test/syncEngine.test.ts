@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vite-plus/test'
-import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type SyncClock} from '../src/lib/sync/engine'
+import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type SyncClock, type SyncEngineParts} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
 import {inMemorySyncMemory, parseAccountRecord, type SyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
@@ -13,6 +13,7 @@ import {sameSong} from '../src/lib/sync/songFile'
 import {CHANGES_KEPT_DAYS, type MusicService} from '../src/lib/sync/service'
 import {gzipSync, strToU8} from 'fflate'
 import {buildComposedSong} from './builders'
+import {readFixture} from './golden'
 import {VsrgSong} from './imports'
 
 // The sync engine against the stand-in of the music App Service: devices that each have their own
@@ -50,7 +51,7 @@ function world() {
     let now = 1_700_000_000_000
     const clock: SyncClock = {now: () => now, after: () => () => {}}
     const standIn = musicServiceStandIn(clock)
-    function device(options: {memory?: SyncMemory, service?: MusicService} = {}) {
+    function device(options: {memory?: SyncMemory, service?: MusicService, refused?: SyncEngineParts['refused']} = {}) {
         const memory = options.memory ?? inMemorySyncMemory()
         const library = inMemoryDevice()
         const lock = countedLock()
@@ -58,6 +59,7 @@ function world() {
         const tabs = inMemoryTabs()
         const tab = () => new SyncEngine({
             service: options.service ?? standIn.service, memory, device: library, lock, songLock, clock, tabs: tabs.channel(),
+            refused: options.refused,
         })
         const engine = tab()
         return {
@@ -96,6 +98,11 @@ function world() {
 }
 
 type TestDevice = ReturnType<ReturnType<typeof world>['device']>
+
+/** A composed song as an older build stored it, in format v4, which the service does not read. */
+function olderSong(id: string, name: string): SerializedSong {
+    return {...readFixture('composed-song-v4').serialized, id, name, folderId: null}
+}
 
 async function signedIn() {
     const w = world()
@@ -213,6 +220,48 @@ describe('a song kept in the Account', () => {
         await a.engine.syncNow()
         expect(standIn.song('newer')).toMatchObject({state: 'synced', song: {name: 'Saved again'}})
         expect(a.engine.state.songs.get('newer')?.status).toBe('up-to-date')
+    })
+
+    it('goes up in the current format when the device keeps the song in an older one, and the device copy stays as it is', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.library.writeSong(olderSong('old', 'Older format'))
+        await a.engine.songAdded('old', chosen('account', a.engine))
+        await a.engine.syncNow()
+        expect(standIn.song('old')).toMatchObject({state: 'synced', song: {name: 'Older format', version: 5}})
+        expect(a.engine.state.songs.get('old')?.status).toBe('up-to-date')
+        expect((await a.library.song('old'))?.version).toBe(4)
+        await b.engine.syncNow()
+        expect((await b.library.song('old'))?.version).toBe(5)
+    })
+
+    it('sends again, once asked, a song refused as no song before it went in the current format', async () => {
+        const {a, standIn} = await signedIn()
+        await a.library.writeSong(olderSong('old', 'Refused before'))
+        await a.engine.songAdded('old', chosen('account', a.engine))
+        // As an earlier build left it: sent as stored, and refused for its older format.
+        await a.memory.changeSong('old', (stored) => stored && {
+            ...stored, refusal: {code: 'NOT_A_SONG', reason: 'old-version', edit: stored.edit},
+        })
+        await a.engine.syncNow()
+        expect(standIn.song('old')).toBeNull()
+        expect(await a.engine.retryUnreadSongs()).toBe(1)
+        await a.engine.syncNow()
+        expect(standIn.song('old')).toMatchObject({state: 'synced', song: {name: 'Refused before', version: 5}})
+        expect(a.engine.state.songs.get('old')?.status).toBe('up-to-date')
+        expect(await a.engine.retryUnreadSongs()).toBe(0)
+    })
+
+    it('tells of each song the service did not take, with its name and why', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const told: unknown[] = []
+        const a = w.device({refused: (song, refusal) => told.push({song, refusal})})
+        await a.engine.start()
+        await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'From the future', folderId: null, version: 999})
+        await a.engine.songAdded('newer', chosen('account', a.engine))
+        await a.add('fine', 'Fine', 'account')
+        await a.engine.syncNow()
+        expect(told).toEqual([{song: {id: 'newer', name: 'From the future'}, refusal: {code: 'NOT_A_SONG', reason: 'newer-version', edit: 1}}])
     })
 
     it('keeps a refusal of a file that is not a song in the memory of the device', async () => {
@@ -486,6 +535,20 @@ describe('refusals, silence and failures half way', () => {
         expect(a.engine.state.changedElsewhere).toEqual([])
         expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
         expect(standIn.song('s1')?.version).toBe(1)
+    })
+
+    it('a put whose answer was lost is recognised as its own when the device keeps the song in an older format', async () => {
+        const {a, standIn, later} = await signedIn()
+        await a.library.writeSong(olderSong('s1', 'Lost answer'))
+        await a.engine.songAdded('s1', chosen('account', a.engine))
+        standIn.loseNextAnswer()
+        await a.engine.syncNow()
+        later(60_000)
+        await a.engine.syncNow()
+        expect(a.engine.state.changedElsewhere).toEqual([])
+        expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
+        expect(standIn.song('s1')?.version).toBe(1)
+        expect((await a.library.song('s1'))?.version).toBe(4)
     })
 
     it('reading changes stopped half way goes on from the last change taken', async () => {

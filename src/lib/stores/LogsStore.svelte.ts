@@ -1,7 +1,12 @@
 import { APP_NAME, APP_VERSION } from '$core/legacyConfig';
 import { reportError } from '$lib/telemetry/errorReports';
 
-export type LogSource = 'console' | 'uncaught' | 'rejection';
+/**
+ * Where a log came from: the console, an error nothing caught, a promise nothing handled; an error
+ * toast the person was shown (LoggerStore.error); or a song sync could not save to the account,
+ * whether a toast said so or not (SyncStore).
+ */
+export type LogSource = 'console' | 'uncaught' | 'rejection' | 'toast' | 'sync';
 
 export type Log = {
   error?: Error;
@@ -69,13 +74,18 @@ function loadStoredLogs(): Log[] {
 class LogsStore {
   logs: Log[] = $state(typeof localStorage === 'undefined' ? [] : loadStoredLogs());
 
-  addLog(log: { error?: Error; message: string; source: LogSource }) {
+  /**
+   * `report: false` keeps the log on this page only: what the app already told the person (a toast,
+   * a song sync could not save) is no crash, and sending it would spend the few Error Reports a
+   * visit has (errorReports.ts) on what is expected.
+   */
+  addLog(log: { error?: Error; message: string; source: LogSource; report?: boolean }) {
     const message =
       log.message.length > MAX_MESSAGE_LENGTH
         ? `${log.message.slice(0, MAX_MESSAGE_LENGTH)}… (truncated)`
         : log.message;
     // Each error also goes to the Collector as an Error Report (once, at most a few a visit).
-    const code = reportError(log.error, message) ?? undefined;
+    const code = log.report === false ? undefined : (reportError(log.error, message) ?? undefined);
     // The same error object is often reported twice (console.error + the window error event),
     // and a broken render loop repeats one message many times: fold both into a count.
     const duplicate = log.error && this.logs.find((l) => l.error === log.error);
@@ -91,7 +101,8 @@ class LogsStore {
         message,
         source: log.source,
         time: Date.now(),
-        page: `${location.pathname}${location.search}`,
+        // A toast can be shown while the server renders, where there is no address.
+        page: typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`,
         count: 1,
         ...(code !== undefined && { code }),
       });

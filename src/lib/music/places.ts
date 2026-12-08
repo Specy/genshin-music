@@ -12,12 +12,20 @@ import { logger } from '$stores/LoggerStore.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import type { AccountQuestion, MoveOutcome, NotKept, SyncState } from '$lib/sync/engine';
 import { placeForNewSong, type NewSongPlace } from '$lib/sync/rules';
-import type { SongPlace, SongRefusal } from '$lib/sync/memory';
+import type { SongPlace } from '$lib/sync/memory';
 import type { Allowance, ProfileId, RefusalReason } from '$lib/sync/service';
 import { language, t } from '$i18n/binding.svelte';
 import { emit } from '$lib/telemetry';
 import { messageOf, musicText, waitOf } from './messages';
 import { withLinkWarning } from './shareLinks';
+import {
+  allowanceFullText,
+  numbersOf,
+  refusalKindOf,
+  refusalText,
+  songRefusalText,
+  type RefusalKind,
+} from './refusals';
 import { music } from './switch.svelte';
 import type { PlaceFilterChoice } from './songPlaces.svelte';
 
@@ -31,7 +39,7 @@ export type PlaceMarkKind = 'in-account' | 'waiting' | 'on-device' | 'changed-el
 export interface PlaceMarkView {
   readonly kind: PlaceMarkKind;
   /** Why the Account did not take a song that waits, or null when nothing refused it. */
-  readonly refusal: 'full' | 'too-large' | 'other' | null;
+  readonly refusal: RefusalKind | null;
   /** The Allowance's numbers, said for a song a full Account refused; 0 otherwise. */
   readonly used: number;
   readonly allowed: number;
@@ -51,15 +59,11 @@ export function markView(state: SyncState, id: string | null): PlaceMarkView | n
     case 'waiting':
       return { kind: 'waiting', ...plain };
     case 'refused': {
-      const code = mark.refusal?.code;
       const { allowance } = state;
-      if (code === 'ALLOWANCE_FULL' && allowance !== null)
-        return { kind: 'waiting', refusal: 'full', ...allowance };
-      return {
-        ...plain,
-        kind: 'waiting',
-        refusal: code === 'FILE_TOO_LARGE' ? 'too-large' : 'other',
-      };
+      const refusal = mark.refusal === null ? 'other' : refusalKindOf(mark.refusal, allowance);
+      if (refusal === 'full' && allowance !== null)
+        return { kind: 'waiting', refusal, ...allowance };
+      return { ...plain, kind: 'waiting', refusal };
     }
   }
 }
@@ -69,16 +73,6 @@ export function sameMarkView(a: PlaceMarkView | null, b: PlaceMarkView | null): 
   return (
     a.kind === b.kind && a.refusal === b.refusal && a.used === b.used && a.allowed === b.allowed
   );
-}
-
-function numbersOf(allowance: Allowance): { used: string; allowed: string } {
-  const numbers = new Intl.NumberFormat(language());
-  return { used: numbers.format(allowance.used), allowed: numbers.format(allowance.allowed) };
-}
-
-/** The words of a full Allowance, with its numbers. */
-export function allowanceFullText(allowance: Allowance): string {
-  return musicText({ key: 'allowance_full', values: numbersOf(allowance) });
 }
 
 /** What a mark says, as its tooltip and to a screen reader; a song the Account refused says why. */
@@ -96,13 +90,13 @@ export function markText(view: PlaceMarkView, name: string): string {
           return t('places:waiting');
         case 'full':
           return allowanceFullText(view);
-        case 'too-large':
-          return musicText({ key: 'file_too_large', values: { song_name: name } });
-        case 'other':
-          return t('places:not_taken');
+        default:
+          return refusalText(view.refusal, name, null) ?? t('places:not_taken');
       }
   }
 }
+
+export { allowanceFullText };
 
 /** One line of the status at the top of a Songs panel. */
 export type StatusLine =
@@ -298,23 +292,6 @@ export function placeFilter(value: SongPlace): PlaceFilterChoice {
  */
 export const moving = new SvelteSet<string>();
 
-/** What the Account said of a song it would not take, with the song's name. */
-function refusalText(refusal: SongRefusal, name: string): string {
-  const { allowance } = syncStore.state;
-  switch (refusal.code) {
-    case 'ALLOWANCE_FULL':
-      return allowance === null
-        ? t('places:not_taken_song', { song_name: name })
-        : allowanceFullText(allowance);
-    case 'FILE_TOO_LARGE':
-      return musicText({ key: 'file_too_large', values: { song_name: name } });
-    case 'NOT_A_SONG':
-    case 'ID_NOT_TAKEN':
-    case 'INPUT_REFUSED':
-      return t('places:not_taken_song', { song_name: name });
-  }
-}
-
 /** The songs a move moved, saved where they went or on their way there: 0 for none. */
 export function movedCount(outcome: MoveOutcome): number {
   return outcome.kind === 'moved' ? outcome.done.length + outcome.waiting.length : 0;
@@ -352,7 +329,8 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
     return;
   }
   const refused = outcome.refused.find((song) => song.id === id);
-  if (refused !== undefined) logger.error(refusalText(refused.refusal, name), 8000);
+  if (refused !== undefined)
+    logger.error(songRefusalText(refused.refusal, name, syncStore.state.allowance), 8000);
   else if (outcome.done.includes(id))
     logger.success(
       t(to === 'account' ? 'places:moved_to_account' : 'places:kept_on_device', { song_name: name })

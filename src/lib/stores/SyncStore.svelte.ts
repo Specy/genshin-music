@@ -3,6 +3,7 @@ import { browserDevice } from '$lib/sync/browserDevice';
 import { SIGNED_OUT_STATE, SyncEngine, type SyncState } from '$lib/sync/engine';
 import { listenToLibrary } from '$lib/sync/hooks';
 import { indexedDbSyncMemory, syncDatabaseName } from '$lib/sync/indexedDbMemory';
+import { UPLOAD_FORM } from '$lib/sync/serviceSong';
 import type { MusicService } from '$lib/sync/service';
 import { broadcastTabs, sharedLock } from '$lib/sync/tabs';
 import { heardSession, music } from '$lib/music/switch.svelte';
@@ -10,6 +11,8 @@ import { hearTabs } from '$lib/music/library/publishedChanges.svelte';
 import { changedElsewhereOf } from '$lib/music/songGuard';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
+import { logsStore } from '$stores/LogsStore.svelte';
+import { refusalDetail, songRefusalText } from '$lib/music/refusals';
 import { t } from '$i18n/binding.svelte';
 
 /**
@@ -70,6 +73,14 @@ class SyncStore {
       lock: sharedLock(`${storageId}-sync`),
       songLock: sharedLock(`${storageId}-sync-songs`),
       tabs: tabs?.sync,
+      // Each song sync could not save goes on the Error logs page, with its cause, whether or
+      // not a toast said it: most are met by a pass that no one is watching.
+      refused: (song, refusal) =>
+        logsStore.addLog({
+          message: `${songRefusalText(refusal, song.name, this.state.allowance)}\n${refusalDetail(song.id, refusal)}`,
+          source: 'sync',
+          report: false,
+        }),
     });
     const unsubscribe = engine.subscribe((state) => {
       this.state = state;
@@ -91,7 +102,31 @@ class SyncStore {
       engine.stop();
     };
     await engine.start();
+    if (this.engine === engine) await this.retryOncePerUploadForm(engine, storageId);
   };
+
+  /**
+   * Once for each form of what sync sends (UPLOAD_FORM), the songs the service did not read as a
+   * song are sent again: songs refused before this build sent them in the current format, or
+   * before a new format (ADR-0024), go up by themselves. Where the device keeps no note of it, at
+   * every start.
+   */
+  private async retryOncePerUploadForm(engine: SyncEngine, storageId: string): Promise<void> {
+    const key = `${storageId}-sync-upload-form`;
+    let seen: string | null = null;
+    try {
+      seen = localStorage.getItem(key);
+    } catch {
+      // No storage here: sent again at every start, which is only a few calls.
+    }
+    if (seen === UPLOAD_FORM) return;
+    await engine.retryUnreadSongs();
+    try {
+      localStorage.setItem(key, UPLOAD_FORM);
+    } catch {
+      // As above.
+    }
+  }
 
   stop = () => {
     this.stopAll?.();

@@ -99,6 +99,7 @@ import type {MusicError, PublishAgainInput, PublishInput} from '../src/lib/music
 import {APP_NAME} from '../src/lib/core/legacyConfig'
 import {goto} from '$app/navigation'
 import {buildComposedSong, buildRecordedSong} from './builders'
+import {readFixture} from './golden'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 const OTHER_APP = APP_NAME === 'Sky' ? 'Genshin Music' : 'Sky Music'
@@ -1806,5 +1807,17 @@ describe('the facts and the categories\' count, in each language', () => {
         } finally {
             await i18n.changeLanguage('en')
         }
+    })
+})
+
+describe('a song the device keeps in an older format', () => {
+    it('is published, and worked out, as a copy in the current format (ADR-0024)', async () => {
+        const {readSong} = await import('@specy/song-format')
+        const older = {...readFixture('composed-song-v4').serialized, id: 'older-song', folderId: 'folder-1'} as SerializedSong
+        const copy = publishedCopyOf(older)
+        expect(copy).toMatchObject({version: 5, id: null, folderId: null})
+        expect(readSong(JSON.parse(JSON.stringify(copy))).ok).toBe(true)
+        expect(workedOutFacts(older)).not.toBeNull()
+        expect(older.version).toBe(4)
     })
 })

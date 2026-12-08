@@ -122,6 +122,12 @@ describe('what the Account\'s version does to the device', () => {
         expect(fetchedEffect(record({changed: true}), song('same'), song('same')).kind).toBe('adopt')
     })
 
+    it('is adopted when it is the device\'s song as this device sends it, in another format (ADR-0024)', () => {
+        expect(fetchedEffect(record({changed: true}), song('stored'), song('sent'), song('sent')).kind).toBe('adopt')
+        expect(fetchedEffect(undefined, song('stored'), song('sent'), song('sent')).kind).toBe('adopt')
+        expect(fetchedEffect(record({changed: true}), song('stored'), song('theirs'), song('sent')).kind).toBe('hold')
+    })
+
     it('comes back over a deletion made here without knowing of it', () => {
         expect(fetchedEffect(record({intent: 'deleted'}), null, song()).kind).toBe('take')
     })

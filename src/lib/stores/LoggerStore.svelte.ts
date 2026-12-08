@@ -1,5 +1,6 @@
 import { AppError } from '$core/Errors';
 import { onReportCode, recentReportCode, REPORT_TOAST_MS } from '$lib/telemetry/errorReports';
+import { logsStore } from './LogsStore.svelte';
 
 export enum LoggerStatus {
   ERROR = 'var(--red)',
@@ -60,8 +61,10 @@ class LoggerStore {
     setTimeout(() => this.hideToast(id), timeout);
     setTimeout(() => this.removeToast(id), timeout + 300);
   };
+  /** An error toast, kept on the Error logs page too, where the person can find it again. */
   error = (text: string, timeout?: number) => {
     this.log(text, timeout, LoggerStatus.ERROR);
+    logsStore.addLog({ message: text, source: 'toast', report: false });
   };
   logAppError = (error: Error) => {
     if (error instanceof AppError) {

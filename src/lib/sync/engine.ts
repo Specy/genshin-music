@@ -39,7 +39,6 @@ import {
   folderSortOrder,
   foldersOfSyncedSongs,
   syncedSongIds,
-  songNameForService,
   holding,
   linksAfter,
   mergedSave,
@@ -85,6 +84,7 @@ import {
 } from './service';
 import { sameContent, sameSong } from './songFile';
 import { decodeSongFileInWorker, encodeSongFileInWorker } from './songFileWorker';
+import { songAsSent } from './serviceSong';
 import { serializedCopy } from '$core/Songs/songLibrary';
 import { inTabLock, type SyncLock, type TabChannel } from './tabs';
 import { MemoryReplaced } from './replaced';
@@ -118,6 +118,14 @@ export interface SyncEngineParts {
   readonly songLock?: SyncLock;
   readonly clock?: SyncClock;
   readonly tabs?: TabChannel;
+  /**
+   * Told of each song the service did not take, as the refusal is kept, with the song's name on
+   * the device: for the Error logs page, which shows it whether or not anyone was told (SyncStore).
+   */
+  readonly refused?: (
+    song: { readonly id: string; readonly name: string },
+    refusal: SongRefusal
+  ) => void;
 }
 
 /** What an interface reads of sync. A song absent from `songs` is a Local Song. */
@@ -421,6 +429,7 @@ export class SyncEngine {
   private readonly songLock: SyncLock;
   private readonly clock: SyncClock;
   private readonly tabs: TabChannel | undefined;
+  private readonly refused: SyncEngineParts['refused'];
   private current: SyncState = SIGNED_OUT_STATE;
   private readonly listeners = new Set<(state: SyncState) => void>();
   private cancelTimer: (() => void) | null = null;
@@ -450,6 +459,7 @@ export class SyncEngine {
     this.songLock = parts.songLock ?? inTabLock();
     this.clock = parts.clock ?? REAL_CLOCK;
     this.tabs = parts.tabs;
+    this.refused = parts.refused;
   }
 
   get state(): SyncState {
@@ -485,6 +495,25 @@ export class SyncEngine {
   /** Whether the state has been read from the device's memory once: who is signed in is known. */
   get stateRead(): boolean {
     return this.current !== SIGNED_OUT_STATE;
+  }
+
+  /**
+   * Sends again every song the service did not read as a song (NOT_A_SONG), as a build that sends
+   * songs in another form asks (serviceSong.ts UPLOAD_FORM): what was refused may be taken now.
+   * The refusal goes, and the edit stays, which questions still asked compare. The number of songs.
+   */
+  async retryUnreadSongs(): Promise<number> {
+    const retried = await this.lock.run(async () => {
+      let count = 0;
+      for (const record of await this.memory.songs()) {
+        if (record.refusal?.code !== 'NOT_A_SONG') continue;
+        await this.memory.changeSong(record.id, (stored) => stored && { ...stored, refusal: null });
+        count += 1;
+      }
+      return count;
+    });
+    if (retried > 0) await this.publish();
+    return retried;
   }
 
   // What an interface asks.
@@ -1694,7 +1723,9 @@ export class SyncEngine {
     return this.songLock.run(async () => {
       const record = await this.memory.song(id);
       const seenEdit = record?.edit ?? 0;
-      const effect = fetchedEffect(record, await this.device.song(id), song);
+      const deviceSong = await this.device.song(id);
+      const asSent = deviceSong === null ? null : songAsSent(deviceSong);
+      const effect = fetchedEffect(record, deviceSong, song, asSent);
       const hold = (stored: SongRecord | undefined) =>
         holding(stored, profile, id, { version, song, changedAt, local: null });
       if (effect.kind === 'adopt') {
@@ -1866,15 +1897,13 @@ export class SyncEngine {
   ): Promise<void> {
     const { id } = record;
     if (!isServiceId(id)) {
-      await this.memory.changeSong(
-        id,
-        (stored) => stored && { ...stored, refusal: { code: 'ID_NOT_TAKEN' } }
-      );
+      await this.refuse(id, song.name, { code: 'ID_NOT_TAKEN' });
       return;
     }
-    const bytes = await encodeSongFileInWorker({ ...song, name: songNameForService(song.name) });
+    // In the current format whatever the device stores it in (ADR-0024); the device copy stays.
+    const bytes = await encodeSongFileInWorker(songAsSent(song));
     if (bytes.length > SONG_FILE_MAX_BYTES) {
-      await this.refuseTooLarge(id, sentEdit);
+      await this.refuse(id, song.name, { code: 'FILE_TOO_LARGE', edit: sentEdit });
       return;
     }
     this.sent = true;
@@ -1897,40 +1926,35 @@ export class SyncEngine {
           ...stored,
           allowance: { allowed: error.allowed, used: error.used },
         }));
-        await this.memory.changeSong(
-          id,
-          (stored) => stored && { ...stored, refusal: { code: 'ALLOWANCE_FULL' } }
-        );
+        await this.refuse(id, song.name, { code: 'ALLOWANCE_FULL' });
         return;
       case 'FILE_TOO_LARGE':
-        await this.refuseTooLarge(id, sentEdit);
+        await this.refuse(id, song.name, { code: 'FILE_TOO_LARGE', edit: sentEdit });
         return;
       // Refused for this song as it is now, as a file too large is: the others go on.
       case 'INPUT_REFUSED':
-        await this.memory.changeSong(
-          id,
-          (stored) => stored && { ...stored, refusal: { code: 'INPUT_REFUSED', edit: sentEdit } }
-        );
+        await this.refuse(id, song.name, { code: 'INPUT_REFUSED', edit: sentEdit });
         return;
-      case 'NOT_A_SONG': {
-        const { reason } = error;
-        await this.memory.changeSong(
-          id,
-          (stored) =>
-            stored && { ...stored, refusal: { code: 'NOT_A_SONG', reason, edit: sentEdit } }
-        );
+      case 'NOT_A_SONG':
+        await this.refuse(id, song.name, {
+          code: 'NOT_A_SONG',
+          reason: error.reason,
+          edit: sentEdit,
+        });
         return;
-      }
       default:
         throw new PassStopped(error);
     }
   }
 
-  private async refuseTooLarge(id: string, edit: number): Promise<void> {
-    await this.memory.changeSong(
-      id,
-      (stored) => stored && { ...stored, refusal: { code: 'FILE_TOO_LARGE', edit } }
-    );
+  /** Keeps why the service did not take the song `id`, named `name`, and tells `refused`. */
+  private async refuse(id: string, name: string, refusal: SongRefusal): Promise<void> {
+    await this.memory.changeSong(id, (stored) => stored && { ...stored, refusal });
+    try {
+      this.refused?.({ id, name }, refusal);
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   /** A put refused because the Account's version moved on: see what the Account holds. */

@@ -26,6 +26,7 @@ import { logger } from '$stores/LoggerStore.svelte';
 import { gotoAfterSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
 import { syncHooks } from '$lib/sync/hooks';
 import { encodeSongFileInWorker } from '$lib/sync/songFileWorker';
+import { inCurrentFormat } from '$lib/sync/serviceSong';
 import { language, t } from '$i18n/binding.svelte';
 import {
   PUBLISHED_ARTIST_MAX,
@@ -245,12 +246,13 @@ export function textOf(form: PublishForm): PublishedText {
 }
 
 /**
- * The person's song as it is sent: a copy, carrying nothing that is theirs alone. No `library`
- * field, which no Published Song's file may carry (FILE_REMEMBERS_LIBRARY), and none of the device's
- * own ID or folder. The person's song itself is not touched.
+ * The person's song as it is sent: a copy in the current format, whatever format the device keeps
+ * it in (ADR-0024), carrying nothing that is theirs alone. No `library` field, which no Published
+ * Song's file may carry (FILE_REMEMBERS_LIBRARY), and none of the device's own ID or folder. The
+ * person's song itself is not touched.
  */
 export function publishedCopyOf(song: SerializedSong): SerializedSong {
-  const copy: SerializedSong = { ...song, id: null, folderId: null };
+  const copy: SerializedSong = { ...inCurrentFormat(song), id: null, folderId: null };
   delete copy.library;
   return copy;
 }
