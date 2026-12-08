@@ -124,7 +124,7 @@ function admittedRefusal(refused: {
  */
 export const STAND_IN_MIN_NOTES = 10;
 export const STAND_IN_MIN_LENGTH_MS = 2000;
-export const STAND_IN_PUBLISHING_LIMIT = 10;
+export const STAND_IN_PUBLISHING_LIMIT = 30;
 
 /** The ranges of length, from (inclusive) and to (exclusive), as the server reads them (reading/rules.ts). */
 const LENGTH_RANGE_MS = {
