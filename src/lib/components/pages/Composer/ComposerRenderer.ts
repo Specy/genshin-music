@@ -369,29 +369,36 @@ const PRO_ARROW_HIT_HEIGHT = 32;
 /**
  * THE ADD-PAGE BUTTON (user, 2026-12-08). The canvas past the last column is where the next page
  * goes, so the button that appends one stands there instead of in the CanvasTool column: a ghost of
- * that page - its counterLimit columns (what the button adds) at their real width and the notes
- * region's full height, marked by faint dotted lines, inside a border that hugs them with no padding
- * and glued to the last column (user revisions, same day: it reads as "add these columns" and takes
- * exactly the room they will) - with a plus in its middle. The plus stays there when only part of
- * the page is on screen (user, same day: the whole page is what a tap hits, so the plus need not
- * chase the part that shows). The lines on a bar's edge (every `beatMarks` columns) are a little firmer than the rest, the way the
- * real grid groups its columns into bars.
+ * that page - its counterLimit columns (what the button adds) at their real width, marked by faint
+ * dotted lines and glued to the last column (it reads as "add these columns" and takes exactly the
+ * room they will) - with a plus in its middle. The lines on a bar's edge (every `beatMarks` columns)
+ * are a little firmer than the rest, the way the real grid groups its columns into bars.
  *
- * LIKE COLUMNS IN THE PRO VIEW TOO: drawn under the Editable Zone's dim and lines, so the zone frames
- * the ghost page exactly as it frames the real ones, and the plus stands in the middle of the zone's
- * band (addPagePlusY), so it is never in the dimmed part of the page; it scrolls with the band.
+ * NO BORDER, AND AS TALL AS THE COLUMNS ARE (user, later 2026-12-08): the page reads as more columns
+ * standing there, not as a box. Its lines run edge to edge over whatever height the real columns
+ * cover - the notes region, and in the Pro View the Column Ruler's band above it too, which the
+ * columns bleed into (proGeometry's `topBleed`). The ruler's band stays the ruler's to press
+ * (addPageHitAt).
+ *
+ * THE PLUS STANDS IN THE MIDDLE OF WHAT IS SHOWN: horizontally at the page's middle, where it stays
+ * when only part of the page is on screen (user, 2026-12-08: the whole page is what a tap hits, so
+ * the plus need not chase the part that shows), and vertically at the middle of the page's height
+ * on the canvas, which does not move with the Pro View's camera (user, later 2026-12-08).
+ *
+ * LIKE COLUMNS IN THE PRO VIEW TOO: the page is drawn under the Editable Zone's dim and lines, so the
+ * zone frames the ghost page exactly as it frames the real ones. THE PLUS ALONE IS DRAWN OVER THEM
+ * (user, later 2026-12-08), on its own stage layer (addPagePlusLayer): with the plus fixed in the
+ * middle of the canvas, the camera can leave it in the dimmed rows, and it must stay legible there.
+ * The small backing that stops the page's middle bar line around it stays in the page, under the
+ * dim with the line it hides.
  *
  * Drawn in `stripText`, the theme's readable ink for the canvas' clear colour (that empty canvas is
- * `primary` - see COLUMN_RULER_TICK_WIDTH's block), at a whisper of a fill and a firmer outline so
- * it reads as a place to tap rather than as more song.
+ * `primary` - see COLUMN_RULER_TICK_WIDTH's block), at a whisper of a fill so it reads as a place to
+ * tap rather than as more song.
  */
-/** The least room around the plus' backing that a zone's band must leave for it (addPagePlusY). */
-const ADD_PAGE_INSET = 6;
-/** The plus' backing's corner radius (the card itself is square, like the columns it continues). */
-const ADD_PAGE_RADIUS = 6;
 const ADD_PAGE_FILL_ALPHA = 0.05;
-const ADD_PAGE_BORDER_ALPHA = 0.25;
-const ADD_PAGE_BORDER_WIDTH = 1.5;
+/** The plus' backing's corner radius (the page itself is square, like the columns it continues). */
+const ADD_PAGE_RADIUS = 6;
 /** The ghost columns' dotted dividers: a dash, the gap after it, and their two strengths. */
 const ADD_PAGE_DASH = 3;
 const ADD_PAGE_DASH_GAP = 4;
@@ -415,6 +422,17 @@ const ADD_PAGE_IDLE_ALPHA = 0.8;
  * selection into it (Compressed View) - a double tap is the likeliest way to hit it.
  */
 const ADD_PAGE_TAP_GUARD_MS = 400;
+
+/**
+ * Where the plus stands in the card's coordinates: its middle (ADD_PAGE_FILL_ALPHA's block). One
+ * statement for the plus, on its own layer, and for its backing, drawn in the card.
+ */
+function addPageMiddle(card: { left: number; right: number; top: number; bottom: number }): {
+  x: number;
+  y: number;
+} {
+  return { x: (card.left + card.right) / 2, y: (card.top + card.bottom) / 2 };
+}
 
 /**
  * WHAT THE COLUMN RULER IS DRAWN WITH (CONTEXT.md: Column Ruler; spec 2026-08-27 §4/§5).
@@ -1151,7 +1169,7 @@ export interface ComposerRendererCallbacks {
    */
   onViewUnlock: () => void;
   /**
-   * A settled tap on the add-page button past the last column (ADD_PAGE_INSET): append a page.
+   * A settled tap on the add-page button past the last column (ADD_PAGE_FILL_ALPHA): append a page.
    * How many columns that is, and whether the song takes them, is Composer.svelte's.
    */
   onAddPage: () => void;
@@ -1803,11 +1821,12 @@ export class ComposerRenderer {
    */
   private drawnPlayheadVariant: ComposerPlayheadVariant | null = null;
   /**
-   * THE ADD-PAGE BUTTON past the last column (ADD_PAGE_INSET): the page-sized card and its plus, in
-   * one container on the notes stage, in BOTH views. A sibling of notesColumnsContainer rather than
-   * a child, because that container's children are the column pool in index order; so it is MOVED
-   * by its `x` on every scroll the way the Column Ruler's content is (see syncAddPage), and redrawn
-   * only when the page's width, the region's height or the theme's ink changes.
+   * THE ADD-PAGE BUTTON past the last column (ADD_PAGE_FILL_ALPHA): the page-sized card in one
+   * container on the notes stage, in BOTH views, and its plus in a second one (addPagePlusLayer). A
+   * sibling of notesColumnsContainer rather than a child, because that container's children are the
+   * column pool in index order; so it is MOVED by its `x` on every scroll the way the Column Ruler's
+   * content is (see syncAddPage), and redrawn only when the page's width, the region's height, the
+   * view or the theme's ink changes.
    *
    * `eventMode: 'none'` like the Pro View's arrow: the TAP that adds a page is the tap dispatch's
    * decision (addPageHitAt, asked from handleStageUp), so the object swallows nothing and a drag
@@ -1815,10 +1834,18 @@ export class ComposerRenderer {
    */
   private readonly addPageContainer = new Container();
   private readonly addPageCard = new Graphics();
+  /**
+   * THE PLUS' OWN LAYER, a later stage child than the Pro View's zone and arrows so the plus draws
+   * over the zone's dim (ADD_PAGE_FILL_ALPHA's block). It mirrors addPageContainer exactly - the
+   * same x, y, visibility and alpha, written beside each of that container's own writes - so the
+   * plus keeps its place in the card's coordinates.
+   */
+  private readonly addPagePlusLayer = new Container();
   private readonly addPagePlus = new Graphics();
   /**
    * The card rect (addPageRect) and ink the two Graphics were last drawn at - null until the first
-   * draw. It is also what the hit test reads, so a tap lands on exactly what is on screen.
+   * draw. It is also what the hit test reads (within the notes region), so a tap lands on exactly
+   * what is on screen.
    */
   private addPageDrawn: {
     left: number;
@@ -1829,8 +1856,6 @@ export class ComposerRenderer {
     backing: number;
     columnWidth: number;
   } | null = null;
-  /** The plus' size, written by drawAddPage - addPagePlusY asks whether the zone's band holds it. */
-  private addPagePlusSize = 0;
   /** Whether a mouse is over the button (it brightens and the cursor becomes a pointer). */
   private addPageHovered = false;
   /** The now() before which a stage tap is ignored - see ADD_PAGE_TAP_GUARD_MS. */
@@ -2563,10 +2588,13 @@ export class ComposerRenderer {
     //the column being edited and must stay legible through the dimming.
     //THE ADD-PAGE BUTTON, right over the columns it continues and so UNDER the Pro View's zone dim
     //and lines, which frame it the way they frame a column - see the field
-    this.addPageContainer.eventMode = 'none';
-    this.addPageContainer.visible = false;
-    this.addPageContainer.alpha = ADD_PAGE_IDLE_ALPHA;
-    this.addPageContainer.addChild(this.addPageCard, this.addPagePlus);
+    for (const layer of [this.addPageContainer, this.addPagePlusLayer]) {
+      layer.eventMode = 'none';
+      layer.visible = false;
+      layer.alpha = ADD_PAGE_IDLE_ALPHA;
+    }
+    this.addPageContainer.addChild(this.addPageCard);
+    this.addPagePlusLayer.addChild(this.addPagePlus);
     this.notesApp.stage.addChild(this.addPageContainer);
     this.notesColumnsContainer.on('pointerout', this.handleStageOut);
     if (this.state.proView) {
@@ -2577,6 +2605,10 @@ export class ComposerRenderer {
       this.proArrowsGraphics.eventMode = 'none';
       this.notesApp.stage.addChild(this.proArrowsGraphics);
     }
+    //...and the add-page button's plus over the zone's layers too, for the same reason: it stays
+    //legible when the camera leaves it in the dimmed rows (in the Compressed View, which has no
+    //zone, this lands right over the card)
+    this.notesApp.stage.addChild(this.addPagePlusLayer);
     //a sibling added after the columns, so it renders over them
     this.notesApp.stage.addChild(this.playheadGraphics);
     this.drawPlayhead();
@@ -2750,6 +2782,7 @@ export class ComposerRenderer {
     oldApp.stage.removeChild(this.proZoneGraphics);
     oldApp.stage.removeChild(this.proArrowsGraphics);
     oldApp.stage.removeChild(this.addPageContainer);
+    oldApp.stage.removeChild(this.addPagePlusLayer);
     oldApp.stage.removeChild(this.playheadGraphics);
     oldApp.stage.removeChild(this.proStripContainer);
     oldApp.stage.removeChild(this.columnRulerStrip);
@@ -2769,6 +2802,7 @@ export class ComposerRenderer {
     //layers in the same order the one that mounted did
     if (this.state.proView) replacement.stage.addChild(this.proZoneGraphics);
     if (this.state.proView) replacement.stage.addChild(this.proArrowsGraphics);
+    replacement.stage.addChild(this.addPagePlusLayer);
     replacement.stage.addChild(this.playheadGraphics);
     //...the Column Ruler remaining after the notes for hit order, with the inert pitch strip after
     //it for draw order. A renderer that survived a lost context must reproduce both relationships,
@@ -2904,8 +2938,9 @@ export class ComposerRenderer {
     this.proZoneGraphics.y = y;
     this.proArrowsGraphics.y = y;
     this.proStripContainer.y = y;
-    //...and the add-page button, which is in BOTH views' stages
+    //...and the add-page button and its plus, which are in BOTH views' stages
     this.addPageContainer.y = y;
+    this.addPagePlusLayer.y = y;
   }
 
   // ── the Pro View (CONTEXT.md: Pro View, Editable Zone, View Lock) ─────────────────────────────
@@ -3379,8 +3414,6 @@ export class ComposerRenderer {
     this.syncOverlayColumn(cacheData);
     this.drawProZone();
     this.drawProArrows();
-    //the Pro View's add-page card stands between the zone's lines, so it moves with them
-    this.syncAddPage();
     this.syncProStrip();
     this.notifyProScroll();
     this.notesApp.render();
@@ -6196,7 +6229,7 @@ export class ComposerRenderer {
     this.callbacks.selectColumn(clamp(clicked, 0, this.state.columns.length - 1));
   };
 
-  // ── the add-page button (ADD_PAGE_INSET) ─────────────────────────────────────────────────────
+  // ── the add-page button (ADD_PAGE_FILL_ALPHA) ────────────────────────────────────────────────
 
   /**
    * Whether the button is on the stage at all: wherever the columns are (a cache, no recording -
@@ -6215,45 +6248,31 @@ export class ComposerRenderer {
   /**
    * THE CARD'S RECT, in the container's own coordinates: x from the last column's right edge (the
    * container's own x) and exactly one page wide, so the ghost columns inside it are the real ones'
-   * width; y the notes region's whole height, the way a column's is.
+   * width; y as far as the columns reach, the way a column's is: the notes region, and in the Pro
+   * View the Column Ruler's band above it as well, where the columns bleed (proGeometry's
+   * `topBleed`; the band paints no backing of its own, so the page shows through it like they do).
    */
   private addPageRect(): { left: number; right: number; top: number; bottom: number } {
-    return { left: 0, right: this.addPagePageWidth(), top: 0, bottom: this.height };
-  }
-
-  /**
-   * WHERE THE PLUS STANDS VERTICALLY, in the notes region: its middle - or, in the Pro View, the
-   * middle of the Editable Zone's whole band (drawProZone's own two edges), so the plus is never in
-   * the dimmed part of the page. It scrolls with the band, also off the screen: it does not move to
-   * the part of the band that is on screen (the whole page takes the tap). A band too thin to hold
-   * it falls back to the region's middle.
-   */
-  private addPagePlusY(): number {
-    const middle = this.height / 2;
-    const zone = this.proZone;
-    if (!this.state.proView || !zone) return middle;
-    const axis = this.proAxis();
-    const rowHeight = this.proRowHeightPx();
-    const top = rowForNumber(axis, zone.max) * rowHeight - this.cameraY;
-    const bottom = (rowForNumber(axis, zone.min) + 1) * rowHeight - this.cameraY;
-    const room = this.addPagePlusSize * (1 + 2 * ADD_PAGE_PLUS_BACKING) + 2 * ADD_PAGE_INSET;
-    return bottom - top < room ? middle : (top + bottom) / 2;
+    const top = this.state.proView ? -COLUMN_RULER_HEIGHT : 0;
+    return { left: 0, right: this.addPagePageWidth(), top, bottom: this.height };
   }
 
   /**
    * PUT THE BUTTON WHERE THE SONG ENDS: the container's x on the last column's right edge, read off
    * the offset notesColumnsContainer was just given (so the two cannot drift a frame apart), and the
-   * plus in the card's middle, where it stays however much of the card is on screen (ADD_PAGE_INSET's
-   * block): the card scrolls in with the plus on it.
+   * plus in the card's middle, where it stays however much of the card is on screen
+   * (ADD_PAGE_FILL_ALPHA's block): the card scrolls in with the plus on it. The card's middle in y
+   * is the middle of the canvas' height it covers, so the Pro View's camera never moves the plus.
    *
-   * Called from applyScrollPosition (every frame that moves the columns: a few number writes), from
-   * applyCameraY (the Pro View's plus follows the zone's band) and from drawNotesStage (every
-   * repaint, which is where a resize, a theme edit, a page added or a lock flip arrive); the
-   * GraphicsContexts are rebuilt only when the rect or the ink they were drawn at moved.
+   * Called from applyScrollPosition (every frame that moves the columns: a few number writes) and
+   * from drawNotesStage (every repaint, which is where a resize, a theme edit, a view switch, a page
+   * added or a lock flip arrive); the GraphicsContexts are rebuilt only when the rect or the ink
+   * they were drawn at moved.
    */
   private syncAddPage(): void {
     const shown = this.addPageShown();
     this.addPageContainer.visible = shown;
+    this.addPagePlusLayer.visible = shown;
     if (!shown) {
       this.setAddPageHover(false);
       return;
@@ -6278,21 +6297,26 @@ export class ComposerRenderer {
       this.addPageDrawn = { ...card, ink, backing, columnWidth };
       this.drawAddPage(card, ink, backing, columnWidth);
     }
-    this.addPageContainer.x =
-      this.notesColumnsContainer.x + this.state.columns.length * this.columnSize.width;
-    this.addPagePlus.x = (card.left + card.right) / 2;
-    this.addPagePlus.y = this.addPagePlusY();
+    const x = this.notesColumnsContainer.x + this.state.columns.length * this.columnSize.width;
+    this.addPageContainer.x = x;
+    this.addPagePlusLayer.x = x;
+    const middle = addPageMiddle(card);
+    this.addPagePlus.x = middle.x;
+    this.addPagePlus.y = middle.y;
   }
 
   /**
    * The card at its rect (addPageRect) with its ghost columns, and the plus at its own origin so
-   * syncAddPage places it by `x`/`y` alone; its size follows the card's height. The plus is ONE
-   * polygon rather than two crossing bars: two translucent bars would blend twice where they overlap
-   * and print a darker square in the middle.
+   * syncAddPage places it by `x`/`y` alone; its size follows the notes region's height (the Pro
+   * View's ruler bleed above it does not grow it). The plus is ONE polygon rather than two crossing
+   * bars: two translucent bars would blend twice where they overlap and print a darker square in
+   * the middle.
    *
    * THE PLUS STANDS ON A BACKING of the card's own colour (the canvas' clear colour, `backing`,
    * under the card's tint), so the ghost column line that runs down the page's middle - a bar edge,
-   * since a page is a whole number of bars - stops around it instead of striking through it.
+   * since a page is a whole number of bars - stops around it instead of striking through it. The
+   * backing is drawn in the CARD, at the spot syncAddPage puts the plus (addPageMiddle): it belongs
+   * under the zone's dim with the line it hides, while the plus is on the layer over the dim.
    */
   private drawAddPage(
     card: { left: number; right: number; top: number; bottom: number },
@@ -6306,21 +6330,20 @@ export class ComposerRenderer {
     graphics
       .rect(card.left, card.top, card.right - card.left, height)
       .fill({ color: ink, alpha: ADD_PAGE_FILL_ALPHA });
-    //THE GHOST COLUMNS: a dotted line on every inner column edge, one fill per strength. Dashes
-    //rather than a stroke pattern because pixi strokes have none; the run starts a gap below the
-    //border so no dash touches it.
+    //THE GHOST COLUMNS: a dotted line on every column edge from the top of the card to its bottom,
+    //one fill per strength. Dashes rather than a stroke pattern because pixi strokes have none. The
+    //left edge is the last real column's own; the right one is the page's last bar line, which
+    //marks where the page ends now that no border does.
     const count = Math.round((card.right - card.left) / columnWidth);
     const bar = this.state.beatMarks > 0 ? this.state.beatMarks : count;
     const period = ADD_PAGE_DASH + ADD_PAGE_DASH_GAP;
-    const dashTop = card.top + ADD_PAGE_DASH_GAP;
-    const dashBottom = card.bottom - ADD_PAGE_DASH_GAP;
     for (const onBar of [false, true]) {
       let drew = false;
-      for (let column = 1; column < count; column++) {
-        if ((column % bar === 0) !== onBar) continue;
+      for (let column = 1; column <= count; column++) {
+        if ((column % bar === 0 || column === count) !== onBar) continue;
         const x = card.left + column * columnWidth - ADD_PAGE_DIVIDER_WIDTH / 2;
-        for (let y = dashTop; y < dashBottom; y += period) {
-          graphics.rect(x, y, ADD_PAGE_DIVIDER_WIDTH, Math.min(ADD_PAGE_DASH, dashBottom - y));
+        for (let y = card.top; y < card.bottom; y += period) {
+          graphics.rect(x, y, ADD_PAGE_DIVIDER_WIDTH, Math.min(ADD_PAGE_DASH, card.bottom - y));
         }
         drew = true;
       }
@@ -6331,30 +6354,25 @@ export class ComposerRenderer {
         });
       }
     }
-    //the border last, over the dividers' ends, and INSIDE the rect (alignment 1): centred on it, half
-    //of it would lie over the last column and half off the region's top and bottom edges
-    graphics.rect(card.left, card.top, card.right - card.left, height).stroke({
-      color: ink,
-      alpha: ADD_PAGE_BORDER_ALPHA,
-      width: ADD_PAGE_BORDER_WIDTH,
-      alignment: 1,
-    });
     const size = clamp(
-      height * ADD_PAGE_PLUS_HEIGHT_FRACTION,
+      this.height * ADD_PAGE_PLUS_HEIGHT_FRACTION,
       ADD_PAGE_PLUS_MIN,
       ADD_PAGE_PLUS_MAX
     );
-    this.addPagePlusSize = size;
     const h = size / 2;
     const k = Math.max(1.5, (size * ADD_PAGE_PLUS_THICKNESS) / 2);
+    const pad = size * ADD_PAGE_PLUS_BACKING;
+    const middle = addPageMiddle(card);
+    const backingLeft = middle.x - h - pad;
+    const backingTop = middle.y - h - pad;
+    const backingSize = size + 2 * pad;
+    graphics
+      .roundRect(backingLeft, backingTop, backingSize, backingSize, ADD_PAGE_RADIUS)
+      .fill({ color: backing, alpha: 1 })
+      .roundRect(backingLeft, backingTop, backingSize, backingSize, ADD_PAGE_RADIUS)
+      .fill({ color: ink, alpha: ADD_PAGE_FILL_ALPHA });
     const plus = this.addPagePlus;
     plus.clear();
-    const pad = size * ADD_PAGE_PLUS_BACKING;
-    plus
-      .roundRect(-h - pad, -h - pad, size + 2 * pad, size + 2 * pad, ADD_PAGE_RADIUS)
-      .fill({ color: backing, alpha: 1 })
-      .roundRect(-h - pad, -h - pad, size + 2 * pad, size + 2 * pad, ADD_PAGE_RADIUS)
-      .fill({ color: ink, alpha: ADD_PAGE_FILL_ALPHA });
     //the same quadratic rounding the Pro View's arrow uses, for the same reason (drawProArrows)
     plus.roundShape(
       [
@@ -6379,7 +6397,9 @@ export class ComposerRenderer {
 
   /**
    * WHETHER A POINTER AT THESE CANVAS COORDINATES IS ON THE BUTTON: the card as it was last drawn,
-   * cut at the canvas' edges. Nothing past its left edge: that is the last column.
+   * cut at the canvas' edges. Nothing past its left edge: that is the last column. Nothing above
+   * the notes region either: in the Pro View the card reaches up behind the Column Ruler, and a
+   * press there is the ruler's (testRulerHitarea), as it is over the real columns.
    */
   private addPageHitAt(canvasX: number, canvasY: number): boolean {
     const card = this.addPageDrawn;
@@ -6389,14 +6409,16 @@ export class ComposerRenderer {
       return false;
     }
     const y = canvasY - composerNotesRegionY(this.state.proView, this.timelineHeight);
-    return y >= card.top && y <= card.bottom;
+    return y >= Math.max(card.top, 0) && y <= card.bottom;
   }
 
   /** The mouse hover: the button comes to full alpha and the cursor becomes a pointer. */
   private setAddPageHover(hovered: boolean): void {
     if (hovered === this.addPageHovered) return;
     this.addPageHovered = hovered;
-    this.addPageContainer.alpha = hovered ? 1 : ADD_PAGE_IDLE_ALPHA;
+    const alpha = hovered ? 1 : ADD_PAGE_IDLE_ALPHA;
+    this.addPageContainer.alpha = alpha;
+    this.addPagePlusLayer.alpha = alpha;
     this.notesColumnsContainer.cursor = hovered ? 'pointer' : 'default';
     this.notesApp?.render();
   }

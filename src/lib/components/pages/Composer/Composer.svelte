@@ -3273,7 +3273,7 @@
           {@render removeColumnIcon()}
         </CanvasTool>
         <!-- no add-page tool here: the canvas draws that button past the last column, where the
-             page it adds will be (ComposerRenderer's ADD_PAGE_INSET) -->
+             page it adds will be (ComposerRenderer's ADD_PAGE_FILL_ALPHA) -->
         <CanvasTool
           onclick={toggleTools}
           toggled={isToolsVisible}

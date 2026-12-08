@@ -288,9 +288,9 @@ const pixi = vi.hoisted(() => {
             counters.constructed.containers++
         }
 
-        //VARIADIC LIKE pixi's own (`addChild(...children)`, returning the first): the add-page
-        //button's container is built with one call for its card and its plus, and a one-argument
-        //fake silently dropped the plus
+        //VARIADIC LIKE pixi's own (`addChild(...children)`, returning the first): a renderer that
+        //builds a container with one call for several children must not lose all but the first,
+        //which a one-argument fake did silently (the add-page button's plus, once)
         addChild<T extends FakeContainer>(child: T, ...more: FakeContainer[]): T {
             for (const each of [child, ...more]) {
                 this.children.push(each)
@@ -1619,7 +1619,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
     //buttons sit correctly 489px lower. See 'the strip is under the notes region before the cache
     //debounce'.
     const [appAtInit] = pixi.applications.slice(appsBefore)
-    const stripYAtInit = appAtInit.stage.children[3].y
+    const stripYAtInit = appAtInit.stage.children[4].y
     //REQUIRED: init()'s theme callback schedules the ComposerCache behind a 50ms debounce. Without
     //waiting it out there is no cache, drawNotesStage early-returns, and every counter here reads
     //0 - which looks exactly like a perfectly optimised renderer.
@@ -1632,30 +1632,35 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
     //  [0] the column container, because FakeApplication.render pushes children[0].x into renderedX
     //      - the only channel for "the frame rendered the offset it computed" - and because it has
     //      to be UNDER the playhead;
-    //  [1] the ADD-PAGE BUTTON past the last column, a container of two Graphics (the page card and
-    //      its plus) right over the columns it continues. `eventMode: 'none'` - a tap on it is the
-    //      notes container's, decided by the renderer's own hit test - so its index decides only
-    //      that it draws over the columns and under the playhead;
-    //  [2] the playhead, a persistent Graphics added AFTER the columns so it draws over them; a line
+    //  [1] the ADD-PAGE BUTTON past the last column, a container of one Graphics (the page card)
+    //      right over the columns it continues. `eventMode: 'none'` - a tap on it is the notes
+    //      container's, decided by the renderer's own hit test - so its index decides only that it
+    //      draws over the columns and under the playhead;
+    //  [2] the add-page button's PLUS, a container of one Graphics, on its own layer so that in the
+    //      Pro View it draws over the zone's dim; here, with no zone, it lands right over the card;
+    //  [3] the playhead, a persistent Graphics added AFTER the columns so it draws over them; a line
     //      under the columns is invisible;
-    //  [3] the timeline strip, LAST, because pixi's EventBoundary walks children in REVERSE and
+    //  [4] the timeline strip, LAST, because pixi's EventBoundary walks children in REVERSE and
     //      returns on the first hit - so being last is what makes the strip decide a pointer before
     //      the notes container sees it. Draw order is free (the two regions never overlap in y), so
     //      hit order is the whole of why it is here.
     //THE PRO VIEW ADDS A SECOND CONTAINER TO THAT RULE and no third region to this one: the Column
     //Ruler's band is a later child than the columns and an earlier one than the strip, which is what
     //lets a press on it win over a press on a note while leaving the mini-timeline deciding first
-    //(mountPro states the eight, PART ELEVEN presses them). Nothing of it exists in THIS view - the
-    //stage is these four - which is the whole of the Compressed View's no-op claim.
+    //(mountPro states the nine, PART ELEVEN presses them). Nothing of it exists in THIS view - the
+    //stage is these five - which is the whole of the Compressed View's no-op claim.
     const [app] = pixi.applications.slice(appsBefore)
-    expect(app.stage.children).toHaveLength(4)
+    expect(app.stage.children).toHaveLength(5)
     const notesColumns = app.stage.children[0]
     const addPage: SceneNode = app.stage.children[1]
     expect(addPage.kind).toBe('containers')
-    expect(addPage.children.map(child => child.kind)).toEqual(['graphics', 'graphics'])
-    const playhead: SceneNode = app.stage.children[2]
+    expect(addPage.children.map(child => child.kind)).toEqual(['graphics'])
+    const addPagePlus: SceneNode = app.stage.children[2]
+    expect(addPagePlus.kind).toBe('containers')
+    expect(addPagePlus.children.map(child => child.kind)).toEqual(['graphics'])
+    const playhead: SceneNode = app.stage.children[3]
     expect(playhead.kind).toBe('graphics')
-    const strip = app.stage.children[3]
+    const strip = app.stage.children[4]
     expect(strip.kind).toBe('containers')
     expect(strip.children).toHaveLength(3)
     const timelineContent = strip.children[0]
@@ -1745,7 +1750,10 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         //...and the add-page button's card and plus, the last two: they are redrawn when the page
         //they stand for changes size (a resize, or a beat-marks change, since a page is a whole
         //number of bars), which no column paint accounts for
-        addPageClears: addPage.children.reduce((sum, child) => sum + child.clears, 0),
+        addPageClears: [...addPage.children, ...addPagePlus.children].reduce(
+            (sum, child) => sum + child.clears,
+            0
+        ),
         timelineClears: timelineContent.clears,
         containersCreated: counters.constructed.containers,
         containersDestroyed: counters.destroyed.containers,
@@ -7725,23 +7733,23 @@ describe('the Pro View pointer', () => {
         await vi.advanceTimersByTimeAsync(180)
         const [app] = pixi.applications.slice(appsBefore)
         //the Pro View's stage: columns, the add-page button, the zone's framing, the offscreen-note
-        //arrows, the playhead, the COLUMN RULER's band, the row-label strip, the mini-timeline.
-        //Stated here for the reason mount() states its own four - the LAST child is what pixi
-        //hit-tests first, and the notes container being [0] is what the emits below reach.
+        //arrows, the add-page button's plus, the playhead, the COLUMN RULER's band, the row-label
+        //strip, the mini-timeline. Stated here for the reason mount() states its own five - the
+        //LAST child is what pixi hit-tests first, and the notes container being [0] is what the
+        //emits below reach.
         //
         //The add-page button sits right over the columns and UNDER the zone's dim and lines, which
-        //frame it the way they frame a column. The ruler remains later than the notes container,
+        //frame it the way they frame a column; its plus is OVER them, so the camera can never leave
+        //it dimmed. The ruler remains later than the notes container,
         //which lets its press win over a note. The row-label strip is later still so its backing
         //and pitch labels draw above the ruler at the left edge; eventMode `none` makes that a
         //draw-order relationship only. The timeline is last and keeps deciding first over its own
         //band. PART TEN reads the band through this same index and PART ELEVEN presses it.
-        expect(app.stage.children).toHaveLength(8)
+        expect(app.stage.children).toHaveLength(9)
         const notesColumns = app.stage.children[0]
-        expect(app.stage.children[1].children.map(child => child.kind)).toEqual([
-            'graphics',
-            'graphics',
-        ])
-        const proStrip = app.stage.children[6]
+        expect(app.stage.children[1].children.map(child => child.kind)).toEqual(['graphics'])
+        expect(app.stage.children[4].children.map(child => child.kind)).toEqual(['graphics'])
+        const proStrip = app.stage.children[7]
 
         //THE VIEW FUNCTION, restated from the same modules the renderer reads it from (see this
         //part's import note): the axis this song draws on, the row height this region gives EVERY
@@ -9100,12 +9108,12 @@ describe('the Column Ruler', () => {
         //draw()'s pro branch, and there is no draw before the first cache
         await vi.advanceTimersByTimeAsync(180)
         const [app] = pixi.applications.slice(appsBefore)
-        //PART NINE's eight in the Pro View, mount()'s four in the Compressed one - the whole of
+        //PART NINE's nine in the Pro View, mount()'s five in the Compressed one - the whole of
         //what this part's first row is about
-        expect(app.stage.children).toHaveLength(proView ? 8 : 4)
+        expect(app.stage.children).toHaveLength(proView ? 9 : 5)
         const notesColumns = app.stage.children[0]
         //After the notes and before the inert pitch strip - see mountPro for both orderings.
-        const band = proView ? app.stage.children[5] : null
+        const band = proView ? app.stage.children[6] : null
         const content = band ? band.children[0] : null
         //THE BAND'S THREE CHILDREN since 2026-08-29: the scrolling content, the hover ghost, and the
         //playhead's own flag last so a hovered column that is also the playhead's draws under it.
@@ -9830,19 +9838,19 @@ describe('the Ruler Scrub', () => {
         //painted and the overlay these rows read does not exist
         await vi.advanceTimersByTimeAsync(180)
         const [app] = pixi.applications.slice(appsBefore)
-        expect(app.stage.children).toHaveLength(8)
+        expect(app.stage.children).toHaveLength(9)
         const notesColumns = app.stage.children[0]
-        const band = app.stage.children[5]
+        const band = app.stage.children[6]
         //the band's three children: content, hover ghost, the playhead's flag. The PLAYHEAD's line
-        //rides the same seam - it is stage child 4, moved by an `x` OFFSET from the anchor it was
+        //rides the same seam - it is stage child 5, moved by an `x` OFFSET from the anchor it was
         //drawn at, so `playheadOffset` below is what says the whole mark travelled and not just the
         //part standing in the band.
         const hoverFlag = band.children[1] as unknown as {x: number, visible: boolean, alpha: number}
         const flag = band.children[2] as unknown as {x: number, visible: boolean, alpha: number}
-        //stage child 4 in the Pro View: columns, the add-page button, the zone's framing, the
-        //offscreen-note arrows, the PLAYHEAD, the ruler's band, the row-label strip, the
-        //mini-timeline (see mountPro).
-        const playheadGraphics = app.stage.children[4] as unknown as {x: number, visible: boolean}
+        //stage child 5 in the Pro View: columns, the add-page button, the zone's framing, the
+        //offscreen-note arrows, the add-page plus, the PLAYHEAD, the ruler's band, the row-label
+        //strip, the mini-timeline (see mountPro).
+        const playheadGraphics = app.stage.children[5] as unknown as {x: number, visible: boolean}
         const geometry = () => {
             if (!reported) throw new Error('the renderer reported no geometry')
             return reported
