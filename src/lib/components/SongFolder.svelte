@@ -16,6 +16,7 @@
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
   import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
+  import AppSelect from './inputs/AppSelect.svelte';
   import FaEllipsisH from './icons/FaEllipsisH.svelte';
   import FolderSyncMark from './music/FolderSyncMark.svelte';
   import TickBox from './inputs/TickBox.svelte';
@@ -30,9 +31,8 @@
   import { language } from '$i18n/binding.svelte';
 
   // CSS (.folder/.folder-header/.folder-header-button/.folder-name) lives in
-  // this file's own style block at the bottom. `.dropdown-select` on the
-  // filter dropdown below stays in global App.css - four song-row components
-  // render that same class.
+  // this file's own style block at the bottom. The sort select in the folder's
+  // menu is AppSelect's row variant, styled by AppSelect itself.
   //
   // (Careful with comments in this file now that it carries a style block:
   // spelling a literal style or script tag name in brackets makes
@@ -147,8 +147,7 @@
     }
   }
 
-  function changeFilterType(e: Event & { currentTarget: EventTarget & HTMLSelectElement }) {
-    const filterType = e.currentTarget.value as FolderFilterType;
+  function changeFilterType(filterType: FolderFilterType) {
     data.set({ filterType });
     folderStore.updateFolder(data);
   }
@@ -247,16 +246,17 @@
         </FloatingDropdownRow>
         <FloatingDropdownRow style="padding:0 0.4rem">
           <FloatingDropdownIcon><IconFilter /></FloatingDropdownIcon>
-          <select
-            class="dropdown-select"
-            aria-label={t('menu:folder_sort')}
+          <AppSelect
+            variant="row"
+            label={t('menu:folder_sort')}
+            surface="songs.folder-sort"
             value={data.filterType}
-            onchange={changeFilterType}
-          >
-            {#each FOLDER_FILTER_TYPES as folderType (folderType)}
-              <option value={folderType}>{t(`menu:filter_${folderType}`)}</option>
-            {/each}
-          </select>
+            options={FOLDER_FILTER_TYPES.map((folderType) => ({
+              value: folderType,
+              label: t(`menu:filter_${folderType}`),
+            }))}
+            onChange={changeFilterType}
+          />
         </FloatingDropdownRow>
         <FloatingDropdownRow onclick={downloadFolder}>
           <FloatingDropdownIcon><IconDownload /></FloatingDropdownIcon>

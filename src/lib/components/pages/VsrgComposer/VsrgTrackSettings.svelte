@@ -95,6 +95,8 @@
       <InstrumentSelect
         style="width:8rem"
         selected={track.instrument.name}
+        label={t('common:instrument')}
+        surface="vsrg-composer.track-instrument"
         onChange={(name) => {
           const previous = identity();
           //a setting belongs to the instrument that declared it (ADR-0018): a swap starts the new
@@ -108,17 +110,16 @@
       {t('common:pitch')}
       <PitchSelect
         style="width:8rem"
-        selected={track.instrument.pitch as Pitch}
+        selected={track.instrument.pitch as Pitch | ''}
+        unsetLabel="{t('instrument_settings:use_song_pitch')} ({songPitch})"
+        label={t('common:pitch')}
+        surface="vsrg-composer.track-pitch"
         onChange={(pitch) => {
           const previous = identity();
           track.instrument.set({ pitch });
           onChange(track, previous);
         }}
-      >
-        <option value="">
-          {t('instrument_settings:use_song_pitch')} ({songPitch})
-        </option>
-      </PitchSelect>
+      />
     </Row>
     <Row align="center" style="margin-top:1rem">
       {t('instrument_settings:volume')}

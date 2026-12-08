@@ -19,59 +19,53 @@
   import { capitalize } from '$core/utils/Utilities';
   import { language, tInstrument } from '$i18n/binding.svelte';
   import type { InstrumentName } from '$core/types';
+  import type { SurfaceName } from '$cmp/shell/closesOnBack.svelte';
+  import AppSelect, { type AppSelectItem } from './AppSelect.svelte';
 
   let {
     selected,
     onChange,
+    surface,
+    label,
+    labelledby,
     style = '',
     class: cls = '',
     disabled = false,
   }: {
     selected: InstrumentName;
     onChange: (instrument: InstrumentName) => void;
+    surface: SurfaceName;
+    label?: string;
+    labelledby?: string;
     style?: string;
     class?: ClassValue;
     disabled?: boolean;
   } = $props();
-
-  function handleChange(e: Event & { currentTarget: EventTarget & HTMLSelectElement }) {
-    onChange(e.currentTarget.value);
-    e.currentTarget.blur();
-  }
 
   // The shared menu order (instrumentOrder.ts): alphabetical by what the user reads, so both
   // the collator and the labels come from the active language. `language()` (not raw
   // `i18n.language`) reads the i18n binding's reactive tick, so switching language re-sorts.
   const sortedGroups = $derived(sortInstrumentGroups(groupEntries, language(), tInstrument));
 
-  // The look, the theme-coloured chevron included, is App.css's `.app-select`.
+  // One group is a plain list; several are headed groups, one per name prefix.
+  const options = $derived<AppSelectItem<InstrumentName>[]>(
+    sortedGroups.length === 1
+      ? sortedGroups[0][1].map((name) => ({ value: name, label: tInstrument(name) }))
+      : sortedGroups.map(([prefix, names]) => ({
+          group: capitalize(prefix),
+          options: names.map((name) => ({ value: name, label: tInstrument(name) })),
+        }))
+  );
 </script>
 
-<select
-  class={['app-select', cls]}
-  style="width:100%;{style}"
-  onchange={handleChange}
+<AppSelect
   value={selected}
+  {options}
+  {onChange}
+  {surface}
+  {label}
+  {labelledby}
   {disabled}
->
-  {#if sortedGroups.length === 1}
-    {#each sortedGroups[0][1] as ins (ins)}
-      <option value={ins}>{tInstrument(ins)}</option>
-    {/each}
-  {:else}
-    {#each sortedGroups as [prefix, ins] (prefix)}
-      <optgroup label={capitalize(prefix)}>
-        {#each ins as instrumentName (instrumentName)}
-          <option value={instrumentName}>{tInstrument(instrumentName)}</option>
-        {/each}
-      </optgroup>
-    {/each}
-  {/if}
-</select>
-
-<style>
-  /* This file's options render in its own template, so plain scoped CSS reaches them. */
-  .app-select option:checked {
-    color: var(--accent);
-  }
-</style>
+  style="width:100%;{style}"
+  class={cls}
+/>

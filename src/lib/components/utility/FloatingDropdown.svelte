@@ -1,72 +1,15 @@
 <script module lang="ts">
-  // App-wide "at most one dropdown open" rule: opening any instance closes the
-  // one that was open before it. Without this each instance only knew its own
-  // `isActive`, so the 3-dots menus of several song rows stayed open together
-  // (clicking another row's toggle is a <button>, which `hasFocusable` below
-  // deliberately exempts from click-outside, so nothing closed the first one).
-  type OpenDropdown = { close: () => void };
-
-  // Plain module variable, not `$state`: nothing renders from it, it only routes
-  // one close call to one instance. Only a click ever writes it, so it stays null
-  // through prerendering.
-  let openDropdown: OpenDropdown | null = null;
-
-  /** Pixels left free between a menu bounded by the screen and the screen's edge. */
-  const MENU_MARGIN = 8;
   /** The least a bounded menu is tall, in pixels: a row or two, whatever the screen. */
   const MENU_MIN = 96;
+  /** Pixels left free between a menu bounded by the screen and the screen's edge. */
+  const MENU_MARGIN = 8;
   /** Space between a menu and its button, in rem: the arrow's tip spans it. */
   const MENU_GAP = 0.5;
   /** How far, in pixels, the arrow's middle keeps from the menu's sides: its half-width (8px in
    *  the CSS) past the menu's rounded corners. */
   const ARROW_INSET = 15;
-
-  /** The part of the window a menu may cover, in pixels: the whole window, less the App's rail. */
-  interface Room {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-  }
-
-  /**
-   * The window less the App's rail (MenuSidebar's `.menu`): its right edge where it is a column at
-   * the left (landscape), its top edge where it is a bar along the bottom (portrait). A rail slid
-   * out of the window takes nothing.
-   */
-  function freeRoom(): Room {
-    const room = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-    for (const rail of document.querySelectorAll('.menu-wrapper > .menu')) {
-      const box = rail.getBoundingClientRect();
-      const shown =
-        box.width > 0 &&
-        box.height > 0 &&
-        box.right > 0 &&
-        box.bottom > 0 &&
-        box.left < room.right &&
-        box.top < room.bottom;
-      if (!shown) continue;
-      if (box.height >= box.width) {
-        if (box.left < room.right / 2) room.left = Math.max(room.left, box.right);
-      } else if (box.top > room.bottom / 2) {
-        room.bottom = Math.min(room.bottom, box.top);
-      }
-    }
-    return room;
-  }
-
-  function openExclusively(instance: OpenDropdown) {
-    // Claim the token BEFORE closing the previous instance: that instance's
-    // close() calls releaseIfOpen on itself, which would otherwise clear the
-    // token we just set and leave nothing registered as open.
-    const previous = openDropdown;
-    openDropdown = instance;
-    if (previous && previous !== instance) previous.close();
-  }
-
-  function releaseIfOpen(instance: OpenDropdown) {
-    if (openDropdown === instance) openDropdown = null;
-  }
+  /** How far the menu's glass reaches past its box, so its edges are blurred too (its CSS: 24px). */
+  const GLASS_REACH = 24;
 </script>
 
 <script lang="ts">
@@ -77,11 +20,13 @@
   import { provideFloatingDropdown } from './floatingDropdown';
   import { t } from '$i18n/binding.svelte';
   import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
+  import { freeRoom, glassBlurs, openOver, released, type AnchoredLayer } from './anchoredLayers';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
-  // bottom. `.dropdown-select` - the dropdown some callers put inside a
-  // dropdown row - stays in global App.css: five different components
-  // render it.
+  // bottom. A select some callers put inside a dropdown row is AppSelect's
+  // row variant: its list opens over this menu, which stays open under it
+  // (anchoredLayers.ts), and a press in that list is not a press outside
+  // (its popover carries `ignore_click_outside`).
   //
   // (Careful with comments in this file now that it carries a style block:
   // spelling a literal style or script tag name in brackets makes
@@ -135,12 +80,20 @@
   let at: { left: number; top: number | null; bottom: number | null } | null = $state(null);
   let up = $state(false);
   let bound: number | null = $state(null);
-  // The panel is the popover: the menu's box (border, colours, shadow), placed and animated, with
-  // the arrow on its edge facing the button drawn as part of it (so that the two are rounded to the
-  // screen's pixels, and animated, as one). The rows are in the list (ref) inside it, which
-  // scrolls where the menu is bounded; the arrow outside the list is not clipped by that.
+  // The panel is the popover, placed in the window's pixels, with the arrow on its edge facing the
+  // button drawn as part of it (so that the two are rounded to the screen's pixels as one). The
+  // menu's box is two layers under the rows: its surface (glassLayer), reaching past the box so
+  // that its edges are blurred too, and its edge (frame: border, shadow). The two are shown by
+  // growing clips as the menu opens (unroll()) while the panel itself is never clipped, faded or
+  // filtered: any of those would cut the glass's blur off from the page.
+  // The rows are in the list (ref) above it, which scrolls where the menu is bounded; the arrow
+  // outside the list is not clipped by that.
   let panel: HTMLDivElement | undefined = $state();
+  let glassLayer: HTMLDivElement | undefined = $state();
+  let frame: HTMLDivElement | undefined = $state();
   let ref: HTMLDivElement | undefined = $state();
+  /** Whether the menu is drawn as the App's glass: where the glass blurs (glassBlurs). */
+  let glass = $state(false);
   /** Where the arrow's tip is, in pixels from the panel's left edge: the button's middle, kept off
    *  the menu's corners. */
   let arrowX: number | null = $state(null);
@@ -160,12 +113,15 @@
     });
   }
 
-  // Identity for the module-level single-open token; `close` is what another
-  // instance calls when it supersedes this one. Note this ignores
-  // `ignoreClickOutside`: being superseded is not a click-outside, and the
-  // single-open rule wins even mid-rename - the caller's `onClose` still runs,
-  // so its rename state is reset rather than stranded on a closed menu.
-  const instance: OpenDropdown = { close };
+  // This menu as the one-open rule (./anchoredLayers.ts) sees it; `close` is what another menu or
+  // list calls when it supersedes this one. Note this ignores `ignoreClickOutside`: being
+  // superseded is not a click-outside, and the single-open rule wins even mid-rename - the
+  // caller's `onClose` still runs, so its rename state is reset rather than stranded on a closed
+  // menu. It holds what is in its panel: a select in one of its rows opens over it, not instead.
+  const instance: AnchoredLayer = {
+    close,
+    holds: (node) => panel?.contains(node) ?? false,
+  };
   // A row inside may close the menu (./floatingDropdown.ts); none of the App's own rows does.
   provideFloatingDropdown({ close });
 
@@ -178,7 +134,7 @@
     arrowX = null;
     up = false;
     bound = null;
-    releaseIfOpen(instance);
+    released(instance);
     onClose?.();
   }
 
@@ -204,10 +160,10 @@
     document.addEventListener('click', handleClickOutside);
     return () => {
       document.removeEventListener('click', handleClickOutside);
-      // Also covers destroy-while-open: a token left pointing at a torn-down
-      // instance would have the next `openExclusively` close a dead component.
-      // No `onClose` here - whatever this component is inside is going away.
-      releaseIfOpen(instance);
+      // Also covers destroy-while-open: a torn-down menu left noted as open would have the next
+      // `openOver` close a dead component. No `onClose` here - whatever this component is inside
+      // is going away.
+      released(instance);
     };
   });
 
@@ -312,7 +268,10 @@
       return;
     }
     isActive = true;
-    openExclusively(instance);
+    if (panel?.parentElement) {
+      openOver(instance, panel.parentElement);
+      glass = glassBlurs(panel.parentElement);
+    }
     // Shown at once, so that it is measured before it is first drawn.
     flushSync();
     try {
@@ -321,6 +280,62 @@
       // No popovers in this browser: the menu is drawn in the page (hide()).
     }
     place();
+    flushSync();
+    unroll();
+  }
+
+  /**
+   * The opening, as AppSelect's: the menu unrolls from its edge facing the button, its glass shown
+   * by a clip that grows away from there while the rows fade and slide in under the same clip. The
+   * glass itself is never moved, scaled or faded, so its blur is never redrawn for a moving or
+   * fading surface; the arrow is there from the first frame. The clip reaches 48 px past the
+   * three free edges, the shadow with them, so nothing changes as the animation ends and the clip
+   * is dropped. Literal px keyframes through WAAPI (a var() in composited keyframes is the
+   * compositor bug Chrome has).
+   */
+  function unroll() {
+    if (!glassLayer?.animate || !frame || !panel || !ref) return;
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      ref.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 90 });
+      return;
+    }
+    const timing = { duration: 130, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    // The edge (border, shadow) starts a whole menu's height back, toward the button, and slides
+    // out with the glass's moving edge: the shadow is cast by that edge, never below it.
+    const outer = panel.offsetHeight;
+    frame.animate(
+      [{ transform: `translateY(${up ? outer : -outer}px)` }, { transform: 'none' }],
+      timing
+    );
+    // The glass's own clip, the box inside the border, its far edge drawn in to the button's side.
+    const edges = getComputedStyle(frame);
+    const corner = `${Math.max(0, (parseFloat(edges.borderTopLeftRadius) || 0) - (parseFloat(edges.borderLeftWidth) || 0))}px`;
+    const g = GLASS_REACH;
+    const inner = panel.clientHeight;
+    glassLayer.animate(
+      [
+        {
+          clipPath: up
+            ? `inset(${g + inner}px ${g}px ${g}px ${g}px round ${corner})`
+            : `inset(${g}px ${g}px ${g + inner}px ${g}px round ${corner})`,
+        },
+        { clipPath: `inset(${g}px ${g}px ${g}px ${g}px round ${corner})` },
+      ],
+      timing
+    );
+    // The rows, shown by the same moving edge (their tooltips may reach out sideways).
+    const rows = ref.offsetHeight;
+    ref.animate(
+      [
+        {
+          clipPath: up ? `inset(${rows}px -48px 0px -48px)` : `inset(0px -48px ${rows}px -48px)`,
+          opacity: 0,
+          transform: `translateY(${up ? 8 : -8}px)`,
+        },
+        { clipPath: 'inset(0px -48px 0px -48px)', opacity: 1, transform: 'none' },
+      ],
+      timing
+    );
   }
 </script>
 
@@ -372,13 +387,21 @@
   <div
     bind:this={panel}
     popover="manual"
-    class={['floating-dropdown-panel', up && 'floating-dropdown-panel-up']}
+    class={[
+      'floating-dropdown-panel',
+      up && 'floating-dropdown-panel-up',
+      glass && 'floating-dropdown-panel-glass',
+    ]}
     style:left={at === null ? undefined : `${at.left}px`}
     style:top={at === null ? undefined : at.top === null ? 'auto' : `${at.top}px`}
     style:bottom={at?.bottom == null ? undefined : `${at.bottom}px`}
     style:--arrow-x={arrowX === null ? undefined : `${arrowX}px`}
-    style:transform-origin={`${arrowX === null ? 'center' : `${arrowX}px`} ${up ? 'bottom' : 'top'}`}
   >
+    <div bind:this={glassLayer} class="floating-dropdown-glass" aria-hidden="true"></div>
+    <div class="floating-dropdown-frame" aria-hidden="true">
+      <div bind:this={frame} class="floating-dropdown-frame-box"></div>
+    </div>
+    <div class="floating-dropdown-frame-near" aria-hidden="true"></div>
     <div
       bind:this={ref}
       class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
@@ -391,9 +414,9 @@
 
 <style>
   .floating-dropdown-panel {
-    box-shadow:
-      0 20px 25px -5px rgb(0 0 0 / 0.2),
-      0 8px 10px -6px rgb(0 0 0 / 0.2);
+    /* The menu's surface, solid or (as glass) see-through: the glass layer's and the arrow's. */
+    --panel-solid: var(--primary);
+    --panel-bg: var(--panel-solid);
     display: none;
     /* In the top layer, placed in the window's pixels (place()); its own width whatever its
        place, so that it is measured the same wherever it goes. The popover's own inset, margin,
@@ -407,17 +430,131 @@
     width: max-content;
     max-width: calc(100vw - 16px);
     overflow: visible;
-    transform-origin: top;
-    /* Its opening animation (fadeIn) scales it with nothing more. */
-    --existing-transform: scale(1);
     z-index: 100;
-    background-color: var(--primary);
+    /* Transparent, and drawn by the glass layer over it: kept so that everything measured from the
+       panel's edges (place(), the arrow below) is where it was when the panel drew its own. */
+    border: solid 1px transparent;
+    background: none;
     color: var(--primary-text);
+  }
+
+  /* The menu's surface under its rows, reaching 24px (GLASS_REACH) past every edge of its box and
+     clipped back to the box inside its border. A blur reads only what is under its own box, and at
+     that box's edges it has nothing beyond to blend with: what ran under the menu's edge stayed
+     sharp there. Its own layer, so that the opening's clip is on it and never on the panel (see
+     `glassLayer` in the script). */
+  .floating-dropdown-glass {
+    position: absolute;
+    inset: -24px;
+    clip-path: inset(24px round calc(0.4rem - 1px));
+    background-color: var(--panel-bg);
+    pointer-events: none;
+  }
+
+  /* Over the surface, the menu's edge: the border and the shadow, the box as the panel drew it. */
+  /* The box that draws it slides out as the menu opens (unroll()), inside a holder reaching 48px
+     past the menu's sides and far edge for the shadow, and fading out over 1rem at the edge the
+     menu opens from (the button's): there the box is hidden until it arrives, and the shadow its
+     sides cast meets that edge softly rather than cut along a line. */
+  .floating-dropdown-frame {
+    position: absolute;
+    top: -1px;
+    left: -49px;
+    right: -49px;
+    bottom: -49px;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1rem);
+    mask-image: linear-gradient(to bottom, transparent, #000 1rem);
+  }
+
+  .floating-dropdown-panel-up .floating-dropdown-frame {
+    top: -49px;
+    bottom: -1px;
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 1rem);
+    mask-image: linear-gradient(to top, transparent, #000 1rem);
+  }
+
+  /* The box: the sides, the far edge, the shadow, the menu's own size inside the holder. Its edge
+     on the button's side is the near piece's, which does not move while the box slides out (the
+     arrow stands on it). */
+  .floating-dropdown-frame-box {
+    position: absolute;
+    top: 0;
+    left: 48px;
+    right: 48px;
+    bottom: 48px;
     border: solid 1px var(--secondary);
+    border-top-width: 0;
     border-radius: 0.4rem;
+    box-shadow:
+      0 20px 25px -5px rgb(0 0 0 / 0.2),
+      0 8px 10px -6px rgb(0 0 0 / 0.2);
+  }
+
+  .floating-dropdown-panel-up .floating-dropdown-frame-box {
+    top: 48px;
+    bottom: 0;
+    border-top-width: 1px;
+    border-bottom-width: 0;
+  }
+
+  /* The near piece: the border on the button's side, its corners and the sides down past the
+     holder's fade, still while the box slides. */
+  .floating-dropdown-frame-near {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    right: -1px;
+    height: 1rem;
+    border: solid 1px var(--secondary);
+    border-bottom: none;
+    border-radius: 0.4rem 0.4rem 0 0;
+    pointer-events: none;
+  }
+
+  .floating-dropdown-panel-up .floating-dropdown-frame-near {
+    top: auto;
+    bottom: -1px;
+    border-top: none;
+    border-bottom: solid 1px var(--secondary);
+    border-radius: 0 0 0.4rem 0.4rem;
+  }
+
+  /* GLASS from the first frame, where the App's glass blurs: a surface a little see-through over a
+     blur of what lies under the menu, as AppSelect's lists. The arrow's fill (::after) is a glass of its
+     own beside the box's, not inside it: a blur inside another blurred element sees only that
+     element, never the page. */
+  .floating-dropdown-panel-glass {
+    --panel-bg: color-mix(in oklab, var(--panel-solid) 94%, transparent);
+  }
+
+  .floating-dropdown-panel-glass .floating-dropdown-glass,
+  .floating-dropdown-panel-glass::after {
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    backdrop-filter: blur(12px) saturate(1.2);
+  }
+
+  /* On glass, a menu's row (FloatingDropdownRow, always flat) is the menu's own surface, not one
+     of its own: solid rows would stripe the glass. A row the mouse is on is lit as AppSelect's
+     options are (pointer-only, as App.css's `.app-button:hover` explains). */
+  .floating-dropdown-panel-glass
+    .floating-dropdown-children
+    :global(.app-button-flat:not(.active)) {
+    background-color: transparent;
+  }
+
+  @media (hover: hover) {
+    .floating-dropdown-panel-glass
+      .floating-dropdown-children
+      :global(.app-button-flat:not(.active):not(:disabled):hover) {
+      background-color: color-mix(in oklab, var(--primary-text) 10%, transparent);
+      filter: none;
+    }
   }
 
   .floating-dropdown-children {
+    /* Above the glass layer, which is positioned and so would paint over rows that are not. */
+    position: relative;
     display: flex;
     flex-direction: column;
     padding: 0.2rem;
@@ -445,16 +582,21 @@
     pointer-events: none;
   }
 
+  /* The outline is a ring, the fill's shape cut out of it: under a see-through fill a solid
+     triangle would tint the whole arrow with the border's colour. */
   .floating-dropdown-panel::before {
     height: 8px;
     background-color: var(--secondary);
-    clip-path: path('M 0 8 L 6.5 1.5 Q 8 0 9.5 1.5 L 16 8 Z');
+    clip-path: path(
+      evenodd,
+      'M 0 8 L 6.5 1.5 Q 8 0 9.5 1.5 L 16 8 Z M 1.414 8 L 6.6 2.81 Q 8 1.1 9.4 2.81 L 14.586 8 Z'
+    );
   }
 
   /* 1px in from a 45 degree side is 1.414px across: its sides run 1.414px inside the outline's. */
   .floating-dropdown-panel::after {
     height: 9px;
-    background-color: var(--primary);
+    background-color: var(--panel-bg);
     clip-path: path('M 1.414 8 L 6.6 2.81 Q 8 1.1 9.4 2.81 L 14.586 8 L 14.586 9 L 1.414 9 Z');
   }
 
@@ -500,11 +642,8 @@
     position: relative;
   }
 
+  /* Its opening is unroll()'s, run as it opens. */
   .floating-dropdown-active .floating-dropdown-panel {
     display: block;
-    animation:
-      fadeIn 0.2s,
-      delayBackdrop 0.2s;
-    animation-fill-mode: forwards;
   }
 </style>

@@ -10,7 +10,7 @@
   import type { VsrgSong } from '$core/Songs/VsrgSong.svelte';
   import { t } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
-  import Select from '$cmp/inputs/Select.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import MultipleOptionSlider, { type Option } from '$cmp/MultipleOptionSlider.svelte';
 
   let {
@@ -113,29 +113,28 @@
     />
   </div>
   <div class="flex-centered" style="height:100%">
-    <Select
+    <AppSelect
       value={tempoChanger}
-      onchange={(e) => onTempoChangerChange(Number(e.currentTarget.value))}
+      options={VSRG_TEMPO_CHANGER.map((changer) => ({
+        value: changer,
+        label: `${changer * 100}%`,
+      }))}
+      onChange={onTempoChangerChange}
+      label={t('composer:tempo')}
+      surface="vsrg-composer.tempo"
       style="width:5rem;height:100%;border-radius:0.4rem;margin-right:0.6rem"
-    >
-      {#each VSRG_TEMPO_CHANGER as changer (changer)}
-        <option value={changer}>
-          {changer * 100}%
-        </option>
-      {/each}
-    </Select>
-    <Select
+    />
+    <AppSelect
       value={selectedSnapPoint}
-      onchange={(e) => {
-        const parsed = parseInt(e.currentTarget.value) as SnapPoint;
-        onSnapPointChange(parsed);
-      }}
+      options={snapPoints.map((snapPoint) => ({
+        value: snapPoint,
+        label: `${t('vsrg_composer:snap')}: 1/${snapPoint}`,
+      }))}
+      onChange={onSnapPointChange}
+      label={t('vsrg_composer:snap')}
+      surface="vsrg-composer.snap"
       style="width:6rem;height:100%;border-radius:0.4rem"
-    >
-      {#each snapPoints as snapPoint (snapPoint)}
-        <option value={snapPoint}>{t('vsrg_composer:snap')}: 1/{snapPoint}</option>
-      {/each}
-    </Select>
+    />
     <AppButton class="vsrg-play-button flex-centered" onclick={togglePlay}>
       {#if isPlaying}
         {@render faPauseIcon()}

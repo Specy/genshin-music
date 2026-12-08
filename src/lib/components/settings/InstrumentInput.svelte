@@ -63,7 +63,13 @@
 <div class="instrument-picker">
   <div class="instrument-picker-line">
     {@render title?.()}
-    <InstrumentSelect selected={instrument} onChange={handleInstrument} style="width:7.5rem" />
+    <InstrumentSelect
+      selected={instrument}
+      onChange={handleInstrument}
+      label={t('common:instrument')}
+      surface="settings.instrument"
+      style="width:7.5rem"
+    />
   </div>
   <!-- the settings every instrument has first; the instrument's own always come after them -->
   <label class="instrument-picker-line">

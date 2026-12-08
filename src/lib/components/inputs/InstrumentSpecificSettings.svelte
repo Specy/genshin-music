@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { InstrumentName } from '$core/types';
-  import Select from './Select.svelte';
+  import AppSelect from './AppSelect.svelte';
   import { t, tInstrument, tVariant } from '$i18n/binding.svelte';
   import {
     type InstrumentSettingValues,
@@ -34,6 +34,7 @@
     selectStyle?: string;
   } = $props();
 
+  const uid = $props.id();
   const variant = $derived(variantSettingOf(instrument));
   const resolved = $derived(resolveInstrumentSettings(instrument, settings));
 </script>
@@ -43,20 +44,22 @@
     <div class="instrument-specific-caption">
       {t('instrument_settings:only_for', { instrument: tInstrument(instrument) })}
     </div>
-    <!-- a <label>, so the select is announced by the name written beside it -->
-    <label class="instrument-specific-row">
-      <span>{t('instrument_settings:variant')}</span>
-      <Select
-        style="padding:0.3rem;width:8rem;text-align:left;{selectStyle}"
+    <!-- the select is announced by the name written beside it -->
+    <div class="instrument-specific-row">
+      <span id="{uid}-variant">{t('instrument_settings:variant')}</span>
+      <AppSelect
+        style="width:8rem;{selectStyle}"
         value={String(resolved[variant.id])}
+        options={variant.definition.options.map((option) => ({
+          value: option.id,
+          label: tVariant(instrument, option.id),
+        }))}
         {disabled}
-        onchange={(e) => onChange({ ...resolved, [variant.id]: e.currentTarget.value })}
-      >
-        {#each variant.definition.options as option (option.id)}
-          <option value={option.id}>{tVariant(instrument, option.id)}</option>
-        {/each}
-      </Select>
-    </label>
+        labelledby="{uid}-variant"
+        surface="instrument.variant-select"
+        onChange={(id) => onChange({ ...resolved, [variant.id]: id })}
+      />
+    </div>
   </div>
 {/if}
 

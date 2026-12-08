@@ -17,6 +17,7 @@ import InstrumentSettingsPopup from '../src/lib/components/pages/Composer/Instru
 import {ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, InstrumentData} from './imports'
 import {getSoundingTable, gridRowForNumber, nominalToNumber, noteIdToButton, numberToButton} from '$core/Songs/noteIds'
 import {InstrumentPickSession} from '$cmp/pages/Composer/instrumentPickSession'
+import {pick, selectOffering} from './appSelect'
 
 type Mounted = ReturnType<typeof mount>
 
@@ -56,15 +57,11 @@ describe('the composer layer panel rewrites the track it edits', () => {
         flushSync()
     }
 
-    /** Pick a `<select>` by one of its option values, then choose `value` on it. */
+    /** Find a select by one of its option values, then pick `value` on it. */
     function choose(optionOfThisSelect: string, value: string) {
-        const selects = [...target.querySelectorAll('select')]
-        const select = selects.find(candidate =>
-            [...candidate.options].some(option => option.value === optionOfThisSelect))
-        if (!select) throw new Error(`no <select> offering ${optionOfThisSelect}`)
-        select.value = value
-        select.dispatchEvent(new Event('change', {bubbles: true}))
-        flushSync()
+        const select = selectOffering(target, optionOfThisSelect)
+        if (!select) throw new Error(`no select offering ${optionOfThisSelect}`)
+        pick(select, value)
     }
 
     beforeEach(() => {
@@ -137,9 +134,9 @@ describe('the composer layer panel rewrites the track it edits', () => {
             .toEqual({row: gridRowForNumber(host, 'C', stranded).row, stranded: false, accidental: 0})
     })
 
-    it('an audition through the instrument <select> and back leaves the song as it was', () => {
+    it('an audition through the instrument select and back leaves the song as it was', () => {
         //THE REPORTED FLOW, through the real control (user report 2026-11-01): every instrument of
-        //the roster picked in turn - a long audition, one pick per focus of the <select> - and then
+        //the roster picked in turn - a long audition, one pick per opening of the list - and then
         //the original again. Each pick swaps from the original, so the track ends exactly where it
         //began. The NOTES alone cannot tell (swaps between rigid instruments reverse exactly since
         //the register fix); the history is what proves the run was one audition
@@ -149,8 +146,15 @@ describe('the composer layer panel rewrites the track it edits', () => {
         const before = song.columns.flatMap(column => column.notes.map(note => note.id))
         const history = song.attachHistory()
 
-        openPanel(song, new InstrumentPickSession())
-        for (const name of [...INSTRUMENTS.slice(1), INSTRUMENTS[0]]) choose(INSTRUMENTS[0], name)
+        //the panel shows the live roster entry, as InstrumentControls hands it the new one after
+        //every pick: opened anew on it before each, so its select shows the instrument now on the
+        //layer and picking the original back is a change
+        const picks = new InstrumentPickSession()
+        for (const name of [...INSTRUMENTS.slice(1), INSTRUMENTS[0]]) {
+            if (component) unmount(component)
+            openPanel(song, picks)
+            choose(INSTRUMENTS[0], name)
+        }
 
         expect(song.instruments[0].name).toBe(INSTRUMENTS[0])
         expect(song.columns.flatMap(column => column.notes.map(note => note.id))).toEqual(before)

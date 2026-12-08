@@ -1,4 +1,4 @@
-<script lang="ts">
+<script module lang="ts">
   /** The icon of a site a profile links to: Font Awesome's brands, and a screen for niconico, which has none there. */
   import type { Component } from 'svelte';
   import IconYoutube from '~icons/fa6-brands/youtube';
@@ -14,9 +14,8 @@
   import IconTv from '~icons/fa6-solid/tv';
   import type { LinkService } from '$lib/music/contract';
 
-  let { service }: { service: LinkService } = $props();
-
-  const ICONS = {
+  /** Each site's icon, for a list that shows them (the profile editor's site select). */
+  export const LINK_SERVICE_ICONS = {
     youtube: IconYoutube,
     bilibili: IconBilibili,
     discord: IconDiscord,
@@ -29,8 +28,12 @@
     instagram: IconInstagram,
     soundcloud: IconSoundcloud,
   } as const satisfies Record<LinkService, Component>;
+</script>
 
-  const Icon = $derived(ICONS[service]);
+<script lang="ts">
+  let { service }: { service: LinkService } = $props();
+
+  const Icon = $derived(LINK_SERVICE_ICONS[service]);
 </script>
 
 <Icon aria-hidden="true" />

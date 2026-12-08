@@ -43,6 +43,7 @@
   import SectionHeading from './SectionHeading.svelte';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import Switch from '../../inputs/Switch.svelte';
+  import AppSelect from '../../inputs/AppSelect.svelte';
   import SettingsInput from '$cmp/settings/SettingsInput.svelte';
   import IconGear from '~icons/fa6-solid/gear';
   import FoldPill from '$cmp/inputs/FoldPill.svelte';
@@ -332,26 +333,17 @@
               <div class="sheet-setting">
                 <span class="sheet-setting-label">{t(`settings:props.${setting.name}`)}</span>
                 {#if setting.type === 'select'}
-                  <select
-                    class="app-select sheet-setting-control"
-                    aria-label={t(`settings:props.${setting.name}`)}
+                  <AppSelect
+                    class="sheet-setting-select"
+                    label={t(`settings:props.${setting.name}`)}
+                    surface="library.sheet-setting"
                     value={setting.value}
-                    onchange={(e) =>
-                      changeSetting({
-                        key,
-                        data: {
-                          ...setting,
-                          value:
-                            typeof setting.options[0] === 'number'
-                              ? Number(e.currentTarget.value)
-                              : e.currentTarget.value,
-                        },
-                      })}
-                  >
-                    {#each setting.options as option (option)}
-                      <option value={option}>{tNoteNameType(option)}</option>
-                    {/each}
-                  </select>
+                    options={setting.options.map((option) => ({
+                      value: option,
+                      label: tNoteNameType(option),
+                    }))}
+                    onChange={(value) => changeSetting({ key, data: { ...setting, value } })}
+                  />
                 {:else if setting.type === 'checkbox'}
                   <Switch
                     checked={setting.value}
@@ -452,6 +444,12 @@
 
   .sheet-setting-control :global(.settings-input) {
     width: 100%;
+  }
+
+  /* AppSelect draws the select, so it is reached through its class. */
+  .sheet-setting :global(.app-select.sheet-setting-select) {
+    flex-shrink: 0;
+    width: 8rem;
   }
 
   /* Until the song is read, its empty frames pulse as a skeleton. */

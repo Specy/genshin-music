@@ -31,6 +31,7 @@ import SongMenu from '../src/lib/components/SongMenu.svelte'
 import PlayerSongRow from '../src/lib/components/pages/Player/PlayerSongRow.svelte'
 import {buildComposedSong} from './builders'
 import {game as currentGame} from '$game'
+import {openSelect, pick, shownValue} from './appSelect'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -415,10 +416,13 @@ describe('the actions of a Selection', () => {
         flushSync()
         strip()!.querySelector<HTMLButtonElement>('.floating-dropdown > .song-button')!.click()
         flushSync()
-        const select = strip()!.querySelector<HTMLSelectElement>('.floating-dropdown-children select')!
-        expect([...select.options].map(option => option.textContent?.trim())).toEqual(['Move to folder', 'None', 'Mine'])
-        select.value = FOLDER_ID
-        select.dispatchEvent(new Event('change', {bubbles: true}))
+        const select = strip()!.querySelector<HTMLButtonElement>('.floating-dropdown-children [role="combobox"]')!
+        // The select names its list until a folder is picked; the folders are its options.
+        expect(shownValue(select)).toBe('Move to folder')
+        openSelect(select)
+        expect([...document.getElementById(select.getAttribute('aria-controls')!)!.querySelectorAll('[role="option"]')]
+            .map(option => option.textContent?.trim())).toEqual(['None', 'Mine'])
+        pick(select, FOLDER_ID)
         await vi.waitFor(() => expect(strip()).toBeNull())
         expect((await songService.getSongById(ids['Above the Clouds']))?.folderId).toBe(FOLDER_ID)
         expect((await songService.getSongById(ids['Basement Tapes']))?.folderId).toBe(FOLDER_ID)

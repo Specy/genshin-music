@@ -36,6 +36,7 @@
   import PublishMenuRow from './music/library/PublishMenuRow.svelte';
   import type { SurfaceName } from './shell/closesOnBack.svelte';
   import FloatingDropdown from './utility/FloatingDropdown.svelte';
+  import AppSelect from './inputs/AppSelect.svelte';
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
   import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
@@ -122,15 +123,11 @@
     });
   }
 
-  async function changeFolder(event: Event & { currentTarget: HTMLSelectElement }) {
-    const select = event.currentTarget;
-    const folderId = select.value;
+  // The select shows the song's own folder, so a move turned down leaves it showing that one.
+  async function changeFolder(folderId: string) {
     const { id, name } = song;
     if (id === null) return;
-    if (mustPickFirst(id) && !(await pickFirst(id, name))) {
-      select.value = song.folderId ?? '_None';
-      return;
-    }
+    if (mustPickFirst(id) && !(await pickFirst(id, name))) return;
     const serialized = await songService.getOneSerializedFromStorable(song);
     if (serialized === null) return logger.error(t('logs:could_not_find_song'));
     await songsStore.addSongToFolder(serialized, folderId === '_None' ? null : folderId);
@@ -271,18 +268,20 @@
       </FloatingDropdownRow>
       <FloatingDropdownRow style="padding:0 0.4rem">
         <FloatingDropdownIcon><IconFolder /></FloatingDropdownIcon>
-        <select
-          class="dropdown-select"
-          aria-label={t('menu:song_folder')}
+        <AppSelect
+          variant="row"
+          label={t('menu:song_folder')}
+          surface="songs.song-folder"
           value={song.folderId ?? '_None'}
-          onchange={changeFolder}
+          options={[
+            { value: '_None', label: t('common:none') },
+            ...folders.flatMap((folder) =>
+              folder.id === null ? [] : [{ value: folder.id, label: folder.name }]
+            ),
+          ]}
+          onChange={changeFolder}
           disabled={song.id === null}
-        >
-          <option value="_None">{t('common:none')}</option>
-          {#each folders as folder (folder.id)}
-            <option value={folder.id}>{folder.name}</option>
-          {/each}
-        </select>
+        />
       </FloatingDropdownRow>
       {#if showPlace}
         <PlaceMenuRow id={song.id} name={song.name} />

@@ -56,8 +56,8 @@ describe('Player song controls', () => {
     // complements. The speed picker (now on the loop's row) is the mirror image - live everywhere
     // but practice.
     it('swaps the eye and the play/pause button between practice and the played modes', () => {
-        const speed = () => target.querySelector<HTMLSelectElement>('select.slider-select')!
-        const eye = () => target.querySelector<HTMLButtonElement>('button.practice-mode-control')
+        const speed = () => target.querySelector<HTMLButtonElement>('button[role="combobox"].practice-mode-control')!
+        const eye = () => target.querySelector<HTMLButtonElement>('button.practice-mode-control:not([role="combobox"])')
         const playPause = () => target.querySelector<HTMLButtonElement>('button.play-pause-control')
         if (!speed()) throw new Error('Player speed selector was not rendered')
 

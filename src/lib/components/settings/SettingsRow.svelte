@@ -10,6 +10,8 @@
   import IconCircleInfo from '~icons/fa6-solid/circle-info';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import { t, tNoteNameType } from '$i18n/binding.svelte';
+  import { noteNamePreview } from './noteNamePreview';
+  import type { NoteNameType, Pitch } from '$lib/games/types';
   import type {
     SettingInstrumentSettingsUpdate,
     SettingUpdate,
@@ -25,13 +27,33 @@
     objKey,
     changeVolume,
     changeInstrumentSettings,
+    previewPitch = 'C',
   }: {
     data: SettingsPropriety;
     update: (data: SettingUpdate) => void;
     objKey: SettingUpdateKey;
     changeVolume?: (data: SettingVolumeUpdate) => void;
     changeInstrumentSettings?: (data: SettingInstrumentSettingsUpdate) => void;
+    /** The pitch the Note name type's previews are labelled at: the panel's own pitch setting. */
+    previewPitch?: Pitch;
   } = $props();
+
+  const uid = $props.id();
+
+  // A select's options: the words of each (note name types have a translation, and tNoteNameType
+  // hands back anything else unchanged), the setting's suffix after them. The option's VALUE is
+  // never translated: it stays the stored setting value the app switches on. The note name types
+  // each preview the labels they put on the keys.
+  const showsPreview = $derived(objKey === 'noteNameType');
+  const selectOptions = $derived(
+    data.type === 'select'
+      ? data.options.map((option) => ({
+          value: option,
+          label: `${tNoteNameType(option)}${data.suffix ?? ''}`,
+          preview: showsPreview ? noteNamePreview(option as NoteNameType, previewPitch) : undefined,
+        }))
+      : []
+  );
 
   // A writable $derived: reading `currentValue` tracks `data.value`, but
   // the branches below can still locally reassign it to diverge (e.g.
@@ -64,7 +86,7 @@
 
 {#snippet label()}
   <div class={hasTooltip(data.tooltip)} style="flex:1">
-    {t(`settings:props.${data.name}`)}
+    <span id="{uid}-name">{t(`settings:props.${data.name}`)}</span>
     {#if data.tooltip}
       <Tooltip style="width:12rem">
         {t(`settings:props.${data.tooltip}`)}
@@ -116,15 +138,17 @@
   <div class="settings-row">
     {@render label()}
     {#if data.type === 'select'}
-      <SettingsSelect {data} onChange={update} value={data.value} objectKey={objKey}>
-        <!-- Note name types are the only options with a translation, and tNoteNameType hands back
-           anything else unchanged, so every select can go through it. The option's VALUE is never
-           translated: it stays the stored setting value the app switches on, and only the text
-           the user reads changes. -->
-        {#each data.options as option (option)}
-          <option value={option}>{tNoteNameType(option)}{data.suffix ?? ''}</option>
-        {/each}
-      </SettingsSelect>
+      <SettingsSelect
+        {data}
+        onChange={update}
+        value={data.value}
+        objectKey={objKey}
+        options={selectOptions}
+        labelledby="{uid}-name"
+        previewInTrigger={showsPreview}
+        layout={objKey === 'pitch' ? 'grid' : 'list'}
+        class={showsPreview ? 'settings-select-preview' : undefined}
+      />
     {/if}
     {#if data.type === 'number' || data.type === 'text'}
       <SettingsInput
@@ -219,6 +243,11 @@
        that component boundary on its own. */
   .settings-row :global(.app-select) {
     width: 7.5rem;
+  }
+
+  /* The Note name type: its select previews the picked labels, and its options theirs. */
+  .settings-row :global(.app-select.settings-select-preview) {
+    width: 14rem;
   }
 
   /* Same cross-component reason as above, for SettingsSlider/InstrumentInput's range input: the

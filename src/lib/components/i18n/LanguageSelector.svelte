@@ -6,6 +6,7 @@
   import { LANG_PREFERENCE_KEY_NAME } from '$core/legacyConfig';
   import { logger } from '$stores/LoggerStore.svelte';
   import { emit } from '$lib/telemetry';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
 
   // All three props below are optional: a bare `<LanguageSelector/>` is a
   // fully self-contained selector (AVAILABLE_LANGUAGES, the current i18n
@@ -85,25 +86,29 @@
   // passed.
   const resolvedCurrentLanguage = $derived(currentLanguage ?? language());
 
-  function handleChange(e: Event) {
-    onChange((e.target as HTMLSelectElement).value as AppLanguage);
-  }
+  // Each language by its own name, its flag before it (on the select too while picked).
+  const options = $derived(
+    languages.map((lang) => ({
+      value: lang,
+      label: capitalize(getNameOfLocale(lang)),
+      icon: flagsMap[lang],
+    }))
+  );
 </script>
 
-<select
-  value={resolvedCurrentLanguage}
-  onchange={handleChange}
-  class="app-select i18n-selector {cls}"
+<AppSelect
+  value={resolvedCurrentLanguage as AppLanguage}
+  {options}
+  {onChange}
+  label={t('settings:select_language')}
+  surface="app.language"
+  class={['i18n-selector', cls]}
   {style}
->
-  {#each languages as lang (lang)}
-    <option value={lang}>{flagsMap[lang]} {capitalize(getNameOfLocale(lang))}</option>
-  {/each}
-</select>
+/>
 
 <style>
-  /* The look is App.css's `.app-select`; a language name is short, so the select is too. */
-  .i18n-selector {
+  /* A language name is short, so the select is too. */
+  :global(.app-select.i18n-selector) {
     max-width: 8rem;
     min-width: unset;
     font-size: 0.8rem;

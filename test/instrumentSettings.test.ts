@@ -12,6 +12,7 @@ import {Instrument} from '$lib/audio/Instrument.svelte'
 import {planSongRender} from '$lib/audio/OfflineSongRenderer'
 import {decodeMidiMetadata, encodeMidiMetadata} from '$core/Songs/midiMetadata'
 import InstrumentSettingsPopup from '../src/lib/components/pages/Composer/InstrumentSettingsPopup.svelte'
+import {pick, pickedValue, selectOffering} from './appSelect'
 
 const VARIANT = INSTRUMENTS.find((name: string) => variantSettingOf(name) !== undefined)
 const PLAIN = INSTRUMENTS.find((name: string) => variantSettingOf(name) === undefined)!
@@ -184,8 +185,7 @@ describe.runIf(VARIANT !== undefined)('the composer layer panel picks a Variant'
         flushSync()
     }
 
-    const variantSelect = () => [...target.querySelectorAll('select')]
-        .find(select => [...select.options].some(option => option.value === OTHER))
+    const variantSelect = () => selectOffering(target, OTHER)
 
     beforeEach(() => {
         target = document.createElement('div')
@@ -202,10 +202,8 @@ describe.runIf(VARIANT !== undefined)('the composer layer panel picks a Variant'
         const song = new ComposedSong('panel', [VARIANT!])
         openPanel(song)
         const select = variantSelect()
-        expect(select?.value).toBe(DEFAULT)
-        select!.value = OTHER
-        select!.dispatchEvent(new Event('change', {bubbles: true}))
-        flushSync()
+        expect(select && pickedValue(select)).toBe(DEFAULT)
+        pick(select!, OTHER)
         expect(song.instruments[0].settings).toEqual({[ID]: OTHER})
     })
 

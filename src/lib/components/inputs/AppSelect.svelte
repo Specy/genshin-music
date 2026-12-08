@@ -1,0 +1,1441 @@
+<script module lang="ts">
+  import type { Component } from 'svelte';
+
+  /** One choice of an AppSelect. */
+  export interface AppSelectOption<T> {
+    value: T;
+    /** What the person reads, in the list and on the select while it is the one picked. */
+    label: string;
+    /** Drawn before the label, on the select too while picked: an icon, or text such as a flag. */
+    icon?: Component | string;
+    /** The icon's size, where icons beside each other must be sized by their ink (inkFit.ts). */
+    iconStyle?: string;
+    /** Labels drawn on three of the App's round notes after the label: what picking it shows. */
+    preview?: readonly string[];
+    disabled?: boolean;
+    /** In a grid, a whole row of it (the "use the song's pitch" choice above the twelve pitches). */
+    wide?: boolean;
+  }
+
+  /** Options under a heading of their own, a group for screen readers. */
+  export interface AppSelectGroup<T> {
+    group: string;
+    options: readonly AppSelectOption<T>[];
+  }
+
+  export type AppSelectItem<T> = AppSelectOption<T> | AppSelectGroup<T>;
+
+  /** Pixels left free between a list and the edge of the room it may cover (anchoredLayers.ts). */
+  const MARGIN = 8;
+  /** The least a list shortened to fit is tall, in pixels: a row or two, whatever the screen. */
+  const MIN_BOUND = 96;
+  /** Between a list and its select, in pixels, where the list floats instead of joining it. */
+  const GAP = 6;
+  /** The list's padding, in pixels (its CSS): the options' words start this much less inset. */
+  const LIST_PAD = 4;
+  /** How long the list takes to unroll, in ms. */
+  const OPENING_MS = 130;
+  /** The scroll thumb's room from the list's top and bottom, and its least height, in pixels. */
+  const THUMB_MARGIN = 4;
+  const THUMB_MIN = 24;
+  /** How far the glass reaches past the list's edges, so they are blurred too (its CSS: 24px). */
+  const GLASS_REACH = 24;
+  /** How many options Page Up and Page Down move. */
+  const PAGE = 8;
+  /** How long the letters typed to find an option are read as one word, in ms. */
+  const TYPED_WORD_MS = 650;
+</script>
+
+<script lang="ts" generics="T">
+  import { flushSync, untrack } from 'svelte';
+  import type { ClassValue } from 'svelte/elements';
+  import IconChevronDown from '~icons/lucide/chevron-down';
+  import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
+  import {
+    freeRoom,
+    glassBlurs,
+    openOver,
+    released,
+    type AnchoredLayer,
+  } from '$cmp/utility/anchoredLayers';
+
+  // THE APP'S SELECT, in place of the browser's <select>: the closed select keeps the App's
+  // control look, and its list is the App's too, drawn in the browser's top layer (a manual
+  // popover) and placed in the window's pixels where it fits.
+  //
+  // - Attached: the open list grows out of its select, exactly as wide as it (long options wrap),
+  //   below it where it fits, above where only that fits, else on the side with more room, shorter
+  //   and scrolling. It floats as a card of its own only where it could not stay joined: its select
+  //   runs past the screen's edge or the rail (freeRoom), or `fitContent` let it grow wider.
+  // - The picked option is a nudge of the accent and bold words; no check mark takes width.
+  // - Glass from the first frame where the App's glass blurs. It opens by unrolling from its
+  //   select (a clip that grows away from it) while only the options inside slide in: the blurred
+  //   surface never moves, scales or fades.
+  // - WAI-ARIA's select-only combobox: the focus stays on the select, which points at the option
+  //   the keys are on (aria-activedescendant). Back and Escape close it (closesOnBack); a press
+  //   beside it closes it; one list or menu is open at a time, but for the menu it sits in.
+  let {
+    value,
+    options,
+    onChange,
+    surface,
+    label,
+    labelledby,
+    id,
+    disabled = false,
+    variant = 'field',
+    layout = 'list',
+    columns = 4,
+    previewInTrigger = false,
+    fitContent = false,
+    placeholder = '',
+    style = '',
+    class: cls = '',
+  }: {
+    value: T;
+    options: readonly AppSelectItem<T>[];
+    /** Called with a newly picked value; picking the one already picked calls nothing. */
+    onChange: (value: T) => void;
+    /** Its name in the counts of what opens over the pages (closesOnBack), read once. */
+    surface: SurfaceName;
+    /** Its name where nothing on the page names it; else `labelledby`, or a <label> around it. */
+    label?: string;
+    /** The id of what names it on the page. */
+    labelledby?: string;
+    id?: string;
+    disabled?: boolean;
+    /**
+     * `field`, the App's control; `row`, a line of a FloatingDropdown menu, no surface of its own;
+     * `compact`, the Player's speed: centred, no chevron; `bare`, inside a field drawn around it.
+     */
+    variant?: 'field' | 'row' | 'compact' | 'bare';
+    /** `grid`: the options as keys, `columns` to a row at most, as wide as the select (pitches). */
+    layout?: 'list' | 'grid';
+    columns?: number;
+    /** Draws the picked option's preview on the select too. */
+    previewInTrigger?: boolean;
+    /** Lets the list grow wider than its select where its options need it; it floats then. */
+    fitContent?: boolean;
+    /** Shown on the select while its value is none of the options. */
+    placeholder?: string;
+    style?: string;
+    class?: ClassValue;
+  } = $props();
+
+  const uid = $props.id();
+
+  interface Entry {
+    option: AppSelectOption<T>;
+    index: number;
+  }
+  interface Section {
+    heading: string | null;
+    entries: Entry[];
+  }
+
+  // The options as they are drawn: loose ones, and groups under their headings; numbered through.
+  const sections = $derived.by(() => {
+    const drawn: Section[] = [];
+    let loose: Section | null = null;
+    let index = 0;
+    for (const item of options) {
+      if ('group' in item) {
+        loose = null;
+        drawn.push({
+          heading: item.group,
+          entries: item.options.map((option) => ({ option, index: index++ })),
+        });
+      } else {
+        if (loose === null) {
+          loose = { heading: null, entries: [] };
+          drawn.push(loose);
+        }
+        loose.entries.push({ option: item, index: index++ });
+      }
+    }
+    return drawn;
+  });
+  const entries = $derived(sections.flatMap((section) => section.entries));
+  const grouped = $derived(sections.some((section) => section.heading !== null));
+  const pickedIndex = $derived(entries.findIndex((entry) => Object.is(entry.option.value, value)));
+  const picked = $derived(entries[pickedIndex]?.option);
+  const optionId = (index: number) => `${uid}-option-${index}`;
+
+  let open = $state(false);
+  /** The option the keys or the mouse are on, -1 for none. */
+  let active = $state(-1);
+  let glass = $state(false);
+  /** The side of its select the list opened on, and whether it is joined to it there. */
+  let side = $state<'down' | 'up'>('down');
+  let joined = $state(true);
+  let fadeTop = $state(false);
+  let fadeBottom = $state(false);
+  /** The scroll thumb (updateFade()): shown only while the list scrolls, its size and place. */
+  let scrollable = $state(false);
+  let thumbHeight = $state(0);
+  let thumbOffset = $state(0);
+  let thumbHeld = $state(false);
+
+  let trigger = $state<HTMLButtonElement>();
+  let triggerIcon = $state<HTMLSpanElement>();
+  let valueText = $state<HTMLSpanElement>();
+  let pop = $state<HTMLDivElement>();
+  let glassLayer = $state<HTMLDivElement>();
+  let frame = $state<HTMLDivElement>();
+  let list = $state<HTMLDivElement>();
+  let rail = $state<HTMLDivElement>();
+
+  // Back, Escape: what closes what is open over the page, this list among it.
+  const counted = closesOnBack(
+    untrack(() => surface),
+    () => open,
+    () => close()
+  );
+
+  // This list as the one-open rule sees it: whatever it holds is above it, not instead of it.
+  const layer: AnchoredLayer = {
+    close: () => close(),
+    holds: (node) => pop?.contains(node) ?? false,
+  };
+
+  /** Where the list was last put, so that a frame that moves nothing writes nothing (place()). */
+  let placed: {
+    left: number;
+    top: number | null;
+    bottom: number | null;
+    width: number;
+    bound: number | null;
+  } | null = null;
+  /** The width the options need, measured as the list opens (fitContent). */
+  let naturalWidth = 0;
+  /** The letters typed to find an option, and when the last one was. */
+  let typed = '';
+  let typedAt = 0;
+  /** When a key last opened, closed or picked: the click the same key makes is passed over. */
+  let keyAt = -Infinity;
+  /** Space acts on its keyup, so that the click it makes there is not a second press. */
+  let spacePending = false;
+
+  function enabled(index: number): boolean {
+    const entry = entries[index];
+    return entry !== undefined && !entry.option.disabled;
+  }
+
+  function firstEnabled(): number {
+    return entries.findIndex((entry) => !entry.option.disabled);
+  }
+
+  function lastEnabled(): number {
+    for (let index = entries.length - 1; index >= 0; index--) if (enabled(index)) return index;
+    return -1;
+  }
+
+  function show(at?: number) {
+    if (open || disabled || !trigger || !pop || !list) return;
+    openOver(layer, trigger);
+    glass = glassBlurs(trigger);
+    open = true;
+    // The options are drawn now, to be measured.
+    flushSync();
+    try {
+      if (!pop.matches(':popover-open')) pop.showPopover();
+    } catch {
+      // No popovers in this browser: the list is drawn in the page, fixed above it.
+    }
+    measure();
+    place();
+    flushSync();
+    // Opened with the picked option in view, in the middle of a list shortened to fit.
+    const pickedRow = pickedIndex >= 0 ? document.getElementById(optionId(pickedIndex)) : null;
+    if (pickedRow && list.scrollHeight > list.clientHeight + 1) {
+      list.scrollTop = pickedRow.offsetTop - (list.clientHeight - pickedRow.offsetHeight) / 2;
+    } else list.scrollTop = 0;
+    const start =
+      at !== undefined && at >= 0 ? at : pickedIndex >= 0 ? pickedIndex : firstEnabled();
+    setActive(start);
+    updateFade();
+    unroll();
+  }
+
+  function close() {
+    if (!open) return;
+    open = false;
+    active = -1;
+    try {
+      if (pop?.matches(':popover-open')) pop.hidePopover();
+    } catch {
+      // Already closed.
+    }
+    placed = null;
+    released(layer);
+  }
+
+  function choose(index: number, by: 'pointer' | 'key') {
+    if (!enabled(index)) return;
+    const chosen = entries[index].option.value;
+    close();
+    if (!Object.is(chosen, value)) onChange(chosen);
+    // A pick by pointer gives the page its keys back at once (the Player's and the Composer's
+    // play notes), as the App's selects always did; one by key leaves the focus with the keys.
+    if (by === 'pointer') trigger?.blur();
+  }
+
+  function setActive(index: number) {
+    active = index;
+    if (index < 0 || !list) return;
+    const row = document.getElementById(optionId(index));
+    if (!row) return;
+    const top = row.offsetTop - LIST_PAD;
+    const bottom = row.offsetTop + row.offsetHeight + LIST_PAD;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
+  }
+
+  /** Moves the keys `step` options on, past disabled ones; a page step stops at the ends. */
+  function move(step: number) {
+    const from = active >= 0 ? active : pickedIndex;
+    if (from < 0) {
+      setActive(firstEnabled());
+      return;
+    }
+    let next = from + step;
+    if (next < 0 || next >= entries.length) {
+      if (Math.abs(step) <= 1 || layout === 'grid') return;
+      next = Math.max(0, Math.min(entries.length - 1, next));
+    }
+    const direction = step > 0 ? 1 : -1;
+    while (next >= 0 && next < entries.length && !enabled(next)) next += direction;
+    if (enabled(next)) setActive(next);
+  }
+
+  /**
+   * In a grid, Up and Down go to the key in the next row up or down nearest across to the one the
+   * keys are on: by where the keys are drawn, as rows hold fewer keys in a narrow select and a
+   * wide option (the song's pitch) takes a row to itself.
+   */
+  function moveInGrid(direction: 1 | -1) {
+    const from = active >= 0 ? active : pickedIndex;
+    const current = from >= 0 ? document.getElementById(optionId(from)) : null;
+    if (!current) {
+      setActive(firstEnabled());
+      return;
+    }
+    const at = current.getBoundingClientRect();
+    // From a wide option, reading order: the next row's first key.
+    const middle = entries[from]?.option.wide ? at.left : at.left + at.width / 2;
+    let best = -1;
+    let bestRow = Infinity;
+    let bestAcross = Infinity;
+    for (const entry of entries) {
+      if (!enabled(entry.index)) continue;
+      const box = document.getElementById(optionId(entry.index))?.getBoundingClientRect();
+      if (!box) continue;
+      // How far past the current key's row this key's row is: below for Down, above for Up.
+      const row = direction > 0 ? box.top - at.bottom : at.top - box.bottom;
+      if (row < -1) continue;
+      const across = Math.abs(box.left + box.width / 2 - middle);
+      const nearerRow = row < bestRow - 1;
+      const sameRow = Math.abs(row - bestRow) <= 1;
+      if (nearerRow || (sameRow && across < bestAcross)) {
+        best = entry.index;
+        bestRow = row;
+        bestAcross = across;
+      }
+    }
+    if (best >= 0) setActive(best);
+  }
+
+  /** Finds the option whose words start with what was typed; one letter again and again cycles. */
+  function typeahead(letter: string) {
+    const now = performance.now();
+    if (now - typedAt > TYPED_WORD_MS) typed = '';
+    typedAt = now;
+    typed += letter.toLocaleLowerCase();
+    const sameLetter = typed.length > 1 && [...typed].every((char) => char === typed[0]);
+    const word = sameLetter ? typed[0] : typed;
+    const from = active < 0 ? 0 : word.length === 1 ? active + 1 : active;
+    for (let step = 0; step < entries.length; step++) {
+      const index = (from + step) % entries.length;
+      if (enabled(index) && entries[index].option.label.toLocaleLowerCase().startsWith(word)) {
+        setActive(index);
+        return;
+      }
+    }
+  }
+
+  function typing(): boolean {
+    return typed !== '' && performance.now() - typedAt < TYPED_WORD_MS;
+  }
+
+  function onTriggerClick() {
+    if (performance.now() - keyAt < 80) return;
+    if (open) close();
+    else show();
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    const key = event.key;
+    // The keys the select takes are the page's no more: they would play notes there.
+    const take = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    if (key === ' ') {
+      take();
+      if (typing()) {
+        if (open) typeahead(' ');
+        return;
+      }
+      spacePending = true;
+      return;
+    }
+    if (!open) {
+      if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter') {
+        take();
+        keyAt = performance.now();
+        show();
+      } else if (key === 'Home' || key === 'End') {
+        take();
+        show(key === 'Home' ? firstEnabled() : lastEnabled());
+      }
+      // Letters stay the page's while the list is closed: the Player and the Composer play them.
+      return;
+    }
+    const grid = layout === 'grid';
+    switch (key) {
+      case 'ArrowDown':
+        take();
+        if (grid) moveInGrid(1);
+        else move(1);
+        return;
+      case 'ArrowUp':
+        take();
+        if (event.altKey) {
+          keyAt = performance.now();
+          choose(active, 'key');
+        } else if (grid) moveInGrid(-1);
+        else move(-1);
+        return;
+      case 'ArrowRight':
+      case 'ArrowLeft':
+        if (!grid) return;
+        take();
+        move(key === 'ArrowRight' ? 1 : -1);
+        return;
+      case 'Home':
+        take();
+        setActive(firstEnabled());
+        return;
+      case 'End':
+        take();
+        setActive(lastEnabled());
+        return;
+      case 'PageDown':
+        take();
+        if (grid) moveInGrid(1);
+        else move(PAGE);
+        return;
+      case 'PageUp':
+        take();
+        if (grid) moveInGrid(-1);
+        else move(-PAGE);
+        return;
+      case 'Enter':
+        take();
+        keyAt = performance.now();
+        choose(active, 'key');
+        return;
+      case 'Tab':
+        // Picks, and the focus moves on as Tab moves it.
+        if (enabled(active)) choose(active, 'key');
+        else close();
+        return;
+    }
+    if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      take();
+      typeahead(key);
+    }
+  }
+
+  function onKeyUp(event: KeyboardEvent) {
+    if (event.key !== ' ' || !spacePending) return;
+    event.preventDefault();
+    event.stopPropagation();
+    spacePending = false;
+    keyAt = performance.now();
+    if (open) choose(active, 'key');
+    else show();
+  }
+
+  function onListClick(event: MouseEvent) {
+    const row = (event.target as Element).closest<HTMLElement>('[role="option"]');
+    if (row) choose(Number(row.dataset.index), 'pointer');
+  }
+
+  function onListPointerMove(event: PointerEvent) {
+    // A finger lights nothing up: on a touch screen a row stays painted after the tap otherwise.
+    if (event.pointerType !== 'mouse') return;
+    const row = (event.target as Element).closest<HTMLElement>('[role="option"]');
+    if (!row) return;
+    const index = Number(row.dataset.index);
+    if (index !== active && enabled(index)) active = index;
+  }
+
+  /** A press in the list leaves the focus on the select, where the keys are read. */
+  function keepFocus(event: Event) {
+    event.preventDefault();
+  }
+
+  /** The faded edges and the scroll thumb, for where the list is scrolled to (and whether it can be). */
+  function updateFade() {
+    if (!list) return;
+    const view = list.clientHeight;
+    const total = list.scrollHeight;
+    // A list of groups shows its pinned heading at the top instead of a fade there.
+    fadeTop = !grouped && list.scrollTop > 1;
+    fadeBottom = list.scrollTop + view < total - 1;
+    scrollable = total > view + 1;
+    if (!scrollable) return;
+    const track = view - 2 * THUMB_MARGIN;
+    const height = Math.max(THUMB_MIN, Math.round((track * view) / total));
+    thumbHeight = height;
+    thumbOffset = THUMB_MARGIN + Math.round(((track - height) * list.scrollTop) / (total - view));
+  }
+
+  /** Dragging the thumb scrolls the list, as a scrollbar's does. The focus stays on the select. */
+  function grabThumb(event: PointerEvent) {
+    if (!list) return;
+    event.preventDefault();
+    const thumb = event.currentTarget as HTMLElement;
+    thumb.setPointerCapture(event.pointerId);
+    thumbHeld = true;
+    const scroller = list;
+    const startY = event.clientY;
+    const startScroll = scroller.scrollTop;
+    const travel = scroller.clientHeight - 2 * THUMB_MARGIN - thumbHeight;
+    const ratio = travel > 0 ? (scroller.scrollHeight - scroller.clientHeight) / travel : 0;
+    const drag = (move: PointerEvent) => {
+      scroller.scrollTop = startScroll + (move.clientY - startY) * ratio;
+    };
+    const release = () => {
+      thumbHeld = false;
+      thumb.removeEventListener('pointermove', drag);
+      thumb.removeEventListener('pointerup', release);
+      thumb.removeEventListener('pointercancel', release);
+    };
+    thumb.addEventListener('pointermove', drag);
+    thumb.addEventListener('pointerup', release);
+    thumb.addEventListener('pointercancel', release);
+  }
+
+  /**
+   * What the list hangs from: the select, or for a menu's row (`row`) the whole row it is in, the
+   * row's icon included, so that the list is as wide as the menu's rows and starts where they do.
+   */
+  function anchorBox(): DOMRect | null {
+    if (!trigger) return null;
+    const from = variant === 'row' ? (trigger.parentElement ?? trigger) : trigger;
+    return from.getBoundingClientRect();
+  }
+
+  /** Measured once as the list opens: what does not change while it is open. */
+  function measure() {
+    if (!trigger || !pop || !list) return;
+    // The options' words start where the select's do: under its icon where both have one.
+    const anchor = picked?.icon !== undefined && triggerIcon ? triggerIcon : valueText;
+    const box = anchorBox();
+    if (anchor && box && variant !== 'compact') {
+      const from = anchor.getBoundingClientRect().left - box.left;
+      list.style.setProperty('--inset', `${Math.max(LIST_PAD, from - LIST_PAD)}px`);
+    } else list.style.removeProperty('--inset');
+    naturalWidth = 0;
+    if (fitContent) {
+      pop.style.width = 'max-content';
+      naturalWidth = pop.offsetWidth;
+    }
+  }
+
+  /** Where the list goes, measured as it opens and on every frame while it is open. */
+  function place() {
+    const box = anchorBox();
+    if (!open || !box || !pop || !list) return;
+    const room = freeRoom();
+    const roomWidth = Math.max(0, room.right - room.left - 2 * MARGIN);
+    const width = Math.min(Math.max(box.width, naturalWidth), roomWidth);
+    const scale = window.devicePixelRatio || 1;
+    const snap = (pixels: number) => Math.round(pixels * scale) / scale;
+    const left = snap(
+      Math.max(room.left + MARGIN, Math.min(box.left, room.right - MARGIN - width))
+    );
+    const isJoined = Math.abs(left - box.left) < 1 && Math.abs(width - box.width) < 1;
+    const gap = isJoined ? 0 : GAP;
+    // A floating list has a border all round (its CSS); a joined one has none.
+    const borders = isJoined ? 0 : 2;
+    if (placed?.width !== width) pop.style.width = `${width}px`;
+    const height = list.scrollHeight + borders;
+    const below = room.bottom - MARGIN - gap - box.bottom;
+    const above = box.top - gap - room.top - MARGIN;
+    let opensDown: boolean;
+    let bound: number | null = null;
+    if (height <= below) opensDown = true;
+    else if (height <= above) opensDown = false;
+    else {
+      opensDown = below >= above;
+      bound = Math.max(MIN_BOUND, Math.floor(Math.max(above, below))) - borders;
+    }
+    const top = opensDown ? snap(box.bottom + gap) : null;
+    const bottom = opensDown ? null : snap(window.innerHeight - box.top + gap);
+    // Written only when it moved: this runs on every frame while the list is open, and a write
+    // that changes nothing would still have the glass's blur drawn again.
+    if (placed?.left !== left) pop.style.left = `${left}px`;
+    if (placed?.top !== top) pop.style.top = top === null ? 'auto' : `${top}px`;
+    if (placed?.bottom !== bottom) pop.style.bottom = bottom === null ? 'auto' : `${bottom}px`;
+    if (placed?.bound !== bound) {
+      list.style.maxHeight = bound === null ? '' : `${bound}px`;
+      updateFade();
+    }
+    placed = { left, top, bottom, width, bound };
+    side = opensDown ? 'down' : 'up';
+    joined = isJoined;
+  }
+
+  /** Whether the select is hidden, or out of the room the rail leaves (scrolled away). */
+  function gone(): boolean {
+    if (!trigger) return true;
+    const box = trigger.getBoundingClientRect();
+    const room = freeRoom();
+    return (
+      (box.width === 0 && box.height === 0) ||
+      box.right <= room.left ||
+      box.left >= room.right ||
+      box.bottom <= room.top ||
+      box.top >= room.bottom
+    );
+  }
+
+  /**
+   * The opening: the list unrolls from its select's edge. Its glass is shown by a clip that grows
+   * away from the select, its edge (frame: the far border, the bevel's line, the shadow) slides
+   * along with that clip's moving edge, and the options are shown by the same clip while they
+   * slide and fade in. So the shadow is cast by the edge as it moves, never below where the list
+   * has reached. The glass itself is never moved, scaled or faded, and the popover holding it is
+   * never clipped (a clip there would cut the glass's blur off from the page until it ended). Each
+   * ends where its resting style is, so nothing changes as the animations end. Literal px keyframes
+   * through WAAPI (a var() in composited keyframes is the compositor bug Chrome has).
+   */
+  function unroll() {
+    if (!pop || !list || !rail || !frame || !glassLayer?.animate) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 90 });
+      rail.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 90 });
+      return;
+    }
+    const down = side === 'down';
+    const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    // The edge starts a whole list's height back, under the select, and slides out with the clip.
+    const outer = pop.offsetHeight;
+    frame.animate(
+      [{ transform: `translateY(${down ? -outer : outer}px)` }, { transform: 'none' }],
+      timing
+    );
+    // The glass's own clip, the list's shape, with its far edge drawn in to the select's.
+    const edges = getComputedStyle(frame);
+    const edge = parseFloat(edges.borderLeftWidth) || 0;
+    const corners = [
+      edges.borderTopLeftRadius,
+      edges.borderTopRightRadius,
+      edges.borderBottomRightRadius,
+      edges.borderBottomLeftRadius,
+    ]
+      .map((radius) => `${Math.max(0, (parseFloat(radius) || 0) - edge)}px`)
+      .join(' ');
+    const inner = pop.clientHeight;
+    const g = GLASS_REACH;
+    glassLayer.animate(
+      [
+        {
+          clipPath: down
+            ? `inset(${g}px ${g}px ${g + inner}px ${g}px round ${corners})`
+            : `inset(${g + inner}px ${g}px ${g}px ${g}px round ${corners})`,
+        },
+        { clipPath: `inset(${g}px ${g}px ${g}px ${g}px round ${corners})` },
+      ],
+      timing
+    );
+    // The options, and the scroll thumb over them, shown by the same moving edge.
+    const rows = list.offsetHeight;
+    const reveal = [
+      {
+        clipPath: down ? `inset(0px 0px ${rows}px 0px)` : `inset(${rows}px 0px 0px 0px)`,
+        opacity: 0,
+        transform: `translateY(${down ? -8 : 8}px)`,
+      },
+      { clipPath: 'inset(0px 0px 0px 0px)', opacity: 1, transform: 'none' },
+    ];
+    list.animate(reveal, timing);
+    rail.animate(reveal, timing);
+  }
+
+  // Follows its select while open: the page scrolls under it, a panel slides, the window turns.
+  $effect(() => {
+    if (!open) return;
+    let frame = requestAnimationFrame(function follow() {
+      if (gone()) {
+        close();
+        return;
+      }
+      place();
+      frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  // A press beside the list and its select closes it, keeping the value.
+  $effect(() => {
+    if (!open) return;
+    const onPress = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && (trigger?.contains(target) || pop?.contains(target))) return;
+      counted.closing('backdrop');
+      close();
+    };
+    document.addEventListener('pointerdown', onPress, true);
+    return () => document.removeEventListener('pointerdown', onPress, true);
+  });
+
+  // Made unusable while open: it closes.
+  $effect(() => {
+    if (disabled) untrack(close);
+  });
+
+  // Gone while open: not noted as open any more.
+  $effect(() => () => released(layer));
+</script>
+
+{#snippet icon(option: Pick<AppSelectOption<unknown>, 'icon' | 'iconStyle'>)}
+  {#if typeof option.icon === 'string'}
+    {option.icon}
+  {:else if option.icon !== undefined}
+    <option.icon style={option.iconStyle} />
+  {/if}
+{/snippet}
+
+{#snippet notes(labels: readonly string[])}
+  <span class="app-select-notes">
+    {#each labels as text, index (index)}
+      <span class="app-select-note">{text}</span>
+    {/each}
+  </span>
+{/snippet}
+
+{#snippet row(entry: Entry)}
+  <div
+    id={optionId(entry.index)}
+    class={['app-select-option', entry.index === active && 'active', entry.option.wide && 'wide']}
+    role="option"
+    tabindex="-1"
+    aria-selected={entry.index === pickedIndex}
+    aria-disabled={entry.option.disabled ? true : undefined}
+    data-index={entry.index}
+    data-value={String(entry.option.value)}
+  >
+    {#if entry.option.icon !== undefined}
+      <span class="app-select-icon" aria-hidden="true">{@render icon(entry.option)}</span>
+    {/if}
+    <span class="app-select-label">{entry.option.label}</span>
+    {#if entry.option.preview}
+      {@render notes(entry.option.preview)}
+    {/if}
+  </div>
+{/snippet}
+
+<button
+  bind:this={trigger}
+  type="button"
+  id={id ?? uid}
+  class={[
+    'app-select',
+    `app-select-${variant}`,
+    open && joined && variant !== 'row' && `joined-${side}`,
+    cls,
+  ]}
+  {style}
+  role="combobox"
+  aria-haspopup="listbox"
+  aria-expanded={open}
+  aria-controls="{uid}-list"
+  aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
+  aria-label={label}
+  aria-labelledby={labelledby}
+  {disabled}
+  onclick={onTriggerClick}
+  onkeydown={onKeyDown}
+  onkeyup={onKeyUp}
+>
+  {#if picked?.icon !== undefined}
+    <span bind:this={triggerIcon} class="app-select-icon" aria-hidden="true"
+      >{@render icon(picked)}</span
+    >
+  {/if}
+  <span bind:this={valueText} class="app-select-value">{picked?.label ?? placeholder}</span>
+  {#if previewInTrigger && picked?.preview}
+    <span class="app-select-trigger-preview" aria-hidden="true"
+      >{@render notes(picked.preview)}</span
+    >
+  {/if}
+  {#if variant !== 'compact'}
+    <span class="app-select-chevron" aria-hidden="true"><IconChevronDown /></span>
+  {/if}
+</button>
+<div
+  bind:this={pop}
+  role="presentation"
+  popover="manual"
+  class={[
+    'app-select-pop',
+    'ignore_click_outside',
+    `app-select-pop-${variant}`,
+    open && 'shown',
+    side,
+    joined ? 'joined' : 'floating',
+    glass && 'glass',
+  ]}
+  onpointerdown={keepFocus}
+  onmousedown={keepFocus}
+>
+  <!-- the surface (glass where the App's glass blurs) and, over it, the edge: border, shadow, bevel -->
+  <div bind:this={glassLayer} class="app-select-glass" aria-hidden="true"></div>
+  <div class="app-select-frame" aria-hidden="true">
+    <div bind:this={frame} class="app-select-frame-box"></div>
+  </div>
+  <div class="app-select-frame-near" aria-hidden="true"></div>
+  <!-- The keys are the select's (onKeyDown), which keeps the focus and points at the option they
+       are on: the list takes presses only. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <div
+    bind:this={list}
+    id="{uid}-list"
+    class={[
+      'app-select-list',
+      layout === 'grid' && 'grid',
+      fadeTop && 'fade-top',
+      fadeBottom && 'fade-bottom',
+    ]}
+    style:--columns={columns}
+    role="listbox"
+    tabindex="-1"
+    aria-label={label}
+    aria-labelledby={labelledby ?? (label === undefined ? (id ?? uid) : undefined)}
+    onscroll={updateFade}
+    onclick={onListClick}
+    onpointermove={onListPointerMove}
+  >
+    {#if open}
+      {#each sections as section, s (s)}
+        {#if section.heading === null}
+          {#each section.entries as entry (entry.index)}
+            {@render row(entry)}
+          {/each}
+        {:else}
+          <div class="app-select-group" role="group" aria-labelledby="{uid}-group-{s}">
+            <div class="app-select-heading" id="{uid}-group-{s}">{section.heading}</div>
+            {#each section.entries as entry (entry.index)}
+              {@render row(entry)}
+            {/each}
+          </div>
+        {/if}
+      {/each}
+    {/if}
+  </div>
+  <!-- The scroll thumb, over the list's edge so that it takes none of its width: there only while
+       the list scrolls. A pointer convenience: the wheel, a finger and the keys scroll it too. -->
+  <div bind:this={rail} class="app-select-rail" aria-hidden="true">
+    {#if scrollable}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class={['app-select-thumb', thumbHeld && 'held']}
+        style:height="{thumbHeight}px"
+        style:transform="translateY({thumbOffset}px)"
+        onpointerdown={grabThumb}
+      ></div>
+    {/if}
+  </div>
+</div>
+
+<style>
+  /* THE SELECT. The App's control look (App.css's CONTROLS' LOOK tokens): the primary surface, the
+     smaller radius, the bevel, the controls' sans. A caller sizes it (width); its font size is the
+     button's, as the select's was. */
+  .app-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    min-height: 1.625rem;
+    padding: 0 0.3rem 0 0.625rem;
+    border: none;
+    border-radius: var(--control-radius-small);
+    background-color: var(--primary);
+    color: var(--primary-text);
+    font-family: var(--font-controls);
+    font-weight: 500;
+    text-align: left;
+    box-shadow: var(--bevel);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app-select-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-select-chevron {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1rem;
+    opacity: 0.75;
+    transition:
+      rotate 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .app-select-chevron :global(svg) {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .app-select[aria-expanded='true'] {
+    background-color: var(--primary-layer-10);
+  }
+
+  .app-select[aria-expanded='true'] .app-select-chevron {
+    rotate: 180deg;
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  /* Pointer-only: on touch a latched hover would keep the raised surface after the tap. */
+  @media (hover: hover) {
+    .app-select:not(:disabled):hover {
+      background-color: var(--primary-layer-10);
+    }
+
+    .app-select:not(:disabled):hover .app-select-chevron {
+      opacity: 1;
+    }
+  }
+
+  .app-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .app-select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Joined to its open list: the edge they share is square, the bevel's line there dropped. */
+  .app-select.joined-down {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    box-shadow: inset 0 1px 0 var(--bevel-light);
+  }
+
+  .app-select.joined-up {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    box-shadow: inset 0 -1px 0 var(--bevel-dark);
+  }
+
+  /* A line of a FloatingDropdown menu: the row's surface, height and words (FloatingDropdownText's
+     size), its words starting where the other rows' do, right after the row's icon. The row is
+     what lights up under the mouse, as the menu's other rows do; the list hangs from the whole
+     row (anchorBox()). */
+  .app-select-row,
+  .app-select-row[aria-expanded='true'] {
+    flex: 1;
+    align-self: stretch;
+    padding: 0 0.25rem 0 0;
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    font-family: inherit;
+    font-weight: inherit;
+    font-size: 0.8rem;
+  }
+
+  @media (hover: hover) {
+    .app-select-row:not(:disabled):hover {
+      background-color: transparent;
+    }
+  }
+
+  /* The Player's speed, beside its Loop: centred, bold, the button's radius, no chevron. */
+  .app-select-compact {
+    justify-content: center;
+    padding: 0;
+    border-radius: var(--control-radius);
+    font-weight: 700;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app-select-compact .app-select-value {
+    flex: none;
+  }
+
+  /* Inside a field drawn around it: the field's surface and words. */
+  .app-select-bare {
+    align-self: stretch;
+    padding: 0 0.25rem;
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    color: inherit;
+    font: inherit;
+  }
+
+  .app-select-bare[aria-expanded='true'] {
+    background-color: transparent;
+  }
+
+  /* THE LIST: the primary surface a step up, as the open select is, so the two read as one. The
+     popover draws nothing of its own: its surface is the glass layer and its edge the frame, so
+     that the opening's clips are on those and never on it (see unroll()), and so that the glass
+     can reach past the list's edges. Its edge's width and its corners are tokens here, read by
+     both layers and by the list. */
+  .app-select-pop {
+    --pop-solid: var(--primary-layer-10);
+    --pop-bg: var(--pop-solid);
+    --edge: 0px;
+    --r-tl: var(--control-radius-small);
+    --r-tr: var(--control-radius-small);
+    --r-br: var(--control-radius-small);
+    --r-bl: var(--control-radius-small);
+    display: none;
+    position: fixed;
+    inset: auto;
+    left: 0;
+    top: 0;
+    z-index: 100;
+    width: max-content;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    /* Transparent, the frame's border drawn over it: it keeps the list the size place() counts. */
+    border: var(--edge) solid transparent;
+    background: none;
+    color: var(--primary-text);
+    font-family: var(--font-controls);
+    font-weight: 500;
+    font-size: 0.85rem;
+    line-height: 1.25;
+    text-align: left;
+  }
+
+  .app-select-pop.shown {
+    display: block;
+  }
+
+  .app-select-pop.joined.down {
+    --r-tl: 0px;
+    --r-tr: 0px;
+  }
+
+  .app-select-pop.joined.up {
+    --r-br: 0px;
+    --r-bl: 0px;
+  }
+
+  /* Where it could not stay joined: a card of its own, as FloatingDropdown's menus are. */
+  .app-select-pop.floating {
+    --pop-solid: var(--primary);
+    --edge: 1px;
+    --r-tl: 0.5rem;
+    --r-tr: 0.5rem;
+    --r-br: 0.5rem;
+    --r-bl: 0.5rem;
+  }
+
+  /* THE SURFACE, reaching 24px (GLASS_REACH) past every edge of the list and clipped back to it.
+     A blur reads only what is under its own box, and at that box's edges it has nothing beyond to
+     blend with: what ran under the list's edge stayed sharp there. Reaching past them, the list's
+     edges are blurred from what really lies around them. */
+  .app-select-glass {
+    position: absolute;
+    inset: -24px;
+    clip-path: inset(
+      24px round calc(var(--r-tl) - var(--edge)) calc(var(--r-tr) - var(--edge))
+        calc(var(--r-br) - var(--edge)) calc(var(--r-bl) - var(--edge))
+    );
+    background-color: var(--pop-bg);
+    pointer-events: none;
+  }
+
+  /* GLASS from the first frame, where the App's glass blurs (glassBlurs()): a fill a little
+     see-through over a blur of what lies under it. It never moves, scales or fades as it opens
+     (unroll()), and nothing it is inside is clipped or fades: either would cut its blur off from
+     the page until it ended. */
+  .app-select-pop.glass {
+    --pop-bg: color-mix(in oklab, var(--pop-solid) 94%, transparent);
+  }
+
+  .app-select-pop.glass .app-select-glass {
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    backdrop-filter: blur(12px) saturate(1.2);
+  }
+
+  /* THE EDGE, over the surface: a floating list's border, the shadow, the bevel's line. The box
+     that draws them slides out as the list opens (unroll()), inside a holder reaching 48px past
+     the list's sides and far edge for the shadow, and fading out over 1rem at the edge the list
+     opens from (the select's side): there the box is hidden until it arrives, and the shadow its
+     sides cast meets that edge softly rather than cut along a line. */
+  .app-select-frame {
+    position: absolute;
+    left: calc(-48px - var(--edge));
+    right: calc(-48px - var(--edge));
+    pointer-events: none;
+  }
+
+  .app-select-pop.down .app-select-frame {
+    top: calc(-1 * var(--edge));
+    bottom: calc(-48px - var(--edge));
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1rem);
+    mask-image: linear-gradient(to bottom, transparent, #000 1rem);
+  }
+
+  .app-select-pop.up .app-select-frame {
+    top: calc(-48px - var(--edge));
+    bottom: calc(-1 * var(--edge));
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 1rem);
+    mask-image: linear-gradient(to top, transparent, #000 1rem);
+  }
+
+  /* The box: the sides, the far edge, the shadow, the list's own size inside the holder. Its edge
+     on the select's side is the near piece's, which does not move while the box slides out. */
+  .app-select-frame-box {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    border: var(--edge) solid var(--secondary);
+    border-radius: var(--r-tl) var(--r-tr) var(--r-br) var(--r-bl);
+    box-shadow:
+      0 16px 22px -8px rgb(0 0 0 / 0.4),
+      inset 0 -1px 0 var(--bevel-dark);
+  }
+
+  .app-select-pop.down .app-select-frame-box {
+    top: 0;
+    bottom: 48px;
+    border-top-width: 0;
+  }
+
+  .app-select-pop.up .app-select-frame-box {
+    top: 48px;
+    bottom: 0;
+    border-bottom-width: 0;
+  }
+
+  .app-select-pop.joined.up .app-select-frame-box {
+    box-shadow:
+      0 -12px 22px -8px rgb(0 0 0 / 0.4),
+      inset 0 1px 0 var(--bevel-light);
+  }
+
+  .app-select-pop.floating .app-select-frame-box {
+    box-shadow:
+      0 20px 25px -5px rgb(0 0 0 / 0.28),
+      0 8px 10px -6px rgb(0 0 0 / 0.28);
+  }
+
+  /* The near piece: a floating list's border on the select's side, its corners there and the
+     sides down past the holder's fade, still while the box slides (a joined list has none: --edge
+     is 0 there). */
+  .app-select-frame-near {
+    position: absolute;
+    left: calc(-1 * var(--edge));
+    right: calc(-1 * var(--edge));
+    height: 1rem;
+    border: var(--edge) solid var(--secondary);
+    pointer-events: none;
+  }
+
+  .app-select-pop.down .app-select-frame-near {
+    top: calc(-1 * var(--edge));
+    border-bottom: none;
+    border-radius: var(--r-tl) var(--r-tr) 0 0;
+  }
+
+  .app-select-pop.up .app-select-frame-near {
+    bottom: calc(-1 * var(--edge));
+    border-top: none;
+    border-radius: 0 0 var(--r-br) var(--r-bl);
+  }
+
+  /* Above both layers, its scrolled rows kept inside the list's corners. */
+  .app-select-list {
+    position: relative;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* The browser's scrollbar hidden: where one takes width (Windows, Linux) a list that scrolls
+       lost 10px of its words to it. The App's thumb (.app-select-thumb) is drawn over the list. */
+    scrollbar-width: none;
+    outline: none;
+    border-radius: calc(var(--r-tl) - var(--edge)) calc(var(--r-tr) - var(--edge))
+      calc(var(--r-br) - var(--edge)) calc(var(--r-bl) - var(--edge));
+  }
+
+  .app-select-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The thumb's rail: the list's box, over it. Only the thumb takes presses. */
+  .app-select-rail {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Plain to see, in the right edge's padding of the options it lies over. */
+  .app-select-thumb {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    width: 5px;
+    border-radius: 3px;
+    background-color: color-mix(in oklab, var(--primary-text) 42%, transparent);
+    pointer-events: auto;
+    touch-action: none;
+    transition: background-color 0.12s;
+  }
+
+  .app-select-thumb.held {
+    background-color: color-mix(in oklab, var(--primary-text) 65%, transparent);
+  }
+
+  @media (hover: hover) {
+    .app-select-thumb:hover {
+      background-color: color-mix(in oklab, var(--primary-text) 65%, transparent);
+    }
+  }
+
+  .app-select-pop.joined.down .app-select-list {
+    padding-top: 0.2rem;
+    border-top: 1px solid color-mix(in oklab, var(--primary-text) 12%, transparent);
+  }
+
+  .app-select-pop.joined.up .app-select-list {
+    padding-bottom: 0.2rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--primary-text) 12%, transparent);
+  }
+
+  /* Where more options are hidden by a list shortened to fit, its edge fades. */
+  .app-select-list.fade-top {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
+  }
+
+  .app-select-list.fade-bottom {
+    -webkit-mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
+    mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
+  }
+
+  .app-select-list.fade-top.fade-bottom {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 2.25rem,
+      #000 calc(100% - 2.25rem),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 2.25rem,
+      #000 calc(100% - 2.25rem),
+      transparent 100%
+    );
+  }
+
+  /* --inset (measure()) starts the options' words where the select's start. */
+  .app-select-option {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2rem;
+    padding: 0.3rem 0.45rem 0.3rem var(--inset, 6px);
+    border-radius: 0.3rem;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* A menu's row's list, in the menu's words. */
+  .app-select-pop-row {
+    font-family: var(--font-main);
+    font-weight: var(--font-weight-main);
+    font-size: 0.8rem;
+  }
+
+  .app-select-pop-compact .app-select-option {
+    justify-content: center;
+    padding-inline: 0.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app-select-label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .app-select-pop-compact .app-select-label {
+    flex: none;
+  }
+
+  /* The picked option: a nudge of the accent and heavier words. No check mark, so that no row
+     gives up width to one. */
+  .app-select-option[aria-selected='true'] {
+    background-color: color-mix(in oklab, var(--accent) 17%, transparent);
+  }
+
+  .app-select-option[aria-selected='true'] .app-select-label {
+    font-weight: 700;
+    color: color-mix(in oklab, var(--accent) 70%, var(--primary-text));
+  }
+
+  /* Where the keys or the mouse are (onListPointerMove: a finger lights nothing). */
+  .app-select-option.active {
+    background-color: color-mix(in oklab, var(--primary-text) 10%, transparent);
+  }
+
+  .app-select-option.active[aria-selected='true'] {
+    background-color: color-mix(in oklab, var(--accent) 28%, transparent);
+  }
+
+  .app-select-option:active:not([aria-disabled='true']) {
+    background-color: color-mix(in oklab, var(--primary-text) 14%, transparent);
+  }
+
+  .app-select-option[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  @media (pointer: coarse) {
+    .app-select-option {
+      min-height: 2.75rem;
+    }
+  }
+
+  .app-select-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.15rem;
+    line-height: 1;
+  }
+
+  /* A preview of what picking the option shows: three of the App's round notes, labelled. */
+  .app-select-notes {
+    flex: none;
+    display: inline-flex;
+    gap: 3px;
+  }
+
+  .app-select-note {
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in oklab, var(--primary-text) 28%, transparent);
+    background-color: var(--primary-darken-20);
+    color: var(--primary-text);
+    font-size: 0.6rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .app-select-trigger-preview {
+    flex: none;
+    display: inline-flex;
+  }
+
+  .app-select-trigger-preview .app-select-note {
+    width: 1.25rem;
+    height: 1.25rem;
+    font-size: 0.56rem;
+  }
+
+  /* A group's heading: in the accent, a rule running on to the list's edge, pinned to the top while
+     its options scroll under it, and solid even on glass, or they would show through it. */
+  .app-select-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 -4px;
+    padding: 0.6rem 0.6rem 0.4rem calc(var(--inset, 6px) + 4px);
+    background-color: var(--pop-solid);
+    color: var(--accent);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .app-select-heading::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  }
+
+  .app-select-group + .app-select-group {
+    margin-top: 0.4rem;
+  }
+
+  /* A grid of keys, as wide as the select: the pitches. `--columns` to a row at most, fewer where
+     the select is too narrow for keys 2.1rem wide. A wide option takes a row of its own. */
+  .app-select-list.grid {
+    display: grid;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(max(2.1rem, calc((100% - (var(--columns) - 1) * 4px) / var(--columns))), 1fr)
+    );
+    gap: 4px;
+  }
+
+  .app-select-list.grid .app-select-option {
+    justify-content: center;
+    min-height: 2.3rem;
+    padding: 0 0.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .app-select-list.grid .app-select-label {
+    flex: none;
+  }
+
+  .app-select-list.grid .app-select-option.wide {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+</style>

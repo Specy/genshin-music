@@ -1,53 +1,53 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import { PITCHES } from '$core/sharedConfig';
   import type { Pitch } from '$lib/games/types';
+  import type { SurfaceName } from '$cmp/shell/closesOnBack.svelte';
+  import AppSelect, { type AppSelectOption } from './AppSelect.svelte';
 
-  // PITCHES stopped being game-data with ADR-0003: it is shared music theory
-  // (was byte-identical in both GameDefinitions), so it now lives in
-  // $core/sharedConfig — a legitimate shared-constant import for UI code.
+  // The twelve pitches as keys in a grid no wider than the select (AppSelect's grid layout). Where
+  // a layer may take the song's pitch instead, that choice (the value '') is a row above them,
+  // named by `unsetLabel`. PITCHES is shared music theory ($core/sharedConfig), not game data.
   let {
     selected,
     onChange,
+    surface,
+    unsetLabel,
+    label,
+    labelledby,
     style = '',
-    children,
     class: cls = '',
     disabled = false,
   }: {
-    selected: Pitch;
+    /** A pitch, or '' for the song's own where `unsetLabel` offers it. */
+    selected: Pitch | '';
     onChange: (pitch: Pitch) => void;
+    surface: SurfaceName;
+    unsetLabel?: string;
+    label?: string;
+    labelledby?: string;
     style?: string;
-    children?: Snippet;
     class?: ClassValue;
     disabled?: boolean;
   } = $props();
 
-  function handleChange(e: Event & { currentTarget: EventTarget & HTMLSelectElement }) {
-    onChange(e.currentTarget.value as Pitch);
-    e.currentTarget.blur();
-  }
-
-  // The look, the theme-coloured chevron included, is App.css's `.app-select`.
+  const options = $derived<AppSelectOption<Pitch | ''>[]>([
+    ...(unsetLabel === undefined ? [] : [{ value: '' as const, label: unsetLabel, wide: true }]),
+    ...PITCHES.map((pitch) => ({ value: pitch, label: pitch })),
+  ]);
 </script>
 
-<select
-  class={['app-select', cls]}
-  style="width:100%;{style}"
-  onchange={handleChange}
+<!-- '' passes through as it always did: the layer's "use the song's pitch". -->
+<AppSelect
   value={selected}
+  {options}
+  onChange={(pitch) => onChange(pitch as Pitch)}
+  {surface}
+  {label}
+  {labelledby}
   {disabled}
->
-  {@render children?.()}
-  {#each PITCHES as pitch (pitch)}
-    <option>{pitch}</option>
-  {/each}
-</select>
-
-<style>
-  /* `children` may inject caller-supplied options through the snippet, which scoped CSS cannot
-       see, hence `:global()`. */
-  .app-select :global(option:checked) {
-    color: var(--accent);
-  }
-</style>
+  layout="grid"
+  columns={4}
+  style="width:100%;{style}"
+  class={cls}
+/>

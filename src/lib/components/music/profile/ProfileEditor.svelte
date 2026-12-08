@@ -39,7 +39,8 @@
   import { hasTooltip } from '../../utility/tooltip';
   import ProfilePicture, { pictureName } from '../ProfilePicture.svelte';
   import ProfilePlaceholder from './ProfilePlaceholder.svelte';
-  import LinkServiceIcon from './LinkServiceIcon.svelte';
+  import { LINK_SERVICE_ICONS } from './LinkServiceIcon.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -640,24 +641,28 @@
             <!-- One field, as the address reads: the site, then the name typed after its address. -->
             <div class="profile-input profile-link-field">
               <span class="profile-link-site">
-                <span class="profile-link-icon" aria-hidden="true"
-                  ><LinkServiceIcon service={link.service} /></span
-                >
-                <select
+                <!-- AppSelect's bare variant, in the field's own surface and words, the site's icon
+                     first, as each option has it. The sites a link already uses are left out of
+                     the others' lists. -->
+                <AppSelect
+                  variant="bare"
+                  fitContent
                   class="profile-link-service"
-                  aria-label={t('profile:link_service')}
+                  label={t('profile:link_service')}
+                  surface="profile.link-service"
                   disabled={saving}
                   value={link.service}
-                  onchange={(event) => {
-                    const value = event.currentTarget.value;
-                    const service = LINK_SERVICES.find((known) => known === value);
-                    if (service !== undefined) setLink(index, { service });
-                  }}
-                >
-                  {#each LINK_SERVICES.filter((service) => service === link.service || !form?.links.some((other) => other.service === service)) as service (service)}
-                    <option value={service}>{serviceName(service)}</option>
-                  {/each}
-                </select>
+                  options={LINK_SERVICES.filter(
+                    (service) =>
+                      service === link.service ||
+                      !form?.links.some((other) => other.service === service)
+                  ).map((service) => ({
+                    value: service,
+                    label: serviceName(service),
+                    icon: LINK_SERVICE_ICONS[service],
+                  }))}
+                  onChange={(service) => setLink(index, { service })}
+                />
               </span>
               <span class="profile-link-name">
                 <span class="profile-link-prefix" aria-hidden="true"
@@ -1098,31 +1103,16 @@
     border-right: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
   }
 
-  .profile-link-icon {
-    display: flex;
-    justify-content: center;
+  /* AppSelect's bare variant draws it; the field sets its height and room, and the site's icon
+     its colour. */
+  .profile-link-site :global(.app-select.profile-link-service) {
+    height: 100%;
+    padding: 0 0.5rem 0 0;
+  }
+
+  .profile-link-site :global(.app-select.profile-link-service .app-select-icon) {
     width: 1.25rem;
     color: var(--icon-color);
-  }
-
-  .profile-link-service {
-    height: 100%;
-    padding: 0 0.5rem 0 0.25rem;
-    border: none;
-    outline: none;
-    background-color: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .profile-link-service option {
-    background-color: var(--primary);
-    color: var(--primary-text);
-  }
-
-  .profile-link-service:disabled {
-    cursor: not-allowed;
   }
 
   .profile-link-name {
@@ -1161,7 +1151,7 @@
       border-bottom: 1px solid color-mix(in srgb, var(--primary-text) 20%, transparent);
     }
 
-    .profile-link-service {
+    .profile-link-site :global(.app-select.profile-link-service) {
       flex: 1;
     }
 

@@ -12,6 +12,7 @@
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
   import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
+  import AppSelect from './inputs/AppSelect.svelte';
   import PlaceIcon from './music/PlaceIcon.svelte';
   import { floatingDropdown } from './utility/floatingDropdown';
   import { folderStore } from '$stores/FoldersStore.svelte';
@@ -55,11 +56,8 @@
     run(action);
   }
 
-  function pickFolder(e: Event & { currentTarget: HTMLSelectElement }) {
-    const value = e.currentTarget.value;
-    // Back on its first line, which names the list, for the next time the menu opens.
-    e.currentTarget.value = '';
-    if (value === '') return;
+  // The select never holds a folder: it names its list ("Move to folder") until one is picked.
+  function pickFolder(value: string) {
     const folderId = value === '_None' ? null : value;
     press(() => moveToFolder(songs, folderId));
   }
@@ -67,19 +65,21 @@
 
 <FloatingDropdownRow style="padding:0 0.4rem">
   <FloatingDropdownIcon><IconFolder /></FloatingDropdownIcon>
-  <select
-    class="dropdown-select"
-    aria-label={t('menu:move_to_folder')}
+  <AppSelect
+    variant="row"
+    label={t('menu:move_to_folder')}
+    placeholder={t('menu:move_to_folder')}
+    surface="songs.move-to-folder"
     value=""
+    options={[
+      { value: '_None', label: t('common:none') },
+      ...folderStore.folders.flatMap((folder) =>
+        folder.id === null ? [] : [{ value: folder.id, label: folder.name }]
+      ),
+    ]}
     disabled={off}
-    onchange={pickFolder}
-  >
-    <option value="" disabled>{t('menu:move_to_folder')}</option>
-    <option value="_None">{t('common:none')}</option>
-    {#each folderStore.folders as folder (folder.id)}
-      <option value={folder.id}>{folder.name}</option>
-    {/each}
-  </select>
+    onChange={pickFolder}
+  />
 </FloatingDropdownRow>
 {#if music.on && music.signedIn}
   <FloatingDropdownRow

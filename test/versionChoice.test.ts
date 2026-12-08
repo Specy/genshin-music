@@ -57,6 +57,7 @@ import {BROWSER_DIALOGS} from '../src/lib/music/noticeDialogs.svelte'
 import {backgroundCounts, chartHistory} from '../src/lib/components/pages/VsrgComposer/chartChanges'
 import {buildComposedSong} from './builders'
 import {VsrgSong} from './imports'
+import {pick, shownValue} from './appSelect'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount>[] = []
@@ -363,14 +364,15 @@ describe('the guard before any change to a marked song', () => {
             await vi.waitFor(() => expect(dialog()).toBeNull())
 
             // A folder: the choice first; closed, the song stays where it is, and the menu says so.
-            const select = target.querySelector<HTMLSelectElement>('select.dropdown-select')
+            const select = target.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Folder"]')
             if (select === null) throw new Error('no folder select')
-            select.value = 'folder-1'
-            select.dispatchEvent(new Event('change', {bubbles: true}))
+            const shownBefore = shownValue(select)
+            pick(select, 'folder-1')
             await vi.waitFor(() => expect(dialog()).not.toBeNull())
             expect(target.querySelector('.song-rename')).toBeNull()
             close()
-            await vi.waitFor(() => expect(select.value).toBe('_None'))
+            await vi.waitFor(() => expect(dialog()).toBeNull())
+            expect(shownValue(select)).toBe(shownBefore)
             expect(foldered).not.toHaveBeenCalled()
 
             // Delete: the choice first; closed, nothing is deleted or asked.

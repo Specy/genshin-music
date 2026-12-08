@@ -1,5 +1,9 @@
 <script module lang="ts">
+  import type { Component } from 'svelte';
   import type { InstrumentNoteIcon } from '$core/Songs/SongClasses';
+  import IconNoteCircle from '~icons/fa6-solid/circle';
+  import IconNoteBorder from '~icons/bi/square';
+  import IconNoteLine from '~icons/fa6-solid/minus';
 
   function getReverbValue(reverb: boolean | null): 'Unset' | 'On' | 'Off' {
     if (reverb === null) return 'Unset';
@@ -11,7 +15,13 @@
     return value === 'On';
   }
 
-  const noteIcons: InstrumentNoteIcon[] = ['circle', 'border', 'line'];
+  // Each layer icon as InstrumentControls.svelte draws it on the layer's button, at its sizes
+  // there (8, 12 and 8 px): their ink, not their boxes, made alike.
+  const noteIcons: { kind: InstrumentNoteIcon; icon: Component; iconStyle: string }[] = [
+    { kind: 'circle', icon: IconNoteCircle, iconStyle: 'width:0.5rem;height:0.5rem' },
+    { kind: 'border', icon: IconNoteBorder, iconStyle: 'width:0.75rem;height:0.75rem' },
+    { kind: 'line', icon: IconNoteLine, iconStyle: 'width:0.5rem;height:0.5rem' },
+  ];
 
   type SectionId = 'sound' | 'mix' | 'display' | 'arrange';
 
@@ -52,7 +62,7 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import PitchSelect from '$cmp/inputs/PitchSelect.svelte';
   import InstrumentSelect from '$cmp/inputs/InstrumentSelect.svelte';
-  import Select from '$cmp/inputs/Select.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import HelpTooltip from '$cmp/utility/HelpTooltip.svelte';
   import DecoratedCard from '$cmp/layout/DecoratedCard.svelte';
   import IconPen from '~icons/fa6-solid/pen';
@@ -102,6 +112,8 @@
     onEditGroupEnd?: () => void;
     disabled?: boolean;
   } = $props();
+
+  const uid = $props.id();
 
   // Back closes the panel, which is drawn only while it is open, as "Done" does.
   const surface = closesOnBack(
@@ -284,51 +296,48 @@
           {@render sectionHeader('sound', t('instrument_settings:section_sound'))}
           {#if openSections.sound}
             <div class="settings-section-content" transition:slide={sectionSlide()}>
-              <label class="settings-row">
-                <span>{t('common:instrument')}</span>
+              <div class="settings-row">
+                <span id="{uid}-instrument">{t('common:instrument')}</span>
                 <InstrumentSelect
                   style="width:var(--settings-control-width)"
                   selected={instrument.name}
                   {disabled}
+                  labelledby="{uid}-instrument"
+                  surface="composer.layer-instrument"
                   onChange={(name) => onChange(instrument.withInstrument(name))}
                 />
-              </label>
-              <label class="settings-row">
-                <span>{t('common:pitch')}</span>
+              </div>
+              <div class="settings-row">
+                <span id="{uid}-pitch">{t('common:pitch')}</span>
                 <PitchSelect
-                  style="padding:0.3rem;width:var(--settings-control-width)"
-                  selected={instrument.pitch as Pitch}
+                  style="width:var(--settings-control-width)"
+                  selected={instrument.pitch as Pitch | ''}
+                  unsetLabel="{t('instrument_settings:use_song_pitch')} ({songPitch})"
                   {disabled}
+                  labelledby="{uid}-pitch"
+                  surface="composer.layer-pitch"
                   onChange={(pitch) => onChange(edited({ pitch }))}
-                >
-                  <option value="">
-                    {t('instrument_settings:use_song_pitch')} ({songPitch})
-                  </option>
-                </PitchSelect>
-              </label>
-              <label class="settings-row">
-                <span>{t('common:reverb')}</span>
-                <Select
-                  style="padding:0.3rem;width:var(--settings-control-width)"
-                  onchange={(e) => {
-                    onChange(edited({ reverbOverride: toReverbValue(e.currentTarget.value) }));
-                  }}
+                />
+              </div>
+              <div class="settings-row">
+                <span id="{uid}-reverb">{t('common:reverb')}</span>
+                <AppSelect
+                  style="width:var(--settings-control-width)"
                   value={getReverbValue(instrument.reverbOverride)}
+                  options={[
+                    {
+                      value: 'Unset',
+                      label: `${t('instrument_settings:use_song_reverb')} (${songReverb ? t('common:on') : t('common:off')})`,
+                    },
+                    { value: 'On', label: t('common:on') },
+                    { value: 'Off', label: t('common:off') },
+                  ]}
                   {disabled}
-                >
-                  <option value="Unset">
-                    {t('instrument_settings:use_song_reverb')} ({songReverb
-                      ? t('common:on')
-                      : t('common:off')})
-                  </option>
-                  <option value="On">
-                    {t('common:on')}
-                  </option>
-                  <option value="Off">
-                    {t('common:off')}
-                  </option>
-                </Select>
-              </label>
+                  labelledby="{uid}-reverb"
+                  surface="composer.layer-reverb"
+                  onChange={(value) => onChange(edited({ reverbOverride: toReverbValue(value) }))}
+                />
+              </div>
               <!-- What only this layer's instrument has (ADR-0018), always after the settings every layer has -->
               <InstrumentSpecificSettings
                 instrument={instrument.name}
@@ -435,20 +444,23 @@
           {@render sectionHeader('display', t('instrument_settings:section_display'))}
           {#if openSections.display}
             <div class="settings-section-content" transition:slide={sectionSlide()}>
-              <label class="settings-row">
-                <span>{t('instrument_settings:note_icon')}</span>
-                <Select
-                  style="padding:0.3rem;width:var(--settings-control-width)"
-                  onchange={(e) =>
-                    onChange(edited({ icon: e.currentTarget.value as InstrumentNoteIcon }))}
+              <div class="settings-row">
+                <span id="{uid}-icon">{t('instrument_settings:note_icon')}</span>
+                <AppSelect
+                  style="width:var(--settings-control-width)"
                   value={instrument.icon}
+                  options={noteIcons.map(({ kind, icon, iconStyle }) => ({
+                    value: kind,
+                    label: t(`common:${kind}`),
+                    icon,
+                    iconStyle,
+                  }))}
                   {disabled}
-                >
-                  {#each noteIcons as iconKind (iconKind)}
-                    <option value={iconKind}>{t(`common:${iconKind}`)}</option>
-                  {/each}
-                </Select>
-              </label>
+                  labelledby="{uid}-icon"
+                  surface="composer.layer-icon"
+                  onChange={(icon) => onChange(edited({ icon }))}
+                />
+              </div>
             </div>
           {/if}
         </section>

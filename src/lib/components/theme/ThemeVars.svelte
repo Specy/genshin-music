@@ -87,14 +87,6 @@
     map.set('--menu-well-text', theme.getTextColorFromBackground(menuWell).toString());
     map.set('--menu-well-line', menuWell.darken(0.12).toString());
     map.set('--menu-well-edge', menuWell.darken(0.22).toString());
-    // THE SELECTS' CHEVRON (App.css's `.app-select`), in the text colour of the primary surface the
-    // selects are drawn on. Spelled fully percent-encoded and unquoted so it survives both places
-    // this map is written: the inline style here and the first paint's stylesheet (themeCopy.ts).
-    const chevronFill = encodeURIComponent(theme.getText('primary').hex());
-    map.set(
-      '--select-chevron',
-      `url(data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22${chevronFill}%22%3E%3Cpath%20d=%22M16.59%208.59L12%2013.17%207.41%208.59%206%2010l6%206%206-6z%22/%3E%3C/svg%3E)`
-    );
     // The glass blurs only under the App's own default theme (App.css's GLASS TOKENS): the built-in
     // one, whose ID is null. Editing it makes a copy with an ID of its own, which is not it.
     if (theme.getId() !== null) map.set('--glass-filter', 'none');

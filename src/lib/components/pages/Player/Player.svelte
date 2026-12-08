@@ -426,8 +426,8 @@
     });
   }
 
-  function handleSpeedChanger(e: Event & { currentTarget: EventTarget & HTMLSelectElement }) {
-    const changer = SPEED_CHANGERS.find((el) => el.name === e.currentTarget.value);
+  function handleSpeedChanger(name: string) {
+    const changer = SPEED_CHANGERS.find((el) => el.name === name);
     if (!changer) return;
     speedChanger = changer;
     const detail = eventWord(changer.name);

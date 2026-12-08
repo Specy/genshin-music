@@ -471,6 +471,8 @@
           <PitchSelect
             style="width:5rem;{midiInputsStyle}"
             selected={pitch}
+            label={t('composer:midi_parser.base_pitch')}
+            surface="composer.midi-pitch"
             onChange={changePitch}
           />
         </Row>

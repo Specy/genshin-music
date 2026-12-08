@@ -35,8 +35,8 @@ describe('MIDI import panel policies', () => {
 
   it('offers a per-track Basepoint override with the song-pitch fallback', () => {
     expect(trackInfo).toContain("t('common:pitch')");
-    expect(trackInfo).toContain('selected={data.instrument.pitch as Pitch}');
-    expect(trackInfo).toContain('<option value="">');
+    expect(trackInfo).toContain("selected={data.instrument.pitch as Pitch | ''}");
+    expect(trackInfo).toContain('unsetLabel=');
     expect(trackInfo).toContain("t('instrument_settings:use_song_pitch')");
     expect(trackInfo).toContain("data.instrument.clone().set({ pitch })");
   });

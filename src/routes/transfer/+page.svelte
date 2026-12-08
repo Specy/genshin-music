@@ -4,7 +4,7 @@
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
-  import Select from '$cmp/inputs/Select.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import Row from '$cmp/layout/Row.svelte';
   import Column from '$cmp/layout/Column.svelte';
   import { askForAppData, transferSources } from '$lib/protocol/appProtocol';
@@ -101,15 +101,14 @@
       {t('transfer:select_a_website_to_import_data')}
     </h2>
     <div class="row transfer-connect">
-      <Select
+      <AppSelect
         value={selectedDomain}
+        options={validDomains.map((d) => ({ value: d, label: d.replace(/https?:\/\//g, '') }))}
+        label={t('transfer:select_a_website_to_import_data')}
+        surface="transfer.domain"
         style="min-width:12rem"
-        onchange={(e) => (selectedDomain = e.currentTarget.value)}
-      >
-        {#each validDomains as d (d)}
-          <option value={d}>{d.replace(/https?:\/\//g, '')}</option>
-        {/each}
-      </Select>
+        onChange={(d) => (selectedDomain = d)}
+      />
       <AppButton cssVar="accent" onclick={fetchData}>
         {t('common:connect')}
       </AppButton>

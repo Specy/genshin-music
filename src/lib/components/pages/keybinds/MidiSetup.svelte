@@ -13,6 +13,7 @@
   import { AudioPlayer } from '$lib/audio/AudioPlayer';
   import { InstrumentData } from '$core/Songs/SongClasses';
   import { Instrument } from '$lib/audio/Instrument.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import Column from '$cmp/layout/Column.svelte';
@@ -35,6 +36,7 @@
   // Shape, the notes the Shape places, their glyphs, and the Note Id each button plays -
   // a MIDI preset maps hardware keys onto THOSE buttons.
   const baseInstrument = new Instrument();
+  const uid = $props.id();
   // The Basepoint this page auditions at, in ONE place: the player is built at it, and every
   // button's Note Number is asked for at it (ADR-0007 - the two must be the same value, or a
   // press enters a number the engine then resolves against a different Basepoint). This page
@@ -326,24 +328,28 @@
     </div>
     <Separator height="0.1rem" background="var(--secondary)" />
     <div class="row midi-info-row midi-preset-row">
-      {t('keybinds:midi_layout_preset')}:
+      <span id="{uid}-preset">{t('keybinds:midi_layout_preset')}:</span>
       <div class="row midi-preset-controls">
-        <select
-          class="app-select midi-select"
+        <AppSelect
+          class="midi-select"
+          labelledby="{uid}-preset"
+          surface="keybinds.midi-preset"
           value={currentPreset}
-          onchange={(e) => loadPreset(e.currentTarget.value)}
-        >
-          <optgroup label="App presents">
-            {#each game.midi.presets as preset (preset.name)}
-              <option value={preset.name}>{preset.name}</option>
-            {/each}
-          </optgroup>
-          <optgroup label="Your presets">
-            {#each presets as preset (preset.name)}
-              <option value={preset.name}>{preset.name}</option>
-            {/each}
-          </optgroup>
-        </select>
+          options={[
+            {
+              group: 'App presets',
+              options: game.midi.presets.map((preset) => ({
+                value: preset.name,
+                label: preset.name,
+              })),
+            },
+            {
+              group: 'Your presets',
+              options: presets.map((preset) => ({ value: preset.name, label: preset.name })),
+            },
+          ]}
+          onChange={loadPreset}
+        />
         <AppButton
           onclick={() => deletePreset(currentPreset)}
           class="flex items-center midi-preset-button"
@@ -474,12 +480,9 @@
     align-items: stretch;
   }
 
-  /* The App's select (App.css's `.app-select`), as tall as the preset buttons beside it (above). */
-  .midi-select {
+  /* AppSelect, as tall as the preset buttons beside it (above). */
+  .midi-preset-controls :global(.app-select.midi-select) {
     width: 10rem;
-  }
-
-  .midi-preset-controls .midi-select {
     margin-left: 0.5rem;
   }
 
@@ -583,7 +586,7 @@
     }
 
     /* its own line: a 10rem select beside two buttons is what overflowed */
-    .midi-preset-controls .midi-select {
+    .midi-preset-controls :global(.app-select.midi-select) {
       flex: 1 1 100%;
       width: auto;
       margin-left: 0;

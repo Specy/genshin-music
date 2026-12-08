@@ -67,6 +67,7 @@ import {playerStore} from '../src/lib/stores/PlayerStore.svelte'
 import {playerControlsStore} from '../src/lib/stores/PlayerControlsStore.svelte'
 import {settingsService} from '../src/lib/core/Services/SettingsService'
 import {buildRecordedSong} from './builders'
+import {pick} from './appSelect'
 
 type Mounted = ReturnType<typeof mount>
 
@@ -133,11 +134,9 @@ describe('Player metronome transport synchronization', () => {
     function changeSheetDimension(label: string, value: number) {
         const row = [...target.querySelectorAll<HTMLElement>('.settings-row')]
             .find(element => element.textContent?.includes(label))
-        const select = row?.querySelector<HTMLSelectElement>('select')
+        const select = row?.querySelector<HTMLButtonElement>('button[role="combobox"]')
         if (!select) throw new Error(`Player setting was not rendered: ${label}`)
-        select.value = String(value)
-        select.dispatchEvent(new Event('change', {bubbles: true}))
-        flushSync()
+        pick(select, String(value))
     }
 
     function buildPagedRecordedSong() {
@@ -208,11 +207,9 @@ describe('Player metronome transport synchronization', () => {
         playerStore.play(song)
         await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(2))
 
-        const speed = target.querySelector<HTMLSelectElement>('select.slider-select')
+        const speed = target.querySelector<HTMLButtonElement>('button[role="combobox"].practice-mode-control')
         if (!speed) throw new Error('Player speed selector was not rendered')
-        speed.value = 'x2'
-        speed.dispatchEvent(new Event('change', {bubbles: true}))
-        flushSync()
+        pick(speed, 'x2')
 
         await vi.waitFor(() => expect(metronome.bpm).toBe(song.bpm * 2))
         expect(restart).toHaveBeenCalledTimes(3)

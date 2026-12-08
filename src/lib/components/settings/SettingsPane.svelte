@@ -3,6 +3,8 @@
   import AccountRow from '../music/AccountRow.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { PITCHES } from '$core/sharedConfig';
+  import type { Pitch } from '$lib/games/types';
   import type {
     SettingInstrumentSettingsUpdate,
     SettingUpdate,
@@ -54,6 +56,13 @@
     }
     return Object.values(byCategory);
   });
+
+  // The panel's own pitch setting, which the Note name type's previews are labelled at.
+  const previewPitch = $derived.by((): Pitch => {
+    const pitch = settings.pitch;
+    const value = pitch?.type === 'select' ? pitch.value : undefined;
+    return PITCHES.find((known) => known === value) ?? 'C';
+  });
 </script>
 
 <!-- At the top of every Settings panel: the pages it is in have no room on their rail for the
@@ -75,6 +84,7 @@
               data={setting}
               {changeVolume}
               {changeInstrumentSettings}
+              {previewPitch}
               update={onUpdate}
             />
           </fieldset>

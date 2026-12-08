@@ -212,7 +212,8 @@ describe('the mark on each kind of song row', () => {
             }
             // The white space between the rows is not drawn in the menu, which lays them out as a
             // column: what the rows taken out leave of it is no difference.
-            const rows = (html: string) => html.replace(/>\s+</g, '> <')
+            // The ids Svelte makes ($props.id(), AppSelect's) count up with each mount: not a difference.
+            const rows = (html: string) => html.replace(/>\s+</g, '> <').replace(/"c\d+(?=[-"])/g, '"c#')
             expect(rows(markup())).toBe(rows(today))
         })
     }
@@ -788,6 +789,7 @@ describe('the filter by place, in the Songs panel search', () => {
         for (const row of [...publishRows(), ...shareRows()]) row.remove()
         // Apart from the space the field leaves before where they were.
         const spaced = (html: string) => html.replace(/\s+/g, ' ').replace(/>\s+</g, '> <')
+            .replace(/"c\d+(?=[-"])/g, '"c#')
         expect(spaced(markup())).toBe(spaced(today))
         expect(target.querySelector('.search-grow')).toBeNull()
 

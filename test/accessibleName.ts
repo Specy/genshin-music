@@ -16,5 +16,9 @@ function wordsOf(node: Node): string {
     const label = node.getAttribute('aria-label')
     if (label !== null && label.trim() !== '') return ` ${label} `
     if (node instanceof HTMLSelectElement) return ` ${node.selectedOptions[0]?.textContent ?? ''} `
+    // The App's select (AppSelect): the option it shows.
+    if (node.getAttribute('role') === 'combobox') {
+        return ` ${node.querySelector('.app-select-value')?.textContent ?? ''} `
+    }
     return [...node.childNodes].map(wordsOf).join(' ')
 }

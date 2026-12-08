@@ -65,6 +65,7 @@ import {i18n_en} from '../src/lib/i18n/locales/en'
 import Boat from '../src/lib/components/music/pictures/Boat.svelte'
 import {goto} from '$app/navigation'
 import {buildComposedSong} from './builders'
+import {optionValues, pick, pickedValue} from './appSelect'
 
 const OTHER_APP_NAME = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
 const MIRA = {id: 'profile-mira-0000001', displayName: 'Mira Lune'}
@@ -770,29 +771,26 @@ describe('editing one\'s profile', () => {
         inputs()[0].dispatchEvent(new FocusEvent('blur'))
         flushSync()
         expect(problems()).toHaveLength(1)
-        expect(target.querySelector<HTMLSelectElement>('.profile-link-row select')?.value).toBe('youtube')
+        const linkSelects = () => [...target.querySelectorAll<HTMLButtonElement>('.profile-link-row [role="combobox"]')]
+        expect(pickedValue(linkSelects()[0])).toBe('youtube')
         expect(text(target.querySelector('.profile-link-prefix'))).toBe('youtube.com/@')
         type(inputs()[0], '@ana')
         button('Add link').click()
         await vi.waitFor(() => expect(document.activeElement).toBe(inputs()[1]))
         // A site already linked is not offered again.
-        expect([...target.querySelectorAll<HTMLSelectElement>('.profile-link-row select')[1].options].map(option => option.value)).not.toContain('youtube')
-        const second = target.querySelectorAll<HTMLSelectElement>('.profile-link-row select')[1]
-        expect(second.value).toBe('bilibili')
+        expect(optionValues(linkSelects()[1])).not.toContain('youtube')
+        const second = linkSelects()[1]
+        expect(pickedValue(second)).toBe('bilibili')
         type(inputs()[1], 'space.bilibili.com/42')
         expect(problems()).toEqual(["Check what you entered. Enter only the part after the address shown."])
         expect(save().disabled).toBe(true)
         save().click()
         expect(update).not.toHaveBeenCalled()
         type(inputs()[1], '42')
-        second.value = 'weibo'
-        second.dispatchEvent(new Event('change', {bubbles: true}))
-        flushSync()
+        pick(second, 'weibo')
         expect(problems()).toHaveLength(1)
         expect(save().disabled).toBe(true)
-        second.value = 'pixiv'
-        second.dispatchEvent(new Event('change', {bubbles: true}))
-        flushSync()
+        pick(second, 'pixiv')
         save().click()
         await vi.waitFor(() => expect(toasts()).toEqual(['Profile saved.']))
         expect(update).toHaveBeenCalledWith({links: [{service: 'youtube', name: 'ana'}, {service: 'pixiv', name: '42'}]})
@@ -838,7 +836,7 @@ describe('editing one\'s profile', () => {
         expect(handleInput()?.readOnly).toBe(true)
         expect(description()?.readOnly).toBe(true)
         expect(target.querySelector<HTMLInputElement>('.profile-link-row input')?.readOnly).toBe(true)
-        expect(target.querySelector<HTMLSelectElement>('.profile-link-row select')?.disabled).toBe(true)
+        expect(target.querySelector<HTMLButtonElement>('.profile-link-row [role="combobox"]')?.disabled).toBe(true)
         expect([...target.querySelectorAll<HTMLInputElement>('input[type="radio"]')].every(radio => radio.disabled)).toBe(true)
         for (const name of ['Bold', 'Add link', 'Remove YouTube link']) expect(button(name).disabled).toBe(true)
         expect(text(field('[role="status"]'))).toBe('Saving your profile… You can edit again when it finishes.')

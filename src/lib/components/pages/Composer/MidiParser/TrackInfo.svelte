@@ -59,7 +59,9 @@
       <InstrumentSelect
         onChange={(name) => onChange(index, { instrument: data.instrument.withInstrument(name) })}
         selected={data.instrument.name}
-        style="margin-left:0.2rem;padding-right:1.5rem"
+        label={t('common:instrument')}
+        surface="composer.midi-track-instrument"
+        style="margin-left:0.2rem;width:auto;min-width:7rem"
       />
       <!-- This svg is a mouse-only click target (no keyboard equivalent) - an accepted
                  a11y gap, not wrapped in a button. -->
@@ -123,14 +125,13 @@
       <div>{t('common:pitch')}</div>
       <PitchSelect
         style="width:8rem"
-        selected={data.instrument.pitch as Pitch}
+        selected={data.instrument.pitch as Pitch | ''}
+        unsetLabel="{t('instrument_settings:use_song_pitch')} ({songPitch})"
+        label={t('common:pitch')}
+        surface="composer.midi-track-pitch"
         onChange={(pitch) =>
           onChange(index, { instrument: data.instrument.clone().set({ pitch }) })}
-      >
-        <option value="">
-          {t('instrument_settings:use_song_pitch')} ({songPitch})
-        </option>
-      </PitchSelect>
+      />
     </Row>
     <MidiStatsTable
       notes={data.track.notes.length}
@@ -177,8 +178,9 @@
   }
 
   /* :global() on the wildcard half only - it has to reach elements rendered by the child
-     components inside the row (InstrumentSelect), which carry no scoping class from this file. */
-  .midi-track-center :global(*:not(:last-child)) {
+     components inside the row (InstrumentSelect), which carry no scoping class from this file.
+     The row's own items only: InstrumentSelect's list and the words inside it are not spaced. */
+  .midi-track-center > :global(*:not(:last-child)) {
     margin-right: 0.5rem;
   }
 </style>

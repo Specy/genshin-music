@@ -592,13 +592,11 @@ p {
   }
 }
 
-/* SELECTS AND TEXT FIELDS, the controls that stand beside the buttons: the same primary surface,
-   a smaller radius (they are smaller), and the controls' sans for the value they hold. Both carry
-   the button's bevel: a field drawn sunk in read as a hole in the surface beside the buttons.
-
-   `--select-chevron` is minted by ThemeVars.svelte in the primary surface's text colour. A caller
-   sizes the control (width) and may add room (min-height); nothing else should need restating. */
-.app-select,
+/* TEXT FIELDS, the controls that stand beside the buttons: the same primary surface, a smaller
+   radius (they are smaller), and the controls' sans for the value they hold. They carry the
+   button's bevel: a field drawn sunk in read as a hole in the surface beside the buttons. The
+   selects beside them wear the same look, drawn by AppSelect.svelte itself. A caller sizes the
+   control (width) and may add room (min-height); nothing else should need restating. */
 .app-input {
   min-height: 1.625rem;
   border: none;
@@ -609,37 +607,16 @@ p {
   font-weight: 500;
 }
 
-.app-select {
-  padding: 0 1.5rem 0 0.625rem;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: var(--select-chevron);
-  background-repeat: no-repeat;
-  background-position: right 0.3rem center;
-  background-size: 1rem;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  box-shadow: var(--bevel);
-}
-
 .app-input {
   padding: 0 0.5rem;
   box-shadow: var(--bevel);
 }
 
-.app-select option,
-.app-select optgroup {
-  background-color: var(--primary);
-  color: var(--primary-text);
-}
-
-.app-select:focus-visible,
 .app-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.app-select:disabled,
 .app-input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1452,15 +1429,6 @@ html:has(.default-page-scroll) {
   margin-right: 0.4rem;
   cursor: pointer;
   padding: 0;
-}
-
-.dropdown-select {
-  background-color: var(--primary);
-  padding: 0.4rem 0;
-  height: 100%;
-  flex: 1;
-  color: var(--primary-text);
-  border: none;
 }
 
 .song-name {

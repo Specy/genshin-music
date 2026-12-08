@@ -6,6 +6,7 @@
   import Tooltip from '$cmp/utility/Tooltip.svelte';
   import IconButton from '$cmp/inputs/IconButton.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
   import PlayerModeSelector from './PlayerModeSelector.svelte';
@@ -34,7 +35,8 @@
     onRestart: () => void;
     onSeek: (noteIndex: number) => void;
     onSwitchMode: (mode: 'play' | 'practice' | 'approaching') => void;
-    onRawSpeedChange: (event: Event & { currentTarget: EventTarget & HTMLSelectElement }) => void;
+    /** A speed picked, by its name (`x1.5`). */
+    onRawSpeedChange: (name: string) => void;
     onToggleRecordAudio: (override: boolean) => void;
     onToggleMetronome: () => void;
     speedChanger: (typeof SPEED_CHANGERS)[number];
@@ -244,25 +246,21 @@
       <!-- As wide as the play/pause (or eye) button under it, so the two rows line up: the speed
            over that button, Loop over Stop. -->
       <div class={[hasTooltip(true), 'row']} style="flex:0 0 2.4rem">
-        <!-- Deliberately a raw select, not the shared Select.svelte - that component
-                     applies its own .select class and background-image arrow, which this one
-                     explicitly cancels via background-image:none. It wears the App's button
-                     edge (App.css's `--bevel` and `--control-radius`), as the Loop beside it. -->
-        <select
-          class="slider-select practice-mode-control"
-          onchange={onRawSpeedChange}
+        <!-- AppSelect's compact variant: centred, no chevron, the App's button edge as the Loop
+             beside it has. Its list may grow past the narrow button to fit `x0.25`, and floats then.
+             Named by the tooltip's words; the list no longer opens on an English-only "Speed". -->
+        <AppSelect
+          variant="compact"
+          fitContent
+          class="practice-mode-control"
+          style="flex:1;height:2rem;font-size:0.8rem"
+          label={t('player:change_speed')}
+          surface="player.speed"
           value={speedChanger.name}
-          style="background-image:none"
+          options={SPEED_CHANGERS.map((changer) => ({ value: changer.name, label: changer.name }))}
+          onChange={onRawSpeedChange}
           disabled={!canChangeSpeed}
-        >
-          <!-- QUIRK: hardcoded English — old never ran this label through t(). Translating it is a behaviour change, not a fix. -->
-          <option disabled>Speed</option>
-          {#each SPEED_CHANGERS as e (e.name)}
-            <option value={e.name}>
-              {e.name}
-            </option>
-          {/each}
-        </select>
+        />
         <Tooltip position="left">
           {t('player:change_speed')}
         </Tooltip>
@@ -362,25 +360,6 @@
     margin-left: 3.5rem;
     justify-content: space-between;
     gap: 0.4rem;
-  }
-
-  .slider-select {
-    font-size: 0.8rem;
-    flex: 1;
-    min-width: 0;
-    height: 2rem;
-    padding: 0;
-    text-align: center;
-    font-weight: bold;
-    border: none;
-    -moz-appearance: none;
-    appearance: none;
-    -webkit-appearance: none;
-    background-image: none;
-    border-radius: var(--control-radius);
-    box-shadow: var(--bevel);
-    background-color: var(--primary);
-    color: var(--primary-text);
   }
 
   .slider-wrapper {

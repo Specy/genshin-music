@@ -44,10 +44,10 @@ function controlNames(): string[] {
 
 /** The list inside a row that holds only an icon and the list: named, and inside no button. */
 function listRow(name: string): void {
-    const list = target.querySelector('.floating-dropdown-children select')
+    const list = target.querySelector('.floating-dropdown-children [role="combobox"]')
     if (list === null) throw new Error('no list')
     expect(accessibleName(list)).toBe(name)
-    expect(list.closest('button')).toBeNull()
+    expect(list.parentElement?.closest('button')).toBeNull()
     expect(list.parentElement?.getAttribute('aria-label')).toBeNull()
     expect(list.parentElement?.getAttribute('role')).toBeNull()
 }
