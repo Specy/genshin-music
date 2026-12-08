@@ -1613,7 +1613,7 @@ export const i18n_en = {
     text_outside: 'Remove any links, images, HTML tags or web addresses.',
     // A profile's name that reads as Specy's, an app's or their staff's, such as "Specy Team" or "Admin".
     text_claims:
-      "Choose a name that doesn't look like an official name for Specy, its apps or its staff.",
+      "Choose a name that doesn't look like an official name for the apps or their staff.",
     // The check of a text did not answer; it can stay so until the next day, so these promise no time.
     text_check_unavailable: "Couldn't check the song text. Try again later.",
     profile_check_unavailable: "Couldn't check your profile text. Try again later.",
@@ -1741,9 +1741,9 @@ export const i18n_en = {
     download_music_data: 'Download my music account data',
     download_music_data_description:
       'Includes your music profile, synced and published songs, folders, and reviews from both Genshin Music and Sky Music.',
-    download_platform_data: 'Open Specy account downloads',
+    download_platform_data: 'Open account settings',
     download_platform_data_description:
-      'Go to Specy account settings to download your email address, sign-in details, and connected apps.',
+      'Go to your account settings to download your email address, sign-in details, and connected apps.',
     download_music_data_error: 'Couldn’t download your music account data. Try again.',
     // wait is as in rate_limited, such as "in 20 minutes".
     download_music_data_limited: "You've reached the hourly download limit. Try again {{wait}}.",

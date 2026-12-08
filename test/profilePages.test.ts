@@ -640,7 +640,7 @@ describe('editing one\'s profile', () => {
         type(handleInput(), 'admln')
         type(description(), 'Hi\u{202E}there')
         expect(problems()).toEqual([
-            "Choose a name that doesn't look like an official name for Specy, its apps or its staff.",
+            "Choose a name that doesn't look like an official name for the apps or their staff.",
             'This handle is not available.',
             "Remove any tabs or invisible characters, or retype the text.",
         ])

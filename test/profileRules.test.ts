@@ -148,7 +148,7 @@ describe('the change sent', () => {
             expect(formProblems(formWith({handle})), handle).toEqual([{field: 'handle', kind: 'reserved'}])
         expect(formProblems(formWith({description: 'Hi\u{202E}there'}))).toEqual([{field: 'description', kind: 'character'}])
         expect(formProblems(formWith({description: 'Line one\nLine two'}))).toEqual([])
-        expect(problemText({field: 'name', kind: 'claims'})).toBe("Choose a name that doesn't look like an official name for Specy, its apps or its staff.")
+        expect(problemText({field: 'name', kind: 'claims'})).toBe("Choose a name that doesn't look like an official name for the apps or their staff.")
         expect(problemText({field: 'name', kind: 'character'})).toContain('Remove any tabs or invisible characters')
         expect(problemText({field: 'name', kind: 'address'})).toBe("Remove any web or email addresses.")
         expect(problemText({field: 'description', kind: 'character'})).toContain('Remove any tabs')

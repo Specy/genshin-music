@@ -71,13 +71,13 @@
 
     <h2>Usage counts</h2>
     <p>
-      To learn how {appName} is used and where it goes wrong, the App sends usage events to Specy’s own
-      collector, which stores them with Cloudflare. This happens for everyone. An event says which screen,
-      dialog, menu or tab you opened, or which action you took, such as playing a song, with its order
-      and time within your visit. Some events say how long a step took, such as loading an instrument.
-      With the events, the App sends the game, the language, the App’s version, the layout (portrait or
-      landscape), whether you use touch or a mouse and whether a MIDI device is connected, whether the
-      App is installed, whether you are signed in, and your plan.
+      To learn how {appName} is used and where it goes wrong, the App sends usage events to our own collector,
+      which stores them with Cloudflare. This happens for everyone. An event says which screen, dialog,
+      menu or tab you opened, or which action you took, such as playing a song, with its order and time
+      within your visit. Some events say how long a step took, such as loading an instrument. With the
+      events, the App sends the game, the language, the App’s version, the layout (portrait or landscape),
+      whether you use touch or a mouse and whether a MIDI device is connected, whether the App is installed,
+      whether you are signed in, and your plan.
     </p>
     <p>
       The events of one visit are linked by a random visit ID that the App keeps only in memory. It
@@ -140,7 +140,7 @@
       >.
     </p>
 
-    <h2>Specy’s legal documents</h2>
+    <h2>Legal documents</h2>
     <ul class="legal-links">
       <li><AppLink href={LEGAL_TERMS}>Terms of Service</AppLink></li>
       <li><AppLink href={LEGAL_PRIVACY}>Privacy Policy</AppLink></li>

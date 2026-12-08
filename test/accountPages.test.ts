@@ -361,7 +361,7 @@ describe('the account page', () => {
         expect(storage?.nextElementSibling).toBe(exports)
         expect(exports?.textContent).toContain('from both Genshin Music and Sky Music')
         const platformLink = exports?.querySelector('a')
-        expect(platformLink?.textContent).toContain('Open Specy account downloads')
+        expect(platformLink?.textContent).toContain('Open account settings')
         expect(platformLink?.href).toBe(`${ACCOUNT_SETTINGS_ADDRESS}#download-data`)
         button('Download my music account data').click()
         await vi.waitFor(() => expect(save).toHaveBeenCalledWith(archive, 'specy-music-data.json'))
