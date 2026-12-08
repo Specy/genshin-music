@@ -291,7 +291,7 @@ const ROUND_TRIPS: Row[] = [
         run: async song => {
             const clipboard = copied(song, [0, 1, 2])
             song.selected = 6
-            await song.pasteColumns(clipboard, false, song.trackPitches())
+            await song.pasteColumns(clipboard, false, song.clipboardTracks())
         },
     },
     {
@@ -302,7 +302,7 @@ const ROUND_TRIPS: Row[] = [
         run: async song => {
             const clipboard = copied(song, [0, 4])
             song.selected = 0
-            await song.pasteColumns(clipboard, true, song.trackPitches())
+            await song.pasteColumns(clipboard, true, song.clipboardTracks())
         },
     },
     {
@@ -311,7 +311,7 @@ const ROUND_TRIPS: Row[] = [
         run: song => {
             const clipboard = copied(song, [0, 4])
             song.selected = 10
-            song.pasteLayer(clipboard, false, 1, song.trackPitches())
+            song.pasteLayer(clipboard, false, 1, song.clipboardTracks())
         },
     },
     {name: 'moveNotesBy', label: 'all layers', run: song => song.moveNotesBy([0, 2], -1, 'all')},
@@ -498,7 +498,7 @@ const READ_ONLY: string[] = [
     'toMidi',
     'clone',
     'copyColumns',
-    'trackPitches',
+    'clipboardTracks',
     'toOtherGame',
     'countStrandedNotes',
     'getSpanCovering',
@@ -576,7 +576,7 @@ describe('the fixture', () => {
         //multi-track, with a per-track Basepoint override that a song-scope change must not move
         expect(song.instruments.length).toBe(3)
         expect(song.instruments[1].pitch).toBe('D')
-        expect(song.trackPitches()).toEqual(['C', 'D', 'C'])
+        expect(song.clipboardTracks().map(terms => terms.pitch)).toEqual(['C', 'D', 'C'])
         //spans crossing columns, tempo changers, breakpoints, a cursor away from 0
         expect(song.columns[0].notes.some(note => note.span > 1)).toBe(true)
         expect(song.columns.filter(column => column.tempoChanger !== 0).length).toBe(2)

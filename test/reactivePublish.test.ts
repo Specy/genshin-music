@@ -764,8 +764,8 @@ const READERS: PublishCase[] = [
     {name: 'toMidi', publishes: [], touches: 'none', run: song => void song.toMidi()},
     {name: 'clone', publishes: [], touches: 'none', run: song => void song.clone()},
     {name: 'copyColumns', publishes: [], touches: 'none', run: song => void song.copyColumns([0, 1], 'all')},
-    //the other half of a copy (the Basepoints its numbers were authored at) — a read of the roster
-    {name: 'trackPitches', publishes: [], touches: 'none', run: song => void song.trackPitches()},
+    //the other half of a copy (the instruments and Basepoints its numbers were written in) — a read of the roster
+    {name: 'clipboardTracks', publishes: [], touches: 'none', run: song => void song.clipboardTracks()},
     {
         name: 'toOtherGame',
         //genuinely worth pinning: it swaps the instrument roster, but only on the clone it

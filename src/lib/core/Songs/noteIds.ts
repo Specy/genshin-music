@@ -687,17 +687,18 @@ export type GridRowPlacement = {row: number, stranded: boolean, accidental: -1 |
  *
  * TWO KINDS OF STRANDED NOTE share the axis, and this is what tells them apart:
  *  - a ROW strand is a row the instrument has no key on - what a swap leaves where the new
- *    instrument lacks a note's nominal, what a legacy file's key-less id decodes to, what the move
- *    tool lands on an empty row. nominalToNumber writes it as the row carried by the register, and
+ *    instrument lacks a note's nominal (a paste or a merge onto another instrument is a swap, since
+ *    2026-12-08), what a legacy file's key-less id decodes to, what the move tool lands on an empty
+ *    row. nominalToNumber writes it as the row carried by the register, and
  *    a rigid translation of a row the instrument lacks can never meet one it has, so it is stranded
  *    on its own row and nowhere else. It behaves as that row: it draws there, a swap carries it
  *    there, and it un-strands where a new instrument has a key on that row.
- *  - a PITCH strand is everything else: a note that keeps its pitch on purpose (a paste between
- *    instruments, a Pro View placement, a cross-game import, a MIDI import kept out of range) and
- *    lands outside the instrument, or on a row the instrument HAS a key on but that key sounds
- *    something else (Vintage-Lyre's flavors). It behaves as its pitch, exactly as every strand did
- *    before registers: it draws on its pitch's row, and a swap passes it through untouched, so a
- *    Guitar part pasted onto a Piano layer plays again once that layer becomes a Guitar.
+ *  - a PITCH strand is everything else: a note that keeps its pitch on purpose (a Pro View
+ *    placement, a cross-game import, a MIDI import kept out of range) and lands outside the
+ *    instrument, or on a row the instrument HAS a key on but that key sounds something else
+ *    (Vintage-Lyre's flavors). It behaves as its pitch, exactly as every strand did before
+ *    registers: it draws on its pitch's row, and a swap passes it through untouched, so a note
+ *    placed between a Vintage-Lyre's keys plays once that layer becomes an instrument sounding it.
  *
  * The register is the whole difference on a registered instrument, which is why only it needs the
  * split: without one a row strand's number IS its pitch, so both readings agree. On a registered one

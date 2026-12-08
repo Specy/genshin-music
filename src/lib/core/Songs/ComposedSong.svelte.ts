@@ -37,9 +37,18 @@ import {isFixedBreakpoint} from "./breakpoints"
 import {isLegacyAppName, LEGACY_NOTE_TABLES, type LegacyAppName, legacyIndexToId} from "./legacyNoteTables"
 import {type ConversionGame, findSimilarInstrument} from "./instrumentSimilarity"
 import {effectiveTrackPitch, gridRowForNumber, nominalToNumber, numberToButton, numberToNominal, scaleStepNumber} from "./noteIds"
-import {basepointDelta, rewriteForBasepoint, rewriteForSwap} from "./noteNumberTransforms"
+import {basepointDelta, rewriteForTrackChange, type TrackTerms} from "./noteNumberTransforms"
+import type {InstrumentSettingValues} from "$lib/games/instrumentSettings"
 
 type OldFormatNoteType = OldFormat['songNotes'][number]
+
+/**
+ * One SOURCE track as a copy captures it (the composer's clipboard, `clipboardTracks()`): the terms
+ * its Note Numbers are written in, which a paste restates them from (it is a TrackTerms), and its
+ * Instrument Settings, so a paste that has to CREATE the track creates it as the instrument that
+ * was copied.
+ */
+export type ClipboardTrack = {name: InstrumentName, pitch: Pitch, settings: InstrumentSettingValues}
 
 /**
  * WHAT ONE UNIT OF moveNotesBy'S `amount` MEANS — the composer's statement of which canvas the user
@@ -373,10 +382,6 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      * No-ops on an unchanged value, so a pass that rewrites what was already there (normalizeSpans
      * over an already-valid graph) records nothing and leaves an empty Step for the history to
      * discard - the class's "a call that changed nothing publishes nothing" rule, extended.
-     *
-     * The one write NOT routed through it is setInstrument's, where rewriteForSwap/
-     * rewriteForBasepoint assign `id` from another module; it records the same primitive as a diff
-     * around the pair instead.
      */
     #writeNoteField(note: ColumnNote, field: 'id' | 'span' | 'trackIndex', value: number) {
         const before = note[field]
@@ -993,7 +998,8 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      *    track by the interval, exactly as a song-level change does.
      * Applied in that order and at the OLD effective Basepoint, because a swap is not a
      * transposition: doing the interval first would ask the old instrument to voice numbers that
-     * are already at the new Basepoint.
+     * are already at the new Basepoint. Both halves are rewriteForTrackChange, the same rule a
+     * paste or a merge onto another layer follows.
      *
      * NEITHER REWRITE IS INJECTIVE, so the pass ends by merging the collisions they can create -
      * see #mergeTrackDuplicates.
@@ -1014,21 +1020,16 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
             if (oldName === instrument.name && oldPitch === newPitch) return
             const notes = this.#notesOfTrack(index)
             if (notes.length === 0) return
-            //both rewrites assign `id` from noteNumberTransforms, so the records are taken as a
-            //DIFF around the pair rather than at each write - one noteFieldChanged per note that
-            //actually moved, which is the O(notes) small-records form ADR-0013 settles on (a
-            //single {scope, semitones} delta would have to re-derive the affected set identically,
-            //and the affected set here is "whatever the non-injective swap did NOT collapse")
-            const before = notes.map(note => note.id)
-            if (oldName !== instrument.name) {
-                const swapped = rewriteForSwap(notes.map(note => note.id), oldName, instrument.name, oldPitch)
-                notes.forEach((note, i) => note.id = swapped[i])
-            }
-            rewriteForBasepoint(notes, basepointDelta(oldPitch, newPitch))
-            notes.forEach((note, i) => {
-                if (note.id === before[i]) return
-                this.#rec({kind: 'noteFieldChanged', note, field: 'id', before: before[i], after: note.id})
-            })
+            //one noteFieldChanged per note that actually moved (#writeNoteField skips the rest),
+            //which is the O(notes) small-records form ADR-0013 settles on: a single {scope,
+            //semitones} delta would have to re-derive the affected set identically, and the
+            //affected set here is "whatever the non-injective swap did NOT collapse"
+            const moved = rewriteForTrackChange(
+                notes.map(note => note.id),
+                {name: oldName, pitch: oldPitch},
+                {name: instrument.name, pitch: newPitch},
+            )
+            notes.forEach((note, i) => this.#writeNoteField(note, 'id', moved[i]))
             if (this.#mergeTrackDuplicates(index)) {
                 //a merge keeps the LONGEST of the two spans, which can now reach into a later note
                 //of the same (track, number) - normalizeSpans re-enforces the invariant, and it is
@@ -1182,12 +1183,12 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      * volume, Basepoint override, mute/solo/reverb override, icon, visibility - so nothing of the
      * source survives except its notes.
      *
-     * NOTE NUMBERS ARE NOT REWRITTEN, and that is the decision rather than an omission. A number is
-     * absolute (ADR-0007), so a note carried onto another track goes on SOUNDING what it sounded,
-     * and one the destination's instrument cannot voice at its Basepoint simply becomes a Stranded
-     * Note there - exactly what an instrument swap leaves behind, and exactly what the canvas
-     * already draws. What that prevents: "helpfully" remapping the numbers onto the destination's
-     * buttons, which would re-pitch a whole track behind a prompt that only ever offered to move it.
+     * THE NOTES KEEP THEIR KEYS (ADR-0007 addendum 2026-12-08): each is restated in the
+     * destination's terms by rewriteForTrackChange, the rule an instrument swap follows, so a layer
+     * merged onto another instrument or Basepoint presses the same buttons there and a key the
+     * destination lacks strands on its row. Until 2026-12-08 the numbers were kept, on the reading
+     * that a merge only moves a track and must not re-pitch it; that silenced every note the
+     * destination has no key SOUNDING, which on a registered or tuned destination was most of them.
      *
      * The retarget can put two notes on one (track, number) in a column, so it ends the way every
      * non-injective pass in this class does - #mergeTrackDuplicates (longest span wins), then
@@ -1207,11 +1208,13 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         this.#asStep('mergeTrackInto', () => {
             if (from === into) return
             if (this.instruments[from] === undefined || this.instruments[into] === undefined) return
-            for (const column of this.#columns) {
-                for (const note of column.notes) {
-                    if (note.trackIndex === from) this.#writeNoteField(note, 'trackIndex', into)
-                }
-            }
+            //restated while the notes still carry `from`, whose terms they were written in
+            const notes = this.#notesOfTrack(from)
+            const moved = rewriteForTrackChange(notes.map(note => note.id), this.#termsOf(from), this.#termsOf(into))
+            notes.forEach((note, i) => {
+                this.#writeNoteField(note, 'id', moved[i])
+                this.#writeNoteField(note, 'trackIndex', into)
+            })
             //keyed on the index the notes carry RIGHT NOW, before the reindex below moves it: two
             //notes are only comparable while both are stated in the same terms
             const merged = this.#mergeTrackDuplicates(into)
@@ -1743,15 +1746,15 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      * Paste a clipboard onto ONE layer: every note, whichever track it was copied from, lands on
      * `layer` and the ones that collide there merge keeping the longest span.
      *
-     * `sourcePitches` is the clipboard's own, per SOURCE track (see #rewriteForPaste). The rewrite
-     * is the DESTINATION LAYER's — one Basepoint for the whole paste, because that is where every
-     * note is going — and it runs BEFORE the retag, since the source Basepoint is looked up by the
-     * track index the retag is about to overwrite. The merge has to follow the rewrite for the
-     * same reason it does everywhere else: two numbers are only comparable once both are stated in
-     * the same terms.
+     * `sourceTracks` is the clipboard's own, per SOURCE track (see #rewriteForPaste). The rewrite
+     * is into the DESTINATION LAYER's terms — one instrument and one Basepoint for the whole paste,
+     * because that is where every note is going — and it runs BEFORE the retag, since the source
+     * terms are looked up by the track index the retag is about to overwrite. The merge has to
+     * follow the rewrite for the same reason it does everywhere else: two numbers are only
+     * comparable once both are stated in the same terms.
      */
-    pasteLayer(copiedColumns: NoteColumn[], insert: boolean, layer: number, sourcePitches: readonly Pitch[] = []) {
-        this.#asStep('pasteLayer', () => this.#pasteLayer(copiedColumns, insert, layer, sourcePitches))
+    pasteLayer(copiedColumns: NoteColumn[], insert: boolean, layer: number, sourceTracks: readonly TrackTerms[] = []) {
+        this.#asStep('pasteLayer', () => this.#pasteLayer(copiedColumns, insert, layer, sourceTracks))
     }
 
     /**
@@ -1759,12 +1762,13 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      * CLONES that are not in the live graph yet, so it records nothing - the recording sites are
      * the writes pasteColumns then makes INTO the song.
      */
-    #pasteLayer(copiedColumns: NoteColumn[], insert: boolean, layer: number, sourcePitches: readonly Pitch[]) {
-        const targetPitch = effectiveTrackPitch(this.instruments[layer], this.pitch)
+    #pasteLayer(copiedColumns: NoteColumn[], insert: boolean, layer: number, sourceTracks: readonly TrackTerms[]) {
+        const target = this.#termsOf(layer)
         const layerColumns = copiedColumns.map(col => {
             const clone = col.clone()
             clone.notes.forEach(note => {
-                note.id += basepointDelta(sourcePitches[note.trackIndex] ?? targetPitch, targetPitch)
+                const source = sourceTracks[note.trackIndex]
+                if (source !== undefined) note.id = rewriteForTrackChange([note.id], source, target)[0]
                 note.trackIndex = layer
             })
             const seen = new Map<number, ColumnNote>()
@@ -1779,8 +1783,8 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
             })
             return clone
         })
-        //already stated in this song's terms, so no sourcePitches are handed on: rewriting twice
-        //would move the whole paste by the interval a second time
+        //already stated in this song's terms, so no sourceTracks are handed on: rewriting twice
+        //would move the whole paste a second time
         this.pasteColumns(layerColumns, insert)
         this.ensureInstruments()
     }
@@ -1790,36 +1794,35 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      * collapses (ADR-0007).
      *
      * A copied number is ABSOLUTE, so it names the button it was copied from only together with
-     * the Basepoint it was authored at. Pasted verbatim into a song at another Basepoint it is a
-     * different button, and the clipboard would stop reproducing what was copied — so each note
-     * moves by the interval from its source Basepoint to the one its destination track is stated
-     * at. `sourcePitches[trackIndex]` is the effective Basepoint of the SOURCE track, captured at
-     * copy time (the composer's clipboard); a track it has no entry for is taken to be in this
-     * song's terms already and moves by nothing, which is what the in-model callers (a copy inside
-     * one song, the span fixtures) want.
-     *
-     * Only the BASEPOINT half is rewritten. A destination track with a different INSTRUMENT keeps
-     * the number, i.e. the note goes on sounding what it sounded: re-flavoring notes onto another
-     * instrument's buttons is what setInstrument's swap does, deliberately and on the user's
-     * request, and a paste is not a swap.
+     * the instrument and the Basepoint it was written in. Pasted verbatim onto a track in other
+     * terms it is a different button, or none, and the clipboard would stop reproducing what was
+     * copied — so each note is restated BY BUTTON in its destination track's terms
+     * (rewriteForTrackChange, the rule an instrument swap follows; ADR-0007 addendum 2026-12-08).
+     * A Lyre phrase pasted onto a Vintage-Lyre layer re-flavors its D, E, A and B onto the flat
+     * keys instead of stranding them. `sourceTracks[trackIndex]` is the SOURCE track's instrument
+     * and effective Basepoint, captured at copy time (the composer's clipboard); a track it has no
+     * entry for is taken to be in this song's terms already and moves by nothing, which is what the
+     * in-model callers (a copy inside one song, the span fixtures) want.
      *
      * The merge is the one every non-injective rewrite here ends with (#mergeTrackDuplicates,
-     * moveNotesBy, toOtherGame): tracks at different Basepoints can carry two notes of one column
-     * onto the same (track, number), and a duplicate double-triggers and hides from findNote.
+     * moveNotesBy, toOtherGame): tracks in different terms can carry two notes of one column onto
+     * the same (track, number), and a duplicate double-triggers and hides from findNote.
      *
      * SCRATCH ONLY, so it records nothing and must keep it that way: its only caller hands it the
      * CLONES pasteColumns made, which are not in the live graph yet. Routing these writes through
      * the #write* helpers would record edits to objects the history could never reach.
      */
-    #rewriteForPaste(columns: NoteColumn[], sourcePitches: readonly Pitch[]) {
-        if (sourcePitches.length === 0) return
+    #rewriteForPaste(columns: NoteColumn[], sourceTracks: readonly TrackTerms[]) {
+        if (sourceTracks.length === 0) return
         for (const column of columns) {
             const seen = new Map<string, ColumnNote>()
             column.notes = column.notes.filter(note => {
-                //per NOTE, because each one lands on its own track, which may override the
-                //Basepoint the rest of the song is stated at
-                const targetPitch = effectiveTrackPitch(this.instruments[note.trackIndex], this.pitch)
-                note.id += basepointDelta(sourcePitches[note.trackIndex] ?? targetPitch, targetPitch)
+                //per NOTE, because each one lands on its own track, with its own instrument and
+                //possibly its own Basepoint override
+                const source = sourceTracks[note.trackIndex]
+                if (source !== undefined) {
+                    note.id = rewriteForTrackChange([note.id], source, this.#termsOf(note.trackIndex))[0]
+                }
                 const key = `${note.trackIndex}-${note.id}`
                 const existing = seen.get(key)
                 if (existing) {
@@ -1832,11 +1835,38 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         }
     }
 
-    pasteColumns = async (copiedColumns: NoteColumn[], insert: boolean, sourcePitches: readonly Pitch[] = []) => this.#asStep('pasteColumns', () => {
+    /**
+     * Append the tracks a paste lands on that this song does not have yet, each created as the
+     * instrument it was copied from, with that instrument's Instrument Settings. Everything else is
+     * what a new layer starts with, the Basepoint included: the track follows the song's, like the
+     * pasted tracks that were already here, and #rewriteForPaste then puts its notes on the same
+     * keys at that Basepoint. A track the copy has no entry for gets the default instrument, as it
+     * would from ensureInstruments.
+     *
+     * BEFORE #rewriteForPaste, so the rewrite reads each track's terms off the roster it ends with.
+     * A LIVE write (#writeInstruments records it), so undoing the paste removes the tracks too.
+     */
+    #addTracksForPaste(columns: NoteColumn[], sourceTracks: readonly ClipboardTrack[]) {
+        let highest = -1
+        for (const column of columns) {
+            for (const note of column.notes) highest = Math.max(highest, note.trackIndex)
+        }
+        const added: InstrumentData[] = []
+        for (let trackIndex = this.instruments.length; trackIndex <= highest; trackIndex++) {
+            const source = sourceTracks[trackIndex]
+            added.push(source === undefined
+                ? new InstrumentData()
+                : new InstrumentData({name: source.name, settings: source.settings}))
+        }
+        if (added.length > 0) this.#writeInstruments([...this.instruments, ...added])
+    }
+
+    pasteColumns = async (copiedColumns: NoteColumn[], insert: boolean, sourceTracks: readonly ClipboardTrack[] = []) => this.#asStep('pasteColumns', () => {
         const cloned: NoteColumn[] = copiedColumns.map(column => column.clone())
+        this.#addTracksForPaste(cloned, sourceTracks)
         //on the CLONES, before either branch below inserts them: the clipboard is the editor's and
         //outlives this paste. Nothing above this line is in the live graph, so nothing records.
-        this.#rewriteForPaste(cloned, sourcePitches)
+        this.#rewriteForPaste(cloned, sourceTracks)
         if (!insert) {
             this.adjustSpansForInsertedColumns(this.selected, cloned.length)
             const index = this.#spliceStart(this.selected)
@@ -2010,14 +2040,30 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
     }
 
     /**
-     * Every track's EFFECTIVE Basepoint, indexed by track index. What a COPY captures beside the
-     * columns (the composer's clipboard) so that a later paste can restate their absolute numbers
-     * — the source song, its Basepoint and its per-track overrides are all gone by then, and a
-     * number without the Basepoint it was authored at names no button in particular. See
-     * #rewriteForPaste for what the paste does with it.
+     * Every track as a copy captures it (ClipboardTrack: its instrument, EFFECTIVE Basepoint and
+     * Instrument Settings), indexed by track index. What a COPY takes beside the columns (the
+     * composer's clipboard) so that a later paste can restate their absolute numbers — the source
+     * song, its roster and its Basepoints are all gone by then, and a number without the
+     * instrument and Basepoint it was written in names no button in particular — and create the
+     * tracks it lands on that the destination lacks (#addTracksForPaste).
      */
-    trackPitches(): Pitch[] {
-        return this.instruments.map(instrument => effectiveTrackPitch(instrument, this.pitch))
+    clipboardTracks(): ClipboardTrack[] {
+        return this.instruments.map((instrument, trackIndex) => ({
+            ...this.#termsOf(trackIndex),
+            name: instrument.name,
+            settings: {...instrument.settings},
+        }))
+    }
+
+    /**
+     * One track's TrackTerms. A track the roster does not have is stated in the terms
+     * ensureInstruments would create it with - a default InstrumentData, following the song's
+     * Basepoint - which is where a paste onto a missing layer ends up (pasteLayer; pasteColumns
+     * creates its missing tracks before it asks).
+     */
+    #termsOf(trackIndex: number): TrackTerms {
+        const track = this.instruments[trackIndex] ?? new InstrumentData()
+        return {name: track.name, pitch: effectiveTrackPitch(track, this.pitch)}
     }
 
     copyColumns = (selectedColumns: number[], layer: number | 'all') => {

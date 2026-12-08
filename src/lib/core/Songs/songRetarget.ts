@@ -6,12 +6,12 @@
 // another Basepoint plays whichever of them that instrument happens to have and silences the rest.
 // That is why the old play-time setting was removed. This brings it back the only way the format
 // allows: every track is MOVED onto the user's instrument and Basepoint the way the composer moves
-// a track, BY BUTTON -
+// a track, BY BUTTON (noteNumberTransforms.rewriteForTrackChange, which a swap, a paste and a
+// merge in the composer use too) -
 //
-//   1. the instrument swap's nominal correspondence (noteNumberTransforms.rewriteForSwap): each note
-//      goes to the user's instrument's key for the same Nominal Id, i.e. the same key of the game's
-//      layout, and
-//   2. the Basepoint change (rewriteForBasepoint): the same buttons, at the user's Basepoint.
+//   1. the instrument swap's nominal correspondence (rewriteForSwap): each note goes to the user's
+//      instrument's key for the same Nominal Id, i.e. the same key of the game's layout, and
+//   2. the Basepoint change: the same buttons, at the user's Basepoint.
 //
 // That is what playing a sheet on another instrument in-game is, and what the old setting did back
 // when songs stored buttons. A note the user's instrument has no key for keeps its row through the
@@ -31,7 +31,7 @@ import type {InstrumentSettingValues} from '$lib/games/instrumentSettings'
 import type {RecordedSong} from './RecordedSong'
 import type {InstrumentData, RecordedNote} from './SongClasses'
 import {effectiveTrackPitch} from './noteIds'
-import {basepointDelta, rewriteForBasepoint, rewriteForSwap} from './noteNumberTransforms'
+import {rewriteForTrackChange} from './noteNumberTransforms'
 
 /** The user's own keyboard, as a song is asked to sound on it. */
 export type SongRetarget = {
@@ -74,12 +74,14 @@ export function retargetSong(song: RecordedSong, target: SongRetarget): Recorded
         //no roster entry: nothing to correspond from, and nothing sounds the note anyway (a player
         //run indexes its engines by track), so it stays exactly as it is
         if (!track) continue
-        const pitch = effectiveTrackPitch(track, song.pitch)
-        const swapped = rewriteForSwap(notes.map((note) => note.id), track.name, target.name, pitch)
+        const moved = rewriteForTrackChange(
+            notes.map((note) => note.id),
+            {name: track.name, pitch: effectiveTrackPitch(track, song.pitch)},
+            {name: target.name, pitch: target.pitch},
+        )
         notes.forEach((note, index) => {
-            note.id = swapped[index]
+            note.id = moved[index]
         })
-        rewriteForBasepoint(notes, basepointDelta(pitch, target.pitch))
     }
     retargeted.instruments = retargetInstruments(song.instruments, target)
     retargeted.pitch = target.pitch

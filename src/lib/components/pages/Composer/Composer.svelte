@@ -52,7 +52,11 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
   import { claimComposerImports } from '$stores/ComposerImportRoute';
-  import { ComposedSong, type ComposedSongHistory } from '$core/Songs/ComposedSong.svelte';
+  import {
+    ComposedSong,
+    type ClipboardTrack,
+    type ComposedSongHistory,
+  } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
@@ -179,23 +183,25 @@
   /**
    * The tools panel's clipboard, and it is COMPOUND for a reason: the copied columns hold ABSOLUTE
    * Note Numbers (ADR-0007), which name the buttons they were copied from only together with the
-   * Basepoint each SOURCE track was stated at — so that is captured with
-   * them (`ComposedSong.trackPitches`, indexed by source track) and the paste restates the numbers
-   * in the destination's terms. Without it a copy at Basepoint C pasted into a song at F reproduces
-   * different buttons, which is the one thing a clipboard may not do.
+   * instrument and Basepoint of each SOURCE track — so those are captured with them
+   * (`ComposedSong.clipboardTracks`, indexed by source track) and the paste restates the numbers BY
+   * BUTTON in the destination's terms, creating any layer the destination lacks as the instrument
+   * that was copied. Without them a copy at Basepoint C pasted into a song at F,
+   * or a Lyre phrase pasted onto a Vintage-Lyre layer, reproduces different buttons or none, which
+   * is the one thing a clipboard may not do.
    *
    * ONE value rather than two parallel `$state`s: the clipboard deliberately outlives the song it
    * was copied from (see loadSong), so a copy that installed columns beside the PREVIOUS copy's
-   * Basepoints would silently transpose every paste after it.
+   * terms would silently move every paste after it.
    *
    * `$state.raw`, like selectedColumns: every write below replaces the whole value, and the
    * columns are handed to the model rather than read element-by-element. The rule that comes with
    * it: assign a new object, never mutate this one in place.
    */
-  type ComposerClipboard = { columns: NoteColumn[]; pitches: Pitch[] };
+  type ComposerClipboard = { columns: NoteColumn[]; tracks: ClipboardTrack[] };
   /** What `composer.song.saved` says of a save: the menu's Save, or one on the way to something else. */
   type SaveHow = 'button' | 'before';
-  let clipboard: ComposerClipboard = $state.raw({ columns: [], pitches: [] });
+  let clipboard: ComposerClipboard = $state.raw({ columns: [], tracks: [] });
   let isToolsVisible = $state(false);
 
   // Back closes the tools the person opened, as their button does, which ends the copy session.
@@ -2549,15 +2555,15 @@
     isToolsVisible = !wasVisible;
     selectedColumns = wasVisible ? [] : [song.selected];
     // CLOSING THE PANEL ENDS THE COPY SESSION (user revision 2026-08-22). A copy still crosses
-    // songs - that is what the clipboard's captured Basepoints are for, and loadSong still keeps it
+    // songs - that is what the clipboard's captured track terms are for, and loadSong still keeps it
     // - but only for as long as the panel stays open; closing discards it, so reopening always
     // starts clean rather than offering a paste from whatever was copied hours ago. Opening
     // discards nothing, there being nothing yet to discard.
-    if (wasVisible) clipboard = { columns: [], pitches: [] };
+    if (wasVisible) clipboard = { columns: [], tracks: [] };
   }
 
   function resetSelection() {
-    clipboard = { columns: [], pitches: [] };
+    clipboard = { columns: [], tracks: [] };
     selectedColumns = [song.selected];
   }
 
@@ -2654,11 +2660,11 @@
   // mutation. (copyColumns mutates nothing that sounds; its resync is the uniform rule
   // recommitting an unchanged window, and keeping the sites identical beats special-casing one.)
   function copyColumns(targetLayer: number | 'all') {
-    // the Basepoints go in the same assignment as the columns, and they are the SOURCE song's:
+    // the copied tracks go in the same assignment as the columns, and they are the SOURCE song's:
     // read them now, because by paste time this component may be showing another song entirely
     clipboard = {
       columns: song.copyColumns(selectedColumns, targetLayer),
-      pitches: song.trackPitches(),
+      tracks: song.clipboardTracks(),
     };
     emit('composer.columns.copied', {
       detail: targetLayer === 'all' ? 'all' : 'layer',
@@ -2671,9 +2677,9 @@
 
   function pasteColumns(insert: boolean, targetLayer: number | 'all') {
     if (songLocked) return;
-    if (targetLayer === 'all') song.pasteColumns(clipboard.columns, insert, clipboard.pitches);
+    if (targetLayer === 'all') song.pasteColumns(clipboard.columns, insert, clipboard.tracks);
     else if (Number.isFinite(targetLayer))
-      song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.pitches);
+      song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.tracks);
     syncInstruments();
     changes++;
     resyncPlayback();

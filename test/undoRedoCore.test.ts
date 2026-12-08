@@ -103,7 +103,7 @@ const CASES: RoundTrip[] = [
         run: async song => {
             const copied = song.copyColumns([0, 1, 2], 'all')
             song.selected = 6
-            await song.pasteColumns(copied, false, song.trackPitches())
+            await song.pasteColumns(copied, false, song.clipboardTracks())
         },
     },
     {
@@ -111,7 +111,7 @@ const CASES: RoundTrip[] = [
         run: async song => {
             const copied = song.copyColumns([0, 4], 'all')
             song.selected = 8
-            await song.pasteColumns(copied, true, song.trackPitches())
+            await song.pasteColumns(copied, true, song.clipboardTracks())
         },
     },
     {
@@ -119,7 +119,7 @@ const CASES: RoundTrip[] = [
         run: song => {
             const copied = song.copyColumns([0, 4], 'all')
             song.selected = 10
-            song.pasteLayer(copied, false, 0, song.trackPitches())
+            song.pasteLayer(copied, false, 0, song.clipboardTracks())
         },
     },
     {name: 'moveNotesBy (all layers)', run: song => song.moveNotesBy([0, 2, 4], -1, 'all')},

@@ -2,8 +2,10 @@ import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 import {describe, expect, it} from 'vite-plus/test'
 import {ComposedSong, INSTRUMENTS, InstrumentData} from './imports'
-import {buttonToNumber, effectiveTrackPitch, numberToButton} from '$core/Songs/noteIds'
+import {buttonToNumber, effectiveTrackPitch, getNoteIdTable, numberToButton} from '$core/Songs/noteIds'
 import type {Pitch} from '$core/legacyConfig'
+import type {InstrumentName} from '$core/types'
+import {declaredSettings, type InstrumentSettingValues} from '$lib/games/instrumentSettings'
 
 // TWO HALVES, and the split is not arbitrary: the clipboard's BEHAVIOR (what a paste reproduces)
 // lives in ComposedSong and is driven for real at the bottom of this file, while its LIFECYCLE
@@ -246,7 +248,7 @@ describe('Composer tools clipboard lifecycle', () => {
         //panel that cleared it would throw away Steps recorded while it was closed
         expect(functionCode('toggleTools')).not.toContain('history')
         expect(functionCode('toggleTools')).toContain(
-            'if (wasVisible) clipboard = { columns: [], pitches: [] }'
+            'if (wasVisible) clipboard = { columns: [], tracks: [] }'
         )
     })
 
@@ -256,19 +258,19 @@ describe('Composer tools clipboard lifecycle', () => {
         expect(assigned).toContain('clipboard')
     })
 
-    it('captures the Basepoints in the same assignment as the columns', () => {
+    it('captures the track terms in the same assignment as the columns', () => {
         //the clipboard outlives the song it was copied from, so columns beside the PREVIOUS copy's
-        //Basepoints would silently transpose every paste after it — one value, one write
+        //instruments and Basepoints would silently move every paste after it — one value, one write
         const text = functionCode('copyColumns')
         expect(text).toContain('song.copyColumns(')
-        expect(text).toContain('song.trackPitches()')
+        expect(text).toContain('song.clipboardTracks()')
         expect(assignedIdentifiers('copyColumns')).toContain('clipboard')
     })
 
     it('hands both halves to every paste form', () => {
         const text = functionCode('pasteColumns')
-        expect(text).toContain('song.pasteColumns(clipboard.columns, insert, clipboard.pitches)')
-        expect(text).toContain('song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.pitches)')
+        expect(text).toContain('song.pasteColumns(clipboard.columns, insert, clipboard.tracks)')
+        expect(text).toContain('song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.tracks)')
     })
 })
 
@@ -277,7 +279,7 @@ describe('Composer tools clipboard lifecycle', () => {
  * clipboard held Nominal Ids, which name a button whatever the Basepoint — and the flip to absolute
  * Note Numbers silently turned it into "the same PITCHES", so copying at one Basepoint and pasting
  * at another pasted a transposition, off-scale strands and all. The rewrite lives in ComposedSong
- * (pasteColumns/pasteLayer take the clipboard's source Basepoints); these rows drive it through the
+ * (pasteColumns/pasteLayer take the clipboard's source track terms); these rows drive it through the
  * same two calls the component makes.
  *
  * AT NON-C BASEPOINTS on both sides, which is the coverage gap the defect shipped through.
@@ -306,12 +308,12 @@ describe('a paste reproduces the buttons that were copied (ADR-0007)', () => {
     it('survives a Basepoint change between the copy and the paste', async () => {
         const song = songAt('C')
         const copied = song.copyColumns([0, 1, 2], 'all')
-        const pitches = song.trackPitches()
+        const tracks = song.clipboardTracks()
         //the settings panel's edit, both halves of it in one call
         song.changeBasepoint('song', 'F')
         song.selected = 20
 
-        await song.pasteColumns(copied, true, pitches)
+        await song.pasteColumns(copied, true, tracks)
 
         expect(buttonsOf(song, 0, 20)).toEqual(buttons.map(button => [button]))
         //...which is the same thing as saying nothing stranded on the way
@@ -330,13 +332,13 @@ describe('a paste reproduces the buttons that were copied (ADR-0007)', () => {
     it('lands on the DESTINATION layer\'s Basepoint when that layer overrides it', async () => {
         const song = songAt('C')
         const copied = song.copyColumns([0, 1, 2], 'all')
-        const pitches = song.trackPitches()
+        const tracks = song.clipboardTracks()
         //a second layer stated a minor third above the song
         song.addInstrument(instrument)
         song.setInstrument(1, new InstrumentData({name: instrument, pitch: 'Eb'}))
         song.selected = 20
 
-        await song.pasteLayer(copied, true, 1, pitches)
+        await song.pasteLayer(copied, true, 1, tracks)
 
         expect(buttonsOf(song, 1, 20)).toEqual(buttons.map(button => [button]))
     })
@@ -351,10 +353,10 @@ describe('a paste reproduces the buttons that were copied (ADR-0007)', () => {
         song.addNoteAt(0, 0, buttonToNumber(instrument, 'C', 3)!, 1)
         song.addNoteAt(0, 1, buttonToNumber(instrument, 'D', 3)!, 4)
         const copied = song.copyColumns([0], 'all')
-        const pitches = song.trackPitches()
+        const tracks = song.clipboardTracks()
         song.selected = 20
 
-        await song.pasteLayer(copied, true, 0, pitches)
+        await song.pasteLayer(copied, true, 0, tracks)
 
         const pasted = song.columns[20].notes
         expect(pasted).toHaveLength(1)
@@ -371,5 +373,167 @@ describe('a paste reproduces the buttons that were copied (ADR-0007)', () => {
         song.selected = 20
         await song.pasteColumns(copied, true)
         expect(buttonsOf(song, 0, 20)).toEqual(buttons.map(button => [button]))
+    })
+})
+
+/**
+ * WHAT A PASTE REPRODUCES ON ANOTHER INSTRUMENT: the same KEYS (ADR-0007 addendum 2026-12-08).
+ * Until then only the Basepoint half was restated and a note kept its PITCH across instruments, so
+ * every note the destination has no key sounding went silent - Lyre's D, E, A and B on a
+ * Vintage-Lyre, a whole Sky Piano part on a Contrabass. A paste now follows the instrument swap's
+ * rule (rewriteForTrackChange): the key of the same Nominal Id, at the destination's Basepoint.
+ */
+describe('a paste onto another instrument presses the same keys there', () => {
+    /**
+     * Two instruments of this build and the keys they share, found by capability and never by game
+     * id: the first pair where keeping a shared key's PITCH would strand it on the destination.
+     * Every game has one (a registered or per-button tuned instrument beside an untuned one).
+     */
+    function pairWhosePitchesDisagree() {
+        for (const from of INSTRUMENTS) {
+            for (const to of INSTRUMENTS) {
+                if (from === to) continue
+                const toIds = getNoteIdTable(to)
+                const shared = getNoteIdTable(from)
+                    .map((nominal, button) => ({button, target: toIds.indexOf(nominal)}))
+                    .filter(({target}) => target !== -1)
+                const pitchWouldStrand = shared.some(({button}) =>
+                    numberToButton(to, 'C', buttonToNumber(from, 'C', button)!) === -1)
+                if (pitchWouldStrand) return {from, to, shared}
+            }
+        }
+        throw new Error('no two instruments of this build sound one key at different pitches')
+    }
+    const {from, to, shared} = pairWhosePitchesDisagree()
+
+    /** A song whose track 0 is `from` with every shared key pressed, one per column. */
+    function sourceSong(pitch: Pitch, roster = [from]): ComposedSong {
+        const song = new ComposedSong('keys', roster)
+        song.pitch = pitch
+        shared.forEach(({button}, column) => song.addNoteAt(column, 0, buttonToNumber(from, pitch, button)!))
+        return song
+    }
+    /** The `to` buttons a track presses in the pasted columns, at that track's own Basepoint. */
+    const keysOn = (song: ComposedSong, trackIndex: number) =>
+        song.columns.slice(0, shared.length).map(column =>
+            column.notesOfTrack(trackIndex).map(note =>
+                numberToButton(to, effectiveTrackPitch(song.instruments[trackIndex], song.pitch), note.id)))
+    const expected = shared.map(({target}) => [target])
+
+    it('kept at its pitch, at least one of those keys would be silent - the case this is for', () => {
+        expect(shared.some(({button}) =>
+            numberToButton(to, 'C', buttonToNumber(from, 'C', button)!) === -1)).toBe(true)
+    })
+
+    it('onto one layer of the same song', async () => {
+        const song = sourceSong('C', [from, to])
+        const copied = song.copyColumns(shared.map((_, column) => column), 0)
+        const tracks = song.clipboardTracks()
+        song.selected = 0
+
+        await song.pasteLayer(copied, false, 1, tracks)
+
+        expect(keysOn(song, 1)).toEqual(expected)
+    })
+
+    it('onto a layer in other terms on both halves: another instrument AND another Basepoint', async () => {
+        const song = sourceSong('F', [from, to])
+        const copied = song.copyColumns(shared.map((_, column) => column), 0)
+        const tracks = song.clipboardTracks()
+        song.setInstrument(1, new InstrumentData({name: to, pitch: 'Bb'}))
+        song.selected = 0
+
+        await song.pasteLayer(copied, false, 1, tracks)
+
+        expect(keysOn(song, 1)).toEqual(expected)
+    })
+
+    it('every layer pasted into another song lands on THAT song\'s instruments by key', async () => {
+        const source = sourceSong('D')
+        const copied = source.copyColumns(shared.map((_, column) => column), 'all')
+        const tracks = source.clipboardTracks()
+        const destination = new ComposedSong('destination', [to])
+        destination.pitch = 'Ab'
+        destination.selected = 0
+
+        await destination.pasteColumns(copied, false, tracks)
+
+        expect(keysOn(destination, 0)).toEqual(expected)
+    })
+})
+
+/**
+ * A PASTE OF EVERY LAYER INTO A SONG WITH FEWER creates the layers it lacks as the instruments that
+ * were copied, with their Instrument Settings (user request 2026-12-08). Before, they came in as the
+ * default instrument and the paste moved the notes onto ITS keys.
+ */
+describe('a paste creates the layers the destination lacks as the copied instruments', () => {
+    const defaultName = new InstrumentData().name
+    /**
+     * The instrument to copy: one that is NOT the default (or a layer created as the default would
+     * pass), and by capability, never by game id, one with a declared Variant set off its default
+     * when this build has such an instrument - so the settings are checked wherever they exist.
+     */
+    function instrumentToCopy(): {name: InstrumentName, settings: InstrumentSettingValues} {
+        for (const name of INSTRUMENTS) {
+            if (name === defaultName) continue
+            for (const [id, setting] of Object.entries(declaredSettings(name) ?? {})) {
+                const other = setting.options.find(option => option.id !== setting.default)
+                if (other) return {name, settings: {[id]: other.id}}
+            }
+        }
+        return {name: INSTRUMENTS.find(name => name !== defaultName)!, settings: {}}
+    }
+    const copiedInstrument = instrumentToCopy()
+
+    /** A two-layer source at song Basepoint D, its second layer the copied instrument at F. */
+    function copyFromTwoLayers() {
+        const source = new ComposedSong('source', [defaultName, copiedInstrument.name])
+        source.pitch = 'D'
+        source.setInstrument(1, new InstrumentData({...copiedInstrument, pitch: 'F'}))
+        source.addNoteAt(0, 1, buttonToNumber(copiedInstrument.name, 'F', 0)!)
+        return {columns: source.copyColumns([0], 'all'), tracks: source.clipboardTracks()}
+    }
+
+    it('as that instrument with its settings, following the destination\'s Basepoint', async () => {
+        const {columns, tracks} = copyFromTwoLayers()
+        const destination = new ComposedSong('destination', [defaultName])
+        destination.pitch = 'Ab'
+        destination.selected = 0
+
+        await destination.pasteColumns(columns, false, tracks)
+
+        expect(destination.instruments).toHaveLength(2)
+        expect(destination.instruments[1].name).toBe(copiedInstrument.name)
+        expect(destination.instruments[1].settings).toEqual(copiedInstrument.settings)
+        //no override of its own: the new layer follows the song, like the layers already there,
+        //and its note is on the same key at that Basepoint
+        expect(destination.instruments[1].pitch).toBe('')
+        const pasted = destination.columns[0].notesOfTrack(1)
+        expect(pasted.map(note => numberToButton(copiedInstrument.name, 'Ab', note.id))).toEqual([0])
+    })
+
+    it('one Undo Step takes the new layer away with the notes', async () => {
+        const {columns, tracks} = copyFromTwoLayers()
+        const destination = new ComposedSong('destination', [defaultName])
+        destination.selected = 0
+        const before = destination.serialize()
+        destination.attachHistory()
+
+        await destination.pasteColumns(columns, false, tracks)
+        expect(destination.undo()).not.toBeNull()
+
+        expect(destination.serialize()).toEqual(before)
+    })
+
+    it('a copy that names no track still gets the default instrument, as before', async () => {
+        //the in-model callers pass no copied tracks: ensureInstruments' default is theirs
+        const {columns} = copyFromTwoLayers()
+        const destination = new ComposedSong('destination', [defaultName])
+        destination.selected = 0
+
+        await destination.pasteColumns(columns, false)
+
+        expect(destination.instruments.map(instrument => instrument.name)).toEqual([defaultName, defaultName])
     })
 })

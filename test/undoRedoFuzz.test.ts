@@ -446,9 +446,9 @@ const OPS: Op[] = [
         run: ({song, rng, clipboard}) => {
             song.selected = rng.int(0, song.columns.length - 1)
             //both branches: `insert` false SPLICES the clipboard in as new columns, true merges it
-            //into the columns already there. And both source-Basepoint forms - a paste inside one
-            //song carries trackPitches(), a paste from nowhere carries none.
-            return song.pasteColumns(clipboard, rng.chance(0.5), rng.chance(0.5) ? song.trackPitches() : [])
+            //into the columns already there. And both source-terms forms - a paste inside one
+            //song carries clipboardTracks(), a paste from nowhere carries none.
+            return song.pasteColumns(clipboard, rng.chance(0.5), rng.chance(0.5) ? song.clipboardTracks() : [])
         },
     },
     {
@@ -457,7 +457,7 @@ const OPS: Op[] = [
         when: ({clipboard, song}) => clipboard.length > 0 && song.columns.length < MAX_COLUMNS,
         run: ({song, rng, clipboard}) => {
             song.selected = rng.int(0, song.columns.length - 1)
-            song.pasteLayer(clipboard, rng.chance(0.5), randomTrack(song, rng), rng.chance(0.5) ? song.trackPitches() : [])
+            song.pasteLayer(clipboard, rng.chance(0.5), randomTrack(song, rng), rng.chance(0.5) ? song.clipboardTracks() : [])
         },
     },
     // ---- layers and roster -----------------------------------------------------------------

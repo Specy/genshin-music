@@ -10,7 +10,15 @@ import {
 } from './imports'
 import {buildComposedSong} from './builders'
 import {expectGolden, readFixture} from './golden'
-import {basepointOffset, gridRowForNumber, noteIdToButton, scaleStepNumber} from '$core/Songs/noteIds'
+import {
+    basepointOffset,
+    buttonToNumber,
+    getNoteIdTable,
+    gridRowForNumber,
+    noteIdToButton,
+    numberToButton,
+    scaleStepNumber,
+} from '$core/Songs/noteIds'
 import {rewriteForSwap} from '$core/Songs/noteNumberTransforms'
 import {isFixedBreakpoint, withFixedBreakpoints} from '$core/Songs/breakpoints'
 
@@ -491,7 +499,7 @@ describe('merging a layer folds its notes into another and retires its slot', ()
     const threeLayers = () =>
         new ComposedSong('merge', [INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0]])
 
-    it('carries the notes over with their Note Numbers untouched', () => {
+    it('between layers in the same terms the Note Numbers are untouched', () => {
         const song = threeLayers()
         song.addNoteAt(0, 1, numberOf(3), 2)
 
@@ -499,14 +507,39 @@ describe('merging a layer folds its notes into another and retires its slot', ()
 
         const notes = song.columns[0].notesOfTrack(0)
         expect(notes).toHaveLength(1)
-        //ADR-0007: a number is absolute, so the note goes on SOUNDING what it sounded. Remapping it
-        //onto the destination's buttons would re-pitch the track behind a prompt that only offered
-        //to move it.
+        //same instrument, same Basepoint: the same key IS the same number
         expect(notes[0].id).toBe(numberOf(3))
         expect(notes[0].span).toBe(2)
         //...and the source layer is gone, notes and roster slot together
         expect(song.instruments).toHaveLength(2)
         expect(song.columns[0].notesOfTrack(1)).toEqual([])
+    })
+
+    it('onto another instrument and Basepoint the notes press the same keys there', () => {
+        //ADR-0007 addendum 2026-12-08: a merge restates the notes by key, as an instrument swap
+        //does. Found by capability, never by game id: the first pair where keeping a shared key's
+        //PITCH would have stranded it, which is what merges did before.
+        const pair = INSTRUMENTS.flatMap((from) => INSTRUMENTS.map((to) => {
+            const toIds = getNoteIdTable(to)
+            const shared = getNoteIdTable(from)
+                .map((nominal, button) => ({button, target: toIds.indexOf(nominal)}))
+                .filter(({target}) => target !== -1)
+            const pitchWouldStrand = shared.some(({button}) =>
+                numberToButton(to, 'C', buttonToNumber(from, 'C', button)!) === -1)
+            return from !== to && pitchWouldStrand ? {from, to, shared} : null
+        })).find((candidate) => candidate !== null)
+        if (!pair) throw new Error('no two instruments of this build sound one key at different pitches')
+        const {from, to, shared} = pair
+        const song = new ComposedSong('merge by key', [to, from])
+        song.pitch = 'E'
+        song.setInstrument(0, new InstrumentData({name: to, pitch: 'Bb'}))
+        shared.forEach(({button}, column) => song.addNoteAt(column, 1, buttonToNumber(from, 'E', button)!))
+
+        song.mergeTrackInto(1, 0)
+
+        expect(shared.map((_, column) => song.columns[column].notesOfTrack(0)
+            .map((note) => numberToButton(to, 'Bb', note.id))))
+            .toEqual(shared.map(({target}) => [target]))
     })
 
     it('a number the destination cannot voice arrives as a Stranded Note, not a rewrite', () => {
