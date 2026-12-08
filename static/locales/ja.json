@@ -148,13 +148,13 @@
         "error_clearing_cache": "キャッシュのクリア中にエラーが発生しました",
         "close_home_menu": "ホームメニューを閉じる",
         "composer_name": "コンポーザー",
-        "player_name": "プレイヤー",
+        "player_name": "演奏と練習",
         "vsrg_composer_name": "VSRGコンポーザー",
         "donate_name": "寄付",
         "vsrg_player_name": "VSRGプレイヤー",
         "zen_keyboard_name": "禅キーボード",
         "sheet_visualizer_name": "楽譜ビジュアライザー",
-        "player_title": "プレイヤー - {{APP_NAME}}の曲を演奏・練習",
+        "player_title": "演奏と練習 - {{APP_NAME}}の曲の弾き方を覚える",
         "vsrg_player_title": "VSRGプレイヤー - {{APP_NAME}}の曲をリズムゲームでプレイ",
         "zen_keyboard_title": "禅キーボード - {{APP_NAME}}の楽器を自由に演奏",
         "composer_title": "コンポーザー - {{APP_NAME}}の曲を作成・編集",
@@ -190,8 +190,8 @@
         "title_sky": "Sky Music Nightly - Sky 星を紡ぐ子どもたちの曲を演奏・作曲",
         "description_genshin": "ブラウザーで原神の楽器を演奏できます。曲を練習したり、演奏を録音したり、自分の曲を作ったりできます。MIDIファイルの読み込みや、音声・楽譜の書き出しにも対応しています。",
         "description_sky": "ブラウザーでSky 星を紡ぐ子どもたちの楽器を演奏できます。曲を練習したり、演奏を録音したり、自分の曲を作ったりできます。MIDIファイルの読み込みや、音声・楽譜の書き出しにも対応しています。",
-        "about_genshin": "## {{APP_NAME}} Music Nightlyについて\n\n{{APP_NAME}} Music Nightlyでは、風吹きのライアー、鏡花の琴、古びたライアーなど、原神の楽器をブラウザーで演奏できます。無料で、パソコン、スマートフォン、タブレットで使えます。録音した曲や作成した曲はブラウザーに保存されます。\n\n### 演奏と曲の練習\n\n[プレイヤー](/player)では、既存の曲を聴いたり、自分の演奏を録音したりできます。曲を覚えるには、[練習モード](/blog/posts/how-to-use-player)を試してみてください。次に弾く音が強調表示され、弾くまで待ってくれます。アプローチモードでは、円の動きで音を弾くタイミングがわかり、リズムの練習ができます。\n\n自由に演奏したいときは[禅キーボード](/zen-keyboard)を使えます。メトロノームもあり、弾いた音をMIDI機器に送ることもできます。[MIDIキーボードを接続](/blog/posts/connect-midi-device)してアプリの楽器を演奏したり、必要に応じて[キーの割り当てを変更](/keybinds)したりできます。\n\n### 作曲と書き出し\n\n[コンポーザー](/composer)では、[グリッドに音符を置いて](/blog/posts/how-to-use-composer)曲を作ります。楽器ごとにレイヤーを分け、音の高さ、音量、リバーブをそれぞれ設定できます。曲ができたら、楽譜、MIDI、WAV、MP3として書き出せます。\n\n[MIDIファイルを読み込み](/composer)、[音を調整](/blog/posts/midi-transpose)してゲームの楽器に合わせることもできます。[楽譜ビジュアライザー](/sheet-visualizer)では、曲を楽譜やテキストとして表示できます。楽譜は印刷したり、PDFとして保存したりできます。\n\n### その他のツール\n\n[VSRGコンポーザー](/vsrg-composer)では、[曲からリズムゲームの譜面を作成](/blog/posts/how-to-create-a-beatmap)できます。作った譜面は[VSRGプレイヤー](/vsrg-player)で遊べます。\n\n[テーマ](/theme)で色や背景を変更できます。[バックアップ](/backup)を使えば、曲とテーマをまとめて1つのファイルに保存できます。\n\n### 楽器\n\n使える楽器：{{INSTRUMENTS}}。\n\nほとんどの楽器には、原神と同じように7個ずつ3行に並んだ21個の鍵盤があります。鍵盤を押し続けることで、音を長く伸ばせる楽器もあります。\n\nパソコンでは、演奏用のキーやアプリ全体のショートカットを[キーバインド](/keybinds)ページで変更できます。タッチスクリーンでは、鍵盤をタップして演奏します。鍵盤のラベルには音名、Do Re Mi、ABC、数字、キーボードの文字を表示できます。\n\n楽器の音の高さをCからBの間で変更すると、すべての音がまとめて上下します。コンポーザーの各レイヤーで、音の高さを個別に設定できます。",
-        "about_sky": "## {{APP_NAME}} Music Nightlyについて\n\n{{APP_NAME}} Music Nightlyでは、Sky 星を紡ぐ子どもたちの楽器をブラウザーで演奏できます。無料で、パソコン、スマートフォン、タブレットで使えます。録音した曲や作成した曲はブラウザーに保存されます。\n\n### 演奏と曲の練習\n\n[プレイヤー](/player)では、既存の曲を聴いたり、自分の演奏を録音したりできます。曲を覚えるには、[練習モード](/blog/posts/how-to-use-player)を試してみてください。次に弾く音が強調表示され、弾くまで待ってくれます。アプローチモードでは、円の動きで音を弾くタイミングがわかり、リズムの練習ができます。\n\n自由に演奏したいときは[禅キーボード](/zen-keyboard)を使えます。メトロノームもあり、弾いた音をMIDI機器に送ることもできます。[MIDIキーボードを接続](/blog/posts/connect-midi-device)してアプリの楽器を演奏したり、必要に応じて[キーの割り当てを変更](/keybinds)したりできます。\n\n### 作曲と書き出し\n\n[コンポーザー](/composer)では、[グリッドに音符を置いて](/blog/posts/how-to-use-composer)曲を作ります。楽器ごとにレイヤーを分け、音の高さ、音量、リバーブをそれぞれ設定できます。曲ができたら、楽譜、MIDI、WAV、MP3として書き出せます。\n\n[MIDIファイルを読み込み](/composer)、[音を調整](/blog/posts/midi-transpose)してゲームの楽器に合わせることもできます。[楽譜ビジュアライザー](/sheet-visualizer)では、曲を楽譜やテキストとして表示できます。楽譜は印刷したり、PDFとして保存したりできます。\n\n### その他のツール\n\n[VSRGコンポーザー](/vsrg-composer)では、[曲からリズムゲームの譜面を作成](/blog/posts/how-to-create-a-beatmap)できます。作った譜面は[VSRGプレイヤー](/vsrg-player)で遊べます。\n\n[テーマ](/theme)で色や背景を変更できます。[バックアップ](/backup)を使えば、曲とテーマをまとめて1つのファイルに保存できます。\n\n### 楽器\n\n使える楽器：{{INSTRUMENTS}}。\n\nほとんどの楽器には、Skyと同じように5個ずつ3行に並んだ15個の鍵盤があります。ドラムやベルなど、一部の楽器は鍵盤の数が少なくなっています。鍵盤を押し続けることで、音を長く伸ばせる楽器もあります。オーロラでは3種類の母音の音色を選べます。\n\nパソコンでは、演奏用のキーやアプリ全体のショートカットを[キーバインド](/keybinds)ページで変更できます。タッチスクリーンでは、鍵盤をタップして演奏します。鍵盤のラベルには音名、Do Re Mi、ABC、数字、キーボードの文字、PlayStationやSwitchのボタンを表示できます。\n\n楽器の音の高さをCからBの間で変更すると、すべての音がまとめて上下します。コンポーザーの各レイヤーで、音の高さを個別に設定できます。"
+        "about_genshin": "## {{APP_NAME}} Music Nightlyについて\n\n{{APP_NAME}} Music Nightlyでは、風吹きのライアー、鏡花の琴、古びたライアーなど、原神の楽器をブラウザーで演奏できます。無料で、パソコン、スマートフォン、タブレットで使えます。録音した曲や作成した曲はブラウザーに保存されます。\n\n### 演奏と曲の練習\n\n[演奏と練習](/player)では、既存の曲を聴いたり、自分の演奏を録音したりできます。曲を覚えるには、[練習モード](/blog/posts/how-to-use-player)を試してみてください。次に弾く音が強調表示され、弾くまで待ってくれます。アプローチモードでは、円の動きで音を弾くタイミングがわかり、リズムの練習ができます。\n\n自由に演奏したいときは[禅キーボード](/zen-keyboard)を使えます。メトロノームもあり、弾いた音をMIDI機器に送ることもできます。[MIDIキーボードを接続](/blog/posts/connect-midi-device)してアプリの楽器を演奏したり、必要に応じて[キーの割り当てを変更](/keybinds)したりできます。\n\n### 作曲と書き出し\n\n[コンポーザー](/composer)では、[グリッドに音符を置いて](/blog/posts/how-to-use-composer)曲を作ります。楽器ごとにレイヤーを分け、音の高さ、音量、リバーブをそれぞれ設定できます。曲ができたら、楽譜、MIDI、WAV、MP3として書き出せます。\n\n[MIDIファイルを読み込み](/composer)、[音を調整](/blog/posts/midi-transpose)してゲームの楽器に合わせることもできます。[楽譜ビジュアライザー](/sheet-visualizer)では、曲を楽譜やテキストとして表示できます。楽譜は印刷したり、PDFとして保存したりできます。\n\n### その他のツール\n\n[VSRGコンポーザー](/vsrg-composer)では、[曲からリズムゲームの譜面を作成](/blog/posts/how-to-create-a-beatmap)できます。作った譜面は[VSRGプレイヤー](/vsrg-player)で遊べます。\n\n[テーマ](/theme)で色や背景を変更できます。[バックアップ](/backup)を使えば、曲とテーマをまとめて1つのファイルに保存できます。\n\n### 楽器\n\n使える楽器：{{INSTRUMENTS}}。\n\nほとんどの楽器には、原神と同じように7個ずつ3行に並んだ21個の鍵盤があります。鍵盤を押し続けることで、音を長く伸ばせる楽器もあります。\n\nパソコンでは、演奏用のキーやアプリ全体のショートカットを[キーバインド](/keybinds)ページで変更できます。タッチスクリーンでは、鍵盤をタップして演奏します。鍵盤のラベルには音名、Do Re Mi、ABC、数字、キーボードの文字を表示できます。\n\n楽器の音の高さをCからBの間で変更すると、すべての音がまとめて上下します。コンポーザーの各レイヤーで、音の高さを個別に設定できます。",
+        "about_sky": "## {{APP_NAME}} Music Nightlyについて\n\n{{APP_NAME}} Music Nightlyでは、Sky 星を紡ぐ子どもたちの楽器をブラウザーで演奏できます。無料で、パソコン、スマートフォン、タブレットで使えます。録音した曲や作成した曲はブラウザーに保存されます。\n\n### 演奏と曲の練習\n\n[演奏と練習](/player)では、既存の曲を聴いたり、自分の演奏を録音したりできます。曲を覚えるには、[練習モード](/blog/posts/how-to-use-player)を試してみてください。次に弾く音が強調表示され、弾くまで待ってくれます。アプローチモードでは、円の動きで音を弾くタイミングがわかり、リズムの練習ができます。\n\n自由に演奏したいときは[禅キーボード](/zen-keyboard)を使えます。メトロノームもあり、弾いた音をMIDI機器に送ることもできます。[MIDIキーボードを接続](/blog/posts/connect-midi-device)してアプリの楽器を演奏したり、必要に応じて[キーの割り当てを変更](/keybinds)したりできます。\n\n### 作曲と書き出し\n\n[コンポーザー](/composer)では、[グリッドに音符を置いて](/blog/posts/how-to-use-composer)曲を作ります。楽器ごとにレイヤーを分け、音の高さ、音量、リバーブをそれぞれ設定できます。曲ができたら、楽譜、MIDI、WAV、MP3として書き出せます。\n\n[MIDIファイルを読み込み](/composer)、[音を調整](/blog/posts/midi-transpose)してゲームの楽器に合わせることもできます。[楽譜ビジュアライザー](/sheet-visualizer)では、曲を楽譜やテキストとして表示できます。楽譜は印刷したり、PDFとして保存したりできます。\n\n### その他のツール\n\n[VSRGコンポーザー](/vsrg-composer)では、[曲からリズムゲームの譜面を作成](/blog/posts/how-to-create-a-beatmap)できます。作った譜面は[VSRGプレイヤー](/vsrg-player)で遊べます。\n\n[テーマ](/theme)で色や背景を変更できます。[バックアップ](/backup)を使えば、曲とテーマをまとめて1つのファイルに保存できます。\n\n### 楽器\n\n使える楽器：{{INSTRUMENTS}}。\n\nほとんどの楽器には、Skyと同じように5個ずつ3行に並んだ15個の鍵盤があります。ドラムやベルなど、一部の楽器は鍵盤の数が少なくなっています。鍵盤を押し続けることで、音を長く伸ばせる楽器もあります。オーロラでは3種類の母音の音色を選べます。\n\nパソコンでは、演奏用のキーやアプリ全体のショートカットを[キーバインド](/keybinds)ページで変更できます。タッチスクリーンでは、鍵盤をタップして演奏します。鍵盤のラベルには音名、Do Re Mi、ABC、数字、キーボードの文字、PlayStationやSwitchのボタンを表示できます。\n\n楽器の音の高さをCからBの間で変更すると、すべての音がまとめて上下します。コンポーザーの各レイヤーで、音の高さを個別に設定できます。"
     },
     "menu": {
         "close_menu": "メニューを閉じる",
@@ -294,6 +294,8 @@
             "sheet_visualizer_different_color_rows_description": "キーボードの各行に異なる背景色を付け、一目で区別できるようにします",
             "sheet_visualizer_per_row": "1行あたりのフレーム数",
             "sheet_visualizer_per_row_description": "シートの各行に収めるフレーム数。多いほど各フレームは小さくなります",
+            "sheet_visualizer_listen_speed": "再生速度",
+            "sheet_visualizer_listen_speed_description": "曲を聴くときに遅く、または速く再生し、すべてのフレームを追えるようにします",
             "player_instrument": "楽器",
             "player_instrument_description": "プレイヤーの主要（最初の）楽器。録音した曲にも保存されます。",
             "player_pitch": "ピッチ",
@@ -403,6 +405,19 @@
             "Playstation": "Playstation",
             "Switch": "Switch",
             "1 2 3": "1 2 3"
+        },
+        "controller_buttons": {
+            "cross": "バツ",
+            "circle": "マル",
+            "square": "シカク",
+            "triangle": "サンカク",
+            "dpad_up": "方向キー上",
+            "dpad_down": "方向キー下",
+            "dpad_left": "方向キー左",
+            "dpad_right": "方向キー右",
+            "left_stick_left": "左スティック左",
+            "left_stick_right": "左スティック右",
+            "right_stick_left": "右スティック左"
         }
     },
     "zen_keyboard": {
@@ -546,14 +561,19 @@
     },
     "sheet_visualizer": {
         "view_sheet": "楽譜を表示",
+        "view_sheet_of": "「{{song_name}}」の楽譜を表示",
+        "layers": "レイヤー",
+        "all_layers": "すべてのレイヤー",
+        "layers_some": "レイヤー: {{total}}中{{shown}}",
         "merge_empty_spaces": "空白を結合",
         "no_song_selected": "曲が選択されていません",
         "print_as_pdf": "PDFとして印刷",
-        "sheet_visualizer_instructions": "メニューから曲を選択してください。プレイヤーのインタラクティブな練習ツールを使用して曲を学ぶことができます。",
+        "sheet_visualizer_instructions": "メニューから曲を選択してください。「演奏と練習」のインタラクティブな練習ツールを使用して曲を学ぶことができます。",
         "per_row": "行ごと",
         "invalid_song_to_visualize": "無効な曲です。作曲または録音されていません。",
         "error_converting_to_visual_song_try_convert_in_recorded": "曲をビジュアル曲に変換中にエラーが発生しました。まず録音済み曲に変換してみてください...",
         "error_converting_to_visual_song": "曲をビジュアル曲に変換中にエラーが発生しました",
+        "loop_description": "終わるたびに最初から再生します",
         "different_color_rows": "行ごとに異なる色を使用"
     },
     "player": {
@@ -591,7 +611,7 @@
         "keyboard_keybinds": "キーボード キーバインド",
         "keyboard_keybinds_description": "キーボードのキーをキーボード上の任意のキーに再マップできます。再マップする音符を押し、それに割り当てるキーを押します。",
         "composer_shortcuts": "コンポーザー ショートカット",
-        "player_shortcuts": "プレイヤー ショートカット",
+        "player_shortcuts": "演奏と練習のショートカット",
         "vsrg_composer_shortcuts": "VSRGコンポーザー ショートカット",
         "vsrg_player_shortcuts": "VSRGプレイヤー ショートカット",
         "vsrg_keybinds": "キーバインド",
@@ -858,14 +878,14 @@
         "help": {
             "question_mark_description": "ボタンにカーソルを合わせるとツールチップが表示されます。このボタン (?) をクリックすると、詳細情報が表示されます。",
             "example_help": "ヘルプの例",
-            "learn_how_to_use_player": "プレイヤーの使用方法を学ぶ",
+            "learn_how_to_use_player": "「演奏と練習」の使用方法を学ぶ",
             "learn_how_to_use_composer": "コンポーザーの使用方法を学ぶ",
             "learn_how_to_use_vsrg_composer": "VSRGコンポーザーの使用方法を学ぶ",
             "click_to_visit_blog": "チュートリアルにアクセスするにはここをクリック",
             "change_keybinds": "キーバインドを変更",
             "composer_shortcuts": "コンポーザーショートカット",
             "vsrg_composer_shortcuts": "VSRGコンポーザーショートカット",
-            "player_shortcuts": "プレイヤーショートカット"
+            "player_shortcuts": "演奏と練習のショートカット"
         }
     },
     "shortcuts": {
@@ -999,6 +1019,25 @@
         }
     },
     "versions": {
+        "6-0-0": {
+            "title": "アカウント、ソングライブラリ、新しいデザイン",
+            "change-1": "サインインすると曲をアカウントに保存でき、すべての端末で同期されます",
+            "change-2": "他のプレイヤーが公開した曲を探して聴いたりダウンロードしたりできるソングライブラリを追加しました",
+            "change-3": "自分の曲を公開でき、作者ページとプロフィールを持てるようになりました",
+            "change-4": "曲の演奏難易度と、どこが難しいのかを確認できるようになりました",
+            "change-5": "リンクで曲を共有できるようになりました",
+            "change-6": "複数の曲を選択して移動、ダウンロード、削除できるようになりました",
+            "change-7": "新しいデフォルトテーマ「Midnight Gold」を追加しました",
+            "change-8": "ホームページ、メニュー、設定を刷新し、アプリ全体のデザインを一新しました",
+            "change-9": "楽譜ビジュアライザーで曲を聴けるようになりました",
+            "change-10": "VSRGプレイヤーを刷新：どの曲でもプレイでき、自己ベストやタイミング調整にも対応",
+            "change-11": "コンポーザーでレイヤーのパン調整、ドラッグでの並び替え、右クリックでのノートの配置と移動ができるようになりました",
+            "change-12": "練習モードで、レイヤーに合わせてノートがメインの手とサブの手に分かれるようになりました",
+            "change-13": "戻る操作やEscapeキーでメニューとダイアログを閉じられるようになりました",
+            "change-14": "バックアップをインポートする際、この端末にすでにあるデータはスキップされます",
+            "change-15": "アプリを更新しても設定がリセットされなくなりました",
+            "change-16": "その他のバグ修正と改善"
+        },
         "5-0-0": {
             "title": "新しいアプリ、サステインノート、スムーズスクロール、新しい楽器",
             "change-1": "ゼロから全面的に書き直し",
@@ -1436,6 +1475,8 @@
         "position": "曲の再生位置",
         "position_of_duration": "{{position}} / {{duration}}",
         "close_player": "停止して閉じる",
+        "section_start": "セクションの開始",
+        "section_end": "セクションの終了",
         "cannot_play": "この曲を再生できませんでした。",
         "nothing_to_play": "この曲には再生する音符がありません。",
         "limit_sign_in": "ソングライブラリの曲を聴き続けるには、サインインしてください。",
@@ -1643,7 +1684,7 @@
         "downloading": "「{{song_name}}」をダウンロード中…",
         "downloaded": "「{{song_name}}」があなたの曲に追加されました。",
         "in_your_songs": "あなたの曲にあります",
-        "open_in_player": "あなたの曲にあります。「{{song_name}}」をプレイヤーで開く",
+        "open_in_player": "あなたの曲にあります。「{{song_name}}」を「演奏と練習」で開く",
         "not_a_song": "「{{song_name}}」を曲として読み込めませんでした。",
         "open_song_page": "曲を開く",
         "song_loading": "読み込み中…",
@@ -1663,7 +1704,7 @@
         "show_all_games": "すべてのゲームの曲を表示",
         "empty": "ソングライブラリにはまだ曲がありません。",
         "offline": "オフラインです。ソングライブラリには接続が必要です。あなた自身の曲はすべてこの端末にあります。",
-        "open_player": "プレイヤーを開く",
+        "open_player": "「演奏と練習」を開く",
         "no_answer": "ソングライブラリから応答がありませんでした。",
         "try_again": "再試行"
     },
@@ -1680,10 +1721,10 @@
         "published": "公開日",
         "updated": "最終更新",
         "play": "演奏",
-        "play_song": "「{{song_name}}」をプレイヤーで演奏",
+        "play_song": "「{{song_name}}」を鍵盤で演奏",
         "practice": "練習",
         "approach": "アプローチ",
-        "practice_song": "「{{song_name}}」をプレイヤーで練習",
+        "practice_song": "「{{song_name}}」を鍵盤で練習",
         "approach_song": "「{{song_name}}」をアプローチサークルモードで演奏",
         "open_in": "この曲の開き方",
         "play_hint": "鍵盤での演奏を見る",
@@ -1994,7 +2035,7 @@
         "more_songs+other": "データのページにはほかに{{number}}曲あります",
         "review_label+other": "平均：5つ星中{{average}}（レビュー{{number}}件）",
         "see_figures": "データを見る",
-        "none": "まだ曲を公開していません。公開するには、プレイヤーかコンポーザーで自分の曲の「⋯」メニューを開き、「{{action}}」を選んでください。",
+        "none": "まだ曲を公開していません。公開するには、「演奏と練習」かコンポーザーで自分の曲の「⋯」メニューを開き、「{{action}}」を選んでください。",
         "open_library": "ソングライブラリを開く",
         "offline": "オフラインです。曲のデータを見るには接続が必要です。",
         "not_on_device": "この端末にあるあなたの曲の中にありません",

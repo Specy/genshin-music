@@ -1,6 +1,8 @@
 <script lang="ts">
   import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
+  import { on } from 'svelte/events';
+  import type { Attachment } from 'svelte/attachments';
   import { MediaQuery } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
@@ -18,16 +20,33 @@
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { settingsService } from '$core/Services/SettingsService';
   import type { SettingUpdate } from '$core/types/SettingsPropriety';
-  import { t } from '$i18n/binding.svelte';
+  import { t, tInstrument, tNoteNameType } from '$i18n/binding.svelte';
+  import { noteNamePreview } from '$cmp/settings/noteNamePreview';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import SheetVisualizerMenu from '$cmp/pages/SheetVisualizer/SheetVisualizerMenu.svelte';
   import SheetFrame2 from '$cmp/pages/SheetVisualizer/SheetFrame2.svelte';
   import { SheetFollow } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
-  import ListenButton from '$cmp/music/ListenButton.svelte';
   import MiniPlayer from '$cmp/music/MiniPlayer.svelte';
+  import {
+    MINI_PLAYER_TOOLTIP,
+    type MiniPlayerSection,
+    type SectionEdge,
+  } from '$cmp/music/miniPlayerParts.svelte';
+  import AppSelect from '$cmp/inputs/AppSelect.svelte';
+  import PlayerFramePopover from '$cmp/pages/Player/PlayerFramePopover.svelte';
+  import Tooltip from '$cmp/utility/Tooltip.svelte';
+  import { hasTooltip } from '$cmp/utility/tooltip';
+  import { inkScale, type Ink } from '$cmp/utility/inkFit';
+  import { SheetVisualizerSettings } from '$core/BaseSettings';
+  import type { ListenShape } from '$lib/music/listen/playback';
   import IconMusic from '~icons/fa6-solid/music';
+  import IconPrint from '~icons/fa6-solid/print';
+  import IconLayers from '~icons/fa6-solid/layer-group';
+  import Separator from '$cmp/Separator.svelte';
+  import IconRestart from '~icons/lucide/rotate-ccw';
+  import IconLoop from '~icons/lucide/repeat';
 
   let sheet = $state<VisualSong | null>(null);
   let currentSong = $state<SerializedSong | null>(null);
@@ -90,6 +109,8 @@
     readonly index: number;
     readonly from: number;
     readonly to: number;
+    /** Where the part's first frame stands in the whole sheet's drawing order. */
+    readonly offset: number;
   }
   interface Block {
     readonly rows: number;
@@ -102,12 +123,14 @@
     const out: Block[] = [];
     let parts: BlockPart[] = [];
     let held = 0;
+    let offset = 0;
     sheet.chunks.forEach((chunk, index) => {
       const total = chunk.columns.length;
       let from = 0;
       while (from < total) {
         const to = Math.min(total, from + room - held);
-        parts.push({ chunk, index, from, to });
+        parts.push({ chunk, index, from, to, offset });
+        offset += to - from;
         held += to - from;
         from = to;
         if (held === room) {
@@ -165,6 +188,7 @@
     mergeEmptySpaces: 'merge-empty',
     multiColorRows: 'row-colors',
     framesPerRow: 'frames-per-row',
+    listenSpeed: 'listen-speed',
   };
 
   /** Counts an option changed to another value: its word, and the value it took. */
@@ -189,23 +213,53 @@
     window.print();
   }
 
-  function loadSong(song: SerializedSong, layout: NoteNameType) {
+  /**
+   * THE SONG'S LAYERS, as the layer picker lists them: those with notes, by their track index,
+   * with the name the Composer gives one (its own, `alias`) and its instrument.
+   */
+  interface SongLayer {
+    readonly index: number;
+    readonly alias: string;
+    readonly instrument: string;
+  }
+  let songLayers = $state.raw<readonly SongLayer[]>([]);
+  /** How long the song is, in seconds, to its last note's end: the bottom bar's before a listen. */
+  let songLengthS = $state(0);
+
+  function layersOf(song: RecordedSong | ComposedSong): SongLayer[] {
+    const used = song.instruments.map(() => false);
+    if (song instanceof RecordedSong) for (const note of song.notes) used[note.trackIndex] = true;
+    else
+      for (const column of song.columns)
+        for (const note of column.notes) used[note.trackIndex] = true;
+    return song.instruments.flatMap((data, index) =>
+      used[index] ? [{ index, alias: data.alias, instrument: data.name }] : []
+    );
+  }
+
+  function lengthOf(song: RecordedSong | ComposedSong): number {
+    const recorded = song instanceof RecordedSong ? song : song.toRecordedSong(0);
+    return recorded.notes.reduce((end, note) => Math.max(end, note.time + note.duration), 0) / 1000;
+  }
+
+  function loadSong(song: SerializedSong, layout: NoteNameType, layers: readonly number[] | null) {
     try {
       const temp = songService.parseSong(song);
       const isValid = isComposedOrRecorded(temp);
       if (!isValid) return logger.error(t('sheet_visualizer:invalid_song_to_visualize'));
+      const parsed = temp as RecordedSong | ComposedSong;
+      songLayers = layersOf(parsed);
+      songLengthS = lengthOf(parsed);
+      const shown = layers === null ? undefined : new Set(layers);
       try {
-        const vs = VisualSong.from(temp, flattenSpaces);
+        const vs = VisualSong.from(temp, flattenSpaces, shown);
         sheet = vs;
         songAsText = vs.toText(layout);
       } catch (e) {
         console.error(e);
         logger.error(t('sheet_visualizer:error_converting_to_visual_song_try_convert_in_recorded'));
         try {
-          const vs = VisualSong.from(
-            (temp as RecordedSong | ComposedSong).toRecordedSong(),
-            flattenSpaces
-          );
+          const vs = VisualSong.from(parsed.toRecordedSong(), flattenSpaces, shown);
           sheet = vs;
           songAsText = vs.toText(layout);
         } catch (e) {
@@ -223,14 +277,180 @@
   }
 
   $effect(() => {
-    if (currentSong) loadSong(currentSong, textLayout);
+    if (currentSong) loadSong(currentSong, textLayout, shownLayers);
+  });
+
+  /**
+   * THE LAYERS PICKED, by song, kept while the page is open (the owner's choice, 2026-12-08): a
+   * song opened again comes back with its pick, a new one with every layer. The sheet, its text,
+   * its paper and Listen are of those layers only; the first of them is the first hand
+   * (VisualSong.from).
+   */
+  let layerPicks = $state.raw<Readonly<Record<string, readonly number[]>>>({});
+  const songKey = $derived(currentSong === null ? null : (currentSong.id ?? currentSong.name));
+  /** The layers shown; null for every one. */
+  const shownLayers = $derived(songKey === null ? null : (layerPicks[songKey] ?? null));
+  /** The picker's own option for every layer at once, ticked while all are shown. */
+  const ALL_LAYERS = -1;
+  const firstShown = $derived(shownLayers === null ? 0 : Math.min(...shownLayers));
+  const layerOptions = $derived([
+    { value: ALL_LAYERS, label: t('sheet_visualizer:all_layers') },
+    ...songLayers.map((layer) => ({
+      value: layer.index,
+      label: layer.alias || tInstrument(layer.instrument),
+      detail: layer.alias ? tInstrument(layer.instrument) : undefined,
+      // as the sheet draws it: the first layer shown is the first hand, the rest the other
+      swatch:
+        layer.index === Math.max(firstShown, songLayers[0]?.index ?? 0)
+          ? 'var(--layer-main)'
+          : 'var(--layer-other)',
+    })),
+  ]);
+  const layerPicksShown = $derived(
+    shownLayers === null ? [ALL_LAYERS, ...songLayers.map((layer) => layer.index)] : shownLayers
+  );
+  const layerSummary = $derived(
+    shownLayers === null
+      ? t('sheet_visualizer:all_layers')
+      : t('sheet_visualizer:layers_some', {
+          shown: shownLayers.length,
+          total: songLayers.length,
+        })
+  );
+
+  /** The picker's ticks: every layer, or those ticked, never none. */
+  function pickLayers(values: number[]) {
+    if (songKey === null) return;
+    const every = songLayers.map((layer) => layer.index);
+    const wasAll = shownLayers === null;
+    const ticksAll = values.includes(ALL_LAYERS);
+    // "All layers" unticked: one layer at least stays shown, so every one does.
+    if (wasAll && !ticksAll && values.length === every.length) return;
+    const next = ticksAll && !wasAll ? every : values.filter((value) => value !== ALL_LAYERS);
+    if (next.length === 0) return;
+    const shown = next.length === every.length ? null : next;
+    const others = Object.fromEntries(
+      Object.entries(layerPicks).filter(([key]) => key !== songKey)
+    );
+    layerPicks = shown === null ? others : { ...others, [songKey]: shown };
+    emit('sheet.layers.changed', { value: next.length });
+  }
+
+  /** The note names, picked on the sheet's toolbar as in the settings, of which they are one. */
+  const noteNameOptions = $derived(
+    settings.noteNameType.options.map((option) => ({
+      value: option,
+      label: tNoteNameType(option),
+      preview: noteNamePreview(option, 'C'),
+    }))
+  );
+  function pickNoteNames(value: NoteNameType) {
+    handleSettingChange({ key: 'noteNameType', data: { ...settings.noteNameType, value } });
+  }
+
+  /** The sheet's frames that have a time in the song, with when each begins (sheetTimeline). */
+  const timeline = $derived(sheetTimeline(sheet?.chunks ?? []));
+  /** How many frames the sheet draws, timed or not. */
+  const frameCount = $derived(
+    sheet?.chunks.reduce((count, chunk) => count + chunk.columns.length, 0) ?? 0
+  );
+
+  /**
+   * When frame `frame` (in drawing order) begins, in ms into the song: its own start, or that of
+   * the first frame after it with one; null when no frame from it on has one.
+   */
+  function startMsOf(frame: number): number | null {
+    const { frames, starts } = timeline;
+    let low = 0;
+    let high = frames.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (frames[middle] < frame) low = middle + 1;
+      else high = middle;
+    }
+    return low < starts.length ? starts[low] : null;
+  }
+
+  /**
+   * THE SECTION, as the Player calls it: the part of the song Listen plays, from its first frame
+   * to its last (in drawing order), picked on the sheet (a frame's menu) or on the mini player's
+   * bar, its handles. Kept by TIME, from where it begins to where the frame after it begins (null:
+   * the song's end), and found again on the frames drawn: the frames change with the layers shown
+   * and with empty spaces merged or not, and the section stays where it was in the song. Another
+   * song starts with the whole song. Null while it is the whole song.
+   */
+  interface Section {
+    readonly first: number;
+    readonly last: number;
+  }
+  let picked = $state.raw<{
+    readonly song: SerializedSong;
+    readonly fromMs: number;
+    readonly toMs: number | null;
+  } | null>(null);
+  /** How far a frame may begin from a time kept and still be the frame of it, in ms. */
+  const SECTION_EDGE_MS = 1;
+  const section = $derived.by((): Section | null => {
+    if (picked === null || picked.song !== currentSong || frameCount === 0) return null;
+    const { frames } = timeline;
+    if (frames.length === 0) return null;
+    // the first: the frame begun at the section's start (the first frame before any begins)
+    const begun = timedAfterMs(picked.fromMs + SECTION_EDGE_MS) - 1;
+    const first = begun <= 0 ? 0 : frames[begun];
+    // the last: the frame before the first one that begins at its end, or the sheet's last
+    const after =
+      picked.toMs === null ? frames.length : timedAfterMs(picked.toMs - SECTION_EDGE_MS);
+    const last = after >= frames.length ? frameCount - 1 : Math.max(first, frames[after] - 1);
+    return first === 0 && last === frameCount - 1 ? null : { first, last };
+  });
+
+  /** The first of the timed frames (timeline.frames) that begins at or after `ms`; their count for none. */
+  function timedAfterMs(ms: number): number {
+    const { starts } = timeline;
+    let low = 0;
+    let high = starts.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (starts[middle] < ms) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+  /** The section, or the whole song where none is picked. */
+  const sectionOrWhole = $derived(section ?? { first: 0, last: Math.max(0, frameCount - 1) });
+
+  /** Picks the section from frame `first` to frame `last`, kept on the sheet and in order. */
+  function pickSection(first: number, last: number) {
+    if (currentSong === null || frameCount === 0) return;
+    const from = Math.max(0, Math.min(first, frameCount - 1));
+    const to = Math.max(from, Math.min(last, frameCount - 1));
+    const fromMs = from === 0 ? 0 : (startMsOf(from) ?? 0);
+    const toMs = to === frameCount - 1 ? null : startMsOf(to + 1);
+    picked = fromMs === 0 && toMs === null ? null : { song: currentSong, fromMs, toMs };
+  }
+
+  /** Whether Listen plays the section again each time it ends (the mini player's Loop). */
+  let loop = $state(false);
+  const listenSpeed = $derived(settings.listenSpeed.value);
+  /** How Listen plays the song: at the speed picked, the section, looped or not. */
+  const listenShape = $derived.by((): ListenShape => {
+    const fromMs = section === null ? 0 : (startMsOf(section.first) ?? 0);
+    const toMs = section === null ? null : startMsOf(section.last + 1);
+    return {
+      speed: listenSpeed,
+      fromS: fromMs / 1000,
+      toS: toMs === null ? null : toMs / 1000,
+      loop,
+      layers: shownLayers,
+    };
   });
 
   /**
    * LISTENING TO THE SHEET, as a song of the Song Library is listened to on its page: Listen by
    * the title, the mini player at the page's foot, and the sheet following the listen
    * (SheetFollow), its rests marked as their time comes. The song is the App's own, so it plays
-   * with the music switch off (ListenRequest.local). Another song opened stops it.
+   * with the music switch off (ListenRequest.local). Another song opened stops it. It plays as
+   * `listenShape` says, which the effect below tells the listen again whenever it changes.
    */
   const listenRequest = $derived.by((): ListenRequest | null => {
     if (currentSong === null) return null;
@@ -241,6 +461,8 @@
       author: null,
       local: true,
       song: () => Promise.resolve(song),
+      shape: () => listenShape,
+      lengthS: songLengthS > 0 ? songLengthS : undefined,
     };
   });
   const listenKey = $derived(listenRequest?.key ?? null);
@@ -252,8 +474,167 @@
     };
   });
 
+  /**
+   * A handle of the mini player's section being dragged: the sheet shows the section as it goes,
+   * and the listen is told it once the handle is let go, as the Player's slider restarts its run
+   * only once it is let go.
+   */
+  let draggingEdge = $state(false);
+  $effect(() => {
+    const key = listenKey;
+    const shape = listenShape;
+    if (key === null || draggingEdge) return;
+    untrack(() => listenStore.reshape(key, shape));
+  });
+
+  /** The speed picked beside Listen, kept as the setting it is. */
+  const SPEEDS = SheetVisualizerSettings.data.listenSpeed.options;
+  function pickSpeed(speed: number) {
+    handleSettingChange({ key: 'listenSpeed', data: { ...settings.listenSpeed, value: speed } });
+  }
+
+  /** The first of the timed frames (timeline.frames) after frame `frame`; their count for none. */
+  function timedAfter(frame: number): number {
+    const { frames } = timeline;
+    let low = 0;
+    let high = frames.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (frames[middle] <= frame) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  /** Of the timed frames `low` to `high` (high >= low), the one whose start is nearest `ms`. */
+  function nearestTimed(ms: number, low: number, high: number): number {
+    const { starts } = timeline;
+    let lo = low;
+    let hi = high;
+    while (lo < hi) {
+      const middle = (lo + hi) >> 1;
+      if (starts[middle] < ms) lo = middle + 1;
+      else hi = middle;
+    }
+    return lo > low && Math.abs(starts[lo - 1] - ms) <= Math.abs(starts[lo] - ms) ? lo - 1 : lo;
+  }
+
+  /**
+   * A handle of the mini player's bar dragged to `seconds`: that end of the section put on the
+   * frame boundary nearest it, never past the other end, so that the section keeps a frame at least.
+   */
+  function moveEdge(edge: SectionEdge, seconds: number, done: boolean) {
+    const { frames, starts } = timeline;
+    draggingEdge = !done;
+    if (frames.length > 0) {
+      const ms = seconds * 1000;
+      const { first, last } = sectionOrWhole;
+      if (edge === 'from') {
+        // a timed frame up to the section's last; the first of them stands for the sheet's start
+        const nearest = nearestTimed(ms, 0, Math.max(0, timedAfter(last) - 1));
+        pickSection(nearest === 0 ? 0 : frames[nearest], last);
+      } else {
+        // a boundary is a timed frame's start, the section ending on the frame before it, or the
+        // end of the song's sound (the bar's end), the section ending on the sheet's last frame
+        const after = timedAfter(first);
+        if (after >= frames.length) {
+          pickSection(first, frameCount - 1);
+        } else {
+          const nearest = nearestTimed(ms, after, frames.length - 1);
+          const endMs = (listenStore.current?.durationS ?? 0) * 1000;
+          const toEnd = Math.abs(endMs - ms) < Math.abs(starts[nearest] - ms);
+          pickSection(first, toEnd ? frameCount - 1 : frames[nearest] - 1);
+        }
+      }
+    }
+    if (done) emit('sheet.section.set', { detail: 'slider' });
+  }
+
+  /** A handle of the mini player's bar moved one frame by its arrow keys. */
+  function stepEdge(edge: SectionEdge, direction: 1 | -1) {
+    const { first, last } = sectionOrWhole;
+    if (edge === 'from') pickSection(Math.min(last, Math.max(0, first + direction)), last);
+    else pickSection(first, Math.max(first, last + direction));
+  }
+
+  const miniSection = $derived.by((): MiniPlayerSection | undefined => {
+    if (listenKey === null) return undefined;
+    return {
+      key: listenKey,
+      fromS: listenShape.fromS,
+      toS: listenShape.toS,
+      move: moveEdge,
+      step: stepEdge,
+    };
+  });
+
+  /** The mini player's restart: the section again from its start, playing. */
+  function restart() {
+    if (listenRequest === null) return;
+    emit('sheet.listen.restarted');
+    listenStore.restart(listenRequest);
+  }
+
+  function toggleLoop() {
+    loop = !loop;
+    emit('sheet.loop.toggled', { detail: loop ? 'on' : 'off' });
+  }
+
+  /**
+   * THE MINI PLAYER'S OWN ICONS drawn at the weight of its cross (lucide's x at 1.375rem), by
+   * their ink (inkFit.ts): measured off lucide's paths with their 2px stroke, in 24ths.
+   */
+  const CROSS_SIDE_REM = 1.375 * (14 / 24);
+  const RESTART_INK: Ink = [20 / 24, 20 / 24];
+  const LOOP_INK: Ink = [20 / 24, 22 / 24];
+
+  /**
+   * A FRAME'S MENU, as the Player's sheet has one (PlayerFramePopover): the section starts or
+   * ends at it, or Listen goes to it. Each frame is a button, and one handler on the sheet answers
+   * them all, by where the frame pressed stands: its block and its place in it.
+   */
+  let pickedFrame = $state.raw<{
+    readonly frame: number;
+    readonly element: HTMLElement;
+    /** The blocks it was pressed in: a sheet drawn again has other cells, and its menu is closed. */
+    readonly blocks: readonly Block[];
+  } | null>(null);
+  const framePopover = $derived(pickedFrame?.blocks === blocks ? pickedFrame : null);
+  const frameClicks: Attachment<HTMLElement> = (element) =>
+    on(element, 'click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const cell = target?.closest('.frame-button');
+      const block = cell?.parentElement;
+      if (!(cell instanceof HTMLElement) || !block || block.parentElement !== element) return;
+      const frame =
+        Array.prototype.indexOf.call(element.children, block) * blockFrames +
+        Array.prototype.indexOf.call(block.children, cell);
+      pickedFrame =
+        framePopover?.frame === frame && framePopover.element === cell
+          ? null
+          : { frame, element: cell, blocks };
+    });
+
+  function sectionFromFrame(apply: (frame: number) => void) {
+    const frame = framePopover?.frame;
+    pickedFrame = null;
+    if (frame === undefined) return;
+    apply(frame);
+    emit('sheet.section.set', { detail: 'sheet' });
+  }
+
+  function goToFrame() {
+    const frame = framePopover?.frame;
+    pickedFrame = null;
+    if (frame === undefined || listenRequest === null) return;
+    const startMs = startMsOf(frame);
+    if (startMs === null) return;
+    emit('sheet.frame.jumped');
+    listenStore.goTo(listenRequest, startMs / 1000);
+  }
+
   const follow = new SheetFollow(
-    () => sheetTimeline(sheet?.chunks ?? []),
+    () => timeline,
     () => listenKey
   );
   follow.markIn(cellAt, () => blocks);
@@ -323,10 +704,13 @@
         <!-- The 0.4rem that used to be an inline margin-left is the .sheet-header gap now:
              identical spacing between the two while they sit side by side, and nothing inline
              for the portrait rule (which stacks them) to have to fight with !important. -->
+        <!-- THE PAGE'S OWN CONTROLS, about the song as a document (the owner's layout B,
+             2026-12-08): what is drawn is chosen on the sheet's toolbar below it, and what is heard
+             in the bar at the page's foot. -->
         <div class="sheet-actions">
           {#if currentSong && listenRequest}
-            <ListenButton song={listenRequest} labelled />
             <AppButton onclick={printSheet} style="min-width:fit-content">
+              {#snippet icon()}<IconPrint />{/snippet}
               {t('sheet_visualizer:print_as_pdf')}
             </AppButton>
           {/if}
@@ -337,13 +721,46 @@
           </AppButton>
         </div>
       </div>
-      <div style="color:var(--background-text)">
-        {t('sheet_visualizer:sheet_visualizer_instructions')}
-      </div>
+      {#if currentSong === null}
+        <div style="color:var(--background-text)">
+          {t('sheet_visualizer:sheet_visualizer_instructions')}
+        </div>
+      {/if}
     </div>
     <!-- THE SHEET ON A PANEL, under the frames and their text only, in the Song Library sheet's
          glass. Only once there is a sheet; printing strips it away (the print block below). -->
     <div class={['sheet-panel', sheet !== null && 'sheet-panel-shown']}>
+      {#if sheet !== null}
+        <!-- What the sheet draws: its layers (where the song has more than one) and its note
+             names, the setting of the same name. On the screen only. -->
+        <div class="sheet-toolbar no-print">
+          {#if songLayers.length > 1}
+            <AppSelect
+              class={['sheet-toolbar-select', 'sheet-layers-select']}
+              label={t('sheet_visualizer:layers')}
+              surface="sheet.layers"
+              options={layerOptions}
+              picks={layerPicksShown}
+              onPicks={pickLayers}
+              summary={layerSummary}
+              glyph={IconLayers}
+              fitContent
+            />
+          {/if}
+          <AppSelect
+            class="sheet-toolbar-select"
+            label={t('settings:props.sheet_visualizer_note_name_type')}
+            surface="sheet.note-names"
+            value={keyboardLayout}
+            options={noteNameOptions}
+            onChange={pickNoteNames}
+            previewInTrigger
+            fitContent
+          />
+        </div>
+        <!-- Between the song's choices and the sheet they shape, in the text box's edge colour. -->
+        <Separator class="no-print" background="var(--secondary)" height="1px" verticalMargin="0" />
+      {/if}
       <!-- The counts ride in as custom properties: `--sheet-columns` for the screen's blocks, and
            `--frames-per-row` for paper, where the blocks give way to one grid of the user's count. -->
       <div
@@ -352,6 +769,7 @@
           .perRow};--sheet-dot-color:{dotColor};--sheet-row-color-0:{rowColors[0]};--sheet-row-color-1:{rowColors[1]};--sheet-row-color-2:{rowColors[2]}"
         bind:this={ref}
         bind:clientWidth={sheetWidth}
+        {@attach frameClicks}
       >
         {#each blocks as block, b (b)}
           <div class="sheet-block" style="--block-rows:{block.rows}">
@@ -360,6 +778,9 @@
                 chunk={part.chunk}
                 from={part.from}
                 to={part.to}
+                offset={part.offset}
+                {section}
+                frameLabel={t('player:sheet_frame_options')}
                 rows={3}
                 {keyboardLayout}
                 colorByRow={multiColor}
@@ -374,9 +795,80 @@
     </div>
   </div>
   <div class="no-print">
-    <MiniPlayer />
+    <MiniPlayer actions={miniActions} section={miniSection} standby={listenRequest ?? undefined} />
   </div>
 </DefaultPage>
+
+{#if framePopover !== null}
+  {@const frame = framePopover.frame}
+  {@const inSection = frame >= sectionOrWhole.first && frame <= sectionOrWhole.last}
+  <PlayerFramePopover
+    anchor={framePopover.element}
+    isSectionStart={frame === sectionOrWhole.first}
+    isSectionEnd={frame === sectionOrWhole.last}
+    canRemoveSectionStart={section !== null && section.first > 0}
+    canRemoveSectionEnd={section !== null && section.last < frameCount - 1}
+    canGoTo={inSection && startMsOf(frame) !== null}
+    onSectionStart={() =>
+      sectionFromFrame((at) =>
+        pickSection(at, at > sectionOrWhole.last ? frameCount - 1 : sectionOrWhole.last)
+      )}
+    onSectionEnd={() =>
+      sectionFromFrame((at) =>
+        pickSection(at < sectionOrWhole.first ? 0 : sectionOrWhole.first, at)
+      )}
+    onRemoveSectionStart={() => sectionFromFrame(() => pickSection(0, sectionOrWhole.last))}
+    onRemoveSectionEnd={() =>
+      sectionFromFrame(() => pickSection(sectionOrWhole.first, frameCount - 1))}
+    onGoTo={goToFrame}
+    onClose={() => (pickedFrame = null)}
+  />
+{/if}
+
+<!-- The bar's buttons of this page: how fast it plays (the setting of the same name), the section
+     again from its start, and Loop. -->
+{#snippet miniActions(key: string)}
+  {#if key === listenKey}
+    <div class={[hasTooltip(true), 'sheet-speed']}>
+      <AppSelect
+        variant="compact"
+        fitContent
+        style="flex:1;height:100%"
+        label={t('settings:props.sheet_visualizer_listen_speed')}
+        surface="sheet.speed"
+        value={listenSpeed}
+        options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}×` }))}
+        onChange={pickSpeed}
+      />
+      <Tooltip position="top" style={MINI_PLAYER_TOOLTIP}
+        >{t('settings:props.sheet_visualizer_listen_speed')}</Tooltip
+      >
+    </div>
+    <button
+      type="button"
+      class={['sheet-mini-button', hasTooltip(true)]}
+      aria-label={t('shortcuts:props.restart')}
+      onclick={restart}
+    >
+      <IconRestart
+        style="height:{(CROSS_SIDE_REM * inkScale(RESTART_INK)).toFixed(3)}rem;width:auto"
+      />
+      <Tooltip position="top" style={MINI_PLAYER_TOOLTIP}>{t('shortcuts:props.restart')}</Tooltip>
+    </button>
+    <button
+      type="button"
+      class={['sheet-mini-button', hasTooltip(true), loop && 'sheet-mini-button-on']}
+      aria-label={t('player:loop')}
+      aria-pressed={loop}
+      onclick={toggleLoop}
+    >
+      <IconLoop style="height:{(CROSS_SIDE_REM * inkScale(LOOP_INK)).toFixed(3)}rem;width:auto" />
+      <Tooltip position="top" style={MINI_PLAYER_TOOLTIP}
+        >{t('sheet_visualizer:loop_description')}</Tooltip
+      >
+    </button>
+  {/if}
+{/snippet}
 
 <style>
   /* :global() is required for .page-no-print/.no-print - both are applied via a class prop
@@ -400,6 +892,71 @@
     gap: 0.4rem;
   }
 
+  /* The speed in the bar at the page's foot, as tall as the bar's buttons and wide enough for
+     "1.25×", the select filling it. :global() because the snippet is drawn inside MiniPlayer. */
+  :global(.sheet-speed) {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    min-width: 3.5rem;
+    height: var(--mini-player-button, 2.5rem);
+  }
+
+  /* What the sheet draws, on the panel's top edge: its layers and its note names. Each select as
+     wide as its words, from a floor that keeps the two the same size side by side. */
+  .sheet-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .sheet-toolbar :global(.sheet-toolbar-select) {
+    min-width: 9rem;
+    min-height: 2rem;
+  }
+
+  /* Its list is as wide as it: room for a layer's name, its tick box and its colour on one line. */
+  .sheet-toolbar :global(.sheet-layers-select) {
+    min-width: 12.5rem;
+  }
+
+  /* The mini player's own buttons (MiniPlayer sizes them, and grows their targets): the quiet
+     square of its cross, Loop in the accent while it is on. :global() because the snippet is drawn
+     inside MiniPlayer. */
+  :global(.sheet-mini-button) {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 0.625rem;
+    background-color: transparent;
+    color: var(--text-quiet);
+    cursor: pointer;
+  }
+
+  :global(.sheet-mini-button.sheet-mini-button-on) {
+    background-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  :global(.sheet-mini-button:focus-visible) {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    :global(.sheet-mini-button:not(.sheet-mini-button-on):hover) {
+      background-color: var(--glass-hover);
+      color: var(--primary-text);
+    }
+
+    :global(.sheet-mini-button.sheet-mini-button-on:hover) {
+      filter: brightness(1.12);
+    }
+  }
+
   /* Under the sheet only, and only once there is one, in the Song Library sheet's fill (App.css's
      `--glass-fill`, as its `glass-plain` panel), so the two sheets sit on the same surface. */
   .sheet-panel {
@@ -421,9 +978,15 @@
   }
 
   /* `--sheet-frame-ratio` is SheetFrame2's shape, set here because a block's height counts it;
-     `cqi` below is this box's width. */
+     `cqi` below is this box's width.
+     THE FRAMES AS THE PANEL'S INNER TILES, as the Song Library sheet draws them: SheetFrame2 fills
+     a frame with `--primary`, and the panel under it is `--primary` too (the glass, 70% of it), so
+     left alone a frame had no edge to be seen by. `--inner-tile` is the primary darkened. A rest's
+     frame stays a bare dot on the panel (no `--sheet-rest-fill`). On paper SheetFrame2's own print
+     rule draws the frames white with a black border whatever this says. */
   .visualizer-frame-wrapper {
     --sheet-frame-ratio: 1.5;
+    --sheet-frame-fill: var(--inner-tile);
     --sheet-row-gap: 0.2rem;
     width: 100%;
     display: flex;
@@ -448,20 +1011,6 @@
         (var(--block-rows) - 1) * var(--sheet-row-gap)
     );
     content-visibility: auto;
-  }
-
-  /* THE FRAMES AS THE PANEL'S INNER TILES, as the Song Library sheet draws them: SheetFrame2 fills
-     a frame with `--primary`, and the panel under it is `--primary` too (the glass, 70% of it), so
-     left alone a frame had no edge to be seen by. `--inner-tile` is the primary darkened. A rest's
-     frame stays a bare dot on the panel, as SheetFrame2 draws it. Screen only: on paper SheetFrame2
-     draws its frames white with a black border, which this would outrank. The heard frame's accent
-     outline still wins (SheetFrame2's rule is the more specific). :global() because the element is
-     SheetFrame2's. */
-  @media screen {
-    .visualizer-frame-wrapper :global(.frame-outer:not(.visualizer-ball)) {
-      border-color: var(--inner-tile);
-      background-color: var(--inner-tile);
-    }
   }
 
   .text-notation-wrapper {

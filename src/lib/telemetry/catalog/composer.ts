@@ -22,6 +22,8 @@ export const COMPOSER_EVENTS = [
   'composer.layer.removed',
   /** The layer panel merges the layer into its neighbour; detail = up or down, value = how many layers the song has now. */
   'composer.layer.merged',
+  /** The layer panel moves a layer to another place in the list; detail = drag (a row carried in the list) or button (the settings' up/down), value = how many places it moved. */
+  'composer.layer.moved',
   /** A layer's solo is switched; value = 1 when soloed, 0 when unsoloed. */
   'composer.layer.soloed',
   /** A layer's mute is switched in its settings; value = 1 when muted, 0 when unmuted. */

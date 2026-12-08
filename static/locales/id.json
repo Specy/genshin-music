@@ -148,13 +148,13 @@
         "error_clearing_cache": "Terjadi kesalahan saat membersihkan cache",
         "close_home_menu": "Tutup menu beranda",
         "composer_name": "Komposer",
-        "player_name": "Pemain",
+        "player_name": "Bermain & Berlatih",
         "vsrg_composer_name": "Komposer VSRG",
         "donate_name": "Donasi",
         "vsrg_player_name": "Pemutar VSRG",
         "zen_keyboard_name": "Keyboard Zen",
         "sheet_visualizer_name": "Lembar Visualisator",
-        "player_title": "Pemain - mainkan dan berlatih lagu {{APP_NAME}}",
+        "player_title": "Bermain & Berlatih - belajar memainkan lagu {{APP_NAME}}",
         "vsrg_player_title": "Pemutar VSRG - mainkan lagu {{APP_NAME}} sebagai permainan ritme",
         "zen_keyboard_title": "Keyboard Zen - mainkan instrumen {{APP_NAME}} secara bebas",
         "composer_title": "Komposer - tulis dan edit lagu {{APP_NAME}}",
@@ -190,8 +190,8 @@
         "title_sky": "Sky Music Nightly - Mainkan dan buat lagu Sky: Children of the Light",
         "description_genshin": "Mainkan instrumen Genshin Impact di browser. Pelajari lagu, rekam permainanmu, atau buat musik sendiri. Impor file MIDI dan ekspor audio atau lembar nada.",
         "description_sky": "Mainkan instrumen Sky: Children of the Light di browser. Pelajari lagu, rekam permainanmu, atau buat musik sendiri. Impor file MIDI dan ekspor audio atau lembar nada.",
-        "about_genshin": "## Tentang {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly memungkinkan kamu memainkan instrumen Genshin Impact di browser, termasuk Windsong Lyre, Floral Zither, dan Vintage Lyre. Aplikasi ini gratis dan bisa digunakan di komputer, ponsel, dan tablet. Lagu yang kamu rekam atau buat disimpan di browser.\n\n### Memainkan dan mempelajari lagu\n\n[Pemain](/player) memungkinkan kamu mendengarkan lagu yang sudah ada dan merekam lagumu sendiri. Untuk mempelajari lagu, coba [mode latihan](/blog/posts/how-to-use-player), yang menyorot nada berikutnya dan menunggu sampai kamu memainkannya. Mode lingkaran mendekat menunjukkan kapan kamu harus menekan nada agar bisa belajar mengikuti irama.\n\nGunakan [Keyboard Zen](/zen-keyboard) untuk bermain bebas. Ada metronom juga, dan nada yang kamu mainkan bisa dikirim ke perangkat MIDI. Kamu bisa [menghubungkan keyboard MIDI](/blog/posts/connect-midi-device) untuk memainkan instrumen di sini dan [menyesuaikan tombolnya](/keybinds) jika perlu.\n\n### Membuat dan mengekspor lagu\n\nDi [Komposer](/composer), kamu [menempatkan nada pada kisi](/blog/posts/how-to-use-composer) untuk menulis lagu. Gunakan beberapa lapisan untuk instrumen yang berbeda, lalu atur tinggi nada, volume, dan reverb masing-masing. Setelah selesai, kamu bisa mengekspor lagu sebagai lembar nada, MIDI, WAV, atau MP3.\n\nKamu juga bisa [mengimpor file MIDI](/composer) lalu [mengatur nadanya](/blog/posts/midi-transpose) agar sesuai dengan game. [Lembar Visualisator](/sheet-visualizer) menampilkan lagu sebagai lembar nada atau teks. Kamu bisa mencetak lembar nada atau menyimpannya sebagai PDF.\n\n### Alat lainnya\n\nDi [Komposer VSRG](/vsrg-composer), kamu bisa [membuat peta ritme dari lagu](/blog/posts/how-to-create-a-beatmap). Mainkan peta tersebut di [Pemutar VSRG](/vsrg-player).\n\nKamu bisa mengubah warna dan latar belakang di [Tema](/theme). Gunakan [Back-up](/backup) untuk menyimpan lagu dan tema bersama dalam satu file.\n\n### Instrumen\n\nInstrumen yang tersedia: {{INSTRUMENTS}}.\n\nSebagian besar instrumen memiliki 21 tombol dalam tiga baris yang masing-masing berisi tujuh tombol, seperti di Genshin Impact. Beberapa instrumen juga mendukung nada panjang, jadi kamu bisa menahan tombol agar nadanya berbunyi lebih lama.\n\nDi komputer, kamu bisa mengubah tombol untuk bermain dan pintasan seluruh aplikasi di halaman [Tata tombol](/keybinds). Di layar sentuh, ketuk tombol untuk bermain. Label nada bisa menampilkan nama nada, Do Re Mi, ABC, angka, atau huruf keyboard.\n\nKamu bisa mengubah tinggi nada instrumen dari C hingga B untuk menaikkan atau menurunkan semua nada sekaligus. Setiap lapisan di Komposer bisa memiliki pengaturan tinggi nada sendiri.",
-        "about_sky": "## Tentang {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly memungkinkan kamu memainkan instrumen Sky: Children of the Light di browser. Aplikasi ini gratis dan bisa digunakan di komputer, ponsel, dan tablet. Lagu yang kamu rekam atau buat disimpan di browser.\n\n### Memainkan dan mempelajari lagu\n\n[Pemain](/player) memungkinkan kamu mendengarkan lagu yang sudah ada dan merekam lagumu sendiri. Untuk mempelajari lagu, coba [mode latihan](/blog/posts/how-to-use-player), yang menyorot nada berikutnya dan menunggu sampai kamu memainkannya. Mode lingkaran mendekat menunjukkan kapan kamu harus menekan nada agar bisa belajar mengikuti irama.\n\nGunakan [Keyboard Zen](/zen-keyboard) untuk bermain bebas. Ada metronom juga, dan nada yang kamu mainkan bisa dikirim ke perangkat MIDI. Kamu bisa [menghubungkan keyboard MIDI](/blog/posts/connect-midi-device) untuk memainkan instrumen di sini dan [menyesuaikan tombolnya](/keybinds) jika perlu.\n\n### Membuat dan mengekspor lagu\n\nDi [Komposer](/composer), kamu [menempatkan nada pada kisi](/blog/posts/how-to-use-composer) untuk menulis lagu. Gunakan beberapa lapisan untuk instrumen yang berbeda, lalu atur tinggi nada, volume, dan reverb masing-masing. Setelah selesai, kamu bisa mengekspor lagu sebagai lembar nada, MIDI, WAV, atau MP3.\n\nKamu juga bisa [mengimpor file MIDI](/composer) lalu [mengatur nadanya](/blog/posts/midi-transpose) agar sesuai dengan game. [Lembar Visualisator](/sheet-visualizer) menampilkan lagu sebagai lembar nada atau teks. Kamu bisa mencetak lembar nada atau menyimpannya sebagai PDF.\n\n### Alat lainnya\n\nDi [Komposer VSRG](/vsrg-composer), kamu bisa [membuat peta ritme dari lagu](/blog/posts/how-to-create-a-beatmap). Mainkan peta tersebut di [Pemutar VSRG](/vsrg-player).\n\nKamu bisa mengubah warna dan latar belakang di [Tema](/theme). Gunakan [Back-up](/backup) untuk menyimpan lagu dan tema bersama dalam satu file.\n\n### Instrumen\n\nInstrumen yang tersedia: {{INSTRUMENTS}}.\n\nSebagian besar instrumen memiliki 15 tombol dalam tiga baris yang masing-masing berisi lima tombol, seperti di Sky. Drum, lonceng, dan beberapa instrumen lain memiliki lebih sedikit tombol. Beberapa instrumen juga mendukung nada panjang, jadi kamu bisa menahan tombol agar nadanya berbunyi lebih lama. Aurora memiliki tiga bunyi vokal yang bisa dipilih.\n\nDi komputer, kamu bisa mengubah tombol untuk bermain dan pintasan seluruh aplikasi di halaman [Tata tombol](/keybinds). Di layar sentuh, ketuk tombol untuk bermain. Label nada bisa menampilkan nama nada, Do Re Mi, ABC, angka, huruf keyboard, atau tombol PlayStation dan Switch.\n\nKamu bisa mengubah tinggi nada instrumen dari C hingga B untuk menaikkan atau menurunkan semua nada sekaligus. Setiap lapisan di Komposer bisa memiliki pengaturan tinggi nada sendiri."
+        "about_genshin": "## Tentang {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly memungkinkan kamu memainkan instrumen Genshin Impact di browser, termasuk Windsong Lyre, Floral Zither, dan Vintage Lyre. Aplikasi ini gratis dan bisa digunakan di komputer, ponsel, dan tablet. Lagu yang kamu rekam atau buat disimpan di browser.\n\n### Memainkan dan mempelajari lagu\n\nDi [Bermain & Berlatih](/player), kamu bisa mendengarkan lagu yang sudah ada dan merekam lagumu sendiri. Untuk mempelajari lagu, coba [mode latihan](/blog/posts/how-to-use-player), yang menyorot nada berikutnya dan menunggu sampai kamu memainkannya. Mode lingkaran mendekat menunjukkan kapan kamu harus menekan nada agar bisa belajar mengikuti irama.\n\nGunakan [Keyboard Zen](/zen-keyboard) untuk bermain bebas. Ada metronom juga, dan nada yang kamu mainkan bisa dikirim ke perangkat MIDI. Kamu bisa [menghubungkan keyboard MIDI](/blog/posts/connect-midi-device) untuk memainkan instrumen di sini dan [menyesuaikan tombolnya](/keybinds) jika perlu.\n\n### Membuat dan mengekspor lagu\n\nDi [Komposer](/composer), kamu [menempatkan nada pada kisi](/blog/posts/how-to-use-composer) untuk menulis lagu. Gunakan beberapa lapisan untuk instrumen yang berbeda, lalu atur tinggi nada, volume, dan reverb masing-masing. Setelah selesai, kamu bisa mengekspor lagu sebagai lembar nada, MIDI, WAV, atau MP3.\n\nKamu juga bisa [mengimpor file MIDI](/composer) lalu [mengatur nadanya](/blog/posts/midi-transpose) agar sesuai dengan game. [Lembar Visualisator](/sheet-visualizer) menampilkan lagu sebagai lembar nada atau teks. Kamu bisa mencetak lembar nada atau menyimpannya sebagai PDF.\n\n### Alat lainnya\n\nDi [Komposer VSRG](/vsrg-composer), kamu bisa [membuat peta ritme dari lagu](/blog/posts/how-to-create-a-beatmap). Mainkan peta tersebut di [Pemutar VSRG](/vsrg-player).\n\nKamu bisa mengubah warna dan latar belakang di [Tema](/theme). Gunakan [Back-up](/backup) untuk menyimpan lagu dan tema bersama dalam satu file.\n\n### Instrumen\n\nInstrumen yang tersedia: {{INSTRUMENTS}}.\n\nSebagian besar instrumen memiliki 21 tombol dalam tiga baris yang masing-masing berisi tujuh tombol, seperti di Genshin Impact. Beberapa instrumen juga mendukung nada panjang, jadi kamu bisa menahan tombol agar nadanya berbunyi lebih lama.\n\nDi komputer, kamu bisa mengubah tombol untuk bermain dan pintasan seluruh aplikasi di halaman [Tata tombol](/keybinds). Di layar sentuh, ketuk tombol untuk bermain. Label nada bisa menampilkan nama nada, Do Re Mi, ABC, angka, atau huruf keyboard.\n\nKamu bisa mengubah tinggi nada instrumen dari C hingga B untuk menaikkan atau menurunkan semua nada sekaligus. Setiap lapisan di Komposer bisa memiliki pengaturan tinggi nada sendiri.",
+        "about_sky": "## Tentang {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly memungkinkan kamu memainkan instrumen Sky: Children of the Light di browser. Aplikasi ini gratis dan bisa digunakan di komputer, ponsel, dan tablet. Lagu yang kamu rekam atau buat disimpan di browser.\n\n### Memainkan dan mempelajari lagu\n\nDi [Bermain & Berlatih](/player), kamu bisa mendengarkan lagu yang sudah ada dan merekam lagumu sendiri. Untuk mempelajari lagu, coba [mode latihan](/blog/posts/how-to-use-player), yang menyorot nada berikutnya dan menunggu sampai kamu memainkannya. Mode lingkaran mendekat menunjukkan kapan kamu harus menekan nada agar bisa belajar mengikuti irama.\n\nGunakan [Keyboard Zen](/zen-keyboard) untuk bermain bebas. Ada metronom juga, dan nada yang kamu mainkan bisa dikirim ke perangkat MIDI. Kamu bisa [menghubungkan keyboard MIDI](/blog/posts/connect-midi-device) untuk memainkan instrumen di sini dan [menyesuaikan tombolnya](/keybinds) jika perlu.\n\n### Membuat dan mengekspor lagu\n\nDi [Komposer](/composer), kamu [menempatkan nada pada kisi](/blog/posts/how-to-use-composer) untuk menulis lagu. Gunakan beberapa lapisan untuk instrumen yang berbeda, lalu atur tinggi nada, volume, dan reverb masing-masing. Setelah selesai, kamu bisa mengekspor lagu sebagai lembar nada, MIDI, WAV, atau MP3.\n\nKamu juga bisa [mengimpor file MIDI](/composer) lalu [mengatur nadanya](/blog/posts/midi-transpose) agar sesuai dengan game. [Lembar Visualisator](/sheet-visualizer) menampilkan lagu sebagai lembar nada atau teks. Kamu bisa mencetak lembar nada atau menyimpannya sebagai PDF.\n\n### Alat lainnya\n\nDi [Komposer VSRG](/vsrg-composer), kamu bisa [membuat peta ritme dari lagu](/blog/posts/how-to-create-a-beatmap). Mainkan peta tersebut di [Pemutar VSRG](/vsrg-player).\n\nKamu bisa mengubah warna dan latar belakang di [Tema](/theme). Gunakan [Back-up](/backup) untuk menyimpan lagu dan tema bersama dalam satu file.\n\n### Instrumen\n\nInstrumen yang tersedia: {{INSTRUMENTS}}.\n\nSebagian besar instrumen memiliki 15 tombol dalam tiga baris yang masing-masing berisi lima tombol, seperti di Sky. Drum, lonceng, dan beberapa instrumen lain memiliki lebih sedikit tombol. Beberapa instrumen juga mendukung nada panjang, jadi kamu bisa menahan tombol agar nadanya berbunyi lebih lama. Aurora memiliki tiga bunyi vokal yang bisa dipilih.\n\nDi komputer, kamu bisa mengubah tombol untuk bermain dan pintasan seluruh aplikasi di halaman [Tata tombol](/keybinds). Di layar sentuh, ketuk tombol untuk bermain. Label nada bisa menampilkan nama nada, Do Re Mi, ABC, angka, huruf keyboard, atau tombol PlayStation dan Switch.\n\nKamu bisa mengubah tinggi nada instrumen dari C hingga B untuk menaikkan atau menurunkan semua nada sekaligus. Setiap lapisan di Komposer bisa memiliki pengaturan tinggi nada sendiri."
     },
     "menu": {
         "close_menu": "Tutup menu",
@@ -294,6 +294,8 @@
             "sheet_visualizer_different_color_rows_description": "Memberikan setiap baris keyboard warna latar sendiri agar mudah dibedakan sekilas",
             "sheet_visualizer_per_row": "Bingkai per baris",
             "sheet_visualizer_per_row_description": "Jumlah bingkai lembar yang dimuat di setiap baris; lebih banyak bingkai membuat masing-masing lebih kecil",
+            "sheet_visualizer_listen_speed": "Kecepatan mendengarkan",
+            "sheet_visualizer_listen_speed_description": "Memutar lagu lebih lambat atau lebih cepat saat Anda mendengarkannya, agar Anda bisa mengikuti setiap bingkai",
             "player_instrument": "Instrumen",
             "player_instrument_description": "Instrumen utama (pertama) pemain, juga akan disimpan dalam lagu yang Anda rekam",
             "player_pitch": "Pitch",
@@ -403,6 +405,19 @@
             "Playstation": "Playstation",
             "Switch": "Switch",
             "1 2 3": "1 2 3"
+        },
+        "controller_buttons": {
+            "cross": "Silang",
+            "circle": "Lingkaran",
+            "square": "Kotak",
+            "triangle": "Segitiga",
+            "dpad_up": "D-pad atas",
+            "dpad_down": "D-pad bawah",
+            "dpad_left": "D-pad kiri",
+            "dpad_right": "D-pad kanan",
+            "left_stick_left": "Stik kiri ke kiri",
+            "left_stick_right": "Stik kiri ke kanan",
+            "right_stick_left": "Stik kanan ke kiri"
         }
     },
     "zen_keyboard": {
@@ -546,14 +561,19 @@
     },
     "sheet_visualizer": {
         "view_sheet": "Lihat lembar not",
+        "view_sheet_of": "Lihat lembar not \"{{song_name}}\"",
+        "layers": "Lapisan",
+        "all_layers": "Semua lapisan",
+        "layers_some": "Lapisan: {{shown}} dari {{total}}",
         "merge_empty_spaces": "Gabungkan ruang kosong",
         "no_song_selected": "Tidak ada lagu yang dipilih",
         "print_as_pdf": "Cetak sebagai PDF",
-        "sheet_visualizer_instructions": "Pilih lagu dari menu.\n                    Ingatlah bahwa Anda dapat mempelajari lagu dengan\n                    alat latihan interaktif di Player",
+        "sheet_visualizer_instructions": "Pilih lagu dari menu.\n                    Ingatlah bahwa Anda dapat mempelajari lagu dengan\n                    alat latihan interaktif di Bermain & Berlatih",
         "per_row": "Per baris",
         "invalid_song_to_visualize": "Lagu tidak valid, tidak disusun atau direkam",
         "error_converting_to_visual_song_try_convert_in_recorded": "Terjadi kesalahan saat mengonversi lagu ke lagu visual, mencoba mengonversi ke lagu yang direkam terlebih dahulu...",
         "error_converting_to_visual_song": "Terjadi kesalahan saat mengonversi lagu menjadi lagu visual",
+        "loop_description": "Mulai lagi setiap kali selesai",
         "different_color_rows": "Baris warna berbeda"
     },
     "player": {
@@ -591,7 +611,7 @@
         "keyboard_keybinds": "Tata keyboard",
         "keyboard_keybinds_description": "Anda dapat memetakan ulang tombol keyboard ke tombol apa pun pada keyboard Anda, tekan note yang ingin Anda petakan ulang, lalu tekan tombol yang ingin Anda tetapkan.",
         "composer_shortcuts": "Pintasan komposer",
-        "player_shortcuts": "Pintasan pemain",
+        "player_shortcuts": "Pintasan Bermain & Berlatih",
         "vsrg_composer_shortcuts": "Pintasan komposer Vsrg",
         "vsrg_player_shortcuts": "Pintasan pemutar Vsrg",
         "vsrg_keybinds": "Tata keyboard Vsrgs",
@@ -858,14 +878,14 @@
         "help": {
             "question_mark_description": "Arahkan kursor ke tombol untuk melihat tooltip.\n            Saat mengklik tombol ini (?), itu akan menunjukkan info lebih lanjut.",
             "example_help": "Contoh bantuan",
-            "learn_how_to_use_player": "Pelajari cara menggunakan Pemain",
+            "learn_how_to_use_player": "Pelajari cara menggunakan Bermain & Berlatih",
             "learn_how_to_use_composer": "Pelajari cara menggunakan komposer",
             "learn_how_to_use_vsrg_composer": "Pelajari cara menggunakan komposer Vsrg",
             "click_to_visit_blog": "Klik di sini untuk mengunjungi tutorial",
             "change_keybinds": "Ubah keybinds",
             "composer_shortcuts": "Pintasan komposer",
             "vsrg_composer_shortcuts": "Pintasan komposer Vsrg",
-            "player_shortcuts": "Pintasan pemain"
+            "player_shortcuts": "Pintasan Bermain & Berlatih"
         }
     },
     "shortcuts": {
@@ -999,6 +1019,25 @@
         }
     },
     "versions": {
+        "6-0-0": {
+            "title": "Akun, Perpustakaan Lagu, dan tampilan baru",
+            "change-1": "Masuk untuk menyimpan lagu di akun Anda, tersinkronisasi di setiap perangkat",
+            "change-2": "Menambahkan Perpustakaan Lagu untuk mencari, mendengarkan, dan mengunduh lagu yang diterbitkan pemain lain",
+            "change-3": "Terbitkan lagu Anda sendiri, lengkap dengan halaman pembuat lagu dan profil",
+            "change-4": "Lihat seberapa sulit sebuah lagu dimainkan dan apa yang membuatnya sulit",
+            "change-5": "Bagikan lagu dengan tautan",
+            "change-6": "Pilih beberapa lagu sekaligus untuk dipindahkan, diunduh, atau dihapus",
+            "change-7": "Tema default baru, Midnight Gold",
+            "change-8": "Tampilan baru di seluruh aplikasi, dengan halaman beranda, menu, dan pengaturan yang dirancang ulang",
+            "change-9": "Di Lembar Visualisator, kini Anda bisa mendengarkan lagunya",
+            "change-10": "Pemutar VSRG dirancang ulang: mainkan lagu apa saja, dengan rekor pribadi dan kalibrasi timing",
+            "change-11": "Di komposer, atur posisi stereo lapisan, seret lapisan untuk mengubah urutannya, dan taruh atau geser nada dengan klik kanan",
+            "change-12": "Di mode latihan, nada dibagi antara tangan utama dan tangan sekunder mengikuti lapisan",
+            "change-13": "Tombol Kembali dan Escape menutup menu dan dialog",
+            "change-14": "Mengimpor cadangan kini melewati data yang sudah ada di perangkat ini",
+            "change-15": "Memperbarui aplikasi tidak lagi mereset pengaturan Anda",
+            "change-16": "Perbaikan bug dan peningkatan lainnya"
+        },
         "5-0-0": {
             "title": "Aplikasi baru, note tertahan, scroll halus, instrumen baru",
             "change-1": "Ditulis ulang dari awal",
@@ -1436,6 +1475,8 @@
         "position": "Posisi dalam lagu",
         "position_of_duration": "{{position}} dari {{duration}}",
         "close_player": "Hentikan dan tutup",
+        "section_start": "Awal bagian",
+        "section_end": "Akhir bagian",
         "cannot_play": "Lagu ini tidak dapat diputar.",
         "nothing_to_play": "Lagu ini tidak memiliki not untuk diputar.",
         "limit_sign_in": "Masuk untuk terus mendengarkan lagu dari Perpustakaan Lagu.",
@@ -1643,7 +1684,7 @@
         "downloading": "Mengunduh \"{{song_name}}\"…",
         "downloaded": "\"{{song_name}}\" kini ada di lagu Anda.",
         "in_your_songs": "Ada di lagu Anda",
-        "open_in_player": "Ada di lagu Anda. Buka \"{{song_name}}\" di Pemain",
+        "open_in_player": "Ada di lagu Anda. Buka \"{{song_name}}\" di Bermain & Berlatih",
         "not_a_song": "\"{{song_name}}\" tidak dapat dibaca sebagai lagu.",
         "open_song_page": "Buka lagu",
         "song_loading": "Memuat…",
@@ -1663,7 +1704,7 @@
         "show_all_games": "Tampilkan lagu dari semua game",
         "empty": "Belum ada lagu di Perpustakaan Lagu.",
         "offline": "Anda sedang offline. Perpustakaan Lagu memerlukan koneksi. Semua lagu Anda sendiri ada di perangkat ini.",
-        "open_player": "Buka Pemain",
+        "open_player": "Buka Bermain & Berlatih",
         "no_answer": "Perpustakaan Lagu tidak merespons.",
         "try_again": "Coba lagi"
     },
@@ -1680,10 +1721,10 @@
         "published": "Diterbitkan",
         "updated": "Terakhir diubah",
         "play": "Mainkan",
-        "play_song": "Mainkan \"{{song_name}}\" di Pemain",
+        "play_song": "Mainkan \"{{song_name}}\" di keyboard",
         "practice": "Latihan",
         "approach": "Pendekatan",
-        "practice_song": "Latih \"{{song_name}}\" di Pemain",
+        "practice_song": "Latih \"{{song_name}}\" di keyboard",
         "approach_song": "Mainkan \"{{song_name}}\" dalam mode pendekatan",
         "open_in": "Buka lagu ini di",
         "play_hint": "Tonton lagu dimainkan di keyboard",
@@ -1994,7 +2035,7 @@
         "more_songs+other": "{{number}} lagu lainnya di halaman angka Anda",
         "review_label+other": "Rata-rata: {{average}} dari 5 bintang, dari {{number}} ulasan",
         "see_figures": "Lihat angka",
-        "none": "Anda belum menerbitkan lagu. Untuk menerbitkannya, buka menu \"⋯\" salah satu lagu Anda di Pemain atau komposer, lalu pilih \"{{action}}\".",
+        "none": "Anda belum menerbitkan lagu. Untuk menerbitkannya, buka menu \"⋯\" salah satu lagu Anda di Bermain & Berlatih atau komposer, lalu pilih \"{{action}}\".",
         "open_library": "Buka Perpustakaan Lagu",
         "offline": "Anda sedang offline. Angka lagu Anda memerlukan koneksi.",
         "not_on_device": "Tidak ada di antara lagu Anda di perangkat ini",

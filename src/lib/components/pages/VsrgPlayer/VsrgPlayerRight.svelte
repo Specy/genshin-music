@@ -2,6 +2,8 @@
   import type { VsrgSong } from '$core/Songs/VsrgSong.svelte';
   import IconButton from '$cmp/inputs/IconButton.svelte';
   import IconPause from '~icons/fa6-solid/pause';
+  import IconStop from '~icons/fa6-solid/stop';
+  import { inkScale, type Ink } from '$cmp/utility/inkFit';
   import VsrgPlayerScore from './VsrgPlayerScore.svelte';
   import VsrgPlayerPauseMenu from './VsrgPlayerPauseMenu.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -17,7 +19,7 @@
     onPause: () => void;
     onResume: () => void;
     onRestart: () => void;
-    /** Leaves the song for the song list: the pause menu's Quit and the results' Songs. */
+    /** Leaves the song for the song list: the stop button, the pause menu's Quit and the results' Songs. */
     onQuit: () => void;
     /** The finished run beat the chart's personal best. */
     newBest: boolean;
@@ -39,18 +41,29 @@
     timingNote,
     onAdjustTiming,
   }: VsrgPlayerRightProps = $props();
+
+  // The two glyphs side by side are drawn by their INK (inkFit.ts), so the bars read as the
+  // square's size: measured in their 512-tall viewBoxes, stop is a 384 square and pause 320 wide
+  // by 384 tall. 0.9em of ink side keeps stop as tall as the icons' own 1.2em.
+  const STOP_INK: Ink = [0.75, 0.75];
+  const PAUSE_INK: Ink = [0.625, 0.75];
+  const inkStyle = (ink: Ink) => `height:calc(0.9em * ${inkScale(ink).toFixed(3)});width:auto`;
 </script>
 
-<!-- This guard gates the pause button, the pause menu AND VsrgPlayerScore - the score overlay also
+<!-- This guard gates the run's buttons, the pause menu AND VsrgPlayerScore - the score overlay also
      disappears whenever no song is loaded. Don't hoist VsrgPlayerScore out of this guard.
-     ONE BUTTON WHILE PLAYING, the rhythm games' pause: stop and restart moved into the menu it opens
-     (VsrgPlayerPauseMenu), where a stray thumb cannot reach them mid-song. Once the run is over its
-     score panel offers Retry, and the menu is back for another song. -->
+     TWO BUTTONS WHILE PLAYING (user's call, 2026-12-08): pause, in the corner, opens the menu of
+     Resume, Restart and Quit (VsrgPlayerPauseMenu); stop beside it leaves the song for the song
+     list at once, as the menu's Quit does. Once the run is over its score panel offers Retry, and
+     the menu is back for another song. -->
 {#if song}
   {#if running && !paused}
     <div class="vsrg-player-right">
+      <IconButton onclick={onQuit} ariaLabel={t('common:stop')}>
+        <IconStop style={inkStyle(STOP_INK)} />
+      </IconButton>
       <IconButton onclick={onPause} ariaLabel={t('common:pause')}>
-        <IconPause />
+        <IconPause style={inkStyle(PAUSE_INK)} />
       </IconButton>
     </div>
   {/if}
@@ -76,6 +89,6 @@
     right: 0;
     top: 0;
     display: flex;
-    flex-direction: column;
+    gap: 0.3rem;
   }
 </style>

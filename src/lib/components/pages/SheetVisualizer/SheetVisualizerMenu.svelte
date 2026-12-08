@@ -23,6 +23,11 @@
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
   import { composerImporter } from '$stores/ComposerImportRoute';
+  import MusicPart from '$cmp/music/MusicPart.svelte';
+  import { music } from '$lib/music/switch.svelte';
+  import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
+  import type { RecordedSong } from '$core/Songs/RecordedSong';
+  import IconFileLines from '~icons/fa6-solid/file-lines';
 
   // wrapperEl is owned by the child MenuSidebar's own template, not this file's markup, so a
   // `use:clickOutside` directive can't attach to it (use: only attaches within the component that
@@ -51,6 +56,26 @@
   } = $props();
 
   let wrapperEl: HTMLDivElement | undefined = $state();
+
+  /**
+   * A song of the Song Library picked in the Library tab, as the Player's tab plays one: its sheet
+   * is shown, and the menu closes on it, as it does for a song of the person's.
+   */
+  function viewPicked(song: RecordedSong | ComposedSong) {
+    onSongLoaded(song.serialize() as SerializedSong);
+    open = false;
+  }
+
+  /** What the Library tab's rows say, where the Player's say Play. */
+  const viewSheet = $derived({
+    icon: IconFileLines,
+    label: t('sheet_visualizer:view_sheet'),
+    name: (title: string) => t('sheet_visualizer:view_sheet_of', { song_name: title }),
+  });
+
+  function loadLibraryTab() {
+    return import('$cmp/music/library/PlayerLibraryTab.svelte');
+  }
 
   // One route for picked and dropped files alike (FileService.importFiles): a MIDI, audio or video
   // file that is not one of our own exports is offered to the composer's importer, asking first.
@@ -103,6 +128,12 @@
       <RailIcon glyph="close" />
     </MenuButton>
   {/if}
+  <!-- The Song Library, as the Player has it, while the music switch is on. -->
+  {#if music.on}
+    <MenuItem id="Library" ariaLabel={t('menu:open_library_menu')}>
+      <RailIcon glyph="library" />
+    </MenuItem>
+  {/if}
   <MenuItem id="Songs" ariaLabel={t('menu:song_menu')}>
     <RailIcon glyph="songs" />
   </MenuItem>
@@ -151,6 +182,19 @@
       </MenuPanel>
       <MenuPanel id="Settings">
         <SettingsPane {settings} onUpdate={onSettingsUpdate} />
+      </MenuPanel>
+      <MenuPanel id="Library">
+        {#if music.on}
+          <MusicPart
+            load={loadLibraryTab}
+            props={{
+              open: open && selectedPage === 'Library',
+              play: viewPicked,
+              picked: viewSheet,
+              openedAs: 'sheet',
+            }}
+          />
+        {/if}
       </MenuPanel>
     </MenuPanelWrapper>
   {/snippet}

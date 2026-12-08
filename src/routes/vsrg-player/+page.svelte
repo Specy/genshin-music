@@ -93,11 +93,12 @@
   });
   /** A run is going: from the song picked until its score shows, or it is stopped. */
   let isPlaying = $state(false);
-  // PAUSE, the rhythm games' way (user's call, 2026-12-08): one button, a menu of Resume, Restart
-  // and Quit, and a 3-2-1 back in. The run's clock is the renderer's, and it stands still while the
-  // canvas is told the run is not playing (VsrgPlayerRenderer.handleTick returns before moving it,
-  // and its event loop keeps its own last-tick time, so the first frame after is one frame long, not
-  // the length of the pause). So pausing is only `paused`, which the canvas reads with isPlaying.
+  // PAUSE, the rhythm games' way (user's call, 2026-12-08): a button (a stop beside it, which
+  // leaves the song at once), a menu of Resume, Restart and Quit, and a 3-2-1 back in. The run's
+  // clock is the renderer's, and it stands still while the canvas is told the run is not playing
+  // (VsrgPlayerRenderer.handleTick returns before moving it, and its event loop keeps its own
+  // last-tick time, so the first frame after is one frame long, not the length of the pause). So
+  // pausing is only `paused`, which the canvas reads with isPlaying.
   // `resumeCount` is the 3-2-1, counted while still paused: the notes stand where they stopped, so
   // the person sees what is coming before it moves.
   let paused = $state(false);
@@ -376,7 +377,7 @@
     else resumeRun();
   }
 
-  /** The pause menu's Quit: the song is left, and the song list comes up for the next one. */
+  /** The stop button and the pause menu's Quit: the song is left, and the song list comes up. */
   function leaveSong() {
     onStopSong();
     menu?.openSongs();

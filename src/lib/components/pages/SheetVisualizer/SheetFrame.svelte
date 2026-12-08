@@ -11,7 +11,7 @@
   import { SUSTAIN_VISUAL_THRESHOLD_MS } from '$core/legacyConfig';
   import type { Chunk } from '$core/Songs/VisualSong';
   import type { NoteNameType } from '$lib/games/types';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import NoteLabel, { noteLabel } from '$cmp/NoteLabel.svelte';
   import { cn, cs } from '$core/utils/Utilities';
 
   // One note-grid "frame" tile - the small per-chunk sheet-music preview block rendered under
@@ -87,12 +87,15 @@
           ]}
           style="grid-row:{note.row};grid-column:{note.column}"
         >
-          {hasText
-            ? noteLabelForDisplay(
+          {#if hasText}
+            <NoteLabel
+              side="1.2em"
+              label={noteLabel(
                 baseInstrument.getNoteText(note.button, keyboardLayout, 'C'),
                 keyboardLayout
-              )
-            : ''}
+              )}
+            />
+          {/if}
         </div>
       {/each}
     </div>
@@ -121,12 +124,15 @@
     -webkit-print-color-adjust: exact;
   }
 
+  /* Its edge, a 1px ring outside it, as SheetFrame2's frames wear (see the reason there): the
+     border stays the current frame's accent mark. A rest is a bare dot, with none. */
   .frame-outer-smaller {
     border-radius: 0.4rem;
     background-color: var(--primary);
     width: 100%;
     height: 100%;
     border: solid var(--primary) 0.18rem;
+    box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
     padding-bottom: 49%;
     position: relative;
   }
@@ -171,6 +177,7 @@
     height: 100%;
     border-color: transparent;
     background-color: transparent;
+    box-shadow: none;
   }
 
   .visualizer-ball div {
@@ -195,6 +202,10 @@
 
     .visualizer-ball {
       border: none !important;
+    }
+
+    .frame-outer-smaller {
+      box-shadow: none;
     }
   }
 </style>

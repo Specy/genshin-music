@@ -16,7 +16,7 @@
 
 <script lang="ts">
   import { game } from '$game';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import { noteLabel } from '$cmp/NoteLabel.svelte';
   import type { NoteNameType, Pitch } from '$lib/games/types';
   import {
     computeButtonLayerStatuses,
@@ -200,7 +200,7 @@
             <ComposerNote
               layer={layerStatuses.get(i) ?? 0}
               data={note}
-              noteText={noteLabelForDisplay(
+              noteText={noteLabel(
                 data.keyboard.getNoteText(i, data.noteNameType, data.pitch),
                 data.noteNameType
               )}

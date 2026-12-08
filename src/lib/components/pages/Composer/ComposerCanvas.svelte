@@ -8,7 +8,7 @@
   import type { Pitch } from '$core/legacyConfig';
   import type { ComposerSettingsDataType } from '$core/BaseSettings';
   import { isFixedBreakpoint } from '$core/Songs/breakpoints';
-  import type { ComposerRenderer } from './ComposerRenderer';
+  import type { ComposerRenderer, ComposerRightPressCallbacks } from './ComposerRenderer';
   //a pure-rules module with no pixi in it (see its header), so unlike the renderer it is imported
   //statically - `import type` here besides, which is erased outright
   import type { ScreenRect } from './composerInput';
@@ -134,6 +134,8 @@
     onViewUnlock: () => void;
     /** A tap on the add-page button the canvas draws past the last column: append a page. */
     onAddPage: () => void;
+    /** CONTEXT.md: Carried Note, End Drag - what a right press on the notes sounds and writes. */
+    rightPress: ComposerRightPressCallbacks;
     /**
      * CONTEXT.md: Duration Hold. The codes of note keys currently held, which this canvas' own
      * shortcut listener below treats as transparent for the same reason Composer.svelte's does: a
@@ -173,6 +175,7 @@
     onKeyboardDismiss,
     onViewUnlock,
     onAddPage,
+    rightPress,
     heldNoteKeyCodes,
   }: ComposerCanvasProps = $props();
 
@@ -341,6 +344,25 @@
           onAddPage: () => {
             if (pressDismissedOverlay || songLocked) return;
             onAddPage();
+          },
+          //THE RIGHT PRESS'S WRITES are gated on the lock alone, and NOT on the latch above: an
+          //overlay is put away by a `click`, which a right button never fires - so a right press
+          //cannot be the press that dismissed one, and treating it as one would make it a press
+          //that does nothing while the overlay stays open
+          rightPress: {
+            sound: (trackIndex, number) => rightPress.sound(trackIndex, number),
+            toggle: (toggle) => {
+              if (!songLocked) rightPress.toggle(toggle);
+            },
+            drop: (drop) => {
+              if (!songLocked) rightPress.drop(drop);
+            },
+            //...except an End Drag pulled with the LEFT button (the handle answers both): that is a
+            //left press like any other, and the latch applies to it as it does to a tap
+            endDrag: (edit) => {
+              if (songLocked || (edit.button === 0 && pressDismissedOverlay)) return;
+              rightPress.endDrag(edit);
+            },
           },
           onGeometryChange: (geometry) => {
             width = geometry.width;

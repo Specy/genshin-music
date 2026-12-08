@@ -457,7 +457,7 @@ describe('the actions', () => {
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         await openSong(ids['Moonlit Path'])
         const practice = action('Practice')
-        expect(practice.getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Downloads the song first')
+        expect(practice.getAttribute('aria-label')).toBe('Practice "Moonlit Path" on the keyboard. Downloads the song first')
         practice.click()
         practice.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
@@ -612,7 +612,7 @@ describe("one's own Published Song", () => {
         expect(names.some(name => name.startsWith('Download'))).toBe(false)
         expect(names.some(name => name.startsWith('Edit a copy'))).toBe(false)
         // Practising takes nothing into their songs: it is there.
-        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Starfall Overture" in the Player')
+        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Starfall Overture" on the keyboard')
         button('View in my songs').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {reveal: mine}}}))
         openAt(`/library/song/${publishedId}`)
@@ -645,7 +645,7 @@ describe("one's own Published Song", () => {
         const row = () => target.querySelector(`[data-library-song="${ids['Starfall Overture']}"]`)
         await vi.waitFor(() => expect(row()).not.toBeNull())
         await vi.waitFor(() => expect(row()?.querySelector('.song-card-has')).not.toBeNull())
-        expect(row()?.querySelector('.song-card-download')?.getAttribute('aria-label')).toBe('In your songs. Open "Starfall Overture" in the Player')
+        expect(row()?.querySelector('.song-card-download')?.getAttribute('aria-label')).toBe('In your songs. Open "Starfall Overture" in Play & Practice')
     })
 })
 
@@ -1333,18 +1333,18 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         ])
         // Named by what each does to this song, the line being only a reminder.
         expect(tiles.map(one => one.getAttribute('aria-label'))).toEqual([
-            'Play "Moonlit Path" in the Player',
-            'Practice "Moonlit Path" in the Player. Downloads the song first',
+            'Play "Moonlit Path" on the keyboard',
+            'Practice "Moonlit Path" on the keyboard. Downloads the song first',
             'Play "Moonlit Path" in Approach mode. Downloads the song first',
             'Edit a copy of "Moonlit Path" in the Composer',
         ])
         // No badge on Practice and Approach, and no line under them: their names say that they add
         // the song to the person's songs first, only while it is true.
         expect(target.querySelector('.song-practice-badge')).toBeNull()
-        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. Downloads the song first')
+        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" on the keyboard. Downloads the song first')
         button('Download').click()
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
-        await vi.waitFor(() => expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player'))
+        await vi.waitFor(() => expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" on the keyboard'))
     })
 
     it('shows the facts as quiet pills that are not controls, and each category as a link to the library filtered by it', async () => {
@@ -1564,7 +1564,7 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         window.dispatchEvent(new Event('offline'))
         flushSync()
         expect(action('Practice').disabled).toBe(true)
-        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" in the Player. You are offline.')
+        expect(action('Practice').getAttribute('aria-label')).toBe('Practice "Moonlit Path" on the keyboard. You are offline.')
         expect(said()).not.toContain('into your songs first')
     })
 

@@ -62,8 +62,18 @@ export const PLAYER_EVENTS = [
   'player.visual-sheet.toggled',
   /** The Sheet Visualizer draws a song's sheet (again as its note names or empty-space option change). */
   'sheet.visualized',
-  /** One of the Sheet Visualizer's options is changed; detail = merge-empty, row-colors or frames-per-row, value = the new value (1 or 0 for a switch, the number of frames for frames-per-row). */
+  /** One of the Sheet Visualizer's options is changed; detail = merge-empty, row-colors, frames-per-row or listen-speed, value = the new value (1 or 0 for a switch, the number of frames for frames-per-row, the speed for listen-speed). */
   'sheet.option.changed',
+  /** The Sheet Visualizer's section (the part Listen plays) is set; detail = slider (the mini player's bar, once per drag) or sheet (a frame's menu). */
+  'sheet.section.set',
+  /** "Go to here" is pressed in a Sheet Visualizer frame's menu. */
+  'sheet.frame.jumped',
+  /** The Sheet Visualizer's restart, in its mini player, is pressed. */
+  'sheet.listen.restarted',
+  /** The Sheet Visualizer's Loop, in its mini player, is switched; detail = on or off. */
+  'sheet.loop.toggled',
+  /** The Sheet Visualizer's layers are picked on its toolbar; value = how many are shown. */
+  'sheet.layers.changed',
   /** The Sheet Visualizer's note names are picked, others than before; detail = the note names word (above). */
   'sheet.note-names.changed',
   /** The Sheet Visualizer's "Print as PDF" is pressed. */

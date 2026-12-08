@@ -90,7 +90,10 @@
   .floating-selection-card {
     display: flex;
     flex-direction: column;
-    background: var(--primary);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background: var(--floating-primary);
+    -webkit-backdrop-filter: var(--floating-primary-blur);
+    backdrop-filter: var(--floating-primary-blur);
     color: var(--primary-text);
     border: 0.1rem solid var(--secondary);
     border-radius: 0.4rem;

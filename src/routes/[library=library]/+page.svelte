@@ -33,7 +33,7 @@
 </script>
 
 {#if rendered !== null || music.on || starting}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll showBack songsMenu>
     <PageMetadata
       text={documentTitle(t('library:title'))}
       {description}

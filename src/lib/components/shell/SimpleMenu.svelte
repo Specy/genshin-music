@@ -4,6 +4,10 @@
   import type { ClassValue } from 'svelte/elements';
   import MenuSidebar from '../menu/MenuSidebar.svelte';
   import MenuButton from '../menu/MenuButton.svelte';
+  import MenuItem from '../menu/MenuItem.svelte';
+  import MenuPanel from '../menu/MenuPanel.svelte';
+  import MenuPanelWrapper from '../menu/MenuPanelWrapper.svelte';
+  import { clickOutside } from '$lib/utils/clickOutside';
   import AccountButton from '../music/AccountButton.svelte';
   import { music, musicExpected } from '$lib/music/switch.svelte';
   import { musicPagesBuilt } from '$lib/music/musicPagesBuilt';
@@ -27,14 +31,42 @@
     // by the same rule): one goes from page to page among them, and back is how one returns. The
     // rail's start slot is otherwise the panel-closing X on the pages that have one.
     showBack = false,
+    songs = false,
     class: cls = '',
     style = '',
   }: {
     children?: Snippet;
     showBack?: boolean;
+    /**
+     * The person's songs on this device in a panel of the rail, as the Player's Songs panel lists
+     * them, each taken to the Player from there (PlayerSongsPanel): the Song Library's pages, where
+     * a person reads the library and goes back to playing their own songs. Loaded when it opens.
+     */
+    songs?: boolean;
     class?: ClassValue;
     style?: string;
   } = $props();
+
+  // The songs panel's state, as the pages with a menu of their own keep it: closed at first, and
+  // closed again by a press outside it.
+  let current = $state('');
+  let open = $state(false);
+  let wrapperEl: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    if (!wrapperEl || !songs) return;
+    const action = clickOutside(wrapperEl, {
+      active: true,
+      ignoreFocusable: true,
+      onOutside: () => {
+        open = false;
+      },
+    });
+    return () => action.destroy?.();
+  });
+
+  function loadSongsPanel() {
+    return import('$cmp/pages/Player/PlayerSongsPanel.svelte');
+  }
 
   // '/' is already here, so the home button has nowhere to send anyone. Left visible on purpose -
   // it is the anchor the rail is recognised by (see HomePage.svelte) - but inert, and inert rather
@@ -68,8 +100,25 @@
   }
 </script>
 
-<MenuSidebar class={cls} {style}>
-  {#if showBack}
+<MenuSidebar
+  bind:wrapperEl
+  class={cls}
+  {style}
+  {current}
+  setCurrent={(chosen) => (current = chosen)}
+  {open}
+  setOpen={(chosen) => (open = chosen)}
+  panel={songs ? songsPanel : undefined}
+>
+  {#if songs && open}
+    <MenuButton
+      class="menu-pinned-start"
+      onclick={() => (open = false)}
+      ariaLabel={t('menu:close_menu')}
+    >
+      <RailIcon glyph="close" />
+    </MenuButton>
+  {:else if showBack}
     <MenuButton
       class="menu-pinned-start"
       onclick={() => window.history.back()}
@@ -79,6 +128,11 @@
     </MenuButton>
   {/if}
   {@render children?.()}
+  {#if songs}
+    <MenuItem id="Songs" ariaLabel={t('menu:open_songs_menu')}>
+      <RailIcon glyph="songs" />
+    </MenuItem>
+  {/if}
   {#if accountShown}
     <AccountButton />
   {/if}
@@ -106,3 +160,13 @@
     <RailIcon glyph="home" />
   </MenuButton>
 </MenuSidebar>
+
+{#snippet songsPanel()}
+  <MenuPanelWrapper surface="library.menu">
+    <MenuPanel id="Songs">
+      {#await loadSongsPanel() then panel}
+        <panel.default />
+      {/await}
+    </MenuPanel>
+  </MenuPanelWrapper>
+{/snippet}

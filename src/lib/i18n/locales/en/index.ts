@@ -185,7 +185,11 @@ export const i18n_en = {
     error_clearing_cache: 'Error clearing cache',
     close_home_menu: 'Close home menu',
     composer_name: 'Composer',
-    player_name: 'Player',
+    // The page that plays the person's songs and lets them practice them (its modes are Play,
+    // Practice and Approach); the code and its address still call it the Player. The name is what
+    // the person does there, play songs and practice them, so translate it as that, not as a
+    // music player.
+    player_name: 'Play & Practice',
     vsrg_composer_name: 'VSRG Composer',
     donate_name: 'Donate',
     vsrg_player_name: 'VSRG Player',
@@ -193,7 +197,7 @@ export const i18n_en = {
     sheet_visualizer_name: 'Sheet Visualizer',
     // Page <title> text (documentTitle adds " | <game title>"). Each names the game so a search for
     // that game finds the tool. {{APP_NAME}} is the active game's display name.
-    player_title: 'Player - play and practice {{APP_NAME}} songs',
+    player_title: 'Play & Practice - learn to play {{APP_NAME}} songs',
     vsrg_player_title: 'VSRG Player - play {{APP_NAME}} songs as a rhythm game',
     zen_keyboard_title: 'Zen Keyboard - play {{APP_NAME}} instruments freely',
     composer_title: 'Composer - write and edit {{APP_NAME}} songs',
@@ -244,7 +248,7 @@ export const i18n_en = {
       '',
       '### Playing and learning songs',
       '',
-      'The [Player](/player) lets you listen to existing songs and record your own. To learn a song, try the [practice mode](/blog/posts/how-to-use-player), which highlights the next notes and waits for you to press them. Approach mode uses circles to show you when to press a note so you can learn timing.',
+      'In [Play & Practice](/player), you can listen to existing songs and record your own. To learn a song, try the [practice mode](/blog/posts/how-to-use-player), which highlights the next notes and waits for you to press them. Approach mode uses circles to show you when to press a note so you can learn timing.',
       '',
       'Use the [Zen Keyboard](/zen-keyboard) for playing freely, it has a metronome too. It can also send your notes to a MIDI device. You can [connect a MIDI keyboard](/blog/posts/connect-midi-device) to play the instruments here and [customise its keys](/keybinds) if needed.',
       '',
@@ -277,7 +281,7 @@ export const i18n_en = {
       '',
       '### Playing and learning songs',
       '',
-      'The [Player](/player) lets you listen to existing songs and record your own. To learn a song, try the [practice mode](/blog/posts/how-to-use-player), which highlights the next notes and waits for you to press them. Approach mode uses circles to show you when to press a note so you can learn timing.',
+      'In [Play & Practice](/player), you can listen to existing songs and record your own. To learn a song, try the [practice mode](/blog/posts/how-to-use-player), which highlights the next notes and waits for you to press them. Approach mode uses circles to show you when to press a note so you can learn timing.',
       '',
       'Use the [Zen Keyboard](/zen-keyboard) for playing freely, it has a metronome too. It can also send your notes to a MIDI device. You can [connect a MIDI keyboard](/blog/posts/connect-midi-device) to play the instruments here and [customise its keys](/keybinds) if needed.',
       '',
@@ -436,6 +440,9 @@ export const i18n_en = {
       sheet_visualizer_per_row: 'Frames per row',
       sheet_visualizer_per_row_description:
         'How many frames of the sheet to fit on each row; more frames make each one smaller',
+      sheet_visualizer_listen_speed: 'Listening speed',
+      sheet_visualizer_listen_speed_description:
+        'Plays the song slower or faster when you listen to it, so you can follow every frame',
       player_instrument: 'Instrument',
       player_instrument_description:
         'The main (first) instrument of the player, will also be saved in the song you record',
@@ -582,6 +589,22 @@ export const i18n_en = {
       // this select must be translatable. Widen the type if a NON-note-name select ever wants
       // its options translated through this same block.
     } satisfies Record<NoteNameType, string>,
+    // What a screen reader says for a key labelled with a controller button's symbol (the
+    // PlayStation and Switch note name types). Buttons named by their letters (L1, ZR, A) are read
+    // as those letters and need no entry.
+    controller_buttons: {
+      cross: 'Cross', //the PlayStation ✕ button
+      circle: 'Circle', //the PlayStation ○ button
+      square: 'Square', //the PlayStation □ button
+      triangle: 'Triangle', //the PlayStation △ button
+      dpad_up: 'D-pad up', //the directional pad, pressed up
+      dpad_down: 'D-pad down',
+      dpad_left: 'D-pad left',
+      dpad_right: 'D-pad right',
+      left_stick_left: 'Left stick left', //the left thumbstick, pushed to the left
+      left_stick_right: 'Left stick right', //the left thumbstick, pushed to the right
+      right_stick_left: 'Right stick left', //the right thumbstick, pushed to the left
+    },
     select_language: 'Select language',
   },
 
@@ -734,6 +757,14 @@ export const i18n_en = {
   },
   sheet_visualizer: {
     view_sheet: 'View sheet',
+    // The name of the button that shows a song's sheet, for screen readers; song_name is its name.
+    view_sheet_of: 'View the sheet of "{{song_name}}"',
+    // The picker of the song's layers (its tracks, such as each hand) the sheet shows: its name,
+    // what it says while every layer is shown (also its first choice), and while some are, where
+    // shown and total are numbers.
+    layers: 'Layers',
+    all_layers: 'All layers',
+    layers_some: 'Layers: {{shown}} of {{total}}',
     merge_empty_spaces: 'Merge empty spaces',
     no_song_selected: 'No song selected',
     print_as_pdf: 'Print as PDF',
@@ -744,13 +775,16 @@ export const i18n_en = {
                                         from the menu.
                     Remember that you can learn a song
                                         with the interactive
-                                            practice tool in the Player`,
+                                            practice tool in Play & Practice`,
     different_color_rows: 'Alternate row colors',
     per_row: 'Frames per row', //elements per row
     invalid_song_to_visualize: 'Invalid song, it is not composed or recorded',
     error_converting_to_visual_song_try_convert_in_recorded:
       'Error converting song to visual song, trying to convert to recorded song first...',
     error_converting_to_visual_song: 'Error converting song to visual song',
+    // The Loop button of the small player at the bottom of the page: the song, or the section of it
+    // picked, plays again from its start each time it ends.
+    loop_description: 'Start again each time it ends',
   },
   player: {
     finish_recording: 'Finish recording',
@@ -794,7 +828,7 @@ export const i18n_en = {
     keyboard_keybinds_description: `You can remap the keyboard keys to whatever key on your keyboard, press the note you want to remap
                     then press the key you want to assign to it.`,
     composer_shortcuts: 'Composer shortcuts',
-    player_shortcuts: 'Player shortcuts',
+    player_shortcuts: 'Play & Practice shortcuts',
     vsrg_composer_shortcuts: 'Vsrg composer shortcuts',
     vsrg_player_shortcuts: 'Vsrg player shortcuts',
     vsrg_keybinds: 'Vsrg keybinds',
@@ -1096,14 +1130,14 @@ export const i18n_en = {
       question_mark_description: `Hover over the buttons to see a tooltip.
             When clicking this button (?),  it will show you more info.`,
       example_help: 'Example help',
-      learn_how_to_use_player: 'Learn how to use the Player',
+      learn_how_to_use_player: 'Learn how to use Play & Practice',
       learn_how_to_use_composer: 'Learn how to use the composer',
       learn_how_to_use_vsrg_composer: 'Learn how to use the Vsrg composer',
       click_to_visit_blog: 'Click here to visit the tutorial',
       change_keybinds: 'Change keybinds',
       composer_shortcuts: 'Composer shortcuts',
       vsrg_composer_shortcuts: 'Vsrg composer shortcuts',
-      player_shortcuts: 'Player shortcuts',
+      player_shortcuts: 'Play & Practice shortcuts',
     },
   },
 
@@ -1245,6 +1279,28 @@ export const i18n_en = {
     },
   },
   versions: {
+    '6-0-0': {
+      title: 'Accounts, Song Library and a new look',
+      'change-1': 'Sign in to save songs in your account, synced on every device',
+      'change-2':
+        'Added Song Library where you can find, listen to and download songs other players published',
+      'change-3': 'Publish your own songs, with an author page and profile',
+      'change-4': 'See how hard a song is to play and what makes it difficult',
+      'change-5': 'Share a song with a link',
+      'change-6': 'Select several songs to move, download or delete',
+      'change-7': 'New default theme, Midnight Gold',
+      'change-8': 'A new look across the app, with a redrawn home page, menus and settings',
+      'change-9': 'In the Sheet Visualizer you can now listen to the song',
+      'change-10': 'Redesigned VSRG Player: play any song, with personal bests and timing setup',
+      'change-11':
+        'In the composer, pan layers, drag layers to reorder them, and place or move notes with right-click',
+      'change-12':
+        'In practice mode, notes are split between primary and secondary hand following the layers',
+      'change-13': 'Back and Escape close menus and dialogs',
+      'change-14': 'Importing a backup skips what is already on this device',
+      'change-15': 'Updating the app no longer resets your settings',
+      'change-16': 'Other bug fixes and improvements',
+    },
     '5-0-0': {
       title: 'New app, sustained notes, smooth scrolling, new instruments',
       'change-1': 'Rewritten from scratch',
@@ -1793,6 +1849,10 @@ export const i18n_en = {
     position_of_duration: '{{position}} of {{duration}}',
     // Closes the small player, which stops the song.
     close_player: 'Stop and close',
+    // The two handles on the small player's bar that mark the part of the song played (the
+    // "section", as the Player calls it), for screen readers.
+    section_start: 'Section start',
+    section_end: 'Section end',
     cannot_play: "Couldn't play this song.",
     // Every part of the song is muted, or it has no notes.
     nothing_to_play: 'This song has no playable notes.',
@@ -2128,9 +2188,9 @@ export const i18n_en = {
     downloading: 'Downloading "{{song_name}}"…',
     downloaded: 'Downloaded "{{song_name}}".',
     // A song already downloaded: the tooltip of its button, and the button's name for screen
-    // readers, which opens the song in the Player.
+    // readers, which opens the song in Play & Practice.
     in_your_songs: 'In your songs',
-    open_in_player: 'In your songs. Open "{{song_name}}" in the Player',
+    open_in_player: 'In your songs. Open "{{song_name}}" in Play & Practice',
     not_a_song: 'Couldn\'t open "{{song_name}}" as a song.',
     // After the title and the author in the small player at the foot of the page, which together
     // are a link to the song's own page.
@@ -2167,7 +2227,7 @@ export const i18n_en = {
     empty: 'No songs in the Song Library yet.',
     offline:
       'You are offline. The Song Library needs a connection. You can still play the songs on this device.',
-    open_player: 'Open the Player',
+    open_player: 'Open Play & Practice',
     no_answer: "Couldn't reach the Song Library.",
     try_again: 'Try again',
   },
@@ -2198,13 +2258,13 @@ export const i18n_en = {
     published: 'Published',
     // The last time the author published the song again.
     updated: 'Last updated',
-    // The buttons of the page. Play opens the song in the Player without adding it to the
-    // person's songs; Practice and Approach are the Player's two modes for learning a song.
+    // The buttons of the page. Play opens the song in Play & Practice without adding it to the
+    // person's songs; Practice and Approach are its two modes for learning a song.
     play: 'Play',
-    play_song: 'Play "{{song_name}}" in the Player',
+    play_song: 'Play "{{song_name}}" on the keyboard',
     practice: 'Practice',
     approach: 'Approach',
-    practice_song: 'Practice "{{song_name}}" in the Player',
+    practice_song: 'Practice "{{song_name}}" on the keyboard',
     approach_song: 'Play "{{song_name}}" in Approach mode',
     // The heading over the ways to open the song (Play, Practice, Approach, Edit a copy), on a Song
     // Library song's page and on a shared song's page, and the short line under each of them, which
@@ -2215,7 +2275,7 @@ export const i18n_en = {
     approach_hint: 'Learn the timing of this song',
     edit_copy_hint: 'Edit your own copy in the Composer',
     // Said of Practice and Approach while the person does not have the song yet: one press
-    // downloads it, then opens it in the Player.
+    // downloads it, then opens it in Play & Practice.
     adds_to_your_songs: 'Downloads the song first',
     // A quiet line under the buttons, shown while the person does not have the song yet.
     download_again: 'Download again',
@@ -2799,7 +2859,7 @@ export const i18n_en = {
     see_figures: 'View stats',
     // When the person has published no song. action is the name of the menu item, "Publish to the
     // Song Library", already translated.
-    none: 'You haven\'t published a song yet. In the Player or Composer, open a song\'s "⋯" menu and choose "{{action}}".',
+    none: 'You haven\'t published a song yet. In Play & Practice or the Composer, open a song\'s "⋯" menu and choose "{{action}}".',
     open_library: 'Open the Song Library',
     offline: "You're offline. Reconnect to see your song stats.",
     // Beside "Publish again" in the menu of a published song, when the person's own song that was

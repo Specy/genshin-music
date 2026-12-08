@@ -88,7 +88,7 @@
 
 {#snippet navChildren()}
   <AppLink href="/blog">Posts</AppLink>
-  <AppLink href="/player">Player</AppLink>
+  <AppLink href="/player">Play & Practice</AppLink>
   <AppLink href="/composer">Composer</AppLink>
 {/snippet}
 

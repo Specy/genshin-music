@@ -1150,18 +1150,6 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         this.#bumpStructure()
     }
 
-    /** Swap two layers' instruments. Pair it with swapLayer(), which moves the notes to match. */
-    swapInstruments(a: number, b: number) {
-        this.#asStep('swapInstruments', () => {
-            if (this.instruments[a] === undefined || this.instruments[b] === undefined) return
-            const instruments = [...this.instruments]
-            const tmp = instruments[a]
-            instruments[a] = instruments[b]
-            instruments[b] = tmp
-            this.#writeInstruments(instruments)
-        })
-    }
-
     ensureInstruments() {
         this.#asStep('ensureInstruments', () => {
             const {columns, instruments} = this
@@ -1653,37 +1641,43 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
     }
 
     /**
-     * Move a whole track past another: its notes AND its roster entry, which are the two halves of
-     * the ONE gesture the layer panel's up/down arrow performs. The composer used to pair
-     * swapLayer and swapInstruments itself, in this order; as one method the move cannot be
-     * half-applied and is one Undo Step rather than two (ADR-0013).
+     * Take the track at `from` out of the roster and put it back at `to`, every track between the
+     * two sliding one place toward `from`: the layer panel's reorder, from a drag that crosses any
+     * number of rows and from the up/down arrows (a move to the neighbour). Its notes AND its roster
+     * entry, as one Undo Step (ADR-0013) - the two halves of one gesture cannot be half-applied.
      *
-     * The bounds are each half's own (swapInstruments no-ops on a missing slot, swapLayer retags
-     * nothing that is not there), which is the behavior the call site had.
+     * NO NOTE NUMBER IS REWRITTEN. A track moves whole, with its own instrument and Basepoint, so
+     * every note stays in the terms it was written in; only the index naming the track changes.
+     * And because a reorder is a permutation of indexes, no two tracks ever land on one, so there
+     * is nothing to merge either - unlike mergeTrackInto beside it.
+     *
+     * Both indexes must address a roster slot, and be distinct; anything else is a no-op that
+     * publishes nothing and records no Step.
      */
-    swapTracks(a: number, b: number) {
-        this.#asStep('swapTracks', () => {
+    moveTrack(from: number, to: number) {
+        this.#asStep('moveTrack', () => {
+            if (from === to) return
+            if (this.instruments[from] === undefined || this.instruments[to] === undefined) return
+            const low = Math.min(from, to)
+            const high = Math.max(from, to)
+            //moving DOWN the list (to a higher index) pulls the tracks in between up by one, and
+            //moving up pushes them down by one
+            const slide = from < to ? -1 : 1
             //notes first, roster second: neither reads the other's state, but the pair publishes
-            //`structure` then `instruments`, and that is the order every consumer has seen so far.
-            //Both halves record into THIS Step - #asStep is reentrant, which is the whole reason
-            //the gesture is one Undo Step rather than two.
-            this.swapLayer(this.#columns.length, 0, a, b)
-            this.swapInstruments(a, b)
-        })
-    }
-
-    /** Rewrites note.trackIndex only - the second-easiest bump to miss, for the same reason as setNoteSpan. */
-    swapLayer(amount: number, position: number, layer1: number, layer2: number) {
-        this.#asStep('swapLayer', () => {
-            const columns = this.#columns.slice(position, position + amount)
-            columns.forEach(column => {
-                column.notes.forEach(note => {
-                    if (note.trackIndex === layer1) this.#writeNoteField(note, 'trackIndex', layer2)
-                    else if (note.trackIndex === layer2) this.#writeNoteField(note, 'trackIndex', layer1)
-                })
-            })
+            //`structure` then `instruments`, the order the layer panel's reorder always has
+            for (const column of this.#columns) {
+                for (const note of column.notes) {
+                    const track = note.trackIndex
+                    if (track === from) this.#writeNoteField(note, 'trackIndex', to)
+                    else if (track >= low && track <= high) this.#writeNoteField(note, 'trackIndex', track + slide)
+                }
+            }
             this.#touchAllColumns()
             this.#bumpStructure()
+            const instruments = [...this.instruments]
+            const [moved] = instruments.splice(from, 1)
+            instruments.splice(to, 0, moved)
+            this.#writeInstruments(instruments)
         })
     }
 

@@ -213,7 +213,10 @@
     padding: 0.5rem 0.6rem;
     border-radius: 0.5rem;
     width: min(max(25rem, 18vw), 50vw);
-    background-color: var(--menu-background);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-menu-background);
+    -webkit-backdrop-filter: var(--floating-menu-background-blur);
+    backdrop-filter: var(--floating-menu-background-blur);
     color: var(--menu-background-text);
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
   }

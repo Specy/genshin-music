@@ -698,6 +698,7 @@ export type SheetVisualizerSettingsDataType = {
     mergeEmptySpaces: SettingsCheckbox
     multiColorRows: SettingsCheckbox
     framesPerRow: SettingsNumber
+    listenSpeed: SettingsSelect<number>
 }
 export type SheetVisualizerSettingsType = BaseSettings<SheetVisualizerSettingsDataType>
 
@@ -744,6 +745,18 @@ export const SheetVisualizerSettings = {
             //check the old +/- buttons carried and which no static threshold can express
             threshold: [1, 30],
             value: 7
+        },
+        //how fast Listen plays the sheet, as the Player's speeds go; also picked beside Listen. A new
+        //key needs no settingVersion bump: stored blobs are reconciled per setting (ADR-0019)
+        listenSpeed: {
+            name: "sheet_visualizer_listen_speed",
+            tooltip: "sheet_visualizer_listen_speed_description",
+            type: "select",
+            songSetting: false,
+            category: "sheet_visualizer_settings",
+            suffix: "×",
+            value: 1,
+            options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
         }
     }
 

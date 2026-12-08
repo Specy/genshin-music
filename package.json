@@ -71,6 +71,8 @@
     "@iconify-json/fa6-regular": "1.2.4",
     "@iconify-json/fa6-solid": "^1.2.4",
     "@iconify-json/lucide": "^1.2.137",
+    "@iconify-json/material-symbols": "^1.2.102",
+    "@iconify-json/tabler": "^1.2.49",
     "@sveltejs/adapter-cloudflare": "8.0.4",
     "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

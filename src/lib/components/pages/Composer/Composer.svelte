@@ -37,6 +37,7 @@
   import CanvasTool from './CanvasTool.svelte';
   import InstrumentControls from './InstrumentControls.svelte';
   import { composerCanvasCssSize } from './composerCanvasGeometry';
+  import { selectionAfterLayerMove } from './layerDrag';
   import IconUndo from '~icons/lucide/undo-2';
   import IconRedo from '~icons/lucide/redo-2';
   import { Instrument, type ObservableNote } from '$lib/audio/Instrument.svelte';
@@ -48,6 +49,8 @@
   } from '$lib/audio/exportSongAudio';
   import { emit, eventWord, span } from '$lib/telemetry';
   import { changedInstrumentNames, composerUsage, layerSwitchEvents } from './composerUsage';
+  import { dropCarriedNote, endDragNote, toggleRightPress } from './carryEdits';
+  import type { ComposerRightPressCallbacks } from './ComposerRenderer';
   import { midiImportUsage } from './MidiParser/midiImportUsage';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -1740,6 +1743,40 @@
   }
 
   /**
+   * CONTEXT.md: Carried Note, End Drag - a right press on the canvas, in either view. The canvas
+   * resolves what the press is about and calls ONE of these at its release (the song is untouched
+   * until then); carryEdits.ts makes the write, as one Undo Step.
+   *
+   * The sound IGNORES MUTE AND SOLO, unlike a tap edit's (playSound): a right press's own rule, so a
+   * muted track still says which pitch a held note is on. Left taps, keys and MIDI keep theirs.
+   *
+   * A press names the track it was made on, and one that no longer matches the current layer writes
+   * nothing - the canvas abandons a carry on a layer switch, and this is the model-side check of it.
+   */
+  const rightPressHandlers: ComposerRightPressCallbacks = {
+    sound: (trackIndex, number) => playAuditionSound(trackIndex, number),
+    toggle: (toggle) => {
+      if (songLocked || isPlaying || toggle.trackIndex !== layer) return;
+      dismissDurationPopover();
+      if (!toggleRightPress(song, toggle)) return;
+      if (toggle.kind === 'add') composerUsage.noteAdded();
+      handleAutoSave();
+    },
+    drop: (drop) => {
+      if (songLocked || isPlaying || drop.trackIndex !== layer) return;
+      dismissDurationPopover();
+      if (!dropCarriedNote(song, drop)) return;
+      if (!drop.origin) composerUsage.noteAdded();
+      handleAutoSave();
+    },
+    endDrag: (edit) => {
+      if (songLocked || isPlaying || edit.trackIndex !== layer) return;
+      dismissDurationPopover();
+      if (endDragNote(song, edit)) handleAutoSave();
+    },
+  };
+
+  /**
    * A PRO VIEW CELL HELD (spec §7): the composer keyboard's own long press, arriving from the canvas
    * instead of from a key.
    *
@@ -2733,17 +2770,31 @@
     resyncPlayback();
   }
 
-  function switchLayerPosition(direction: 1 | -1) {
+  /**
+   * The layer panel's reorder: a row dragged to another place in the list, or the settings popup's
+   * up/down arrows (a move to the neighbour). One Undo Step, notes and roster together (ADR-0013).
+   *
+   * THE SELECTION STAYS ON THE SAME TRACK, wherever the move leaves it: a reorder changes where a
+   * layer sits, never which one the keyboard writes to, so it neither selects nor auditions.
+   */
+  function moveLayer(from: number, to: number, via: 'drag' | 'button') {
     if (songLocked) return;
-    const toSwap = layer + direction;
-    if (toSwap < 0 || toSwap > song.instruments.length - 1) return;
-    // ONE call for both halves of the move — the notes' track index and the roster entry (ADR-0013).
-    // It was this call site that used to pair them, which is a move that can be half-applied
-    song.swapTracks(layer, toSwap);
-    changes++;
-    resyncPlayback();
-    syncInstruments();
-    layer = toSwap;
+    const last = song.instruments.length - 1;
+    if (from === to || from < 0 || to < 0 || from > last || to > last) return;
+    // A note held on a key or a MIDI note is being recorded on a track INDEX, which the move is about
+    // to give to another track - so it ends here and keeps the span it has, the way a layer change
+    // ends it. A finger can hold a key while another drags a row.
+    dismissDurationPopover();
+    endAllSustainRecordings();
+    abandonNotePresses();
+    song.moveTrack(from, to);
+    // BEFORE the funnel below, as in mergeLayer: the engine list is re-requested for the notes' new
+    // track indexes, and sync() reorders it synchronously, reusing every instrument already loaded
+    syncInstruments(song);
+    layer = selectionAfterLayerMove(layer, from, to);
+    // the note-edit funnel: the ADR-0006 resync plus the autosave cadence
+    handleAutoSave();
+    emit('composer.layer.moved', { detail: via, value: Math.abs(to - from) });
   }
 
   function deleteColumns() {
@@ -3189,7 +3240,7 @@
       onInstrumentAdd={addInstrument}
       onInstrumentChange={editInstrument}
       onInstrumentDelete={removeInstrument}
-      onChangePosition={switchLayerPosition}
+      onMoveLayer={moveLayer}
       onMerge={mergeLayer}
       onEditGroupStart={beginInstrumentEditGroup}
       onEditGroupEnd={endInstrumentEditGroup}
@@ -3245,6 +3296,7 @@
           {selectColumn}
           {toggleBreakpoint}
           onProCellTap={handleProCellTap}
+          rightPress={rightPressHandlers}
           onProCellLongPress={handleProCellLongPress}
           onProCellLongPressDrag={dragPopoverSpan}
           onProCellLongPressEnd={handleProCellLongPressEnd}

@@ -501,12 +501,15 @@
     width: 100%;
   }
 
-  /* Its frames sit in the panel as its inner tiles do; the one heard is marked by SheetFrame2.
-     All of them drawn (SheetFrame2 skips none; the Sheet Visualizer skips its own, in blocks): a
-     sheet here is short enough, and a fast scroll meets no blank frames. */
-  .song-sheet-frames :global(.frame-outer) {
-    border-color: var(--inner-tile);
-    background-color: var(--inner-tile);
+  /* Its frames sit in the panel as its inner tiles do, rests too (the empty frames shown while the
+     song is read are rests), with the edge the frames with notes have; the one heard is marked by
+     SheetFrame2. All of them drawn (SheetFrame2
+     skips none; the Sheet Visualizer skips its own, in blocks): a sheet here is short enough, and a
+     fast scroll meets no blank frames. */
+  .song-sheet-frames {
+    --sheet-frame-fill: var(--inner-tile);
+    --sheet-rest-fill: var(--inner-tile);
+    --sheet-rest-edge: var(--primary-layer-20);
   }
 
   /* The box the sheet scrolls in while it is followed, the title first in it: positioned, for the

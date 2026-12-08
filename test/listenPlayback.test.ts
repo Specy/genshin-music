@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vite-plus/test'
-import {listenableSong, ListenPlayback, planListen, type ListenAudio} from '../src/lib/music/listen/playback'
+import {listenableSong, ListenPlayback, planListen, WHOLE_SONG, type ListenAudio, type ListenShape} from '../src/lib/music/listen/playback'
 import type {PlannedEvent, PlannedTrack} from '../src/lib/audio/OfflineSongRenderer'
 import {Instrument} from '../src/lib/audio/Instrument.svelte'
 import {APP_NAME, ComposedSong, INSTRUMENTS, RecordedNote, RecordedSong, VsrgSong} from './imports'
@@ -180,6 +180,102 @@ describe('a listen', () => {
         song.instruments[0].muted = true
         expect(planListen(song).events).toEqual([])
         expect(planListen(songOf()).events).toHaveLength(4)
+    })
+})
+
+function shapedOf(shape: Partial<ListenShape>, song: RecordedSong = songOf(), hitS = 0) {
+    const harness = standIn(hitS)
+    let finished = 0
+    const playback = new ListenPlayback(planListen(song), harness.audio, () => { finished++ }, harness.timer, {...WHOLE_SONG, ...shape})
+    return {...harness, playback, finished: () => finished}
+}
+
+describe('a listen played slower, faster, or in part', () => {
+    it('at half speed, every note comes twice as far apart, and where it is is still the song\'s own time', () => {
+        const {playback, sounds, advanceTo, finished} = shapedOf({speed: 0.5})
+        playback.play()
+        advanceTo(1.1)
+        // One second of sound is half a second of the song.
+        expect(playback.position()).toBeCloseTo(0.5)
+        advanceTo(10)
+        expect(sounds.map(sound => sound.at)).toEqual([0.1, 1.1, 2.1, 6.1])
+        expect(finished()).toBe(1)
+    })
+
+    it('a held note is held as long as the speed makes it', () => {
+        const sustaining = INSTRUMENTS.find(name => new Instrument(name).supportsSustain)
+        if (sustaining === undefined) throw new Error('no instrument sustains in this game')
+        const {playback, sounds, advanceTo} = shapedOf({speed: 2}, songOf([[0, 1000], [2000, 0]], sustaining))
+        playback.play()
+        advanceTo(5)
+        expect(sounds.map(sound => sound.at)).toEqual([0.1, 1.1])
+        expect(sounds[0]).toMatchObject({id: 60, durationMs: 500})
+    })
+
+    it('plays only its section, and waits at the section\'s start once it ends', () => {
+        const {playback, sounds, advanceTo, finished} = shapedOf({fromS: 0.5, toS: 3})
+        expect(playback.position()).toBe(0.5)
+        playback.play()
+        // From the section's start, a tenth after the press; the note at 3 s is after it.
+        advanceTo(10)
+        expect(sounds.map(sound => sound.id)).toEqual([61, 62])
+        expect(sounds.map(sound => sound.at)).toEqual([0.1, 0.6])
+        expect(finished()).toBe(1)
+        expect(playback.position()).toBe(0.5)
+    })
+
+    it('ends its section where the next note would begin, and keeps a seek inside it', () => {
+        const {playback, advanceTo, finished} = shapedOf({fromS: 0, toS: 1})
+        playback.play()
+        advanceTo(1.05)
+        expect(finished()).toBe(0)
+        expect(playback.position()).toBeLessThan(1)
+        advanceTo(1.15)
+        expect(finished()).toBe(1)
+        expect(playback.seek(2.5)).toBe(true)
+        expect(playback.position()).toBe(1)
+        expect(playback.seek(-1)).toBe(true)
+        expect(playback.position()).toBe(0)
+    })
+
+    it('a section that loops starts again from its start each time it ends', () => {
+        const {playback, sounds, advanceTo, finished} = shapedOf({fromS: 0.5, toS: 3, loop: true})
+        playback.play()
+        advanceTo(6)
+        expect(finished()).toBe(0)
+        expect(playback.playing).toBe(true)
+        // 0.5 to 3 s lasts 2.5 s: the section sounds again a tenth after each end.
+        expect(sounds.filter(sound => sound.id === 61).map(sound => sound.at)).toEqual([0.1, 2.7, 5.3])
+    })
+
+    it('a new shape while it plays goes on from where it is at the new speed', () => {
+        const {playback, sounds, advanceTo, counts} = shapedOf({})
+        playback.play()
+        advanceTo(0.6)
+        const before = sounds.length
+        playback.reshape({...WHOLE_SONG, speed: 0.5})
+        expect(counts.silenced).toBe(1)
+        expect(playback.playing).toBe(true)
+        expect(playback.position()).toBeCloseTo(0.5)
+        advanceTo(10)
+        // The note at 1 s, half a second of the song on, comes a second after the tenth of margin.
+        expect(sounds.slice(before).filter(sound => sound.id === 62).map(sound => sound.at)).toEqual([1.7])
+    })
+
+    it('a new section that no longer holds where it is plays from the section\'s start', () => {
+        const {playback, sounds, advanceTo} = shapedOf({})
+        playback.play()
+        advanceTo(0.6)
+        const before = sounds.length
+        playback.reshape({...WHOLE_SONG, fromS: 1, toS: 3})
+        expect(playback.position()).toBe(1)
+        advanceTo(10)
+        expect(sounds.slice(before).map(sound => sound.id)).toEqual([62])
+        // Paused, a section that holds where it is leaves it there.
+        const paused = shapedOf({})
+        paused.playback.seek(2)
+        paused.playback.reshape({...WHOLE_SONG, fromS: 1})
+        expect(paused.playback.position()).toBe(2)
     })
 })
 

@@ -2487,7 +2487,7 @@ function expectedPlayhead(
         ? [
             [
                 'roundRect',
-                centre,
+                centre - 0.5,
                 1.5,
                 columnWidth,
                 height - 3,
@@ -4823,7 +4823,7 @@ describe('the smooth scroll', () => {
                 ? [
                     [
                         'roundRect',
-                        centre,
+                        centre - 0.5,
                         1.5,
                         columnWidth,
                         height - 3,
@@ -7423,7 +7423,10 @@ describe('Playhead variant config', () => {
             const centre = canvasWidth / 2
             const playhead = harness.paintedScene().notes.playhead
             expect(playhead.ops).toEqual([
-                ['roundRect', centre, 1.5, columnWidth, height - 3, 4],
+                //half a grid line (GRID_LINE_WIDTH / 2) left of the column's start: the frame's
+                //strokes are centred on the grid lines the eye sees, which each column draws inside
+                //its own right edge
+                ['roundRect', centre - 0.5, 1.5, columnWidth, height - 3, 4],
                 ['stroke', {width: 3, color: ThemeProvider.get('accent').rgbNumber(), alpha: 0.9}],
             ])
         } finally {
@@ -7522,7 +7525,7 @@ describe('Playhead variant config', () => {
                 ['fill', {color: accent, alpha: 1}],
             ]
             const rectangle = [
-                ['roundRect', centre, 1.5, columnWidth, height - 3, 4],
+                ['roundRect', centre - 0.5, 1.5, columnWidth, height - 3, 4],
                 ['stroke', {width: 3, color: accent, alpha: 0.9}],
             ]
             const drawn = () => harness.paintedScene().notes.playhead.ops

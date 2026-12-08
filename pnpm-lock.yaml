@@ -273,6 +273,12 @@ importers:
       '@iconify-json/lucide':
         specifier: ^1.2.137
         version: 1.2.163
+      '@iconify-json/material-symbols':
+        specifier: ^1.2.102
+        version: 1.2.102
+      '@iconify-json/tabler':
+        specifier: ^1.2.49
+        version: 1.2.49
       '@sveltejs/adapter-cloudflare':
         specifier: 8.0.4
         version: 8.0.4(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.1.1)(esbuild@0.28.2)(sass@1.108.2)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(svelte@5.60.0(@typescript-eslint/types@8.74.0)))(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.1.1)(esbuild@0.28.2)(sass@1.108.2)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(svelte@5.60.0(@typescript-eslint/types@8.74.0))(typescript@6.0.3))(@types/node@26.1.1)(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.1.1)(esbuild@0.28.2)(sass@1.108.2)(tsrs@7.1.0-beta.tsrs7)(typescript@6.0.3))(workerd@1.20261129.1)(wrangler@4.170.0(@types/node@26.1.1)(vitest@5.1.2))
@@ -749,6 +755,12 @@ packages:
 
   '@iconify-json/lucide@1.2.163':
     resolution: {integrity: sha512-IWq7TAZTCWF5W7h4ijLCJVAiZhGyYovQoRLjIwmUYPbrwb1NLtf0N938YkVLeqvm/+EgNEj/z0RBGrMzA+ZvCw==}
+
+  '@iconify-json/material-symbols@1.2.102':
+    resolution: {integrity: sha512-FBD5ikd8mEMCXRVekp271yQdoXrVNXyKHZwst1H8nY5LdB7C2nFJhvkLAl0y7QCrrC+PNxP4mXmpeVljl47q7Q==}
+
+  '@iconify-json/tabler@1.2.49':
+    resolution: {integrity: sha512-vcMsNoJUwvAMpAhkdpz0p8f7t6ch9AqZ3RkOGiLxuMkck4QoJxoJvyhVw5Mb5EB7laFltHCfjaWOtkD7IQghEw==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -3779,6 +3791,14 @@ snapshots:
       '@iconify/types': 2.0.0
 
   '@iconify-json/lucide@1.2.163':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify-json/material-symbols@1.2.102':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify-json/tabler@1.2.49':
     dependencies:
       '@iconify/types': 2.0.0
 

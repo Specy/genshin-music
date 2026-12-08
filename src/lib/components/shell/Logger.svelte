@@ -203,7 +203,11 @@
     max-width: min(22rem, calc(100vw - 1.6rem));
     border-radius: var(--control-radius);
     border: solid 2px var(--secondary);
-    background-color: var(--primary);
+    /* At no less than the floating surfaces' opacity, blurring what is under it where it is still
+       see-through (ThemeVars' FLOATING SURFACES). */
+    background-color: var(--floating-primary);
+    -webkit-backdrop-filter: var(--floating-primary-blur);
+    backdrop-filter: var(--floating-primary-blur);
     box-shadow:
       0 10px 15px -3px rgb(0 0 0 / 0.25),
       0 4px 6px -4px rgb(0 0 0 / 0.2);
@@ -358,8 +362,10 @@
     border: 0;
   }
 
-  /* The status pill, in the App's glass (App.css's `--glass-fill`, blurred where the glass blurs)
-     with the buttons' bevel and radius: a floating bar like the mini player, not a coloured lozenge. */
+  /* The status pill, in the App's glass where the glass blurs, as the select lists and menus are,
+     and elsewhere on the floored primary, blurred where that is still see-through (ThemeVars'
+     `--floating-glass`), with the buttons' bevel and radius: a floating bar like the mini player,
+     not a coloured lozenge. */
   .pill {
     position: fixed;
     border-radius: var(--control-radius);
@@ -367,9 +373,9 @@
     gap: 0.6rem;
     transition: all 0.3s;
     min-height: 2.4rem;
-    background-color: var(--glass-fill);
-    -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
-    backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+    background-color: var(--floating-glass);
+    -webkit-backdrop-filter: var(--floating-glass-blur);
+    backdrop-filter: var(--floating-glass-blur);
     top: 0.8rem;
     font-size: 0.8rem;
     /* Centred by its left edge and as wide as its content up to the screen less a gutter. Pinned by

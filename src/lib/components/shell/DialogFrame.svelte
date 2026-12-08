@@ -252,6 +252,7 @@
       look.width === 'wide' && 'floating-prompt-wide',
       !shown && 'floating-prompt-hidden',
     ]}
+    style={look.minWidth !== undefined ? `--prompt-min-width:${look.minWidth}` : ''}
     isRelative={false}
     size="1.1rem"
   >
@@ -361,7 +362,9 @@
      App lets cover the page (AppInit's virtualKeyboard.overlaysContent), whose height the browser
      gives as keyboard-inset-height: nothing is cut off on a phone held sideways, nor hidden under
      its keyboard. The card itself does not scroll, which keeps the decoration at its corners
-     outside it. */
+     outside it. A dialog's own least width (look.minWidth, as --prompt-min-width) wins over the
+     width and the max-width below and in the media queries, as a min-width does, and is clamped to
+     the screen here as the wide frame is. */
   :global(.floating-prompt) {
     position: absolute;
     margin-right: auto;
@@ -373,9 +376,13 @@
     right: 0;
     width: 45vw;
     max-width: 22rem;
+    min-width: min(var(--prompt-min-width, 0px), calc(100vw - 2rem));
     max-height: calc(100% - 2rem - env(keyboard-inset-height, 0px));
     padding: 0.6rem;
-    background-color: var(--primary);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-primary);
+    -webkit-backdrop-filter: var(--floating-primary-blur);
+    backdrop-filter: var(--floating-primary-blur);
     color: var(--primary-text);
     border: 2px solid var(--secondary);
     border-radius: 0.5rem;

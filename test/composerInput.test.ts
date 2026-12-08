@@ -679,12 +679,17 @@ describe('a press made to dismiss a composer overlay is not an edit', () => {
       composerCanvas.indexOf('new ComposerRendererClass('),
       composerCanvas.indexOf('onGeometryChange:')
     );
-    //THREE READS, one per cell gesture and one for the add-page button the canvas draws past the
-    //last column - adding a page is an edit too. `selectColumn`, `toggleBreakpoint`,
-    //`onKeyboardDismiss` and the hold's drag/end go over unwrapped, which is what keeps a
-    //dismissing tap that lands on column selection, seeking or a scroll harmless-but-functional
-    //(the maintainer's scope)
-    expect(handedToTheRenderer.match(/pressDismissedOverlay/g)).toHaveLength(3);
+    //FOUR READS, one per cell gesture, one for the add-page button the canvas draws past the
+    //last column - adding a page is an edit too - and one for an End Drag pulled with the LEFT
+    //button (CONTEXT.md: End Drag; a right press never dismisses an overlay, which closes on a
+    //`click`, so the right press's other writes are not latched). `selectColumn`,
+    //`toggleBreakpoint`, `onKeyboardDismiss` and the hold's drag/end go over unwrapped, which is
+    //what keeps a dismissing tap that lands on column selection, seeking or a scroll
+    //harmless-but-functional (the maintainer's scope)
+    expect(handedToTheRenderer.match(/pressDismissedOverlay/g)).toHaveLength(4);
+    expect(handedToTheRenderer).toMatch(
+      /endDrag: \(edit\) => \{\s*if \(songLocked \|\| \(edit\.button === 0 && pressDismissedOverlay\)\) return;/
+    );
     expect(handedToTheRenderer).toMatch(
       /onAddPage: \(\) => \{\s*if \(pressDismissedOverlay \|\| songLocked\) return;\s*onAddPage\(\);/
     );

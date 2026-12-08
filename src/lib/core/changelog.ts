@@ -7,6 +7,29 @@ type Update = {
 
 export const CHANGELOG: Update[] = [
     {
+        version: '6.0.0',
+        title: "Accounts, Song Library and a new look",
+        date: new Date('2026-12-08'),
+        changes: [
+            'Sign in to save songs in your account, synced on every device',
+            'Added Song Library where you can find, listen to and download songs other players published',
+            'Publish your own songs, with an author page and profile',
+            'See how hard a song is to play and what makes it difficult',
+            'Share a song with a link',
+            'Select several songs to move, download or delete',
+            'New default theme, Midnight Gold',
+            'A new look across the app, with a redrawn home page, menus and settings',
+            'In the Sheet Visualizer you can now listen to the song',
+            'Redesigned VSRG Player: play any song, with personal bests and timing setup',
+            'In the composer, pan layers, drag layers to reorder them, and place or move notes with right-click',
+            'In practice mode, notes are split between primary and secondary hand following the layers',
+            'Back and Escape close menus and dialogs',
+            'Importing a backup skips what is already on this device',
+            'Updating the app no longer resets your settings',
+            'Other bug fixes and improvements',
+        ]
+    },
+    {
         version: '5.0.0',
         title: "New app, sustained notes, smooth scrolling, new instruments",
         date: new Date('2026-10-02'),

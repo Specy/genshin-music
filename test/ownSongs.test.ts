@@ -272,7 +272,7 @@ describe('the account page\'s card', () => {
         harness = await startHarness()
         show(OwnSongsCard)
         await vi.waitFor(() => expect(text()).toContain("You haven't published a song yet."))
-        expect(text()).toContain('In the Player or Composer, open a song\'s "⋯" menu and choose "Publish to the Song Library".')
+        expect(text()).toContain('In Play & Practice or the Composer, open a song\'s "⋯" menu and choose "Publish to the Song Library".')
         expect(all('button')).toHaveLength(0)
         // No number beside the heading; the way to publish one stays.
         expect(text(field('h2'))).toBe('Your published songs')

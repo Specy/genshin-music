@@ -10,7 +10,7 @@
   import { game } from '$game';
   import type { TempoChunk } from '$core/Songs/VisualSong';
   import type { NoteNameType } from '$lib/games/types';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import NoteLabel, { noteLabel } from '$cmp/NoteLabel.svelte';
 
   // The tempo-bracketed sheet-music frame row the sheet-visualizer page renders - one call per
   // `VisualSong` chunk, each producing 1+ column tiles (tempo-changer brackets can group several
@@ -22,6 +22,9 @@
     colorByRow,
     from = 0,
     to,
+    offset = 0,
+    section = null,
+    frameLabel,
   }: {
     chunk: TempoChunk;
     rows: number;
@@ -38,6 +41,18 @@
      */
     from?: number;
     to?: number;
+    /** Where the cell of column `from` stands in the whole sheet's drawing order, which `section` counts in. */
+    offset?: number;
+    /**
+     * The part of the song a listen plays, by the first and last of its frames in the whole sheet's
+     * drawing order: a bracket at each end, the frames outside it dimmed. Null for none.
+     */
+    section?: { readonly first: number; readonly last: number } | null;
+    /**
+     * Each frame a button of this name, which a host's own handler on the sheet answers (the Sheet
+     * Visualizer's frame menu); left out, the frames are only drawn.
+     */
+    frameLabel?: string;
   } = $props();
 
   function getBackgroundColor(tempoChanger: number) {
@@ -97,10 +112,20 @@
 </script>
 
 {#each drawn as { index, column, filledNotes, outerStyle } (index)}
-  <div
-    class={keyboardLayout === '1 2 3'
-      ? 'frame-outer-background jianpu-mode'
-      : 'frame-outer-background'}
+  {@const frame = offset + index - from}
+  <svelte:element
+    this={frameLabel === undefined ? 'div' : 'button'}
+    type={frameLabel === undefined ? undefined : 'button'}
+    aria-label={frameLabel}
+    aria-haspopup={frameLabel === undefined ? undefined : 'menu'}
+    class={[
+      'frame-outer-background',
+      keyboardLayout === '1 2 3' && 'jianpu-mode',
+      frameLabel !== undefined && 'frame-button',
+      section !== null && (frame < section.first || frame > section.last) && 'frame-outside',
+      section !== null && frame === section.first && 'frame-section-first',
+      section !== null && frame === section.last && 'frame-section-last',
+    ]}
     style={outerStyle}
   >
     <div class={['frame-outer', column.notes.length === 0 && 'visualizer-ball']}>
@@ -122,18 +147,21 @@
                 ? `;background-color:var(--sheet-row-color-${f.rowIndex})`
                 : ''}"
             >
-              {keyboardLayout !== 'No Text'
-                ? noteLabelForDisplay(
+              {#if keyboardLayout !== 'No Text'}
+                <NoteLabel
+                  side="1.2em"
+                  label={noteLabel(
                     baseInstrument.getNoteText(f.cell, keyboardLayout, 'C'),
                     keyboardLayout
-                  )
-                : ''}
+                  )}
+                />
+              {/if}
             </div>
           {/each}
         </div>
       {/if}
     </div>
-  </div>
+  </svelte:element>
 {/each}
 
 <style>
@@ -164,17 +192,74 @@
      into sight does not change the page's height. `--sheet-frame-ratio` is the host's to set when it
      needs the number too; 1.5 is near the old padding-drawn shape at the sizes a sheet is read at. */
   .frame-outer-background {
+    position: relative;
     width: 100%;
     aspect-ratio: var(--sheet-frame-ratio, 1.5);
     padding: 0.25rem;
   }
 
+  /* A frame that opens its menu: the button's own look taken away, so it is drawn as the frame. */
+  .frame-button {
+    display: block;
+    margin: 0;
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .frame-button:focus-visible {
+    outline: 2px solid var(--icon-color, var(--accent));
+    outline-offset: -2px;
+    border-radius: 0.5rem;
+  }
+
+  /* THE SECTION, as the Player's sheet draws it: frames outside it dimmed, still pressable, and a
+     bracket in the accent around its first and last frames, in the room the cell's padding leaves
+     around the frame (a block of frames clips what goes past it, content-visibility). */
+  .frame-outside {
+    opacity: 0.45;
+  }
+
+  .frame-section-first::before,
+  .frame-section-last::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 32%;
+    border: 0.15rem solid var(--accent);
+    pointer-events: none;
+  }
+
+  .frame-section-first::before {
+    left: 0;
+    border-right: none;
+    border-radius: 0.55rem 0 0 0.55rem;
+  }
+
+  .frame-section-last::after {
+    right: 0;
+    border-left: none;
+    border-radius: 0 0.55rem 0.55rem 0;
+  }
+
+  /* THE FRAME'S FILL IS THE HOST'S TO CHOOSE, through `--sheet-frame-fill` (a frame with notes)
+     and `--sheet-rest-fill` (a rest's, bare unless set), and never by a rule of its own on these
+     elements: such a rule ties with the heard frame's outline below, and wherever the host's
+     stylesheet came later the outline was gone.
+     ITS EDGE, a 1px ring outside it in the primary a step toward contrast (lighter on a dark
+     theme, darker on a light one), so a frame reads off the panel under it (user, 2026-12-08):
+     a ring and not the border, which stays the heard frame's accent mark, and which would change
+     the frame's size. The Player's frames (SheetFrame) wear the same. A rest's frame has one only
+     where the host draws it as a tile (`--sheet-rest-edge`, with its `--sheet-rest-fill`). */
   .frame-outer {
     border-radius: 0.4rem;
-    background-color: var(--primary);
+    background-color: var(--sheet-frame-fill, var(--primary));
     width: 100%;
     height: 100%;
-    border: solid var(--primary) 0.18rem;
+    border: solid var(--sheet-frame-fill, var(--primary)) 0.18rem;
+    box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
     position: relative;
   }
 
@@ -216,8 +301,9 @@
     justify-content: center;
     align-items: center;
     height: 100%;
-    border-color: transparent;
-    background-color: transparent;
+    border-color: var(--sheet-rest-fill, transparent);
+    background-color: var(--sheet-rest-fill, transparent);
+    box-shadow: 0 0 0 1px var(--sheet-rest-edge, transparent);
   }
 
   .visualizer-ball div {
@@ -251,10 +337,26 @@
     .frame-outer {
       background-color: white !important;
       border: solid 0.1rem black;
+      box-shadow: none;
+    }
+
+    /* nor the listen's mark: the paper is the sheet, not where a listen had got to */
+    .frame-outer-background:global([data-heard]) .frame-outer {
+      border-color: black;
     }
 
     .visualizer-ball {
       border: none !important;
+    }
+
+    /* a listen's section is the screen's: on paper every frame is the sheet */
+    .frame-outside {
+      opacity: 1;
+    }
+
+    .frame-section-first::before,
+    .frame-section-last::after {
+      display: none;
     }
   }
 </style>

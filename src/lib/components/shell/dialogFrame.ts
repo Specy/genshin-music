@@ -13,8 +13,14 @@ export type DialogHead =
   | { readonly question: string; readonly title?: never; readonly text?: never }
   | { readonly title: string; readonly text?: string; readonly question?: never };
 
-/** How the frame is laid out: its width, and where the answers sit. */
-export type DialogLook = Pick<AnswersLook, 'width' | 'actions'>;
+/**
+ * How the frame is laid out: its width, and where the answers sit. `minWidth`, a CSS length, is the
+ * least the frame is wide, over either width (for answers that should stand in one row); it is still
+ * no wider than the screen, a rem short of each side.
+ */
+export type DialogLook = Pick<AnswersLook, 'width' | 'actions'> & {
+  readonly minWidth?: string;
+};
 
 /**
  * How a dialog closes unanswered: `onclose`, which Escape and Back call (closesOnBack; for one of

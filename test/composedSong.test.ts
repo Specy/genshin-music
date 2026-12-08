@@ -643,6 +643,112 @@ describe('merging a layer folds its notes into another and retires its slot', ()
 })
 
 /**
+ * The layer panel's reorder, from a drag across any number of rows or from the up/down arrows.
+ * A track moves WHOLE - its roster entry with every setting on it, and its notes - and every track
+ * between the two indexes slides one place to make room.
+ */
+describe('moving a layer reorders the roster and its notes together', () => {
+    /** The absolute Note Number a button of the default instrument enters at Basepoint C. */
+    const numberOf = (button: number) => INSTRUMENTS_DATA[INSTRUMENTS[0]].notes[button].sounding
+
+    /** Four layers named a-d, each holding one note on its own button and column. */
+    function fourLayers() {
+        const song = new ComposedSong('move', [INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0], INSTRUMENTS[0]])
+        ;['a', 'b', 'c', 'd'].forEach((alias, track) => {
+            song.setInstrument(track, new InstrumentData({name: INSTRUMENTS[0], alias}))
+            song.addNoteAt(track, track, numberOf(track))
+        })
+        return song
+    }
+
+    /** Which layer (by alias) each column's one note now sits on. */
+    const ownerOfEachNote = (song: ComposedSong) =>
+        [0, 1, 2, 3].map((column) => song.instruments[song.columns[column].notes[0].trackIndex].alias)
+
+    it('down the list: the tracks in between move up one place', () => {
+        const song = fourLayers()
+
+        song.moveTrack(0, 2)
+
+        expect(song.instruments.map((instrument) => instrument.alias)).toEqual(['b', 'c', 'a', 'd'])
+        //every note still belongs to the layer it was written on
+        expect(ownerOfEachNote(song)).toEqual(['a', 'b', 'c', 'd'])
+    })
+
+    it('up the list: the tracks in between move down one place', () => {
+        const song = fourLayers()
+
+        song.moveTrack(3, 1)
+
+        expect(song.instruments.map((instrument) => instrument.alias)).toEqual(['a', 'd', 'b', 'c'])
+        expect(ownerOfEachNote(song)).toEqual(['a', 'b', 'c', 'd'])
+    })
+
+    it('rewrites no Note Number, even across instruments and Basepoints', () => {
+        //the track takes its own instrument and Basepoint with it, so every note is still in the
+        //terms it was written in: a move is not a merge, and nothing is restated by key
+        const song = new ComposedSong('move terms', [INSTRUMENTS[0], INSTRUMENTS[INSTRUMENTS.length - 1]])
+        song.setInstrument(1, new InstrumentData({name: INSTRUMENTS[INSTRUMENTS.length - 1], pitch: 'Bb'}))
+        song.addNoteAt(0, 0, numberOf(1), 3)
+        song.addNoteAt(0, 1, numberOf(2))
+
+        song.moveTrack(1, 0)
+
+        expect(song.columns[0].notesOfTrack(0).map((note) => [note.id, note.span])).toEqual([[numberOf(2), 1]])
+        expect(song.columns[0].notesOfTrack(1).map((note) => [note.id, note.span])).toEqual([[numberOf(1), 3]])
+        expect(song.instruments[0].pitch).toBe('Bb')
+    })
+
+    it('every per-layer setting travels with the layer', () => {
+        const song = fourLayers()
+        const moved = new InstrumentData({
+            name: INSTRUMENTS[0],
+            alias: 'mine',
+            volume: 42,
+            pitch: 'D',
+            icon: 'line',
+            muted: true,
+            solo: true,
+            reverbOverride: true,
+            visible: false,
+        })
+        song.setInstrument(1, moved)
+
+        song.moveTrack(1, 3)
+
+        expect(song.instruments[3].serialize()).toEqual(moved.serialize())
+    })
+
+    it('is one Undo Step that puts the order back', () => {
+        const song = fourLayers()
+        const history = song.attachHistory()
+        const before = song.serialize()
+
+        song.moveTrack(0, 3)
+        expect(history.canUndo).toBe(true)
+        song.undo()
+
+        //ONE undo takes back the roster and every retagged note
+        expect(song.serialize()).toEqual(before)
+        expect(history.canUndo).toBe(false)
+    })
+
+    it('refuses an index that addresses no layer, and a layer moved onto itself', () => {
+        const song = fourLayers()
+        const history = song.attachHistory()
+        const before = song.serialize()
+
+        song.moveTrack(2, 2)
+        song.moveTrack(0, 9)
+        song.moveTrack(-1, 0)
+
+        expect(song.serialize()).toEqual(before)
+        //and none of the three left a Step for Ctrl+Z to eat
+        expect(history.canUndo).toBe(false)
+    })
+})
+
+/**
  * `breakpoints` holds column INDEXES, so it goes stale the moment the column array shrinks under
  * it. serialize() writes whatever is in the array, and the composer's UI simply never draws a
  * marker it cannot place - so a stale entry is invisible until it is already in IndexedDB, which

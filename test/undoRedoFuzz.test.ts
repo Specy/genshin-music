@@ -471,21 +471,12 @@ const OPS: Op[] = [
         },
     },
     {
-        name: 'swapLayer',
-        weight: 1,
+        name: 'moveTrack',
+        weight: 3,
         when: ({song}) => song.instruments.length > 1,
         run: ({song, rng}) => {
-            const [a, b] = twoTracks(song, rng)
-            song.swapLayer(rng.int(1, song.columns.length), rng.int(0, song.columns.length - 1), a, b)
-        },
-    },
-    {
-        name: 'swapTracks',
-        weight: 2,
-        when: ({song}) => song.instruments.length > 1,
-        run: ({song, rng}) => {
-            const [a, b] = twoTracks(song, rng)
-            song.swapTracks(a, b)
+            const [from, to] = twoTracks(song, rng)
+            song.moveTrack(from, to)
         },
     },
     {
@@ -515,15 +506,6 @@ const OPS: Op[] = [
         name: 'setInstrument',
         weight: 4,
         run: ({song, rng}) => song.setInstrument(randomTrack(song, rng), randomInstrument(rng)),
-    },
-    {
-        name: 'swapInstruments',
-        weight: 1,
-        when: ({song}) => song.instruments.length > 1,
-        run: ({song, rng}) => {
-            const [a, b] = twoTracks(song, rng)
-            song.swapInstruments(a, b)
-        },
     },
     {name: 'ensureInstruments', weight: 1, run: ({song}) => song.ensureInstruments()},
     // ---- scalars ---------------------------------------------------------------------------
@@ -555,7 +537,15 @@ const OPS: Op[] = [
     {name: 'eraseColumns (an empty selection)', recordsNothing: true, run: ({song, rng}) => song.eraseColumns([], randomLayer(song, rng))},
     {name: 'toggleBreakpoint (not a column index)', recordsNothing: true, run: ({song}) => song.toggleBreakpoint(-1)},
     {name: 'setInstrument (no such layer)', recordsNothing: true, run: ({song, rng}) => song.setInstrument(999, randomInstrument(rng))},
-    {name: 'swapInstruments (no such layer)', recordsNothing: true, run: ({song}) => song.swapInstruments(0, 999)},
+    {name: 'moveTrack (no such layer)', recordsNothing: true, run: ({song}) => song.moveTrack(0, 999)},
+    {
+        name: 'moveTrack (onto itself)',
+        recordsNothing: true,
+        run: ({song, rng}) => {
+            const track = randomTrack(song, rng)
+            song.moveTrack(track, track)
+        },
+    },
     {
         name: 'mergeTrackInto (a layer into itself)',
         recordsNothing: true,

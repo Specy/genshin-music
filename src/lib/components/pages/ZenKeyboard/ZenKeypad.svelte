@@ -8,7 +8,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import { noteLabel } from '$cmp/NoteLabel.svelte';
   import { zenKeyboardStore } from '$stores/ZenKeyboardStore.svelte';
   import { createKeyboardListener } from '$stores/KeybindsStore.svelte';
   import type { Instrument, ObservableNote } from '$lib/audio/Instrument.svelte';
@@ -75,10 +75,7 @@
     <ZenNote
       keyPadding={keySpacing}
       instrumentName={instrument.name}
-      noteText={noteLabelForDisplay(
-        instrument.getNoteText(button, noteNameType, pitch),
-        noteNameType
-      )}
+      noteText={noteLabel(instrument.getNoteText(button, noteNameType, pitch), noteNameType)}
       noteImage={note.noteImage}
       {note}
       onClick={onNoteClick}

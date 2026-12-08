@@ -287,7 +287,7 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(rows()).toHaveLength(1))
         const download = rows()[0].querySelector<HTMLButtonElement>('.song-card-download')
         download?.click()
-        await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in the Player'))
+        await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in Play & Practice'))
         const kept = (await songService.getSongs()).find(song => song.library?.downloadedFrom?.id === id)
 
         // Open's look-up is held until a read in the background has started and ended.

@@ -11,9 +11,10 @@
    * starts a listen, which the Player's page has no mini player to stop. Download takes it into the
    * person's songs. A song plays once loaded only if the person still wants it (playLoaded).
    * The library is read only once the tab is open. Placed behind the switch (MusicPart, in
-   * PlayerMenu.svelte), which shows the old tab while it is off.
+   * PlayerMenu.svelte), which shows the old tab while it is off. The Sheet Visualizer has the same
+   * tab, its songs' sheets shown in the place of playing them (`picked`, `openedAs`).
    */
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import { game } from '$game';
   import IconSearch from '~icons/fa6-solid/magnifying-glass';
   import IconSpinner from '~icons/fa6-solid/spinner';
@@ -60,13 +61,23 @@
     open,
     play,
     recording = false,
+    picked,
+    openedAs = 'play',
   }: {
     /** Whether the tab is shown: the library is read only then. */
     open: boolean;
-    /** Plays a song on the Player's keyboard, from its start. */
+    /** Plays a song on the Player's keyboard, from its start (or shows its sheet: `picked`). */
     play: (song: RecordedSong | ComposedSong, start: number) => void;
     /** Whether the Player is recording notes: a song played would take the recording's place. */
     recording?: boolean;
+    /** What a row's buttons say where `play` does not play the song (LibrarySongRow's `picked`). */
+    picked?: {
+      readonly icon: Component;
+      readonly label: string;
+      readonly name: (title: string) => string;
+    };
+    /** How a song opened from the tab is counted (library.song.opened). */
+    openedAs?: 'play' | 'sheet';
   } = $props();
 
   type Listed =
@@ -236,7 +247,7 @@
       }
       if (playerStore.state.key !== pressed) return;
       play(loaded, 0);
-      emit('library.song.opened', { detail: 'play' });
+      emit('library.song.opened', { detail: openedAs });
     } finally {
       playing = null;
       logger.hidePill();
@@ -381,6 +392,7 @@
                 downloading={downloadsUnderWay.has(song.id)}
                 unavailable={online ? null : t('library_song:offline')}
                 playing={playing === song.id}
+                {picked}
                 onTitle={(chosen) => void playLoaded(chosen, () => publishedSong(chosen))}
                 onPlay={(chosen) => void playLoaded(chosen, () => publishedSong(chosen))}
                 onDownload={(chosen) => void download(chosen)}

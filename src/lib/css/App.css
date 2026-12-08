@@ -865,10 +865,10 @@ html:has(.default-page-scroll) {
   width: 3px;
 }
 
-/* THE PANEL IS TRANSLUCENT ON PURPOSE, and it is what makes the blur below visible: `.side-menu-open`
-   already sets `--backdrop-amount: 4px` and runs `delayBackdrop`, but a fully opaque fill leaves
-   nothing for the filter to blur, so over a live canvas (composer, vsrg composer) the panel read as a
-   flat slab. `rgba(var(--<name>-rgb), <alpha>)` is how every other floating panel in the app spells
+/* THE PANEL IS TRANSLUCENT ON PURPOSE, and it is what makes the blur below visible: the panel blurs
+   what is under it (its backdrop-filter), but a fully opaque fill leaves nothing for the filter to
+   blur, so over a live canvas (composer, vsrg composer) the panel read as a flat slab.
+   `rgba(var(--<name>-rgb), <alpha>)` is how every other floating panel in the app spells
    it - ComposerTools and MidiParser both use 0.9 - and the `-rgb` twin is minted per theme colour by
    ThemeVars.svelte. It carries no alpha of its own, so a theme that authored one into its
    `menu_background` lands on 0.9 here like all the others, which is also what keeps the text legible
@@ -881,9 +881,6 @@ html:has(.default-page-scroll) {
   height: 100%;
   background-color: rgba(var(--menu-background-rgb), 0.9);
   color: var(--menu-background-text);
-  transform: scale(0.9) translateX(0);
-  transition: all 0.3s;
-  opacity: 0;
   /* No padding above or below: `--side-menu-pad-y` is the scroller's own (`.panel-content-wrapper`),
      so content scrolled past it fades out at the panel's edge instead of being cut a padding short
      of it. At rest everything sits where the panel's padding put it. */
@@ -892,16 +889,61 @@ html:has(.default-page-scroll) {
   display: flex;
   left: calc(var(--panel-size) * -1);
   position: fixed;
+  /* THE OPENING, as the App's selects open (AppSelect): the panel stands where it stands open in
+     both states, its blur on from the first frame, and grows out of the rail, from 85% of its width
+     to all of it, while what is in it fades in. Closing, it shrinks back while it and what is in it
+     fade out, and is hidden once they have (visibility, so nothing in a closed panel takes the
+     focus). Transform and opacity alone, which the compositor runs on its own: the blurred surface
+     is never faded as it opens (that would show its blur only at the end, as `delayBackdrop` did
+     here), and nothing that lays the page out differs between the two states. */
+  transform: translateX(calc(var(--panel-size) + var(--menu-size))) scaleX(0.85);
+  transform-origin: left center;
+  opacity: 0;
+  visibility: hidden;
+  /* lifted off what it slides over, the shadow falling from its open edge */
+  box-shadow: 0.5rem 0 1.375rem rgb(0 0 0 / 0.35);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  transition:
+    transform 240ms cubic-bezier(0.3, 0.6, 0.3, 1),
+    opacity 240ms cubic-bezier(0.3, 0.6, 0.3, 1),
+    visibility 0s linear 240ms;
+}
+
+/* What is in the panel fades in as it opens and out as it closes, and a tab chosen in it fades in
+   as it shows. */
+.side-menu > * {
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.3, 0.6, 0.3, 1);
 }
 
 .side-menu-open {
-  transform: scale(1) translateX(calc(var(--panel-size) + var(--menu-size)));
+  transform: translateX(calc(var(--panel-size) + var(--menu-size))) scaleX(1);
   opacity: 1;
-  /* lifted off what it slides over, the shadow falling from its open edge */
-  box-shadow: 0.5rem 0 1.375rem rgb(0 0 0 / 0.35);
-  --backdrop-amount: 4px;
-  animation: delayBackdrop calc(0.3s * 1.2);
-  animation-fill-mode: forwards;
+  visibility: visible;
+  /* Opening, the surface is there at once, blurred: only the grow runs (and what is in it fades). */
+  transition:
+    transform 240ms cubic-bezier(0.3, 0.6, 0.3, 1),
+    visibility 0s;
+}
+
+.side-menu-open > * {
+  opacity: 1;
+}
+
+/* A tab's panel is `display: none` until it is chosen, and an element just shown has no style to
+   change from, so without this the one the menu opens on, or a tab chosen in it, would stand there
+   at once instead of fading in. */
+@starting-style {
+  .side-menu-open > * {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-menu {
+    transform: translateX(calc(var(--panel-size) + var(--menu-size)));
+  }
 }
 
 .menu-item {
@@ -988,8 +1030,9 @@ html:has(.default-page-scroll) {
 }
 
 .menu-panel-visible {
+  /* A tab chosen in an open menu slides in, from MenuPanel.svelte: not here, where it would also
+     run as the menu opens on it and take the opening's fade over. */
   display: flex;
-  animation: appearLeft 0.3s;
 }
 
 .menu-title {
@@ -1042,18 +1085,6 @@ html:has(.default-page-scroll) {
   display: flex;
   flex-direction: row;
   z-index: 11;
-}
-
-@keyframes appearLeft {
-  from {
-    transform: translateX(-0.5rem) var(--existing-transform,);
-    opacity: 0.6;
-  }
-
-  to {
-    transform: translateX(0) var(--existing-transform,);
-    opacity: 1;
-  }
 }
 
 /* --menu-size/--panel-size root defaults + the bare .icon rule (menu items' icon size), pulled
@@ -1279,11 +1310,12 @@ html:has(.default-page-scroll) {
   }
 
   /* THE PANEL BECOMES A BOTTOM SHEET, by the landscape trick turned through 90 degrees: landscape
-     parks it one panel-width off the LEFT edge (`left: calc(var(--panel-size) * -1)`) and slides
-     it in by its own width plus the rail's; portrait parks it one full height BELOW the viewport
-     (`top: 100%`, so the sheet's top edge starts on the bottom edge) and slides it up by its own
-     height plus the bar's. Both states are reached through the base rule's `transition: all 0.3s`,
-     so the sheet animates in and out exactly as the side panel does.
+     places it one panel-width off the LEFT edge (`left: calc(var(--panel-size) * -1)`) and moves
+     it in by its own width plus the rail's; portrait places it one full height BELOW the viewport
+     (`top: 100%`, so the sheet's top edge starts on the bottom edge) and moves it up by its own
+     height plus the bar's. It stands there open and closed alike, and grows up out of the bar as
+     the side panel grows out of the rail (the base rule's opening); its size and padding are the
+     same in both states, so nothing is laid out again as it opens or closes.
      `height: auto` + a 70vh cap makes the sheet hug short panels instead of always eating most of
      the screen; `.panel-content-wrapper` (overflow-y: scroll, flex: 1) is what scrolls once the
      content outgrows the cap. The rounded corners follow the edge it now enters from. */
@@ -1294,15 +1326,19 @@ html:has(.default-page-scroll) {
     top: 100%;
     height: auto;
     max-height: 70vh;
-    border-radius: 0.5rem 0.5rem 0 0;
-  }
-
-  .side-menu-open {
     min-height: 60vh;
     --side-menu-pad-y: 1rem;
     padding: 0 1rem;
-    transform: scale(1) translateY(calc(-100% - var(--menu-size)));
+    border-radius: 0.5rem 0.5rem 0 0;
+    /* Where it stands open, growing up out of the bar from 85% of its height (the landscape
+       panel's opening, turned through 90 degrees). */
+    transform: translateY(calc(-100% - var(--menu-size))) scaleY(0.85);
+    transform-origin: center bottom;
     box-shadow: 0 -0.5rem 1.375rem rgb(0 0 0 / 0.35);
+  }
+
+  .side-menu-open {
+    transform: translateY(calc(-100% - var(--menu-size))) scaleY(1);
   }
 
   /* Page content must not end up under the bar. `.default-page` is the wrapper every de-warned
@@ -1315,6 +1351,12 @@ html:has(.default-page-scroll) {
 
   .default-page.default-page-floating-bar {
     padding-bottom: calc(var(--menu-size) + 5.25rem);
+  }
+}
+
+@media screen and (orientation: portrait) and (prefers-reduced-motion: reduce) {
+  .side-menu {
+    transform: translateY(calc(-100% - var(--menu-size)));
   }
 }
 
@@ -2906,7 +2948,10 @@ select {
    lags, and over any other theme's flat colour it adds nothing; so with any theme but the App's
    own default ThemeVars publishes `--glass-filter: none` and nothing of the glass carries a
    backdrop-filter. A component that draws the glass itself writes its filter as
-   `var(--glass-filter, blur(...))` to follow the same rule.
+   `var(--glass-filter, blur(...))` to follow the same rule. What floats over the page (the lists,
+   menus, toasts, dialogs, popovers and tooltips) is the exception: ThemeVars' FLOATING SURFACES
+   draw it at no less than 92% opaque and blur under it whatever the theme, where it is still
+   see-through.
    ================================================================================== */
 .theme-vars-root {
   --glass-opacity: 0.7;

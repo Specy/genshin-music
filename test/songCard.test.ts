@@ -266,7 +266,7 @@ describe('Download', () => {
     it('once the song is in the person\'s songs, shows a check, says so, and opens their copy in the Player', () => {
         show(songOf(), {downloaded: 'own-song-1'})
         expect(download().classList.contains('song-card-has')).toBe(true)
-        expect(download().getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in the Player')
+        expect(download().getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in Play & Practice')
         download().click()
         expect(onOpen).toHaveBeenCalledTimes(1)
         expect(onOpen.mock.calls[0][0].id).toBe('song00000000000001')

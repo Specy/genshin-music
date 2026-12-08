@@ -31,7 +31,7 @@
 </script>
 
 {#if rendered !== null || music.on || starting}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll showBack songsMenu>
     {#if rendered === null && !music.on}
       <PageMetadata
         image={SHARE_IMAGES.library}

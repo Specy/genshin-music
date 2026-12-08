@@ -309,19 +309,28 @@ const CASES: PublishCase[] = [
         run: song => song.switchLayer(5, 0, 1, 0),
     },
     {
-        name: 'swapLayer',
-        publishes: ['structure'],
-        touches: 'all',
-        run: song => song.swapLayer(5, 0, 0, 1),
-    },
-    {
-        //the layer panel's up/down: swapLayer + swapInstruments as ONE call (ADR-0013), so it
-        //publishes the union of the two rows around it - and each column still moves by exactly 1,
-        //which is what says the roster half did not bump the graph a second time
-        name: 'swapTracks',
+        //the layer panel's reorder: notes AND roster as ONE call (ADR-0013), so it publishes both
+        //families - and each column still moves by exactly 1, which is what says the roster half
+        //did not bump the graph a second time
+        name: 'moveTrack',
+        label: 'down',
         publishes: ['structure', 'instruments'],
         touches: 'all',
-        run: song => song.swapTracks(0, 1),
+        run: song => song.moveTrack(0, 1),
+    },
+    {
+        name: 'moveTrack',
+        label: 'up',
+        publishes: ['structure', 'instruments'],
+        touches: 'all',
+        run: song => song.moveTrack(1, 0),
+    },
+    {
+        name: 'moveTrack',
+        label: 'onto itself',
+        publishes: [],
+        touches: 'none',
+        run: song => song.moveTrack(1, 1),
     },
     // ---- roster ----------------------------------------------------------------------------
     {
@@ -410,18 +419,11 @@ const CASES: PublishCase[] = [
         run: song => song.changeBasepoint(5, 'D'),
     },
     {
-        name: 'swapInstruments',
-        label: 'existing layers',
-        publishes: ['instruments'],
-        touches: 'none',
-        run: song => song.swapInstruments(0, 1),
-    },
-    {
-        name: 'swapInstruments',
+        name: 'moveTrack',
         label: 'no such layer',
         publishes: [],
         touches: 'none',
-        run: song => song.swapInstruments(0, 9),
+        run: song => song.moveTrack(0, 9),
     },
     {
         name: 'ensureInstruments',

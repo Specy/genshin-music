@@ -11,7 +11,9 @@
   // over, or leave the song. Mounted for as long as the run is paused and not counting down, so
   // its start is its opening (DialogFrame's `modal` note). It is the App's dialog frame on purpose:
   // that is what makes Escape and Back resume (its `close`), and keeps the lanes' keys from
-  // reaching the game behind it while it is up, so nothing is pressed into a paused run.
+  // reaching the game behind it while it is up, so nothing is pressed into a paused run. It is as
+  // wide as its three answers in one row need in the language with the longest (Indonesian, about
+  // 30.5rem; English about 23.5rem), clamped by the screen, under which they wrap.
   interface VsrgPlayerPauseMenuProps {
     onResume: () => void;
     onRestart: () => void;
@@ -41,7 +43,7 @@
 <DialogFrame
   surface="vsrg-player.pause"
   bind:overlay
-  look={{ actions: 'end' }}
+  look={{ actions: 'end', minWidth: '32rem' }}
   head={{ title: t('vsrg_player:paused') }}
   close={{ onclose: onResume }}
   modal={{

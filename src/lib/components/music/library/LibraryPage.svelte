@@ -40,7 +40,7 @@
   import Chip from '../../inputs/Chip.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
-  import { miniPlayerParts } from '../miniPlayerParts.svelte';
+  import { MINI_PLAYER_TOOLTIP, miniPlayerParts } from '../miniPlayerParts.svelte';
   import LibraryFilters from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibraryEarlier from './LibraryEarlier.svelte';
@@ -784,7 +784,7 @@
       {:else}
         <IconDownload />
       {/if}
-      <Tooltip position="top" style="right:0;white-space:nowrap">
+      <Tooltip position="top" style={MINI_PLAYER_TOOLTIP}>
         {has !== null ? t('library:in_your_songs') : t('common:download')}
       </Tooltip>
     </button>

@@ -9,6 +9,7 @@
   import type { ApproachingNote } from '$core/Songs/SongClasses';
   import GenshinNoteBorder from '$cmp/GenshinNoteBorder.svelte';
   import SvgNote from '$cmp/SvgNote.svelte';
+  import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
   import { RING_SCALE, RING_STROKE, RING_VIEWBOX, ringGeometry } from '$lib/games/noteShape';
 
@@ -34,7 +35,7 @@
       instrument: InstrumentName;
     };
     approachingNotes: ApproachingNote[];
-    noteText: string;
+    noteText: NoteLabelValue;
     hideNote: boolean;
     handleClick: (note: ObservableNote) => void;
     handleRelease?: (note: ObservableNote) => void;
@@ -262,7 +263,7 @@
       ></div>
     {/if}
     <div class={game.notes.cssClasses.noteName} style="color:{textColor}">
-      {noteText}
+      <NoteLabel label={noteText} />
     </div>
   </div>
 </button>

@@ -77,6 +77,7 @@
   import IconClock from '~icons/lucide/clock';
   import IconStar from '~icons/fa6-solid/star';
   import IconSpinner from '~icons/fa6-solid/spinner';
+  import type { Component } from 'svelte';
   import IconPlay from '~icons/fa6-solid/play';
   import IconMusic from '~icons/fa6-solid/music';
   import AppLink from '../../AppLink.svelte';
@@ -103,6 +104,7 @@
     onTitle,
     onPlay,
     playing = false,
+    picked,
     unavailable = null,
     withAuthor = true,
   }: {
@@ -125,6 +127,16 @@
     onPlay?: (song: LibrarySong) => void;
     /** Whether the song `onPlay` asked for is loading. */
     playing?: boolean;
+    /**
+     * What `onPlay`, `onTitle` and `onOpen` do where it is not playing the song (the Sheet
+     * Visualizer's tab shows its sheet): its icon, its word under the pointer, and the name of its
+     * buttons for a song, `title`. Left out, they play it.
+     */
+    picked?: {
+      readonly icon: Component;
+      readonly label: string;
+      readonly name: (title: string) => string;
+    };
     /** Why Download cannot be pressed now, such as no connection; null when it can. */
     unavailable?: string | null;
     /** False on the author's own page, where every row's author is the page's. */
@@ -169,11 +181,13 @@
       <button
         type="button"
         class={['library-row-listen', 'library-row-play', hasTooltip(true)]}
-        aria-label={t('library_reading:play_song', { song_name: song.title })}
+        aria-label={picked?.name(song.title) ??
+          t('library_reading:play_song', { song_name: song.title })}
         onclick={() => onPlay(song)}
       >
-        {#if playing}<IconSpinner class="listen-spinner" />{:else}<IconPlay />{/if}
-        <Tooltip style="left:0;white-space:nowrap">{t('common:play')}</Tooltip>
+        {#if playing}<IconSpinner class="listen-spinner" />{:else if picked}<picked.icon
+          />{:else}<IconPlay />{/if}
+        <Tooltip style="left:0;white-space:nowrap">{picked?.label ?? t('common:play')}</Tooltip>
       </button>
     {:else}
       <ListenButton song={request} round class="library-row-listen" />
@@ -184,9 +198,16 @@
           <button
             type="button"
             class={['library-row-title', 'library-row-title-play']}
-            aria-label={t('library_reading:play_song', { song_name: song.title })}
+            aria-label={picked?.name(song.title) ??
+              t('library_reading:play_song', { song_name: song.title })}
             onclick={() => onTitle(song)}
-            ><IconMusic class="library-row-title-icon" aria-hidden="true" />{song.title}</button
+            >{#if picked}<picked.icon
+                class="library-row-title-icon"
+                aria-hidden="true"
+              />{:else}<IconMusic
+                class="library-row-title-icon"
+                aria-hidden="true"
+              />{/if}{song.title}</button
           >
         {:else}
           <AppLink class="library-row-title" href={songPageOf(song)}>{song.title}</AppLink>
@@ -232,7 +253,7 @@
       type="button"
       class={['library-row-download', hasTooltip(true), { 'library-row-has': downloaded !== null }]}
       aria-label={downloaded !== null
-        ? t('library:open_in_player', { song_name: song.title })
+        ? (picked?.name(song.title) ?? t('library:open_in_player', { song_name: song.title }))
         : downloading
           ? t('library:downloading', { song_name: song.title })
           : unavailable !== null

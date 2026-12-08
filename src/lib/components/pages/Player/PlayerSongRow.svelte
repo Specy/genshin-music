@@ -18,7 +18,13 @@
   import IconCrosshairs from '~icons/fa6-solid/crosshairs';
   import IconCircle from '~icons/fa6-regular/circle';
   import { emit } from '$lib/telemetry';
+  import type { HandedMode } from '$stores/PlayerSongRoute';
 
+  /**
+   * A row of the Player's Songs panel: Play, Practice and Approach, and the "..." menu. On a page
+   * with no Player (PlayerSongsPanel) the three take the song to the Player in their mode
+   * (`functions.open`), and what the row is not given falls back to SavedSongRow's own.
+   */
   let {
     data,
     folders,
@@ -29,34 +35,46 @@
     folders: Folder[];
     currentSongId: string | null;
     functions: {
-      removeSong: (name: string, id: string) => void;
-      renameSong: (newName: string, id: string) => void;
-      toggleMenu: (override?: boolean) => void;
+      removeSong?: (name: string, id: string) => void;
+      renameSong?: (newName: string, id: string) => void;
+      toggleMenu?: (override?: boolean) => void;
       downloadSong: (song: RecordedOrComposed | Midi) => void;
       exportSongAudio: (song: SongStorable) => void;
+      /** Takes the song `id` to the Player in `mode`, from a page that has none. */
+      open?: (id: string, mode: HandedMode) => void;
     };
   } = $props();
 
+  /** Hands the song to the Player in `mode` where this page is not it; answers whether it did. */
+  function handOver(mode: HandedMode): boolean {
+    if (functions.open === undefined || data.id === null) return false;
+    functions.open(data.id, mode);
+    return true;
+  }
+
   async function playSong() {
+    if (handOver('play')) return;
     playerStore.play((await songService.fromStorableSong(data)) as RecordedOrComposed, 0);
     emit('player.song.opened', { detail: 'own' });
-    functions.toggleMenu(false);
+    functions.toggleMenu?.(false);
   }
 
   async function practiceSong() {
+    if (handOver('practice')) return;
     const parsed = (await songService.fromStorableSong(data)) as RecordedOrComposed;
     //composed songs pass 0 (the pre-v4 vestigial `notes` field was always empty on them);
     //PlayerKeyboard falls back to the converted song's real length
     playerStore.practice(parsed, 0, parsed instanceof RecordedSong ? parsed.notes.length : 0);
     emit('player.song.opened', { detail: 'own' });
-    functions.toggleMenu(false);
+    functions.toggleMenu?.(false);
   }
 
   async function approachSong() {
+    if (handOver('approaching')) return;
     const parsed = (await songService.fromStorableSong(data)) as RecordedOrComposed;
     playerStore.approaching(parsed, 0, parsed instanceof RecordedSong ? parsed.notes.length : 0);
     emit('player.song.opened', { detail: 'own' });
-    functions.toggleMenu(false);
+    functions.toggleMenu?.(false);
   }
 
   async function downloadSheet() {
@@ -80,11 +98,11 @@
     surface="player.song-menu"
     onOpen={playSong}
     openTooltip={t('menu:play_song')}
-    rename={(name, id) => functions.renameSong(name, id)}
+    rename={functions.renameSong}
     download={downloadSheet}
     {downloadMidi}
     exportAudio={() => functions.exportSongAudio(data)}
-    remove={(name, id) => functions.removeSong(name, id)}
+    remove={functions.removeSong}
   >
     {#snippet quickActions(open)}
       <div class="song-action-group">

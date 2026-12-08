@@ -19,9 +19,16 @@
    * or offered through miniPlayerParts by the page under the layout's): the Song Library's is
    * Download. A listen that carries the address of its song's page (its request's
    * `page`) has "Open song ›", a link to it, unless that page is the one open. While the song
-   * loads, one status region that stays says so.
+   * loads, one status region that stays says so. A page that plays a part of the song (`section`,
+   * the Sheet Visualizer's) has it drawn on the bar, the rest of the bar dimmed, with a handle at
+   * each of its ends to drag or to move with the arrow keys. A page whose song is there to be
+   * listened to before anything plays (`standby`, the Sheet Visualizer's) has the bar from the
+   * start, ready: play starts its listen, the bar starts it where it is pressed, and it has no
+   * cross; once its listen ends or is closed, it is ready again.
    */
   import { onMount, type Snippet } from 'svelte';
+  import { on } from 'svelte/events';
+  import type { Attachment } from 'svelte/attachments';
   import { beforeNavigate } from '$app/navigation';
   import { onlyShallow } from '$lib/utils/shallowNavigation';
   import { page } from '$app/state';
@@ -34,23 +41,49 @@
   import AppLink from '../AppLink.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip } from '../utility/tooltip';
-  import { leavingOf, listenStore } from '$stores/ListenStore.svelte';
+  import {
+    leavingOf,
+    listenStore,
+    type Listening,
+    type ListenPhase,
+    type ListenRequest,
+  } from '$stores/ListenStore.svelte';
   import { songTime } from '$lib/music/listen/time';
   import { language, t } from '$i18n/binding.svelte';
   import MiniPlayerRoom from './MiniPlayerRoom.svelte';
-  import { miniPlayerLeave, miniPlayerParts } from './miniPlayerParts.svelte';
+  import {
+    MINI_PLAYER_TOOLTIP,
+    miniPlayerLeave,
+    miniPlayerParts,
+    type MiniPlayerSection,
+    type SectionEdge,
+  } from './miniPlayerParts.svelte';
 
   /** How far an arrow key moves the song, in seconds. */
   const STEP_S = 5;
+  /**
+   * How near a section's handle a press on the bar takes the handle rather than the song, in px:
+   * a finger lands beside a handle as often as on it.
+   */
+  const HANDLE_REACH_PX = 12;
 
   let {
     actions,
     room = true,
+    section,
+    standby,
   }: {
     /** The page's own buttons for the song; those offered through miniPlayerParts when left out. */
     actions?: Snippet<[string]>;
     /** Whether it leaves its room under the page's content itself (MiniPlayerRoom). */
     room?: boolean;
+    /** The part of the song the page plays, drawn on the bar with its two handles. */
+    section?: MiniPlayerSection;
+    /**
+     * The page's song, shown ready while nothing is listened to; its `lengthS` is the bar's
+     * length until its listen has loaded.
+     */
+    standby?: ListenRequest;
   } = $props();
   const pageActions = $derived(actions ?? miniPlayerParts.actions);
 
@@ -65,7 +98,24 @@
     listenStore.leavePage(leavingOf(navigation));
   });
 
-  const current = $derived(listenStore.current);
+  /** What the bar shows: the listen, or the page's song ready to be listened to (`standby`). */
+  type Shown = Omit<Listening, 'phase'> & { readonly phase: ListenPhase | 'ready' };
+  const listening = $derived(listenStore.current);
+  const waiting = $derived(listening === null && standby !== undefined ? standby : null);
+  const current = $derived.by((): Shown | null => {
+    if (listening !== null) return listening;
+    if (waiting === null) return null;
+    return {
+      key: waiting.key,
+      name: waiting.name,
+      author: waiting.author,
+      phase: 'ready',
+      positionS: 0,
+      durationS: waiting.lengthS ?? 0,
+      lengthS: waiting.lengthS ?? null,
+      page: waiting.page ?? null,
+    };
+  });
   /** The song's page to link to: none when the listen has none, or when it is the page open. */
   const pageOfSong = $derived(
     current === null || current.page === null || isOpen(current.page) ? null : current.page
@@ -74,15 +124,51 @@
   const durationS = $derived(current?.durationS ?? 0);
   const ready = $derived(current !== null && current.phase !== 'loading' && durationS > 0);
   /**
-   * The bar being dragged: by which pointer, for which song, and to where, shown until it is let
-   * go. Another pointer does not move it, and it is dropped when the song changes under it.
+   * The bar being dragged: by which pointer, for which song, what (the song's place, or one end of
+   * the section), and to where, shown until it is let go. Another pointer does not move it, and it
+   * is dropped when the song changes under it.
    */
   let drag = $state<{
     readonly pointerId: number;
     readonly key: string;
+    readonly what: 'position' | SectionEdge;
     readonly toS: number;
   } | null>(null);
-  const dragged = $derived(drag !== null && drag.key === current?.key ? drag.toS : null);
+  const dragged = $derived(
+    drag !== null && drag.what === 'position' && drag.key === current?.key ? drag.toS : null
+  );
+  /** The section, while it is of the song in the player and the bar can be dragged. */
+  const shownSection = $derived(
+    section !== undefined && ready && current !== null && section.key === current.key
+      ? section
+      : null
+  );
+  const fromShare = $derived(
+    shownSection === null ? 0 : Math.min(1, Math.max(0, shownSection.fromS / durationS))
+  );
+  const toShare = $derived(
+    shownSection === null || shownSection.toS === null
+      ? 1
+      : Math.min(1, Math.max(0, shownSection.toS / durationS))
+  );
+
+  /** The section's two handles: where each is on the bar, and the time it stands at. */
+  const handles = $derived(
+    shownSection === null
+      ? []
+      : [
+          { edge: 'from' as const, share: fromShare, atS: shownSection.fromS },
+          { edge: 'to' as const, share: toShare, atS: shownSection.toS ?? durationS },
+        ]
+  );
+
+  /**
+   * Enters a section handle into the browser's touch adjustment, which otherwise hands a finger
+   * landing beside it to a pressable neighbour (PlayerSlider's `touchAdjustmentTarget`): one real
+   * mousedown listener, not delegated, is what the engine looks for.
+   */
+  const touchAdjustmentTarget: Attachment<HTMLElement> = (element) =>
+    on(element, 'mousedown', () => {});
   let bar: HTMLDivElement | undefined = $state();
   const shownS = $derived(dragged ?? current?.positionS ?? 0);
   const share = $derived(durationS > 0 ? Math.min(1, Math.max(0, shownS / durationS)) : 0);
@@ -116,29 +202,73 @@
     return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * durationS;
   }
 
-  function press(event: PointerEvent) {
+  /** The section's handle a press on the bar at `event` is near enough to take; null for none. */
+  function edgeNear(event: PointerEvent): SectionEdge | null {
+    const box = bar?.getBoundingClientRect();
+    if (shownSection === null || box === undefined || box.width <= 0) return null;
+    const from = Math.abs(event.clientX - (box.left + fromShare * box.width));
+    const to = Math.abs(event.clientX - (box.left + toShare * box.width));
+    const nearest = Math.min(from, to);
+    if (nearest > HANDLE_REACH_PX) return null;
+    return from <= to ? 'from' : 'to';
+  }
+
+  /** A press on the bar, or on one of the section's handles (`edge`). */
+  function press(event: PointerEvent, edge?: SectionEdge) {
     if (!ready || current === null) return;
     // A second finger while one drags the bar is not a second drag.
-    if (dragged !== null && drag?.pointerId !== event.pointerId) return;
-    bar?.setPointerCapture?.(event.pointerId);
-    drag = { pointerId: event.pointerId, key: current.key, toS: secondsAt(event) };
+    if (drag !== null && drag.key === current.key && drag.pointerId !== event.pointerId) return;
+    const what = edge ?? edgeNear(event) ?? 'position';
+    const toS = secondsAt(event);
+    // Captured by what was pressed, whose own handlers then follow the pointer.
+    if (event.currentTarget instanceof Element)
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    drag = { pointerId: event.pointerId, key: current.key, what, toS };
+    if (what !== 'position') shownSection?.move(what, toS, false);
   }
 
   function move(event: PointerEvent) {
-    if (drag?.pointerId === event.pointerId) drag = { ...drag, toS: secondsAt(event) };
+    if (drag?.pointerId !== event.pointerId) return;
+    drag = { ...drag, toS: secondsAt(event) };
+    if (drag.what !== 'position' && section?.key === drag.key)
+      section.move(drag.what, drag.toS, false);
   }
 
   function letGo(event: PointerEvent) {
     if (drag?.pointerId !== event.pointerId) return;
-    const { key } = drag;
+    const { key, what } = drag;
     const to = secondsAt(event);
     drag = null;
-    if (listenStore.current?.key === key) listenStore.seek(to);
+    if (what !== 'position') {
+      if (section?.key === key) section.move(what, to, true);
+    } else if (listenStore.current?.key === key) listenStore.seek(to);
+    // Ready, nothing playing: the bar starts the page's song where it was let go.
+    else if (waiting !== null && waiting.key === key) listenStore.goTo(waiting, to, bar ?? null);
   }
 
-  /** The pointer went, or lost the bar: nothing is dragged any more. */
+  /**
+   * The pointer went, or lost the bar: nothing is dragged any more, and a handle stays where it was
+   * drawn last.
+   */
   function drop(event: PointerEvent) {
-    if (drag?.pointerId === event.pointerId) drag = null;
+    if (drag?.pointerId !== event.pointerId) return;
+    const { key, what, toS } = drag;
+    drag = null;
+    if (what !== 'position' && section?.key === key) section.move(what, toS, true);
+  }
+
+  /** A section handle's arrow keys: one frame later or earlier. */
+  function stepEdge(event: KeyboardEvent, edge: SectionEdge) {
+    if (shownSection === null) return;
+    const direction =
+      event.key === 'ArrowRight' || event.key === 'ArrowUp'
+        ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
+          ? -1
+          : null;
+    if (direction === null) return;
+    event.preventDefault();
+    shownSection.step(edge, direction);
   }
 
   /**
@@ -186,9 +316,15 @@
       type="button"
       class={['mini-player-play', hasTooltip(current.phase !== 'loading')]}
       disabled={current.phase === 'loading'}
-      aria-label={current.phase === 'playing' ? t('common:pause') : t('common:play')}
-      onclick={() => {
-        if (current.phase === 'playing') listenStore.pause();
+      aria-label={current.phase === 'ready'
+        ? t('listen:listen_to', { song_name: current.name })
+        : current.phase === 'playing'
+          ? t('common:pause')
+          : t('common:play')}
+      onclick={(event) => {
+        if (current.phase === 'ready') {
+          if (waiting !== null) void listenStore.listen(waiting, event.currentTarget);
+        } else if (current.phase === 'playing') listenStore.pause();
         else void listenStore.resume();
       }}
     >
@@ -204,7 +340,11 @@
           position="top"
           style="left:50%;translate:-50% 0;width:max-content;white-space:nowrap"
         >
-          {current.phase === 'playing' ? t('common:pause') : t('common:play')}
+          {current.phase === 'ready'
+            ? t('listen:listen')
+            : current.phase === 'playing'
+              ? t('common:pause')
+              : t('common:play')}
         </Tooltip>
       {/if}
     </button>
@@ -231,29 +371,78 @@
       {:else}
         <span class={['mini-player-time', { 'mini-player-waiting': !ready }]}>{position}</span>
       {/if}
-      <div
-        bind:this={bar}
-        class={['mini-player-bar', { 'mini-player-bar-ready': ready }]}
-        role="slider"
-        tabindex={ready ? 0 : -1}
-        aria-label={t('listen:position')}
-        aria-disabled={!ready}
-        aria-valuemin={0}
-        aria-valuemax={Math.round(durationS)}
-        aria-valuenow={Math.round(shownS)}
-        aria-valuetext={t('listen:position_of_duration', { position, duration })}
-        onpointerdown={press}
-        onpointermove={move}
-        onpointerup={letGo}
-        onpointercancel={drop}
-        onlostpointercapture={drop}
-        onkeydown={step}
-      >
-        <div class="mini-player-track">
-          <div class="mini-player-current" style="transform:scaleX({share.toFixed(4)})"></div>
+      <!-- The bar, and the section's handles over it: beside it rather than in it, each a slider of
+           its own, so that no control sits inside another. -->
+      <div class="mini-player-bar-room">
+        <div
+          bind:this={bar}
+          class={['mini-player-bar', { 'mini-player-bar-ready': ready }]}
+          role="slider"
+          tabindex={ready ? 0 : -1}
+          aria-label={t('listen:position')}
+          aria-disabled={!ready}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(durationS)}
+          aria-valuenow={Math.round(shownS)}
+          aria-valuetext={t('listen:position_of_duration', { position, duration })}
+          onpointerdown={(event) => press(event)}
+          onpointermove={move}
+          onpointerup={letGo}
+          onpointercancel={drop}
+          onlostpointercapture={drop}
+          onkeydown={step}
+        >
+          <div class="mini-player-track">
+            {#if shownSection !== null}
+              <!-- The section, its track a step lighter than the rest, under what has played. -->
+              <div
+                class="mini-player-inside"
+                style="left:{(fromShare * 100).toFixed(2)}%;width:{(
+                  (toShare - fromShare) *
+                  100
+                ).toFixed(2)}%"
+              ></div>
+            {/if}
+            <div class="mini-player-current" style="transform:scaleX({share.toFixed(4)})"></div>
+          </div>
+          {#if shownSection !== null}
+            <!-- What is outside the section, dimmed over the track and what has played. -->
+            <div
+              class="mini-player-outside"
+              style="left:0;width:{(fromShare * 100).toFixed(2)}%"
+            ></div>
+            <div
+              class="mini-player-outside"
+              style="left:{(toShare * 100).toFixed(2)}%;right:0"
+            ></div>
+          {/if}
+          {#if ready}
+            <div class="mini-player-thumb" style="left:{(share * 100).toFixed(2)}%"></div>
+          {/if}
         </div>
-        {#if ready}
-          <div class="mini-player-thumb" style="left:{(share * 100).toFixed(2)}%"></div>
+        {#if shownSection !== null}
+          {#each handles as handle (handle.edge)}
+            <div
+              class={['mini-player-edge', `mini-player-edge-${handle.edge}`]}
+              style="left:{(handle.share * 100).toFixed(2)}%"
+              role="slider"
+              tabindex="0"
+              aria-label={handle.edge === 'from'
+                ? t('listen:section_start')
+                : t('listen:section_end')}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(durationS)}
+              aria-valuenow={Math.round(handle.atS)}
+              aria-valuetext={songTime(handle.atS, language())}
+              {@attach touchAdjustmentTarget}
+              onpointerdown={(event) => press(event, handle.edge)}
+              onpointermove={move}
+              onpointerup={letGo}
+              onpointercancel={drop}
+              onlostpointercapture={drop}
+              onkeydown={(event) => stepEdge(event, handle.edge)}
+            ></div>
+          {/each}
         {/if}
       </div>
       {#if !loading}
@@ -270,17 +459,18 @@
           <IconChevronRight aria-hidden="true" />
         </AppLink>
       {/if}
-      <button
-        type="button"
-        class={['mini-player-close', hasTooltip(true)]}
-        aria-label={t('listen:close_player')}
-        onclick={close}
-      >
-        <IconXmark />
-        <Tooltip position="top" style="right:0;white-space:nowrap"
-          >{t('listen:close_player')}</Tooltip
+      <!-- Nothing to stop while the page's song is only ready. -->
+      {#if current.phase !== 'ready'}
+        <button
+          type="button"
+          class={['mini-player-close', hasTooltip(true)]}
+          aria-label={t('listen:close_player')}
+          onclick={close}
         >
-      </button>
+          <IconXmark />
+          <Tooltip position="top" style={MINI_PLAYER_TOOLTIP}>{t('listen:close_player')}</Tooltip>
+        </button>
+      {/if}
     </div>
   </div>
 {/if}
@@ -472,12 +662,17 @@
     font-weight: 600;
   }
 
+  /* The bar's place in the row, which the section's handles are drawn over too. */
+  .mini-player-bar-room {
+    position: relative;
+    flex: 1;
+    min-width: 3rem;
+  }
+
   /* A thin track, what has played in the accent, and a round thumb where the song is; the whole
      height of the bar takes a finger. */
   .mini-player-bar {
     position: relative;
-    flex: 1;
-    min-width: 3rem;
     height: 2rem;
     touch-action: none;
   }
@@ -517,6 +712,62 @@
     width: 100%;
     transform-origin: left;
     background-color: var(--accent);
+  }
+
+  .mini-player-inside {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background-color: color-mix(in srgb, var(--background-text) 22%, transparent);
+  }
+
+  /* Outside the section: the track and what has played under the bar's own fill, mostly hidden. */
+  .mini-player-outside {
+    position: absolute;
+    top: calc(50% - 0.1875rem);
+    height: 0.375rem;
+    background-color: var(--mini-player-fill);
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  /* THE SECTION'S ENDS as the Player's sheet marks them, a bracket in the accent: "[" where it
+     begins, its stroke on the start and its arms over the section, "]" where it ends. Its target
+     reaches past the bracket, as a finger's needs to (and HANDLE_REACH_PX from the bar's own press
+     besides); over the round thumb, which is only drawn. */
+  .mini-player-edge {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    width: 0.4375rem;
+    height: 1.25rem;
+    box-sizing: border-box;
+    border: 0.1875rem solid var(--accent);
+    translate: 0 -50%;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+
+  .mini-player-edge::after {
+    content: '';
+    position: absolute;
+    inset: -0.4rem -0.6rem;
+  }
+
+  .mini-player-edge-from {
+    border-right: none;
+    border-radius: 0.3125rem 0 0 0.3125rem;
+  }
+
+  .mini-player-edge-to {
+    border-left: none;
+    border-radius: 0 0.3125rem 0.3125rem 0;
+    translate: -100% -50%;
+  }
+
+  .mini-player-edge:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
   }
 
   .mini-player-thumb {

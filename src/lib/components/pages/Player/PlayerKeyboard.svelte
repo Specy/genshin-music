@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
-  import { noteLabelForDisplay } from '$lib/games/jianpu';
+  import { noteLabel } from '$cmp/NoteLabel.svelte';
   import {
     SPEED_CHANGERS,
     SUSTAIN_VISUAL_THRESHOLD_MS,
@@ -1256,7 +1256,7 @@
         approachingNotes={approachingNotes[buttonIndex] ?? []}
         {handleClick}
         {handleRelease}
-        noteText={noteLabelForDisplay(
+        noteText={noteLabel(
           displayInstrument.getNoteText(buttonIndex, data.noteNameType, data.pitch),
           data.noteNameType
         )}

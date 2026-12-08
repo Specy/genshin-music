@@ -57,7 +57,7 @@ describe('the MIDI import session owns one handler-enforced song lock', () => {
     'pasteColumns',
     'eraseColumns',
     'moveNotesBy',
-    'switchLayerPosition',
+    'moveLayer',
     'deleteColumns',
     'toggleNoteInColumn',
     'handleProCellTap',

@@ -31,6 +31,7 @@
     onRemoveSectionEnd,
     onGoTo,
     onClose,
+    canGoTo = true,
   }: {
     anchor: HTMLElement;
     isSectionStart: boolean;
@@ -43,6 +44,8 @@
     onRemoveSectionEnd: () => void;
     onGoTo: () => void;
     onClose: () => void;
+    /** Whether "Go to here" goes anywhere: the Sheet Visualizer's frames outside its section do not. */
+    canGoTo?: boolean;
   } = $props();
 
   // Back closes the frame's menu, which is drawn only while it is open, as a press beside it does.
@@ -171,7 +174,7 @@
       <FloatingDropdownText text={t('player:section_ends_here')} />
     </FloatingDropdownRow>
   {/if}
-  <FloatingDropdownRow onclick={onGoTo}>
+  <FloatingDropdownRow onclick={onGoTo} disabled={!canGoTo}>
     <FloatingDropdownIcon><IconPlay /></FloatingDropdownIcon>
     <FloatingDropdownText text={t('player:go_to_here')} />
   </FloatingDropdownRow>
@@ -188,7 +191,10 @@
     flex-direction: column;
     min-width: 9rem;
     padding: 0.2rem;
-    background-color: var(--primary);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-primary);
+    -webkit-backdrop-filter: var(--floating-primary-blur);
+    backdrop-filter: var(--floating-primary-blur);
     color: var(--primary-text);
     border: solid 1px var(--secondary);
     border-radius: 0.4rem;

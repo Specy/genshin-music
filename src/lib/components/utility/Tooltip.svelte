@@ -74,7 +74,10 @@
     display: none;
     opacity: 0;
     position: absolute;
-    background-color: var(--secondary);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-secondary);
+    -webkit-backdrop-filter: var(--floating-secondary-blur);
+    backdrop-filter: var(--floating-secondary-blur);
     color: var(--secondary-text);
     padding: 0.3rem 0.6rem;
     border-radius: 0.2rem;
@@ -144,18 +147,22 @@
     position: absolute;
     width: 14px;
     height: 7px;
-    background-color: var(--secondary);
+    background-color: var(--floating-secondary);
     clip-path: path('M 0 7 L 5.5 1.5 Q 7 0 8.5 1.5 L 14 7 Z');
   }
 
+  /* Above or below, the arrow is in the middle of the tooltip, where the tooltip is centred on its
+     element; one placed off-centre (flush with its element's edge, to stay on the screen) says
+     where its element's middle is with `--tooltip-arrow-left`, the arrow's left edge: half its
+     14px left of that middle. */
   .tooltip-bottom::before {
     top: -6px;
-    left: calc(50% - 7px);
+    left: var(--tooltip-arrow-left, calc(50% - 7px));
   }
 
   .tooltip-top::before {
     bottom: -6px;
-    left: calc(50% - 7px);
+    left: var(--tooltip-arrow-left, calc(50% - 7px));
     transform: scaleY(-1);
   }
 

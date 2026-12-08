@@ -333,12 +333,15 @@ const ROUND_TRIPS: Row[] = [
         setup: song => void song.addNoteAt(0, 1, idOf(0)),
         run: song => song.switchLayer(100, 0, 1, 0),
     },
-    {name: 'swapLayer', run: song => song.swapLayer(100, 0, 0, 1)},
     {
-        name: 'swapTracks',
-        //notes AND roster in ONE Step - the pair the composer used to call as two
-        run: song => song.swapTracks(0, 1),
+        name: 'moveTrack',
+        //notes AND roster in ONE Step, across every track between the two indexes: the dragged
+        //track and the two that slide past it all come back, roster fields included
+        label: 'down past two tracks',
+        run: song => song.moveTrack(0, 2),
     },
+    {name: 'moveTrack', label: 'up past two tracks', run: song => song.moveTrack(2, 0)},
+    {name: 'moveTrack', label: 'to the neighbour', run: song => song.moveTrack(1, 2)},
     // ---- roster ----------------------------------------------------------------------------
     {name: 'addInstrument', run: song => song.addInstrument(INSTRUMENTS[1])},
     {
@@ -401,7 +404,6 @@ const ROUND_TRIPS: Row[] = [
             run: (song: ComposedSong) => song.setInstrument(0, song.instruments[0].clone().set({name: INSTRUMENTS.find((name: string) => name !== VARIANT)!})),
         },
     ] satisfies Row[] : []),
-    {name: 'swapInstruments', run: song => song.swapInstruments(0, 1)},
     {
         name: 'ensureInstruments',
         //a note on a track the roster has no slot for, written straight into the graph so the
@@ -465,8 +467,8 @@ const NO_OPS: Row[] = [
     {name: 'pasteLayer', label: 'an empty clipboard', run: song => song.pasteLayer([], false, 0)},
     {name: 'moveNotesBy', label: 'an empty selection', run: song => song.moveNotesBy([], 1, 'all')},
     {name: 'switchLayer', label: 'a layer with no notes', run: song => song.switchLayer(100, 0, 5, 0)},
-    {name: 'swapLayer', label: 'two layers with no notes', run: song => song.swapLayer(100, 0, 4, 5)},
-    {name: 'swapInstruments', label: 'no such layer', run: song => song.swapInstruments(0, 9)},
+    {name: 'moveTrack', label: 'onto itself', run: song => song.moveTrack(1, 1)},
+    {name: 'moveTrack', label: 'no such layer', run: song => song.moveTrack(0, 9)},
     {
         name: 'setInstrument',
         label: 'no such layer',

@@ -55,8 +55,22 @@ export class VisualSong {
         this.bpm = bpm
     }
 
-    static from(song: Song | ComposedSong, flattenEmptyChunks: boolean) {
+    /**
+     * The sheet of `song`, of the layers (track indices) `layers` holds, or of all of them when it
+     * is left out. The first layer drawn is the first hand: its notes take the first layer's
+     * colour, and those of every layer after it the other's, as the song's own first layer does
+     * when all are drawn.
+     */
+    static from(song: Song | ComposedSong, flattenEmptyChunks: boolean, layers?: ReadonlySet<number>) {
         song = song.clone()
+        let firstLayer = 0
+        if (layers !== undefined) {
+            firstLayer = Math.min(...layers)
+            if (song instanceof RecordedSong) song.notes = song.notes.filter(note => layers.has(note.trackIndex))
+            else if (song instanceof ComposedSong) {
+                for (const column of song.columns) column.notes = column.notes.filter(note => layers.has(note.trackIndex))
+            }
+        }
         const vs = new VisualSong(song.bpm)
         if (song instanceof RecordedSong) {
             const first = song.notes.shift()
@@ -69,14 +83,14 @@ export class VisualSong {
                     stack.push(note)
                 } else {
                     const delay = note.time - lastNoteTimestamp
-                    const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack.splice(0, stack.length), song.instruments, song.pitch)])
+                    const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack.splice(0, stack.length), song.instruments, song.pitch, firstLayer)])
                     vs.addChunk(chunk, delay, lastNoteTimestamp)
                     stack.push(note)
                 }
                 lastNoteTimestamp = note.time
             }
             const delay = song.notes[song.notes.length - 1].time - lastNoteTimestamp
-            const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack, song.instruments, song.pitch)])
+            const chunk = new TempoChunk(0, [TempoChunkColumn.from(stack, song.instruments, song.pitch, firstLayer)])
             vs.addChunk(chunk, delay)
             //make sure there is at least one column even in empty chunks
             vs.chunks = vs.chunks.map(chunk => {
@@ -93,10 +107,10 @@ export class VisualSong {
             let lastTempoChanger = first.tempoChanger
             for (const column of columns) {
                 if (lastTempoChanger === 0 && column.tempoChanger === 0) {
-                    vs.addChunk(TempoChunk.from([column], song.instruments, song.pitch), 0)
+                    vs.addChunk(TempoChunk.from([column], song.instruments, song.pitch, undefined, firstLayer), 0)
                 } else if (lastTempoChanger > column.tempoChanger) {
                     stack.push(column)
-                    const chunk = TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch)
+                    const chunk = TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch, undefined, firstLayer)
                     chunk.endingTempoChanger = column.tempoChanger
                     vs.addChunk(chunk, 0)
 
@@ -104,7 +118,7 @@ export class VisualSong {
                     if (lastTempoChanger === 0) {
                         stack.push(column)
                     } else {
-                        vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch), 0)
+                        vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch, undefined, firstLayer), 0)
                         stack.push(column)
                     }
                 } else {
@@ -112,7 +126,7 @@ export class VisualSong {
                 }
                 lastTempoChanger = column.tempoChanger
             }
-            if (stack.length) vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch), 0)
+            if (stack.length) vs.addChunk(TempoChunk.from(stack.splice(0, stack.length), song.instruments, song.pitch, undefined, firstLayer), 0)
             //until the padding is trimmed below, every column is in exactly one chunk, in order
             let columnIndex = 0
             for (const chunk of vs.chunks) {
@@ -199,7 +213,7 @@ class TempoChunkNote {
     note: number
     /** Deliberately-held note (composed span > 1, recorded duration over the visual threshold) — grid display cue only; toText() ignores it (the shared text format is unchanged). */
     held: boolean
-    /** From a layer after the song's first (track 1+): drawn in the other layer colour, since sheets split by hand put each hand on its own layer — grid display cue only, toText() ignores it. */
+    /** From a layer after the first one drawn (track 1+ when all are): drawn in the other layer colour, since sheets split by hand put each hand on its own layer — grid display cue only, toText() ignores it. */
     otherLayer: boolean
 
     constructor(note: number, held: boolean = false, otherLayer: boolean = false) {
@@ -208,7 +222,8 @@ class TempoChunkNote {
         this.otherLayer = otherLayer
     }
 
-    static from(note: ColumnNote | RecordedNote, instruments: InstrumentData[], songPitch: Pitch): TempoChunkNote | null {
+    /** `firstLayer`: the track the sheet draws first, whose notes are the first hand's. */
+    static from(note: ColumnNote | RecordedNote, instruments: InstrumentData[], songPitch: Pitch, firstLayer = 0): TempoChunkNote | null {
         const instrument = instruments[note.trackIndex]
         const button = displayButtonForNumber(
             instrument?.name ?? '',
@@ -220,7 +235,7 @@ class TempoChunkNote {
         const held = note instanceof RecordedNote
             ? note.duration >= SUSTAIN_VISUAL_THRESHOLD_MS
             : note.span > 1
-        return new TempoChunkNote(button, held, note.trackIndex > 0)
+        return new TempoChunkNote(button, held, note.trackIndex > firstLayer)
     }
 
     toText(type: NoteNameType) {
@@ -257,7 +272,7 @@ export class TempoChunkColumn {
         this.notes = notes
     }
 
-    static from(column: NoteColumn | RecordedNote[], instruments: InstrumentData[], songPitch: Pitch) {
+    static from(column: NoteColumn | RecordedNote[], instruments: InstrumentData[], songPitch: Pitch, firstLayer = 0) {
         const source = column instanceof NoteColumn ? column.notes : column
         //same id doubled on several tracks was ONE merged entry pre-v4 — dedupe by button
         //(a held contribution wins over a tap on the same button, and the first layer over a
@@ -265,7 +280,7 @@ export class TempoChunkColumn {
         const seen = new Map<number, TempoChunkNote>()
         const notes: TempoChunkNote[] = []
         for (const note of source) {
-            const chunkNote = TempoChunkNote.from(note, instruments, songPitch)
+            const chunkNote = TempoChunkNote.from(note, instruments, songPitch, firstLayer)
             if (chunkNote === null) continue
             const existing = seen.get(chunkNote.note)
             if (existing) {
@@ -298,12 +313,12 @@ export class TempoChunk {
         this.columns = columns
     }
 
-    static from(columns: NoteColumn[], instruments: InstrumentData[], songPitch: Pitch, tempoChanger?: number) {
+    static from(columns: NoteColumn[], instruments: InstrumentData[], songPitch: Pitch, tempoChanger?: number, firstLayer = 0) {
         tempoChanger = tempoChanger ?? columns[0]?.tempoChanger
         if (tempoChanger === undefined) console.warn("tempoChanger is undefined", columns, tempoChanger)
         return new TempoChunk(
             tempoChanger ?? 0,
-            columns.map(column => TempoChunkColumn.from(column, instruments, songPitch))
+            columns.map(column => TempoChunkColumn.from(column, instruments, songPitch, firstLayer))
         )
     }
 

@@ -9,7 +9,7 @@ export const midiDeviceMetadata: BlogMetadata = {
   relativeUrl: 'connect-midi-device',
   image: asset('assets/blog/zen-keyboard.webp'),
   description:
-    'How to connect a MIDI keyboard/device to the app, and how to use it in the player and composer.',
+    'How to connect a MIDI keyboard/device to the app, and how to use it in Play & Practice and the Composer.',
   createdAt: new Date('2024/03/19'),
   author: SpecyAuthor,
 };

@@ -281,7 +281,13 @@ export class ComposerCache {
    * drawing with one extra step rather than three drawings that have to be kept in step.
    */
   private drawNote = (note: number, accidental: -1 | 0 | 1): Texture | undefined => {
-    const noteWidth = this.noteWidth;
+    //THE CELL THE GRID LINE LEAVES, not the whole column: drawColumn puts each column's edge line
+    //INSIDE its own right edge, so a mark centred on the full width sat a line's width closer to
+    //its right neighbour than to its left one (2px of margin on the left, 1px on the right). Centred
+    //on what is left of the column, it has the same margin on both sides of every ordinary column;
+    //the bar column's line is a pixel wider, so its notes are half a pixel tighter on the right.
+    //The frame below stays the whole column, which is what the sprite is placed by.
+    const noteWidth = this.noteWidth - GRID_LINE_WIDTH;
     const noteHeight = this.noteHeight;
     const radius = this.noteWidth > 20 ? 3 : 2;
     const layer = new NoteLayer(note);
@@ -334,6 +340,7 @@ export class ComposerCache {
       //icon of a track drawn after it
       this.drawAccidental(
         g,
+        noteWidth,
         accidental,
         //the ink that reads where the glyph actually lands: over the main layer's FILL when
         //there is one, over the bar background otherwise
@@ -368,13 +375,14 @@ export class ComposerCache {
    * Drawn from line segments alone - no curves, no text. A pixi Text would need a font this canvas
    * does not otherwise load, and the bowl of a ♭ at ~12px is two strokes either way.
    */
-  private drawAccidental = (g: Graphics, accidental: -1 | 1, color: number) => {
+  private drawAccidental = (g: Graphics, noteWidth: number, accidental: -1 | 1, color: number) => {
     //a fraction of the icon, so it scales with the canvas (which is viewport-derived) instead of
-    //carrying a pixel constant that is right at one window size
+    //carrying a pixel constant that is right at one window size. `noteWidth` is drawNote's cell,
+    //so the hint sits in the icon's corner rather than under the grid line.
     const height = (this.noteHeight - this.margin) * 0.62;
-    const width = Math.min(height * 0.62, (this.noteWidth - this.margin) * 0.28);
+    const width = Math.min(height * 0.62, (noteWidth - this.margin) * 0.28);
     if (height <= 0 || width <= 0) return;
-    const x = this.noteWidth - this.margin / 2 - Math.max(1.5, width * 0.35) - width;
+    const x = noteWidth - this.margin / 2 - Math.max(1.5, width * 0.35) - width;
     const y = (this.noteHeight - height) / 2;
     const stroke = { width: Math.max(1, height * 0.1), color, alpha: 1 };
     if (accidental > 0) {

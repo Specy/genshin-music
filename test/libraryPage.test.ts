@@ -406,7 +406,7 @@ describe('a Download', () => {
         // A second press while the first is under way does nothing.
         download?.click()
         download?.click()
-        await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in the Player'))
+        await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in Play & Practice'))
         expect(text(download)).toBe('In your songs')
         const kept = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])
         expect(kept).toHaveLength(1)
@@ -543,7 +543,7 @@ describe('the states of the list', () => {
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         show(LibraryPage)
         await vi.waitFor(() => expect(text()).toContain('You are offline. The Song Library needs a connection. You can still play the songs on this device.'))
-        button('Open the Player').click()
+        button('Open Play & Practice').click()
         await vi.waitFor(() => expect(visits).toContain('/player'))
     })
 
@@ -986,7 +986,7 @@ describe('the mini player on the page', () => {
         const download = target.querySelector<HTMLButtonElement>('.mini-player button.library-mini-button')
         expect(download?.getAttribute('aria-label')).toBe('Download "Moonlit Path"')
         download?.click()
-        await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in the Player'))
+        await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in Play & Practice'))
         expect(text(cardOf('Moonlit Path').querySelector('.song-card-download'))).toBe('In your songs')
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
     })

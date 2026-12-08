@@ -153,8 +153,16 @@ The press that opened the duration popover — on a keyboard key, a Pro View cel
 _Avoid_: drag-to-resize (suggests grabbing the tail and snapping it to a position — a Duration Hold only ever increments), snap-to-column
 
 **Ruler Scrub**:
-A drag along the Column Ruler. The canvas holds still and the selection follows the finger — the Playhead with it, standing on the column under the finger and riding the release's settle back to its anchor — sounding each column it passes, rate-limited, so a fast sweep is a sparse run through the song rather than every column it crossed at once. The exception is the two edge bands, over the < > column buttons: hold the finger in one and the canvas creeps toward the song's start or end — faster the deeper the push — while the selection rides the column passing under the held finger. The RELEASE is what moves the canvas: it settles on the column the finger landed on. While the song plays it sounds nothing and is a moving seek, like every other manual move.
+A drag along the Column Ruler. The canvas holds still and the selection follows the finger — the Playhead with it, standing on the column under the finger and riding the release's settle back to its anchor — sounding each column it passes, rate-limited, so a fast sweep is a sparse run through the song rather than every column it crossed at once. The exception is the two edge bands, over the < > column buttons: hold the finger in one and the canvas creeps toward the song's start or end — faster the deeper the push, and faster still past the canvas' edge, over the panels beside it, up to one top speed at the window's edge — while the selection rides the column passing under the held finger. The RELEASE is what moves the canvas: it settles on the column the finger landed on. While the song plays it sounds nothing and is a moving seek, like every other manual move.
 _Avoid_: scrubbing (alone — the minimap above scrubs silently and never carries the selection under the finger), drag-to-select
+
+**Carried Note**:
+A note following a right-button drag across the composer canvas, in either view: a new note, or one of the current track's notes picked up by any cell of its span, keeping its offset from the pointer. It is not part of the song while it is carried — the song stays untouched until the drop, which writes the whole placement or move as one Undo Step. A right press becomes a carry only by moving past the stage's drag slop; one released before that is a toggle, and a carry's release never removes a note. It stands only on rows the current track can voice, and sounds on the press and on each row it reaches regardless of Mute and Solo. It exists only while the song is stopped: right presses do nothing during playback. The wheel scrolls the canvas under it, and holding it near the canvas' left or right edge creeps the canvas that way, as the Ruler Scrub's edge bands do. Its release always drops it where it is drawn, wherever the pointer is; it is abandoned, writing nothing, only by Escape, the system cancelling the pointer, or the composer changing under it (playback starting, a layer switch, the song locking).
+_Avoid_: dragged note, ghost note (the add-page button's ghost page), preview note
+
+**End Drag**:
+A drag that starts on a note's end handle — the right third of its last column, a one-column note included, on instruments with Sustain only — with either mouse button, and sets its Duration so the note ends at the column under the pointer. A left press on the handle stays an ordinary press until it moves past the drag slop. Distinct from the Duration Hold, which grows a span by how far the pointer travels; an End Drag snaps the end to a position, and like a Carried Note leaves the song untouched until the release writes the new Duration as one Undo Step, scrolls the canvas the same way, and is abandoned the same way. A mouse on a resizable note is shown a grip on its end, and over the end handle itself a horizontal resize cursor.
+_Avoid_: tail drag (a right press on the rest of the tail picks the note up instead), resize hold
 
 ### Composer Editing
 
@@ -167,6 +175,10 @@ The position in the composer's undo history that equals the saved file. Whether 
 _Avoid_: changes counter (the retired increment-only dirtiness), save flag
 
 ### Player
+
+**Player**:
+The page that plays the person's songs and lets them practice them, in three modes: Play, Practice and Approach. The code, its address (`/player`) and this glossary call it the Player; the interface calls it **Play & Practice**, and each language names it the same way, by what the person does there ("Tocar y practicar", "演奏与练习"), never as a music player.
+_Avoid_: Player in interface text (it reads as a music player, and the Listen mini player is one), Play & Learn (it promises lessons the page does not give)
 
 **Section**:
 The contiguous stretch of Sheet Frames a player run performs — play, practice and approaching all share its frame-snapped bounds. It is independent of Loop, which only auto-restarts the Section when a run finishes.

@@ -569,7 +569,10 @@
   .floating-instrument-settings :global(.settings-card) {
     display: flex;
     flex-direction: column;
-    background-color: var(--menu-background);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-menu-background);
+    -webkit-backdrop-filter: var(--floating-menu-background-blur);
+    backdrop-filter: var(--floating-menu-background-blur);
     color: var(--menu-background-text);
     border-radius: 0.4rem;
     border: solid 2px var(--secondary);

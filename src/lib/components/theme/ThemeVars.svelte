@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Color from 'color';
+  import Color, { type ColorInstance } from 'color';
   import { SvelteMap } from 'svelte/reactivity';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
@@ -8,6 +8,12 @@
   import { keptImage, removeThemeCopy, themeCopy, themeCopyKey } from './themeCopy';
 
   let { children } = $props();
+
+  /** The least opacity of what floats over the page (FLOATING SURFACES below). */
+  const FLOATING_MIN_ALPHA = 0.92;
+  /** What a floating surface does to the page under it where its colour is still see-through:
+   *  the select lists' and menus' glass blur (AppSelect, FloatingDropdown). */
+  const FLOATING_BLUR = 'blur(12px) saturate(1.2)';
 
   // eslint-disable-next-line svelte/prefer-writable-derived
   let mounted = $state(false);
@@ -89,7 +95,28 @@
     map.set('--menu-well-edge', menuWell.darken(0.22).toString());
     // The glass blurs only under the App's own default theme (App.css's GLASS TOKENS): the built-in
     // one, whose ID is null. Editing it makes a copy with an ID of its own, which is not it.
-    if (theme.getId() !== null) map.set('--glass-filter', 'none');
+    const glassBlurs = theme.getId() === null;
+    if (!glassBlurs) map.set('--glass-filter', 'none');
+    // FLOATING SURFACES: what opens or floats over the page (the select lists and menus, the
+    // toasts and the status pill, the dialogs, the popovers, the tooltips) is drawn on the theme's
+    // colours at no less than FLOATING_MIN_ALPHA opaque, so that a see-through theme (Sky Music's
+    // primary is 72%) does not leave their words over a busy page. Where a floored colour is still
+    // see-through, the surface blurs what is under it: each `--floating-*` colour has a `-blur`
+    // twin, the blur or `none`, for its backdrop-filter. Unlike the glass's, this blur is not the
+    // default theme's only: these surfaces are small and open for a moment.
+    // `--floating-glass` is a floating surface drawn as the glass where the glass blurs (the select
+    // lists' and menus' glass, the primary at 94%), and as the floored primary elsewhere.
+    const floored = (color: ColorInstance) =>
+      color.alpha(Math.max(color.alpha(), FLOATING_MIN_ALPHA));
+    const floating = (name: string, surface: ColorInstance) => {
+      map.set(`--floating-${name}`, surface.toString());
+      map.set(`--floating-${name}-blur`, surface.alpha() < 1 ? FLOATING_BLUR : 'none');
+    };
+    floating('primary', floored(primary));
+    floating('primary-layer-10', floored(theme.layer('primary', 0.1)));
+    floating('secondary', floored(theme.get('secondary')));
+    floating('menu-background', floored(menuValue));
+    floating('glass', glassBlurs ? primary.alpha(primary.alpha() * 0.94) : floored(primary));
     for (const e of theme.toArray()) {
       const layers = [10, 20];
       const layersMore = [10, 15, 20];

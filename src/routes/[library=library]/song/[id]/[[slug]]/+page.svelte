@@ -29,12 +29,12 @@
 </script>
 
 {#if rendered !== null || music.on}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll showBack songsMenu>
     <SongPage initial={rendered?.page ?? null} />
     <LibraryFooter />
   </DefaultPage>
 {:else if starting}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll showBack songsMenu>
     <PageMetadata
       image={SHARE_IMAGES.library}
       text={documentTitle(t('library:title'))}

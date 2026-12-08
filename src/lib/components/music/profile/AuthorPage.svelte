@@ -32,7 +32,7 @@
   import { hasTooltip } from '../../utility/tooltip';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
-  import { miniPlayerParts } from '../miniPlayerParts.svelte';
+  import { MINI_PLAYER_TOOLTIP, miniPlayerParts } from '../miniPlayerParts.svelte';
   import ProfilePicture from '../ProfilePicture.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
   import SongCard from '../library/SongCard.svelte';
@@ -413,7 +413,7 @@
       {:else}
         <IconDownload />
       {/if}
-      <Tooltip position="top" style="right:0;white-space:nowrap">
+      <Tooltip position="top" style={MINI_PLAYER_TOOLTIP}>
         {has !== null ? t('library:in_your_songs') : t('common:download')}
       </Tooltip>
     </button>

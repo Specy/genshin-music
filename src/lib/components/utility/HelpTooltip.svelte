@@ -119,7 +119,10 @@
 
   .help-tooltip-button:focus + .help-tooltip-content {
     display: flex;
-    background-color: var(--primary);
+    /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
+    background-color: var(--floating-primary);
+    -webkit-backdrop-filter: var(--floating-primary-blur);
+    backdrop-filter: var(--floating-primary-blur);
     color: var(--primary-text);
     animation: fadeIn 0.3s;
     animation-fill-mode: forwards;

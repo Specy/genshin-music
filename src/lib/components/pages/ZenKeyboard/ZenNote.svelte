@@ -8,6 +8,7 @@
   import type { NoteImage } from '$lib/games/types';
   import GenshinNoteBorder from '$cmp/GenshinNoteBorder.svelte';
   import SvgNote from '$cmp/SvgNote.svelte';
+  import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
 
   // QUIRK: noteImage is a redundant prop, always equal to note.noteImage (ZenKeypad's only call
@@ -25,7 +26,7 @@
     held = false,
   }: {
     note: ObservableNote;
-    noteText: string;
+    noteText: NoteLabelValue;
     noteImage: NoteImage;
     instrumentName: InstrumentName;
     keyPadding: number;
@@ -314,7 +315,7 @@
       />
     {/if}
     <div class={game.notes.cssClasses.noteName} style="color:{textColor}">
-      {noteText}
+      <NoteLabel label={noteText} />
     </div>
   </div>
 </button>

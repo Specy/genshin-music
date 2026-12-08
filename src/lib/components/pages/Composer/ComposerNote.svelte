@@ -26,6 +26,7 @@
   import type { NoteImage } from '$lib/games/types';
   import GenshinNoteBorder from '$cmp/GenshinNoteBorder.svelte';
   import SvgNote from '$cmp/SvgNote.svelte';
+  import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
   //THE ONE LONG-PRESS TIMING, shared with the Pro View's canvas, which opens the same popover from
   //the same hold (spec §12: no new thresholds) - see composerInput.
@@ -66,7 +67,7 @@
     held?: boolean;
     /** MIDI import keeps the key audible but makes its editing gesture read-only. */
     locked?: boolean;
-    noteText: string;
+    noteText: NoteLabelValue;
     noteImage: NoteImage;
   } = $props();
 
@@ -192,7 +193,7 @@
       ></div>
     {/if}
     <div class={game.features.hasNoteFrame ? 'note-name' : 'note-name-sky'}>
-      {noteText}
+      <NoteLabel label={noteText} />
     </div>
   </div>
 </button>

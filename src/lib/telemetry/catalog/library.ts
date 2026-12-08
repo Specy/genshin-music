@@ -8,7 +8,7 @@ export const LIBRARY_EVENTS = [
   'library.song.viewed',
   /** A Published Song is taken into the person's songs, a copy made (not one they had already); detail = first, again (another copy) or new-version. */
   'library.song.downloaded',
-  /** A Published Song is opened to use from the library; detail = play (in the Player, kept or not), practice or approaching (the Player's modes) or composer (Edit a copy). */
+  /** A Published Song is opened to use from the library; detail = play (in the Player, kept or not), practice or approaching (the Player's modes), composer (Edit a copy) or sheet (its sheet in the Sheet Visualizer's Library tab). */
   'library.song.opened',
   /** The person's Review of a Published Song is saved; detail = the row pressed (overall, accuracy, playability), value = its score (1 to 5 stars). */
   'library.song.reviewed',

@@ -1,10 +1,23 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import type { Pitch } from '$lib/games/types';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { InstrumentData } from '$core/Songs/SongClasses';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import InstrumentSettingsPopup from './InstrumentSettingsPopup.svelte';
+  import {
+    LAYER_DRAG_EDGE_ARM_PX,
+    LAYER_DRAG_HOLD_MS,
+    LAYER_DRAG_MOUSE_START_PX,
+    LAYER_DRAG_TOUCH_SLOP_PX,
+    layerDragEdgeSpeed,
+    layerDropMoves,
+    layerDropSlot,
+    layerDropTarget,
+    type LayerRowBox,
+  } from './layerDrag';
 
   let {
     instruments,
@@ -14,7 +27,7 @@
     onInstrumentChange,
     onInstrumentDelete,
     onInstrumentAdd,
-    onChangePosition,
+    onMoveLayer,
     onMerge,
     onEditGroupStart,
     onEditGroupEnd,
@@ -34,7 +47,12 @@
     onInstrumentChange: (instrument: InstrumentData, index: number) => void;
     onInstrumentDelete: (index: number) => void;
     onInstrumentAdd: () => void;
-    onChangePosition: (direction: 1 | -1) => void;
+    /**
+     * Move the layer at `from` to `to`: a row carried to another place in the list (`drag`), or
+     * the settings popup's up/down arrows (`button`). The composer keeps the selection on the
+     * same track.
+     */
+    onMoveLayer: (from: number, to: number, via: 'drag' | 'button') => void;
     onMerge: (direction: 1 | -1) => void;
     /**
      * Forwarded straight to the settings popup, whose continuous inputs (the volume drag, the
@@ -72,17 +90,338 @@
     isEditing = false;
   }
 
+  /**
+   * Set for the one update that a dropped row causes. The rows are keyed by name and index, so a
+   * move that changes the selected layer's index hands the selected flag to another row element
+   * (updated in place or remounted), and that element scrolls itself into view. After a drop that
+   * is a jump AWAY from where the row was just put down, toward a selected row the drag may have
+   * scrolled far out of sight. The settings' up/down arrows keep the scroll: the row they move is
+   * the selected one.
+   */
+  let keepScrollOnce = false;
+
   // Scrolls the row into view when it becomes selected, including on first mount if it's
   // already selected.
   function scrollIntoViewOnSelect(node: HTMLElement, isSelected: boolean) {
     function run(selected: boolean) {
-      if (selected) node.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      if (selected && !keepScrollOnce) node.scrollIntoView({ behavior: 'auto', block: 'nearest' });
     }
     run(isSelected);
     return {
       update: run,
     };
   }
+
+  // ---- DRAG TO REORDER ------------------------------------------------------------------------
+  // A row lifts when a mouse presses it and moves a few px, or when a finger rests on it for a
+  // moment - so a swipe still scrolls the list and a tap still selects. The lifted row follows the
+  // pointer, a line marks the gap it would drop into, and nothing else in the list moves (rows in
+  // this panel never animate, see the style block). Near the list's top or bottom edge the list
+  // scrolls by itself. The arithmetic of all of it is layerDrag.ts's; this is the DOM side.
+
+  /** A press that may yet become a drag. Nothing renders from it, so it is not state. */
+  interface PendingPress {
+    index: number;
+    pointerId: number;
+    isMouse: boolean;
+    startX: number;
+    startY: number;
+    lastY: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  }
+
+  /**
+   * The row being carried. Raw state, replaced whole on every move: `roster` is compared by
+   * identity against the `instruments` prop, and a deep proxy would never equal it.
+   */
+  interface CarriedRow {
+    from: number;
+    pointerId: number;
+    /** The pointer's y where the press began, and where it is now (client px). */
+    startY: number;
+    pointerY: number;
+    /** The list's scroll when the row lifted: the row rides the list's own scrolling. */
+    startScrollTop: number;
+    /** How far the row is drawn from its own place, in px (see measureCarry for its bounds). */
+    offset: number;
+    /** Whether the pointer has travelled far enough since the lift for the edges to scroll. */
+    edgesArmed: boolean;
+    liftY: number;
+    /** The gap a drop would land in, and where its line is drawn; null where a drop moves nothing. */
+    slot: number | null;
+    lineTop: number | null;
+    roster: readonly InstrumentData[];
+  }
+
+  let carried = $state.raw<CarriedRow | null>(null);
+  let pendingPress: PendingPress | null = null;
+  let list: HTMLElement | null = null;
+  let creepFrame = 0;
+  let creepLast = 0;
+  let creepCarry = 0;
+
+  /**
+   * THE CARRY AS THE LIST DRAWS IT. A roster that changes under a carried row - an undo shortcut,
+   * a MIDI shortcut - or the song being locked makes the index it was lifted from name another
+   * layer, so from then on the row is drawn back in place, the edges stop scrolling, and the
+   * release drops nothing (drop() checks the same two things).
+   */
+  const activeCarry = $derived(
+    carried && carried.roster === instruments && !songLocked ? carried : null
+  );
+
+  const liftedOffset = $derived(activeCarry?.offset ?? 0);
+
+  function rowsOf(node: HTMLElement): HTMLElement[] {
+    return Array.from(node.querySelectorAll<HTMLElement>(':scope > .instrument-button'));
+  }
+
+  /**
+   * Re-reads where the gap under the pointer is, and where the carried row is drawn. Rows are
+   * measured by their LAYOUT box (offsetTop, relative to the list), which the lifted row's
+   * transform does not move, and the pointer is brought into the same space through the list's
+   * scroll.
+   *
+   * THE CARRIED ROW IS HELD INSIDE THE VISIBLE PART OF THE LIST. A transformed box still counts
+   * toward its scroll container's scrollable height, so a row drawn past the last one would
+   * lengthen the list it is carried in: the edge creep then scrolls into the room the row itself
+   * made, further every frame, and the list snaps back when the row drops.
+   */
+  function measureCarry() {
+    if (!carried || !list) return;
+    const rows: LayerRowBox[] = rowsOf(list).map((row) => ({
+      top: row.offsetTop,
+      bottom: row.offsetTop + row.offsetHeight,
+    }));
+    const own = rows[carried.from];
+    if (!own) return;
+    const scrollTop = list.scrollTop;
+    const box = list.getBoundingClientRect();
+    const y = carried.pointerY - box.top - list.clientTop + scrollTop;
+    const slot = layerDropSlot(rows, y);
+    const moves = slot !== null && rows.length > 0 && layerDropMoves(carried.from, slot);
+    const wanted =
+      own.top + carried.pointerY - carried.startY + (scrollTop - carried.startScrollTop);
+    const highest = scrollTop;
+    const lowest = Math.max(highest, scrollTop + list.clientHeight - (own.bottom - own.top));
+    carried = {
+      ...carried,
+      offset: Math.min(Math.max(wanted, highest), lowest) - own.top,
+      slot: moves ? slot : null,
+      lineTop: moves ? (slot < rows.length ? rows[slot].top : rows[rows.length - 1].bottom) : null,
+    };
+  }
+
+  function clearPendingPress() {
+    if (pendingPress?.timer) clearTimeout(pendingPress.timer);
+    pendingPress = null;
+  }
+
+  function lift(press: PendingPress, pointerY: number) {
+    clearPendingPress();
+    if (!list || songLocked || instruments.length < 2) return;
+    carried = {
+      from: press.index,
+      pointerId: press.pointerId,
+      startY: press.startY,
+      pointerY,
+      startScrollTop: list.scrollTop,
+      offset: 0,
+      edgesArmed: false,
+      liftY: pointerY,
+      slot: null,
+      lineTop: null,
+      roster: instruments,
+    };
+    measureCarry();
+    creepLast = performance.now();
+    creepCarry = 0;
+    creepFrame = requestAnimationFrame(creep);
+  }
+
+  function endCarry() {
+    carried = null;
+    if (creepFrame) cancelAnimationFrame(creepFrame);
+    creepFrame = 0;
+  }
+
+  function drop() {
+    const done = carried;
+    endCarry();
+    // the press that ends a carry is never also a click on the row it was released over
+    swallowNextClick();
+    if (!done || done.slot === null) return;
+    if (songLocked || done.roster !== instruments) return;
+    keepScrollOnce = true;
+    onMoveLayer(done.from, layerDropTarget(done.from, done.slot), 'drag');
+    tick().then(() => (keepScrollOnce = false));
+  }
+
+  /**
+   * Eats the click a release can still produce (a mouse released over the row it pressed, a
+   * finger that lifted a row and let go without moving), so a drag never also selects. Window,
+   * capture phase: ahead of Svelte's delegated handlers. A click that never comes is let go of.
+   */
+  function swallowNextClick() {
+    const swallow = (event: MouseEvent) => {
+      event.stopPropagation();
+      event.preventDefault();
+      release();
+    };
+    const timer = setTimeout(() => release(), 400);
+    function release() {
+      clearTimeout(timer);
+      window.removeEventListener('click', swallow, true);
+    }
+    window.addEventListener('click', swallow, true);
+  }
+
+  /** The edge creep, one frame at a time while a row is carried. */
+  function creep(now: number) {
+    creepFrame = 0;
+    if (!carried || !list) return;
+    if (!activeCarry) {
+      //stale (see activeCarry): the row is already drawn back, so the list stops where it is
+      creepCarry = 0;
+      creepFrame = requestAnimationFrame(creep);
+      return;
+    }
+    const elapsed = Math.min(64, now - creepLast);
+    creepLast = now;
+    if (carried.edgesArmed) {
+      const box = list.getBoundingClientRect();
+      const speed = layerDragEdgeSpeed({
+        y: carried.pointerY,
+        listTop: box.top,
+        listBottom: box.bottom,
+      });
+      //whole pixels only, the remainder carried to the next frame: a fractional scrollTop is
+      //rounded differently per device pixel ratio, and a slow creep would stall on some of them
+      creepCarry += (speed * elapsed) / 1000;
+      const step = Math.trunc(creepCarry);
+      if (step !== 0) {
+        creepCarry -= step;
+        const before = list.scrollTop;
+        list.scrollTop += step;
+        if (list.scrollTop === before) creepCarry = 0;
+        else measureCarry();
+      }
+    } else {
+      creepCarry = 0;
+    }
+    creepFrame = requestAnimationFrame(creep);
+  }
+
+  /**
+   * The list's listeners, as real ones: the press on the row itself, plus a NON-PASSIVE touchmove,
+   * which is the only thing that can stop the list scrolling under a finger that has lifted a row.
+   * It has to exist before the touch starts - a listener added mid-gesture is not asked - so it
+   * stays on the list and only acts while a row is carried. Move, release and Escape are on the
+   * window, so a carry follows the pointer outside the list.
+   */
+  const layerDragGestures: Attachment<HTMLElement> = (node) => {
+    list = node;
+
+    function onPointerDown(event: PointerEvent) {
+      if (!event.isPrimary || pendingPress || carried || songLocked) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (instruments.length < 2) return;
+      const row = (event.target as Element | null)?.closest('.instrument-button');
+      if (!(row instanceof HTMLElement) || row.parentElement !== node) return;
+      const index = rowsOf(node).indexOf(row);
+      if (index < 0) return;
+      const isMouse = event.pointerType === 'mouse';
+      const press: PendingPress = {
+        index,
+        pointerId: event.pointerId,
+        isMouse,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastY: event.clientY,
+        timer: null,
+      };
+      if (!isMouse) press.timer = setTimeout(() => lift(press, press.lastY), LAYER_DRAG_HOLD_MS);
+      pendingPress = press;
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      if (carried && event.pointerId === carried.pointerId) {
+        carried = {
+          ...carried,
+          pointerY: event.clientY,
+          edgesArmed:
+            carried.edgesArmed || Math.abs(event.clientY - carried.liftY) >= LAYER_DRAG_EDGE_ARM_PX,
+        };
+        measureCarry();
+        return;
+      }
+      const press = pendingPress;
+      if (!press || event.pointerId !== press.pointerId) return;
+      press.lastY = event.clientY;
+      const travel = Math.hypot(event.clientX - press.startX, event.clientY - press.startY);
+      if (press.isMouse) {
+        if (travel >= LAYER_DRAG_MOUSE_START_PX) lift(press, event.clientY);
+      } else if (travel > LAYER_DRAG_TOUCH_SLOP_PX) {
+        //the finger is scrolling the list, which the browser has already taken over
+        clearPendingPress();
+      }
+    }
+
+    function onPointerUp(event: PointerEvent) {
+      if (carried && event.pointerId === carried.pointerId) drop();
+      else if (pendingPress && event.pointerId === pendingPress.pointerId) clearPendingPress();
+    }
+
+    function onPointerCancel(event: PointerEvent) {
+      if (carried && event.pointerId === carried.pointerId) endCarry();
+      if (pendingPress && event.pointerId === pendingPress.pointerId) clearPendingPress();
+    }
+
+    function onTouchMove(event: TouchEvent) {
+      if (carried && event.cancelable) event.preventDefault();
+    }
+
+    function onContextMenu(event: Event) {
+      //a long press is how a finger lifts a row, and the same press is what opens a context menu
+      if (pendingPress || carried) event.preventDefault();
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (!carried || event.key !== 'Escape') return;
+      //Escape puts the row back and does nothing else: the composer's own Escape (closing the
+      //topmost layer) would otherwise run on the same press
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      endCarry();
+    }
+
+    function onScroll() {
+      //a wheel turned during a mouse carry scrolls the list under it
+      if (carried) measureCarry();
+    }
+
+    node.addEventListener('pointerdown', onPointerDown);
+    node.addEventListener('touchmove', onTouchMove, { passive: false });
+    node.addEventListener('contextmenu', onContextMenu);
+    node.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => {
+      node.removeEventListener('pointerdown', onPointerDown);
+      node.removeEventListener('touchmove', onTouchMove);
+      node.removeEventListener('contextmenu', onContextMenu);
+      node.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      clearPendingPress();
+      endCarry();
+      list = null;
+    };
+  };
 </script>
 
 {#if isEditing}
@@ -97,7 +436,7 @@
       onInstrumentDelete(selected);
       setNotEditing();
     }}
-    {onChangePosition}
+    onChangePosition={(direction) => onMoveLayer(selected, selected + direction, 'button')}
     onMerge={(direction) => {
       onMerge(direction);
       //the panel is showing a layer that may no longer exist (a merge removes one), and its own
@@ -110,10 +449,11 @@
     disabled={songLocked}
   />
 {/if}
-<div class="column instruments-button-wrapper">
+<div class="column instruments-button-wrapper" {@attach layerDragGestures}>
   {#each instruments as ins, i (ins.name + i)}
     {@const isSelected = i === selected}
     {@const isUsedBySelectedColumn = !isSelected && usedLayers.has(i)}
+    {@const isLifted = activeCarry?.from === i}
     {@const passiveIconBase = ThemeProvider.getText('primary')}
     {@const passiveIcon = passiveIconBase.isDark()
       ? passiveIconBase.lighten(0.2)
@@ -128,7 +468,9 @@
         !isSelected && ins.solo && 'instrument-button-with-solo',
         isSelected && 'instrument-button-selected',
         hasSolo && !ins.solo && 'instrument-button-outside-solo',
+        isLifted && 'instrument-button-lifted',
       ]}
+      style:transform={isLifted ? `translateY(${liftedOffset}px)` : undefined}
       use:scrollIntoViewOnSelect={isSelected}
     >
       {#if !isSelected}
@@ -302,6 +644,15 @@
       {/if}
     </div>
   {/each}
+  {#if activeCarry && activeCarry.lineTop !== null}
+    <!-- centred on the gap, but never above the list's top: the first gap is the list's own edge,
+         and the half of a centred line above it would be clipped away -->
+    <div
+      class="layer-drop-line"
+      style:top="{Math.max(0, activeCarry.lineTop - 1.5)}px"
+      aria-hidden="true"
+    ></div>
+  {/if}
   <div style="min-height:1rem"></div>
   <AppButton
     disabled={songLocked}
@@ -345,6 +696,9 @@
      bevel's two lines are borders rather than the inset shadow: this list scrolls, and its rows'
      backgrounds would cover an inset shadow drawn under them. */
   .instruments-button-wrapper {
+    /* The rows' offsetTop and the drop line are both measured from this box (drag to reorder),
+       and the line scrolls with the rows because it is positioned inside the scrolling content. */
+    position: relative;
     overflow-y: auto;
     overflow-x: hidden;
     background-color: var(--primary-darken-10);
@@ -401,6 +755,38 @@
     border-bottom: solid 2px var(--secondary);
     border-radius: 0;
     transition: none;
+    /* A finger resting on a row is how it lifts, and the same rest selects text or opens the
+       callout menu; neither is anything a layer row has to offer. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* THE CARRIED ROW: over the rows it passes, clearly see-through (user request 2026-12-08, from
+     0.85) so the rows under it stay readable, and on a plate of its own - an unselected row is
+     otherwise transparent and its text would print over theirs. It moves by the inline transform
+     alone, and with no transition, like everything else in a row. */
+  .instrument-button-lifted {
+    z-index: 3;
+    opacity: 0.55;
+    box-shadow: 0 0.4rem 1rem rgb(0 0 0 / 0.35);
+    cursor: grabbing;
+  }
+
+  .instrument-button-lifted:not(.instrument-button-selected) {
+    background-color: var(--primary);
+  }
+
+  /* The gap a drop would land in. Placed by the drag on the top edge of the row below the gap. */
+  .layer-drop-line {
+    position: absolute;
+    left: 0.2rem;
+    right: 0.2rem;
+    height: 3px;
+    border-radius: 2px;
+    background-color: var(--accent);
+    z-index: 4;
+    pointer-events: none;
   }
 
   .instrument-button-used {

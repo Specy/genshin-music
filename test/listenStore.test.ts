@@ -210,6 +210,37 @@ describe('listening to a song', () => {
         expect(h.store.current?.phase).toBe('playing')
     })
 
+    it('plays as the shape of its request says, and as the page reshapes it while it goes on', async () => {
+        const shape = {speed: 0.5, fromS: 0.5, toS: 3, loop: false}
+        await h.store.listen({...requestOf('a'), shape: () => shape})
+        expect(h.store.current).toMatchObject({phase: 'playing', positionS: 0.5})
+        expect(h.store.speedNow()).toBe(0.5)
+        h.advanceTo(1.1)
+        expect(h.store.current?.positionS).toBeCloseTo(1)
+        // Another song's shape changes nothing here.
+        h.store.reshape('b', {...shape, speed: 2})
+        expect(h.store.speedNow()).toBe(0.5)
+        h.store.reshape('a', {...shape, speed: 1})
+        expect(h.store.speedNow()).toBe(1)
+        expect(h.store.current?.positionS).toBeCloseTo(1)
+        // The section's end: it waits at the section's start.
+        h.advanceTo(10)
+        expect(h.store.current).toMatchObject({phase: 'paused', positionS: 0.5})
+    })
+
+    it('goes to a point of a song, starting its listen there or moving the one going on', async () => {
+        const request = requestOf('a')
+        h.store.goTo(request, 1)
+        await settle()
+        expect(h.store.current).toMatchObject({key: 'a', phase: 'playing', positionS: 1})
+        h.store.pause()
+        h.store.goTo(request, 0.5)
+        await settle()
+        expect(h.store.current).toMatchObject({phase: 'playing', positionS: 0.5})
+        h.store.restart(request)
+        expect(h.store.current).toMatchObject({phase: 'playing', positionS: 0})
+    })
+
     it('stops when closed, and lets its instruments go', async () => {
         await h.store.listen(requestOf('a'))
         h.store.stop()

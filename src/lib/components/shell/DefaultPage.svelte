@@ -30,6 +30,7 @@
     floatingBarRoom = false,
     scroll = false,
     showBack = false,
+    songsMenu = false,
     veil = false,
   }: {
     excludeMenu?: boolean;
@@ -55,6 +56,8 @@
      * opened cold shows none).
      */
     showBack?: boolean;
+    /** The person's songs in a panel of the rail, taken to the Player from there (SimpleMenu's `songs`). */
+    songsMenu?: boolean;
     /** A veil of the page's colour behind the content (App.css's `.reading-veil`), for a page of text. */
     veil?: boolean;
   } = $props();
@@ -91,7 +94,7 @@
   {#if menu}
     {@render menu()}
   {:else if !excludeMenu}
-    <SimpleMenu showBack={showBack && fromApp} />
+    <SimpleMenu showBack={showBack && fromApp} songs={songsMenu} />
   {/if}
   <main
     class={[

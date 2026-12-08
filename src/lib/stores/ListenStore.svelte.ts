@@ -20,7 +20,9 @@ import {
   listenableSong,
   ListenPlayback,
   planListen,
+  WHOLE_SONG,
   type ListenAudio,
+  type ListenShape,
 } from '$lib/music/listen/playback';
 import { music } from '$lib/music/switch.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
@@ -56,6 +58,12 @@ export interface ListenRequest {
    * music switch off too. Left out, a listen needs the switch on.
    */
   readonly local?: boolean;
+  /**
+   * How the page wants it played (ListenShape): how fast, which part, and whether that part loops,
+   * read when the listen starts; the page tells a change while it goes on with `reshape`. Left
+   * out, the whole song plays once at its own pace.
+   */
+  readonly shape?: () => ListenShape;
 }
 
 export interface Listening {
@@ -168,6 +176,8 @@ export class ListenStore {
   private asks = 0;
   /** Whether the listen is of a song the App holds (ListenRequest.local): the switch is not asked. */
   private local = false;
+  /** How the listen plays (ListenRequest.shape), kept while its song loads. */
+  private shape: ListenShape = WHOLE_SONG;
   /** The control the listen was started from, which takes the focus back when it is closed. */
   private startedFrom: HTMLElement | null = null;
   private stopTicking: (() => void) | null = null;
@@ -184,15 +194,21 @@ export class ListenStore {
   }
 
   /**
-   * Plays `request`'s song from its start, after stopping whatever listen was playing. `from` is
+   * Plays `request`'s song from the start of the part its shape plays (from `atS` seconds into the
+   * song, kept inside that part, when given), after stopping whatever listen was playing. `from` is
    * the control pressed, which takes the focus back when the mini player is closed.
    */
-  async listen(request: ListenRequest, from: HTMLElement | null = null): Promise<void> {
+  async listen(
+    request: ListenRequest,
+    from: HTMLElement | null = null,
+    atS?: number
+  ): Promise<void> {
     const local = request.local === true;
     if (!music.on && !local) return;
     // The instruments are kept: what the next song shares with this one is not loaded again.
     this.halt();
     this.local = local;
+    this.shape = request.shape?.() ?? WHOLE_SONG;
     const run = this.run;
     const wanted = () => run === this.run;
     this.startedFrom = from;
@@ -232,7 +248,14 @@ export class ListenStore {
       if (!loaded) logger.error(t('logs:error_loading_instrument'));
       const running = await started;
       if (!wanted()) return;
-      this.playback = new ListenPlayback(plan, audio, () => this.finished(run), this.inputs.timer);
+      this.playback = new ListenPlayback(
+        plan,
+        audio,
+        () => this.finished(run),
+        this.inputs.timer,
+        this.shape
+      );
+      if (atS !== undefined) this.playback.seek(atS);
       // Audio the browser refused leaves the song ready at its start, paused: play is a new press,
       // which the browser may let start it.
       if (running) this.play();
@@ -297,11 +320,50 @@ export class ListenStore {
     return this.playback?.position() ?? this.current?.positionS ?? 0;
   }
 
+  /** How fast the listen goes, the song's own pace being 1: a sheet that follows it times its wakes by it. */
+  speedNow(): number {
+    return this.playback?.speed ?? this.shape.speed;
+  }
+
   /** Moves to `seconds` into the song, playing on from there if it was playing. */
   seek(seconds: number): void {
     if (this.playback === null || this.current === null) return;
     if (!this.playback.seek(seconds)) return this.finished(this.run);
     this.show(this.current.phase);
+  }
+
+  /**
+   * Plays the listen of `key` as `shape` says from now on, from where it is (from the part's start
+   * when the part no longer holds where it is); nothing for another song's.
+   */
+  reshape(key: string, shape: ListenShape): void {
+    if (this.current?.key !== key) return;
+    this.shape = shape;
+    if (this.playback === null) return;
+    if (!this.playback.reshape(shape)) return this.finished(this.run);
+    this.show(this.current.phase);
+  }
+
+  /**
+   * Plays `request`'s song again from the start of the part it plays: its listen, or a new one when
+   * another song's is going or none is.
+   */
+  restart(request: ListenRequest, from: HTMLElement | null = null): void {
+    this.goTo(request, request.shape?.().fromS ?? 0, from);
+  }
+
+  /**
+   * Plays `request`'s song from `seconds` into it (kept inside the part it plays): its listen moved
+   * there and played, or a new one begun there.
+   */
+  goTo(request: ListenRequest, seconds: number, from: HTMLElement | null = null): void {
+    const current = this.current;
+    if (current === null || current.key !== request.key || current.phase === 'loading') {
+      void this.listen(request, from, seconds);
+      return;
+    }
+    this.seek(seconds);
+    if (this.current?.phase === 'paused') void this.resume();
   }
 
   /** Stops the listen and lets its instruments go. */
@@ -328,6 +390,7 @@ export class ListenStore {
     this.carry = null;
     this.playback?.stop();
     this.playback = null;
+    this.shape = WHOLE_SONG;
     this.tick(false);
     this.stopWatching?.();
     this.stopWatching = null;
@@ -424,12 +487,12 @@ export class ListenStore {
     };
   }
 
-  /** The end of the song: it waits at its start, paused, with its instruments kept. */
+  /** The end of the song, or of the part it plays: it waits at its start, paused, with its instruments kept. */
   private finished(run: number): void {
     if (run !== this.run || this.current === null) return;
     this.playback?.stop();
     this.tick(false);
-    this.current = { ...this.current, phase: 'paused', positionS: 0 };
+    this.current = { ...this.current, phase: 'paused', positionS: this.playback?.position() ?? 0 };
   }
 
   private fail(message: string): void {

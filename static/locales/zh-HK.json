@@ -148,13 +148,13 @@
         "error_clearing_cache": "清除快取出錯",
         "close_home_menu": "關閉主選單",
         "composer_name": "作曲器",
-        "player_name": "演奏器",
+        "player_name": "演奏與練習",
         "vsrg_composer_name": "下落式音樂遊戲作曲器",
         "donate_name": "捐贈",
         "vsrg_player_name": "下落式音樂遊戲演奏器",
         "zen_keyboard_name": "純鍵盤模式",
         "sheet_visualizer_name": "曲譜可視化工具",
-        "player_title": "演奏器 - 演奏和練習{{APP_NAME}}歌曲",
+        "player_title": "演奏與練習 - 學習演奏{{APP_NAME}}歌曲",
         "vsrg_player_title": "下落式音樂遊戲演奏器 - 用{{APP_NAME}}歌曲玩節奏遊戲",
         "zen_keyboard_title": "純鍵盤模式 - 自由演奏{{APP_NAME}}樂器",
         "composer_title": "作曲器 - 創作和編輯{{APP_NAME}}歌曲",
@@ -190,8 +190,8 @@
         "title_sky": "Sky Music Nightly - 演奏與創作《Sky 光·遇》樂曲",
         "description_genshin": "在瀏覽器中演奏原神樂器。學習樂曲、錄製演奏或創作自己的音樂。支援匯入 MIDI 檔案，匯出音訊或曲譜。",
         "description_sky": "在瀏覽器中演奏《Sky 光·遇》的樂器。學習樂曲、錄製演奏或創作自己的音樂。支援匯入 MIDI 檔案，匯出音訊或曲譜。",
-        "about_genshin": "## 關於 {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly 讓你在瀏覽器中演奏原神樂器，包括風物之詩琴、鏡花之琴和老舊的詩琴。應用程式免費，可在電腦、手機和平板上使用。錄製或創作的樂曲會儲存在瀏覽器中。\n\n### 演奏與學習樂曲\n\n[演奏器](/player)可以播放現有樂曲，也能錄製你自己的演奏。想學習一首樂曲時，可以試試[練習模式](/blog/posts/how-to-use-player)。它會標示接下來的音符，等你按下後再繼續。接近圓圈模式會用圓圈提示按鍵時機，幫助你練習節奏。\n\n用[純鍵盤模式](/zen-keyboard)自由演奏，裡面也有節拍器。它還可以把你彈奏的音符傳送到 MIDI 裝置。你可以[連接 MIDI 鍵盤](/blog/posts/connect-midi-device)來演奏這裡的樂器，也可以視需要[自訂按鍵](/keybinds)。\n\n### 作曲與匯出\n\n在[作曲器](/composer)中，[把音符放到格線上](/blog/posts/how-to-use-composer)就能編寫樂曲。用多個圖層安排不同樂器，並分別設定音高、音量和殘響。完成後，可以匯出為曲譜、MIDI、WAV 或 MP3。\n\n你也可以[匯入 MIDI 檔案](/composer)，再[調整音符](/blog/posts/midi-transpose)，讓樂曲適合遊戲中的樂器。[曲譜可視化工具](/sheet-visualizer)可以把樂曲顯示為曲譜或文字。你可以列印曲譜，也可以儲存為 PDF。\n\n### 其他工具\n\n在[下落式音樂遊戲作曲器](/vsrg-composer)中，可以[把樂曲製作成節奏譜面](/blog/posts/how-to-create-a-beatmap)。製作好的譜面可以在[下落式音樂遊戲演奏器](/vsrg-player)中遊玩。\n\n你可以在[主題](/theme)中變更顏色和背景。用[備份](/backup)把樂曲和主題一起儲存在同一個檔案中。\n\n### 樂器\n\n可用樂器：{{INSTRUMENTS}}。\n\n大多數樂器有 21 個琴鍵，分為三行，每行七個，與原神中的排列相同。有些樂器支援延音，按住琴鍵就能讓音符持續更久。\n\n在電腦上，可以透過[按鍵綁定](/keybinds)頁面修改演奏按鍵和整個應用程式的快捷鍵。在觸控屏幕上，直接輕觸琴鍵即可演奏。琴鍵標籤可以顯示音名、Do Re Mi、ABC、數字或鍵盤字母。\n\n你可以在 C 到 B 之間調整樂器音高，讓所有音符一起升高或降低。作曲器的每個圖層都可以設定各自的音高。",
-        "about_sky": "## 關於 {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly 讓你在瀏覽器中演奏《Sky 光·遇》的樂器。應用程式免費，可在電腦、手機和平板上使用。錄製或創作的樂曲會儲存在瀏覽器中。\n\n### 演奏與學習樂曲\n\n[演奏器](/player)可以播放現有樂曲，也能錄製你自己的演奏。想學習一首樂曲時，可以試試[練習模式](/blog/posts/how-to-use-player)。它會標示接下來的音符，等你按下後再繼續。接近圓圈模式會用圓圈提示按鍵時機，幫助你練習節奏。\n\n用[純鍵盤模式](/zen-keyboard)自由演奏，裡面也有節拍器。它還可以把你彈奏的音符傳送到 MIDI 裝置。你可以[連接 MIDI 鍵盤](/blog/posts/connect-midi-device)來演奏這裡的樂器，也可以視需要[自訂按鍵](/keybinds)。\n\n### 作曲與匯出\n\n在[作曲器](/composer)中，[把音符放到格線上](/blog/posts/how-to-use-composer)就能編寫樂曲。用多個圖層安排不同樂器，並分別設定音高、音量和殘響。完成後，可以匯出為曲譜、MIDI、WAV 或 MP3。\n\n你也可以[匯入 MIDI 檔案](/composer)，再[調整音符](/blog/posts/midi-transpose)，讓樂曲適合遊戲中的樂器。[曲譜可視化工具](/sheet-visualizer)可以把樂曲顯示為曲譜或文字。你可以列印曲譜，也可以儲存為 PDF。\n\n### 其他工具\n\n在[下落式音樂遊戲作曲器](/vsrg-composer)中，可以[把樂曲製作成節奏譜面](/blog/posts/how-to-create-a-beatmap)。製作好的譜面可以在[下落式音樂遊戲演奏器](/vsrg-player)中遊玩。\n\n你可以在[主題](/theme)中變更顏色和背景。用[備份](/backup)把樂曲和主題一起儲存在同一個檔案中。\n\n### 樂器\n\n可用樂器：{{INSTRUMENTS}}。\n\n大多數樂器有 15 個琴鍵，分為三行，每行五個，與 Sky 中的排列相同。鼓、鈴鐺和其他部分樂器的琴鍵較少。有些樂器支援延音，按住琴鍵就能讓音符持續更久。歐若拉有三種元音音色可選。\n\n在電腦上，可以透過[按鍵綁定](/keybinds)頁面修改演奏按鍵和整個應用程式的快捷鍵。在觸控屏幕上，直接輕觸琴鍵即可演奏。琴鍵標籤可以顯示音名、Do Re Mi、ABC、數字、鍵盤字母或 PlayStation 和 Switch 按鈕。\n\n你可以在 C 到 B 之間調整樂器音高，讓所有音符一起升高或降低。作曲器的每個圖層都可以設定各自的音高。"
+        "about_genshin": "## 關於 {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly 讓你在瀏覽器中演奏原神樂器，包括風物之詩琴、鏡花之琴和老舊的詩琴。應用程式免費，可在電腦、手機和平板上使用。錄製或創作的樂曲會儲存在瀏覽器中。\n\n### 演奏與學習樂曲\n\n在[演奏與練習](/player)中可以播放現有樂曲，也能錄製你自己的演奏。想學習一首樂曲時，可以試試[練習模式](/blog/posts/how-to-use-player)。它會標示接下來的音符，等你按下後再繼續。接近圓圈模式會用圓圈提示按鍵時機，幫助你練習節奏。\n\n用[純鍵盤模式](/zen-keyboard)自由演奏，裡面也有節拍器。它還可以把你彈奏的音符傳送到 MIDI 裝置。你可以[連接 MIDI 鍵盤](/blog/posts/connect-midi-device)來演奏這裡的樂器，也可以視需要[自訂按鍵](/keybinds)。\n\n### 作曲與匯出\n\n在[作曲器](/composer)中，[把音符放到格線上](/blog/posts/how-to-use-composer)就能編寫樂曲。用多個圖層安排不同樂器，並分別設定音高、音量和殘響。完成後，可以匯出為曲譜、MIDI、WAV 或 MP3。\n\n你也可以[匯入 MIDI 檔案](/composer)，再[調整音符](/blog/posts/midi-transpose)，讓樂曲適合遊戲中的樂器。[曲譜可視化工具](/sheet-visualizer)可以把樂曲顯示為曲譜或文字。你可以列印曲譜，也可以儲存為 PDF。\n\n### 其他工具\n\n在[下落式音樂遊戲作曲器](/vsrg-composer)中，可以[把樂曲製作成節奏譜面](/blog/posts/how-to-create-a-beatmap)。製作好的譜面可以在[下落式音樂遊戲演奏器](/vsrg-player)中遊玩。\n\n你可以在[主題](/theme)中變更顏色和背景。用[備份](/backup)把樂曲和主題一起儲存在同一個檔案中。\n\n### 樂器\n\n可用樂器：{{INSTRUMENTS}}。\n\n大多數樂器有 21 個琴鍵，分為三行，每行七個，與原神中的排列相同。有些樂器支援延音，按住琴鍵就能讓音符持續更久。\n\n在電腦上，可以透過[按鍵綁定](/keybinds)頁面修改演奏按鍵和整個應用程式的快捷鍵。在觸控屏幕上，直接輕觸琴鍵即可演奏。琴鍵標籤可以顯示音名、Do Re Mi、ABC、數字或鍵盤字母。\n\n你可以在 C 到 B 之間調整樂器音高，讓所有音符一起升高或降低。作曲器的每個圖層都可以設定各自的音高。",
+        "about_sky": "## 關於 {{APP_NAME}} Music Nightly\n\n{{APP_NAME}} Music Nightly 讓你在瀏覽器中演奏《Sky 光·遇》的樂器。應用程式免費，可在電腦、手機和平板上使用。錄製或創作的樂曲會儲存在瀏覽器中。\n\n### 演奏與學習樂曲\n\n在[演奏與練習](/player)中可以播放現有樂曲，也能錄製你自己的演奏。想學習一首樂曲時，可以試試[練習模式](/blog/posts/how-to-use-player)。它會標示接下來的音符，等你按下後再繼續。接近圓圈模式會用圓圈提示按鍵時機，幫助你練習節奏。\n\n用[純鍵盤模式](/zen-keyboard)自由演奏，裡面也有節拍器。它還可以把你彈奏的音符傳送到 MIDI 裝置。你可以[連接 MIDI 鍵盤](/blog/posts/connect-midi-device)來演奏這裡的樂器，也可以視需要[自訂按鍵](/keybinds)。\n\n### 作曲與匯出\n\n在[作曲器](/composer)中，[把音符放到格線上](/blog/posts/how-to-use-composer)就能編寫樂曲。用多個圖層安排不同樂器，並分別設定音高、音量和殘響。完成後，可以匯出為曲譜、MIDI、WAV 或 MP3。\n\n你也可以[匯入 MIDI 檔案](/composer)，再[調整音符](/blog/posts/midi-transpose)，讓樂曲適合遊戲中的樂器。[曲譜可視化工具](/sheet-visualizer)可以把樂曲顯示為曲譜或文字。你可以列印曲譜，也可以儲存為 PDF。\n\n### 其他工具\n\n在[下落式音樂遊戲作曲器](/vsrg-composer)中，可以[把樂曲製作成節奏譜面](/blog/posts/how-to-create-a-beatmap)。製作好的譜面可以在[下落式音樂遊戲演奏器](/vsrg-player)中遊玩。\n\n你可以在[主題](/theme)中變更顏色和背景。用[備份](/backup)把樂曲和主題一起儲存在同一個檔案中。\n\n### 樂器\n\n可用樂器：{{INSTRUMENTS}}。\n\n大多數樂器有 15 個琴鍵，分為三行，每行五個，與 Sky 中的排列相同。鼓、鈴鐺和其他部分樂器的琴鍵較少。有些樂器支援延音，按住琴鍵就能讓音符持續更久。歐若拉有三種元音音色可選。\n\n在電腦上，可以透過[按鍵綁定](/keybinds)頁面修改演奏按鍵和整個應用程式的快捷鍵。在觸控屏幕上，直接輕觸琴鍵即可演奏。琴鍵標籤可以顯示音名、Do Re Mi、ABC、數字、鍵盤字母或 PlayStation 和 Switch 按鈕。\n\n你可以在 C 到 B 之間調整樂器音高，讓所有音符一起升高或降低。作曲器的每個圖層都可以設定各自的音高。"
     },
     "menu": {
         "close_menu": "關閉選單",
@@ -294,6 +294,8 @@
             "sheet_visualizer_different_color_rows_description": "為鍵盤的每一行提供獨立背景顏色，以便一眼區分",
             "sheet_visualizer_per_row": "每行格數",
             "sheet_visualizer_per_row_description": "每行樂譜容納的格數；格數越多，每格越小",
+            "sheet_visualizer_listen_speed": "試聽速度",
+            "sheet_visualizer_listen_speed_description": "試聽時放慢或加快歌曲，方便您跟上每一格",
             "player_instrument": "樂器",
             "player_instrument_description": "播放器的主要（第一個）樂器，也將儲存在您錄製的歌曲中。",
             "player_pitch": "曲調",
@@ -403,6 +405,19 @@
             "Playstation": "Playstation",
             "Switch": "Switch",
             "1 2 3": "簡譜"
+        },
+        "controller_buttons": {
+            "cross": "叉",
+            "circle": "圓圈",
+            "square": "方塊",
+            "triangle": "三角",
+            "dpad_up": "十字鍵上",
+            "dpad_down": "十字鍵下",
+            "dpad_left": "十字鍵左",
+            "dpad_right": "十字鍵右",
+            "left_stick_left": "左搖桿向左",
+            "left_stick_right": "左搖桿向右",
+            "right_stick_left": "右搖桿向左"
         }
     },
     "zen_keyboard": {
@@ -546,14 +561,19 @@
     },
     "sheet_visualizer": {
         "view_sheet": "查看樂譜",
+        "view_sheet_of": "查看「{{song_name}}」的樂譜",
+        "layers": "音層",
+        "all_layers": "全部音層",
+        "layers_some": "音層：{{shown}}/{{total}}",
         "merge_empty_spaces": "合併空格",
         "no_song_selected": "未選擇歌曲",
         "print_as_pdf": "打印為 PDF",
-        "sheet_visualizer_instructions": "從選單中選擇一首歌曲，您可以使用演奏器中的交互式練習工具來學習歌曲。",
+        "sheet_visualizer_instructions": "從選單中選擇一首歌曲，您可以使用「演奏與練習」中的交互式練習工具來學習歌曲。",
         "per_row": "每行",
         "invalid_song_to_visualize": "無效歌曲，未創作或錄製",
         "error_converting_to_visual_song_try_convert_in_recorded": "將歌曲轉換為視覺歌曲時出錯，嘗試先轉換為錄製的歌曲...",
         "error_converting_to_visual_song": "將歌曲轉換為視覺歌曲時出錯",
+        "loop_description": "每次結束後從頭開始",
         "different_color_rows": "各行使用不同顏色"
     },
     "player": {
@@ -591,7 +611,7 @@
         "keyboard_keybinds": "鍵盤按鍵綁定",
         "keyboard_keybinds_description": "您可以將鍵盤按鍵重新映射到鍵盤上的任何鍵，按下要重新映射的音符，然後按下要分配給它的鍵。",
         "composer_shortcuts": "作曲器快捷鍵",
-        "player_shortcuts": "演奏器快捷鍵",
+        "player_shortcuts": "演奏與練習快捷鍵",
         "vsrg_composer_shortcuts": "作曲器快捷鍵",
         "vsrg_player_shortcuts": "演奏器快捷鍵",
         "vsrg_keybinds": "按鍵綁定",
@@ -858,14 +878,14 @@
         "help": {
             "question_mark_description": "將滑鼠懸停在按鈕上可查看工具提示。點擊此按鈕 (?) 時，它將顯示更多資訊。",
             "example_help": "幫助示例",
-            "learn_how_to_use_player": "學習如何使用演奏器",
+            "learn_how_to_use_player": "學習如何使用「演奏與練習」",
             "learn_how_to_use_composer": "學習如何使用作曲器",
             "learn_how_to_use_vsrg_composer": "學習如何使用下落式音樂遊戲作曲器",
             "click_to_visit_blog": "點擊此處訪問教程",
             "change_keybinds": "更改按鍵綁定",
             "composer_shortcuts": "作曲器快捷鍵",
             "vsrg_composer_shortcuts": "下落式音樂遊戲作曲器快捷鍵",
-            "player_shortcuts": "播放器快捷鍵"
+            "player_shortcuts": "演奏與練習快捷鍵"
         }
     },
     "shortcuts": {
@@ -999,6 +1019,25 @@
         }
     },
     "versions": {
+        "6-0-0": {
+            "title": "帳戶、曲庫和全新外觀",
+            "change-1": "登入即可將歌曲儲存到您的帳戶，並在每部裝置上同步",
+            "change-2": "新增曲庫，可以尋找、試聽和下載其他玩家發佈的歌曲",
+            "change-3": "發佈您自己的歌曲，並擁有專屬作者頁面和個人資料",
+            "change-4": "查看歌曲的演奏難度以及難點所在",
+            "change-5": "透過連結分享歌曲",
+            "change-6": "多選歌曲以批量移動、下載或刪除",
+            "change-7": "全新默認主題：Midnight Gold",
+            "change-8": "應用整體換上全新外觀，重繪了主頁、選單和設定",
+            "change-9": "現在可以在曲譜可視化工具中試聽歌曲",
+            "change-10": "重新設計的 VSRG 演奏器：可遊玩任意歌曲，支持個人最佳紀錄和校準判定",
+            "change-11": "在作曲器中，可調整音層聲像、拖動音層排序，以及使用右鍵放置或移動音符",
+            "change-12": "在練習模式中，音符會按音層分為主手和副手",
+            "change-13": "返回鍵和 Escape 鍵可關閉選單和對話框",
+            "change-14": "匯入備份時會略過此裝置上已有的內容",
+            "change-15": "更新應用不再重設您的設定",
+            "change-16": "其他問題修復和改進"
+        },
         "5-0-0": {
             "title": "全新應用、延音音符、平滑滾動、新樂器",
             "change-1": "從頭重寫",
@@ -1436,6 +1475,8 @@
         "position": "歌曲播放位置",
         "position_of_duration": "{{position}} / {{duration}}",
         "close_player": "停止並關閉",
+        "section_start": "小節起點",
+        "section_end": "小節終點",
         "cannot_play": "無法播放這首歌曲。",
         "nothing_to_play": "這首歌曲沒有可播放的音符。",
         "limit_sign_in": "登入後即可繼續收聽曲庫中的歌曲。",
@@ -1643,7 +1684,7 @@
         "downloading": "正在下載「{{song_name}}」…",
         "downloaded": "「{{song_name}}」已加入您的歌曲。",
         "in_your_songs": "已在您的歌曲中",
-        "open_in_player": "已在您的歌曲中。在演奏器中打開「{{song_name}}」",
+        "open_in_player": "已在您的歌曲中。在「演奏與練習」中打開「{{song_name}}」",
         "not_a_song": "無法將「{{song_name}}」讀取為歌曲。",
         "open_song_page": "打開歌曲",
         "song_loading": "載入中…",
@@ -1663,7 +1704,7 @@
         "show_all_games": "顯示所有遊戲的歌曲",
         "empty": "曲庫中仍未有歌曲。",
         "offline": "您目前離線。曲庫需要網絡連線。您自己的歌曲都在這部裝置上。",
-        "open_player": "打開演奏器",
+        "open_player": "打開「演奏與練習」",
         "no_answer": "曲庫沒有回應。",
         "try_again": "重試"
     },
@@ -1680,10 +1721,10 @@
         "published": "發佈日期",
         "updated": "最後更改",
         "play": "演奏",
-        "play_song": "在演奏器中演奏「{{song_name}}」",
+        "play_song": "在琴鍵上演奏「{{song_name}}」",
         "practice": "練習",
         "approach": "判定圈",
-        "practice_song": "在演奏器中練習「{{song_name}}」",
+        "practice_song": "在琴鍵上練習「{{song_name}}」",
         "approach_song": "用節奏判定圈模式演奏「{{song_name}}」",
         "open_in": "打開這首歌曲的方式",
         "play_hint": "觀看在琴鍵上的演奏",
@@ -1994,7 +2035,7 @@
         "more_songs+other": "數據頁面中還有 {{number}} 首歌曲",
         "review_label+other": "平均：{{average}} 星（滿分 5 星），共 {{number}} 個評價",
         "see_figures": "查看數據",
-        "none": "你還沒有發佈過歌曲。要發佈歌曲，請在演奏器或編曲器中打開你的一首歌曲的「⋯」選單，然後選擇「{{action}}」。",
+        "none": "你還沒有發佈過歌曲。要發佈歌曲，請在「演奏與練習」或編曲器中打開你的一首歌曲的「⋯」選單，然後選擇「{{action}}」。",
         "open_library": "打開曲庫",
         "offline": "您目前離線。查看歌曲數據需要網絡連線。",
         "not_on_device": "不在這部裝置上的歌曲中",

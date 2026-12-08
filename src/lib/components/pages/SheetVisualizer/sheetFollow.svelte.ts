@@ -38,12 +38,13 @@ export class SheetFollow {
       const now = listenStore.positionNow() * 1000;
       const next = nextFrameStart(this.#timeline, now);
       if (next === null) return;
+      // The song's time goes by at the listen's speed: half as fast at 0.5.
       timer = setTimeout(
         () => {
           update();
           arm();
         },
-        next - now + WAKE_SLACK_MS
+        (next - now) / listenStore.speedNow() + WAKE_SLACK_MS
       );
     };
     arm();

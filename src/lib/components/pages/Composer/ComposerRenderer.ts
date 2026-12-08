@@ -34,6 +34,8 @@
 // or a toggleBreakpoint.
 import { game } from '$game';
 import { noteLabelForDisplay } from '$lib/games/jianpu';
+import type { ControllerGlyph } from '$cmp/NoteLabel.svelte';
+import { inkScale } from '$cmp/utility/inkFit';
 import { isMobile } from 'is-mobile';
 import Color, { type ColorInstance } from 'color';
 import {
@@ -156,7 +158,26 @@ import {
   columnRulerLabels,
   isColumnRulerLabel,
   rulerEdgeScrollAt,
+  type RulerEdgeScroll,
 } from './columnRuler';
+// THE RIGHT PRESS (CONTEXT.md: Carried Note, End Drag), in the same pixi-free shape: which note a
+// press landed on, whether on its end handle, which rows the current track voices, and how long a
+// dragged end may reach. The writes are Composer.svelte's (carryEdits.ts) - only their shapes are
+// imported here.
+import {
+  carryStartColumn,
+  compressedCarryRows,
+  endDragSpan,
+  findPressedNote,
+  hasEndHandles,
+  isOnEndHandle,
+  nearestVoicedRow,
+  proCarryRows,
+  spanRoomAt,
+  type CarryRows,
+  type PressedNote,
+} from './rightPress';
+import type { CarryDrop, RightToggle } from './carryEdits';
 import {
   COMPOSER_TIMELINE_MINIMAP_CONFIG,
   ComposerTimelineMinimapBuilder,
@@ -299,6 +320,17 @@ const PRO_LABEL_FONT_MAX = 15;
 /** An absolute pitch name (a row with no button) prints at this fraction of a button label's size. */
 const PRO_FAINT_LABEL_SCALE = 0.82;
 const PRO_FAINT_LABEL_ALPHA = 0.45;
+/**
+ * A controller button label (the PlayStation and Switch name types) is drawn as its glyph, sized by
+ * its ink at this many label font sizes (NoteLabel.svelte, inkFit.ts) - the sheet frames' size, so a
+ * shoulder button's ink stays inside its row.
+ */
+const PRO_GLYPH_SIDE = 1.2;
+/**
+ * How tall a glyph's image is rasterised, in px of ink: about twice the tallest the strip draws one
+ * (a face button at PRO_LABEL_FONT_MAX, 18px, at a 2x resolution), mipmapped down from there.
+ */
+const PRO_GLYPH_RASTER_PX = 64;
 /**
  * The strip's own backing, so a label stays legible over the notes scrolling under it. High rather
  * than half-transparent for exactly that reason - measured at 0.82 a note icon passing under the
@@ -669,6 +701,32 @@ const WHEEL_LINE_PX = 16;
  * grid the scroll then moves on.
  */
 const DRAG_SLOP_PX = 3;
+
+/**
+ * HOW LONG AFTER A RIGHT PRESS ENDS a `contextmenu` is still swallowed wherever it lands, in ms. On
+ * Windows the menu is dispatched after the mouseup, which has already ended the gesture - and a
+ * carry is often let go over the panels beside the canvas, where nothing else would stop it.
+ */
+const CONTEXT_MENU_SWALLOW_MS = 500;
+
+/**
+ * WHAT ABANDONS A RIGHT DRAG mid-gesture, writing nothing (CONTEXT.md: Carried Note): the song
+ * starting to play (right presses do nothing then), the song locking, a recording, a layer switch,
+ * and the canvas being handed a different song or view - the press was aimed at what it no longer
+ * shows.
+ */
+function rightPressCancelledBy(
+  previous: ComposerRendererState | null,
+  next: ComposerRendererState
+): boolean {
+  if (next.isPlaying || next.songLocked || next.isRecordingAudio) return true;
+  if (!previous) return false;
+  return (
+    next.currentLayer !== previous.currentLayer ||
+    next.columns !== previous.columns ||
+    next.proView !== previous.proView
+  );
+}
 
 /**
  * THE FLICK'S MEMORY, in ms: a release's velocity is read from the pointer samples in this
@@ -1105,6 +1163,32 @@ export interface ComposerRendererState {
 // derives the strip's own bounds from the same TIMELINE_INSET_* constants that stylesheet is
 // cross-checked against (test/composerCanvasCss.test.ts) - a reported inset would be a second
 // statement of a number the CSS already owns.
+/**
+ * A RIGHT PRESS'S SOUNDS AND WRITES (CONTEXT.md: Carried Note, End Drag). The renderer resolves
+ * which note or cell the press is about and when the gesture ends; Composer.svelte owns the song.
+ * Each write is called once, at the release - nothing is written while a note is carried.
+ */
+export interface ComposerRightPressCallbacks {
+  /** Sound a Note Number on the pressing track - on the press and on each new row, Mute and Solo aside. */
+  sound: (trackIndex: number, number: number) => void;
+  /** A right click released without moving. */
+  toggle: (toggle: RightToggle) => void;
+  /** A Carried Note let go. */
+  drop: (drop: CarryDrop) => void;
+  /**
+   * An End Drag let go with a Duration other than the one it started at. `button` is the mouse
+   * button that pulled it - the handle answers the left one too - so the canvas can treat a left
+   * press the way it treats every other left-button edit.
+   */
+  endDrag: (edit: {
+    trackIndex: number;
+    startColumn: number;
+    number: number;
+    span: number;
+    button: 0 | 2;
+  }) => void;
+}
+
 export interface ComposerRendererCallbacks {
   /** `forceAnchor` marks a gesture's release, even when it lands on its last published floor. */
   selectColumn: (index: number, ignoreAudio?: boolean, forceAnchor?: boolean) => void;
@@ -1173,6 +1257,8 @@ export interface ComposerRendererCallbacks {
    * How many columns that is, and whether the song takes them, is Composer.svelte's.
    */
   onAddPage: () => void;
+  /** CONTEXT.md: Carried Note, End Drag - what a right press on the notes stage sounds and writes. */
+  rightPress: ComposerRightPressCallbacks;
   /**
    * THE PRO VIEW'S VERTICAL CAMERA, for the scrollbar ComposerCanvas.svelte stands over the notes
    * region's right edge: where the window is down the axis, how long the axis is, and how tall the
@@ -1430,7 +1516,69 @@ type Motion =
    * distinguishes a Ruler Scrub from the other two is not what moves the position; it is what does
    * not - the finger.
    */
-  | { kind: 'dragging'; surface: 'stage' | 'timeline' | 'ruler'; position: number };
+  | { kind: 'dragging'; surface: 'stage' | 'timeline' | 'ruler' | 'carry'; position: number };
+// `carry` is a right drag's EDGE CREEP (CONTEXT.md: Carried Note): entered the first time a Carried
+// Note or an End Drag is pushed into an edge band, written only by advanceCarryCreep (and the wheel
+// while it runs), and settled by the release. Like the ruler's, the pointer never writes it.
+
+/**
+ * WHAT A PRESS AT ONE POINT OF THE NOTES STAGE IS ABOUT (CONTEXT.md: Carried Note, End Drag): the
+ * cell, the current track's rows, the current track's note on that cell (by any cell of its span)
+ * and whether the point is on that note's end handle - see rightPressTargetAt.
+ */
+interface RightPressTarget {
+  cell: { column: number; fraction: number; row: number };
+  rows: CarryRows;
+  note: PressedNote | null;
+  endHandle: boolean;
+}
+
+/**
+ * A RIGHT PRESS ON THE NOTES STAGE IN PROGRESS (CONTEXT.md: Carried Note, End Drag) - or a left
+ * press on an end handle that moved, which is an End Drag the same way. See the `rightPress` field,
+ * which is the only thing that ever holds one.
+ */
+interface RightPressGesture {
+  /** The pointer that pressed; moves and releases of any other are not this gesture's. */
+  id: number;
+  /**
+   * The `buttons` bit holding the gesture: 2 for a right press, 1 for a left press on an end handle
+   * that became an End Drag (CONTEXT.md: End Drag - the handle answers both buttons).
+   */
+  buttonMask: 1 | 2;
+  /** The track the press edits - the current one at the press; a layer switch cancels the gesture. */
+  trackIndex: number;
+  /** `carry` moves a note (or places a new one); `end` drags a note's end (its Duration). */
+  kind: 'carry' | 'end';
+  /** Canvas x/y at the press, and the latest. A window listener feeds these, in canvas space. */
+  pressX: number;
+  pressY: number;
+  x: number;
+  y: number;
+  /** The canvas element's client origin at the press, which turns a window event into canvas x/y. */
+  clientLeft: number;
+  clientTop: number;
+  /** The window's two edges in canvas x - how far past the canvas the creep keeps speeding up. */
+  outerLeft: number;
+  outerRight: number;
+  /** Past the stage's drag slop: a carry or an End Drag. Until then the release is a toggle. */
+  moved: boolean;
+  /** The cell the press landed on. */
+  pressColumn: number;
+  pressRow: number;
+  /** The current track's note the press landed on (by any cell of its span), or null. */
+  origin: PressedNote | null;
+  /** Columns from the note's start to the pressed column, which a carry keeps under the pointer. */
+  grabOffset: number;
+  /** What the gesture shows right now: the note's start, number, display row and Duration. */
+  column: number;
+  number: number | null;
+  row: number | null;
+  span: number;
+  /** An edge creep's unrounded position, or null while no creep has run. */
+  creepPosition: number | null;
+  creepAtMs: number;
+}
 
 /**
  * A RULER SCRUB IN PROGRESS - see the `rulerPointer` field, which is the only thing that ever holds
@@ -1444,6 +1592,12 @@ interface RulerScrub {
   lastX: number;
   creepPosition: number;
   creepAtMs: number;
+  /**
+   * The window's two edges in canvas x, measured at the press: past the canvas the creep keeps
+   * speeding up until the window's edge (columnRuler's EDGE_CREEP_TOP_COLUMNS_PER_SECOND).
+   */
+  outerLeft: number;
+  outerRight: number;
 }
 
 /**
@@ -1919,6 +2073,26 @@ export class ComposerRenderer {
    * answer depends on besides the two arguments it is given.
    */
   private readonly proLabelInstruments = new Map<string, Instrument>();
+  /**
+   * NoteLabel's controller glyphs and the pixi module whose classes turn one into a texture, taken
+   * by dynamic import beside the two above and for the same reasons; null until then. The classes
+   * are read off the module only when a glyph is rasterised: the test file's pixi mock defines no
+   * CanvasSource, and reading a missing export off a mock throws.
+   */
+  private proGlyphs: {
+    controllerGlyph: typeof import('$cmp/NoteLabel.svelte').controllerGlyph;
+    controllerGlyphSvg: typeof import('$cmp/NoteLabel.svelte').controllerGlyphSvg;
+    pixi: typeof import('pixi.js');
+  } | null = null;
+  /**
+   * One sprite per strip slot, beside proStripLabels' text, made the first time that slot shows a
+   * controller glyph - so a strip that never shows one builds none.
+   */
+  private readonly proStripGlyphs: (Sprite | undefined)[] = [];
+  /** Whether each strip slot shows its glyph sprite rather than its text, as of the last rebuild. */
+  private readonly proStripGlyphShown: boolean[] = [];
+  /** Each controller glyph's texture, rasterised once; null while its image decodes. */
+  private readonly proGlyphTextures = new Map<ControllerGlyph, Texture | null>();
   /**
    * THE CAMERA (spec §4): how far down the axis the notes region is looking, in px. Written only
    * through applyCameraY, which is what keeps every dependent layer in step with it.
@@ -2422,6 +2596,13 @@ export class ComposerRenderer {
      */
     moved: boolean;
     samples: Array<{ x: number; t: number }>;
+    /**
+     * A MOUSE'S LEFT PRESS ON A NOTE'S END HANDLE (CONTEXT.md: End Drag), or null: the handle answers
+     * the left button as it does the right. Until the press moves past the slop it is an ordinary
+     * press - a click, a long press - and the moment it does it becomes an End Drag instead of a
+     * scroll (see handleStageSlide).
+     */
+    endHandle: RightPressTarget | null;
   } | null = null;
   /**
    * The pending Pro View long press, or 0 for none: armed at a press on the notes stage, cancelled by
@@ -2465,6 +2646,43 @@ export class ComposerRenderer {
    * drag is running" for a gesture the window listener had already cancelled.
    */
   private timelinePointer: number | null = null;
+  /**
+   * THE RIGHT PRESS ON THE NOTES STAGE, or null (CONTEXT.md: Carried Note, End Drag) - its own
+   * record beside the left-button ones, because it is its own gesture: it never scrolls by its own
+   * travel, never selects a column, and ends in a write rather than a settle.
+   *
+   * FED BY WINDOW LISTENERS, not pixi's. A carry is meant to be pushed past the canvas - over the
+   * side panels, where the creep runs faster - and released anywhere; a window listener hears all of
+   * that, and it hears the right button's own state in `buttons`, which is how a release is noticed
+   * when another button is still down (the Pointer Events chord rule sends no pointerup then).
+   * Registered at the press and removed with the record, in endRightPress.
+   */
+  private rightPress: RightPressGesture | null = null;
+  /**
+   * THE NOTE A CARRY OR AN END DRAG LIFTED OUT OF THE DRAWING, or null: the song still holds it (the
+   * song is untouched until the release), so paintColumn and paintTails look straight through it
+   * while the carry layer draws it under the pointer instead.
+   */
+  private carryHidden: { column: number; trackIndex: number; number: number; span: number } | null =
+    null;
+  /** The Carried Note's own layer: a highlighted cell, the tail, the note, its outline. */
+  private readonly carryLayer = new Container();
+  private readonly carryBack = new Graphics();
+  private readonly carrySprite = new Sprite();
+  private readonly carryFront = new Graphics();
+  /** The current track's rows, memoised by what they are built from - see carryRowsFor. */
+  private carryRowsMemo: { key: string; rows: CarryRows } | null = null;
+  /**
+   * THE END GRIP A HOVERING MOUSE IS SHOWN, or null (CONTEXT.md: End Drag): the resizable note of the
+   * current track under the mouse (its start, Duration and display row), and whether the mouse is on
+   * its end handle itself - which is also what turns the cursor into a horizontal resize arrow.
+   */
+  private hoverGrip: { column: number; span: number; row: number; active: boolean } | null = null;
+  /**
+   * Until when a `contextmenu` is swallowed even off the canvas: on Windows the menu fires after the
+   * mouseup, which ends the gesture first, wherever the pointer was let go.
+   */
+  private contextMenuSwallowUntil = 0;
   /**
    * The distance, in timeline px, from the position the viewport rectangle stands for to where the
    * pointer grabbed it - so the rectangle stays under the finger rather than jumping its centre
@@ -2547,6 +2765,18 @@ export class ComposerRenderer {
     this.wheelCanvas.addEventListener('wheel', this.handleWheel, { passive: false });
     this.applyNotesCanvasOpacity();
     this.notesApp.renderer.background.color = this.theme.main.background;
+    //THE TWO CURSORS THE CANVAS SHOWS OF ITS OWN (CONTEXT.md: End Drag, Carried Note) are set with
+    //`!important`, because App.css pins this canvas to `cursor: pointer !important` - the surface
+    //says "press me" everywhere, and a plain style write from pixi loses to that. Every other mode
+    //is pixi's own plain write, which hands the canvas back to the stylesheet's pointer.
+    //(`events` is optional-chained for the renderer tests' stand-in pixi, which has no EventSystem)
+    const canvasStyle = this.notesApp.canvas.style;
+    const cursorStyles = this.notesApp.renderer.events?.cursorStyles;
+    for (const cursor of ['ew-resize', 'grabbing']) {
+      if (cursorStyles) {
+        cursorStyles[cursor] = () => canvasStyle.setProperty('cursor', cursor, 'important');
+      }
+    }
     this.notesColumnsContainer.eventMode = 'static';
     this.notesColumnsContainer.interactiveChildren = false;
     this.notesColumnsContainer.hitArea = this.testStageHitarea;
@@ -2612,6 +2842,15 @@ export class ComposerRenderer {
     //a sibling added after the columns, so it renders over them
     this.notesApp.stage.addChild(this.playheadGraphics);
     this.drawPlayhead();
+    //THE CARRIED NOTE'S LAYER is built here and joins the stage on the first right drag (see
+    //mountCarryLayer), so a canvas nobody right-drags on keeps exactly the scene it always had
+    this.carryLayer.eventMode = 'none';
+    this.carryLayer.visible = false;
+    this.carryLayer.addChild(this.carryBack);
+    this.carryLayer.addChild(this.carrySprite);
+    this.carryLayer.addChild(this.carryFront);
+    //...and the browser's own menu never opens over the canvas: a right press here is an edit
+    window.addEventListener('contextmenu', this.swallowContextMenu, true);
     //R1's half of the mode gate that update() cannot cover: a renderer can paint a whole scene
     //without ever being handed a state, through subscribeTheme below
     this.playheadGraphics.visible = this.playheadIsVisible(this.state);
@@ -2941,6 +3180,8 @@ export class ComposerRenderer {
     //...and the add-page button and its plus, which are in BOTH views' stages
     this.addPageContainer.y = y;
     this.addPagePlusLayer.y = y;
+    //...and the Carried Note's layer, drawn in the region's coordinates like a column
+    this.carryLayer.y = y;
   }
 
   // ── the Pro View (CONTEXT.md: Pro View, Editable Zone, View Lock) ─────────────────────────────
@@ -2954,12 +3195,18 @@ export class ComposerRenderer {
    * why they are dynamic imports rather than top-level ones.
    */
   private async loadProViewClasses(): Promise<void> {
-    const [pixi, instrument] = await Promise.all([
+    const [pixi, instrument, noteLabel] = await Promise.all([
       import('pixi.js'),
       import('$lib/audio/Instrument.svelte'),
+      import('$cmp/NoteLabel.svelte'),
     ]);
     this.proTextClass = pixi.Text;
     this.proInstrumentClass = instrument.Instrument;
+    this.proGlyphs = {
+      controllerGlyph: noteLabel.controllerGlyph,
+      controllerGlyphSvg: noteLabel.controllerGlyphSvg,
+      pixi,
+    };
   }
 
   /** The strip's own container: its backing first, so every pooled label draws over it. */
@@ -3416,6 +3663,10 @@ export class ComposerRenderer {
     this.drawProArrows();
     this.syncProStrip();
     this.notifyProScroll();
+    //a camera move changes the row under a held note (CONTEXT.md: Carried Note), and takes a hover
+    //grip's note out from under the mouse
+    if (this.rightPress?.moved) this.syncCarry();
+    else if (this.hoverGrip) this.setHoverGrip(null);
     this.notesApp.render();
   }
 
@@ -3786,9 +4037,25 @@ export class ComposerRenderer {
     const noteText = this.proNoteText(name, pitch);
     for (let row = first; row <= last; row++) {
       const number = numberForRow(axis, row);
-      const label = this.proStripLabelAt(row - first, TextClass);
+      const slot = row - first;
+      const label = this.proStripLabelAt(slot, TextClass);
       if (rebuild) {
         const resolved = proRowLabel(number, numberToButton(name, pitch, number), noteText);
+        //A CONTROLLER BUTTON IS DRAWN AS ITS GLYPH, as on the keys (NoteLabel). Until its image has
+        //decoded the text stands in, and the decode rebuilds the strip.
+        const glyph = resolved.faint
+          ? undefined
+          : this.proGlyphs?.controllerGlyph(resolved.text, this.state.noteNameType);
+        const glyphTexture = glyph ? this.proGlyphTexture(glyph) : null;
+        this.proStripGlyphShown[slot] = glyphTexture !== null;
+        if (glyph && glyphTexture) {
+          const sprite = this.proStripGlyphAt(slot);
+          sprite.texture = glyphTexture;
+          const square = fontSize * PRO_GLYPH_SIDE * inkScale(glyph.ink);
+          sprite.width = glyph.ink[0] * square;
+          sprite.height = glyph.ink[1] * square;
+          sprite.tint = this.theme.pro.stripText;
+        }
         label.text = noteLabelForDisplay(
           resolved.text,
           this.jianpuFontReady ? this.state.noteNameType : 'Note name'
@@ -3818,11 +4085,23 @@ export class ComposerRenderer {
       //(see the pool rule in this method's block). At the top that surface includes the translucent
       //ruler, so the label remains until its bottom clears the ruler's top. The bottom has no such
       //overlay and keeps the existing full-fit rule.
-      label.visible =
+      const inView =
         centre + fontSize / 2 > -COLUMN_RULER_HEIGHT && centre + fontSize / 2 <= this.height;
+      const glyphShown = this.proStripGlyphShown[slot] === true;
+      label.visible = inView && !glyphShown;
+      const sprite = this.proStripGlyphs[slot];
+      if (sprite) {
+        sprite.x = width / 2;
+        sprite.y = centre;
+        sprite.visible = inView && glyphShown;
+      }
     }
     const painted = Math.max(0, last - first + 1);
-    for (let i = painted; i < this.proStripPainted; i++) this.proStripLabels[i].visible = false;
+    for (let i = painted; i < this.proStripPainted; i++) {
+      this.proStripLabels[i].visible = false;
+      const sprite = this.proStripGlyphs[i];
+      if (sprite) sprite.visible = false;
+    }
     this.proStripPainted = painted;
   }
 
@@ -3871,6 +4150,55 @@ export class ComposerRenderer {
     this.proStripLabels.push(label);
     this.proStripContainer.addChild(label);
     return label;
+  }
+
+  /** The glyph sprite of one strip slot, made the first time the slot needs one (proStripGlyphs). */
+  private proStripGlyphAt(slot: number): Sprite {
+    const existing = this.proStripGlyphs[slot];
+    if (existing) return existing;
+    const sprite = new Sprite();
+    //anchored at its middle, as the slot's text is (proStripLabelAt)
+    sprite.anchor.set(0.5, 0.5);
+    sprite.eventMode = 'none';
+    this.proStripGlyphs[slot] = sprite;
+    this.proStripContainer.addChild(sprite);
+    return sprite;
+  }
+
+  /**
+   * A controller glyph's texture: NoteLabel's white SVG of it, decoded and drawn to a canvas once,
+   * mipmapped so the strip's small sizes stay smooth, and tinted by each sprite to the theme's ink.
+   * Null while the image decodes; the decode then rebuilds the strip, as the x-Vacle font's load
+   * does (syncProStrip). A glyph whose image fails keeps its text.
+   */
+  private proGlyphTexture(glyph: ControllerGlyph): Texture | null {
+    const known = this.proGlyphTextures.get(glyph);
+    if (known !== undefined) return known;
+    const glyphs = this.proGlyphs;
+    if (!glyphs) return null;
+    this.proGlyphTextures.set(glyph, null);
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      glyphs.controllerGlyphSvg(glyph, PRO_GLYPH_RASTER_PX)
+    )}`;
+    void image
+      .decode()
+      .then(() => {
+        if (this.destroyed) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        canvas.getContext('2d')?.drawImage(image, 0, 0);
+        const { CanvasSource, Texture } = glyphs.pixi;
+        const source = new CanvasSource({ resource: canvas, autoGenerateMipmaps: true });
+        this.proGlyphTextures.set(glyph, new Texture({ source }));
+        this.proStripKey = '';
+        this.draw();
+      })
+      .catch(() => {
+        // Keep the text label if the image cannot decode.
+      });
+    return null;
   }
 
   /**
@@ -4557,8 +4885,12 @@ export class ComposerRenderer {
       const strokeWidth = PLAYHEAD_WIDTH;
       const halfStroke = strokeWidth / 2;
       const radius = COMPOSER_PLAYHEAD_CONFIG.borderRadius ?? 4;
+      //ON THE GRID LINES, not on the column's box: each column draws its edge line inside its own
+      //right edge (ComposerCache.drawColumn), so the boundaries the eye sees are centred half a line
+      //left of the column's box edges - and that is where this frame's strokes are centred, which
+      //also puts its middle on the note icons' (centred in the cell the line leaves)
       this.playheadGraphics.roundRect(
-        centre,
+        centre - GRID_LINE_WIDTH / 2,
         halfStroke,
         this.columnSize.width,
         bottom - strokeWidth,
@@ -5465,6 +5797,9 @@ export class ComposerRenderer {
     //publish a column against an offset the canvas no longer has. A no-op unless a Ruler Scrub is
     //live and standing in a band; there is no such thing outside the Pro View.
     if (this.rulerPointer) this.advanceRulerCreep(now);
+    //...and a right drag's, for the same reason: a held note pushed into an edge band is a hand
+    //that has stopped moving (CONTEXT.md: Carried Note)
+    if (this.rightPress) this.advanceCarryCreep(now);
     const position = this.motionPositionAt(now);
     if (position === null) return;
     if (this.motion.kind === 'easing' && position === this.motion.to)
@@ -5518,6 +5853,12 @@ export class ComposerRenderer {
     //behind would slide every reading off the column it names. A no-op in the Compressed View, and
     //two number writes in the Pro one unless the drawn window itself moved - see syncColumnRuler.
     this.syncColumnRuler();
+    //...and a held note, whose column is whatever the moving canvas has brought under the pointer
+    //(CONTEXT.md: Carried Note - the wheel and the edge creep scroll the canvas under it). A hover
+    //grip goes instead: the note it marked has moved out from under a mouse that has not moved, and
+    //the next move asks again.
+    if (this.rightPress?.moved) this.syncCarry();
+    else if (this.hoverGrip) this.setHoverGrip(null);
     this.notesApp.render();
   }
 
@@ -5696,6 +6037,11 @@ export class ComposerRenderer {
    */
   private handleWheel = (e: WheelEvent) => {
     e.preventDefault();
+    //A RIGHT DRAG'S CREEP owns the scroll, and the wheel still moves the canvas under the held note
+    //(CONTEXT.md: Carried Note) - through the creep's own position, so the two never disagree
+    if (this.motion.kind === 'dragging' && this.motion.surface === 'carry') {
+      return this.wheelCarryCreep(e);
+    }
     if (this.motion.kind === 'dragging') return;
     //...AND SHIFT + WHEEL SCROLLS IT VERTICALLY (user, 2026-08-22). Decided BEFORE the deltaY===0
     //return below, which would otherwise eat the gesture whole: browsers deliver a shifted wheel's
@@ -5786,6 +6132,10 @@ export class ComposerRenderer {
    * has to live where the event does.
    */
   private handleStageDown = (e: FederatedPointerEvent) => {
+    //A RIGHT PRESS IS ITS OWN GESTURE (CONTEXT.md: Carried Note, End Drag) - asked first, because
+    //every branch below is about a press that scrolls, pinches or taps, and a right press does none
+    //of those. pixi fires `pointerdown` for every mouse button, which is why it is asked at all.
+    if (e.button === 2) return this.beginRightPress(e);
     //...UNLESS A DURATION HOLD IS RUNNING, where the second finger SCROLLS instead of pinching
     //(CONTEXT.md: Duration Hold; user revision 2026-08-22). Asked before the pinch, which would
     //otherwise take the same press.
@@ -5808,6 +6158,11 @@ export class ComposerRenderer {
       anchorCameraY: this.cameraY,
       moved: false,
       samples: [{ x: e.globalX, t: this.now() }],
+      //only a mouse: the grip is a hover affordance, and a finger's drag is the canvas' scroll
+      endHandle:
+        e.pointerType === 'mouse' && this.motion.kind !== 'coasting'
+          ? this.endHandlePressAt(e.globalX, e.globalY)
+          : null,
     };
     this.proPressConsumed = false;
     //the Catch - see the doc block
@@ -6022,10 +6377,12 @@ export class ComposerRenderer {
    * position is already whole and the floor is the identity.
    */
   private handleStageSlide = (e: FederatedPointerEvent) => {
-    //A MOUSE moving with no button down is a hover, and the add-page button is the one thing on
-    //the stage that answers one
+    //A MOUSE moving with no button down is a hover, and two things on the stage answer one: the
+    //add-page button, and a note's end handle (CONTEXT.md: End Drag)
     if (e.pointerType === 'mouse') {
-      this.setAddPageHover(!this.stagePointer && this.addPageHitAt(e.globalX, e.globalY));
+      const idle = !this.stagePointer && !this.rightPress;
+      this.setAddPageHover(idle && this.addPageHitAt(e.globalX, e.globalY));
+      this.setHoverGrip(idle ? this.hoverGripAt(e.globalX, e.globalY) : null);
     }
     //A PINCH OWNS BOTH FINGERS' MOVES, and it is asked before the id guard below - which would drop
     //the second finger's stream as "a pointer that is not holding the drag"
@@ -6048,6 +6405,16 @@ export class ComposerRenderer {
     if (this.proPressConsumed) {
       this.callbacks.onProCellLongPressDrag(e.globalX - pointer.x);
       return;
+    }
+    //A LEFT PRESS ON AN END HANDLE that moves past the slop is an END DRAG, not a scroll (CONTEXT.md:
+    //End Drag): asked before any drag can start, so the canvas never moves under it
+    if (
+      pointer.endHandle &&
+      this.motion.kind !== 'dragging' &&
+      (Math.abs(e.globalX - pointer.x) > DRAG_SLOP_PX ||
+        Math.abs(e.globalY - pointer.y) > DRAG_SLOP_PX)
+    ) {
+      return this.endDragFromLeftPress(pointer.id, pointer.x, pointer.y, pointer.endHandle, e);
     }
     // THE FLICK'S MEMORY, fed before anything can return: the pre-slop moves belong in it too -
     // the first DRAG_SLOP_PX of a throw carries part of its speed, and a short sharp flick spends
@@ -6158,6 +6525,10 @@ export class ComposerRenderer {
    * (see resetPointerDown).
    */
   private handleStageUp = (e: FederatedPointerEvent) => {
+    //A RIGHT RELEASE IS NEVER A CLICK: the right press's own window listener ends it (and a press
+    //refused at the down - the song playing, say - must not reach the "no press recorded" path
+    //below, which picks a column in the Compressed View)
+    if (e.button === 2 || this.rightPress) return;
     //A PINCH ENDS ON THE FIRST FINGER TO LEAVE, whichever it is - asked before the id guard below,
     //which would drop the second finger's release and leave the pinch running against a hand that
     //is no longer there
@@ -6419,14 +6790,757 @@ export class ComposerRenderer {
     const alpha = hovered ? 1 : ADD_PAGE_IDLE_ALPHA;
     this.addPageContainer.alpha = alpha;
     this.addPagePlusLayer.alpha = alpha;
-    this.notesColumnsContainer.cursor = hovered ? 'pointer' : 'default';
+    this.syncStageCursor();
     this.notesApp?.render();
   }
 
   /** The mouse left the stage, past the button's right edge (the canvas') included. */
   private handleStageOut = (e: FederatedPointerEvent) => {
-    if (e.pointerType === 'mouse') this.setAddPageHover(false);
+    if (e.pointerType !== 'mouse') return;
+    this.setAddPageHover(false);
+    this.setHoverGrip(null);
   };
+
+  /**
+   * THE STAGE'S ONE CURSOR, from everything that asks for one: a pointer over the add-page button, a
+   * horizontal resize arrow over a note's end handle and for the length of an End Drag, a closed
+   * hand while a note is carried.
+   */
+  private syncStageCursor(): void {
+    const press = this.rightPress;
+    const cursor = this.addPageHovered
+      ? 'pointer'
+      : press?.moved
+        ? press.kind === 'end'
+          ? 'ew-resize'
+          : 'grabbing'
+        : this.hoverGrip?.active
+          ? 'ew-resize'
+          : 'default';
+    if (this.notesColumnsContainer.cursor === cursor) return;
+    this.notesColumnsContainer.cursor = cursor;
+    //applied now rather than on pixi's next hit test, which is a move away: a carry ending under a
+    //still mouse must not keep showing the closed hand
+    this.notesApp?.renderer.events?.setCursor(cursor);
+  }
+
+  /** Show the end grip a hovering mouse earns (or none) - redrawn and re-cursored only on a change. */
+  private setHoverGrip(
+    grip: { column: number; span: number; row: number; active: boolean } | null
+  ): void {
+    const current = this.hoverGrip;
+    if (
+      current === grip ||
+      (current &&
+        grip &&
+        current.column === grip.column &&
+        current.span === grip.span &&
+        current.row === grip.row &&
+        current.active === grip.active)
+    )
+      return;
+    this.hoverGrip = grip;
+    this.syncStageCursor();
+    //a right drag owns the layer while it runs, and draws its own grip
+    if (this.rightPress?.moved) return;
+    this.drawCarry();
+    this.notesApp?.render();
+  }
+
+  // ── the right press (CONTEXT.md: Carried Note, End Drag) ──────────────────────────────────────
+  //
+  // A right press in either view toggles the cell it lands on; moved past the drag slop it carries
+  // a note (a new one, or the current track's note it landed on) or, from a note's end handle, drags
+  // its end. The song is untouched until the release, which makes ONE call to Composer.svelte. The
+  // rules themselves are rightPress.ts'; what is here is the pointer, the canvas and the drawing.
+
+  /** The current track's rows in this view, at its Basepoint - rebuilt only when one of those moves. */
+  private carryRowsFor(trackIndex: number): CarryRows | null {
+    const instrument = this.state.instruments[trackIndex];
+    if (!instrument) return null;
+    const pitch = effectiveTrackPitch(instrument, this.state.songPitch);
+    const axis = this.state.proView ? this.proAxis() : null;
+    const key = `${axis ? `pro ${axis.min} ${axis.max}` : 'grid'} ${instrument.name} ${pitch}`;
+    if (this.carryRowsMemo?.key === key) return this.carryRowsMemo.rows;
+    const rows = axis
+      ? proCarryRows(instrument.name, pitch, axis)
+      : compressedCarryRows(instrument.name, pitch);
+    this.carryRowsMemo = { key, rows };
+    return rows;
+  }
+
+  /** One display row's height in px: an axis row in the Pro View, a Song-Grid slot in the Compressed. */
+  private carryRowHeight(): number {
+    return this.state.proView ? this.proRowHeightPx() : this.columnSize.height / NOTES_PER_COLUMN;
+  }
+
+  /**
+   * THE CELL UNDER A CANVAS POINT: its column, how far across that column (0 at its left edge) and
+   * its display row - or null off the notes (the pitch strip, past the song's end, off the axis).
+   *
+   * `clampToStage` is a carry's version of the question. The pointer can be anywhere by then - over
+   * the side panels, above the ruler, off the window - and the note stands on the nearest cell of
+   * the stage instead: the edge column past either side, the top or bottom visible row beyond them.
+   */
+  private rightCellAt(
+    canvasX: number,
+    canvasY: number,
+    clampToStage: boolean
+  ): { column: number; fraction: number; row: number } | null {
+    const pro = this.state.proView;
+    const rowHeight = this.carryRowHeight();
+    const last = this.state.columns.length - 1;
+    if (!(rowHeight > 0) || !(this.columnSize.width > 0) || last < 0) return null;
+    const left = pro ? proStripWidth(rowHeight) : 0;
+    let x = canvasX;
+    let y = canvasY - composerNotesRegionY(pro, this.timelineHeight);
+    if (clampToStage) {
+      x = clamp(x, left, Math.max(left, this.width - 1));
+      y = clamp(y, 0, Math.max(0, this.height - 1));
+    } else if (x < left || x > this.width || y < 0 || y >= this.height) {
+      return null;
+    }
+    const position = this.columnAtCanvasX(x);
+    let column = Math.floor(position);
+    if (clampToStage) column = clamp(column, 0, last);
+    else if (column < 0 || column > last) return null;
+    const rowCount = pro ? this.proAxis().rowCount : NOTES_PER_COLUMN;
+    let row = Math.floor((y + (pro ? this.cameraY : 0)) / rowHeight);
+    if (clampToStage) row = clamp(row, 0, rowCount - 1);
+    else if (row < 0 || row >= rowCount) return null;
+    return { column, fraction: position - column, row };
+  }
+
+  /**
+   * WHAT A RIGHT PRESS AT THIS POINT IS ABOUT: the cell, the current track's note on it (by any
+   * cell of its span) and whether the point is on that note's end handle - or null for a point no
+   * right press acts on. Other tracks' notes are never the answer: a cell holding only theirs is
+   * an empty cell to this track.
+   */
+  private rightPressTargetAt(canvasX: number, canvasY: number): RightPressTarget | null {
+    const state = this.state;
+    const trackIndex = state.currentLayer;
+    const instrument = state.instruments[trackIndex];
+    if (!instrument || !this.cache?.cache) return null;
+    const cell = this.rightCellAt(canvasX, canvasY, false);
+    if (!cell) return null;
+    const rows = this.carryRowsFor(trackIndex);
+    if (!rows) return null;
+    const note = findPressedNote({
+      columns: state.columns,
+      column: cell.column,
+      row: cell.row,
+      trackIndex,
+      maxSpan: this.maxSpan(),
+      rowOf: rows.rowOf,
+      preferredNumber: rows.numberAt.get(cell.row) ?? null,
+    });
+    const endHandle =
+      note !== null &&
+      isOnEndHandle({
+        note,
+        column: cell.column,
+        fraction: cell.fraction,
+        instrumentName: instrument.name,
+      });
+    return { cell, rows, note, endHandle };
+  }
+
+  /**
+   * THE END GRIP FOR A MOUSE HERE - the hover half of CONTEXT.md: End Drag: the current track's note
+   * under the mouse when its instrument has Sustain (so it has an end handle at all), and whether
+   * the mouse is on that handle. Null wherever a right press could not pull an end: off every note,
+   * on an instrument without Sustain, while the song plays or is locked.
+   */
+  private hoverGripAt(
+    canvasX: number,
+    canvasY: number
+  ): { column: number; span: number; row: number; active: boolean } | null {
+    const state = this.state;
+    if (state.isPlaying || state.songLocked || state.isRecordingAudio) return null;
+    const instrument = state.instruments[state.currentLayer];
+    if (!instrument || !hasEndHandles(instrument.name)) return null;
+    const target = this.rightPressTargetAt(canvasX, canvasY);
+    if (!target?.note) return null;
+    return {
+      column: target.note.startColumn,
+      span: target.note.span,
+      row: target.cell.row,
+      active: target.endHandle,
+    };
+  }
+
+  /**
+   * A RIGHT PRESS GOING DOWN on the notes stage: record it, listen for the rest of it on the window,
+   * and SOUND it - the press sounds whatever it turns into, a toggle or a drag (CONTEXT.md: Carried
+   * Note). Nothing is written and nothing is drawn yet: until it moves past the slop it is a click.
+   *
+   * REFUSED while the song plays (a right press does nothing then), while the song is locked or a
+   * recording runs, and while any left-button gesture owns the canvas.
+   */
+  private beginRightPress(e: FederatedPointerEvent): void {
+    const state = this.state;
+    if (this.rightPress || this.stagePointer || this.rulerPointer) return;
+    if (this.timelinePointer !== null || this.proPinch) return;
+    if (state.isPlaying || state.songLocked || state.isRecordingAudio) return;
+    const target = this.rightPressTargetAt(e.globalX, e.globalY);
+    if (!target) return;
+    const press = this.startPressGesture(e.pointerId, e.globalX, e.globalY, target, 2);
+    if (press?.number != null) this.callbacks.rightPress.sound(press.trackIndex, press.number);
+  }
+
+  /**
+   * THE END HANDLE UNDER A MOUSE'S LEFT PRESS, or null (CONTEXT.md: End Drag): the same handle the
+   * hover grip marks, on the same terms - an instrument with Sustain, a song that is stopped and
+   * open to edits, and no other gesture holding the canvas.
+   */
+  private endHandlePressAt(canvasX: number, canvasY: number): RightPressTarget | null {
+    if (this.rightPress || this.rulerPointer || this.timelinePointer !== null) return null;
+    if (!this.hoverGripAt(canvasX, canvasY)?.active) return null;
+    const target = this.rightPressTargetAt(canvasX, canvasY);
+    return target?.endHandle ? target : null;
+  }
+
+  /**
+   * A LEFT PRESS ON AN END HANDLE HAS MOVED PAST THE SLOP: it stops being the stage's press (no
+   * scroll, no tap, no long press) and becomes an End Drag from where it went down, exactly as a
+   * right press there would have - see handleStageSlide, which asks.
+   */
+  private endDragFromLeftPress(
+    id: number,
+    pressX: number,
+    pressY: number,
+    target: RightPressTarget,
+    e: FederatedPointerEvent
+  ): void {
+    this.stagePointer = null;
+    this.cancelProLongPress();
+    this.proPressConsumed = false;
+    const press = this.startPressGesture(id, pressX, pressY, target, 1);
+    if (!press) return;
+    press.x = e.globalX;
+    press.y = e.globalY;
+    press.moved = true;
+    this.liftCarry(press);
+    this.engageCarryCreep(press);
+    this.syncCarry();
+    this.notesApp?.render();
+  }
+
+  /**
+   * RECORD A PRESS GESTURE and listen for the rest of it on the window - the shared start of a right
+   * press and of a left press that became an End Drag. `buttonMask` is the `buttons` bit that holds
+   * it (2 the right button, 1 the left), which is how its release is noticed under a chord.
+   */
+  private startPressGesture(
+    id: number,
+    canvasX: number,
+    canvasY: number,
+    target: RightPressTarget,
+    buttonMask: 1 | 2
+  ): RightPressGesture | null {
+    const canvas = this.notesApp?.canvas;
+    if (!canvas) return null;
+    const { cell, note } = target;
+    const bounds = canvas.getBoundingClientRect();
+    const press: RightPressGesture = {
+      id,
+      buttonMask,
+      trackIndex: this.state.currentLayer,
+      kind: target.endHandle ? 'end' : 'carry',
+      pressX: canvasX,
+      pressY: canvasY,
+      x: canvasX,
+      y: canvasY,
+      clientLeft: bounds.left,
+      clientTop: bounds.top,
+      outerLeft: -bounds.left,
+      outerRight: window.innerWidth - bounds.left,
+      moved: false,
+      pressColumn: cell.column,
+      pressRow: cell.row,
+      origin: note,
+      grabOffset: note ? cell.column - note.startColumn : 0,
+      column: note?.startColumn ?? cell.column,
+      number: note?.number ?? target.rows.numberAt.get(cell.row) ?? null,
+      row: cell.row,
+      span: note?.span ?? 1,
+      creepPosition: null,
+      creepAtMs: 0,
+    };
+    this.rightPress = press;
+    //CAPTURE PHASE, so a release is ours before the canvas' own window backstop (resetPointerDown)
+    //hears it, and an Escape before the composer's shortcuts do
+    window.addEventListener('pointermove', this.handleRightMove, true);
+    window.addEventListener('pointerup', this.handleRightUp, true);
+    window.addEventListener('pointercancel', this.cancelRightPress, true);
+    window.addEventListener('blur', this.cancelRightPress);
+    window.addEventListener('keydown', this.handleRightKey, true);
+    //the hover grip gives way to the gesture: an End Drag draws its own, on the end it pulls
+    this.setHoverGrip(null);
+    return press;
+  }
+
+  /** A move of the pressing pointer, anywhere on the page. */
+  private handleRightMove = (e: PointerEvent): void => {
+    const press = this.rightPress;
+    if (!press || e.pointerId !== press.id) return;
+    //THE HOLDING BUTTON CAME UP while another is still down: the Pointer Events chord rule reports
+    //that as a move with the button's bit cleared, and sends no pointerup until the last one is up
+    if ((e.buttons & press.buttonMask) === 0) return this.finishRightPress();
+    press.x = e.clientX - press.clientLeft;
+    press.y = e.clientY - press.clientTop;
+    if (!press.moved) {
+      if (
+        Math.abs(press.x - press.pressX) <= DRAG_SLOP_PX &&
+        Math.abs(press.y - press.pressY) <= DRAG_SLOP_PX
+      )
+        return;
+      press.moved = true;
+      this.liftCarry(press);
+    }
+    this.engageCarryCreep(press);
+    this.syncCarry();
+    this.notesApp?.render();
+  };
+
+  /** The pressing pointer came up, wherever it is. */
+  private handleRightUp = (e: PointerEvent): void => {
+    const press = this.rightPress;
+    if (!press || e.pointerId !== press.id) return;
+    this.finishRightPress();
+  };
+
+  /** The system took the pointer, or the window lost focus: abandon the gesture, write nothing. */
+  private cancelRightPress = (e: Event): void => {
+    const press = this.rightPress;
+    if (!press) return;
+    if ('pointerId' in e && (e as PointerEvent).pointerId !== press.id) return;
+    this.endRightPress();
+  };
+
+  /** Escape abandons a right drag (CONTEXT.md: Carried Note) and does nothing else while one runs. */
+  private handleRightKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || !this.rightPress) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.endRightPress();
+  };
+
+  /** The browser's menu never opens over the canvas, nor at the end of a right drag let go elsewhere. */
+  private swallowContextMenu = (e: Event): void => {
+    const onCanvas = this.notesApp !== null && e.target === this.notesApp.canvas;
+    if (onCanvas || this.rightPress || this.now() < this.contextMenuSwallowUntil)
+      e.preventDefault();
+  };
+
+  /**
+   * THE PRESS BECAME A DRAG: the note it landed on leaves the drawing (the song still holds it) and
+   * the carry layer takes over. A press on an empty cell lifts nothing - its Carried Note is new.
+   */
+  private liftCarry(press: RightPressGesture): void {
+    const origin = press.origin;
+    if (origin) {
+      this.carryHidden = {
+        column: origin.startColumn,
+        trackIndex: press.trackIndex,
+        number: origin.number,
+        span: origin.span,
+      };
+      this.repaintColumnRange(origin.startColumn, origin.startColumn + origin.span);
+    }
+    this.syncStageCursor();
+  }
+
+  /**
+   * WHERE THE GESTURE STANDS NOW, from the pointer and the canvas under it - called on every move,
+   * and on every scroll or camera move while the pointer holds still.
+   *
+   * A CARRY keeps its grab offset on the columns and stands on a row the track can voice, snapping
+   * past the ones it cannot. A note picked up off its row keeps its own number while the pointer
+   * stays on that row, so sliding a Stranded Note sideways leaves it stranded; moving it up or down
+   * is what gives it a voiced row's number. Each new number sounds.
+   *
+   * AN END DRAG keeps the note where it is and ends it on the column under the pointer, within the
+   * room before the next note of its number. It sounds nothing - its pitch is not changing.
+   */
+  private syncCarry(): void {
+    const press = this.rightPress;
+    if (!press?.moved) return;
+    const columns = this.state.columns;
+    const cell = this.rightCellAt(press.x, press.y, true);
+    const rows = this.carryRowsFor(press.trackIndex);
+    const origin = press.origin;
+    if (cell && rows && press.kind === 'end' && origin) {
+      press.column = origin.startColumn;
+      press.number = origin.number;
+      press.row = rows.rowOf(origin.number);
+      press.span = endDragSpan({
+        startColumn: origin.startColumn,
+        pointerColumn: cell.column,
+        room: spanRoomAt({
+          columns,
+          startColumn: origin.startColumn,
+          trackIndex: press.trackIndex,
+          number: origin.number,
+        }),
+      });
+    } else if (cell && rows) {
+      const previousNumber = press.number;
+      press.column = carryStartColumn({
+        pointerColumn: cell.column,
+        grabOffset: press.grabOffset,
+        columnCount: columns.length,
+      });
+      if (origin && cell.row === press.pressRow) {
+        press.row = press.pressRow;
+        press.number = origin.number;
+      } else {
+        press.row = nearestVoicedRow(cell.row, rows.voiced);
+        press.number = press.row === null ? null : (rows.numberAt.get(press.row) ?? null);
+      }
+      press.span =
+        press.number === null
+          ? 1
+          : Math.min(
+              origin?.span ?? 1,
+              spanRoomAt({
+                columns,
+                startColumn: press.column,
+                trackIndex: press.trackIndex,
+                number: press.number,
+                ignore: origin ? { column: origin.startColumn, number: origin.number } : null,
+              })
+            );
+      if (press.number !== null && press.number !== previousNumber) {
+        this.callbacks.rightPress.sound(press.trackIndex, press.number);
+      }
+    }
+    this.drawCarry();
+  }
+
+  /**
+   * THE CARRY LAYER DRAWN, from scratch: whatever a right press shows right now, or the end grip a
+   * mouse hovering a resizable note is shown (see hoverGrip). All of it in the notes region's
+   * coordinates, offset like the columns.
+   *
+   * A CARRY draws the landing spot as a faint crosshair, its tail and the current track's note; an
+   * END DRAG draws the same with the grip on the end being pulled. Nothing frames the note itself -
+   * the bands say where it goes.
+   */
+  private drawCarry(): void {
+    const press = this.rightPress;
+    const cacheData = this.cache?.cache;
+    this.carryBack.clear();
+    this.carryFront.clear();
+    this.carrySprite.visible = false;
+    const carrying =
+      press?.moved && cacheData && press.number !== null && press.row !== null ? press : null;
+    const grip =
+      carrying?.kind === 'end'
+        ? { column: carrying.column, span: carrying.span, row: carrying.row!, active: true }
+        : carrying
+          ? null
+          : this.hoverGrip;
+    if (!carrying && !grip) {
+      this.carryLayer.visible = false;
+      return;
+    }
+    this.mountCarryLayer();
+    this.carryLayer.x = this.containerX();
+    if (carrying && cacheData) this.drawCarriedNote(carrying, cacheData);
+    if (grip) this.drawEndGrip(grip);
+    this.carryLayer.visible = true;
+  }
+
+  /** The y of a display row's top in the notes region - the camera's in the Pro View. */
+  private carryRowY(row: number): number {
+    return row * this.carryRowHeight() - (this.state.proView ? this.cameraY : 0);
+  }
+
+  /** The Carried Note (or the note an End Drag is pulling): crosshair, tail, head - see drawCarry. */
+  private drawCarriedNote(press: RightPressGesture, cacheData: ComposerCacheData): void {
+    const width = this.columnSize.width;
+    const rowHeight = this.carryRowHeight();
+    const pro = this.state.proView;
+    const y = this.carryRowY(press.row ?? 0);
+    const x = press.column * width;
+    const accent = this.paintTailAccent;
+    const cellX = press.kind === 'end' ? (press.column + press.span - 1) * width : x;
+    //THE LANDING SPOT AS A CROSSHAIR: a faint band down the column it lands on and one across its
+    //row, over the visible stage - the note alone, in the track's own colour, reads as one more note
+    //on a busy canvas; the bands say where it goes.
+    const stageLeft = (pro ? proStripWidth(rowHeight) : 0) - this.carryLayer.x;
+    this.carryBack
+      .rect(stageLeft, y, this.width - stageLeft - this.carryLayer.x, rowHeight)
+      .fill({ color: accent, alpha: 0.1 });
+    this.carryBack.rect(cellX, 0, width, this.height).fill({ color: accent, alpha: 0.1 });
+    if (press.span > 1) {
+      //the tails' own geometry (paintTails): a bar from just right of the head's middle
+      const tailHeight = Math.max(2, rowHeight * 0.22);
+      const tailX = x + width * 0.55;
+      this.carryBack
+        .rect(
+          tailX,
+          y + (rowHeight - tailHeight) / 2,
+          (press.column + press.span) * width - tailX,
+          tailHeight
+        )
+        .fill({ color: accent, alpha: 0.75 });
+    }
+    //the current track's own note texture - layer status 1, as a note of this track alone draws
+    const texture = cacheData.notes[noteTextureKey(1, 0)] ?? cacheData.notes[1];
+    this.carrySprite.visible = Boolean(texture);
+    if (texture) {
+      this.carrySprite.texture = texture;
+      this.carrySprite.scale.set(1);
+      this.carrySprite.x = x;
+      this.carrySprite.y = y;
+      if (pro) this.carrySprite.height = rowHeight;
+    }
+  }
+
+  /**
+   * THE END GRIP (CONTEXT.md: End Drag): a small cap on the note's end with two grip lines in it,
+   * standing where the note can be pulled longer or shorter - on the note's right edge for a
+   * one-column note, at the tail's end for a longer one. Drawn faint while the mouse is anywhere on
+   * a resizable note, so the handle is found, and full while it is on the handle itself or pulling
+   * it. Pixel-snapped: it is a few px wide, and a half-pixel edge would blur it away.
+   */
+  private drawEndGrip(grip: { column: number; span: number; row: number; active: boolean }): void {
+    const width = this.columnSize.width;
+    const rowHeight = this.carryRowHeight();
+    const strength = grip.active ? 1 : 0.55;
+    const capWidth = Math.round(clamp(width * 0.18, 4, 7));
+    const capHeight = Math.round(Math.max(6, rowHeight * 0.6));
+    //a one-column note's cap is the icon's right end (inside its 2px margin - ComposerCache: margin
+    //4, centred in the cell the grid line leaves); a longer note's caps its tail, which runs to the
+    //column's very end, so nothing of the tail shows past it
+    const inset = grip.span === 1 ? GRID_LINE_WIDTH + 2 : 0;
+    const right = Math.round((grip.column + grip.span) * width - inset);
+    const x = right - capWidth;
+    const top = Math.round(this.carryRowY(grip.row) + (rowHeight - capHeight) / 2);
+    this.carryFront
+      .roundRect(x, top, capWidth, capHeight, Math.min(2, capWidth / 2))
+      .fill({ color: this.paintTailAccent, alpha: strength })
+      .stroke({ color: 0x000000, alpha: 0.35 * strength, width: 1 });
+    const lineTop = top + Math.round(capHeight * 0.25);
+    const lineBottom = top + capHeight - Math.round(capHeight * 0.25);
+    for (const lineX of [
+      x + Math.floor(capWidth / 3) + 0.5,
+      x + Math.ceil((capWidth * 2) / 3) - 0.5,
+    ]) {
+      this.carryFront.moveTo(lineX, lineTop).lineTo(lineX, lineBottom);
+    }
+    this.carryFront.stroke({ color: 0x000000, alpha: 0.5 * strength, width: 1 });
+  }
+
+  /**
+   * PUT THE CARRY LAYER ON THE STAGE, once: right over the playhead, so it is over everything the
+   * notes region draws (the zone's dim included - it is what the hand is holding), and under the
+   * ruler, the pitch strip and the timeline, which stay over it as chrome.
+   */
+  private mountCarryLayer(): void {
+    const stage = this.notesApp?.stage;
+    if (!stage || this.carryLayer.parent === stage) return;
+    stage.addChildAt(this.carryLayer, stage.getChildIndex(this.playheadGraphics) + 1);
+  }
+
+  /**
+   * Repaint the drawn columns in `[from, toExclusive)` from the live song - see liftCarry,
+   * endRightPress.
+   *
+   * `provisional` is the release's version: the song has just been written and `this.state` has
+   * not caught up (update() brings the new structureVersion a microtask later). So the span cache
+   * keyed on it is dropped first - a tail the write just grew would otherwise be scanned for with
+   * the old longest span and left undrawn - and the paint keys are cleared after, so update()
+   * repaints these columns again from the state that describes them instead of trusting pixels
+   * painted ahead of it.
+   */
+  private repaintColumnRange(from: number, toExclusive: number, provisional = false): void {
+    const cacheData = this.cache?.cache;
+    if (!cacheData || this.destroyed || !this.notesApp) return;
+    if (this.contextLost || this.replacingLostRenderer || this.state.isRecordingAudio) return;
+    if (provisional) this.maxSpanCache = null;
+    const counterLimit = this.counterLimit();
+    const pro = this.proGeometry();
+    const end = Math.min(toExclusive, this.state.columns.length);
+    for (let index = Math.max(0, from); index < end; index++) {
+      const view = this.columnViews.get(index);
+      if (!view) continue;
+      this.paintColumn(index, cacheData, this.columnSize, counterLimit, pro);
+      if (provisional) view.paintKey = null;
+    }
+  }
+
+  /** Whether, and how fast, a held note is pushing an edge band - the Ruler Scrub's own bands. */
+  private carryEdge(press: RightPressGesture): RulerEdgeScroll | null {
+    return rulerEdgeScrollAt({
+      x: press.x,
+      stripInset: this.state.proView ? proStripWidth(this.proRowHeightPx()) : 0,
+      canvasWidth: this.width,
+      bandWidth: CANVAS_SIDE_BUTTON_WIDTH * this.remScale,
+      outerLeft: press.outerLeft,
+      outerRight: press.outerRight,
+    });
+  }
+
+  /**
+   * THE FIRST PUSH INTO AN EDGE BAND STARTS THE CREEP: the gesture takes the scroll as a `carry`
+   * drag from wherever the canvas is, and keeps it until the release - so the canvas holds still
+   * where the creep left it when the pointer comes back out. A carry that never reaches a band
+   * never touches the motion, and the wheel goes on scrolling under it as ever.
+   */
+  private engageCarryCreep(press: RightPressGesture): void {
+    if (this.motion.kind === 'dragging') return;
+    if (!this.carryEdge(press)) return;
+    this.cancelWheelSettle();
+    press.creepPosition = this.scrollPosition;
+    press.creepAtMs = this.now();
+    this.enterMotion({
+      kind: 'dragging',
+      surface: 'carry',
+      position: this.snapManualPosition(this.scrollPosition),
+    });
+  }
+
+  /**
+   * THE CARRY'S EDGE CREEP, on the frame - advanceRulerCreep's twin, and for its reason: a pointer
+   * held still in a band emits no events. The canvas walks, the selection rides the column under the
+   * playhead as it does under a drag, and the held note is re-placed by applyScrollPosition.
+   */
+  private advanceCarryCreep(nowMs: number): void {
+    const press = this.rightPress;
+    const motion = this.motion;
+    if (!press || motion.kind !== 'dragging' || motion.surface !== 'carry') return;
+    if (press.creepPosition === null) return;
+    const elapsedMs = nowMs - press.creepAtMs;
+    press.creepAtMs = nowMs;
+    const edge = this.carryEdge(press);
+    if (!edge || !(elapsedMs > 0)) return;
+    const last = Math.max(0, this.state.columns.length - 1);
+    const from = clamp(press.creepPosition, 0, last);
+    press.creepPosition = clamp(from + edge.direction * edge.speed * (elapsedMs / 1000), 0, last);
+    this.writeCarryCreep(press.creepPosition);
+  }
+
+  /** A wheel turned while a carry's creep owns the scroll: the canvas moves under the held note. */
+  private wheelCarryCreep(e: WheelEvent): void {
+    const press = this.rightPress;
+    if (!press || press.creepPosition === null) return;
+    if (
+      wheelIsProVerticalScroll({
+        proView: this.state.proView,
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+      })
+    ) {
+      return this.panProCameraBy(this.shiftedWheelDeltaPx(e));
+    }
+    if (e.deltaY === 0 || e.ctrlKey || e.metaKey) return;
+    const step = this.state.smoothScroll
+      ? this.wheelDeltaPx(e) / this.columnSize.width
+      : Math.sign(e.deltaY);
+    const last = Math.max(0, this.state.columns.length - 1);
+    press.creepPosition = clamp(press.creepPosition + step, 0, last);
+    this.writeCarryCreep(press.creepPosition);
+  }
+
+  /** Put a creep's position into the motion (snapped as every manual one is) and publish its column. */
+  private writeCarryCreep(position: number): void {
+    const motion = this.motion;
+    if (motion.kind !== 'dragging' || motion.surface !== 'carry') return;
+    const snapped = this.snapManualPosition(position);
+    if (snapped === motion.position) return;
+    motion.position = snapped;
+    const column = Math.floor(snapped);
+    if (column !== this.state.selected) this.callbacks.selectColumn(column, true);
+  }
+
+  /**
+   * THE RELEASE: one call to Composer.svelte, then the gesture ends.
+   *  - a press that never moved is a TOGGLE: the note it landed on is removed (from a tail too - the
+   *    note owning it), an empty cell on a row the track voices gets a note, any other cell nothing;
+   *  - a carry is a DROP where the note is drawn - wherever the pointer was let go;
+   *  - an End Drag writes its Duration, if it changed.
+   */
+  private finishRightPress(): void {
+    const press = this.rightPress;
+    if (!press) return;
+    const callbacks = this.callbacks.rightPress;
+    const { trackIndex, origin } = press;
+    if (!press.moved) {
+      if (origin) {
+        callbacks.toggle({
+          trackIndex,
+          kind: 'remove',
+          column: origin.startColumn,
+          number: origin.number,
+        });
+      } else {
+        const number = this.carryRowsFor(trackIndex)?.numberAt.get(press.pressRow);
+        if (number !== undefined) {
+          callbacks.toggle({ trackIndex, kind: 'add', column: press.pressColumn, number });
+        }
+      }
+    } else if (press.kind === 'carry') {
+      if (press.number !== null) {
+        callbacks.drop({
+          trackIndex,
+          origin: origin ? { column: origin.startColumn, number: origin.number } : null,
+          column: press.column,
+          number: press.number,
+          span: press.span,
+        });
+      }
+    } else if (origin && press.span !== origin.span) {
+      callbacks.endDrag({
+        trackIndex,
+        startColumn: origin.startColumn,
+        number: origin.number,
+        span: press.span,
+        button: press.buttonMask === 2 ? 2 : 0,
+      });
+    }
+    this.endRightPress();
+  }
+
+  /**
+   * THE GESTURE ENDS, written or abandoned: listeners off, the creep settled onto a whole column, the
+   * lifted note back in the drawing and the layer cleared.
+   *
+   * THE TOUCHED COLUMNS ARE REPAINTED HERE, from the live song: the write (if any) has already
+   * happened, synchronously, so the lifted note's old place and where it landed paint the new truth
+   * on this very frame instead of flashing the old one until update() brings the change.
+   */
+  private endRightPress(): void {
+    const press = this.rightPress;
+    if (!press) return;
+    this.rightPress = null;
+    window.removeEventListener('pointermove', this.handleRightMove, true);
+    window.removeEventListener('pointerup', this.handleRightUp, true);
+    window.removeEventListener('pointercancel', this.cancelRightPress, true);
+    window.removeEventListener('blur', this.cancelRightPress);
+    window.removeEventListener('keydown', this.handleRightKey, true);
+    this.contextMenuSwallowUntil = this.now() + CONTEXT_MENU_SWALLOW_MS;
+    const motion = this.motion;
+    if (motion.kind === 'dragging' && motion.surface === 'carry') {
+      const target = clamp(Math.round(motion.position), 0, this.state.columns.length - 1);
+      this.callbacks.selectColumn(target, true, true);
+      this.easeTo(target);
+    }
+    const hidden = this.carryHidden;
+    this.carryHidden = null;
+    this.carryBack.clear();
+    this.carryFront.clear();
+    this.carryLayer.visible = false;
+    if (this.destroyed) return;
+    if (hidden) this.repaintColumnRange(hidden.column, hidden.column + hidden.span, true);
+    if (press.moved) this.repaintColumnRange(press.column, press.column + press.span, true);
+    this.syncStageCursor();
+    this.notesApp?.render();
+  }
 
   /** A tap landed on the button: append a page, and drop the next taps for a moment. */
   private addPage(): void {
@@ -6637,6 +7751,8 @@ export class ComposerRenderer {
    * it: measured at a 93-column jump on a 100-column song from a press on the notes.
    */
   private handleTimelineDown = (e: FederatedPointerEvent) => {
+    //only the notes stage takes a right press (CONTEXT.md: Carried Note)
+    if (e.button === 2 || this.rightPress) return;
     if (this.timelinePointer !== null || this.state.isRecordingAudio) return;
     this.cancelWheelSettle();
     this.timelinePointer = e.pointerId;
@@ -6788,12 +7904,17 @@ export class ComposerRenderer {
    * mid-gesture and move a canvas this gesture is holding still.
    */
   private handleRulerDown = (e: FederatedPointerEvent) => {
+    //only the notes stage takes a right press (CONTEXT.md: Carried Note)
+    if (e.button === 2 || this.rightPress) return;
     if (this.rulerPointer || this.state.isRecordingAudio) return;
     this.cancelWheelSettle();
     const column = this.rulerColumnAt(e.globalX);
     //A mouse release stays a hover until pointerout; touch and pen have no persistent hover.
     this.rulerHoverX = e.pointerType === 'mouse' ? e.globalX : null;
     const position = this.snapManualPosition(this.scrollPosition);
+    //where the window's edges are in canvas x: the canvas does not move under a scrub, so one
+    //measurement at the press holds for the whole gesture
+    const left = this.notesApp?.canvas.getBoundingClientRect().left ?? 0;
     this.rulerPointer = {
       id: e.pointerId,
       column,
@@ -6804,6 +7925,8 @@ export class ComposerRenderer {
       lastX: e.globalX,
       creepPosition: position,
       creepAtMs: this.now(),
+      outerLeft: -left,
+      outerRight: window.innerWidth - left,
     };
     //THE MOTION IS ENTERED BEFORE THE SELECTION IS PUBLISHED, which is an ordering claim and not a
     //style: `selectColumn` is what suspends the schedule's authority over the canvas, and an update
@@ -6940,6 +8063,9 @@ export class ComposerRenderer {
       stripInset: this.state.proView ? proStripWidth(this.proRowHeightPx()) : 0,
       canvasWidth: this.width,
       bandWidth: CANVAS_SIDE_BUTTON_WIDTH * this.remScale,
+      //...and on past the canvas, faster still, to the window's edge (user revision 2026-12-08)
+      outerLeft: pointer.outerLeft,
+      outerRight: pointer.outerRight,
     });
     if (!edge || !(elapsedMs > 0)) return;
     const last = Math.max(0, this.state.columns.length - 1);
@@ -7287,6 +8413,9 @@ export class ComposerRenderer {
     const motion = this.motion;
     if (motion.kind !== 'dragging') return;
     if (motion.surface === 'stage') return this.settleStageDrag(stageRelease);
+    //a right drag's creep is ended by the right press's own listeners (endRightPress), which hear
+    //this same release first - they are registered in the capture phase
+    if (motion.surface === 'carry') return;
     //EXHAUSTIVE ON THE SURFACE, and stated as three branches rather than "stage or the other one":
     //a `ruler` drag routed to handleTimelineUp would be declined there (that method returns unless
     //the motion is the timeline's) and left `dragging` forever - which is the frozen canvas this
@@ -7424,6 +8553,20 @@ export class ComposerRenderer {
     //the LAST UPDATE, not the last paint - see the field for why the schedule needs the other one
     const previousUpdate = this.previousState;
     this.previousState = state;
+    //A RIGHT DRAG THE COMPOSER CHANGED UNDER is abandoned, writing nothing (CONTEXT.md: Carried
+    //Note): playback starting, a layer switch, the song locking, another song or view
+    if (this.rightPress && rightPressCancelledBy(previousUpdate, state)) this.endRightPress();
+    //...and a hover grip the song or the roster changed under is dropped; the next move asks again
+    if (
+      this.hoverGrip &&
+      (state.structureVersion !== previousUpdate?.structureVersion ||
+        state.currentLayer !== previousUpdate?.currentLayer ||
+        state.instruments !== previousUpdate?.instruments ||
+        state.isPlaying ||
+        state.songLocked)
+    ) {
+      this.setHoverGrip(null);
+    }
     //...and the Column Ruler's TEMPO flip, here for exactly the reason syncPlayheadVariant is:
     //every early return below leaves the band as this update found it. Guarded on the flip inside,
     //so this costs one comparison on the ticks it also sees.
@@ -7727,9 +8870,17 @@ export class ComposerRenderer {
         ? standardCache[Number(index % (counterLimit * 2) >= counterLimit)]
         : tempoChangersCache[column.tempoChanger];
     const view = this.columnViews.get(index) ?? this.acquireColumnView(index, cacheData);
+    //a note a right drag has lifted is drawn under the pointer, not here (CONTEXT.md: Carried Note)
+    const hidden = this.carryHidden;
+    const notes =
+      hidden && hidden.column === index
+        ? column.notes.filter(
+            (note) => note.trackIndex !== hidden.trackIndex || note.id !== hidden.number
+          )
+        : column.notes;
     view.paint({
       index,
-      notes: column.notes,
+      notes,
       currentLayer: state.currentLayer,
       instruments: state.instruments,
       songPitch: state.songPitch,
@@ -7814,11 +8965,20 @@ export class ComposerRenderer {
     const tailHeight = Math.max(2, rowHeight * 0.22);
     const accentColor = this.paintTailAccent;
     const first = Math.max(0, index - this.maxSpan() + 1);
+    const hidden = this.carryHidden;
     for (let start = first; start <= index; start++) {
       const notes = columns[start].notes;
       for (const note of notes) {
         if (note.span <= 1) continue;
         if (start + note.span <= index) continue;
+        //the lifted note's tail goes with it (CONTEXT.md: Carried Note, End Drag)
+        if (
+          hidden &&
+          hidden.column === start &&
+          hidden.trackIndex === note.trackIndex &&
+          hidden.number === note.id
+        )
+          continue;
         const instrument = instruments[note.trackIndex];
         const isCurrentLayer = note.trackIndex === currentLayer;
         if (!isCurrentLayer && !instrument?.visible) continue;
@@ -8121,8 +9281,10 @@ export class ComposerRenderer {
     this.proHoldScroll = null;
     this.endProHold();
     //the labels are children of a stage container and go with the Application below; the
-    //label-only Instruments are this class's own and are not
+    //label-only Instruments are this class's own and are not, nor are the glyph textures
     this.proLabelInstruments.clear();
+    for (const texture of this.proGlyphTextures.values()) texture?.destroy(true);
+    this.proGlyphTextures.clear();
     // Before the Application goes: Application.destroy runs TickerPlugin.destroy, which destroys the
     // ticker, and Ticker.destroy begins by stopping it - so this is not what keeps a frame from
     // firing into a torn-down renderer. It is here so that the listener this class added is the
@@ -8132,6 +9294,9 @@ export class ComposerRenderer {
     //teardown as well rather than only while the renderer is alive
     this.motion = { kind: 'resting' };
     this.notesApp?.ticker.remove(this.onMotionFrame, this);
+    //a right press's window listeners go with it - nothing is written for a canvas that is gone
+    this.endRightPress();
+    window.removeEventListener('contextmenu', this.swallowContextMenu, true);
     window.removeEventListener('resize', this.recalculateCacheAndSizes);
     window.removeEventListener('pointerup', this.resetPointerDown);
     window.removeEventListener('pointercancel', this.resetPointerDown);
