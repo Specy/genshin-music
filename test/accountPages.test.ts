@@ -184,20 +184,21 @@ describe('signing in', () => {
 })
 
 describe('signing out', () => {
-    it('asks first, says what leaves this device, and stays signed in at No', async () => {
+    it('asks first, says what leaves this device, and stays signed in at Cancel', async () => {
         harness = await startHarness()
         const out = signOut()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
         expect(asyncPromptStore.confirmState.question).toBe(
-            `Sign out of ${APP} on this device?\n\nThe songs in your account are removed from this device and stay in your account.\nSongs only on this device stay here.`
+            `Sign out of ${APP} on this device?\n\nSongs in your account are removed from this device, but they stay in your account and come back when you sign in again.\nSongs that are only on this device are kept.`
         )
+        expect(asyncPromptStore.confirmState.labels).toEqual({yes: 'Sign out', no: 'Cancel'})
         asyncPromptStore.answerConfirm(false)
         await out
         expect(testAccountStore.state.kind).toBe('signed-in')
         expect(toasts()).toEqual([])
     })
 
-    it('signs out at Yes, and says so', async () => {
+    it('signs out at Sign out, and says so', async () => {
         harness = await startHarness()
         const out = signOut()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())

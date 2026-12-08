@@ -1396,7 +1396,7 @@
     "earlier_notices": "Avvisi precedenti ({{number}})",
     "signing_in": "Accesso in corso…",
     "sign_in_needs_local": "Qui non puoi accedere. Questa copia dell'app gira su questo computer con il servizio musicale di Beta, che le permette solo di leggere la Libreria dei brani. Per accedere, avviala con il servizio musicale locale.",
-    "sign_out_question": "Uscire da {{app}} su questo dispositivo?\n\nI brani del tuo account verranno rimossi da questo dispositivo. Restano nel tuo account.\nI brani presenti solo su questo dispositivo restano qui.",
+    "sign_out_question": "Uscire da {{app}} su questo dispositivo?\n\nI brani del tuo account verranno rimossi da questo dispositivo, ma restano nel tuo account e tornano quando accedi di nuovo.\nI brani presenti solo su questo dispositivo vengono conservati.",
     "saving_changes": "Salvataggio delle modifiche nel tuo account…",
     "not_saved_question": "Non è stato possibile salvare questi brani nel tuo account:\n\n{{songs}}\n\nVuoi tenerli su questo dispositivo?",
     "keep_on_device": "Tienili su questo dispositivo",

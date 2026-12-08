@@ -1392,7 +1392,7 @@
         "earlier_notices": "Önceki bildirimler ({{number}})",
         "signing_in": "Giriş yapılıyor…",
         "sign_in_needs_local": "Burada giriş yapamazsınız. Uygulamanın bu kopyası bu bilgisayarda Beta'nın müzik hizmetiyle çalışıyor ve yalnızca Şarkı Kütüphanesi'ni okuyabiliyor. Giriş yapmak için yerel müzik hizmetiyle çalıştırın.",
-        "sign_out_question": "Bu cihazda {{app}} uygulamasından çıkış yapılsın mı?\n\nHesabınızdaki şarkılar bu cihazdan kaldırılacak. Hesabınızda kalmaya devam ederler.\nYalnızca bu cihazdaki şarkılar burada kalır.",
+        "sign_out_question": "Bu cihazda {{app}} uygulamasından çıkış yapılsın mı?\n\nHesabınızdaki şarkılar bu cihazdan kaldırılacak, ancak hesabınızda kalır ve tekrar giriş yaptığınızda geri gelir.\nYalnızca bu cihazdaki şarkılar korunur.",
         "saving_changes": "Değişiklikleriniz hesabınıza kaydediliyor…",
         "not_saved_question": "Bu şarkılar hesabınıza kaydedilemedi:\n\n{{songs}}\n\nBu cihazda tutulsunlar mı?",
         "keep_on_device": "Bu cihazda tut",

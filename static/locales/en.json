@@ -1380,7 +1380,7 @@
     "earlier_notices": "Earlier notices ({{number}})",
     "signing_in": "Signing in…",
     "sign_in_needs_local": "This app is running locally against Beta, which only allows browsing the Song Library from this address. Use the local music service to sign in.",
-    "sign_out_question": "Sign out of {{app}} on this device?\n\nThe songs in your account are removed from this device and stay in your account.\nSongs only on this device stay here.",
+    "sign_out_question": "Sign out of {{app}} on this device?\n\nSongs in your account are removed from this device, but they stay in your account and come back when you sign in again.\nSongs that are only on this device are kept.",
     "saving_changes": "Saving changes to your account…",
     "not_saved_question": "Couldn't save these songs to your account:\n\n{{songs}}\n\nKeep them on this device?",
     "keep_on_device": "Keep on this device",

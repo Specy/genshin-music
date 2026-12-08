@@ -152,6 +152,27 @@ describe('a question that removes something', () => {
         expect(document.activeElement).toBe(opener)
     })
 
+    it('puts the words it is given on its answers, the safe one still focused and answering No', async () => {
+        const answer = asyncPromptStore.confirm('Sign out of this App?', true, {safe: true, labels: {yes: 'Sign out', no: 'Cancel'}})
+        await settle()
+        const words = [...target.querySelectorAll('button')].map(button => button.textContent?.trim())
+        expect(words).toContain('Sign out')
+        expect(words).toContain('Cancel')
+        expect(words).not.toContain('Yes')
+        expect(words).not.toContain('No')
+        expect(focusedText()).toBe('Cancel')
+        pressFocused()
+        expect(await answer).toBe(false)
+        // The next question without words of its own has Yes and No again.
+        const next = asyncPromptStore.confirm('Remove this folder?')
+        await settle()
+        const again = [...target.querySelectorAll('button')].map(button => button.textContent?.trim())
+        expect(again).toContain('Yes')
+        expect(again).toContain('No')
+        asyncPromptStore.answerConfirm(null)
+        expect(await next).toBeNull()
+    })
+
     it('leaves focus where the person put it since', async () => {
         const answer = asyncPromptStore.confirm('Sign out of this App?', true, {safe: true})
         await settle()

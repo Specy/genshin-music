@@ -210,14 +210,14 @@
       style={answerStyle(confirmEmphasis, 'safe')}
       onclick={() => asyncPromptStore.answerConfirm(false)}
     >
-      {t('common:no')}
+      {confirmState.labels?.no ?? t('common:no')}
     </button>
     <button
       class="prompt-button"
       style={answerStyle(confirmEmphasis, 'main')}
       onclick={() => asyncPromptStore.answerConfirm(true)}
     >
-      {t('common:yes')}
+      {confirmState.labels?.yes ?? t('common:yes')}
     </button>
   {/snippet}
 </DialogFrame>

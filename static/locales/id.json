@@ -1388,7 +1388,7 @@
         "earlier_notices": "Pemberitahuan sebelumnya ({{number}})",
         "signing_in": "Sedang masuk…",
         "sign_in_needs_local": "Anda tidak dapat masuk di sini. Salinan aplikasi ini berjalan di komputer ini dengan layanan musik Beta, yang hanya mengizinkannya membaca Perpustakaan Lagu. Untuk masuk, jalankan dengan layanan musik lokal.",
-        "sign_out_question": "Keluar dari {{app}} di perangkat ini?\n\nLagu di akun Anda akan dihapus dari perangkat ini. Lagu tersebut tetap ada di akun Anda.\nLagu yang hanya ada di perangkat ini tetap di sini.",
+        "sign_out_question": "Keluar dari {{app}} di perangkat ini?\n\nLagu di akun Anda akan dihapus dari perangkat ini, tetapi tetap ada di akun Anda dan akan kembali saat Anda masuk lagi.\nLagu yang hanya ada di perangkat ini tetap disimpan.",
         "saving_changes": "Menyimpan perubahan ke akun Anda…",
         "not_saved_question": "Lagu-lagu ini tidak dapat disimpan ke akun Anda:\n\n{{songs}}\n\nSimpan di perangkat ini?",
         "keep_on_device": "Simpan di perangkat ini",

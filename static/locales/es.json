@@ -1396,7 +1396,7 @@
     "earlier_notices": "Avisos anteriores ({{number}})",
     "signing_in": "Iniciando sesión…",
     "sign_in_needs_local": "Aquí no puedes iniciar sesión. Esta copia de la app se ejecuta en este ordenador con el servicio de música de Beta, que solo le permite leer la Biblioteca de canciones. Para iniciar sesión, ejecútala con el servicio de música local.",
-    "sign_out_question": "¿Cerrar sesión en {{app}} en este dispositivo?\n\nLas canciones de tu cuenta se quitarán de este dispositivo. Seguirán en tu cuenta.\nLas canciones que solo están en este dispositivo se quedan aquí.",
+    "sign_out_question": "¿Cerrar sesión en {{app}} en este dispositivo?\n\nLas canciones de tu cuenta se quitarán de este dispositivo, pero seguirán en tu cuenta y volverán cuando inicies sesión de nuevo.\nLas canciones que solo están en este dispositivo se conservan.",
     "saving_changes": "Guardando tus cambios en tu cuenta…",
     "not_saved_question": "Estas canciones no se han podido guardar en tu cuenta:\n\n{{songs}}\n\n¿Quieres conservarlas en este dispositivo?",
     "keep_on_device": "Conservarlas en este dispositivo",

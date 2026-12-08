@@ -18,7 +18,7 @@
  * answer (`safe`), which also has the focus: its emphasis is not asked apart. A select has no
  * answers of its own to place or emphasise: its options each take a tone instead, 'main' in the
  * accent colour or 'quiet', only an outline. Its options object also takes focus (the option
- * focused as it opens); a confirm's takes safe and signal (each says what it does below).
+ * focused as it opens); a confirm's takes safe, labels and signal (each says what it does below).
  * Whether a question can be closed unanswered (Escape, a press beside it) is its cancellable
  * argument, as it always was.
  *
@@ -70,6 +70,8 @@ export type AsyncConfirmState = {
    * button that has focus rather than answering Yes, and focus goes back where it was at the end.
    */
   safe: boolean;
+  /** The words on the two answers, or null for Yes and No. */
+  labels: ConfirmLabels | null;
   look: PlacedLook;
   deferred: ((value: boolean | null) => void) | null;
 };
@@ -78,11 +80,22 @@ export type AsyncSongAnswer = {
   name: string;
   place: SongPlace | null;
 };
+/**
+ * The words on a confirm's two answers, for a question whose Yes and No would make the person read
+ * the question again to know which does what: yes on the answer that does it ("Sign out"), no on
+ * the one that does not ("Cancel"). Each is already translated.
+ */
+export interface ConfirmLabels {
+  readonly yes: string;
+  readonly no: string;
+}
 /** A prompt's options (prompt and promptSong): only how it looks. */
 export type AsyncPromptOptions = AnswersLook;
 export type AsyncConfirmOptions = PlacedLook & {
   /** Also what a confirm emphasises: No where it is safe, and Yes otherwise. */
   safe?: boolean;
+  /** The words on the two answers; left out, they are Yes and No. */
+  labels?: ConfirmLabels;
   /**
    * Closes the question unanswered (null) when it aborts, as a question that holds only for the
    * person who was asked does once someone else is signed in; a question asked after it is kept.
@@ -158,6 +171,7 @@ class AsyncPromptStore {
     question: '',
     cancellable: true,
     safe: false,
+    labels: null,
     look: {},
     deferred: null,
   });
@@ -223,6 +237,7 @@ class AsyncPromptStore {
         question,
         cancellable,
         safe: options.safe ?? false,
+        labels: options.labels ?? null,
         look: placedLook(options),
         deferred,
       });

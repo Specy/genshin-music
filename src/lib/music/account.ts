@@ -93,6 +93,7 @@ export async function signOut(): Promise<void> {
   const account = session.kind === 'signed-out' ? undefined : session.profile.id;
   const agreed = await asyncConfirm(t('account:sign_out_question', { app: appName() }), true, {
     safe: true,
+    labels: { yes: t('account:sign_out'), no: t('common:cancel') },
   });
   if (agreed !== true) return;
   const saving = syncStore.state.waiting > 0;

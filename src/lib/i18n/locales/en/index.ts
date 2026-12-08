@@ -1708,9 +1708,10 @@ export const i18n_en = {
     // service, which takes from a local address only the public reads of the Song Library.
     sign_in_needs_local:
       'This app is running locally against Beta, which only allows browsing the Song Library from this address. Use the local music service to sign in.',
-    // app is "Sky Music" or "Genshin Music". A question with the answers No and Yes.
+    // app is "Sky Music" or "Genshin Music". A question with the answers Cancel (common:cancel) and
+    // Sign out (sign_out above).
     sign_out_question:
-      'Sign out of {{app}} on this device?\n\nThe songs in your account are removed from this device and stay in your account.\nSongs only on this device stay here.',
+      'Sign out of {{app}} on this device?\n\nSongs in your account are removed from this device, but they stay in your account and come back when you sign in again.\nSongs that are only on this device are kept.',
     saving_changes: 'Saving changes to your account…',
     // songs is a list of song names, one per line.
     not_saved_question:
