@@ -27,72 +27,85 @@
 <DefaultPage narrow>
   <PageMetadata
     text={documentTitle('Privacy')}
-    description={`What ${appName} keeps in your browser and sends to other services.`}
+    description={`What happens to your songs and data when you use ${appName}.`}
   />
   <article class="privacy-notice" lang="en">
     <h1>Privacy on {appName}</h1>
 
     <h2>On this device</h2>
     <p>
-      Your Local Songs, local folders, themes and settings are kept in this browser using IndexedDB
-      and local storage. The <code>{LANGUAGE_COOKIE}</code> cookie lets the server show pages in your
-      chosen language. It lasts one year.
+      Songs and folders you keep only on this device, your themes and your settings are saved in
+      this browser. A cookie (<code>{LANGUAGE_COOKIE}</code>) remembers your language for one year
+      so the server can show pages in the language you chose.
     </p>
 
     <h2>When you sign in</h2>
     <p>
-      The music App Service at music-api.specy.app stores Synced Songs and folders you sync, songs
-      you publish, reviews you leave and changes you make to your music profile. Publishing a song
-      makes its title, notes and other published details available in the Song Library. When you
-      download a song from the Song Library, the App Service records the download, with its date, in
-      your account.
+      The music server at music-api.specy.app stores the songs and folders you keep in your account,
+      the songs you publish, the reviews you leave and changes to your music profile. When you
+      publish a song, people can see its title, notes and other published details in the Song
+      Library. When you download a song from the Song Library, we record the download and its date
+      in your account.
     </p>
     <p>
-      If you report a song or a profile, the App Service keeps the report: what it is about, the
-      reason you chose and any note you write. A report you send while signed in is kept with your
-      account.
+      If you share a song in your account, anyone with the link can open and play it. They can also
+      save a copy, which the app saves only on their own device. The page shows the song’s title if
+      it passes the automatic check of names and text when the page is opened. It shows your public
+      handle if your music profile is public. Search engines can list the page if someone posts the
+      link publicly. Stopping sharing, deleting the song or moving it to only this device ends the
+      link.
     </p>
     <p>
-      The music App Service sets its own <code>{signInCookie}</code> cookie to keep you signed in to {appName}.
-      It also uses a short-lived cookie during sign-in. These cookies are sent to the App Service,
-      and the page cannot read them.
+      If you report a song or profile, we keep what you reported, the reason you chose and any note
+      you write. If you send the report while signed in, we keep it with your account.
+    </p>
+    <p>
+      A cookie (<code>{signInCookie}</code>) keeps you signed in to {appName}. We also use a
+      short-lived cookie while you sign in. The browser sends these cookies to the music server. The
+      app page cannot read them.
     </p>
 
     <h2>Song Library checks</h2>
     <p>
-      The Song Library may use Cloudflare Turnstile to check that you are a person before giving you
-      a Reader Pass. In mainland China, where Turnstile often cannot load, the App may instead work
-      out a small puzzle on your device for a few seconds and send the answer only to the music App
-      Service. To decide whether to offer the puzzle, the App Service reads the country Cloudflare
-      gives for your connection, and keeps nothing of it. The App keeps the pass in memory. Where
-      the app offers the older Song Library search, that search also sends your search text to its
-      search service.
+      The app may use Cloudflare Turnstile to check that you are a person before letting you open
+      songs from the Song Library. In mainland China, Turnstile often cannot load. Your device may
+      spend a few seconds solving a small puzzle instead. Only the music server receives the answer.
+      Cloudflare tells the music server which country your connection appears to come from. We use
+      that information only to decide whether to offer the puzzle and do not keep it. The app
+      remembers that you passed the check for a short time and forgets it when you close the page.
+    </p>
+    <p>
+      If you use the older Song Library search, it also sends what you type to
+      sky-music.herokuapp.com.
     </p>
 
     <h2>Usage counts</h2>
     <p>
-      To learn how {appName} is used and where it goes wrong, the App sends usage events to our own collector,
-      which stores them with Cloudflare. This happens for everyone. An event says which screen, dialog,
-      menu or tab you opened, or which action you took, such as playing a song, with its order and time
-      within your visit. Some events say how long a step took, such as loading an instrument. With the
-      events, the App sends the game, the language, the App’s version, the layout (portrait or landscape),
-      whether you use touch or a mouse and whether a MIDI device is connected, whether the App is installed,
-      whether you are signed in, and your plan.
+      The app sends usage events to our own server, which stores them with Cloudflare. It does this
+      for everyone, whether or not you are signed in. We use the events to see how people use
+      {appName} and where things go wrong. An event records what you opened, such as a screen, dialog,
+      menu or tab, or what you did, such as playing a song. It also records when it happened and in what
+      order during your visit. Some events record how long a step took, such as loading an instrument.
     </p>
     <p>
-      The events of one visit are linked by a random visit ID that the App keeps only in memory. It
-      is gone when you close the page, and the App makes a new one after you have been away from the
-      page for 30 minutes. The events carry no account ID and nothing you type. The App sets no
-      cookie for them, and your IP address is not kept.
+      With the events, the app sends the game, language, app version and layout (portrait or
+      landscape). It also sends whether you use touch or a mouse, whether a MIDI device is
+      connected, whether the app is installed, whether you are signed in, and your plan.
+    </p>
+    <p>
+      A random visit ID links the events from one visit. The app forgets it when you close the page
+      and makes a new one after you have been away from the page for 30 minutes. The events carry no
+      account ID and nothing you type. The app sets no cookie for them and we do not keep your IP
+      address.
     </p>
 
     <h2>Remember this device</h2>
     <p>
-      If you turn on Remember this device below, the App also keeps a random device ID in this
-      browser and sends it with the events. It lets us see that a visit came back, never who you
-      are. The App keeps the device ID for {ANSWER_KEPT_MONTHS}
-      months from the day you turned it on, then deletes it and turns the switch off, so that you can
-      choose again. Turning it off deletes the device ID at once. It is off until you turn it on.
+      If you turn on Remember this device, the app saves a random device ID in this browser and
+      sends it with the events. It lets us count return visits from the same browser without an
+      account ID. The app keeps the device ID for {ANSWER_KEPT_MONTHS} months from the day you turn it
+      on, then deletes it and turns the switch off so you can choose again. Turning it off deletes the
+      device ID at once. It is off until you turn it on.
     </p>
     <div class="remember-device">
       <span>Remember this device</span>
@@ -101,13 +114,16 @@
 
     <h2>Error reports</h2>
     <p>
-      When something goes wrong, the App sends an error report to the same collector. It holds the
-      error’s message and where in the App’s code it happened, the address of the page without
-      anything after a <code>?</code> or <code>#</code>, the screen, the names of the last events
-      before it, and a short code that the App shows you so that you can quote it when you ask for
-      help. A report never carries the visit ID. Each report also has the ID of the request that
-      failed, if one did. The music App Service’s logs can link that request ID to your account for
-      7 days.
+      When something goes wrong, the app sends an error report to the same server. It includes the
+      error message, where in the app’s code it happened and the address of the page you were on.
+      The app removes extra details in the address, starting at the first <code>?</code> or
+      <code>#</code>. The report also includes the screen and the names of the last events before
+      the error. The app shows you a short code you can quote when you ask for help. The report
+      includes that code.
+    </p>
+    <p>
+      A report never carries the visit ID. If a request failed, the report includes its reference
+      number. The music server’s logs can match that number to your account for 7 days.
     </p>
 
     <h2>How long it is kept</h2>
