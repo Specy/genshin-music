@@ -197,12 +197,16 @@ describe('the mark on each kind of song row', () => {
             switchOn(SIGNED_OUT_STATE)
             kind.render(song)
             await settle()
-            // Publishing is offered signed out for songs the library accepts.
+            // Publishing and sharing are offered signed out for songs the library accepts.
             if (kind.type !== 'vsrg') {
                 const publishRow = () => [...target.querySelectorAll('.floating-dropdown-children button')]
                     .find(one => one.textContent?.includes('Publish to the Song Library'))
+                const shareRow = () => [...target.querySelectorAll('.floating-dropdown-children button')]
+                    .find(one => one.textContent?.trim() === 'Share')
                 await vi.waitFor(() => expect(publishRow()).toBeDefined())
+                await vi.waitFor(() => expect(shareRow()).toBeDefined())
                 publishRow()?.remove()
+                shareRow()?.remove()
             }
             // The white space between the rows is not drawn in the menu, which lays them out as a
             // column: what the rows taken out leave of it is no difference.
@@ -754,11 +758,14 @@ describe('the filter by place, in the Songs panel search', () => {
         await vi.waitFor(() => expect(filtersButton()).not.toBeNull(), {timeout: 10000})
         await settle()
         target.querySelector('.song-filters-at')?.remove()
-        // Publishing is offered signed out inside each song's menu.
+        // Publishing and sharing are offered signed out inside each song's menu.
         const publishRows = () => [...target.querySelectorAll('.floating-dropdown-children button')]
             .filter(one => one.textContent?.includes('Publish to the Song Library'))
+        const shareRows = () => [...target.querySelectorAll('.floating-dropdown-children button')]
+            .filter(one => one.textContent?.trim() === 'Share')
         await vi.waitFor(() => expect(publishRows()).toHaveLength(songs.length))
-        for (const row of publishRows()) row.remove()
+        await vi.waitFor(() => expect(shareRows()).toHaveLength(songs.length))
+        for (const row of [...publishRows(), ...shareRows()]) row.remove()
         // Apart from the space the field leaves before where they were.
         const spaced = (html: string) => html.replace(/\s+/g, ' ').replace(/>\s+</g, '> <')
         expect(spaced(markup())).toBe(spaced(today))
@@ -782,7 +789,8 @@ describe('the filter by place, in the Songs panel search', () => {
         line?.remove()
         target.querySelector('.song-filters-at')?.remove()
         await vi.waitFor(() => expect(publishRows()).toHaveLength(songs.length))
-        for (const row of publishRows()) row.remove()
+        await vi.waitFor(() => expect(shareRows()).toHaveLength(songs.length))
+        for (const row of [...publishRows(), ...shareRows()]) row.remove()
         expect(spaced(markup())).toBe(spaced(today))
     })
 

@@ -21,6 +21,7 @@ import { logger } from '$stores/LoggerStore.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { pickAllFirst } from '$lib/music/songGuard';
 import { moving, movedCount } from '$lib/music/places';
+import { withLinkWarning } from '$lib/music/shareLinks';
 import { musicText } from '$lib/music/messages';
 import { music } from '$lib/music/switch.svelte';
 import { language, t } from '$i18n/binding.svelte';
@@ -118,8 +119,12 @@ export async function keepOnDevice(songs: readonly TickedSong[]): Promise<boolea
         sayMovedSongs(ask, 'device');
         return false;
       }
+      // A song shared by its link stops being shared as it leaves the Account (decision 0047).
       const keep = await asyncConfirm(
-        t('places:keep_many_on_device_question', { number: format(ask.songs.length) }),
+        withLinkWarning(
+          t('places:keep_many_on_device_question', { number: format(ask.songs.length) }),
+          ask.songs
+        ),
         true,
         { safe: true }
       );
@@ -188,7 +193,10 @@ export async function deleteSongs(songs: readonly TickedSong[]): Promise<boolean
     songs,
     async () =>
       (await asyncConfirm(
-        t('confirm:delete_songs', { count: songs.length, number: format(songs.length) })
+        withLinkWarning(
+          t('confirm:delete_songs', { count: songs.length, number: format(songs.length) }),
+          songs.map((song) => song.id)
+        )
       )) === true
   );
   if (removed === null) return false;

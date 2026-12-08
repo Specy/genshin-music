@@ -20,7 +20,8 @@
   /**
    * The "⋯" of one of the person's own Published Songs, on the account page's card and on the page
    * of their figures (the interface study, 3.2 and 3.9): Open, its page in the Song Library, which
-   * a hidden song has not; Publish again, from the person's song that remembers being published as
+   * a hidden song has not; Share, its Library page's address, which a hidden song has not either;
+   * Publish again, from the person's song that remembers being published as
    * it, which needs that song on this device; and Take down, after the question. Each waits for the
    * one before it to settle; with no answer from the service, what needs one is disabled with the
    * reason. The toggle is an opaque inner tile, 44px square, as the "⋯" of a song's page and of an
@@ -34,6 +35,7 @@
   import { songRoute } from '$lib/music/library/addresses';
   import IconArrowUpRightFromSquare from '~icons/fa6-solid/arrow-up-right-from-square';
   import IconRotate from '~icons/fa6-solid/rotate';
+  import IconShareNodes from '~icons/fa6-solid/share-nodes';
   import IconTrash from '~icons/fa6-solid/trash';
   import FloatingDropdown from '../../utility/FloatingDropdown.svelte';
   import FaEllipsisH from '../../icons/FaEllipsisH.svelte';
@@ -42,6 +44,7 @@
   import { guarded } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
   import { openPublishPage, readPublishedSongs, takeDown } from '$lib/music/library/publish.svelte';
+  import { sharePublishedSong } from '$lib/music/share.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let {
@@ -103,6 +106,11 @@
       }}
     >
       {#snippet icon()}<IconArrowUpRightFromSquare />{/snippet}
+    </SongMenuRow>
+    <!-- Its Library page's address with ?from=share, as the Library page's own Share gives it
+    (the music Apps' decision 0023): a hidden song has no page to share. -->
+    <SongMenuRow text={t('share:share')} onclick={() => sharePublishedSong(song)}>
+      {#snippet icon()}<IconShareNodes />{/snippet}
     </SongMenuRow>
   {/if}
   <!-- The form opens for this Published Song: it checks, after the guard, that the person's song

@@ -1,14 +1,15 @@
 /**
  * What the loads of the Song Library's three pages rendered on the server share (the library's
- * home, a song's page, an author's profile). On the server a load reads the music service's public
- * read the page needs (../publicReads.ts) with SvelteKit's fetch, and the page is drawn from it; in
- * the browser the same load runs once more as the browser takes the page over, and SvelteKit's
- * fetch gives it the answer the server read, kept in the page, instead of reading it again. After
- * that ($lib/appStarted.ts) a load reads nothing: the page reads the service from the browser, as
- * it did before these pages were rendered on the server.
+ * home, a song's page, an author's profile), and a Share Link's page, rendered as they are. On the
+ * server a load reads the music service's public read the page needs (../publicReads.ts) with
+ * SvelteKit's fetch, and the page is drawn from it; in the browser the same load runs once more as
+ * the browser takes the page over, and SvelteKit's fetch gives it the answer the server read, kept
+ * in the page, instead of reading it again. After that ($lib/appStarted.ts) a load reads nothing:
+ * the page reads the service from the browser, as it did before these pages were rendered on the
+ * server.
  *
  * Only the server answers with an error: a song or an author not there, or not shown, is 404 with
- * the App's own page; the service saying no for now (its limit for the visitor) is 429, and no
+ * the App's own page, and a Share Link not on 410 with a page of its own; the service saying no for now (its limit for the visitor) is 429, and no
  * answer 503, each with the page that offers to try again. In the browser what did not come is left
  * to the page, which reads it itself, or shows what it kept (the library read with no connection).
  */
@@ -29,7 +30,9 @@ import {
 import {
   authorPageOf,
   readProfileIdParam,
+  readShareLinkIdParam,
   readSongIdParam,
+  shareLinkAddress,
   slugIsCanonical,
   slugOf,
   songPageOf,
@@ -97,6 +100,31 @@ export async function loadAuthorPage({ params, url, fetch, setHeaders }: PageEve
   if (!slugIsCanonical(params.slug, slugOf(author.handle)))
     toCanonical(url, authorPageOf(author), setHeaders);
   const { default: Page } = await import('$cmp/music/profile/AuthorPage.svelte');
+  return { rendered: { Page, page: read.value } };
+}
+
+/**
+ * A Share Link's page [0047], /shared/<linkId>/<slug>: the link, read as the page reads it (`{ id }`),
+ * with the title the service let through its check of text, its game, its version and its sharer;
+ * never its file, so that neither its notes nor the name inside it, which nobody checked, are in the
+ * page (the page reads the file in the browser, for its facts, Play and Add). The slug is made from
+ * the title answered; a link with none has no slug. A link that is not on, never made or ended for
+ * good, answers 410 Gone (the music Apps' decision 0023): search engines let it go sooner than a 404,
+ * and its page (src/routes/[shared=shared]/+error.svelte) offers the Song Library instead.
+ */
+export async function loadSharePage({ params, url, fetch, setHeaders }: PageEvent) {
+  const id = readShareLinkIdParam(params.id);
+  if (id === null) error(404, 'Not Found');
+  const read = await readPublic(
+    pagesReader(fetch).shares.get({ id }),
+    musicPublicContract.shares.get
+  );
+  if (read.kind === 'not-found' && !browser) error(410, 'Gone');
+  if (read.kind !== 'found') return withoutValue(read);
+  const { title } = read.value;
+  if (!slugIsCanonical(params.slug, title === null ? '' : slugOf(title)))
+    toCanonical(url, shareLinkAddress(id, title), setHeaders);
+  const { default: Page } = await import('$cmp/music/SharedSongPage.svelte');
   return { rendered: { Page, page: read.value } };
 }
 

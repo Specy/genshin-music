@@ -553,12 +553,13 @@ describe('the actions', () => {
         await openSong(ids['Moonlit Path'])
         const writeText = vi.fn(async () => {})
         Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true})
-        // A device with a share sheet: Share does not open it.
+        // A device with a share sheet: Share does not open it. The address is the page's own, with
+        // ?from=share, as every share of a Library song is (decision 0023).
         const share = vi.fn(async () => {})
         Object.defineProperty(navigator, 'share', {value: share, configurable: true})
         try {
             pressMenu('Share').click()
-            await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${ids['Moonlit Path']}/moonlit-path`))
+            await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${ids['Moonlit Path']}/moonlit-path?from=share`))
             await vi.waitFor(() => expect(toasts()).toContain('Song link copied.'))
             expect(share).not.toHaveBeenCalled()
         } finally {
@@ -578,7 +579,7 @@ describe('the actions', () => {
         paths.base = '/skyMusic'
         await openSong(ids['Moonlit Path'])
         pressMenu('Share').click()
-        await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/skyMusic/library/song/${ids['Moonlit Path']}/moonlit-path`))
+        await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/skyMusic/library/song/${ids['Moonlit Path']}/moonlit-path?from=share`))
     })
 
     it('offline once shown, says so and disables what needs a connection; the file read already still plays', async () => {

@@ -9,6 +9,7 @@
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { globalConfigStore } from '$stores/GlobalConfigStore.svelte';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { withLinkWarning } from '$lib/music/shareLinks';
   import { composerImporter, openInComposerImporter } from '$stores/ComposerImportRoute';
   import { fileService } from '$core/Services/FileService';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
@@ -174,7 +175,11 @@
     const removed = await songsStore.removeAsked(
       id,
       name,
-      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+      // A song shared by its link stops being shared once deleted (decision 0047).
+      async () =>
+        (await asyncConfirm(
+          withLinkWarning(t('confirm:delete_song', { song_name: name }), [id])
+        )) === true
     );
     if (removed) emit('composer.song.deleted');
   }

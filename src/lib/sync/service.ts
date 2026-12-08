@@ -76,7 +76,19 @@ export type Allowance = Of<typeof Contract.Allowance>;
  */
 export type Change = Of<typeof Contract.Change>;
 export type SongChange = Extract<Change, { readonly version: SongVersion }>;
-export type FolderChange = Exclude<Change, SongChange>;
+export type FolderChange = Extract<Change, { readonly kind: 'folder-put' | 'folder-removed' }>;
+/**
+ * A change of a song's Share Link [0047]: it has one (`song-shared`), or it ended for good
+ * (`song-unshared`). It is a change of its own, beside the song's: a song with a link appears once
+ * more, as `song-shared`, at the place its link last changed, so that a device reading from the start
+ * learns the links as it learns the songs.
+ */
+export type LinkChange = Extract<Change, { readonly kind: 'song-shared' | 'song-unshared' }>;
+/**
+ * A Share Link's ID [0047]: 22 characters of base64url, unguessable, naming neither the song nor its
+ * Account.
+ */
+export type ShareLinkId = Of<typeof Contract.ShareLinkId>;
 /** A Synced Song deleted and kept, which can be brought back until `keptUntil`. */
 export type DeletedSong = Of<typeof Contract.DeletedSong>;
 export type RefusalReason = Of<typeof Contract.RefusalReason>;

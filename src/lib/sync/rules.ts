@@ -7,6 +7,7 @@ import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type {
   CatchUp,
   HeldVersion,
+  SharedSong,
   SongDetails,
   SongPlace,
   SongRecord,
@@ -23,6 +24,7 @@ import {
   type Change,
   type FolderChange,
   type FolderSortOrder,
+  type LinkChange,
   type ProfileId,
   type SongChange,
   type SongVersion,
@@ -580,13 +582,55 @@ export function folderChangeEffect(
 
 /**
  * A catch-up's list once the read from the start has named `change`: its song or folder is in
- * the Account still, whatever the change says of it.
+ * the Account still, whatever the change says of it. A change of a song's link names the link
+ * alone: the notice of a link that ended may outlast the song's own, which the song's change says.
  */
 export function catchUpAfter(catchUp: CatchUp, change: Change): CatchUp {
   const { id } = change;
-  return change.kind === 'folder-put' || change.kind === 'folder-removed'
-    ? { ...catchUp, folders: catchUp.folders.filter((folder) => folder !== id) }
-    : { ...catchUp, songs: catchUp.songs.filter((song) => song !== id) };
+  switch (change.kind) {
+    case 'folder-put':
+    case 'folder-removed':
+      return { ...catchUp, folders: catchUp.folders.filter((folder) => folder !== id) };
+    case 'song-shared':
+    case 'song-unshared':
+      return { ...catchUp, links: catchUp.links.filter((song) => song !== id) };
+    default:
+      return { ...catchUp, songs: catchUp.songs.filter((song) => song !== id) };
+  }
+}
+
+/**
+ * The Account's Share Links [0047] once `change` is taken: the song's link is the one it names, or
+ * none once it ended. Each song has at most one.
+ */
+export function linksAfter(
+  links: readonly SharedSong[],
+  change: LinkChange
+): readonly SharedSong[] {
+  const others = links.filter((shared) => shared.song !== change.id);
+  return change.kind === 'song-shared'
+    ? [...others, { song: change.id, link: change.link }]
+    : others;
+}
+
+/**
+ * The Share Links an interface is shown, by song: those of the songs synced for `profile` on this
+ * device now. A song deleted here or moved back to this device loses its link once the service is
+ * told, so it shows none from the moment the person chose so; a song the device has no record of is
+ * not the person's song here.
+ */
+export function shownLinks(
+  links: readonly SharedSong[],
+  records: readonly SongRecord[],
+  profile: ProfileId | null
+): ReadonlyMap<string, string> {
+  if (profile === null || links.length === 0) return new Map();
+  const synced = syncedSongIds(records, profile);
+  return new Map(
+    links.flatMap((shared) =>
+      synced.has(shared.song) ? [[shared.song, shared.link] as const] : []
+    )
+  );
 }
 
 export type UnnamedSongEffect = Extract<

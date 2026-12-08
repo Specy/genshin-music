@@ -7,6 +7,13 @@
  * slug answers with a permanent redirect to its canonical one (the routes' loads), and a page
  * reached inside the App puts its canonical address in place once it knows the slug.
  *
+ * Sharing a song gives one of two addresses (the music Apps' decision 0023): a song in the person's
+ * account by its Share Link's page (/shared/<linkId>/<slug>, specy-services decision 0047), and a
+ * Download of a Published Song not edited since by the Library page's own address with
+ * `?from=share`, so that every link to a Library song counts for the one page of it that search
+ * engines know (its canonical address is its path alone), while the page can still tell a shared
+ * visit apart.
+ *
  * The paths are the App's own, without the base path: AppLink and resolve() add it.
  */
 import { PUBLISHED_SONG_ID_PATTERN } from '../../core/Songs/songLibrary';
@@ -14,11 +21,27 @@ import { PUBLISHED_SONG_ID_PATTERN } from '../../core/Songs/songLibrary';
 /** The library's home page. */
 export const LIBRARY_PATH = '/library';
 
+/** Where a Share Link's page is, before its ID [0047]. */
+export const SHARED_PATH = '/shared';
+
+/**
+ * The query a shared Library page carries, `?from=share`: for usage figures now, and for a behaviour
+ * of the page's own later. It never makes a second address in search: the canonical one has none.
+ */
+export const FROM_PARAM = 'from';
+export const FROM_SHARE = 'share';
+
 /** About as long as a slug gets, in characters (code points): a longer one is cut at a word. */
 export const SLUG_MAX = 60;
 
 /** A profile's public ID, as the Contract's ProfileId takes one. */
 const PROFILE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * A Share Link's ID, as the Contract's ShareLinkId takes one: 128 random bits in base64url, so
+ * always 22 characters, which no word of the App's addresses, such as `library`, can be.
+ */
+const SHARE_LINK_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 
 /** What a slug keeps: letters (with their marks) and digits, of any script. */
 const NOT_KEPT = /[^\p{L}\p{M}\p{N}]+/gu;
@@ -57,6 +80,25 @@ export function authorPagePath(id: string, handle?: string | null): string {
   return withSlug(`${LIBRARY_PATH}/author/${id}`, handle == null ? '' : slugOf(handle));
 }
 
+/**
+ * A Share Link's page [0047], with the slug of the title its page shows (`public.shares.get`); with
+ * none (null: the title was not let through the check), the address without its slug, which is
+ * then the canonical one.
+ */
+export function shareLinkAddress(id: string, title?: string | null): string {
+  return withSlug(`${SHARED_PATH}/${id}`, title == null ? '' : slugOf(title));
+}
+
+/**
+ * How a Download of a Published Song is shared, and the Library page's own Share (decision 0023):
+ * the Library page of `publishedId`, with its slug, and `?from=share`. The page shows the song's
+ * current version, whatever version the person has.
+ */
+export function sharedSongAddress(publishedId: string, title?: string): string {
+  const query = new URLSearchParams({ [FROM_PARAM]: FROM_SHARE });
+  return `${songPagePath(publishedId, title)}?${query.toString()}`;
+}
+
 /** A Published Song's canonical page. */
 export function songPageOf(song: { readonly id: string; readonly title: string }): string {
   return songPagePath(song.id, song.title);
@@ -77,6 +119,16 @@ export function readProfileIdParam(value: string | undefined | null): string | n
   return value != null && PROFILE_ID_PATTERN.test(value) ? value : null;
 }
 
+/** The Share Link an address names, or null for an ID the service could not have made. */
+export function readShareLinkIdParam(value: string | undefined | null): string | null {
+  return value != null && SHARE_LINK_ID_PATTERN.test(value) ? value : null;
+}
+
+/** Whether a Library page's address says it was opened from a share (`?from=share`). */
+export function openedFromShare(query: Pick<URLSearchParams, 'get'>): boolean {
+  return query.get(FROM_PARAM) === FROM_SHARE;
+}
+
 /** A song's page as resolve() takes its route, '/[library=library]/song/[id]/[[slug]]'. */
 export function songRoute(
   id: string,
@@ -93,6 +145,18 @@ export function authorRoute(
 ): { library: 'library'; id: string; slug?: string } {
   const slug = handle == null ? '' : slugOf(handle);
   return slug === '' ? { library: 'library', id } : { library: 'library', id, slug };
+}
+
+/**
+ * A Share Link's page as resolve() takes its route, '/[shared=shared]/[id]/[[slug]]', with the slug
+ * of the title its page shows, when there is one.
+ */
+export function shareLinkRoute(
+  id: string,
+  title?: string | null
+): { shared: 'shared'; id: string; slug?: string } {
+  const slug = title == null ? '' : slugOf(title);
+  return slug === '' ? { shared: 'shared', id } : { shared: 'shared', id, slug };
 }
 
 /** Whether the slug an address gave (none: undefined or '') is the canonical one. */

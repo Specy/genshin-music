@@ -230,6 +230,10 @@ export function openClientService(
       remove: (input) => settle(() => client.reviews.remove(input), musicContract.reviews.remove),
       getOwn: (input) => settle(() => client.reviews.getOwn(input), musicContract.reviews.getOwn),
     },
+    shares: {
+      create: (input) => settle(() => client.shares.create(input), musicContract.shares.create),
+      end: (input) => settle(() => client.shares.end(input), musicContract.shares.end),
+    },
     reports: {
       send: (input) => settle(() => client.reports.send(input), musicContract.reports.send),
     },
@@ -271,6 +275,12 @@ export function openClientService(
       authors: {
         get: (input) =>
           settle(() => client.public.authors.get(input), musicPublicContract.authors.get),
+      },
+      shares: {
+        get: (input) =>
+          settle(() => client.public.shares.get(input), musicPublicContract.shares.get),
+        file: (input) =>
+          settle(() => client.public.shares.file(input), musicPublicContract.shares.file),
       },
     },
   };

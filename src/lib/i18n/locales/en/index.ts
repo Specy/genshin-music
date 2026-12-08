@@ -2835,4 +2835,107 @@ export const i18n_en = {
     // showing only those songs. title is the song's title.
     show_remixes_of: 'View remixes of "{{title}}"',
   },
+  share: {
+    // In a song's "⋯" menu: opens the Share dialog, with a link anyone can open to play the song
+    // and add it to their songs.
+    share: 'Share',
+    // In the "⋯" menu of a shared song, and in the Share dialog: ends the song's link for good.
+    stop_sharing: 'Stop sharing',
+    // The Share dialog's title. song_name is the song's name.
+    title: 'Share "{{song_name}}"',
+    // Under the title while the link is being made.
+    making: 'Getting the link ready…',
+    // Under the title, for a song shared from the person's account: whoever opens the link sees
+    // the song as it is in the account, edits included.
+    link_text:
+      'Anyone with this link can play the song and add it to their songs. Changes you make to the song reach the link too.',
+    // Under the title, for a song downloaded from the Song Library and not changed since: the link
+    // opens the song's page in the Song Library.
+    library_text: "This link opens the song's page in the Song Library.",
+    // The label of the field that holds the link.
+    address_label: 'Link',
+    // The button beside the link, and what it says once it copied it.
+    copy: 'Copy',
+    copied: 'Copied',
+    // Under the message that the account is full, in the Share dialog: opens the account page.
+    open_account: 'Go to your account',
+    // The song was moved to the account, but has not reached it yet (no connection, say).
+    not_in_account_yet:
+      '"{{song_name}}" is not in your account yet. Try again once it is saved there.',
+    // Asked before sharing a song that is only on this device: sharing keeps it in the account.
+    move_question: 'Move "{{song_name}}" to your account and share it?',
+    // Asked when Share is pressed while signed out, with the buttons "Sign in", "Create account"
+    // and "Cancel". Both buttons open the accounts site, which has both.
+    sign_in_question:
+      'Sign in to share "{{song_name}}".\n\nA shared song is kept in your account, so sharing needs one.',
+    create_account: 'Create account',
+    // After signing in to share a song, the song was no longer on this device.
+    song_gone: 'The song you wanted to share is no longer on this device.',
+    // A question with the answers No and Yes.
+    stop_question:
+      'Stop sharing "{{song_name}}"?\n\nIts link will stop working for everyone. Sharing it again makes a new link.',
+    stopped: 'Stopped sharing "{{song_name}}".',
+    // Added on a line of its own to the question before keeping a shared song only on this device,
+    // or deleting it: the first for one song, the second for many.
+    link_will_end: 'Its share link will stop working.',
+    links_will_end: 'Share links of these songs will stop working.',
+    // question is one of the questions above, warning one of the two sentences above.
+    with_warning: '{{question}}\n\n{{warning}}',
+  },
+  shared_song: {
+    // The page a share link opens: someone sent the person a song from their account. The page's
+    // title when the song's own title can't be shown (it has not been checked, or was refused).
+    a_shared_song: 'A shared song',
+    // Small words above the song's title, saying what the page is.
+    eyebrow: 'Shared song',
+    // The page's description for search engines and link previews. app is the App the song was
+    // made for, such as "Sky Music".
+    page_description: 'A song shared on {{app}}. Play it, and add it to your songs.',
+    // The same, once the song's instruments are known. instruments is a list such as
+    // "Lyre, Zither".
+    page_description_instruments:
+      'A song for {{instruments}}, shared on {{app}}. Play it, and add it to your songs.',
+    // Under the title: who shared the song, by their public name in the Song Library (a link to
+    // their profile there).
+    shared_by: 'Shared by {{name}}',
+    // The button that keeps a copy of the song among the person's songs.
+    add: 'Add to my songs',
+    // The same button, read out by screen readers. song_name is the page's title.
+    add_song: 'Add "{{song_name}}" to your songs, only on this device',
+    // A short line under the buttons: where a song added from a link is kept.
+    add_note: 'Songs you add are kept only on this device.',
+    // After adding. song_name is the song's own name.
+    added: 'Added "{{song_name}}" to your songs.',
+    not_added: "Couldn't add the song to your songs.",
+    // Shown in place of "Add to my songs" once the person added the song from this link before:
+    // opens their copy in the Player.
+    open_copy: 'Open my copy',
+    // Shown when the song changed after the person added it: adds the song as it is now, as
+    // another song.
+    add_new_version: 'Add the new version',
+    // Under the buttons, when the person added the song from this link before.
+    added_before: 'You added this song before.',
+    changed_since: 'This song changed since you added it.',
+    // The link opens a file that isn't a song this App can open.
+    not_a_song: "This link doesn't open a song that can be played here.",
+    // The song's file didn't load.
+    not_loaded: "Couldn't load the song.",
+    // The second line of each reason for reporting a shared song (the first lines are the Song
+    // Library's own).
+    reason_text: {
+      broken: "The song is empty or won't play",
+      misleading: 'The title misrepresents the song',
+      offensive: 'The title or the song is offensive',
+      copied: "It is someone else's song, shared as their own",
+      other: 'Something not listed here',
+    },
+    // The page of a link that has stopped working: its title, and the line under it.
+    gone_title: 'This link no longer works',
+    gone_text: 'Whoever shared this song stopped sharing it, or it is no longer in their account.',
+    // A button that searches the Song Library. words are the words of the song's title as the
+    // link had them.
+    search_library: 'Search the Song Library for "{{words}}"',
+    // A link to the Song Library's page.
+    open_library: 'Open the Song Library',
+  },
 } as const;

@@ -120,6 +120,7 @@ function isPlainObject(value: unknown): boolean {
 const NOT_FOUND_CODES: ReadonlySet<unknown> = new Set([
   'PUBLISHED_SONG_NOT_FOUND',
   'AUTHOR_NOT_FOUND',
+  'SHARE_LINK_NOT_FOUND',
 ]);
 
 /**

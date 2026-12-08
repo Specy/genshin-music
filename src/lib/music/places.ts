@@ -10,13 +10,14 @@ import { songService } from '$core/Services/SongService';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
-import type { MoveOutcome, NotKept, SyncState } from '$lib/sync/engine';
+import type { AccountQuestion, MoveOutcome, NotKept, SyncState } from '$lib/sync/engine';
 import { placeForNewSong, type NewSongPlace } from '$lib/sync/rules';
 import type { SongPlace, SongRefusal } from '$lib/sync/memory';
 import type { Allowance, ProfileId, RefusalReason } from '$lib/sync/service';
 import { language, t } from '$i18n/binding.svelte';
 import { emit } from '$lib/telemetry';
 import { messageOf, musicText, waitOf } from './messages';
+import { withLinkWarning } from './shareLinks';
 import { music } from './switch.svelte';
 import type { PlaceFilterChoice } from './songPlaces.svelte';
 
@@ -370,17 +371,47 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
  * once the service has answered: in the Account, waiting to be saved, or why it was not taken.
  */
 export async function moveToAccount(id: string, name: string): Promise<void> {
-  if (moving.has(id)) return;
+  await movedToAccount(id, name);
+}
+
+/**
+ * The words of a full Account, when the move `outcome` met one for the song `id`: no room for it
+ * (noRoomText), or the Account refused it as full; null for any other outcome.
+ */
+export function fullText(outcome: MoveOutcome, id: string): string | null {
+  if (outcome.kind === 'no-room') return noRoomText(outcome);
+  if (outcome.kind !== 'moved') return null;
+  const refused = outcome.refused.find((song) => song.id === id);
+  if (refused?.refusal.code !== 'ALLOWANCE_FULL') return null;
+  const { allowance } = syncStore.state;
+  return allowance === null ? null : allowanceFullText(allowance);
+}
+
+/**
+ * Moves the song `id` to the Account as moveToAccount does, and answers what became of the move:
+ * null when none was made (the song moving already, nobody signed in). `question`, the Account the
+ * person was asked about, holds the move to it (the engine checks it as it moves the song). With
+ * `sayFull` false, a full Account is left for the caller to say in a place of its own, as Share
+ * says it in its dialog with a way to the account page; everything else is said as moveToAccount
+ * says it.
+ */
+export async function movedToAccount(
+  id: string,
+  name: string,
+  { question, sayFull = true }: { question?: AccountQuestion; sayFull?: boolean } = {}
+): Promise<MoveOutcome | null> {
+  if (moving.has(id)) return null;
   const { engine, state } = syncStore;
   if (!music.on || engine === null || state.session.kind !== 'signed-in') {
     logger.error(musicText({ key: 'signed_out' }));
-    return;
+    return null;
   }
   moving.add(id);
   try {
-    const outcome = await engine.moveToAccount([id]);
+    const outcome = await engine.moveToAccount([id], question);
     countMoved(outcome, 'account');
-    sayMoved(outcome, id, name, 'account');
+    if (sayFull || fullText(outcome, id) === null) sayMoved(outcome, id, name, 'account');
+    return outcome;
   } finally {
     moving.delete(id);
   }
@@ -406,8 +437,9 @@ export async function keepOnDevice(id: string, name: string): Promise<void> {
       sayMoved(ask, id, name, 'device');
       return;
     }
+    // A song shared by its link stops being shared as it leaves the Account (decision 0047).
     const keep = await asyncConfirm(
-      t('places:keep_on_device_question', { song_name: name }),
+      withLinkWarning(t('places:keep_on_device_question', { song_name: name }), [id]),
       true,
       { safe: true }
     );

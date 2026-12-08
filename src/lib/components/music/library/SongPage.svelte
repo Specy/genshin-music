@@ -57,7 +57,13 @@
   import PlayableMark from './PlayableMark.svelte';
   import FactPill from './FactPill.svelte';
   import { authorName, listenKeyOf } from './LibrarySongRow.svelte';
-  import { authorPageOf, readSongIdParam, songPageOf } from '$lib/music/library/addresses';
+  import {
+    authorPageOf,
+    openedFromShare,
+    readSongIdParam,
+    sharedSongAddress,
+    songPageOf,
+  } from '$lib/music/library/addresses';
   import PageHeader from './PageHeader.svelte';
   import ReviewsSummary from './ReviewsSummary.svelte';
   import SectionHeading from './SectionHeading.svelte';
@@ -357,12 +363,16 @@
     untrack(() => void readSong(asked));
   });
 
-  // The song shown, counted once as it first shows (library.song.viewed).
+  // The song shown, counted once as it first shows (library.song.viewed), and, when its address
+  // says it was opened from a share (`?from=share`, decision 0023), as a shared song's page opened
+  // (library.share.opened, library). For usage figures only, for now: the page is the same.
   let viewed: string | null = null;
   $effect(() => {
     if (song === null || song.id === viewed) return;
     viewed = song.id;
     emit('library.song.viewed', { detail: song.facts.kind });
+    if (openedFromShare(untrack(() => page.url.searchParams)))
+      emit('library.share.opened', { detail: 'library' });
   });
 
   // A page kept for someone no longer signed in is read again, for who is now (A9).
@@ -645,9 +655,12 @@
     };
   }
 
-  /** The address of the song's page in the App, as Share copies it: not the address bar's own. */
+  /**
+   * The address of the song's page in the App, as Share copies it: not the address bar's own, and
+   * with `?from=share`, as every share of a Library song is (decision 0023).
+   */
   function addressOf(of: { readonly id: string; readonly title: string }): string {
-    return new URL(appBase() + songPageOf(of), window.location.origin).href;
+    return new URL(appBase() + sharedSongAddress(of.id, of.title), window.location.origin).href;
   }
 
   async function publishedFileOf(of: LibrarySong): Promise<FileAnswer> {

@@ -1,10 +1,11 @@
 /**
- * The addresses /account (src/routes/[account=account]) and /library (src/routes/[library=library])
- * and the pages under them are there only in a build that can turn the music switch on
+ * The addresses /account (src/routes/[account=account]), /library (src/routes/[library=library]) and
+ * /shared (src/routes/[shared=shared], a Share Link's page) and the pages under them are there only
+ * in a build that can turn the music switch on
  * (src/lib/music/switch.svelte.ts): the development server, where the demo can, and a build with a
  * music service configured. In any other build nothing matches them: the static host answers "not
  * found" for them, the App's own router shows its "page not found", and nothing of the pages is
- * prerendered, listed or loaded. src/params.ts gives the two matchers to SvelteKit.
+ * prerendered, listed or loaded. src/params.ts gives the three matchers to SvelteKit.
  *
  * This file imports nothing and reads `import.meta.env` with `?.`: SvelteKit 3 imports src/params.ts,
  * and so this, with Node itself at build time, where no alias resolves and `import.meta.env` is
@@ -32,4 +33,9 @@ export function matchAccount(param: string): boolean {
 /** Whether a route's `[library=library]` segment matches `param`. */
 export function matchLibrary(param: string): boolean {
   return param === 'library' && musicPagesBuilt();
+}
+
+/** Whether a route's `[shared=shared]` segment matches `param`: a Share Link's page [0047]. */
+export function matchShared(param: string): boolean {
+  return param === 'shared' && musicPagesBuilt();
 }

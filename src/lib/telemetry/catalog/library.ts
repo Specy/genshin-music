@@ -16,6 +16,18 @@ export const LIBRARY_EVENTS = [
   'library.review.removed',
   /** A Published Song's address is copied by its Share. */
   'library.song.shared',
+  /** A song's "⋯" Share shows its address (the music Apps' decision 0023); detail = link (a Share Link of a song in the account) or library (an unedited Download, or one's own Published Song, by its Library page). */
+  'library.share.created',
+  /** A song's Share Link is ended by Stop sharing. */
+  'library.share.ended',
+  /** A shared song's page opens; detail = link (a Share Link's page), library (a Library page read with ?from=share) or gone (a link that no longer works). */
+  'library.share.opened',
+  /** A song opened from its Share Link is played, without being kept. */
+  'library.share.played',
+  /** A song opened from its Share Link is added to the person's songs, only on this device. */
+  'library.share.added',
+  /** A report of a Share Link is sent from its page; detail = the reason chosen (the Contract's SHARE_LINK_REPORT_REASONS). Never the note. */
+  'library.share.reported',
   /** A report of a Published Song is sent; detail = the reason chosen (the Contract's SONG_REPORT_REASONS). Never the note. */
   'library.song.reported',
   /** A report of an author's profile is sent; detail = the reason chosen (the Contract's PROFILE_REPORT_REASONS). Never the note. */

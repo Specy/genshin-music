@@ -4,8 +4,14 @@ import {
     authorPagePath,
     authorRoute,
     LIBRARY_PATH,
+    openedFromShare,
     readProfileIdParam,
+    readShareLinkIdParam,
     readSongIdParam,
+    shareLinkAddress,
+    shareLinkRoute,
+    sharedSongAddress,
+    SHARED_PATH,
     slugIsCanonical,
     slugOf,
     SLUG_MAX,
@@ -88,5 +94,57 @@ describe('the addresses of the pages', () => {
         expect(slugIsCanonical(undefined, 'moonlit-path')).toBe(false)
         expect(slugIsCanonical('old-title', 'moonlit-path')).toBe(false)
         expect(slugIsCanonical('moonlit-path', '')).toBe(false)
+    })
+})
+
+// Sharing a song (the music Apps' decision 0023, specy-services decision 0047): a song in the
+// account by its Share Link's page, a Library song by its Library page with ?from=share.
+describe('the addresses of a shared song', () => {
+    const LINK = 'Ab3_-xY9Ab3_-xY9Ab3_-x'
+
+    it('give a Share Link\'s page under /shared, its ID, then the slug of the title it shows', () => {
+        expect(SHARED_PATH).toBe('/shared')
+        expect(shareLinkAddress(LINK, 'Moonlit Path')).toBe(`/shared/${LINK}/moonlit-path`)
+        expect(shareLinkAddress(LINK, 'Canção do Mar (v2)')).toBe(`/shared/${LINK}/canção-do-mar-v2`)
+        // The same slug as a Library page's for the same title.
+        expect(shareLinkAddress(LINK, 'word '.repeat(20))).toBe(`/shared/${LINK}/${slugOf('word '.repeat(20))}`)
+    })
+
+    it('leave the slug out of a Share Link\'s page when the title shown is none, or nothing of it remains', () => {
+        expect(shareLinkAddress(LINK, null)).toBe(`/shared/${LINK}`)
+        expect(shareLinkAddress(LINK)).toBe(`/shared/${LINK}`)
+        expect(shareLinkAddress(LINK, '🎵')).toBe(`/shared/${LINK}`)
+    })
+
+    it('give a Library song as its Library page\'s own address with ?from=share, on that page\'s slug', () => {
+        expect(sharedSongAddress('song00000000000001', 'Moonlit Path'))
+            .toBe('/library/song/song00000000000001/moonlit-path?from=share')
+        expect(sharedSongAddress('song00000000000001'))
+            .toBe('/library/song/song00000000000001?from=share')
+        expect(sharedSongAddress('song00000000000001', '!!'))
+            .toBe('/library/song/song00000000000001?from=share')
+        // Its path is the page's canonical address: the query alone is added.
+        const shared = sharedSongAddress('song00000000000001', 'Moonlit Path')
+        expect(shared.split('?')[0]).toBe(songPageOf({id: 'song00000000000001', title: 'Moonlit Path'}))
+    })
+
+    it('say whether a Library page was opened from a share', () => {
+        const shared = new URL(sharedSongAddress('song00000000000001', 'Moonlit Path'), 'https://app.invalid')
+        expect(openedFromShare(shared.searchParams)).toBe(true)
+        expect(openedFromShare(new URLSearchParams())).toBe(false)
+        expect(openedFromShare(new URLSearchParams('from=elsewhere'))).toBe(false)
+    })
+
+    it('give resolve() a Share Link\'s route, the slug only when there is one', () => {
+        expect(shareLinkRoute(LINK, 'Moonlit Path')).toEqual({shared: 'shared', id: LINK, slug: 'moonlit-path'})
+        expect(shareLinkRoute(LINK, null)).toEqual({shared: 'shared', id: LINK})
+        expect(shareLinkRoute(LINK, '!!')).toEqual({shared: 'shared', id: LINK})
+    })
+
+    it('read only a Share Link ID the service could have made: 22 characters of base64url', () => {
+        expect(readShareLinkIdParam(LINK)).toBe(LINK)
+        for (const wrong of [undefined, null, '', 'library', LINK.slice(1), `${LINK}A`, 'Ab3_-xY9Ab3_-xY9Ab3_+x', 'Ab3_-xY9Ab3_-xY9Ab3_=x']) {
+            expect(readShareLinkIdParam(wrong)).toBeNull()
+        }
     })
 })

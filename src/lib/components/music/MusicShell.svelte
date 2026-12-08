@@ -7,7 +7,8 @@
    * notice of the service, once, as a dialog, after the App's own welcome and update prompts; the
    * list for choosing songs to move to the Account, which the account page opens (the study, 3.3);
    * and the choice between the two versions of a song changed on another device. The list and the
-   * choice are loaded only once someone is signed in; the dialog of a report, for anyone.
+   * choice are loaded only once someone is signed in; the dialog of a report, and the Share dialog,
+   * for anyone, with Share carried on after the sign-in started from it.
    */
   import { onDestroy, untrack } from 'svelte';
   import { goto, preloadData } from '$app/navigation';
@@ -22,6 +23,7 @@
   import { messageOf, musicText, signInReturnMessage } from '$lib/music/messages';
   import { NoticeDialogs } from '$lib/music/noticeDialogs.svelte';
   import { signIn } from '$lib/music/account';
+  import { hasKeptShare } from '$lib/music/shareKept';
   import MusicPart from './MusicPart.svelte';
   import { t } from '$i18n/binding.svelte';
   import type { RefusalReason } from '$lib/sync/service';
@@ -150,6 +152,19 @@
     if (music.ready) untrack(sayReturn);
   });
 
+  // A song pressed Share on while signed out, kept for the sign-in started from it: once the start
+  // has read the return it came back with, Share carries on, asking to move it to the account.
+  // Share is loaded only when a song is kept.
+  $effect(() => {
+    if (!music.ready || !untrack(hasKeptShare)) return;
+    untrack(() => {
+      import('$lib/music/share.svelte').then(
+        ({ carryOnSharing }) => carryOnSharing(accountStore.takeMarkedReturn),
+        (error: unknown) => console.error('music: Share did not load', error)
+      );
+    });
+  });
+
   // What the Song Library kept of what a signed-in person saw is theirs: it goes once their session
   // ends, however it ends (signed out here, in another tab or by the service, or the Account refused),
   // and at each start what any Account but the one signed in saw (A9).
@@ -208,6 +223,8 @@
 <MusicPart signedIn load={() => import('./VersionChoice.svelte')} props={{}} />
 <!-- A report's dialog, for anyone: a song's page and a profile's report through it. -->
 <MusicPart load={() => import('./ReportNote.svelte')} props={{}} />
+<!-- The Share dialog, for anyone: a song's "⋯" Share opens it. -->
+<MusicPart load={() => import('./ShareDialog.svelte')} props={{}} />
 <!-- The check of a reader with no sign-in, for a file read on any page: one with nothing open to check
      with otherwise reads with no pass, and meets the no-pass allowance sooner (library/readerPass.ts).
      It shows no song itself, so it asks for nothing until such a read. -->

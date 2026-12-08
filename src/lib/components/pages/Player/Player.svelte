@@ -18,6 +18,7 @@
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { metronome } from '$lib/audio/Metronome';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
+  import { withLinkWarning } from '$lib/music/shareLinks';
   import { logger } from '$stores/LoggerStore.svelte';
   import { askSongName, sayWithPlace } from '$lib/music/songPlaces.svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -787,7 +788,10 @@
   async function removeSong(name: string, id: string) {
     // Removed only as the person was asked about it: with sync running, not once it changed since.
     const removed = await songsStore.removeAsked(id, name, async () => {
-      const result = await asyncConfirm(t('confirm:delete_song', { song_name: name }));
+      // A song shared by its link stops being shared once deleted (decision 0047).
+      const result = await asyncConfirm(
+        withLinkWarning(t('confirm:delete_song', { song_name: name }), [id])
+      );
       return mounted && result === true;
     });
     if (removed) emit('player.song.deleted');

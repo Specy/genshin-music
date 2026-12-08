@@ -41,6 +41,7 @@ import {
   syncedSongIds,
   songNameForService,
   holding,
+  linksAfter,
   mergedSave,
   movingTogether,
   newSongRecord,
@@ -49,6 +50,7 @@ import {
   refusalHolds,
   resolved,
   roomLeft,
+  shownLinks,
   signOutPlan,
   songChangeEffect,
   songMark,
@@ -74,6 +76,7 @@ import {
   type Change,
   type DeletedSong,
   type FolderChange,
+  type LinkChange,
   type MusicService,
   type ProfileId,
   type ServiceError,
@@ -151,6 +154,12 @@ export interface SyncState {
    * its ID and its name as the device has it. The rest of sync goes on without them.
    */
   readonly refusedFolders: readonly { readonly id: string; readonly name: string }[];
+  /**
+   * The Share Link of each Synced Song that has one [0047], by song ID, as the Account's changes
+   * said it: a song absent has none. A song deleted here or moved back to this device has none from
+   * then, as its link ends once the service is told (rules.ts, shownLinks).
+   */
+  readonly links: ReadonlyMap<string, string>;
 }
 
 export const SIGNED_OUT_STATE: SyncState = {
@@ -165,6 +174,7 @@ export const SIGNED_OUT_STATE: SyncState = {
   signOut: null,
   keptAsLocal: [],
   refusedFolders: [],
+  links: new Map(),
 };
 
 export type SignOutOutcome =
@@ -377,6 +387,9 @@ interface RecordedMove {
   readonly profile: ProfileId;
   readonly songs: readonly string[];
 }
+
+/** Which held edits a pass sends at once: every song's, none, or one song's alone. */
+type Flush = boolean | { readonly only: string };
 
 /** A pass stops at an answer that no step can go past: no answer, a refusal, a sign-in ended. */
 class PassStopped extends Error {
@@ -1201,9 +1214,13 @@ export class SyncEngine {
     );
   }
 
-  /** Reads what changed and sends what waits now, without holding edits back. */
-  syncNow(): Promise<void> {
-    return this.pass(true);
+  /**
+   * Reads what changed and sends what waits now, without holding edits back: those of every song,
+   * or, given `id`, of that song alone, as sharing it asks (the music Apps' decision 0023), so that
+   * its link does not open an older version than the one on the screen; the others' stay held.
+   */
+  syncNow(id?: string): Promise<void> {
+    return this.pass(id === undefined ? true : { only: id });
   }
 
   /** Reads and sends as the engine would on its own: held edits stay held. */
@@ -1236,7 +1253,11 @@ export class SyncEngine {
 
   // The pass: read what changed, then send what waits.
 
-  private async pass(flush: boolean): Promise<void> {
+  /**
+   * One pass. `flush` sends held edits too: of every song (true), of none (false), or of one song
+   * alone (`only`), whose edit is then sent at once and every other song's after its hold.
+   */
+  private async pass(flush: Flush): Promise<void> {
     if (this.stopped) return;
     await this.lock.run(async () => {
       const { session, endOwed } = await this.memory.device();
@@ -1366,6 +1387,7 @@ export class SyncEngine {
           catchUp: {
             songs: songs.map((record) => record.id),
             folders: folders.map((record) => record.id),
+            links: stored.links.map((shared) => shared.song),
           },
         }));
         reading = undefined;
@@ -1424,12 +1446,20 @@ export class SyncEngine {
       )
         await this.folderLeftAccount(profile, id);
     }
-    await this.memory.changeAccount(profile, (stored) => ({ ...stored, catchUp: null }));
+    // A link the read did not name ended while this device was away, its notice gone for good.
+    const ended = new Set(catchUp.links);
+    await this.memory.changeAccount(profile, (stored) => ({
+      ...stored,
+      links: stored.links.filter((shared) => !ended.has(shared.song)),
+      catchUp: null,
+    }));
   }
 
   private async applyChange(profile: ProfileId, change: Change): Promise<void> {
     if (change.kind === 'folder-put' || change.kind === 'folder-removed')
       return this.applyFolderChange(profile, change);
+    if (change.kind === 'song-shared' || change.kind === 'song-unshared')
+      return this.applyLinkChange(profile, change);
     const { id } = change;
     // Decided and done as one with the record as it is then, so that an edit saved meanwhile is
     // never removed with the song: it turns the removal into keeping the song as a Local Song.
@@ -1441,6 +1471,17 @@ export class SyncEngine {
       return decided;
     });
     if (effect?.kind === 'fetch') await this.fetchAccountVersion(profile, id);
+  }
+
+  /**
+   * A song gained or lost its Share Link [0047]: noted for the Account, and nothing else changes.
+   * The song itself is the song's own changes' business, which come apart.
+   */
+  private async applyLinkChange(profile: ProfileId, change: LinkChange): Promise<void> {
+    await this.memory.changeAccount(profile, (stored) => ({
+      ...stored,
+      links: linksAfter(stored.links, change),
+    }));
   }
 
   /** Under the song lock: what a change, or a catch-up, does to a song and its record. */
@@ -1737,12 +1778,18 @@ export class SyncEngine {
     }
   }
 
-  private async sendSongs(profile: ProfileId, flush: boolean): Promise<void> {
+  private async sendSongs(profile: ProfileId, flush: Flush): Promise<void> {
     // Deletions and moves first: they make room in the Allowance for the puts after them.
     const records = (await this.memory.songs())
       .filter((record) => record.account === profile)
       .sort((a, b) => Number(a.intent === 'synced') - Number(b.intent === 'synced'));
-    for (const record of records) await this.sendSong(profile, record.id, flush, 1);
+    for (const record of records)
+      await this.sendSong(
+        profile,
+        record.id,
+        typeof flush === 'boolean' ? flush : flush.only === record.id,
+        1
+      );
   }
 
   private async sendSong(
@@ -2074,6 +2121,8 @@ export class SyncEngine {
       position: 0,
       catchUp: null,
       allowance: null,
+      // Read again from the start with the songs, at the next sign-in.
+      links: [],
       retryAt: 0,
       failures: 0,
     }));
@@ -2145,6 +2194,7 @@ export class SyncEngine {
         this.signOutWaiting === null ? null : { waiting: [...this.signOutWaiting.edits.keys()] },
       keptAsLocal: this.keptAsLocal,
       refusedFolders: await this.refusedFolders(profile),
+      links: shownLinks(account?.links ?? [], records, profile),
     };
     for (const listener of this.listeners) listener(this.current);
   }

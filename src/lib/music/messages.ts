@@ -118,6 +118,10 @@ export function messageOf(error: MusicError, context: MessageContext = {}): Musi
     // that publishes says in the App's general words, never a message of its own.
     case 'FILE_REMEMBERS_LIBRARY':
       return null;
+    // A Share Link that is not on [0047]: its page says so in its own words, and offers the Song
+    // Library, never a toast.
+    case 'SHARE_LINK_NOT_FOUND':
+      return null;
     case 'SIGNED_OUT':
       return { key: 'signed_out' };
     case 'ACCOUNT_REFUSED':

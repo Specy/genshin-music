@@ -36,6 +36,11 @@ import type {
   ReaderPassInput,
   ReportInput,
   ReviewInput,
+  SharedFile,
+  ShareLink,
+  ShareLinkFileInput,
+  ShareLinkInput,
+  ShareLinkPage,
   SongFigures,
   SongVersions,
   SongVersionsInput,
@@ -142,6 +147,24 @@ export interface MusicAppService extends MusicService {
       readonly songId: string;
     }): Promise<Answer<{ readonly review: OwnReview | null }, Signed>>;
   };
+  /**
+   * Share Links [0047]: one for each of the person's Synced Songs that they share, through which
+   * anyone opens the song as it is now (`public.shares`). Each change of one comes to every device
+   * in the Account's changes too (`song-shared`, `song-unshared`), which the sync engine keeps
+   * (SyncState.links).
+   */
+  readonly shares: {
+    /**
+     * Shares a Synced Song: its link, new, or the one it has already. SONG_NOT_FOUND when it is not
+     * one of the Account's Synced Songs now. The App sends any change it still holds back for the
+     * song first, so that the link does not serve an older version than the one on the screen.
+     */
+    create(input: {
+      readonly songId: string;
+    }): Promise<Answer<ShareLink, Signed | 'SONG_NOT_FOUND'>>;
+    /** Stops sharing a song, for good: sharing again makes a new link. `ended`: it had one. */
+    end(input: { readonly songId: string }): Promise<Answer<{ readonly ended: boolean }, Signed>>;
+  };
   readonly reports: {
     /** Signed in or not. */
     send(
@@ -149,7 +172,11 @@ export interface MusicAppService extends MusicService {
     ): Promise<
       Answer<
         { readonly received: true },
-        'ACCOUNT_REFUSED' | 'PUBLISHED_SONG_NOT_FOUND' | 'AUTHOR_NOT_FOUND' | 'NOT_A_REMIX'
+        | 'ACCOUNT_REFUSED'
+        | 'PUBLISHED_SONG_NOT_FOUND'
+        | 'AUTHOR_NOT_FOUND'
+        | 'SHARE_LINK_NOT_FOUND'
+        | 'NOT_A_REMIX'
       >
     >;
   };
@@ -202,6 +229,15 @@ export interface MusicAppService extends MusicService {
       get(
         input: AuthorPageInput
       ): Promise<Answer<AuthorPage, 'CURSOR_NOT_VALID' | 'AUTHOR_NOT_FOUND'>>;
+    };
+    /**
+     * A Synced Song read through its Share Link [0047], live, with no Reader Pass and no Listening
+     * Limit: only the limit on calls. SHARE_LINK_NOT_FOUND for a link never made or ended for good,
+     * and for a file at a version the song has moved on from, whose page is then read again.
+     */
+    readonly shares: {
+      get(input: ShareLinkInput): Promise<Answer<ShareLinkPage, 'SHARE_LINK_NOT_FOUND'>>;
+      file(input: ShareLinkFileInput): Promise<Answer<SharedFile, 'SHARE_LINK_NOT_FOUND'>>;
     };
   };
 }

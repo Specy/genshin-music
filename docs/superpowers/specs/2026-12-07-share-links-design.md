@@ -128,6 +128,12 @@ brought back from deleted songs comes back with no link.
 
 Beta first (`beta` branch), then a client beta, pinned by the App, as usual.
 
+The service and the Apps are deployed together, with no switch holding Share Links back (the
+owner's answer, 2026-12-08). An App build pinned to a client before Share Links checks every
+`changes.read` page against its own schema, so it reads a page holding `song-shared` or
+`song-unshared` as no answer and stops syncing that Account until it updates; that window, on Beta,
+is accepted.
+
 ## App
 
 ### Shared state

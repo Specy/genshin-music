@@ -10,12 +10,14 @@ import {
     folderLeftEffect,
     folderNameForService,
     foldersOfSyncedSongs,
+    linksAfter,
     mergedSave,
     movingTogether,
     newSongRecord,
     openedVersion,
     placeForNewSong,
     resolved,
+    shownLinks,
     signOutPlan,
     syncedSongIds,
     takenVersion,
@@ -299,13 +301,21 @@ describe('marks and waits', () => {
 
 describe('a read of the whole collection after the service forgot the place', () => {
     it('strikes off the song or folder each change names, whatever the change says', () => {
-        const catchUp = {songs: ['s1', 's2'], folders: ['f1']}
+        const catchUp = {songs: ['s1', 's2'], folders: ['f1'], links: ['s1']}
         expect(catchUpAfter(catchUp, {kind: 'song-deleted', position: 4, id: 's1', version: 2}))
-            .toEqual({songs: ['s2'], folders: ['f1']})
+            .toEqual({songs: ['s2'], folders: ['f1'], links: ['s1']})
         expect(catchUpAfter(catchUp, {kind: 'folder-removed', position: 5, id: 'f1'}))
-            .toEqual({songs: ['s1', 's2'], folders: []})
+            .toEqual({songs: ['s1', 's2'], folders: [], links: ['s1']})
         expect(catchUpAfter(catchUp, {kind: 'folder-put', position: 6, id: 's1', name: 'F', sortOrder: 'alphabetical'}))
             .toEqual(catchUp)
+    })
+
+    it('strikes off only the link of a song a change of its link names, never the song [0047]', () => {
+        const catchUp = {songs: ['s1', 's2'], folders: [], links: ['s1']}
+        expect(catchUpAfter(catchUp, {kind: 'song-unshared', position: 7, id: 's1'}))
+            .toEqual({songs: ['s1', 's2'], folders: [], links: []})
+        expect(catchUpAfter(catchUp, {kind: 'song-shared', position: 8, id: 's1', link: 'L'.repeat(22)}))
+            .toEqual({songs: ['s1', 's2'], folders: [], links: []})
     })
 
     it('removes a song it does not name that the device has not changed since it last agreed', () => {
@@ -395,5 +405,27 @@ describe('an editor that holds a song open', () => {
         expect(editorSaveEffect(opened, edited(), record({intent: 'deleted'}), null, undefined, false)).toEqual({kind: 'copy', why: 'gone'})
         // Deleted elsewhere and kept here as a Local Song: written as any save of it.
         expect(editorSaveEffect(opened, edited(), undefined, song(), writes(), true)).toEqual({kind: 'write'})
+    })
+})
+
+describe('Share Links as the Account\'s changes say them [0047]', () => {
+    const one = 'A'.repeat(22)
+    const two = 'B'.repeat(22)
+
+    it('give a song the link a change names, one link a song, and take it off when it ended', () => {
+        const shared = linksAfter([], {kind: 'song-shared', position: 1, id: 's1', link: one})
+        expect(shared).toEqual([{song: 's1', link: one}])
+        const again = linksAfter(shared, {kind: 'song-shared', position: 2, id: 's1', link: two})
+        expect(again).toEqual([{song: 's1', link: two}])
+        expect(linksAfter(again, {kind: 'song-unshared', position: 3, id: 's1'})).toEqual([])
+        expect(linksAfter(again, {kind: 'song-unshared', position: 4, id: 's2'})).toEqual(again)
+    })
+
+    it('show only the links of the songs synced for the Account signed in', () => {
+        const links = [{song: 's1', link: one}, {song: 's2', link: two}, {song: 'other', link: 'C'.repeat(22)}]
+        const records = [record({id: 's1'}), record({id: 's2', intent: 'deleted'})]
+        expect(shownLinks(links, records, 'p1')).toEqual(new Map([['s1', one]]))
+        expect(shownLinks(links, records, null)).toEqual(new Map())
+        expect(shownLinks(links, [record({id: 's1', account: 'someone-else-0001'})], 'p1')).toEqual(new Map())
     })
 })

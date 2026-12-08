@@ -13,6 +13,7 @@ import {
   type MusicProfile,
   type ProfileId,
   type RefusalReason,
+  type ShareLinkId,
   type SongFileRefusal,
   type SongId,
   type SongVersion,
@@ -144,6 +145,22 @@ export interface FolderRecord {
 export interface CatchUp {
   readonly songs: readonly SongId[];
   readonly folders: readonly FolderId[];
+  /**
+   * The songs that had a Share Link when it began, which the read has not named a change of their
+   * link for yet: a link the read does not name ended while this device was away.
+   */
+  readonly links: readonly SongId[];
+}
+
+/**
+ * A Synced Song's Share Link [0047], as the Account's changes last said it (`song-shared`), until a
+ * change says it ended (`song-unshared`). It is the service's to make and end; the device only
+ * learns of it, so that it can offer to stop sharing a song, and warn before the song is deleted or
+ * moved to this device.
+ */
+export interface SharedSong {
+  readonly song: SongId;
+  readonly link: ShareLinkId;
 }
 
 /** What the device remembers for one Account, in this game. */
@@ -157,6 +174,11 @@ export interface AccountRecord {
   readonly allowance: Allowance | null;
   /** The place the person last chose for a new song. */
   readonly lastPlace: SongPlace;
+  /**
+   * The Account's songs that have a Share Link, each once, as its changes said up to `position`:
+   * learned again from the start with the songs, whenever the device reads from there.
+   */
+  readonly links: readonly SharedSong[];
   /** No call is made before this time, by the device's clock: 0 when calls may be made. */
   readonly retryAt: number;
   /** How many passes in a row got no answer, for how long to wait before the next. */
@@ -193,6 +215,7 @@ export function newAccountRecord(profile: ProfileId): AccountRecord {
     catchUp: null,
     allowance: null,
     lastPlace: 'account',
+    links: [],
     retryAt: 0,
     failures: 0,
   };
@@ -284,7 +307,25 @@ function isIdList(value: unknown): value is string[] {
 function parseCatchUp(value: unknown): CatchUp | null | undefined {
   if (value === null) return null;
   if (!isObject(value) || !isIdList(value.songs) || !isIdList(value.folders)) return undefined;
-  return { songs: value.songs, folders: value.folders };
+  // A catch-up from an older build has no list: it knew of no link to settle.
+  const links = isIdList(value.links) ? value.links : [];
+  return { songs: value.songs, folders: value.folders, links };
+}
+
+/**
+ * The songs with a Share Link, each once; a record from an older build has none, as it began reading
+ * before any link could be read.
+ */
+function parseLinks(value: unknown): SharedSong[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.flatMap((item: unknown) => {
+    if (!isObject(item) || typeof item.song !== 'string' || typeof item.link !== 'string')
+      return [];
+    if (seen.has(item.song)) return [];
+    seen.add(item.song);
+    return [{ song: item.song, link: item.link }];
+  });
 }
 
 function parseAllowance(value: unknown): Allowance | null | undefined {
@@ -413,7 +454,16 @@ export function parseAccountRecord(value: unknown): AccountRecord | undefined {
     !isCount(failures)
   )
     return undefined;
-  return { profile, position, catchUp, allowance, lastPlace, retryAt, failures };
+  return {
+    profile,
+    position,
+    catchUp,
+    allowance,
+    lastPlace,
+    links: parseLinks(value.links),
+    retryAt,
+    failures,
+  };
 }
 
 function parseSession(value: unknown): Session | undefined {

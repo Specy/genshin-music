@@ -17,6 +17,7 @@
   import { t } from '$i18n/binding.svelte';
   import { placeMarkOf } from '$lib/music/placeMarks.svelte';
   import { markText } from '$lib/music/places';
+  import { withLinkWarning } from '$lib/music/shareLinks';
   import { guarded, mustPickFirst, pickFirst } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -29,6 +30,7 @@
   import PlaceMark from './music/PlaceMark.svelte';
   import PlaceMenuRow from './music/PlaceMenuRow.svelte';
   import SelectMenuRow from './music/SelectMenuRow.svelte';
+  import ShareMenuRow from './music/ShareMenuRow.svelte';
   import DownloadMark from './music/library/DownloadMark.svelte';
   import DownloadMenuRows from './music/library/DownloadMenuRows.svelte';
   import PublishMenuRow from './music/library/PublishMenuRow.svelte';
@@ -149,7 +151,10 @@
     return songsStore.removeAsked(
       id,
       name,
-      async () => (await asyncConfirm(t('confirm:delete_song', { song_name: name }))) === true
+      async () =>
+        (await asyncConfirm(
+          withLinkWarning(t('confirm:delete_song', { song_name: name }), [id])
+        )) === true
     );
   }
 
@@ -269,6 +274,7 @@
       {#if music.on && !isChart}
         <DownloadMenuRows id={song.id} />
         <PublishMenuRow id={song.id} name={song.name} type={song.type} />
+        <ShareMenuRow id={song.id} name={song.name} type={song.type} />
       {/if}
       {#if edit}
         <FloatingDropdownRow onclick={edit}>

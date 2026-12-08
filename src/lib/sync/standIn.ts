@@ -6,8 +6,10 @@
  * Allowance, a song moved back to its device, folders, the notice of a deletion or of a song moved
  * back removed for good after CHANGES_KEPT_DAYS or past STAND_IN_NOTICES_KEPT_MAX so that a read
  * that started from an older place is answered PLACE_FORGOTTEN, input the Contract's schemas refuse
- * answered INPUT_REFUSED, and calls refused for a while, one by one, or never answered. It is for
- * the tests, which run the
+ * answered INPUT_REFUSED, and calls refused for a while, one by one, or never answered. It keeps
+ * each song's Share Link too [0047], which the music stand-in's calls make, end and read
+ * (src/lib/music/standIn.ts): a link ends with its song's deletion or move back to its device, and
+ * each change of one is in the order of changes. It is for the tests, which run the
  * engine against it, and for the demo in development (src/lib/music/demoService.ts); no build for
  * people loads it.
  */
@@ -137,6 +139,44 @@ interface HeldFolder {
   readonly changedAt: number;
 }
 
+/**
+ * A song's Share Link as the server keeps it [0047]: its row while it is on (`link`), and the notice
+ * of its ending once it ended (`link` null), at the place of its last change, as a deletion's is.
+ */
+interface HeldShare {
+  readonly link: string | null;
+  readonly position: number;
+  readonly changedAt: number;
+}
+
+/** The song a Share Link opens now [0047]: its Account, and the song as it is now. */
+export interface SharedSongNow {
+  readonly account: string;
+  readonly song: string;
+  readonly version: number;
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  /** The song's name as its file has it now, or null when the file has none it reads. */
+  readonly name: string | null;
+}
+
+/**
+ * The Share Links [0047], as the music stand-in's calls reach them (src/lib/music/standIn.ts), which
+ * gate them, check their input and say their errors: these only do what each call does.
+ */
+export interface StandInShareLinks {
+  /**
+   * Shares a Synced Song of the Account signed in, and answers its link: a new one, or the one it
+   * has. Null when it is no Synced Song of that Account now.
+   */
+  share(song: string): string | null;
+  /** Ends the link of a song of the Account signed in, for good: whether it had one. */
+  unshare(song: string): boolean;
+  /** The song the link `link` opens now, or null when no link with this ID is on. */
+  open(link: string): SharedSongNow | null;
+  /** The owner ends a link, as after a report, for good: whether it was on. */
+  end(link: string): boolean;
+}
+
 type Stop = Extract<ServiceError, { readonly code: 'RATE_LIMITED' | 'NO_ANSWER' }>;
 const INPUT_REFUSED = { ok: false, error: { code: 'INPUT_REFUSED' } } as const;
 
@@ -172,11 +212,16 @@ export interface MusicServiceStandIn {
     id: string
   ): { version: number; state: HeldSong['state']; song: SerializedSong | null } | null;
   folder(id: string): HeldFolder | null;
+  /** The Share Link a song of the Account signed in, or last signed in, has now, or null. */
+  shareLinkOf(song: string): string | null;
+  readonly shareLinks: StandInShareLinks;
 }
 
 interface Collection {
   readonly songs: Map<string, HeldSong>;
   readonly folders: Map<string, HeldFolder>;
+  /** Each song's Share Link, or the notice of its ending, by song ID. */
+  readonly shares: Map<string, HeldShare>;
   top: number;
   /** The place of the last change removed for good: a device whose place is before it missed it. */
   forgotten: number;
@@ -194,6 +239,9 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
   let noticesKept = STAND_IN_NOTICES_KEPT_MAX;
   let offline = false;
   let loseAnswer = false;
+  /** Every Share Link that is on, across the Accounts, by its ID: its Account and its song. */
+  const links = new Map<string, { readonly account: string; readonly song: string }>();
+  let linksMade = 0;
 
   /** The Account the controls below look at: the one signed in, or last signed in. */
   let lastProfile = '';
@@ -201,7 +249,13 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
   function mine(key = profile?.id ?? ''): Collection {
     const found = collections.get(key);
     if (found !== undefined) return found;
-    const made: Collection = { songs: new Map(), folders: new Map(), top: 0, forgotten: 0 };
+    const made: Collection = {
+      songs: new Map(),
+      folders: new Map(),
+      shares: new Map(),
+      top: 0,
+      forgotten: 0,
+    };
     collections.set(key, made);
     return made;
   }
@@ -256,6 +310,11 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       forgetAt(held.position);
       collection.folders.delete(id);
     }
+    for (const [id, held] of collection.shares) {
+      if (held.link !== null || held.changedAt > before) continue;
+      forgetAt(held.position);
+      collection.shares.delete(id);
+    }
     const past = <T extends { readonly position: number }>(notices: [string, T][]) =>
       notices.sort(([, a], [, b]) => b.position - a.position).slice(noticesKept);
     for (const [id, held] of past([...collection.songs].filter(([, s]) => s.state !== 'synced'))) {
@@ -266,6 +325,32 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       forgetAt(held.position);
       collection.folders.delete(id);
     }
+    for (const [id, held] of past([...collection.shares].filter(([, l]) => l.link === null))) {
+      forgetAt(held.position);
+      collection.shares.delete(id);
+    }
+  }
+
+  /**
+   * A new Share Link's ID: 22 characters of base64url, as the server's 128 random bits are written,
+   * in order here so that the tests can name them.
+   */
+  const newLink = () => `sharelink${String((linksMade += 1)).padStart(13, '0')}`;
+
+  /**
+   * Ends the Share Link of `song` in `collection`, if it has one, in the same step as what ends it
+   * (shares/queries.ts): its row removed, and the notice of its ending at a new place.
+   */
+  function unshareIn(collection: Collection, song: string): boolean {
+    const held = collection.shares.get(song);
+    if (held?.link == null) return false;
+    links.delete(held.link);
+    collection.shares.set(song, {
+      link: null,
+      position: (collection.top += 1),
+      changedAt: clock.now(),
+    });
+    return true;
   }
 
   /**
@@ -380,6 +465,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
           changedAt: clock.now(),
           keptUntil,
         });
+        unshareIn(mine(), id);
         removePastAllowance(mine());
         if (lost()) return { ok: false, error: { code: 'NO_ANSWER' } };
         return { ok: true, value: { id, version: version + 1, keptUntil: new Date(keptUntil) } };
@@ -400,6 +486,7 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
           position: nextPosition(),
           changedAt: clock.now(),
         });
+        unshareIn(mine(), id);
         if (lost()) return { ok: false, error: { code: 'NO_ANSWER' } };
         return { ok: true, value: { id, version: version + 1 } };
       },
@@ -524,6 +611,14 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
                 : 'song-deleted';
           all.push({ kind, position: held.position, id, version: held.version });
         }
+        for (const [id, held] of mine().shares) {
+          if (held.position <= after) continue;
+          all.push(
+            held.link === null
+              ? { kind: 'song-unshared', position: held.position, id }
+              : { kind: 'song-shared', position: held.position, id, link: held.link }
+          );
+        }
         for (const [id, held] of mine().folders) {
           if (held.position <= after) continue;
           all.push(
@@ -596,5 +691,40 @@ export function musicServiceStandIn(clock: { now(): number }): MusicServiceStand
       return { version: held.version, state: held.state, song: decodeSongFile(held.bytes, id) };
     },
     folder: (id) => mine(lastProfile).folders.get(id) ?? null,
+    shareLinkOf: (song) => mine(lastProfile).shares.get(song)?.link ?? null,
+    shareLinks: {
+      share(song) {
+        const collection = mine();
+        if (collection.songs.get(song)?.state !== 'synced') return null;
+        const held = collection.shares.get(song);
+        if (held?.link != null) return held.link;
+        const link = newLink();
+        links.set(link, { account: profile?.id ?? '', song });
+        collection.shares.set(song, {
+          link,
+          position: (collection.top += 1),
+          changedAt: clock.now(),
+        });
+        return link;
+      },
+      unshare: (song) => unshareIn(mine(), song),
+      open(link) {
+        const found = links.get(link);
+        if (found === undefined) return null;
+        const held = mine(found.account).songs.get(found.song);
+        if (held?.state !== 'synced') return null;
+        return {
+          account: found.account,
+          song: found.song,
+          version: held.version,
+          bytes: held.bytes,
+          name: decodeSongFile(held.bytes, found.song)?.name ?? null,
+        };
+      },
+      end(link) {
+        const found = links.get(link);
+        return found !== undefined && unshareIn(mine(found.account), found.song);
+      },
+    },
   };
 }

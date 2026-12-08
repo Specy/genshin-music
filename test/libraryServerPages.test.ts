@@ -16,7 +16,7 @@ vi.mock('$app/env', () => ({
 }))
 vi.mock('$app/paths', () => ({asset: (file: string) => `/${file}`, resolve: (path: string) => path}))
 
-import {loadAuthorPage, loadLibraryPage, loadSongPage} from '../src/lib/music/library/serverPages'
+import {loadAuthorPage, loadLibraryPage, loadSharePage, loadSongPage} from '../src/lib/music/library/serverPages'
 import {NOT_RENDERED, readsForServer} from '../src/lib/music/library/pageLoads'
 import {markAppStarted} from '../src/lib/appStarted'
 import {MUSIC_PAGES_ORIGIN} from '../src/lib/music/publicReads'
@@ -65,6 +65,7 @@ async function service() {
         const procedure = url.pathname.replace('/public/', '')
         const got =
             procedure === 'songs/get' ? await world.service.public.songs.get(input_ as {id: string})
+            : procedure === 'shares/get' ? await world.service.public.shares.get(input_ as {id: string})
             : procedure === 'authors/get' ? await world.service.public.authors.get(input_ as {id: string})
             : await world.service.public.songs.list(input_ as {game: typeof APP_GAME})
         if (got.ok) return new Response(JSON.stringify(encodeRpc(got.value)), {status: 200, headers: JSON_TYPE})
@@ -193,6 +194,58 @@ describe('the same loads in the browser', () => {
         // The choice is read once for the page load (demoChoice.ts): the load after it asks the same.
         markAppStarted()
         expect(readsForServer()).toBe(false)
+    })
+})
+
+describe('a Share Link\'s page on the server', () => {
+    /** A Synced Song of Ana's, shared: its link's ID. */
+    async function shared(world: Awaited<ReturnType<typeof service>>['world'], name: string) {
+        world.signInAs(ANA)
+        const put = await world.service.songs.put({id: 's1', startedFrom: 0, file: songFile(name)})
+        if (!put.ok) throw new Error(put.error.code)
+        const made = await world.service.shares.create({songId: 's1'})
+        if (!made.ok) throw new Error(made.error.code)
+        world.endSignIn()
+        return made.value.id
+    }
+
+    it('reads the link as the page reads it, never its file, at the canonical address made from the title answered', async () => {
+        const {world, fetch, asked} = await service()
+        const id = await shared(world, 'Moonlit Path')
+        asked.length = 0
+        const url = new URL(`http://app.example/shared/${id}/moonlit-path`)
+        const got = await loadSharePage({params: {id, slug: 'moonlit-path'}, url, fetch})
+        expect(got.rendered?.page).toMatchObject({id, title: 'Moonlit Path', version: 1})
+        expect(got.rendered?.Page).toBeTypeOf('function')
+        expect(asked).toEqual([publicReadAddress('shares/get', {id})])
+        const error = await thrown(() => loadSharePage({params: {id, slug: 'old-name'}, url: new URL(`http://app.example/shared/${id}/old-name?x=1`), fetch}))
+        if (!isRedirect(error)) throw new Error('no redirect')
+        expect(error.location).toBe(`/shared/${id}/moonlit-path?x=1`)
+    })
+
+    it('has no slug for a title the check did not let through, never the name inside the file', async () => {
+        const {world, fetch} = await service()
+        const id = await shared(world, 'Moonlit Path')
+        world.refuseText('moonlit')
+        const error = await thrown(() => loadSharePage({params: {id, slug: 'moonlit-path'}, url: new URL(`http://app.example/shared/${id}/moonlit-path`), fetch}))
+        if (!isRedirect(error)) throw new Error('no redirect')
+        expect(error.location).toBe(`/shared/${id}`)
+        const got = await loadSharePage({params: {id}, url: new URL(`http://app.example/shared/${id}`), fetch})
+        expect(got.rendered?.page.title).toBeNull()
+    })
+
+    it('is 410 Gone once the link no longer works, 404 for an ID no link could have, and nothing of the kind in the browser', async () => {
+        const {world, fetch} = await service()
+        const id = await shared(world, 'Moonlit Path')
+        world.signInAs(ANA)
+        expect(await world.service.shares.end({songId: 's1'})).toEqual({ok: true, value: {ended: true}})
+        const url = new URL(`http://app.example/shared/${id}`)
+        const gone = await thrown(() => loadSharePage({params: {id}, url, fetch}))
+        expect(isHttpError(gone) && gone.status).toBe(410)
+        const never = await thrown(() => loadSharePage({params: {id: 'library'}, url, fetch}))
+        expect(isHttpError(never) && never.status).toBe(404)
+        where.browser = true
+        expect(await loadSharePage({params: {id}, url, fetch})).toEqual(NOT_RENDERED)
     })
 })
 

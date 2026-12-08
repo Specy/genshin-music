@@ -1370,11 +1370,12 @@ describe('taking down', () => {
         testPage.state = {justPublished: {id: answer.value.song.id, again: false}}
         show(SongPage, {})
         await vi.waitFor(() => expect(text(field('.song-published'))).toBe('Your song is in the Song Library. Share it? Share'))
-        // Its Share copies the address of the song's page in the App, as the page's own Share does.
+        // Its Share copies the address of the song's page in the App, with ?from=share, as the page's
+        // own Share does (decision 0023).
         const writeText = vi.fn(async () => {})
         Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true})
         field<HTMLButtonElement>('.song-published button')?.click()
-        await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${answer.value.song.id}/starfall-overture`))
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/library/song/${answer.value.song.id}/starfall-overture?from=share`))
         await vi.waitFor(() => expect(toasts()).toContain('Song link copied.'))
         closePage()
         testPage.state = {justPublished: {id: answer.value.song.id, again: true}}

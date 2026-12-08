@@ -15,6 +15,7 @@ import { songService } from '$core/Services/SongService';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { readSongLibrary, type PublishedSongSource } from '$core/Songs/songLibrary';
 import type { MusicAppService } from '../service';
+import { publishedSongFile } from './download';
 import { readKeptSongFile } from './kept';
 import { publishedCopyOf } from './publish.svelte';
 
@@ -83,34 +84,54 @@ function notesOfSource(service: MusicAppService, source: PublishedSongSource) {
 }
 
 /**
- * Finds out whether the song `id` is an unedited Download (uneditedDownload reads the answer). A
- * song that is not a Download is answered at once; a Download whose version cannot be read (no
- * answer, nothing kept) is answered as edited, and so keeps its row, and is asked again next time.
+ * Finds out whether the song `id` is an unedited Download (uneditedDownload reads the answer), and
+ * answers it: null when it could not be found out. A song that is not a Download is answered at
+ * once. A Download's version is read only from the copy kept, unless `read` is 'fetched': Share, one
+ * press for one song, reads the file as a listen does (the copy kept first, the Reader Pass carried),
+ * so that a Download whose kept copy went is not taken for an edited one. A Download whose version
+ * cannot be read (no answer, nothing kept) is answered as edited, and so keeps its row, and is asked
+ * again next time.
  */
-export async function askUnedited(service: MusicAppService | null, id: string): Promise<void> {
+export async function askUnedited(
+  service: MusicAppService | null,
+  id: string,
+  options: { readonly read: 'kept' | 'fetched' } = { read: 'kept' }
+): Promise<boolean | null> {
   const song = await songService.getSongById(id);
   if (song === null) {
     answers.delete(id);
-    return;
+    return null;
   }
   const seen = sumOf(JSON.stringify(song));
-  if (answers.get(id)?.seen === seen) return;
+  const known = answers.get(id);
+  if (known?.seen === seen) return known.unedited;
   const library = readSongLibrary(song.library);
   const source = library?.downloadedFrom;
   if (source === undefined || library?.publishedAs !== undefined) {
     answers.set(id, { seen, unedited: false });
-    return;
+    return false;
   }
   const unknown = { seen: '', unedited: false };
   if (service === null) {
     answers.set(id, unknown);
-    return;
+    return null;
   }
   try {
-    const [own, theirs] = await Promise.all([notesOf(song), notesOfSource(service, source)]);
-    answers.set(id, own === null || theirs === null ? unknown : { seen, unedited: own === theirs });
+    const [own, kept] = await Promise.all([notesOf(song), notesOfSource(service, source)]);
+    let theirs = kept;
+    if (theirs === null && options.read === 'fetched') {
+      const read = await publishedSongFile(service, source);
+      theirs = read.ok ? await notesOf(read.song) : null;
+    }
+    if (own === null || theirs === null) {
+      answers.set(id, unknown);
+      return null;
+    }
+    answers.set(id, { seen, unedited: own === theirs });
+    return own === theirs;
   } catch (error) {
     console.warn('library: whether a Download was edited was not found out', error);
     answers.set(id, unknown);
+    return null;
   }
 }

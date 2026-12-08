@@ -1,7 +1,8 @@
 /**
  * Reporting to the people who look after the Song Library (the interface study, 3.10; the owner's
- * choice 11), for anyone, signed in or not: one piece for what may be reported, a Published Song or
- * an author's profile, each with the Contract's reasons. One dialog of two steps
+ * choice 11), for anyone, signed in or not: one piece for what may be reported, a Published Song,
+ * an author's profile or a Share Link (specy-services' decision 0047), each with the Contract's
+ * reasons. One dialog of two steps
  * (src/lib/components/music/ReportNote.svelte, placed once in MusicShell) asks the reason, each with
  * its second line, then an optional note that only those people read, with a way back to the
  * reasons; the toast says it was sent, the same when it was sent before. The whole report takes its turn among the App's dialogs
@@ -14,9 +15,11 @@ import { t } from '$i18n/binding.svelte';
 import { emit } from '$lib/telemetry';
 import {
   PROFILE_REPORT_REASONS,
+  SHARE_LINK_REPORT_REASONS,
   SONG_REPORT_REASONS,
   type ProfileReportReason,
   type ReportInput,
+  type ShareLinkReportReason,
   type SongReportReason,
 } from './contract';
 import { messageOf, musicText } from './messages';
@@ -34,7 +37,10 @@ function noteOf(typed: string): string {
   return withoutRefusedCharacters(typed, true).trim();
 }
 
-/** What is reported: a Published Song, which may be a Remix, or an author's profile. */
+/**
+ * What is reported: a Published Song, which may be a Remix, an author's profile, or a Share Link,
+ * by the title its page shows (never the name inside its file, which nobody checked).
+ */
 export type ReportSubject =
   | {
       readonly about: 'song';
@@ -48,7 +54,8 @@ export type ReportSubject =
        */
       readonly remix: boolean;
     }
-  | { readonly about: 'profile'; readonly id: string; readonly name: string };
+  | { readonly about: 'profile'; readonly id: string; readonly name: string }
+  | { readonly about: 'share-link'; readonly id: string; readonly title: string };
 
 /** A reason that may be chosen, with its second line. */
 export interface ReportReason<T extends string = string> {
@@ -107,6 +114,13 @@ function askReport<T extends string>(
   });
 }
 
+/** The event a report sent counts as, by what it is about. */
+const REPORTED = {
+  song: 'library.song.reported',
+  profile: 'library.author.reported',
+  'share-link': 'library.share.reported',
+} as const satisfies Readonly<Record<ReportInput['about'], string>>;
+
 /**
  * The note typed for each subject whose report was not sent (a limit on calls, no answer), given
  * back when it is reported again, so that what was typed is not lost.
@@ -155,6 +169,27 @@ export async function report(
         reason: answer.reason,
         ...(note !== '' && { note }),
       };
+    } else if (subject.about === 'share-link') {
+      // A song's reasons, but for the one about a Remix: a shared song names no song it was made from.
+      const answer = await askReport<ShareLinkReportReason>(
+        t('library_song:report_song_question', { song_name: subject.title }),
+        SHARE_LINK_REPORT_REASONS.map((value) => ({
+          value,
+          text: t(`library_song:song_reason.${value}`),
+          description: t(`shared_song:reason_text.${value}`),
+        })),
+        unsentNotes.get(key) ?? '',
+        returnFocus
+      );
+      if (answer === null) return;
+      unsentNotes.set(key, answer.note);
+      const note = noteOf(answer.note);
+      input = {
+        about: 'share-link',
+        id: subject.id,
+        reason: answer.reason,
+        ...(note !== '' && { note }),
+      };
     } else {
       const answer = await askReport<ProfileReportReason>(
         t('library_song:report_profile_question', { name: subject.name }),
@@ -184,9 +219,7 @@ export async function report(
     }
     if (answer.ok) {
       unsentNotes.delete(key);
-      emit(input.about === 'song' ? 'library.song.reported' : 'library.author.reported', {
-        detail: input.reason,
-      });
+      emit(REPORTED[input.about], { detail: input.reason });
       logger.success(t('library_song:report_sent'));
       return;
     }

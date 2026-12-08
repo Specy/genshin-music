@@ -17,6 +17,7 @@ import {
   type AuthorPageInput,
   type LibraryQuery,
   type LibrarySongInput,
+  type ShareLinkInput,
 } from './contract';
 import { MUSIC_PUBLIC_PATH } from './publicReads';
 
@@ -65,6 +66,7 @@ function answer(status: number, body: unknown, headers: Record<string, string> =
 const STATUS_OF: Readonly<Record<string, number>> = {
   PUBLISHED_SONG_NOT_FOUND: 404,
   AUTHOR_NOT_FOUND: 404,
+  SHARE_LINK_NOT_FOUND: 404,
   RATE_LIMITED: 429,
   CURSOR_NOT_VALID: 400,
   INPUT_REFUSED: 400,
@@ -108,6 +110,10 @@ function known<T>(list: readonly T[], value: unknown): T[] | undefined {
 }
 
 function songInput(json: unknown): LibrarySongInput | null {
+  return isRecord(json) && typeof json['id'] === 'string' ? { id: json['id'] } : null;
+}
+
+function shareLinkInput(json: unknown): ShareLinkInput | null {
   return isRecord(json) && typeof json['id'] === 'string' ? { id: json['id'] } : null;
 }
 
@@ -170,6 +176,13 @@ export async function answerDemoRead(address: URL): Promise<Response> {
     case 'authors/get': {
       const input = authorInput(json);
       return input === null ? refused() : fromAnswer(await service.public.authors.get(input));
+    }
+    // A Share Link's page: the server's demo knows no link made in the browser's, whose stand-in
+    // lasts only as long as its page, so its links are opened inside the App, and this answers
+    // the link not found (410) to a page loaded at one.
+    case 'shares/get': {
+      const input = shareLinkInput(json);
+      return input === null ? refused() : fromAnswer(await service.public.shares.get(input));
     }
     default:
       // A song's file among them: a page rendered on the server never reads one.

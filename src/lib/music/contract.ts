@@ -23,6 +23,7 @@ export {
   REVIEW_SCORES,
   REVIEW_AVERAGE_MIN,
   SONG_REPORT_REASONS,
+  SHARE_LINK_REPORT_REASONS,
   PROFILE_REPORT_REASONS,
   REPORT_NOTE_MAX,
   SONG_HIDING_REASONS,
@@ -109,11 +110,14 @@ type OutputOf<F> = F extends (...rest: never[]) => Promise<infer O> ? View<O> : 
 
 type Library = MusicClient['library'];
 type PublicSongs = MusicClient['public']['songs'];
+type PublicShares = MusicClient['public']['shares'];
 
 // ---- choices.ts ----
 
 export type ReviewScore = Of<typeof Contract.ReviewScore>;
 export type SongReportReason = Of<typeof Contract.SongReportReason>;
+/** Why a Share Link is reported [0047]: a song's reasons, but for the one about a Remix. */
+export type ShareLinkReportReason = Of<typeof Contract.ShareLinkReportReason>;
 export type ProfileReportReason = Of<typeof Contract.ProfileReportReason>;
 export type SongHidingReason = Of<typeof Contract.SongHidingReason>;
 export type ProfileHidingReason = Of<typeof Contract.ProfileHidingReason>;
@@ -200,6 +204,25 @@ export type SongVersionsInput = Of<typeof Contract.LibraryVersionsInput>;
 export type SongVersions = OutputOf<PublicSongs['versions']>;
 /** A song's file: gzip, as the App sent it. */
 export type PublishedFile = OutputOf<PublicSongs['file']>;
+
+// ---- contract.ts: Share Links [0047] ----
+
+/** A Share Link's ID: 22 characters of base64url, unguessable, naming neither song nor Account. */
+export type ShareLinkId = Of<typeof Contract.ShareLinkId>;
+/** A song shared (`shares.create`): its link, new or the one it had already. */
+export type ShareLink = OutputOf<MusicClient['shares']['create']>;
+export type ShareLinkInput = Of<typeof Contract.ShareLinkInput>;
+/**
+ * A Share Link's page (`public.shares.get`): the Synced Song it opens as it is now, by its game, its
+ * version and its sharer's public handle (null until their profile is public). `title` is the song's
+ * name once the automatic check of text let it be shown, and null otherwise: the App then shows a
+ * title of its own, never the name inside the file, which nobody checked.
+ */
+export type ShareLinkPage = Of<typeof Contract.ShareLinkPage>;
+/** The file of a shared song at the version its page answered, with no Reader Pass. */
+export type ShareLinkFileInput = Of<typeof Contract.ShareLinkFileInput>;
+/** A shared song's file: gzip, as the sharer's App sent it. */
+export type SharedFile = OutputOf<PublicShares['file']>;
 
 // ---- the Listening Limit and the Reader Pass [0042] ----
 

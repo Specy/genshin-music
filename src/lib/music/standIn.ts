@@ -4,21 +4,33 @@
  * the rest of the Contract beside it. It keeps the rules of the server that pages depend on
  * (specy-services, services/music/src/features): who may publish what, the Song Library's order,
  * search, filters and pages, Reviews and their averages, Downloads, reports, notices and profiles,
- * hidden profiles and the names of Accounts that wait for their check. Input the Contract's schemas
+ * hidden profiles and the names of Accounts that wait for their check, and Share Links [0047], kept
+ * by the sync stand-in beside the songs they open. Input the Contract's schemas
  * refuse, by the rules of its text.ts (../music/text.ts) too, is answered INPUT_REFUSED, the App's
  * code for the server's BAD_REQUEST. Each call can be refused by a limit of its own (limitCall). The
  * demo imports it behind import.meta.env.DEV, which a production build drops.
  */
 import { complexity, keyboardFit, songFacts, timedNotes, type SongFile } from '@specy/song-format';
-import { musicServiceStandIn, readSongBytes, type MusicServiceStandIn } from '../sync/standIn';
+import { ShareLinkId as ShareLinkIdSchema } from '@specy/specy-client/music';
 import {
   READER_PROOF_TOKEN_PREFIX,
   solveReaderChallenge,
   type ReaderProofSolution,
 } from '@specy/specy-client/music/proof';
+import {
+  musicServiceStandIn,
+  readSongBytes,
+  type MusicServiceStandIn,
+  type SharedSongNow,
+} from '../sync/standIn';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
 import { searchable, searchedWords } from './library/view';
-import { SONG_FILE_MAX_BYTES, type MusicProfile, type RefusalReason } from '../sync/service';
+import {
+  SONG_FILE_MAX_BYTES,
+  isServiceId,
+  type MusicProfile,
+  type RefusalReason,
+} from '../sync/service';
 import {
   CHECK_TOKEN_MAX_LENGTH,
   READER_PASS_MAX_LENGTH,
@@ -144,6 +156,12 @@ type TextVerdict<F extends CheckedTextField | ProfileTextField> =
 
 /** The answer to input the Contract's schemas refuse: the server's BAD_REQUEST, as the App reads it. */
 const INPUT_REFUSED = { ok: false, error: { code: 'INPUT_REFUSED' } } as const;
+
+/** No Share Link with this ID is on now, or its song is not at that version [0047]. */
+const SHARE_LINK_NOT_FOUND = { ok: false, error: { code: 'SHARE_LINK_NOT_FOUND' } } as const;
+
+/** Whether an ID has the Contract's shape of a Share Link's (ShareLinkId). */
+const isShareLinkId = (id: string) => ShareLinkIdSchema.safeParse(id).success;
 
 interface HeldProfile {
   readonly id: string;
@@ -286,6 +304,11 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
    * its songs and profile in every public answer. Null lifts the refusal.
    */
   refuseAccount(reason: RefusalReason | null, profileId?: string): void;
+  /**
+   * The owner ends a Share Link, as after a report [0047]: it is removed for good, with no Notice to
+   * the sharer. Whether it was on.
+   */
+  endShareLink(id: string): boolean;
   /** The owner's actions, each leaving the author a notice. */
   hideSong(id: string, reason: SongHidingReason): void;
   restoreSong(id: string, reason: RestoringReason): void;
@@ -701,6 +724,16 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     const song = songs.get(id);
     return song !== undefined && song.owner === owner ? song : null;
   };
+
+  /**
+   * The song a Share Link opens now [0047], or null when it is in no public answer: no link with this
+   * ID is on, or the sharer's Account is refused (suspended or Closed), as every public read leaves
+   * out such an Account's songs.
+   */
+  function sharedNow(id: string): SharedSongNow | null {
+    const now = sync.shareLinks.open(id);
+    return now === null || refusals.has(now.account) ? null : now;
+  }
 
   /** Another profile has this handle, or was generated it, or holds it (profiles/queries.ts). */
   function handleTaken(handle: string, by: string): boolean {
@@ -1404,6 +1437,26 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         return { ok: true, value: { review } };
       },
     },
+    shares: {
+      async create({ songId }) {
+        const stop = gate('shares.create');
+        if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(songId)) return INPUT_REFUSED;
+        const at = caller();
+        if (!at.ok) return at;
+        const link = sync.shareLinks.share(songId);
+        if (link === null) return { ok: false, error: { code: 'SONG_NOT_FOUND' } };
+        return { ok: true, value: { id: link, songId } };
+      },
+      async end({ songId }) {
+        const stop = gate('shares.end');
+        if (stop !== null) return { ok: false, error: stop };
+        if (!isServiceId(songId)) return INPUT_REFUSED;
+        const at = caller();
+        if (!at.ok) return at;
+        return { ok: true, value: { ended: sync.shareLinks.unshare(songId) } };
+      },
+    },
     reports: {
       async send(input) {
         const stop = gate('reports.send');
@@ -1417,6 +1470,9 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           if (song === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
           if (input.reason === 'not-made-from-original' && song.remixOf === null)
             return { ok: false, error: { code: 'NOT_A_REMIX' } };
+        } else if (input.about === 'share-link') {
+          if (!isShareLinkId(input.id)) return INPUT_REFUSED;
+          if (sharedNow(input.id) === null) return SHARE_LINK_NOT_FOUND;
         } else if (!authorShown(input.id)) {
           return { ok: false, error: { code: 'AUTHOR_NOT_FOUND' } };
         }
@@ -1632,6 +1688,48 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           return { ok: true, value: { songs: found } };
         },
       },
+      shares: {
+        async get({ id }) {
+          const stop = gate('public.shares.get');
+          if (stop !== null) return { ok: false, error: stop };
+          if (!isShareLinkId(id)) return INPUT_REFUSED;
+          const now = sharedNow(id);
+          if (now === null) return SHARE_LINK_NOT_FOUND;
+          // The title is the file's name, checked as a Published Song's title is when the link is
+          // read (decision 0047); refused, or not judged, it is none, never the unchecked name.
+          const title =
+            now.name === null || textVerdict([{ field: 'title', text: now.name }]) !== null
+              ? null
+              : now.name;
+          const read = readSongBytes(now.bytes);
+          return {
+            ok: true,
+            value: {
+              id,
+              game: read.ok ? read.game : game,
+              title,
+              version: now.version,
+              // The sharer by their public handle, only while their author page is there (public, and
+              // not hidden by the owner), as the service's authorOf names them; never by the
+              // Account's name.
+              author: authorShown(now.account)
+                ? { id: now.account, handle: publicAuthorOf(now.account).handle }
+                : null,
+            },
+          };
+        },
+        async file({ id, version }) {
+          const stop = gate('public.shares.file');
+          if (stop !== null) return { ok: false, error: stop };
+          if (!isShareLinkId(id) || !Number.isSafeInteger(version) || version < 0)
+            return INPUT_REFUSED;
+          // Only the song's version now is there: one it moved on from is no file of the link's.
+          const now = sharedNow(id);
+          if (now === null || now.version !== version) return SHARE_LINK_NOT_FOUND;
+          const file = new File([now.bytes], `${now.song}.json.gz`, { type: 'application/gzip' });
+          return { ok: true, value: { id, version, file } };
+        },
+      },
       authors: {
         async get(input) {
           const stop = gate('public.authors.get');
@@ -1738,6 +1836,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
     setTextCheck(answers) {
       textCheckAnswers = answers;
     },
+    endShareLink: (id) => sync.shareLinks.end(id),
     hideSong(id, reason) {
       const song = songs.get(id);
       if (song !== undefined) refuseNotesOf(song);

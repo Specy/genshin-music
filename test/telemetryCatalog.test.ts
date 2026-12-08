@@ -62,6 +62,7 @@ describe('screens', () => {
     ['/[library=library]', 'library'],
     ['/[library=library]/song/[id]/[[slug]]', 'library.song'],
     ['/[library=library]/author/[id]/[[slug]]', 'library.author'],
+    ['/[shared=shared]/[id]/[[slug]]', 'shared'],
     ['/[account=account]/songs', 'account.songs'],
     ['/blog', 'blog'],
     ['/blog/posts/how-to-use-player', 'blog.post'],

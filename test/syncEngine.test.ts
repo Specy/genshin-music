@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vite-plus/test'
 import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type SyncClock} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
-import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
+import {inMemorySyncMemory, parseAccountRecord, type SyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {SEND_HOLD_MS, type OpenedVersion} from '../src/lib/sync/rules'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
@@ -148,6 +148,18 @@ describe('a song kept in the Account', () => {
         expect(standIn.song('s1')).toMatchObject({version: 1, state: 'synced', song: {name: 'Draft 3'}})
         expect(a.engine.state.songs.get('s1')?.status).toBe('up-to-date')
         expect(a.engine.state.waiting).toBe(0)
+    })
+
+    it('sends one song held back at once when asked for it alone, as Share asks, and holds the others', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.add('s2', 'Other', 'account')
+        await a.engine.nudge()
+        expect(standIn.song('s1')).toBeNull()
+        await a.engine.syncNow('s1')
+        expect(standIn.song('s1')).toMatchObject({version: 1, song: {name: 'Shared'}})
+        expect(standIn.song('s2')).toBeNull()
+        expect(a.engine.state.songs.get('s2')?.status).toBe('waiting')
     })
 
     it('reaches another device, which takes a newer version without asking', async () => {
@@ -658,6 +670,27 @@ describe('a device away longer than the service keeps deletions', () => {
         expect(standIn.folder('folder-1')).toMatchObject({name: 'Renamed on B', removed: false})
     })
 
+    it('learns the Share Links again from the start, and drops one that ended while it was away [0047]', async () => {
+        const {a, b, standIn, answers, later} = await twoDevices()
+        await a.add('kept', 'Kept', 'account')
+        await a.add('ended', 'Ended', 'account')
+        await a.engine.syncNow()
+        const kept = standIn.shareLinks.share('kept')
+        const ended = standIn.shareLinks.share('ended')
+        await b.engine.syncNow()
+        expect(b.engine.state.links).toEqual(new Map([['kept', kept], ['ended', ended]]))
+        // Ended while B is away, longer than the service keeps the notice of it.
+        expect(standIn.shareLinks.unshare('ended')).toBe(true)
+        later(AWAY)
+        await a.engine.syncNow()
+        expect(a.engine.state.links).toEqual(new Map([['kept', kept]]))
+        await b.engine.syncNow()
+        expect(answers).toContain('PLACE_FORGOTTEN')
+        expect(b.engine.state.links).toEqual(new Map([['kept', kept]]))
+        expect((await b.memory.account(PROFILE.id)).catchUp).toBeNull()
+        expect(await b.name('ended')).toBe('Ended')
+    })
+
     it('loses nothing when the catch-up is cut off half way, and goes on from where it stopped', async () => {
         const {a, b, standIn, answers, later, cutCatchUp} = await twoDevices()
         standIn.setAllowed(300)
@@ -677,7 +710,7 @@ describe('a device away longer than the service keeps deletions', () => {
         // Nothing is settled before the read reaches the end, and the first page named 'early'.
         expect(await b.name('gone')).toBe('Gone')
         expect(await b.name('early')).toBe('Early')
-        expect((await b.memory.account(PROFILE.id)).catchUp).toEqual({songs: ['gone'], folders: []})
+        expect((await b.memory.account(PROFILE.id)).catchUp).toEqual({songs: ['gone'], folders: [], links: []})
         later(60_000)
         await b.engine.syncNow()
         expect(answers.filter(answer => answer === 'PLACE_FORGOTTEN')).toHaveLength(1)
@@ -2027,6 +2060,105 @@ describe('nothing a person made is lost, in any order of events [0037]', () => {
     it('two saves of one editor, the second asked while the first is under way: both are written over each other, none set aside', async () => {
         const s = await play('save-twice', 'save-twice', 'inside')
         expect(s.told).toEqual([])
+    })
+})
+
+describe('Share Links [0047]', () => {
+    it('reach every device of the Account through its changes, made and ended', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.add('s2', 'Not shared', 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        expect(b.engine.state.links.size).toBe(0)
+        const link = standIn.shareLinks.share('s1')
+        expect(link).not.toBeNull()
+        // Sharing again answers the same link.
+        expect(standIn.shareLinks.share('s1')).toBe(link)
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        for (const device of [a, b]) expect(device.engine.state.links).toEqual(new Map([['s1', link]]))
+        expect(standIn.shareLinks.unshare('s1')).toBe(true)
+        await b.engine.syncNow()
+        expect(b.engine.state.links.size).toBe(0)
+        // Sharing after stopping makes a new address.
+        const again = standIn.shareLinks.share('s1')
+        expect(again).not.toBe(link)
+        await b.engine.syncNow()
+        expect(b.engine.state.links).toEqual(new Map([['s1', again]]))
+    })
+
+    it('end with the song\'s deletion: gone at once on the device that deleted it, then on the others', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        const link = standIn.shareLinks.share('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        expect(a.engine.state.links.size).toBe(0)
+        await a.engine.syncNow()
+        expect(standIn.shareLinkOf('s1')).toBeNull()
+        expect(standIn.shareLinks.open(link ?? '')).toBeNull()
+        await b.engine.syncNow()
+        expect(b.engine.state.links.size).toBe(0)
+        expect((await b.memory.account(PROFILE.id)).links).toEqual([])
+    })
+
+    it('end with the song\'s move back to its device', async () => {
+        const {a, b, standIn} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        standIn.shareLinks.share('s1')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        await a.engine.moveToDevice(['s1'])
+        expect(a.engine.state.links.size).toBe(0)
+        await a.engine.syncNow()
+        expect(standIn.shareLinkOf('s1')).toBeNull()
+        await b.engine.syncNow()
+        expect(b.engine.state.links.size).toBe(0)
+    })
+
+    it('are forgotten at sign-out, and learned again from the start at the next sign-in', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        const link = standIn.shareLinks.share('s1')
+        await a.engine.syncNow()
+        expect(a.engine.state.links).toEqual(new Map([['s1', link]]))
+        await a.engine.signOut()
+        expect(a.engine.state.links.size).toBe(0)
+        expect((await a.memory.account(PROFILE.id)).links).toEqual([])
+        standIn.signInAs(PROFILE)
+        await a.engine.refreshSignIn()
+        await a.engine.syncNow()
+        expect(a.engine.state.links).toEqual(new Map([['s1', link]]))
+    })
+
+    it('are kept in the device\'s memory in IndexedDB', async () => {
+        const w = world()
+        w.standIn.signInAs(PROFILE)
+        const memory = indexedDbSyncMemory(`sync-test-${Math.random()}`)
+        const a = w.device({memory})
+        await a.engine.start()
+        await a.add('s1', 'Shared', 'account')
+        await a.engine.syncNow()
+        const link = w.standIn.shareLinks.share('s1')
+        await a.engine.syncNow()
+        expect((await memory.account(PROFILE.id)).links).toEqual([{song: 's1', link}])
+        const later = w.device({memory}).engine
+        await later.start()
+        expect(later.state.links).toEqual(new Map([['s1', link]]))
+    })
+
+    it('read from a record of an older build as none, and a catch-up of one as knowing none', () => {
+        const older = {profile: PROFILE.id, position: 4, catchUp: {songs: ['s1'], folders: []}, allowance: null, lastPlace: 'account', retryAt: 0, failures: 0}
+        expect(parseAccountRecord(older)).toMatchObject({links: [], catchUp: {songs: ['s1'], folders: [], links: []}})
+        // A song named twice keeps its first link.
+        const twice = {...older, links: [{song: 's1', link: 'one'}, {song: 's1', link: 'two'}, {song: 7}]}
+        expect(parseAccountRecord(twice)?.links).toEqual([{song: 's1', link: 'one'}])
     })
 })
 

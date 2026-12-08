@@ -634,6 +634,134 @@ describe('notices and reports', () => {
     })
 })
 
+describe('Share Links [0047]', () => {
+    /** A Synced Song of `by`'s, named 'Tune <seed>', put as a device puts one. */
+    async function synced(standIn: ReturnType<typeof world>['standIn'], by: typeof ANA, id: string, seed: number) {
+        standIn.signInAs(by)
+        const put = await standIn.service.songs.put({id, startedFrom: 0, file: tune(seed)})
+        if (!put.ok) throw new Error(put.error.code)
+    }
+
+    it('share a Synced Song once: sharing again answers the same link, and only a song of the Account', async () => {
+        const {service, standIn} = world()
+        await synced(standIn, ANA, 's1', 1)
+        const made = await service.shares.create({songId: 's1'})
+        if (!made.ok) throw new Error(made.error.code)
+        expect(made.value).toEqual({id: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/), songId: 's1'})
+        expect(await service.shares.create({songId: 's1'})).toEqual(made)
+        expect(await service.shares.create({songId: 'none'})).toEqual({ok: false, error: {code: 'SONG_NOT_FOUND'}})
+        expect(await service.shares.create({songId: 'not an id'})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        // Another Account's song is no song of this one.
+        standIn.signInAs(BEN)
+        expect(await service.shares.create({songId: 's1'})).toEqual({ok: false, error: {code: 'SONG_NOT_FOUND'}})
+        standIn.endSignIn()
+        expect(await service.shares.create({songId: 's1'})).toEqual({ok: false, error: {code: 'SIGNED_OUT'}})
+        expect(await service.shares.end({songId: 's1'})).toEqual({ok: false, error: {code: 'SIGNED_OUT'}})
+    })
+
+    it('open the song as it is now to anyone, with no pass, and a file only at its version now', async () => {
+        const {service, standIn} = world()
+        await synced(standIn, ANA, 's1', 1)
+        const made = await service.shares.create({songId: 's1'})
+        if (!made.ok) throw new Error(made.error.code)
+        const {id} = made.value
+        standIn.endSignIn()
+        const page = await service.public.shares.get({id})
+        expect(page).toEqual({ok: true, value: {id, game: GAME, title: 'Tune 1', version: 1, author: null}})
+        const file = await service.public.shares.file({id, version: 1})
+        if (!file.ok) throw new Error(file.error.code)
+        expect(file.value).toMatchObject({id, version: 1})
+        expect(file.value.file.size).toBeGreaterThan(0)
+        // An edit reaches the link as a new version; the old one's file is gone.
+        standIn.signInAs(ANA)
+        expect((await service.songs.put({id: 's1', startedFrom: 1, file: tune(2)})).ok).toBe(true)
+        standIn.endSignIn()
+        expect(await service.public.shares.get({id})).toMatchObject({ok: true, value: {title: 'Tune 2', version: 2}})
+        expect(await service.public.shares.file({id, version: 1})).toEqual({ok: false, error: {code: 'SHARE_LINK_NOT_FOUND'}})
+        expect((await service.public.shares.file({id, version: 2})).ok).toBe(true)
+        expect(await service.public.shares.get({id: 'library'})).toEqual({ok: false, error: {code: 'INPUT_REFUSED'}})
+        expect(await service.public.shares.get({id: 'A'.repeat(22)})).toEqual({ok: false, error: {code: 'SHARE_LINK_NOT_FOUND'}})
+        expect(standIn.calls.filter(call => call === 'library.readerPass')).toEqual([])
+    })
+
+    it('name the sharer by their public handle only once their profile is public, and a refused title as none', async () => {
+        const {service, standIn, publish} = world()
+        await synced(standIn, ANA, 's1', 1)
+        const made = await service.shares.create({songId: 's1'})
+        if (!made.ok) throw new Error(made.error.code)
+        const {id} = made.value
+        expect(await service.public.shares.get({id})).toMatchObject({ok: true, value: {author: null}})
+        await publish(ANA, 3)
+        const profile = await service.profile.get()
+        if (!profile.ok || profile.value.handle === null) throw new Error('no handle')
+        expect(await service.public.shares.get({id})).toMatchObject({ok: true, value: {author: {id: ANA.id, handle: profile.value.handle}}})
+        standIn.refuseText('tune')
+        expect(await service.public.shares.get({id})).toMatchObject({ok: true, value: {title: null}})
+        standIn.refuseText(null)
+        standIn.setTextCheck(false)
+        expect(await service.public.shares.get({id})).toMatchObject({ok: true, value: {title: null}})
+    })
+
+    it('end for good: stopped, the song deleted or moved to its device, or ended by the owner', async () => {
+        const {service, standIn} = world()
+        const gone = async (id: string) =>
+            expect(await service.public.shares.get({id})).toEqual({ok: false, error: {code: 'SHARE_LINK_NOT_FOUND'}})
+        await synced(standIn, ANA, 's1', 1)
+        const first = await service.shares.create({songId: 's1'})
+        if (!first.ok) throw new Error(first.error.code)
+        expect(await service.shares.end({songId: 's1'})).toEqual({ok: true, value: {ended: true}})
+        expect(await service.shares.end({songId: 's1'})).toEqual({ok: true, value: {ended: false}})
+        await gone(first.value.id)
+        // Sharing again makes a new address.
+        const second = await service.shares.create({songId: 's1'})
+        if (!second.ok) throw new Error(second.error.code)
+        expect(second.value.id).not.toBe(first.value.id)
+        expect((await service.songs.delete({id: 's1', startedFrom: 1})).ok).toBe(true)
+        await gone(second.value.id)
+        // Brought back from the deleted songs, it has no link.
+        expect((await service.deletedSongs.restore({id: 's1'})).ok).toBe(true)
+        expect(standIn.shareLinkOf('s1')).toBeNull()
+        const third = await service.shares.create({songId: 's1'})
+        if (!third.ok) throw new Error(third.error.code)
+        expect((await service.songs.makeLocal({id: 's1', startedFrom: 3})).ok).toBe(true)
+        await gone(third.value.id)
+        await synced(standIn, ANA, 's2', 2)
+        const fourth = await service.shares.create({songId: 's2'})
+        if (!fourth.ok) throw new Error(fourth.error.code)
+        expect(standIn.endShareLink(fourth.value.id)).toBe(true)
+        await gone(fourth.value.id)
+        expect(standIn.endShareLink(fourth.value.id)).toBe(false)
+    })
+
+    it('say each change of a link in the Account\'s changes', async () => {
+        const {service, standIn} = world()
+        await synced(standIn, ANA, 's1', 1)
+        const made = await service.shares.create({songId: 's1'})
+        if (!made.ok) throw new Error(made.error.code)
+        const read = await service.changes.read({after: 1})
+        expect(read).toMatchObject({ok: true, value: {changes: [{kind: 'song-shared', position: 2, id: 's1', link: made.value.id}]}})
+        await service.shares.end({songId: 's1'})
+        const after = await service.changes.read({after: 0})
+        if (!after.ok) throw new Error(after.error.code)
+        expect(after.value.changes.map(change => change.kind)).toEqual(['song-synced', 'song-unshared'])
+    })
+
+    it('hide a link of a refused Account, and take a report of one that is on', async () => {
+        const {service, standIn} = world()
+        await synced(standIn, ANA, 's1', 1)
+        const made = await service.shares.create({songId: 's1'})
+        if (!made.ok) throw new Error(made.error.code)
+        const {id} = made.value
+        standIn.endSignIn()
+        expect(await service.reports.send({about: 'share-link', id, reason: 'offensive', note: 'Rude title'})).toEqual({ok: true, value: {received: true}})
+        expect(standIn.reports.at(-1)).toEqual({about: 'share-link', id, reason: 'offensive', note: 'Rude title'})
+        expect(await service.reports.send({about: 'share-link', id: 'B'.repeat(22), reason: 'other'})).toEqual({ok: false, error: {code: 'SHARE_LINK_NOT_FOUND'}})
+        standIn.refuseAccount('suspended', ANA.id)
+        expect(await service.public.shares.get({id})).toEqual({ok: false, error: {code: 'SHARE_LINK_NOT_FOUND'}})
+        expect(await service.public.shares.file({id, version: 1})).toEqual({ok: false, error: {code: 'SHARE_LINK_NOT_FOUND'}})
+    })
+})
+
 describe('its switches', () => {
     it('answer nothing while offline, and RATE_LIMITED for a while', async () => {
         const {service, standIn, publish, later} = world()

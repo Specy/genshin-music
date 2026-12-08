@@ -2,12 +2,13 @@ import {readdirSync, readFileSync} from 'node:fs'
 import {join, relative, sep} from 'node:path'
 import {describe, expect, it} from 'vite-plus/test'
 import {musicPagesBuilt} from '../src/lib/music/musicPagesBuilt'
-import {matchLibrary as libraryMatch} from '../src/lib/music/musicPagesBuilt'
+import {matchLibrary as libraryMatch, matchShared as sharedMatch} from '../src/lib/music/musicPagesBuilt'
 
-// Every page is prerendered and served as a static asset, save the Song Library's three pages, which
-// the Worker renders on the server (wrangler.jsonc). Those three are under [library=library], which
-// matches nothing in a build with no music service: such a build renders nothing on the server, and
-// its Worker answers only addresses that match no asset, with the App's "page not found".
+// Every page is prerendered and served as a static asset, save the Song Library's three pages and a
+// Share Link's page, which the Worker renders on the server (wrangler.jsonc). Those are under
+// [library=library] and [shared=shared], which match nothing in a build with no music service: such a
+// build renders nothing on the server, and its Worker answers only addresses that match no asset,
+// with the App's "page not found".
 
 const ROUTES = join(__dirname, '..', 'src', 'routes')
 
@@ -35,10 +36,10 @@ const routeOf = (path: string) => relative(ROUTES, path).split(sep).slice(0, -1)
 const loads = files(ROUTES).filter(path => /\+(page|layout)(\.server)?\.ts$/.test(path))
 
 describe('the routes rendered on the server', () => {
-    it('are the Song Library\'s three pages, and every other page is prerendered as the root layout says', () => {
+    it('are the Song Library\'s three pages and a Share Link\'s, and every other page is prerendered as the root layout says', () => {
         expect(readFileSync(join(ROUTES, '+layout.ts'), 'utf8')).toMatch(/export const prerender = true;/)
         const notPrerendered = loads.filter(path => /export const prerender = false/.test(readFileSync(path, 'utf8'))).map(routeOf).sort()
-        expect(notPrerendered).toEqual(['[library=library]', '[library=library]/author/[id]/[[slug]]', '[library=library]/song/[id]/[[slug]]'])
+        expect(notPrerendered).toEqual(['[library=library]', '[library=library]/author/[id]/[[slug]]', '[library=library]/song/[id]/[[slug]]', '[shared=shared]/[id]/[[slug]]'])
         // The pages' data comes from universal loads, and no load runs on the server only: a page the
         // service worker answers with no connection (the library's shell) asks the server for nothing.
         expect(loads.filter(path => path.includes('.server.')).map(routeOf)).toEqual([])
@@ -78,5 +79,7 @@ describe('the routes rendered on the server', () => {
         // The tests run as the development server does, where the demo can turn the switch on.
         expect(libraryMatch('library')).toBe(true)
         expect(libraryMatch('libraries')).toBe(false)
+        expect(sharedMatch('shared')).toBe(true)
+        expect(sharedMatch('share')).toBe(false)
     })
 })
