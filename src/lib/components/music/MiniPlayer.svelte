@@ -21,7 +21,8 @@
    * `page`) has "Open song ›", a link to it, unless that page is the one open. While the song
    * loads, one status region that stays says so. A page that plays a part of the song (`section`,
    * the Sheet Visualizer's) has it drawn on the bar, the rest of the bar dimmed, with a handle at
-   * each of its ends to drag or to move with the arrow keys. A page whose song is there to be
+   * each of its ends to drag or to move with the arrow keys; where a handle and the song's place
+   * meet, a press drags the song's place. A page whose song is there to be
    * listened to before anything plays (`standby`, the Sheet Visualizer's) has the bar from the
    * start, ready: play starts its listen, the bar starts it where it is pressed, and it has no
    * cross; once its listen ends or is closed, it is ready again.
@@ -66,6 +67,13 @@
    * a finger lands beside a handle as often as on it.
    */
   const HANDLE_REACH_PX = 12;
+  /**
+   * How near the song's place (the round thumb) a press takes the song, in px either side of it:
+   * the thumb's half width and a little. It comes before a handle's reach, so that the song is
+   * dragged where a handle stands under it (a section begun where the song stands, as after a
+   * restart); that handle is then taken by its arms, inside the section.
+   */
+  const THUMB_REACH_PX = 8;
 
   let {
     actions,
@@ -202,6 +210,13 @@
     return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * durationS;
   }
 
+  /** Whether a press at `event` lands on the song's place, the round thumb. */
+  function onThumb(event: PointerEvent): boolean {
+    const box = bar?.getBoundingClientRect();
+    if (box === undefined || box.width <= 0) return false;
+    return Math.abs(event.clientX - (box.left + share * box.width)) <= THUMB_REACH_PX;
+  }
+
   /** The section's handle a press on the bar at `event` is near enough to take; null for none. */
   function edgeNear(event: PointerEvent): SectionEdge | null {
     const box = bar?.getBoundingClientRect();
@@ -218,7 +233,8 @@
     if (!ready || current === null) return;
     // A second finger while one drags the bar is not a second drag.
     if (drag !== null && drag.key === current.key && drag.pointerId !== event.pointerId) return;
-    const what = edge ?? edgeNear(event) ?? 'position';
+    // The song's place before a handle, even pressed through the handle drawn over it.
+    const what = onThumb(event) ? 'position' : (edge ?? edgeNear(event) ?? 'position');
     const toS = secondsAt(event);
     // Captured by what was pressed, whose own handlers then follow the pointer.
     if (event.currentTarget instanceof Element)
@@ -734,7 +750,8 @@
   /* THE SECTION'S ENDS as the Player's sheet marks them, a bracket in the accent: "[" where it
      begins, its stroke on the start and its arms over the section, "]" where it ends. Its target
      reaches past the bracket, as a finger's needs to (and HANDLE_REACH_PX from the bar's own press
-     besides); over the round thumb, which is only drawn. */
+     besides); over the round thumb, which is only drawn, though a press on the thumb drags the
+     song (THUMB_REACH_PX). */
   .mini-player-edge {
     position: absolute;
     top: 50%;

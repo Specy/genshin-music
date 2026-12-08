@@ -921,18 +921,19 @@
     min-width: 12.5rem;
   }
 
-  /* The mini player's own buttons (MiniPlayer sizes them, and grows their targets): the quiet
-     square of its cross, Loop in the accent while it is on. :global() because the snippet is drawn
-     inside MiniPlayer. */
+  /* The mini player's own buttons (MiniPlayer sizes them, and grows their targets): on the speed's
+     surface beside them (AppSelect's compact), Loop in the accent while it is on. :global() because
+     the snippet is drawn inside MiniPlayer. */
   :global(.sheet-mini-button) {
     display: grid;
     flex-shrink: 0;
     place-items: center;
     padding: 0;
     border: none;
-    border-radius: 0.625rem;
-    background-color: transparent;
-    color: var(--text-quiet);
+    border-radius: var(--control-radius);
+    background-color: var(--primary);
+    color: var(--primary-text);
+    box-shadow: var(--bevel);
     cursor: pointer;
   }
 
@@ -948,8 +949,7 @@
 
   @media (hover: hover) {
     :global(.sheet-mini-button:not(.sheet-mini-button-on):hover) {
-      background-color: var(--glass-hover);
-      color: var(--primary-text);
+      background-color: var(--primary-layer-10);
     }
 
     :global(.sheet-mini-button.sheet-mini-button-on:hover) {
