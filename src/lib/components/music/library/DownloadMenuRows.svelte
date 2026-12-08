@@ -12,6 +12,7 @@
   import IconCircleArrowUp from '~icons/fa6-solid/circle-arrow-up';
   import FloatingDropdownRow from '../../utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '../../utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '../../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../../utility/floatingDropdown';
   import { logger } from '$stores/LoggerStore.svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -63,7 +64,7 @@
 {#if source !== null}
   {@const publishedId = source.id}
   <FloatingDropdownRow class="music-menu-row" onclick={() => open(publishedId)}>
-    <IconBookOpen style="margin-right:0.4rem" />
+    <FloatingDropdownIcon><IconBookOpen /></FloatingDropdownIcon>
     <FloatingDropdownText text={t('library_song:open_in_library')} />
   </FloatingDropdownRow>
   {#if newer !== null}
@@ -72,7 +73,7 @@
       disabled={busy}
       onclick={() => void downloadNewer(publishedId)}
     >
-      <IconCircleArrowUp style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconCircleArrowUp /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('library_song:download_new_version')} />
     </FloatingDropdownRow>
   {/if}

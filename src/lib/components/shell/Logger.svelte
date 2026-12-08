@@ -1,86 +1,150 @@
 <script lang="ts">
-  import { logger, LoggerStatus } from '$stores/LoggerStore.svelte';
+  import type { Component } from 'svelte';
+  import type { SVGAttributes } from 'svelte/elements';
+  import IconCircleCheck from '~icons/fa6-solid/circle-check';
+  import IconCircleInfo from '~icons/fa6-solid/circle-info';
+  import IconCircleXmark from '~icons/fa6-solid/circle-xmark';
+  import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
+  import { logger, type ToastAction, type ToastType } from '$stores/LoggerStore.svelte';
+  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { t } from '$i18n/binding.svelte';
   import DecoratedCard from '../layout/DecoratedCard.svelte';
+  import AppButton from '../inputs/AppButton.svelte';
+  import { inkScale, type Ink } from '../utility/inkFit';
 
-  // The Toast sub-component is inlined into the {#each} below rather than
-  // split into a second file - it only ever had one call site.
+  // Each toast type's colour (its icon and progress line) and icon. The icons are drawn by their
+  // INK (inkFit.ts), so the triangle reads as the circles' size: measured, a circle fills its
+  // 512 square and the triangle is 512 wide by 448 tall.
+  const COLORS: Record<ToastType, string> = {
+    success: 'var(--accent)',
+    info: 'var(--accent)',
+    warn: 'var(--orange)',
+    error: 'var(--red)',
+  };
+  const CIRCLE: Ink = [1, 1];
+  const TRIANGLE: Ink = [1, 0.875];
+  const ICONS: Record<ToastType, { icon: Component<SVGAttributes<SVGSVGElement>>; ink: Ink }> = {
+    success: { icon: IconCircleCheck, ink: CIRCLE },
+    info: { icon: IconCircleInfo, ink: CIRCLE },
+    warn: { icon: IconTriangleExclamation, ink: TRIANGLE },
+    error: { icon: IconCircleXmark, ink: CIRCLE },
+  };
+
+  // A toast's buttons are the App's, coloured by the dialogs' answers' rule (AsyncPrompt.svelte):
+  // the main one in the accent, every other one a layer off the card with the text that reads on it.
+  const layer = $derived(ThemeProvider.layer('primary', 0.1));
+  const plain = $derived(
+    `background-color:${layer.toString()};color:${ThemeProvider.getTextColorFromBackground(layer).toString()}`
+  );
+
+  /**
+   * A tap on a card closes it, except on its buttons, which act, and on its error code, which it
+   * selects (`user-select: all`): that stops the toast's time instead, so the code can be copied.
+   */
+  function tap(event: MouseEvent, id: number) {
+    const target = event.target as Element;
+    if (target.closest('button') !== null) return;
+    if (target.closest('.logger-code') !== null) logger.hold(id);
+    else logger.dismiss(id);
+  }
+
+  function press(id: number, action: ToastAction) {
+    // A pressed button keeps the focus, and a focused element that is removed sends no focusout:
+    // let go of it first, or the stack's focus pause would outlive the card.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    logger.act(id, action);
+  }
+
+  function focusOut(event: FocusEvent) {
+    const wrapper = event.currentTarget as HTMLElement;
+    if (!wrapper.contains(event.relatedTarget as Node | null)) logger.resume('focus');
+  }
 </script>
 
-<div class="logger-wrapper">
+<!-- What the toasts say, for screen readers: the stack itself is no live region (a card's buttons
+     would be read with its text, and an alert inside a polite region can be read twice). Each
+     toast's text is put in one of these, re-created by its announcement id so a repeat is read
+     again; an error interrupts, anything else waits its turn. -->
+<div class="logger-announce" aria-live="polite">
+  {#if !logger.announcement.assertive}
+    {#key logger.announcement.id}<span>{logger.announcement.text}</span>{/key}
+  {/if}
+</div>
+<div class="logger-announce" role="alert">
+  {#if logger.announcement.assertive}
+    {#key logger.announcement.id}<span>{logger.announcement.text}</span>{/key}
+  {/if}
+</div>
+
+<!-- Pointer and focus on the stack pause every toast, so they wait while the person reads one or
+     reaches its buttons. -->
+<div
+  class="logger-wrapper"
+  role="presentation"
+  onpointerenter={() => logger.pause('pointer')}
+  onpointerleave={() => logger.resume('pointer')}
+  onfocusin={() => logger.pause('focus')}
+  onfocusout={focusOut}
+>
   {#each logger.toasts as toast (toast.id)}
-    {@const isBig = toast.text.length > 150}
+    {@const Icon = ICONS[toast.type].icon}
     <DecoratedCard
-      class={toast.visible ? 'logger-toast' : 'logger-toast logger-toast-hidden'}
-      style="max-width:{isBig ? '24rem' : '19rem'}"
-      onclick={() => logger.removeToast(toast.id)}
+      class={['logger-toast', !toast.visible && 'logger-toast-hidden']}
+      style="--toast-color:{COLORS[toast.type]}"
     >
-      <div class="logger-content">
-        {#if !isBig}
-          <div class="logger-status">
-            {#if toast.type === LoggerStatus.ERROR}
-              <svg
-                stroke="currentColor"
-                fill="currentColor"
-                stroke-width="0"
-                viewBox="0 0 512 512"
-                color={toast.type}
-                style="color:{toast.type}"
-                height="20"
-                width="20"
-                xmlns="http://www.w3.org/2000/svg"
-                ><path
-                  d="M256 8C119 8 8 119 8 256s111 248 248 248 248-111 248-248S393 8 256 8zm121.6 313.1c4.7 4.7 4.7 12.3 0 17L338 377.6c-4.7 4.7-12.3 4.7-17 0L256 312l-65.1 65.6c-4.7 4.7-12.3 4.7-17 0L134.4 338c-4.7-4.7-4.7-12.3 0-17l65.6-65-65.6-65.1c-4.7-4.7-4.7-12.3 0-17l39.6-39.6c4.7-4.7 12.3-4.7 17 0l65 65.7 65.1-65.6c4.7-4.7 12.3-4.7 17 0l39.6 39.6c4.7 4.7 4.7 12.3 0 17L312 256l65.6 65.1z"
-                /></svg
-              >
+      <!-- Tapping to close is for a pointer only: a toast leaves by itself, and the keyboard
+           reaches its buttons. The card is no button (DecoratedCard's onclick would make it one),
+           since it holds buttons. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="logger-body" onclick={(event) => tap(event, toast.id)}>
+        <div class="logger-line">
+          <span class="logger-icon">
+            <Icon
+              aria-hidden="true"
+              style="height:calc(1rem * {inkScale(ICONS[toast.type].ink).toFixed(
+                3
+              )});width:auto;color:{COLORS[toast.type]}"
+            />
+          </span>
+          <div class="logger-text">
+            {toast.text}
+            {#if toast.count > 1}
+              <span class="logger-count">×{toast.count}</span>
             {/if}
-            {#if toast.type === LoggerStatus.SUCCESS}
-              <svg
-                stroke="currentColor"
-                fill="currentColor"
-                stroke-width="0"
-                viewBox="0 0 512 512"
-                color={toast.type}
-                style="color:{toast.type}"
-                height="20"
-                width="20"
-                xmlns="http://www.w3.org/2000/svg"
-                ><path
-                  d="M504 256c0 136.967-111.033 248-248 248S8 392.967 8 256 119.033 8 256 8s248 111.033 248 248zM227.314 387.314l184-184c6.248-6.248 6.248-16.379 0-22.627l-22.627-22.627c-6.248-6.249-16.379-6.249-22.628 0L216 308.118l-70.059-70.059c-6.248-6.248-16.379-6.248-22.628 0l-22.627 22.627c-6.248 6.248-6.248 16.379 0 22.627l104 104c6.249 6.249 16.379 6.249 22.628.001z"
-                /></svg
-              >
-            {/if}
-            {#if toast.type === LoggerStatus.WARN}
-              <svg
-                stroke="currentColor"
-                fill="currentColor"
-                stroke-width="0"
-                viewBox="0 0 576 512"
-                color={toast.type}
-                style="color:{toast.type}"
-                height="20"
-                width="20"
-                xmlns="http://www.w3.org/2000/svg"
-                ><path
-                  d="M569.517 440.013C587.975 472.007 564.806 512 527.94 512H48.054c-36.937 0-59.999-40.055-41.577-71.987L246.423 23.985c18.467-32.009 64.72-31.951 83.154 0l239.94 416.028zM288 354c-25.405 0-46 20.595-46 46s20.595 46 46 46 46-20.595 46-46-20.595-46-46-46zm-43.673-165.346l7.418 136c.347 6.364 5.609 11.346 11.982 11.346h48.546c6.373 0 11.635-4.982 11.982-11.346l7.418-136c.375-6.874-5.098-12.654-11.982-12.654h-63.383c-6.884 0-12.356 5.78-11.981 12.654z"
-                /></svg
-              >
+            {#if toast.code !== undefined}
+              <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
             {/if}
           </div>
-        {/if}
-        <div class="logger-text">
-          {toast.text}
-          {#if toast.code !== undefined}
-            <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
-          {/if}
         </div>
+        {#if toast.actions.length > 0}
+          <div class="logger-actions">
+            {#each toast.actions as action (action)}
+              <AppButton
+                cssVar={action.main ? 'accent' : undefined}
+                style={action.main ? '' : plain}
+                onclick={() => press(toast.id, action)}
+              >
+                {action.text}
+              </AppButton>
+            {/each}
+          </div>
+        {/if}
       </div>
-      <div class="logger-progress-outer">
-        <div
-          class="logger-progress-bar"
-          style="animation:logger-animation {toast.timeout}ms linear forwards;background-color:{toast.type}"
-        ></div>
-      </div>
+      <!-- The time left, along the inside of the bottom edge, in no line of its own. Only the
+           duration and the play state are set here: Svelte scopes the keyframes' name
+           (svelte-<hash>-...), which the class below gets and an inline `animation:` never does.
+           A repeat re-creates it, full again. -->
+      {#key toast.run}
+        <div class="logger-progress" aria-hidden="true">
+          <div
+            class="logger-progress-bar"
+            style="animation-duration:{toast.duration}ms;animation-play-state:{logger.paused ||
+            toast.held
+              ? 'paused'
+              : 'running'}"
+          ></div>
+        </div>
+      {/key}
     </DecoratedCard>
   {/each}
 </div>
@@ -113,40 +177,43 @@
 </div>
 
 <style>
+  /* The stack: top right, newest at the bottom; on a phone held upright, top centre at the width
+     of the screen less a gutter (the portrait shell's query, App.css). It catches no clicks itself,
+     only its cards do, and never scrolls: the store keeps at most three cards up. */
   .logger-wrapper {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.4rem;
     position: fixed;
-    max-height: 100vh;
-    overflow-y: scroll;
+    top: 0;
     right: 0;
-    top: 0rem;
-    padding: 0.8rem 0 1.75rem;
     z-index: 999;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+    padding: 0.8rem;
+    pointer-events: none;
   }
 
   /* A toast is a DecoratedCard: its four stars sit on the corners of THIS border, so the border is
      what joins them. Without it (the buttons' faint bevel in its place) the stars float on corners
      with no line between them and the frame reads as broken. The App's radius, lifted off the page
      by its drop shadow. */
-  :global(.logger-toast) {
+  .logger-wrapper :global(.logger-toast) {
+    box-sizing: border-box;
+    min-width: 15rem;
+    max-width: min(22rem, calc(100vw - 1.6rem));
     border-radius: var(--control-radius);
     border: solid 2px var(--secondary);
-    min-width: 15rem;
     background-color: var(--primary);
     box-shadow:
       0 10px 15px -3px rgb(0 0 0 / 0.25),
       0 4px 6px -4px rgb(0 0 0 / 0.2);
     color: var(--primary-text);
-    display: flex;
-    padding: 0.5rem;
-    transition: all 0.3s;
-    display: flex;
-    flex-direction: column;
+    pointer-events: auto;
     opacity: 1;
-    margin: 0 0.8rem;
     transform: scale(1) translateY(0);
+    transition:
+      opacity 0.3s,
+      transform 0.3s;
     animation: toastAppear 0.3s;
   }
 
@@ -161,10 +228,134 @@
     }
   }
 
-  :global(.logger-toast-hidden) {
+  .logger-wrapper :global(.logger-toast-hidden) {
     opacity: 0;
     pointer-events: none;
     transform: scale(0.8) translateY(calc(-120% - 0.8rem));
+  }
+
+  /* On a phone held upright, across the screen. After the card's own rule, which it overrides. */
+  @media screen and (max-width: 920px) and (orientation: portrait) {
+    .logger-wrapper {
+      left: 0;
+      align-items: stretch;
+    }
+
+    .logger-wrapper :global(.logger-toast) {
+      max-width: none;
+    }
+  }
+
+  /* Without motion, cards only fade in and out. */
+  @media (prefers-reduced-motion: reduce) {
+    .logger-wrapper :global(.logger-toast),
+    .logger-wrapper :global(.logger-toast-hidden) {
+      transform: none;
+      animation-name: toastFade;
+    }
+  }
+
+  @keyframes toastFade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The padding is the body's, not the card's, so a tap anywhere inside the border reaches it. The
+     bottom padding holds the progress line, which adds no height of its own. */
+  .logger-body {
+    padding: 0.4rem 0.6rem 0.55rem 0.5rem;
+    font-size: 0.9rem;
+    line-height: 1.35;
+    cursor: pointer;
+  }
+
+  .logger-line {
+    display: flex;
+    gap: 0.45rem;
+    align-items: flex-start;
+  }
+
+  /* The icon's slot is one line of text tall, so the icon centres on the first line. */
+  .logger-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.15rem;
+    height: 1.35em;
+  }
+
+  .logger-text {
+    flex: 1;
+    min-width: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .logger-count {
+    margin-left: 0.3rem;
+    font-size: 0.8rem;
+    opacity: 0.75;
+  }
+
+  /* The code of the error's report, on a line of its own under the text, to be quoted. */
+  .logger-code {
+    display: block;
+    font-size: 0.8rem;
+    opacity: 0.8;
+    user-select: all;
+    cursor: text;
+  }
+
+  /* The buttons on their own row under the text, at the card's end. */
+  .logger-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    margin-top: 0.45rem;
+  }
+
+  /* Inside the bottom edge, across the card: 3px of the toast's colour on a faint track. Drawn on
+     the border itself (2px) it was hard to see. Its ends sit under the corner stars. */
+  .logger-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 0 0 calc(var(--control-radius) - 2px) calc(var(--control-radius) - 2px);
+    background-color: color-mix(in srgb, var(--primary-text) 12%, transparent);
+  }
+
+  .logger-progress-bar {
+    height: 100%;
+    background-color: var(--toast-color);
+    transform-origin: left;
+    animation: logger-drain linear forwards;
+  }
+
+  @keyframes logger-drain {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  .logger-announce {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   /* The status pill, in the App's glass (App.css's `--glass-fill`, blurred where the glass blurs)
@@ -281,61 +472,5 @@
     visibility: hidden;
     animation-play-state: paused;
     transition: visibility 0s 0.3s;
-  }
-
-  .logger-content {
-    display: flex;
-    flex-direction: row;
-    flex: 1;
-    padding: 0.1rem;
-    font-size: 0.9rem;
-  }
-
-  .logger-progress-outer {
-    overflow: hidden;
-    height: 5px;
-    margin-top: 0.6rem;
-    border-radius: 0.5rem;
-  }
-
-  .logger-progress-bar {
-    height: 100%;
-    width: 100%;
-    background-color: var(--accent);
-    animation: logger-animation linear 1s forwards;
-  }
-
-  @keyframes logger-animation {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-100%);
-    }
-  }
-
-  .logger-status {
-    display: flex;
-    align-items: center;
-    margin-right: 0.6rem;
-    max-height: 1.4rem;
-  }
-
-  .logger-text {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    white-space: pre-line;
-    font-size: 0.9rem;
-  }
-
-  /* The code of the error's report, on a line of its own under the text, to be quoted. */
-  .logger-code {
-    flex-basis: 100%;
-    margin-top: 0.2rem;
-    font-size: 0.8rem;
-    opacity: 0.8;
-    user-select: all;
   }
 </style>

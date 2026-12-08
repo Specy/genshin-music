@@ -136,7 +136,7 @@ export async function playShared(song: SerializedSong, still: () => boolean): Pr
     return false;
   }
   if (!still()) return false;
-  if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+  if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
   emit('library.share.played');
   await playUnsavedInPlayer(got.song);
   return true;
@@ -171,10 +171,10 @@ export async function addShared(
   emit('library.share.added');
   sayWithPlace(
     t('shared_song:added', { song_name: got.song.name }),
-    (text) => logger.success(text, 4000),
+    (text) => logger.success(text),
     [songId]
   );
-  if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+  if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
   return songId;
 }
 

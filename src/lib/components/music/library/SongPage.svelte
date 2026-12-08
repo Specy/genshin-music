@@ -412,7 +412,7 @@
           : null;
       if (waiting !== null) keptScore = null;
       if (mine) {
-        if (waiting !== null) logger.warn(t('library_song:kept_score_own'), 8000);
+        if (waiting !== null) logger.warn(t('library_song:kept_score_own'));
         return;
       }
       void review.load(waiting);
@@ -1498,22 +1498,26 @@
   }
 
   /* Two equal buttons under a line: Listen in the accent, and the outlined one that keeps it, or the
-     quiet tile of "Download again" once the person has it. */
+     quiet tile of "Download again" once the person has it. No button is narrower than its label: when
+     a label does not fit in half the line ("Download again" on a phone, longer still in Spanish or
+     Japanese) the two stack, each the full width. A phone upright stacks them always (below). The
+     basis is a little under half so that rounding never breaks a line the two do fit on. */
   .song-actions {
+    --song-actions-gap: 0.625rem;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.625rem;
+    gap: var(--song-actions-gap);
     padding-top: 1.125rem;
     border-top: 1px solid color-mix(in srgb, var(--secondary) 80%, transparent);
   }
 
   .song-actions :global(.app-button) {
     display: inline-flex;
-    flex: 1 1 12.5rem;
+    flex: 1 1 calc(50% - var(--song-actions-gap));
     justify-content: center;
     align-items: center;
     gap: 0.625rem;
-    min-width: 0;
+    min-width: max-content;
     height: 3.25rem;
     margin: 0;
     padding: 0 1.375rem;
@@ -1821,15 +1825,19 @@
     }
 
     .song-actions {
-      gap: 0.5rem;
+      --song-actions-gap: 0.5rem;
       padding-top: 0.875rem;
     }
 
     .song-actions :global(.app-button) {
-      flex-basis: 8.75rem;
       gap: 0.5rem;
       height: 3rem;
       padding: 0 0.875rem;
+    }
+
+    /* The outline's width in the padding, as on a wide screen (this padding came after that rule). */
+    .song-actions :global(.song-keep-again) {
+      padding: 0 calc(0.875rem + 2px);
     }
 
     .song-actions :global(.song-listen) {
@@ -1895,8 +1903,14 @@
     }
   }
 
-  /* A phone upright: the figures two by two, the tiles too, the songs one under another. */
+  /* A phone upright: the figures two by two, the tiles too, the songs one under another. The two
+     buttons are always one under another, so that a Download turning into the longer "Download
+     again" does not move anything. */
   @media only screen and (max-width: 920px) and (orientation: portrait) {
+    .song-actions :global(.app-button) {
+      flex-basis: 100%;
+    }
+
     .song-stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.625rem 0.875rem;

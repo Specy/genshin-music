@@ -7,6 +7,7 @@
  */
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import type { SerializedSong, SongType } from '$core/Songs/Song.svelte';
+import { canonicalJson } from '$core/utils/canonicalJson';
 
 /** The compression a song's file is sent with, by name. */
 export const SONG_FILE_COMPRESSION = 'gzip';
@@ -69,29 +70,21 @@ export function decodeSongFile(bytes: Uint8Array, id: string): SerializedSong | 
   return isSerializedSong(song) ? song : null;
 }
 
-/** JSON with every object's keys in order, so that two equal songs read the same. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (isObject(value)) {
-    const keys = Object.keys(value)
-      .filter((key) => key !== '_id' && value[key] !== undefined)
-      .sort();
-    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
-
 /** Whether two songs hold the same thing, whatever order their fields were written in. */
 export function sameSong(a: SerializedSong, b: SerializedSong): boolean {
-  return canonical(a) === canonical(b);
+  return canonicalJson(a) === canonicalJson(b);
 }
 
 /**
- * Whether two songs hold the same thing beside their ID, name and folder, and what they remember of
- * the Song Library (songLibrary.ts), which is written as a name is: no part of the song's content.
+ * The song's content as one string: everything beside its ID, name and folder, and what it
+ * remembers of the Song Library (songLibrary.ts), which is written as a name is: no part of the
+ * song's content. Two songs with the same content give the same string.
  */
+export function songContentKey(song: SerializedSong): string {
+  return canonicalJson({ ...song, id: null, name: '', folderId: null, library: undefined });
+}
+
+/** Whether two songs hold the same thing beside their ID, name, folder and Song Library details. */
 export function sameContent(a: SerializedSong, b: SerializedSong): boolean {
-  const bare = (song: SerializedSong) =>
-    canonical({ ...song, id: null, name: '', folderId: null, library: undefined });
-  return bare(a) === bare(b);
+  return songContentKey(a) === songContentKey(b);
 }

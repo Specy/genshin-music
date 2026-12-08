@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {JSDOM, VirtualConsole} from 'jsdom'
 import {describe, expect, it} from 'vite-plus/test'
-import {LIBRARY_SHELL, LIBRARY_SHELL_FILES, OFFLINE_PAGE_WORDS, answersWithLibraryShell, answersWithOfflinePage, filesNamedBy, isLibraryRenderedPage, keepShell, keptShell, listedFiles, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
+import {LIBRARY_SHELL, LIBRARY_SHELL_FILES, OFFLINE_PAGE_WORDS, answersWithLibraryShell, answersWithOfflinePage, filesNamedBy, isLibraryRenderedPage, isSharedLinkPage, keepShell, keptShell, listedFiles, offlinePage, offlinePageHtml, type PageRequest} from '../src/lib/offlinePage'
 // @ts-expect-error -- a script of the repository, in plain JavaScript with no types
 import {libraryShellFiles} from '../scripts/libraryShellFiles.js'
 import {AVAILABLE_LANGUAGES} from '../src/lib/i18n/i18n'
@@ -224,6 +224,16 @@ describe("the Song Library's pages rendered on the server", () => {
         expect(isLibraryRenderedPage(request(SCOPE + 'composer'), PLACE, MUSIC)).toBe(false)
         expect(isLibraryRenderedPage(request(SCOPE + 'library/song/x', {mode: 'cors', destination: 'script'}), PLACE, MUSIC)).toBe(false)
         expect(isLibraryRenderedPage(request(SCOPE + 'library'), PLACE, '')).toBe(false)
+    })
+})
+
+describe("a Share Link's pages", () => {
+    it('are kept by no cache of the worker, the page and its data alike, and nothing else is taken for one', () => {
+        for (const path of ['shared', 'shared/AbCdEfGhIjKlMnOpQrStUv', 'shared/AbCdEfGhIjKlMnOpQrStUv/moonlit-path', 'shared/AbCdEfGhIjKlMnOpQrStUv/__data.json'])
+            expect(isSharedLinkPage(new URL(SCOPE + path), PLACE), path).toBe(true)
+        expect(isSharedLinkPage(new URL(SCOPE + 'sharedsongs'), PLACE)).toBe(false)
+        expect(isSharedLinkPage(new URL(SCOPE + 'library/song/x'), PLACE)).toBe(false)
+        expect(isSharedLinkPage(new URL('https://elsewhere.example/skyMusic/shared/x'), PLACE)).toBe(false)
     })
 })
 

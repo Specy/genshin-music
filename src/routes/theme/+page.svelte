@@ -106,7 +106,7 @@
 
   function logImportError(error?: unknown) {
     if (error) console.error(error);
-    logger.error(t('theme:error_importing_theme'), 4000);
+    logger.error(t('theme:error_importing_theme'));
   }
 
   async function cloneTheme(name: string) {

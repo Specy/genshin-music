@@ -132,6 +132,8 @@
      * lock to close, and closing it is what resets the zoom to the layer's fit.
      */
     onViewUnlock: () => void;
+    /** A tap on the add-page button the canvas draws past the last column: append a page. */
+    onAddPage: () => void;
     /**
      * CONTEXT.md: Duration Hold. The codes of note keys currently held, which this canvas' own
      * shortcut listener below treats as transparent for the same reason Composer.svelte's does: a
@@ -170,6 +172,7 @@
     onCanvasMeasures,
     onKeyboardDismiss,
     onViewUnlock,
+    onAddPage,
     heldNoteKeyCodes,
   }: ComposerCanvasProps = $props();
 
@@ -300,6 +303,7 @@
           previewHeight,
           previewWidth,
           beatMarks: Number(settings.beatMarks.value),
+          songLocked,
           columnsPerCanvas: Number(settings.columnsPerCanvas.value),
           proView,
           noteNameType: settings.noteNameType.value,
@@ -332,6 +336,12 @@
           onProCellLongPressEnd,
           onKeyboardDismiss,
           onViewUnlock,
+          //an EDIT like the two cell gestures above, so the same latch gates it: a tap made to put
+          //an overlay away must not also add a page
+          onAddPage: () => {
+            if (pressDismissedOverlay || songLocked) return;
+            onAddPage();
+          },
           onGeometryChange: (geometry) => {
             width = geometry.width;
             height = geometry.height;
@@ -427,6 +437,8 @@
       previewHeight,
       previewWidth,
       beatMarks: Number(settings.beatMarks.value),
+      // Read here per the rule above: it decides whether the add-page button is drawn at all.
+      songLocked,
       columnsPerCanvas: Number(settings.columnsPerCanvas.value),
       // Read here like every other scalar, per the rule above, even though the renderer only takes
       // it at construction: a flip arrives as a fresh instance through the parent's `{#key}`, the

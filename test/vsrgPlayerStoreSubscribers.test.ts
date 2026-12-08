@@ -85,7 +85,7 @@ describe('subscribeVsrgLatestScore', () => {
         vsrgPlayerStore.showScore() // only touches scoreVisible, never lastScore itself
         await realDelay(30)
         expect(calls.length).toBe(1)
-        expect(calls[0]).toEqual({timestamp: 0, type: '', combo: 0}) // lastScore content unchanged
+        expect(calls[0]).toEqual({timestamp: 0, type: '', combo: 0, timing: ''}) // lastScore content unchanged
         dispose()
     })
 

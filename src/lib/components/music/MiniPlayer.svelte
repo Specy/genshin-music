@@ -250,10 +250,7 @@
         onkeydown={step}
       >
         <div class="mini-player-track">
-          <div
-            class={['mini-player-current', { 'mini-player-dragged': dragged !== null }]}
-            style="transform:scaleX({share.toFixed(4)})"
-          ></div>
+          <div class="mini-player-current" style="transform:scaleX({share.toFixed(4)})"></div>
         </div>
         {#if ready}
           <div class="mini-player-thumb" style="left:{(share * 100).toFixed(2)}%"></div>
@@ -510,16 +507,16 @@
     overflow: hidden;
   }
 
+  /* THE FILL STEPS with the time, four times a second, as the thumb does: it does not glide between
+     them. A glide restarted on every tick never stops moving, so the bar was drawn again on every
+     frame the screen shows for as long as a song played, and with it the bar's blur of the page
+     under it (measured: ~87% of the page's compositing while listening). A step is under a pixel on
+     a song of a few minutes. */
   .mini-player-current {
     height: 100%;
     width: 100%;
     transform-origin: left;
     background-color: var(--accent);
-    transition: transform 0.25s linear;
-  }
-
-  .mini-player-dragged {
-    transition: none;
   }
 
   .mini-player-thumb {
@@ -674,7 +671,7 @@
   }
 
   /* With less motion asked for nothing moves by itself: no rise (nor sinking, in leave()), no
-     turning, no gliding bar. */
+     turning. (The bar never glides, motion or not.) */
   @media (prefers-reduced-motion: reduce) {
     .mini-player {
       animation: none;
@@ -682,10 +679,6 @@
 
     :global(.mini-player-spinner) {
       animation: none;
-    }
-
-    .mini-player-current {
-      transition: none;
     }
   }
 </style>

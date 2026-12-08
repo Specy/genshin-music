@@ -11,12 +11,13 @@
   import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';
   import IconCodeCompare from '~icons/fa6-solid/code-compare';
   import IconSpinner from '~icons/fa6-solid/spinner';
-  import PlaceIcon from './PlaceIcon.svelte';
+  import PlaceIcon, { PLACE_GLYPH_INK } from './PlaceIcon.svelte';
   import Tooltip from '../utility/Tooltip.svelte';
   import { hasTooltip, type TooltipPosition } from '../utility/tooltip';
   import { markText } from '$lib/music/places';
   import { pickFirst } from '$lib/music/songGuard';
   import { followPlaces, placeMarkOf } from '$lib/music/placeMarks.svelte';
+  import { inkScale, type Ink } from '../utility/inkFit';
 
   let {
     id,
@@ -29,6 +30,15 @@
   const view = $derived(placeMarkOf(id));
   const kind = $derived(view?.kind ?? null);
   const text = $derived(view === null ? '' : markText(view, name));
+
+  /**
+   * EVERY MARK BY ITS INK, at one side length (`--place-mark-side` below, inkFit.ts), so that a
+   * narrow phone, a wide cloud and the round spinner read as one size (user, 2026-12-08). Each
+   * glyph's height is that length times its own scale; PlaceIcon does the same for its three.
+   */
+  const SIDE = 'var(--place-mark-side)';
+  const ROUND: Ink = [1, 1];
+  const sizedBy = (ink: Ink) => `height:calc(${SIDE} * ${inkScale(ink).toFixed(3)});width:auto`;
 </script>
 
 {#if kind === 'changed-elsewhere'}
@@ -43,7 +53,7 @@
       if (id !== null) void pickFirst(id, name);
     }}
   >
-    <IconCodeCompare />
+    <IconCodeCompare style={sizedBy(ROUND)} />
     <Tooltip position={tooltipPosition}>{text}</Tooltip>
   </button>
 {:else if kind !== null}
@@ -55,15 +65,15 @@
     aria-label={text}
   >
     {#if kind === 'in-account'}
-      <PlaceIcon place="account" />
+      <PlaceIcon place="account" side={SIDE} />
     {:else if kind === 'waiting'}
       {#if view?.refusal === null}
-        <IconSpinner class="place-mark-spinner" />
+        <IconSpinner class="place-mark-spinner" style={sizedBy(ROUND)} />
       {:else}
-        <IconCloudArrowUp />
+        <IconCloudArrowUp style={sizedBy(PLACE_GLYPH_INK.cloud)} />
       {/if}
     {:else}
-      <PlaceIcon place="device" />
+      <PlaceIcon place="device" side={SIDE} />
     {/if}
     <Tooltip position={tooltipPosition}>{text}</Tooltip>
   </span>
@@ -80,6 +90,10 @@
     font-size: 0.85rem;
     opacity: 0.6;
     vertical-align: middle;
+    /* The side of the square every mark's ink has the area of (see SIDE above): 15px at the
+       mark's size, about the average of what the cloud and the phone drew before. The song rows'
+       slot is as wide as the widest mark at this side (App.css `.song-place-slot`). */
+    --place-mark-side: 1.1em;
   }
 
   /* Drawn two rem square without making the row taller (the margins it takes above and below give

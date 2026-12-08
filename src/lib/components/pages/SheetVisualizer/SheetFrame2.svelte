@@ -20,6 +20,8 @@
     rows,
     keyboardLayout,
     colorByRow,
+    from = 0,
+    to,
   }: {
     chunk: TempoChunk;
     rows: number;
@@ -29,6 +31,13 @@
      * host's `--sheet-row-color-N`. Off, the notes are coloured by layer instead.
      */
     colorByRow: boolean;
+    /**
+     * The chunk's columns drawn here, `from` up to `to` (its end when left out): a host that groups
+     * its frames in blocks draws a chunk that straddles two of them in two parts. A part keeps its
+     * place in the bracket, so only the chunk's own first and last columns are rounded.
+     */
+    from?: number;
+    to?: number;
   } = $props();
 
   function getBackgroundColor(tempoChanger: number) {
@@ -79,12 +88,15 @@
           ? `linear-gradient(to right, ${getBackgroundColor(chunk.tempoChanger)} 50%, ${getBackgroundColor(chunk.endingTempoChanger)} 50%)`
           : getBackgroundColor(chunk.tempoChanger);
       const outerStyle = `background:${background};${getBorderStyle(i, chunk.columns.length)}`;
-      return { column, filledNotes, outerStyle };
+      return { index: i, column, filledNotes, outerStyle };
     });
   });
+  const drawn = $derived(
+    from === 0 && to === undefined ? columnsWithNotes : columnsWithNotes.slice(from, to)
+  );
 </script>
 
-{#each columnsWithNotes as { column, filledNotes, outerStyle }, i (i)}
+{#each drawn as { index, column, filledNotes, outerStyle } (index)}
   <div
     class={keyboardLayout === '1 2 3'
       ? 'frame-outer-background jianpu-mode'
@@ -146,12 +158,15 @@
     -webkit-print-color-adjust: exact;
   }
 
+  /* A FRAME'S HEIGHT IS ITS WIDTH'S, through its shape, never its contents': the frame's own box
+     decides it, so a host that skips drawing frames off the screen (the Sheet Visualizer's blocks,
+     content-visibility) can tell their height without drawing them, and a frame drawn as it comes
+     into sight does not change the page's height. `--sheet-frame-ratio` is the host's to set when it
+     needs the number too; 1.5 is near the old padding-drawn shape at the sizes a sheet is read at. */
   .frame-outer-background {
     width: 100%;
-    height: 100%;
+    aspect-ratio: var(--sheet-frame-ratio, 1.5);
     padding: 0.25rem;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 5rem;
   }
 
   .frame-outer {
@@ -160,7 +175,6 @@
     width: 100%;
     height: 100%;
     border: solid var(--primary) 0.18rem;
-    padding-bottom: 60%;
     position: relative;
   }
 
@@ -226,10 +240,6 @@
   }
 
   @media print {
-    .frame-outer-background {
-      content-visibility: visible;
-    }
-
     .frame-note-s {
       border-radius: 2px;
     }

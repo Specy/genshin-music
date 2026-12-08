@@ -23,6 +23,8 @@
     scrollSpeed: number;
     keyboardLayout: VsrgKeyboardLayout;
     maxFps: number;
+    /** The Timing offset setting, in ms: moves when presses are judged (VsrgPlayerRenderer). */
+    inputOffset: number;
     onSizeChange: (sizes: VsrgPlayerCanvasSizes) => void;
     onTick: (timestamp: number) => void;
     playHitObject: (hitObject: VsrgHitObject, instrumentIndex: number) => void;
@@ -38,6 +40,7 @@
     scrollSpeed,
     keyboardLayout,
     maxFps,
+    inputOffset,
     onSizeChange,
     onTick,
     playHitObject,
@@ -67,6 +70,7 @@
           scrollSpeed,
           keyboardLayout,
           maxFps,
+          inputOffset,
         },
         {
           onSizeChange,
@@ -90,7 +94,7 @@
   });
 
   $effect(() => {
-    renderer?.update({ isPlaying, scrollSpeed, keyboardLayout, maxFps });
+    renderer?.update({ isPlaying, scrollSpeed, keyboardLayout, maxFps, inputOffset });
   });
 </script>
 
@@ -129,5 +133,18 @@
   .vsrg-player-canvas :global(canvas) {
     position: absolute;
     border-radius: 0.6rem;
+  }
+
+  /* UPRIGHT, THE COLUMN IS THE WHOLE WIDTH (still capped at 35rem, so a portrait tablet keeps it
+     centred rather than drawing notes a quarter of the screen wide); the keys sit at its foot
+     (VsrgPlayerKeyboard's matching block). `dvh` so that a browser bar showing at the top does
+     not push the column's own top - where the notes come in and the combo sits - off the screen:
+     the renderer measures this box on every resize, so the shorter column only shortens the fall.
+     The `vh` above stays for a browser without `dvh`, which drops this line. */
+  @media screen and (orientation: portrait) {
+    .vsrg-player-canvas {
+      width: 100vw;
+      height: 100dvh;
+    }
   }
 </style>

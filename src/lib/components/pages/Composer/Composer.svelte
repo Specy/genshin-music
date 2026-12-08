@@ -2842,7 +2842,7 @@
         fileService.downloadSong([file], `${songName}.${APP_NAME.toLowerCase()}sheet`);
         logger.success(t('logs:song_downloaded'));
         if (droppedNotes > 0)
-          logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
+          logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
         emit('composer.song.downloaded');
         emit('composer.export.finished', { detail: 'json' });
       } else if (as === 'midi') {
@@ -2960,7 +2960,9 @@
     class="tool-icon"
     style="fill:currentcolor"
   >
-    <g>
+    <!-- mirrored so the bar is on the LEFT and the sign on the right: |+ and |- read as "after
+         this column", which is where the column is added or taken away -->
+    <g transform="matrix(-1 0 0 1 194.40327 0)">
       <rect
         width="50.962246"
         height="290.853"
@@ -2986,7 +2988,9 @@
     class="tool-icon"
     style="fill:currentcolor"
   >
-    <g>
+    <!-- mirrored so the bar is on the LEFT and the sign on the right: |+ and |- read as "after
+         this column", which is where the column is added or taken away -->
+    <g transform="matrix(-1 0 0 1 194.40327 0)">
       <rect
         width="50.962246"
         height="290.853"
@@ -2998,21 +3002,6 @@
       <rect width="110.35661" height="35.805271" x="0" y="127.52386" rx="3.96875" />
     </g>
   </svg>
-{/snippet}
-
-{#snippet addPageIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 448 512"
-    height="16"
-    width="16"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M416 208H272V64c0-17.67-14.33-32-32-32h-32c-17.67 0-32 14.33-32 32v144H32c-17.67 0-32 14.33-32 32v32c0 17.67 14.33 32 32 32h144v144c0 17.67 14.33 32 32 32h32c17.67 0 32-14.33 32-32V304h144c17.67 0 32-14.33 32-32v-32c0-17.67-14.33-32-32-32z"
-    /></svg
-  >
 {/snippet}
 
 <!-- THE VIEW LOCK'S TWO STATES (Pro View only), a closed padlock while the frame is pinned to the
@@ -3224,6 +3213,7 @@
           onCanvasMeasures={(measures) => (canvasMeasures = measures)}
           onKeyboardDismiss={() => (keyboardRaised = false)}
           onViewUnlock={() => (viewLocked = false)}
+          onAddPage={() => addColumns(Number(settings.beatMarks.value) * 4, 'end')}
           {heldNoteKeyCodes}
         />
       {/key}
@@ -3244,14 +3234,8 @@
         >
           {@render removeColumnIcon()}
         </CanvasTool>
-        <CanvasTool
-          onclick={() => addColumns(Number(settings.beatMarks.value) * 4, 'end')}
-          disabled={songLocked}
-          tooltip={t('composer:add_new_page')}
-          ariaLabel={t('composer:add_new_page')}
-        >
-          {@render addPageIcon()}
-        </CanvasTool>
+        <!-- no add-page tool here: the canvas draws that button past the last column, where the
+             page it adds will be (ComposerRenderer's ADD_PAGE_INSET) -->
         <CanvasTool
           onclick={toggleTools}
           toggled={isToolsVisible}
@@ -3260,13 +3244,13 @@
         >
           {@render toolsIcon()}
         </CanvasTool>
-        <!-- THE VIEW LOCK, a fifth tool in this same column and only in the Pro View - there is no
+        <!-- THE VIEW LOCK, a fourth tool in this same column and only in the Pro View - there is no
              frame to lock in the Compressed View, whose canvas shows every row of every column at
              once. Locked (the default), the canvas stays framed on the current layer's Editable Zone
              and a drag scrolls horizontally as it always has; unlocked, that drag pans vertically as
              well and the frame stays where the hand left it, until this button eases it back
              (CONTEXT.md: View Lock). App.css's `.composer-grid-pro` variant of this column is what
-             keeps five buttons the size four were. -->
+             keeps four buttons the size three were. -->
         {#if proView}
           <CanvasTool
             onclick={() => (viewLocked = !viewLocked)}

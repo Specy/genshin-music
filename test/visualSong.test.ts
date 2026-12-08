@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vite-plus/test'
 import {APP_NAME, ComposedSong, INSTRUMENTS, INSTRUMENTS_DATA, RecordedSong, TEMPO_CHANGERS, VisualSong} from './imports'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {Instrument} from '$lib/audio/Instrument.svelte'
+import {frameAt, nextFrameStart} from '$core/Songs/VisualSong'
 
 // Cross-check reference: VisualSong.ts keeps its own module-scope `defaultInstrument = new
 // Instrument()` (unexported); constructing an independent one here with the same default
@@ -121,6 +122,34 @@ describe('VisualSong frames carry startMs, the time each begins in the song (wha
         // (listenableSong in src/lib/music/listen/playback.ts).
         const sounded = [...new Set(song.toRecordedSong(0).notes.map(note => note.time))].sort((a, b) => a - b)
         expect(frames.filter(frame => frame.notes.length > 0).map(frame => frame.startMs)).toEqual(sounded)
+    })
+})
+
+describe('nextFrameStart: when a sheet following a listen reads the clock again', () => {
+    // frames 0, 1 and 3 have times; frame 2 has none (drawn, never heard on its own)
+    const timeline = {frames: [0, 1, 3], starts: [0, 100, 250], rests: new Set<number>()}
+
+    it('is the first start later than the time, so a frame begun exactly now waits for the next one', () => {
+        expect(nextFrameStart(timeline, -5)).toBe(0)
+        expect(nextFrameStart(timeline, 0)).toBe(100)
+        expect(nextFrameStart(timeline, 99.9)).toBe(100)
+        expect(nextFrameStart(timeline, 100)).toBe(250)
+    })
+
+    it('is null once the last frame has begun, and for a sheet with no times', () => {
+        expect(nextFrameStart(timeline, 250)).toBeNull()
+        expect(nextFrameStart(timeline, 10_000)).toBeNull()
+        expect(nextFrameStart({frames: [], starts: [], rests: new Set()}, 0)).toBeNull()
+    })
+
+    // (before the first start frameAt already answers the first frame, so waking there is spare)
+    it('is where frameAt changes its answer, once the song has begun', () => {
+        for (const ms of [0, 50, 100, 180, 250]) {
+            const next = nextFrameStart(timeline, ms)
+            if (next === null) continue
+            expect(frameAt(timeline, next - 0.001)).toBe(frameAt(timeline, ms))
+            expect(frameAt(timeline, next)).not.toBe(frameAt(timeline, ms))
+        }
     })
 })
 

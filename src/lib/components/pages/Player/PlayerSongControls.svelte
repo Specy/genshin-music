@@ -279,8 +279,10 @@
     </div>
     <div class="row" style="width:100%;gap:0.4rem">
       {#if !canHidePracticeNotes}
+        <!-- keeps-sheet-open: pausing to read is done while looking AT the expanded sheet, so the
+             press must not collapse it (PlayerSheetCard's handleWindowPointerDown) -->
         <IconButton
-          class="play-pause-control"
+          class="play-pause-control keeps-sheet-open"
           style="width:2.4rem"
           onclick={togglePause}
           tooltip={isPaused ? t('common:play') : t('common:pause')}

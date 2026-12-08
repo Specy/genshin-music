@@ -144,7 +144,7 @@ export class OpenChoice {
       return;
     }
     if (versions === null) {
-      logger.warn(t('places:versions_gone', { song_name: this.name }), 8000);
+      logger.warn(t('places:versions_gone', { song_name: this.name }));
       this.close('gone');
       return;
     }
@@ -179,11 +179,11 @@ export class OpenChoice {
           await this.#read();
           return;
         case 'not-marked':
-          logger.warn(t('places:versions_gone', { song_name: this.name }), 8000);
+          logger.warn(t('places:versions_gone', { song_name: this.name }));
           this.close('gone');
           return;
         case 'account-changed':
-          logger.error(t('places:versions_account_changed'), 8000);
+          logger.error(t('places:versions_account_changed'));
           this.close('gone');
           return;
         case 'resolved':
@@ -199,8 +199,7 @@ export class OpenChoice {
           t('places:kept_both', {
             song_name: versions.held.song.name,
             copy_name: copyName(name),
-          }),
-          8000
+          })
         );
       // The change the person asked for goes on only for the song they meant: still on this
       // device, not marked again since, and for who is signed in still. The pick is done and said
@@ -220,12 +219,11 @@ export class OpenChoice {
       // What was done before the failure is said: a copy made, or the song replaced.
       if (error instanceof PickFailed && error.copy !== null)
         logger.error(
-          t('places:versions_failed_copied', { song_name: this.name, copy_name: error.copy }),
-          12000
+          t('places:versions_failed_copied', { song_name: this.name, copy_name: error.copy })
         );
       else if (error instanceof PickFailed && error.replaced)
-        logger.error(t('places:versions_failed_replaced', { song_name: this.name }), 12000);
-      else logger.error(t('places:versions_failed'), 8000);
+        logger.error(t('places:versions_failed_replaced', { song_name: this.name }));
+      else logger.error(t('places:versions_failed'));
     } finally {
       this.busy = false;
     }
@@ -292,7 +290,7 @@ async function openChoice(id: string, name: string): Promise<ChoiceEnd> {
   const versions = await engine.versions(id);
   if (versions !== null && !stillFor(engine, versions.account)) return 'gone';
   if (versions === null) {
-    logger.warn(t('places:versions_gone', { song_name: name }), 8000);
+    logger.warn(t('places:versions_gone', { song_name: name }));
     return 'gone';
   }
   versionChoice.open?.close('closed');

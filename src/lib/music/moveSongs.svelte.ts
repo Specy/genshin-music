@@ -167,21 +167,21 @@ export function sayMovedSongs(outcome: MoveOutcome, to: SongPlace = 'account'): 
       logger.error(musicText({ key: 'signed_out' }));
       return;
     case 'account-changed':
-      logger.error(t('places:account_changed'), 8000);
+      logger.error(t('places:account_changed'));
       return;
     case 'song-changed':
     case 'choose-first':
-      logger.warn(t('places:songs_changed'), 8000);
+      logger.warn(t('places:songs_changed'));
       return;
     case 'no-room':
-      logger.error(noRoomText(outcome), 8000);
+      logger.error(noRoomText(outcome));
       return;
     case 'moved':
       break;
   }
   const { done, waiting, refused } = outcome;
   if (done.length + waiting.length + refused.length === 0) {
-    logger.warn(t('places:songs_changed'), 8000);
+    logger.warn(t('places:songs_changed'));
     return;
   }
   const lines: string[] = [];
@@ -205,8 +205,8 @@ export function sayMovedSongs(outcome: MoveOutcome, to: SongPlace = 'account'): 
       lines.push(allowanceFullText(allowance));
   }
   const text = lines.join('\n');
-  if (refused.length > 0) logger.error(text, 8000);
-  else if (waiting.length > 0) logger.warn(text, 8000);
+  if (refused.length > 0) logger.error(text);
+  else if (waiting.length > 0) logger.warn(text);
   else logger.success(text);
 }
 
@@ -235,7 +235,7 @@ export async function moveSongsToAccount(): Promise<void> {
     sayMovedSongs(outcome);
   } catch (error) {
     console.error('music: moving songs failed', error);
-    logger.error(t('places:move_failed'), 8000);
+    logger.error(t('places:move_failed'));
   } finally {
     moveList.busy = false;
   }

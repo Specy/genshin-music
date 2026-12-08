@@ -59,6 +59,14 @@ export const i18n_en = {
     imported_n_songs: `Imported {{n}} songs`,
     imported_n_folders: `Imported {{n}} folders`,
     imported_n_themes: `Imported {{n}} themes`,
+    // number is a count, already written in the language of the page. "Already on this device" is
+    // what made the import leave them out: importing a backup again adds only what is missing.
+    'skipped_songs_already_here+one': 'Skipped {{number}} song already on this device',
+    'skipped_songs_already_here+other': 'Skipped {{number}} songs already on this device',
+    'skipped_folders_already_here+one': 'Skipped {{number}} folder already on this device',
+    'skipped_folders_already_here+other': 'Skipped {{number}} folders already on this device',
+    'skipped_themes_already_here+one': 'Skipped {{number}} theme already on this device',
+    'skipped_themes_already_here+other': 'Skipped {{number}} themes already on this device',
     error_importing_song: `Error importing song "{{song_name}}"`,
     error_importing_folder: `Error importing folder "{{folder_name}}"`,
     error_importing_theme: `Error importing theme "{{theme_name}}"`,
@@ -384,11 +392,6 @@ export const i18n_en = {
     memory_not_persisted_description: `The browser didn't allow to store data persistently, it might happen that you will lose
                             data when cache is automatically cleared. To get persistent storage, add the app to the home
                             screen. If that still doesn't work, make sure you do a backup often`,
-    // The Privacy section at the bottom of every Settings panel (RememberDeviceRow.svelte), whose
-    // title is common:privacy.
-    remember_device: 'Remember this device',
-    remember_device_note:
-      'This lets the app see that you came back, but never who you are. It turns itself off after 13 months.',
     props: {
       composer_bpm: 'Tempo (BPM)',
       composer_bpm_description:
@@ -515,6 +518,12 @@ export const i18n_en = {
       vsrg_player_keyboard_layout_description: 'The keyboard layout of the player',
       vsrg_player_offset: 'Audio Offset',
       vsrg_player_offset_description: 'An offset to the audio if it plays too early/late (in ms)',
+      vsrg_player_scroll_speed: 'Scroll speed',
+      vsrg_player_scroll_speed_description:
+        'At higher speeds, notes fall faster, appear later, and are spaced farther apart',
+      vsrg_player_timing_offset: 'Timing offset',
+      vsrg_player_timing_offset_description:
+        'Increase this value if the game judges your presses late when you play on time. At 40 ms, your presses count 40 ms earlier. Use Set up timing to measure your offset.',
       vsrg_player_vertical_offset: 'Vertical position',
       vsrg_player_vertical_offset_description: 'The Vertical offset for the line layout',
       vsrg_player_horizontal_offset: 'Horizontal position',
@@ -645,6 +654,36 @@ export const i18n_en = {
     grade: 'Grade', //label above the letter (S+/S/A...) a finished run earned
     accuracy: 'Accuracy',
     retry: 'Retry',
+    paused: 'Paused', //the title of the menu a paused run shows
+    resume: 'Resume', //goes back into the paused run, after a 3-2-1
+    restart: 'Restart', //starts the paused song again from the beginning
+    quit: 'Back to songs', //pause button that leaves the run and opens the Songs panel
+    early: 'Early', //under a judgment: the press came before the note's moment
+    late: 'Late', //under a judgment: the press came after the note's moment
+    new_best: 'New best', //the run beat this chart's personal best
+    songs: 'Songs', //results button that opens the Songs panel
+    timing_late: 'Your presses were typically {{ms}} ms late', //{{ms}} is the rounded median timing error, given as a positive number
+    timing_early: 'Your presses were typically {{ms}} ms early', //{{ms}} is the rounded median timing error, given as a positive number
+    adjust_timing: 'Adjust timing offset', //changes the Timing offset setting using the result above
+    timing_adjusted: 'Timing offset adjusted for a {{ms}} ms difference', //{{ms}} is the measured difference used for the adjustment
+    level: 'Rating {{level}}', //numeric chart rating from 1 to 10
+    keys_count: '{{keys}} lanes', //chart lane count, used in the song row and level dialog
+    lanes: 'Lanes', //accessible name for the lane count buttons
+    full_combo: 'Full combo', //accessible name for FC, earned with no Miss judgments
+    all_perfect: 'All perfect', //accessible name for AP, earned with only Perfect or Amazing judgments
+    full_combo_short: 'FC', //badge for a full combo, as rhythm games print it
+    all_perfect_short: 'AP', //badge for all perfect, as rhythm games print it
+    choose_level: 'Choose a level to create and play a chart from this song.',
+    making_chart: 'Making the chart',
+    timing_helper: 'Set up timing',
+    timing_helper_text: 'When a note covers the ring, tap the lane or press a key.',
+    timing_helper_tap: 'Tap in time with the notes',
+    timing_helper_left: 'Taps left: {{count}}', //counts the taps still needed, including any warm-up taps
+    timing_helper_late: 'Your taps were typically {{ms}} ms late.',
+    timing_helper_early: 'Your taps were typically {{ms}} ms early.',
+    timing_helper_on_time: 'Your taps were on time overall.',
+    timing_helper_apply: 'Set timing offset', //sets Timing offset to the measured result
+    timing_helper_again: 'Try again',
   },
   transfer: {
     connecting_please_wait: 'Connecting please wait...',
@@ -878,8 +917,8 @@ export const i18n_en = {
       'If you want to transfer your data from another domain of the app, click here',
     transfer: 'Transfer',
     backup_as: 'Backup as',
-    backup_advice: `Make sure you create a backup every now and then. Especially if you just finished a new song.
-            The browser shouldn't delete your data, especially if you installed the app, but there is always a chance.`,
+    backup_advice:
+      'Download a backup regularly, especially after finishing a song. Clearing browsing data or running low on space can erase the songs, folders, and themes stored in this browser. Safari can also clear data for sites you haven’t visited in a while unless you’ve added them to your home screen. Installing the app reduces the risk of losing browser data.',
     backup_download_tooltip: 'Download all the data of the app, aka themes, songs, folders',
     backup_downloaded: 'Downloaded backup',
     backup_download_error: 'Error downloading backup',
@@ -894,9 +933,7 @@ export const i18n_en = {
     downloaded_themes_notice: 'Downloaded themes backup',
     download_themes_backup: 'Download themes backup',
     import_backup: 'Import backup',
-    import_backup_description: `If you have a backup, you can import it here, they will be added to your existing data. (if you already have
-            the same song,
-            a duplicate will be created).`,
+    import_backup_description: `If you have a backup, you can import it here. Songs, folders and themes that are already on this device are skipped, so importing a backup again adds only what is missing.`,
     error_reading_file: 'There was an error reading the file',
     import_backup_tooltip: 'Here you can import any backup you have',
     songs: 'songs',
@@ -1087,6 +1124,7 @@ export const i18n_en = {
       toggle_record: 'Toggle record',
       stop: 'Stop',
       restart: 'Restart',
+      pause: 'Pause / resume',
       toggle_menu: 'Toggle menu',
       close_menu: 'Close menu',
       move_up: 'Move up',
@@ -1117,6 +1155,7 @@ export const i18n_en = {
       toggle_record_description: 'Toggle keyboard recording',
       stop_description: 'Stop playing / recording / practicing',
       restart_description: 'Restart the song or practice',
+      pause_description: 'Pause or resume the song. During the countdown, pause again',
       toggle_menu_description: 'Toggle the menu',
       close_menu_description: 'Close the menu',
       move_up_description: 'Move the selected note up',
@@ -2574,7 +2613,7 @@ export const i18n_en = {
     with_place: '{{message}}\n{{place}}',
     // On the backup page, while signed in.
     backup_line:
-      'A backup includes the songs on this device. Songs in your account are also kept there.',
+      'When you back up songs, the file includes songs kept only on this device and songs in your account. The songs in your account stay available if this browser’s data is cleared.',
     // In the App's question that asks a new song's name, while signed in: where to keep the song.
     // place_label names the two choices together, for screen readers.
     place_label: 'Where to save the song',
@@ -2890,6 +2929,8 @@ export const i18n_en = {
     // or deleting it: the first for one song, the second for many.
     link_will_end: 'Its share link will stop working.',
     links_will_end: 'Share links of these songs will stop working.',
+    // Said for many songs when only one of them has a share link.
+    one_link_will_end: 'One of these songs has a share link, which will stop working.',
     // question is one of the questions above, warning one of the two sentences above.
     with_warning: '{{question}}\n\n{{warning}}',
   },

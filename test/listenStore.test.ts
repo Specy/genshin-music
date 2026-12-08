@@ -233,7 +233,8 @@ describe('listening to a song', () => {
 
         await h.store.listen(requestOf('b', async () => { throw new Error('offline') }))
         expect(h.store.current).toBeNull()
-        expect(toasts().filter(toast => toast === text('listen:cannot_play'))).toHaveLength(2)
+        // The same news while it shows is one card, counted.
+        expect(logger.toasts.filter(toast => toast.text === text('listen:cannot_play')).map(toast => toast.count)).toEqual([2])
 
         await h.store.listen(requestOf('c', async () => songOf(true).serialize()))
         expect(h.store.current).toBeNull()

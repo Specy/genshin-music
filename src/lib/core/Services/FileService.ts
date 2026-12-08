@@ -30,6 +30,16 @@ import {logger} from "$stores/LoggerStore.svelte"
 import {sayWithPlace} from "$lib/music/songPlaces.svelte"
 import {APP_NAME} from "../legacyConfig"
 import {i18n} from "$i18n/i18n";
+import {type DeviceItems, ImportMatcher} from "./importMatcher"
+import {_folderService} from "./FolderService"
+import {_themeService} from "./ThemeService"
+
+/** What an import is matched against: the device's songs, folders and themes, as stored. */
+const deviceItems: DeviceItems = {
+    songs: () => songService.getSongs(),
+    folders: () => _folderService.getFolders(),
+    themes: () => _themeService.getThemes(),
+}
 
 export type UnknownSong =
     UnknownSerializedComposedSong
@@ -79,6 +89,9 @@ class UnknownFileResult {
      * counted per song here, toasted once per import operation by importAndLog.
      */
     convertedWithStrandedNotes = 0
+
+    /** What the import left out because the device already has it (importMatcher.ts), by kind. */
+    readonly alreadyHere = {songs: 0, folders: 0, themes: 0}
 
     constructor(successful?: UnknownFileTypes[], errors?: ImportError<UnknownFileTypes>[]) {
         this.successful = successful || []
@@ -212,7 +225,7 @@ export class FileService {
         //file holding N converted songs and must not toast N times. A gesture handing over
         //SEVERAL files calls importAndLog once per file, which is the granularity every other
         //message in this method already has.
-        if (result.convertedWithStrandedNotes > 0) logger.warn(i18n.t('logs:converted_song_stranded_notes'), 8000)
+        if (result.convertedWithStrandedNotes > 0) logger.warn(i18n.t('logs:converted_song_stranded_notes'))
 
         const folders = result.getSuccessfulFolders()
         if (folders.length > 5) {
@@ -231,6 +244,13 @@ export class FileService {
         }
         const themeErrors = result.getThemeErrors()
         themeErrors.forEach(e => logger.error(`${i18n.t('logs:error_importing_theme', {theme_name: e.file?.other?.name ?? ''})} | ${e.error}`))
+
+        //one message per kind, however many were left out: a backup imported again skips most of it
+        const numbers = new Intl.NumberFormat(i18n.language)
+        const skipped = result.alreadyHere
+        if (skipped.songs > 0) logger.success(i18n.t('logs:skipped_songs_already_here', {count: skipped.songs, number: numbers.format(skipped.songs)}))
+        if (skipped.folders > 0) logger.success(i18n.t('logs:skipped_folders_already_here', {count: skipped.folders, number: numbers.format(skipped.folders)}))
+        if (skipped.themes > 0) logger.success(i18n.t('logs:skipped_themes_already_here', {count: skipped.themes, number: numbers.format(skipped.themes)}))
         return result
     }
 
@@ -265,7 +285,7 @@ export class FileService {
                     own = songFromOwnMidi(new MidiConstructor(await file.arrayBuffer()), file.name)
                 } catch (e) {
                     console.error(e)
-                    logger.error(i18n.t('composer:midi_parser.error_is_file_midi'), 8000)
+                    logger.error(i18n.t('composer:midi_parser.error_is_file_midi'))
                     continue
                 }
                 if (!own) {
@@ -284,7 +304,7 @@ export class FileService {
                 data = JSON.parse(await file.text())
             } catch (e) {
                 console.error(e)
-                logger.error(i18n.t('logs:error_importing_invalid_format'), 8000)
+                logger.error(i18n.t('logs:error_importing_invalid_format'))
                 continue
             }
             try {
@@ -300,40 +320,94 @@ export class FileService {
         if (opened && forImporter.length > 1) {
             logger.warn(i18n.t('logs:only_first_file_opened_in_composer', {
                 file_name: forImporter[0].name,
-            }), 8000)
+            })
+            )
         }
     }
 
-    async importUnknownFile(unknownFile: UnknownFile): Promise<UnknownFileResult> {
+    /**
+     * Adds what `unknownFile` holds that the device does not have yet (importMatcher.ts says what
+     * counts as already here), and counts what it left out. Every item it adds gets a new ID, and
+     * what pointed at an item in the file (a song's folder, a chart's song) points at the item it
+     * became here: the one added, or the one already here.
+     */
+    async importUnknownFile(unknownFile: UnknownFile, device: DeviceItems = deviceItems): Promise<UnknownFileResult> {
         const result = new UnknownFileResult()
         const fileArray = Array.isArray(unknownFile) ? unknownFile : [unknownFile]
         const split = this.splitIntoTypes(fileArray)
+        const matcher = new ImportMatcher(device)
+        //a folder already here takes the file's songs in; one that is not is made only once a song
+        //goes in it, so a folder whose songs were all already here does not come back empty. One
+        //that was empty in the file too is made as it was.
         const folderIds = new Map<string, string>()
+        const foldersToMake = new Map<string, SerializedFolder>()
+        const foldersInUse = new Set(split.songs.map(song => song.folderId))
+        const makeFolder = async (folder: SerializedFolder): Promise<string | null> => {
+            try {
+                const id = await folderStore.addFolder(Folder.deserialize(folder))
+                if (folder.id !== null) folderIds.set(folder.id, id)
+                result.appendSuccessful(folder)
+                return id
+            } catch (e) {
+                console.error(e)
+                result.appendError(folder, AppError.getMessageFromAny(e))
+                return null
+            }
+        }
+        const folderFor = async (fileFolderId: string | null | undefined): Promise<string | null> => {
+            if (fileFolderId === null || fileFolderId === undefined) return null
+            const known = folderIds.get(fileFolderId)
+            if (known !== undefined) return known
+            const folder = foldersToMake.get(fileFolderId)
+            if (folder === undefined) return null
+            foldersToMake.delete(fileFolderId)
+            return makeFolder(folder)
+        }
         for (const folder of split.folders) {
             try {
-                const oldId = folder.id
-                const id = await folderStore.addFolder(Folder.deserialize(folder))
-                folderIds.set(oldId!, id)
-                result.appendSuccessful(folder)
+                const here = await matcher.folder(folder)
+                if (here !== null) {
+                    if (folder.id !== null) folderIds.set(folder.id, here)
+                    result.alreadyHere.folders++
+                } else if (folder.id !== null && foldersInUse.has(folder.id)) {
+                    foldersToMake.set(folder.id, folder)
+                } else {
+                    await makeFolder(folder)
+                }
             } catch (e) {
                 console.error(e)
                 result.appendError(folder, AppError.getMessageFromAny(e))
             }
         }
+        //charts after the songs they play over, so that a chart points at the song it became here
         const vsrg = split.songs.filter(s => s.type === 'vsrg') as SerializedVsrgSong[]
         const other = split.songs.filter(s => s.type !== 'vsrg')
         const songIds = new Map<string, string>()
-        for (const song of other) {
+        for (const song of [...other, ...vsrg]) {
             try {
                 const oldId = song.id ?? null
+                const fileFolderId = song.folderId
                 song.id = null //remove the id so it can be generated
-                song.folderId = folderIds.get(song.folderId!) ?? null
+                song.folderId = null //set below, once it is known the song is added
+                if (song.type === 'vsrg') {
+                    const chart = song as SerializedVsrgSong
+                    chart.audioSongId = songIds.get(chart.audioSongId!) ?? null //related ID of the song
+                }
                 //asked BEFORE parsing: the conversion is what rewrites `data.appName`, so after
                 //it the parsed song no longer says which game it came from
                 const converted = isForeignSong(song)
                 const parsed = songService.parseSong(song)
+                const serialized = parsed.serialize() as SerializedSong
+                const here = await matcher.song(serialized)
+                if (here !== null) {
+                    if (oldId !== null) songIds.set(oldId, here)
+                    result.alreadyHere.songs++
+                    continue
+                }
+                parsed.folderId = await folderFor(fileFolderId)
                 const id = await songsStore.addSong(parsed)
-                songIds.set(oldId!, id)
+                await matcher.addedSong(serialized, id)
+                if (oldId !== null) songIds.set(oldId, id)
                 result.rememberSongId(parsed, id)
                 if (converted && convertedSongLostNotes(parsed)) result.convertedWithStrandedNotes++
                 result.appendSuccessful(parsed)
@@ -342,26 +416,16 @@ export class FileService {
                 result.appendError(song, AppError.getMessageFromAny(e))
             }
         }
-        for (const vsrgSong of vsrg) {
-            try {
-                vsrgSong.id = null //remove the id so it can be generated
-                vsrgSong.audioSongId = songIds.get(vsrgSong.audioSongId!) ?? null //related ID of the song
-                vsrgSong.folderId = folderIds.get(vsrgSong.folderId!) ?? null
-                const converted = isForeignSong(vsrgSong)
-                const parsed = songService.parseSong(vsrgSong)
-                result.rememberSongId(parsed, await songsStore.addSong(parsed))
-                if (converted && convertedSongLostNotes(parsed)) result.convertedWithStrandedNotes++
-                result.appendSuccessful(parsed)
-            } catch (e) {
-                console.error(e)
-                result.appendError(vsrgSong, AppError.getMessageFromAny(e))
-            }
-        }
         for (const theme of split.themes) {
             try {
                 theme.id = null
                 const sanitised = ThemeProvider.sanitize(theme)
-                await themeStore.addTheme(sanitised)
+                if (await matcher.theme(sanitised) !== null) {
+                    result.alreadyHere.themes++
+                    continue
+                }
+                const id = await themeStore.addTheme(sanitised)
+                await matcher.addedTheme(sanitised, id)
                 result.appendSuccessful(theme)
             } catch (e) {
                 console.error(e)

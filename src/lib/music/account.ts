@@ -44,7 +44,7 @@ export async function signIn(
   options: { readonly landOnAccount?: boolean } = {}
 ): Promise<boolean> {
   if (!MUSIC_SIGN_IN_HERE) {
-    logger.warn(t('account:sign_in_needs_local'), 12000);
+    logger.warn(t('account:sign_in_needs_local'));
     return false;
   }
   if (!(await canLeave(ACCOUNTS_SITE))) return false;
@@ -130,16 +130,13 @@ export async function signOut(): Promise<void> {
     outcome = await accountStore.finishSignOut(answer === 'keep');
   }
   if (outcome.kind === 'account-changed') {
-    logger.warn(t('account:sign_out_stopped'), 8000);
+    logger.warn(t('account:sign_out_stopped'));
     return;
   }
   if (outcome.kind !== 'signed-out') return;
   if (outcome.kept.length > 0) {
     const list = new Intl.ListFormat(language(), { type: 'conjunction' });
-    logger.warn(
-      t('account:changed_songs_kept', { songs: list.format(songNames(outcome.kept)) }),
-      8000
-    );
+    logger.warn(t('account:changed_songs_kept', { songs: list.format(songNames(outcome.kept)) }));
   }
   logger.success(t('account:signed_out'));
 }

@@ -18,11 +18,18 @@ export type VsrcPlayerKeyboardCallback = {
 };
 export type VsrgPlayerHitType = 'amazing' | 'perfect' | 'great' | 'good' | 'bad' | 'miss';
 
+/** Whether a press came before or after its note's moment; '' for one on the dot (an Amazing), a miss, or a hold's tick. */
+export type VsrgHitTiming = 'early' | 'late' | '';
+
 export type VsrgLatestScore = {
   timestamp: number;
   type: VsrgPlayerHitType | '';
   combo: number;
+  timing: VsrgHitTiming;
 };
+
+/** How far off a run's presses were, in ms: positive is late. */
+export type VsrgTimingSummary = { count: number; meanMs: number; medianMs: number };
 
 export type VsrgPlayerScore = {
   scoreVisible: boolean;
@@ -86,8 +93,15 @@ class VsrgPlayerStore {
       timestamp: 0,
       type: '',
       combo: 0,
+      timing: '',
     },
   });
+  /**
+   * How far off each judged press of the run was, in ms (positive: late), for the results panel's
+   * "you press late on average". NOT on `score`: subscribeVsrgLatestScore serializes that whole
+   * object on every judgment, and a run's worth of numbers would make that grow with the run.
+   */
+  private timingErrors: number[] = [];
   // Deliberately a plain array, not $state: it is never read from a template/$derived/$effect -
   // it only exists to be pushed/filtered/iterated imperatively by the keyboard-listener trio.
   //
@@ -118,12 +132,23 @@ class VsrgPlayerStore {
         timestamp: 0,
         type: '',
         combo: 0,
+        timing: '',
       },
     };
     Object.assign(this.score, resetScore);
+    this.timingErrors = [];
   };
-  incrementScore = (type: VsrgPlayerHitType) => {
+  /**
+   * `errorMs` is how far off the press was (positive: late), for a judgment a press earned; none
+   * for a miss or a hold's periodic tick. Early and Late are shown for every judged press but an
+   * Amazing, as the lane games show FAST/SLOW: the one rating that needs no correction.
+   */
+  incrementScore = (type: VsrgPlayerHitType, errorMs?: number) => {
     const combo = type === 'miss' ? 0 : this.score.combo + 1;
+    const judged = errorMs !== undefined && Number.isFinite(errorMs) && type !== 'miss';
+    if (judged) this.timingErrors.push(errorMs);
+    const timing: VsrgHitTiming =
+      !judged || type === 'amazing' ? '' : errorMs < 0 ? 'early' : 'late';
     Object.assign(this.score, {
       [type]: this.score[type] + 1,
       combo,
@@ -133,8 +158,20 @@ class VsrgPlayerStore {
         timestamp: Date.now(),
         type,
         combo,
+        timing,
       },
     });
+  };
+  /** The run's judged presses so far: how many, and how far off they were (positive: late). */
+  timingSummary = (): VsrgTimingSummary | null => {
+    const errors = this.timingErrors;
+    if (errors.length === 0) return null;
+    const sorted = [...errors].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    const medianMs =
+      sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    const meanMs = errors.reduce((sum, error) => sum + error, 0) / errors.length;
+    return { count: errors.length, meanMs, medianMs };
   };
   private getScore = (type: VsrgPlayerHitType) => {
     // QUIRK: the `?? 0` fallback is dead code - VsrgPlayerHitType and baseScoreMap's keys are

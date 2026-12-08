@@ -209,6 +209,19 @@ export function isLibraryRenderedPage(
 }
 
 /**
+ * Whether a request is for a Share Link's page (src/routes/[shared=shared]), of the App's own origin:
+ * the worker keeps none of them, so that a link ended since (stopped, its song deleted, its Account
+ * closed) is never opened again from a copy, nor its title shown after a rename the service refused.
+ * With no connection such a page fails as any page the worker did not keep: the offline page answers.
+ */
+export function isSharedLinkPage(url: URL, place: WorkerPlace): boolean {
+  const scope = new URL(place.scope);
+  if (url.origin !== scope.origin) return false;
+  const shared = new URL('shared', place.scope).pathname;
+  return url.pathname === shared || url.pathname.startsWith(`${shared}/`);
+}
+
+/**
  * The list of the files the library's shell needs to start with no connection beyond those its page
  * names (src/routes/[library=library]/shell): the code of the library's pages and of the music
  * switch, which the App loads as it starts. Written beside the shell by scripts/buildApp.js

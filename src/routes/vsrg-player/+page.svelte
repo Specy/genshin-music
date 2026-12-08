@@ -3,6 +3,7 @@
   import { game } from '$game';
   import { onMount, untrack } from 'svelte';
   import { on } from 'svelte/events';
+  import { MediaQuery } from 'svelte/reactivity';
   import AppBackground from '$cmp/theme/AppBackground.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
@@ -11,9 +12,23 @@
   import VsrgPlayerKeyboard from '$cmp/pages/VsrgPlayer/VsrgPlayerKeyboard.svelte';
   import VsrgPlayerRight from '$cmp/pages/VsrgPlayer/VsrgPlayerRight.svelte';
   import VsrgLatestScore from '$cmp/pages/VsrgPlayer/VsrgLatestScore.svelte';
+  import VsrgPlayerCountDown from '$cmp/pages/VsrgPlayer/VsrgPlayerCountDown.svelte';
+  import VsrgPlayerLevelDialog from '$cmp/pages/VsrgPlayer/VsrgPlayerLevelDialog.svelte';
+  import VsrgTimingHelper from '$cmp/pages/VsrgPlayer/VsrgTimingHelper.svelte';
+  import { makeChart } from '$cmp/pages/VsrgPlayer/madeChart';
   import type { VsrgSongSelectType } from '$cmp/pages/VsrgPlayer/VsrgPlayerSongRow.svelte';
   import type { VsrgPlayerCanvasSizes } from '$cmp/pages/VsrgPlayer/VsrgPlayerRenderer';
   import { DEFAULT_DOM_RECT } from '$core/legacyConfig';
+  import { VSRG_BASE_APPROACH_MS } from '$core/sharedConfig';
+  import type { SongStorable } from '$core/Songs/Song.svelte';
+  import type { VsrgSongKeys } from '$core/types';
+  import type { ChartLevel } from '$core/Songs/vsrgRating';
+  import {
+    vsrgBestsStore,
+    vsrgChartFingerprint,
+    vsrgChartId,
+    type VsrgChartSource,
+  } from '$stores/VsrgBestsStore.svelte';
   import { VsrgSong, type VsrgHitObject } from '$core/Songs/VsrgSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
@@ -32,7 +47,34 @@
   import { VsrgRunTracker } from '$cmp/pages/VsrgPlayer/vsrgRun';
 
   let settings = $state(settingsService.getDefaultVsrgPlayerSettings());
+  // UPRIGHT, THE KEYS ARE ALWAYS IN THE COLUMNS. The play column takes the whole width there (the
+  // portrait blocks in VsrgPlayerCanvas/VsrgPlayerKeyboard), which leaves no room beside it for the
+  // 'line' layout's side buttons, so the setting is overruled rather than changed: turning the
+  // phone back keeps whichever layout the person chose. The same query as the CSS half, so the two
+  // switch together. Its server answer is landscape, the layout every page is prerendered in.
+  const portrait = new MediaQuery('screen and (orientation: portrait)', false);
+  const keyboardLayout = $derived(portrait.current ? 'circles' : settings.keyboardLayout.value);
+  // ...and the settings that only place the side buttons leave the panel while they do nothing.
+  const hiddenSettings = $derived(
+    portrait.current ? (['keyboardLayout', 'horizontalOffset', 'verticalOffset'] as const) : []
+  );
+  // the Scroll speed setting as the time a note takes to fall the column, which is what the canvas
+  // and the renderer work in
+  const approachMs = $derived(VSRG_BASE_APPROACH_MS / settings.scrollSpeed.value);
   let song: VsrgSong | null = $state(null);
+  /**
+   * What the chart being played is, for its personal best (VsrgBestsStore): where it came from, and
+   * its fingerprint. Null for one that cannot have a best (a chart never saved).
+   */
+  let chart: { source: VsrgChartSource; fingerprint: string } | null = null;
+  /** The finished run beat the chart's best. */
+  let newBest = $state(false);
+  /** What the results say of the run's timing; see TIMING_NOTE below. */
+  let timingNote: { shiftMs: number; applied: boolean } | null = $state(null);
+  /** A library song whose level is being chosen, to play a chart made from it. */
+  let levelChoice: SongStorable | null = $state(null);
+  let madeChartKeys: VsrgSongKeys = $state(4);
+  let timingHelperOpen = $state(false);
   let songDuration = $state(0);
   let audioSong: RecordedSong | null = $state(null);
   // QUIRK (load-bearing): duplicated verbatim from VsrgPlayerRenderer.ts's own
@@ -49,7 +91,20 @@
     scaling: 0,
     verticalOffset: 0,
   });
+  /** A run is going: from the song picked until its score shows, or it is stopped. */
   let isPlaying = $state(false);
+  // PAUSE, the rhythm games' way (user's call, 2026-12-08): one button, a menu of Resume, Restart
+  // and Quit, and a 3-2-1 back in. The run's clock is the renderer's, and it stands still while the
+  // canvas is told the run is not playing (VsrgPlayerRenderer.handleTick returns before moving it,
+  // and its event loop keeps its own last-tick time, so the first frame after is one frame long, not
+  // the length of the pause). So pausing is only `paused`, which the canvas reads with isPlaying.
+  // `resumeCount` is the 3-2-1, counted while still paused: the notes stand where they stopped, so
+  // the person sees what is coming before it moves.
+  let paused = $state(false);
+  let resumeCount: number | null = $state(null);
+  let resumeTimer: ReturnType<typeof setInterval> | undefined;
+  const RESUME_STEP_MS = 1000;
+  let menu: VsrgPlayerMenu | undefined = $state();
 
   // Hardcoded 'C' base pitch below (not settings-derived - VsrgPlayerSettingsDataType has no
   // pitch field), matching old.
@@ -68,15 +123,25 @@
       ({ shortcut }) => {
         const { name } = shortcut;
         if (name === 'restart') onRetrySong();
-        if (name === 'stop') onStopSong();
+        // Escape by default. While the pause menu is up it never gets here: the menu is the App's
+        // dialog, which takes Escape to close itself (closesOnBack), and closing it resumes.
+        if (name === 'pause') togglePause();
       }
     );
     setPageVisited('vsrgPlayer');
     // Captured on window, so that it runs BEFORE telemetry's own listener flushes the sinks as the
     // page closes, and the run left goes out with that flush.
     const offPageHide = on(window, 'pagehide', () => quitRun('page'), { capture: true });
+    // A run pauses as the page goes out of sight (another app, another tab, the screen locked), as
+    // mobile rhythm games do: it would otherwise play on unheard, or the audio would stop while the
+    // notes did not.
+    const offVisibility = on(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') pauseRun();
+    });
     return () => {
       offPageHide();
+      offVisibility();
+      clearResume();
       quitRun('page');
       songAudioPlayer.destroy();
       keyboardAudioPlayer.destroy();
@@ -94,9 +159,27 @@
   async function onSongSelect(
     newSong: VsrgSong,
     type: VsrgSongSelectType,
-    from: 'menu' | 'retry' = 'menu'
+    from: 'menu' | 'retry' = 'menu',
+    made: { source: VsrgChartSource; fingerprint: string } | null = null
   ) {
     quitRun('replaced');
+    // a saved chart is named by its song; a made one comes with its name from playMadeChart, and a
+    // chart with neither (never saved) keeps no best
+    chart =
+      made ??
+      (newSong.id !== null
+        ? {
+            source: { kind: 'saved', songId: newSong.id },
+            fingerprint: vsrgChartFingerprint(newSong),
+          }
+        : null);
+    newBest = false;
+    timingNote = null;
+    // the run being replaced stops here, paused or not: it would otherwise play on (or resume)
+    // while the new song's instruments load
+    isPlaying = false;
+    clearResume();
+    paused = false;
     const serializedAudioSong = await songsStore.getSongById(newSong.audioSongId);
     logger.showPill(t('logs:loading_instruments'), { spinner: true });
     if (serializedAudioSong) {
@@ -158,6 +241,8 @@
   function onStopSong() {
     quitRun('stop');
     isPlaying = false;
+    clearResume();
+    paused = false;
     song = null;
     //stopping playback releases voices still held from hold notes
     keyboardAudioPlayer?.releaseAllNotes();
@@ -168,17 +253,139 @@
   function onRetrySong() {
     if (!song) return;
     quitRun('retry');
-    onSongSelect(song, 'play', 'retry');
+    // a made chart is retried as itself: the same chart, the same best
+    onSongSelect(song, 'play', 'retry', chart?.source.kind === 'made' ? chart : null);
+  }
+
+  /** A library song played through a chart made from it at the level chosen (madeChart.ts). */
+  async function playMadeChart(from: SongStorable, level: ChartLevel) {
+    levelChoice = null;
+    if (from.id === null) return;
+    const keys = madeChartKeys;
+    logger.showPill(t('vsrg_player:making_chart'), { spinner: true });
+    try {
+      const made = await makeChart(from, level, keys);
+      made.chart.set({
+        name: t('vsrg_composer:generate.generated_song_name', {
+          song_name: from.name,
+          level: t(`vsrg_composer:generate.level_${level}`),
+        }),
+      });
+      menu?.hide();
+      await onSongSelect(made.chart, 'play', 'menu', {
+        source: { kind: 'made', songId: from.id, level, keys },
+        fingerprint: made.fingerprint,
+      });
+    } catch (error) {
+      console.error(error);
+      logger.hidePill();
+      logger.error(t('vsrg_composer:generate.failed'));
+    }
+  }
+
+  // THE RUN'S TIMING, said with its score: when the presses leaned one way by enough to matter, the
+  // results offer to move the Timing offset by that much. Enough presses for the middle of them to
+  // mean something, and a lean past the offset's own step and the width of the Amazing window's
+  // tightest third, so a well-timed run is not told to change anything.
+  const TIMING_NOTE_MIN_PRESSES = 20;
+  const TIMING_NOTE_MIN_MS = 15;
+
+  /** The run reached its end: its score shows, its best is kept, its timing is said. */
+  function finishRun() {
+    isPlaying = false;
+    vsrgPlayerStore.showScore();
+    const tally = vsrgPlayerStore.score;
+    runs.finish(tally);
+    if (chart !== null) {
+      newBest = vsrgBestsStore.record(vsrgChartId(chart.source), chart.fingerprint, {
+        amazing: tally.amazing,
+        perfect: tally.perfect,
+        great: tally.great,
+        good: tally.good,
+        bad: tally.bad,
+        miss: tally.miss,
+        score: tally.score,
+        maxCombo: tally.maxCombo,
+      }).newBest;
+    }
+    const timing = vsrgPlayerStore.timingSummary();
+    if (
+      timing !== null &&
+      timing.count >= TIMING_NOTE_MIN_PRESSES &&
+      Math.abs(timing.medianMs) >= TIMING_NOTE_MIN_MS
+    ) {
+      timingNote = { shiftMs: Math.round(timing.medianMs / 5) * 5, applied: false };
+    }
+  }
+
+  /** Moves the Timing offset by what the results said: the next run's presses land on time. */
+  function adjustTiming(shiftMs: number) {
+    setTimingOffset(settings.timingOffset.value + shiftMs);
+    timingNote = { shiftMs, applied: true };
+  }
+
+  function setTimingOffset(value: number) {
+    const [min, max] = settings.timingOffset.threshold;
+    handleSettingChange({
+      key: 'timingOffset',
+      data: { ...settings.timingOffset, value: Math.max(min, Math.min(max, value)) },
+    });
+  }
+
+  /** Pauses the run going: from its button, its key, or the page going out of sight. */
+  function pauseRun() {
+    if (!isPlaying) return;
+    // out of sight during the 3-2-1, or Escape in it: back to the menu, not into the song
+    clearResume();
+    if (paused) return;
+    paused = true;
+    // what is ringing (a hold's voice, the song's own notes) stops with the run, not over the menu
+    keyboardAudioPlayer.releaseAllNotes();
+    songAudioPlayer.releaseAllNotes();
+  }
+
+  /** Back into the run after a 3-2-1, or at once when paused in its own count-in. */
+  function resumeRun() {
+    if (!paused || resumeCount !== null) return;
+    // still before the first note's approach: the canvas's own 3-2-1 is on screen and has yet to
+    // run out, so a second one over it would only count twice
+    if (lastTimestamp + approachMs < 0) {
+      paused = false;
+      return;
+    }
+    resumeCount = 3;
+    resumeTimer = setInterval(() => {
+      if (resumeCount === null || resumeCount <= 1) {
+        clearResume();
+        paused = false;
+        return;
+      }
+      resumeCount -= 1;
+    }, RESUME_STEP_MS);
+  }
+
+  function clearResume() {
+    clearInterval(resumeTimer);
+    resumeTimer = undefined;
+    resumeCount = null;
+  }
+
+  function togglePause() {
+    if (!paused) pauseRun();
+    else if (resumeCount !== null) pauseRun();
+    else resumeRun();
+  }
+
+  /** The pause menu's Quit: the song is left, and the song list comes up for the next one. */
+  function leaveSong() {
+    onStopSong();
+    menu?.openSongs();
   }
 
   function handleTick(timestamp: number) {
     lastTimestamp = timestamp;
     if (!song) return;
-    if (lastTimestamp >= songDuration + 2000) {
-      isPlaying = false;
-      vsrgPlayerStore.showScore();
-      runs.finish(vsrgPlayerStore.score);
-    }
+    if (lastTimestamp >= songDuration + 2000) finishRun();
     if (lastTimestamp >= song.duration || timestamp < 0) return;
     if (audioSong) {
       const notes = audioSong.tickPlayback(timestamp + settings.offset.value);
@@ -210,32 +417,78 @@
     description="Play or practice VSRG songs"
   />
   <PageHeading text={t('home:vsrg_player_name')} />
-  <VsrgPlayerMenu {settings} onSettingsUpdate={handleSettingChange} {onSongSelect} />
+  <VsrgPlayerMenu
+    bind:this={menu}
+    {settings}
+    {hiddenSettings}
+    openerHidden={isPlaying}
+    onSettingsUpdate={handleSettingChange}
+    {onSongSelect}
+    onPickLevel={(from) => (levelChoice = from)}
+    onOpenTimingHelper={() => (timingHelperOpen = true)}
+  />
+  <!-- Both drawn here and not in the menu: the menu's panel is transformed as it slides, and a dialog
+       inside it would be placed against the panel instead of the window. -->
+  {#if levelChoice !== null}
+    {@const from = levelChoice}
+    <VsrgPlayerLevelDialog
+      song={from}
+      keys={madeChartKeys}
+      onKeysChange={(keys) => (madeChartKeys = keys)}
+      onPlay={(level) => playMadeChart(from, level)}
+      onClose={() => (levelChoice = null)}
+    />
+  {/if}
+  {#if timingHelperOpen}
+    <VsrgTimingHelper
+      onApply={(offsetMs) => {
+        setTimingOffset(offsetMs);
+        timingHelperOpen = false;
+      }}
+      onClose={() => (timingHelperOpen = false)}
+    />
+  {/if}
   <div class="vsrg-player-page appear-on-mount">
     <div class="vsrg-player-grid">
       <VsrgPlayerCanvas
-        keyboardLayout={settings.keyboardLayout.value}
+        {keyboardLayout}
         onTick={handleTick}
         maxFps={settings.maxFps.value}
-        scrollSpeed={settings.approachTime.value}
+        scrollSpeed={approachMs}
+        inputOffset={settings.timingOffset.value}
         {onSizeChange}
         {playHitObject}
-        {isPlaying}
+        isPlaying={isPlaying && !paused}
       >
         <!-- inside the canvas, not beside it: the combo sits in the play column's top-left corner
              and the judgment pops up over the falling notes, neither of which is expressible
              against <body>, which is what every other overlay on this page is positioned in. -->
         <VsrgLatestScore />
+        {#if resumeCount !== null}
+          <VsrgPlayerCountDown time={resumeCount} />
+        {/if}
       </VsrgPlayerCanvas>
       <VsrgPlayerKeyboard
-        keyboardLayout={settings.keyboardLayout.value}
+        {keyboardLayout}
         offset={canvasSizes.verticalOffset}
         hitObjectSize={canvasSizes.hitObjectSize}
         verticalOffset={settings.verticalOffset.value}
         horizontalOffset={settings.horizontalOffset.value}
       />
     </div>
-    <VsrgPlayerRight {song} {onStopSong} {onRetrySong} />
+    <VsrgPlayerRight
+      {song}
+      running={isPlaying}
+      {paused}
+      resuming={resumeCount !== null}
+      onPause={pauseRun}
+      onResume={resumeRun}
+      onRestart={onRetrySong}
+      onQuit={leaveSong}
+      {newBest}
+      {timingNote}
+      onAdjustTiming={adjustTiming}
+    />
   </div>
 </AppBackground>
 

@@ -13,7 +13,7 @@ import {
 import {requestIdOf, withRequestId} from '$lib/telemetry/requestIds'
 import {setSinks} from '$lib/telemetry'
 import {logsStore} from '$stores/LogsStore.svelte'
-import {logger, LoggerStatus} from '$stores/LoggerStore.svelte'
+import {logger} from '$stores/LoggerStore.svelte'
 import {openClientService} from '../src/lib/music/clientService'
 import {clsOf, inpOf} from '$lib/telemetry/webVitals'
 
@@ -113,7 +113,7 @@ describe('error reports', () => {
         expect(report).toHaveBeenCalledTimes(1)
         expect(logsStore.logs.at(-1)?.code).toBe('ABCD2345')
         const toast = logger.toasts.at(-1)
-        expect(toast?.type).toBe(LoggerStatus.ERROR)
+        expect(toast?.type).toBe('error')
         expect(toast?.code).toBe('ABCD2345')
     })
 

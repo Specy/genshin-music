@@ -153,8 +153,36 @@ describe('resetScore (full-shape reset)', () => {
             good: 0,
             bad: 0,
             miss: 0,
-            lastScore: {timestamp: 0, type: '', combo: 0},
+            lastScore: {timestamp: 0, type: '', combo: 0, timing: ''},
         })
+        //the run's press errors go with it: a new run's results must not average the last one's
+        expect(vsrgPlayerStore.timingSummary()).toBeNull()
+    })
+})
+
+describe('early and late (incrementScore errorMs)', () => {
+    it('says which way a judged press was off, but not of an Amazing, a miss or a hold tick', () => {
+        vsrgPlayerStore.incrementScore('great', -60)
+        expect(vsrgPlayerStore.score.lastScore.timing).toBe('early')
+        vsrgPlayerStore.incrementScore('good', 90)
+        expect(vsrgPlayerStore.score.lastScore.timing).toBe('late')
+        vsrgPlayerStore.incrementScore('amazing', 12)
+        expect(vsrgPlayerStore.score.lastScore.timing).toBe('')
+        vsrgPlayerStore.incrementScore('miss')
+        expect(vsrgPlayerStore.score.lastScore.timing).toBe('')
+        //a hold's periodic Perfect carries no press, so no error
+        vsrgPlayerStore.incrementScore('perfect')
+        expect(vsrgPlayerStore.score.lastScore.timing).toBe('')
+    })
+
+    it('summarizes only the judged presses, by mean and median (positive is late)', () => {
+        for (const error of [10, 20, 30, 400]) vsrgPlayerStore.incrementScore('great', error)
+        vsrgPlayerStore.incrementScore('miss', 999)
+        vsrgPlayerStore.incrementScore('perfect')
+        const summary = vsrgPlayerStore.timingSummary()
+        expect(summary?.count).toBe(4)
+        expect(summary?.medianMs).toBe(25)
+        expect(summary?.meanMs).toBe(115)
     })
 })
 

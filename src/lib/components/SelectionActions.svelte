@@ -11,6 +11,7 @@
   import IconTrash from '~icons/fa6-solid/trash';
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
   import PlaceIcon from './music/PlaceIcon.svelte';
   import { floatingDropdown } from './utility/floatingDropdown';
   import { folderStore } from '$stores/FoldersStore.svelte';
@@ -65,7 +66,7 @@
 </script>
 
 <FloatingDropdownRow style="padding:0 0.4rem">
-  <IconFolder style="margin-right:0.4rem;flex-shrink:0" />
+  <FloatingDropdownIcon><IconFolder /></FloatingDropdownIcon>
   <select
     class="dropdown-select"
     aria-label={t('menu:move_to_folder')}
@@ -86,7 +87,7 @@
     disabled={busy || places.device.length === 0}
     onclick={() => press(() => moveToAccount(songs))}
   >
-    <IconCloudArrowUp style="margin-right:0.4rem" />
+    <FloatingDropdownIcon><IconCloudArrowUp /></FloatingDropdownIcon>
     <FloatingDropdownText
       text={t('places:move_many_to_account', { number: numbers.format(places.device.length) })}
     />
@@ -96,17 +97,17 @@
     disabled={busy || places.account.length === 0}
     onclick={() => press(() => keepOnDevice(songs))}
   >
-    <PlaceIcon place="device" style="margin-right:0.4rem" />
+    <FloatingDropdownIcon><PlaceIcon place="device" /></FloatingDropdownIcon>
     <FloatingDropdownText
       text={t('places:keep_many_on_device', { number: numbers.format(places.account.length) })}
     />
   </FloatingDropdownRow>
 {/if}
 <FloatingDropdownRow disabled={off} onclick={() => press(() => downloadSongs(songs))}>
-  <IconDownload style="margin-right:0.4rem" />
+  <FloatingDropdownIcon><IconDownload /></FloatingDropdownIcon>
   <FloatingDropdownText text={t('common:download')} />
 </FloatingDropdownRow>
 <FloatingDropdownRow disabled={off} onclick={() => press(() => deleteSongs(songs))}>
-  <IconTrash style="color:#ed4557;margin-right:0.4rem" />
+  <FloatingDropdownIcon><IconTrash style="color:#ed4557" /></FloatingDropdownIcon>
   <FloatingDropdownText text={t('common:delete')} />
 </FloatingDropdownRow>

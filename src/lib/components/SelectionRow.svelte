@@ -63,12 +63,14 @@
     cursor: pointer;
   }
 
+  /* The label's own gap: the same room before the mark's column as after it (App.css
+     `.song-place-slot`). */
   .selection-row-label-with-place {
-    padding-inline-start: 0.8rem;
+    padding-inline-start: 0.375rem;
   }
 
   .selection-row > .song-place-slot {
-    margin-inline-start: 0.8rem;
+    margin-inline-start: 0.375rem;
   }
 
   .song-place-slot + .selection-row-label {

@@ -104,7 +104,7 @@
         });
       }
     } else {
-      logger.error(musicText(message), 8000);
+      logger.error(musicText(message));
     }
   }
 

@@ -93,7 +93,7 @@ export async function moveToAccount(songs: readonly TickedSong[]): Promise<boole
     });
   } catch (error) {
     console.error('music: moving the selected songs failed', error);
-    logger.error(t('places:move_failed'), 8000);
+    logger.error(t('places:move_failed'));
     return false;
   }
 }
@@ -138,7 +138,7 @@ export async function keepOnDevice(songs: readonly TickedSong[]): Promise<boolea
     });
   } catch (error) {
     console.error('music: moving the selected songs failed', error);
-    logger.error(t('places:move_failed'), 8000);
+    logger.error(t('places:move_failed'));
     return false;
   }
 }
@@ -176,7 +176,7 @@ export async function downloadSongs(songs: readonly TickedSong[]): Promise<boole
     logger.success(t('menu:songs_downloaded', { number: format(songs.length) }));
     emit('selection.action', { detail: 'download', value: songs.length });
     if (droppedNotes > 0)
-      logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
+      logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
     return true;
   } catch (error) {
     console.error(error);

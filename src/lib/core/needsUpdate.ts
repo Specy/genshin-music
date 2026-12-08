@@ -61,10 +61,11 @@ export async function checkIfneedsUpdate() {
                 `A New version of the app is available.
                     Please close the app and restart it to update. On the web you need to close all tabs with the app open.
                 ${message ? `\nUpdate Message: "${message}"` : ""}
-                `.trim(), 15000)
+                `.trim()
+                )
         }
         if (urgentMessage) {
-            logger.error(urgentMessage, 15000)
+            logger.error(urgentMessage)
         }
     }
 }

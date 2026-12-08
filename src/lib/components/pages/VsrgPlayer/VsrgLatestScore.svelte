@@ -77,6 +77,14 @@
 >
   {#if data.type}
     {t(`vsrg_player:${data.type}`)}
+    <!-- FAST and SLOW, as the lane games print them under a judgment: which way a press was off, so
+         a player who is always a little late can see it and not only lose Amazings. Not for an
+         Amazing or a miss (the store leaves `timing` empty for those). -->
+    {#if data.timing}
+      <span class={['vsrg-floating-timing', `vsrg-floating-timing-${data.timing}`]}>
+        {t(`vsrg_player:${data.timing}`)}
+      </span>
+    {/if}
   {/if}
 </div>
 <!-- goes blank the moment the result panel opens: that panel prints the run's PEAK combo, while
@@ -113,6 +121,23 @@
     font-size: 2.4rem;
   }
 
+  /* its own colours, not the judgment's (which the readout animates to): early and late have to be
+     told apart at a glance whatever the judgment was, so cool for early and warm for late, as the
+     lane games colour them */
+  .vsrg-floating-timing {
+    display: block;
+    font-size: 0.45em;
+    letter-spacing: 0.05em;
+  }
+
+  .vsrg-floating-timing-early {
+    color: #8ec5ff;
+  }
+
+  .vsrg-floating-timing-late {
+    color: #ffb26b;
+  }
+
   /* the column's own top-left corner, which is only addressable from inside the canvas wrapper */
   .vsrg-floating-combo {
     top: 0.5rem;
@@ -130,6 +155,16 @@
 
     .vsrg-floating-combo {
       font-size: 1.8rem;
+    }
+  }
+
+  /* Upright the column is the whole width on a phone, so its top-left corner is also the window's,
+     where the menu's opener sits (2.5rem wide, 0.5rem in: VsrgPlayerMenu). The combo starts past
+     the opener by its usual 0.75rem, less whatever margin the column already has on a window wider
+     than its 35rem cap (a portrait tablet), where the two never meet and it keeps its 0.75rem. */
+  @media screen and (orientation: portrait) {
+    .vsrg-floating-combo {
+      left: max(0.75rem, 3.75rem - max(0rem, (100vw - 35rem) / 2));
     }
   }
 </style>

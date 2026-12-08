@@ -169,7 +169,7 @@ export class ReviewDraft {
   private say(text: string, kind: 'success' | 'error', toast: boolean = true): void {
     this.said = text;
     if (!toast) return;
-    if (kind === 'success') logger.success(text, 2000);
+    if (kind === 'success') logger.success(text);
     else logger.error(text);
   }
 

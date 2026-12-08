@@ -206,7 +206,7 @@
   let viewWidth = $state(0);
 
   follow.markIn(
-    () => frames,
+    (frame) => frames?.children[frame] ?? null,
     () => shown
   );
 
@@ -504,12 +504,8 @@
   }
 
   /* Its frames sit in the panel as its inner tiles do; the one heard is marked by SheetFrame2.
-     All of them drawn: the frames are cheap, and drawn only near the screen they came in blank,
-     and at a guessed height, under a fast scroll. */
-  .song-sheet-frames :global(.frame-outer-background) {
-    content-visibility: visible;
-  }
-
+     All of them drawn (SheetFrame2 skips none; the Sheet Visualizer skips its own, in blocks): a
+     sheet here is short enough, and a fast scroll meets no blank frames. */
   .song-sheet-frames :global(.frame-outer) {
     border-color: var(--inner-tile);
     background-color: var(--inner-tile);

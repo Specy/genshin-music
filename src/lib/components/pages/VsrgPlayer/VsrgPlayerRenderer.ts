@@ -8,7 +8,7 @@
 // itself. Only isPlaying/scrollSpeed/keyboardLayout/maxFps are pushed reactively via update() (see
 // VsrgPlayerRendererState below); the callbacks are wired once at construction instead and never
 // change identity afterward.
-import { Application, Container, Sprite, type RendererPreference } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, type RendererPreference } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
@@ -96,6 +96,12 @@ export interface VsrgPlayerRendererState {
   // genuine dead field, preserved as dead rather than wired up to something.
   keyboardLayout: VsrgKeyboardLayout;
   maxFps: number;
+  /**
+   * How much earlier than they arrive presses are taken to have been made, in ms (the Timing offset
+   * setting): positive for a person judged late when they press on time. It moves the JUDGING
+   * only - what is drawn stays on the run's clock - and every judging read goes through judgeTime().
+   */
+  inputOffset: number;
 }
 
 export interface VsrgPlayerRendererCallbacks {
@@ -122,6 +128,10 @@ export class VsrgPlayerRenderer {
   // its children on every update rather than diffing incrementally. Added to the stage once in
   // init().
   private readonly hitObjectsContainer = new Container();
+  // THE FIELD THE NOTES FALL THROUGH: the lines between the lanes and each lane's target ring,
+  // under the notes. It changes only with the sizes, the theme and the song's key count, so it is
+  // redrawn by generateCache() (which every one of those passes through), never per frame.
+  private readonly fieldContainer = new Container();
 
   private state: VsrgPlayerRendererState;
 
@@ -181,6 +191,7 @@ export class VsrgPlayerRenderer {
     this.app = await this.createApplication(PIXI_RENDERER_PREFERENCE);
     this.container.appendChild(this.app.canvas);
     this.observeContext(this.app.canvas);
+    this.app.stage.addChild(this.fieldContainer);
     this.app.stage.addChild(this.hitObjectsContainer);
     this.hitObjectsContainer.sortableChildren = true;
 
@@ -255,11 +266,13 @@ export class VsrgPlayerRenderer {
 
     this.contextRecoveryDispose?.();
     this.contextRecoveryDispose = null;
+    oldApp.stage.removeChild(this.fieldContainer);
     oldApp.stage.removeChild(this.hitObjectsContainer);
     this.cache?.destroy();
     this.cache = null;
 
     this.app = replacement;
+    replacement.stage.addChild(this.fieldContainer);
     replacement.stage.addChild(this.hitObjectsContainer);
     if (oldApp.canvas.parentNode) oldApp.canvas.replaceWith(replacement.canvas);
     else this.container.appendChild(replacement.canvas);
@@ -317,7 +330,13 @@ export class VsrgPlayerRenderer {
   // ThrottledEventLoop tick (whose validateHitObjects call ends in a real draw()). Flagged, not
   // fixed - don't add a draw() call here for "responsiveness" without checking the timing.
   private handleKeyboard = (key: KeyboardKey, type: VsrgKeyboardPressType) => {
-    const { renderableHitObjects, timestamp, accuracy } = this;
+    // A PAUSED RUN JUDGES NOTHING. The clock stands still while it is paused (handleTick), so a
+    // press would be judged against the frozen moment: a note sitting on its ring would score
+    // Amazing with the run stopped. A key let go during the pause leaves a hold that was held as
+    // it stood: pressing again after the countdown takes it up, and letting go at its end scores it.
+    if (!this.state.isPlaying) return;
+    const { renderableHitObjects, accuracy } = this;
+    const timestamp = this.judgeTime(this.timestamp);
     // rho = renderable hit object
     const rho = renderableHitObjects.find((r) => r.hitObject.index === key.index);
     if (!rho) return;
@@ -331,7 +350,10 @@ export class VsrgPlayerRenderer {
           rho.status = HitObjectStatus.Pressed;
         }
         this.callbacks.playHitObject(rho.hitObject, rho.instrumentIndex);
-        vsrgPlayerStore.incrementScore(this.getHitRating(rho.hitObject, timestamp));
+        vsrgPlayerStore.incrementScore(
+          this.getHitRating(rho.hitObject, timestamp),
+          timestamp - rho.hitObject.timestamp
+        );
       }
     }
     if (type === 'up') {
@@ -389,6 +411,7 @@ export class VsrgPlayerRenderer {
     });
     const oldCache = this.cache;
     this.cache = newCache;
+    this.drawField();
     this.draw();
     // QUIRK: the previous cache's textures are destroyed only after a 500ms delay ("not sure
     // why pixi reuses textures from the old cache" - old's own TODO, preserved). Destroying
@@ -458,12 +481,21 @@ export class VsrgPlayerRenderer {
     this.callbacks.onTick(timestamp);
   };
 
+  /** The run's clock as the judging reads it: moved by the Timing offset (see `inputOffset`). */
+  private judgeTime(timestamp: number): number {
+    return timestamp - this.state.inputOffset;
+  }
+
   private validateHitObjects = (
     timestamp: number,
     renderableHitObjects: RenderableHitObject[],
     previousTimestamp: number
   ) => {
     const { accuracy } = this;
+    // the misses, the holds and what is kept are judged on the judging clock, as the presses are:
+    // with a positive offset a note is still pressable a little after it is drawn past its ring,
+    // and it must not be called a miss (or dropped) before the press that would hit it can land
+    const judged = this.judgeTime(timestamp);
     // hoisted once, and a PLAIN array: `vsrgPlayerStore.keyboard` is `$state.raw` so that the
     // per-hit-object `keyboard[index]` / `key.isPressed` reads in the loop below - which run on
     // every frame - are plain property reads rather than Proxy traps. Reading it here registers
@@ -474,14 +506,14 @@ export class VsrgPlayerRenderer {
       const key = keyboard[ro.hitObject.index];
       if (!key) continue;
       const isIdle = ro.status === HitObjectStatus.Idle;
-      if (!key.isPressed && isIdle && ro.hitObject.timestamp < timestamp - accuracy) {
+      if (!key.isPressed && isIdle && ro.hitObject.timestamp < judged - accuracy) {
         ro.status = HitObjectStatus.Missed;
         vsrgPlayerStore.incrementScore('miss');
         continue;
       }
       if (key.isPressed && ro.status === HitObjectStatus.Pressed) {
         const pressedTooLong =
-          ro.hitObject.timestamp + ro.hitObject.holdDuration < timestamp - accuracy;
+          ro.hitObject.timestamp + ro.hitObject.holdDuration < judged - accuracy;
         ro.heldScoreTimeout -= timestamp - previousTimestamp;
         if (pressedTooLong) {
           ro.status = HitObjectStatus.Missed;
@@ -496,7 +528,7 @@ export class VsrgPlayerRenderer {
       }
     }
     const filtered = renderableHitObjects.filter(
-      (r) => r.hitObject.timestamp + r.hitObject.holdDuration > timestamp - accuracy
+      (r) => r.hitObject.timestamp + r.hitObject.holdDuration > judged - accuracy
     );
     this.timestamp = timestamp;
     this.renderableHitObjects = filtered;
@@ -514,6 +546,37 @@ export class VsrgPlayerRenderer {
     const previous = this.state;
     this.state = state;
     if (previous.maxFps !== state.maxFps) this.throttledEventLoop.changeMaxFps(state.maxFps);
+  }
+
+  /**
+   * The lanes and their target rings. THE RING IS WHERE A NOTE IS AT THE MOMENT TO PRESS: a note's
+   * bottom edge reaches `height - verticalOffset` exactly at its timestamp (drawHitObjects), so the
+   * ring is the note's own circle drawn at that spot, and pressing when the note covers it is
+   * pressing on time. Its radius and stroke sit inside the note texture's stroke (circle of radius
+   * r - 5, stroke 5, in VsrgPlayerCache), so a note on time hides it entirely and an early or late
+   * press shows a sliver of it. A hold's start cap is centred on the same spot.
+   */
+  private drawField(): void {
+    for (const child of this.fieldContainer.removeChildren()) child.destroy({ children: true });
+    if (!this.app || this.contextLost || this.replacingLostRenderer) return;
+    const { height, keyWidth, hitObjectSize, verticalOffset } = this.sizes;
+    if (keyWidth <= 0 || hitObjectSize <= 0) return;
+    const keys = this.song.keys;
+    const field = new Graphics();
+    // half-pixel x so a 1px line covers one row of pixels instead of blurring across two
+    for (let i = 1; i < keys; i++) {
+      const x = Math.round(i * keyWidth) + 0.5;
+      field.moveTo(x, 0).lineTo(x, height);
+    }
+    field.stroke({ width: 1, color: this.colors.lineColor_10[1], alpha: 0.4 });
+    const radius = hitObjectSize / 2;
+    const centerY = height - verticalOffset - radius;
+    for (let i = 0; i < keys; i++) {
+      field
+        .circle(i * keyWidth + keyWidth / 2, centerY, radius - 5)
+        .stroke({ width: 3, color: this.colors.secondary[1] });
+    }
+    this.fieldContainer.addChild(field);
   }
 
   private draw(): void {

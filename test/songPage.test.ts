@@ -1292,7 +1292,8 @@ describe('reporting', () => {
             {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
             {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
         ])
-        await vi.waitFor(() => expect(toasts().filter(toast => toast === 'Report sent.')).toHaveLength(2))
+        // The same news while it shows is one card, counted.
+        await vi.waitFor(() => expect(logger.toasts.filter(toast => toast.text === 'Report sent.').map(toast => toast.count)).toEqual([2]))
 
         pressMenu('Report').click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())

@@ -13,11 +13,18 @@ export function hasShareLink(id: string | null): boolean {
 }
 
 /**
- * `question`, followed, when one of the songs `ids` is shared by a link, by the warning that its
- * link (or theirs, for more than one song) will stop working: as it is, otherwise.
+ * `question`, followed, when any of the songs `ids` is shared by a link, by the warning that the
+ * links will stop working, said by how many of them have one: its link, for one song; one of them,
+ * for many songs of which one has a link; their links, for more. As it is, otherwise.
  */
 export function withLinkWarning(question: string, ids: readonly (string | null)[]): string {
-  if (!ids.some(hasShareLink)) return question;
-  const warning = ids.length === 1 ? t('share:link_will_end') : t('share:links_will_end');
+  const shared = ids.filter(hasShareLink).length;
+  if (shared === 0) return question;
+  const warning =
+    ids.length === 1
+      ? t('share:link_will_end')
+      : shared === 1
+        ? t('share:one_link_will_end')
+        : t('share:links_will_end');
   return t('share:with_warning', { question, warning });
 }

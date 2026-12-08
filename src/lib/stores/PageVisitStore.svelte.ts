@@ -61,7 +61,7 @@ export function setPageVisited(key: PagesVersionsKeys) {
     const changes = PAGES_VERSIONS[key].changes.map((e) => `- ${e}`).join('\n');
     if (changes) {
       setTimeout(() => {
-        logger.success(`${i18n.t('home:new_changes_to_page')}\n\n${changes}`, 8000);
+        logger.success(`${i18n.t('home:new_changes_to_page')}\n\n${changes}`);
       }, 500);
     }
   }

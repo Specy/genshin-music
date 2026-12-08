@@ -2,6 +2,7 @@
   import { t } from '$i18n/binding.svelte';
   import FloatingDropdownRow from '$cmp/utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '$cmp/utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '$cmp/utility/FloatingDropdownIcon.svelte';
   import IconBackwardStep from '~icons/fa6-solid/backward-step';
   import IconForwardStep from '~icons/fa6-solid/forward-step';
   import IconPlay from '~icons/fa6-solid/play';
@@ -150,28 +151,28 @@
 >
   {#if isSectionStart && canRemoveSectionStart}
     <FloatingDropdownRow onclick={onRemoveSectionStart}>
-      <IconXmark style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconXmark /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:remove_section_start')} />
     </FloatingDropdownRow>
   {:else}
     <FloatingDropdownRow onclick={onSectionStart} disabled={isSectionStart}>
-      <IconBackwardStep style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconBackwardStep /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:section_starts_here')} />
     </FloatingDropdownRow>
   {/if}
   {#if isSectionEnd && canRemoveSectionEnd}
     <FloatingDropdownRow onclick={onRemoveSectionEnd}>
-      <IconXmark style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconXmark /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:remove_section_end')} />
     </FloatingDropdownRow>
   {:else}
     <FloatingDropdownRow onclick={onSectionEnd} disabled={isSectionEnd}>
-      <IconForwardStep style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconForwardStep /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('player:section_ends_here')} />
     </FloatingDropdownRow>
   {/if}
   <FloatingDropdownRow onclick={onGoTo}>
-    <IconPlay style="margin-right:0.4rem" />
+    <FloatingDropdownIcon><IconPlay /></FloatingDropdownIcon>
     <FloatingDropdownText text={t('player:go_to_here')} />
   </FloatingDropdownRow>
 </div>

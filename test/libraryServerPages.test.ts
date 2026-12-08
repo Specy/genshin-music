@@ -223,6 +223,17 @@ describe('a Share Link\'s page on the server', () => {
         expect(error.location).toBe(`/shared/${id}/moonlit-path?x=1`)
     })
 
+    it('is kept by no cache, set once for every answer, the redirect and the 410 included', async () => {
+        const {world, fetch} = await service()
+        const id = await shared(world, 'Moonlit Path')
+        const headers: Record<string, string>[] = []
+        const setHeaders = (set: Record<string, string>) => { headers.push(set) }
+        await loadSharePage({params: {id, slug: 'moonlit-path'}, url: new URL(`http://app.example/shared/${id}/moonlit-path`), fetch, setHeaders})
+        await thrown(() => loadSharePage({params: {id, slug: 'old-name'}, url: new URL(`http://app.example/shared/${id}/old-name`), fetch, setHeaders}))
+        await thrown(() => loadSharePage({params: {id: 'AAAAAAAAAAAAAAAAAAAAAA', slug: undefined}, url: new URL('http://app.example/shared/AAAAAAAAAAAAAAAAAAAAAA'), fetch, setHeaders}))
+        expect(headers).toEqual([{'cache-control': 'no-store'}, {'cache-control': 'no-store'}, {'cache-control': 'no-store'}])
+    })
+
     it('has no slug for a title the check did not let through, never the name inside the file', async () => {
         const {world, fetch} = await service()
         const id = await shared(world, 'Moonlit Path')

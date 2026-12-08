@@ -9,6 +9,7 @@
   import PlaceIcon from './PlaceIcon.svelte';
   import FloatingDropdownRow from '../utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '../utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../utility/floatingDropdown';
   import { syncStore } from '$stores/SyncStore.svelte';
   import { keepOnDevice, moveToAccount, moving } from '$lib/music/places';
@@ -35,7 +36,7 @@
       disabled={moving.has(id)}
       onclick={() => press(id, keepOnDevice)}
     >
-      <PlaceIcon place="device" class="place-menu-icon" style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><PlaceIcon place="device" /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('places:keep_on_device')} />
     </FloatingDropdownRow>
   {:else}
@@ -44,7 +45,7 @@
       disabled={moving.has(id)}
       onclick={() => press(id, moveToAccount)}
     >
-      <IconCloudArrowUp class="place-menu-icon" style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconCloudArrowUp /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('places:move_to_account')} />
     </FloatingDropdownRow>
   {/if}

@@ -80,7 +80,9 @@
     clone.library = libraryOfCopy(parsed.library);
     const id = await songsStore.addSong(clone);
     emit('composer.song.duplicated');
-    sayWithPlace(t('logs:cloned_song', { song_name: data.name }), (text) => logger.log(text), [id]);
+    sayWithPlace(t('logs:cloned_song', { song_name: data.name }), (text) => logger.success(text), [
+      id,
+    ]);
   }
 </script>
 

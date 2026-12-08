@@ -4,7 +4,8 @@
  *
  * Only the nine events GA had before the telemetry module reach it, each under its OLD name and
  * parameters. Page views use the path without query parameters or fragments. A screen shown again
- * after the page was hidden does not count as another page view.
+ * after the page was hidden does not count as another page view. A Share Link's page is sent as
+ * `/shared` alone: the link's ID is the whole of what opens someone's private song [0047].
  */
 import { watchGoogleAnalyticsConsent } from './googleAnalyticsConsent.svelte';
 import type { TelemetryEvent, TelemetrySink } from './sink';
@@ -40,6 +41,15 @@ const scriptId = 'google-analytics-script';
 /** The modes a song is played in, which GA's `song_event` carried as its type. */
 const PLAYED_MODES: ReadonlySet<string> = new Set(['play', 'practice', 'approaching']);
 
+/**
+ * The path GA may see: `path` without its query or fragment, and a Share Link's page as `/shared`
+ * alone (under the App's base path, if any), never with the link's ID or slug.
+ */
+export function shownPath(path: string): string {
+  const bare = path.split(/[?#]/, 1)[0] || '/';
+  return bare.replace(/\/shared\/.*$/, '/shared');
+}
+
 /** GA's old event and parameters for an event of the catalogue, or null for one GA never had. */
 export function toGoogle(
   event: TelemetryEvent,
@@ -48,9 +58,7 @@ export function toGoogle(
 ): [string, GoogleParameters] | null {
   switch (event.name) {
     case 'screen.view':
-      return event.value === 1
-        ? null
-        : ['page_view', { page_title: path().split(/[?#]/, 1)[0] ?? '/' }];
+      return event.value === 1 ? null : ['page_view', { page_title: shownPath(path()) }];
     case 'app.started':
       return ['UI_version', { version }];
     case 'composer.song.created':
@@ -90,7 +98,7 @@ function removeAnalyticsCookies(): void {
 }
 
 function browserPath(): string {
-  return location.pathname;
+  return shownPath(location.pathname);
 }
 
 export function googleAnalytics({
@@ -123,9 +131,9 @@ export function googleAnalytics({
     window.gtag('js', new Date());
     window.gtag('config', configId, {
       send_page_view: false,
-      page_location: location.origin + location.pathname,
+      page_location: location.origin + shownPath(location.pathname),
       page_referrer: '',
-      page_title: location.pathname,
+      page_title: shownPath(location.pathname),
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       cookie_domain: 'none',
@@ -164,9 +172,9 @@ export function googleAnalytics({
       if (google !== null) {
         const [name, parameters] = google;
         window.gtag?.('event', name, {
-          page_location: location.origin + location.pathname,
+          page_location: location.origin + shownPath(location.pathname),
           page_referrer: '',
-          page_title: location.pathname,
+          page_title: shownPath(location.pathname),
           ...parameters,
         });
       }

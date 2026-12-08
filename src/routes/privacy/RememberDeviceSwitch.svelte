@@ -1,0 +1,16 @@
+<script lang="ts">
+  import Switch from '$cmp/inputs/Switch.svelte';
+  // The answer from its own module, so that a test mocking $lib/telemetry's emit still renders
+  // this switch; setConsent (which also tells the sinks) is only read on a press.
+  import { setConsent } from '$lib/telemetry';
+  import { telemetryConsent } from '$lib/telemetry/consent.svelte';
+</script>
+
+<!-- The person's answer about the device ID (ADR-0022, src/lib/telemetry/consent.svelte.ts), on the
+     privacy page and nowhere else: on makes the ID and keeps it with the date, off deletes it at
+     once. Off until the person turns it on, and off again by itself 13 months later (the answer goes
+     back to `unknown`). Google Analytics does not follow it (googleAnalyticsAllowed). -->
+<Switch
+  checked={telemetryConsent.state === 'granted'}
+  onchange={(on) => setConsent(on ? 'granted' : 'denied')}
+/>

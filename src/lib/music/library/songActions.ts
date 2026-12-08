@@ -78,7 +78,7 @@ export async function downloadAndSay(
     if (outcome.already && words === 'new-version')
       sayWithPlace(
         t('library_song:new_version_already', { song_name: song.title }),
-        (text) => logger.success(text, 4000),
+        (text) => logger.success(text),
         [outcome.songId]
       );
     if (!outcome.already) {
@@ -89,8 +89,8 @@ export async function downloadAndSay(
           : words === 'new-version'
             ? t('library_song:new_version_downloaded', { song_name: song.title })
             : t('library:downloaded', { song_name: song.title });
-      sayWithPlace(said, (text) => logger.success(text, 4000), [outcome.songId]);
-      if (outcome.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+      sayWithPlace(said, (text) => logger.success(text), [outcome.songId]);
+      if (outcome.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
     }
     return outcome.songId;
   } catch (error) {
@@ -146,7 +146,7 @@ export async function playPublished(
     return;
   }
   if (!still()) return;
-  if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+  if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
   emit('library.song.opened', { detail: 'play' });
   await playUnsavedInPlayer(opened.song);
 }

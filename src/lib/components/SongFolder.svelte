@@ -15,11 +15,16 @@
   import FloatingDropdown from './utility/FloatingDropdown.svelte';
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
   import FaEllipsisH from './icons/FaEllipsisH.svelte';
   import FolderSyncMark from './music/FolderSyncMark.svelte';
   import TickBox from './inputs/TickBox.svelte';
   import { music } from '$lib/music/switch.svelte';
   import IconSquareCheck from '~icons/fa6-regular/square-check';
+  import IconPen from '~icons/fa6-solid/pen';
+  import IconFilter from '~icons/fa6-solid/filter';
+  import IconDownload from '~icons/fa6-solid/download';
+  import IconTrash from '~icons/fa6-solid/trash';
   import { songSelection } from './songSelection.svelte';
   import { folderTick } from './songSelection';
   import { language } from '$i18n/binding.svelte';
@@ -232,40 +237,16 @@
         {#if selection !== null}
           <!-- Starting the Selection hides this menu with the rest of the folder's own "⋯". -->
           <FloatingDropdownRow onclick={selectSongs} disabled={listedIds.length === 0}>
-            <IconSquareCheck style="margin-right:0.4rem" />
+            <FloatingDropdownIcon><IconSquareCheck /></FloatingDropdownIcon>
             <FloatingDropdownText text={t('menu:select_songs')} />
           </FloatingDropdownRow>
         {/if}
         <FloatingDropdownRow onclick={toggleRename}>
-          <svg
-            stroke="currentColor"
-            fill="currentColor"
-            stroke-width="0"
-            viewBox="0 0 512 512"
-            style="margin-right:0.4rem"
-            height="14"
-            width="14"
-            xmlns="http://www.w3.org/2000/svg"
-            ><path
-              d="M290.74 93.24l128.02 128.02-277.99 277.99-114.14 12.6C11.35 513.54-1.56 500.62.14 485.34l12.7-114.22 277.9-277.88zm207.2-19.06l-60.11-60.11c-18.75-18.75-49.16-18.75-67.91 0l-56.55 56.55 128.02 128.02 56.55-56.55c18.75-18.76 18.75-49.16 0-67.91z"
-            /></svg
-          >
+          <FloatingDropdownIcon><IconPen /></FloatingDropdownIcon>
           <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
         </FloatingDropdownRow>
         <FloatingDropdownRow style="padding:0 0.4rem">
-          <svg
-            stroke="currentColor"
-            fill="currentColor"
-            stroke-width="0"
-            viewBox="0 0 512 512"
-            style="margin-right:0.4rem"
-            height="1em"
-            width="1em"
-            xmlns="http://www.w3.org/2000/svg"
-            ><path
-              d="M487.976 0H24.028C2.71 0-8.047 25.866 7.058 40.971L192 225.941V432c0 7.831 3.821 15.17 10.237 19.662l80 55.98C298.02 518.69 320 507.493 320 487.98V225.941l184.947-184.97C520.021 25.896 509.338 0 487.976 0z"
-            /></svg
-          >
+          <FloatingDropdownIcon><IconFilter /></FloatingDropdownIcon>
           <select
             class="dropdown-select"
             aria-label={t('menu:folder_sort')}
@@ -278,35 +259,11 @@
           </select>
         </FloatingDropdownRow>
         <FloatingDropdownRow onclick={downloadFolder}>
-          <svg
-            stroke="currentColor"
-            fill="currentColor"
-            stroke-width="0"
-            viewBox="0 0 512 512"
-            style="margin-right:0.4rem"
-            height="14"
-            width="14"
-            xmlns="http://www.w3.org/2000/svg"
-            ><path
-              d="M216 0h80c13.3 0 24 10.7 24 24v168h87.7c17.8 0 26.7 21.5 14.1 34.1L269.7 378.3c-7.5 7.5-19.8 7.5-27.3 0L90.1 226.1c-12.6-12.6-3.7-34.1 14.1-34.1H192V24c0-13.3 10.7-24 24-24zm296 376v112c0 13.3-10.7 24-24 24H24c-13.3 0-24-10.7-24-24V376c0-13.3 10.7-24 24-24h146.7l49 49c20.1 20.1 52.5 20.1 72.6 0l49-49H488c13.3 0 24 10.7 24 24zm-124 88c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20zm64 0c0-11-9-20-20-20s-20 9-20 20 9 20 20 20 20-9 20-20z"
-            /></svg
-          >
+          <FloatingDropdownIcon><IconDownload /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('common:download')} />
         </FloatingDropdownRow>
         <FloatingDropdownRow onclick={deleteFolder}>
-          <svg
-            stroke="currentColor"
-            fill="currentColor"
-            stroke-width="0"
-            viewBox="0 0 448 512"
-            style="color:#ed4557;margin-right:0.4rem"
-            height="14"
-            width="14"
-            xmlns="http://www.w3.org/2000/svg"
-            ><path
-              d="M432 32H312l-9.4-18.7A24 24 0 0 0 281.1 0H166.8a23.72 23.72 0 0 0-21.4 13.3L136 32H16A16 16 0 0 0 0 48v32a16 16 0 0 0 16 16h416a16 16 0 0 0 16-16V48a16 16 0 0 0-16-16zM53.2 467a48 48 0 0 0 47.9 45h245.8a48 48 0 0 0 47.9-45L416 128H32z"
-            /></svg
-          >
+          <FloatingDropdownIcon><IconTrash style="color:#ed4557" /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('common:delete')} />
         </FloatingDropdownRow>
       </FloatingDropdown>

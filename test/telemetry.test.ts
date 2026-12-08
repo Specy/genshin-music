@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import RememberDeviceRow from '../src/lib/components/settings/RememberDeviceRow.svelte';
+import RememberDeviceSwitch from '../src/routes/privacy/RememberDeviceSwitch.svelte';
 import { emit, setConsent, setSinks, span, type TelemetrySink } from '$lib/telemetry';
 import { answerExpiresAt, CONSENT_KEY, telemetryConsent } from '$lib/telemetry/consent.svelte';
 import { googleAnalytics, toGoogle } from '$lib/telemetry/googleAnalytics';
@@ -168,7 +168,7 @@ describe('consent and the device ID', () => {
 describe('the Remember this device switch', () => {
   it('is off until turned on; on makes the device ID with the date, off deletes it at once', () => {
     const target = document.body.appendChild(document.createElement('div'));
-    const row = mount(RememberDeviceRow, { target });
+    const row = mount(RememberDeviceSwitch, { target });
     try {
       flushSync();
       const button = target.querySelector('button');
@@ -205,7 +205,7 @@ describe('the Remember this device switch', () => {
     const agreed = new Date(2026, 0, 15, 12).getTime();
     telemetryConsent.set('granted', agreed);
     const target = document.body.appendChild(document.createElement('div'));
-    const row = mount(RememberDeviceRow, { target });
+    const row = mount(RememberDeviceSwitch, { target });
     try {
       flushSync();
       const button = target.querySelector('button');

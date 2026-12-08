@@ -17,7 +17,8 @@ vi.mock('../src/lib/stores/AccountStore.svelte', async importOriginal => {
     return {...real, accountStore: new real.AccountStore(testSync, url => { visited.push(url) })}
 })
 
-import {ANA, startHarness, testSync, visited, type Harness} from './musicHarness.svelte'
+import {ANA, clearLibraryKept, startHarness, testSync, visited, type Harness} from './musicHarness.svelte'
+import {encodeSongFile} from '../src/lib/sync/songFile'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
 import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {logger} from '../src/lib/stores/LoggerStore.svelte'
@@ -102,6 +103,60 @@ describe('Share, from a song\'s "⋯"', () => {
         await vi.waitFor(() => expect(testSync.state.links.get(id)).toBe(shown.address.split('/')[4]))
         show(ShareMenuRow, {id, name: 'Starfall Overture', type: 'composed'})
         expect(rows()).toEqual(['Share', 'Stop sharing'])
+    })
+
+    it('makes no link while the song\'s edit has not reached the account, so a link never serves an older version', async () => {
+        harness = await startHarness()
+        const id = await songOf(harness, 'Starfall Overture', 'account')
+        // An edit the account will not take for now: the upload is refused.
+        harness.standIn.limitCall('songs.put', 600)
+        const edited = {...buildComposedSong().serialize(), id, name: 'Starfall Overture', folderId: null, bpm: 99}
+        await harness.engine.songWritten(id, () => harness.device.writeSong(edited), true)
+        shareSong({id, name: 'Starfall Overture', type: 'composed'})
+        await vi.waitFor(() => expect(shareDialog.shown.kind).toBe('failed'))
+        expect(harness.standIn.calls).not.toContain('shares.create')
+        expect(testSync.state.links.has(id)).toBe(false)
+    })
+
+    it('shares an unedited Download by its Library page, read even with no kept copy, with no slug from the person\'s own name', async () => {
+        const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const file = new File([encodeSongFile({...buildComposedSong().serialize(), name: 'Starfall Overture'})], 'song.json.gz', {type: 'application/gzip'})
+        const published = await harness.standIn.addSong({author: BEN.id, title: 'Starfall Overture', file})
+        // The same notes as the Library's version, renamed to anything by the person.
+        const id = await songService.addSong({...buildComposedSong().serialize(), name: 'my private name', library: {downloadedFrom: {id: published, version: 1}}})
+        await clearLibraryKept()
+        shareSong({id, name: 'my private name', type: 'composed'})
+        await vi.waitFor(() => expect(shareDialog.shown.kind).toBe('ready'))
+        const shown = shareDialog.shown
+        if (shown.kind !== 'ready') throw new Error('not ready')
+        expect(new URL(shown.address).pathname).toBe(`/library/song/${published}`)
+        expect(new URL(shown.address).searchParams.get('from')).toBe('share')
+        expect(shown.address).not.toContain('private')
+        expect(harness.standIn.calls).not.toContain('shares.create')
+    })
+
+    it('shares a Download whose Library file cannot be read as the person\'s own, by its link', async () => {
+        const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const file = new File([encodeSongFile({...buildComposedSong().serialize(), name: 'Starfall Overture'})], 'song.json.gz', {type: 'application/gzip'})
+        const published = await harness.standIn.addSong({author: BEN.id, title: 'Starfall Overture', file})
+        harness.standIn.hideSong(published, 'copied')
+        // A Download in the account whose Library version can no longer be read: hidden since.
+        const song = {...buildComposedSong().serialize(), name: 'Starfall Overture', library: {downloadedFrom: {id: published, version: 1}}}
+        const id = await songService.addSong(song)
+        await harness.device.writeSong({...song, id, folderId: null})
+        await harness.engine.songAdded(id, {place: 'account', account: ANA.id})
+        await harness.engine.syncNow()
+        expect((await songService.getSongById(id))?.library?.downloadedFrom?.id).toBe(published)
+        await clearLibraryKept()
+        shareSong({id, name: 'Starfall Overture', type: 'composed'})
+        await vi.waitFor(() => expect(shareDialog.shown.kind).toBe('ready'))
+        const shown = shareDialog.shown
+        if (shown.kind !== 'ready') throw new Error('not ready')
+        expect(shown.address).toMatch(SHARE_ADDRESS)
     })
 
     it('answers the same link when shared again, and offers no row for a chart', async () => {
@@ -204,7 +259,12 @@ describe('Share, from a song\'s "⋯"', () => {
         shareSong({id, name: 'Starfall Overture', type: 'composed'})
         await vi.waitFor(() => expect(testSync.state.links.has(id)).toBe(true))
         expect(withLinkWarning('Delete?', [id])).toBe('Delete?\n\nIts share link will stop working.')
-        expect(withLinkWarning('Delete 2 songs?', [id, 'other'])).toBe('Delete 2 songs?\n\nShare links of these songs will stop working.')
+        // Said by how many of the songs have a link, not by how many songs there are.
+        expect(withLinkWarning('Delete 2 songs?', [id, 'other'])).toBe('Delete 2 songs?\n\nOne of these songs has a share link, which will stop working.')
+        const second = await songOf(harness, 'Moonlit Path', 'account')
+        shareSong({id: second, name: 'Moonlit Path', type: 'composed'})
+        await vi.waitFor(() => expect(testSync.state.links.has(second)).toBe(true))
+        expect(withLinkWarning('Delete 3 songs?', [id, second, 'other'])).toBe('Delete 3 songs?\n\nShare links of these songs will stop working.')
         const keeping = keepOnDevice(id, 'Starfall Overture')
         await answerConfirm(/Its share link will stop working\.$/, false)
         await keeping

@@ -38,6 +38,7 @@
   import FloatingDropdown from './utility/FloatingDropdown.svelte';
   import FloatingDropdownRow from './utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from './utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
   import Tooltip from './utility/Tooltip.svelte';
   import { hasTooltip } from './utility/tooltip';
 
@@ -50,6 +51,7 @@
     openTooltip,
     primaryAction,
     quickActions,
+    details,
     edit,
     renameLocked = false,
     rename = (name, id) => songsStore.renameSong(id, name),
@@ -67,6 +69,11 @@
     openTooltip?: string;
     primaryAction?: { icon: Component; label: string; showLabel?: boolean; iconSize?: string };
     quickActions?: Snippet<[open: (event: MouseEvent) => void]>;
+    /**
+     * A line under the name, inside the title (so a press on it opens the song too): what a page
+     * shows of its songs beyond their names, such as the VSRG Player's level, lanes and best grade.
+     */
+    details?: Snippet;
     edit?: () => void;
     renameLocked?: boolean;
     rename?: (name: string, id: string) => void;
@@ -96,7 +103,7 @@
 
   function openComposer(event: MouseEvent) {
     const { id, name, type } = song;
-    if (type === 'recorded') logger.warn(t('logs:converting_recorded_to_composed_warning'), 5000);
+    if (type === 'recorded') logger.warn(t('logs:converting_recorded_to_composed_warning'));
     if (id === null || !mustPickFirst(id)) return;
     event.preventDefault();
     void pickFirst(id, name).then((go) => {
@@ -139,7 +146,7 @@
           : serializeForDownload(songService.parseSong(serialized));
       await fileService.downloadSong(file, `${serialized.name}.${APP_NAME.toLowerCase()}sheet`);
       if (droppedNotes > 0) {
-        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
+        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
       }
     } catch (error) {
       console.error(error);
@@ -209,8 +216,17 @@
       {#if placeDescription}
         <span id={descriptionId} hidden>{placeDescription}</span>
       {/if}
-      <span class={['song-row-title-text', hasTooltip(titleTooltip)]}>
+      <span
+        class={[
+          'song-row-title-text',
+          details && 'song-row-title-text-with-details',
+          hasTooltip(titleTooltip),
+        ]}
+      >
         <span class="song-name-text">{song.name}</span>
+        {#if details}
+          <span class="song-row-details">{@render details()}</span>
+        {/if}
         {#if titleTooltip}
           <Tooltip>{titleTooltip}</Tooltip>
         {/if}
@@ -250,11 +266,11 @@
     >
       <SelectMenuRow id={song.id} />
       <FloatingDropdownRow onclick={toggleRename} disabled={renameLocked || song.id === null}>
-        <IconPen style="margin-right:0.4rem" />
+        <FloatingDropdownIcon><IconPen /></FloatingDropdownIcon>
         <FloatingDropdownText text={isRenaming ? t('common:save') : t('common:rename')} />
       </FloatingDropdownRow>
       <FloatingDropdownRow style="padding:0 0.4rem">
-        <IconFolder style="margin-right:0.4rem" />
+        <FloatingDropdownIcon><IconFolder /></FloatingDropdownIcon>
         <select
           class="dropdown-select"
           aria-label={t('menu:song_folder')}
@@ -278,7 +294,7 @@
       {/if}
       {#if edit}
         <FloatingDropdownRow onclick={edit}>
-          <IconEdit style="margin-right:0.4rem" />
+          <FloatingDropdownIcon><IconEdit /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('common:edit_song')} />
         </FloatingDropdownRow>
       {:else if !isChart && song.id !== null}
@@ -288,34 +304,34 @@
           style="padding:0.4rem;min-width:unset;text-decoration:none"
           onclick={openComposer}
         >
-          <IconEdit style="margin-right:0.4rem" />
+          <FloatingDropdownIcon><IconEdit /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('common:edit_song')} />
         </AppLink>
       {/if}
       <FloatingDropdownRow onclick={download}>
-        <IconDownload style="margin-right:0.4rem" />
+        <FloatingDropdownIcon><IconDownload /></FloatingDropdownIcon>
         <FloatingDropdownText text={t('common:download')} />
       </FloatingDropdownRow>
       {#if downloadMidi}
         <FloatingDropdownRow onclick={downloadMidi}>
-          <IconDownload style="margin-right:0.4rem" />
+          <FloatingDropdownIcon><IconDownload /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('common:download_midi')} />
         </FloatingDropdownRow>
       {/if}
       {#if exportAudio}
         <FloatingDropdownRow onclick={exportAudio}>
-          <IconDownload style="margin-right:0.4rem" />
+          <FloatingDropdownIcon><IconDownload /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('menu:export_as_audio')} />
         </FloatingDropdownRow>
       {/if}
       {#if duplicate}
         <FloatingDropdownRow onclick={duplicate}>
-          <IconClone style="margin-right:0.4rem" />
+          <FloatingDropdownIcon><IconClone /></FloatingDropdownIcon>
           <FloatingDropdownText text={t('composer:clone_song')} />
         </FloatingDropdownRow>
       {/if}
       <FloatingDropdownRow onclick={confirmRemoval} disabled={song.id === null}>
-        <IconTrash style="color:#ed4557;margin-right:0.4rem" />
+        <FloatingDropdownIcon><IconTrash style="color:#ed4557" /></FloatingDropdownIcon>
         <FloatingDropdownText text={t('common:delete')} />
       </FloatingDropdownRow>
     </FloatingDropdown>
@@ -357,8 +373,10 @@
     }
   }
 
+  /* The title's own gap (below): the same room before the mark's column as after it (App.css
+     `.song-place-slot`). */
   .song-row-with-place {
-    padding-inline-start: 0.8rem;
+    padding-inline-start: 0.375rem;
   }
 
   .song-row-title {
@@ -378,6 +396,22 @@
 
   .song-row-title-text {
     min-width: 0;
+  }
+
+  .song-row-title-text-with-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-block: 0.375rem;
+  }
+
+  .song-row-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    font-weight: normal;
   }
 
   .song-rename {

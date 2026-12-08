@@ -776,7 +776,7 @@
           song_name: song.name,
           folder_name: t(`menu:${type}`),
         }),
-        (text) => logger.success(text, 4000),
+        (text) => logger.success(text),
         [id]
       );
     } catch (e) {

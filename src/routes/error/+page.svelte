@@ -58,7 +58,7 @@
       fileService.downloadSong([file], `${songName}.${APP_NAME.toLowerCase()}sheet`);
       logger.success(t('logs:song_downloaded'));
       if (droppedNotes > 0)
-        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }), 8000);
+        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_downloading_song'));

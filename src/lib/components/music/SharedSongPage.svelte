@@ -135,6 +135,15 @@
   /** The versions whose file was answered as moved on once: a second time it is a failure. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of the reads, never shown
   const movedOnce = new Set<string>();
+  /**
+   * The version whose file failed because the song moved on, while the page still names it: the
+   * edge keeps a link's page a minute (KEEP_SECONDS.song), so asking for that file again cannot
+   * help. Trying again then reads the page again, and so does a timer once the minute is over.
+   */
+  let staleFile: string | null = null;
+  let staleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A little over the minute the edge keeps a link's page. */
+  const STALE_PAGE_MS = 65_000;
   const keyOf = (of: ShareLinkPage) => `${of.id}:${of.version}`;
   const fileShown = $derived(link !== null && file?.key === keyOf(link) ? file.shown : undefined);
   const song = $derived(fileShown?.ok === true ? fileShown.song : null);
@@ -166,6 +175,7 @@
   onMount(() => {
     return () => {
       alive = false;
+      clearTimeout(staleTimer);
     };
   });
 
@@ -247,6 +257,11 @@
         return;
       }
       file = { key, shown: { ok: false, kind: 'failed' } };
+      staleFile = key;
+      clearTimeout(staleTimer);
+      staleTimer = setTimeout(() => {
+        if (alive && staleFile === key) retryFile();
+      }, STALE_PAGE_MS);
       return;
     }
     if (!read.ok) {
@@ -266,6 +281,21 @@
     }
     if (!alive || req !== fileRequest) return;
     file = { key, shown: { ok: true, song: read.song, facts: worked } };
+  }
+
+  /**
+   * Tries the file again: when it failed because the song moved on, by reading the link's page
+   * again, for the version it names now; otherwise by asking for the same file again.
+   */
+  function retryFile() {
+    if (staleFile !== null) {
+      movedOnce.delete(staleFile);
+      staleFile = null;
+      clearTimeout(staleTimer);
+      reads += 1;
+    } else {
+      fileReads += 1;
+    }
   }
 
   async function readNote(of: string) {
@@ -307,7 +337,7 @@
   ononline={() => {
     online = true;
     if (shown.kind === 'offline' || shown.kind === 'failed') reads += 1;
-    else if (fileShown?.ok === false && fileShown.kind === 'failed') fileReads += 1;
+    else if (fileShown?.ok === false && fileShown.kind === 'failed') retryFile();
   }}
   onoffline={() => (online = false)}
 />
@@ -406,7 +436,7 @@
             </span>
           </span>
           {#if fileShown.kind === 'failed' && online}
-            <AppButton onclick={() => (fileReads += 1)}>{t('library:try_again')}</AppButton>
+            <AppButton onclick={retryFile}>{t('library:try_again')}</AppButton>
           {/if}
         </div>
       {/if}

@@ -7,6 +7,7 @@
   import IconSquareCheck from '~icons/fa6-regular/square-check';
   import FloatingDropdownRow from '../utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '../utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../utility/floatingDropdown';
   import { songSelection } from '../songSelection.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -24,7 +25,7 @@
 
 {#if selection !== null && id !== null}
   <FloatingDropdownRow class="select-menu-row" onclick={() => press(id)}>
-    <IconSquareCheck style="margin-right:0.4rem" />
+    <FloatingDropdownIcon><IconSquareCheck /></FloatingDropdownIcon>
     <FloatingDropdownText text={t('menu:select')} />
   </FloatingDropdownRow>
 {/if}

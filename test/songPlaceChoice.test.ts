@@ -841,7 +841,7 @@ describe('"Move to account" on the account page', () => {
         button('Move').click()
         const said = 'Songs moved to your account: 1\nSongs waiting to sync: 2\nSongs that couldn\'t move: 1. Kept on this device.'
         await vi.waitFor(() => expect(toasts()).toContain(said))
-        expect(error).toHaveBeenCalledWith(said, 8000)
+        expect(error).toHaveBeenCalledWith(said)
 
         // Only what is not none is said.
         hide()

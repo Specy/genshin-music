@@ -122,7 +122,7 @@
            translated: it stays the stored setting value the app switches on, and only the text
            the user reads changes. -->
         {#each data.options as option (option)}
-          <option value={option}>{tNoteNameType(option)}</option>
+          <option value={option}>{tNoteNameType(option)}{data.suffix ?? ''}</option>
         {/each}
       </SettingsSelect>
     {/if}

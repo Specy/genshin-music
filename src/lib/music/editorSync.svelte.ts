@@ -58,19 +58,19 @@ export async function saveEdited(
     case 'saved':
       break;
     case 'kept-apart':
-      logger.warn(t('places:edit_kept_apart', { song_name: name }), 10000);
+      logger.warn(t('places:edit_kept_apart', { song_name: name }));
       break;
     case 'kept-local':
-      logger.warn(t('places:edit_kept_local', { song_name: name }), 10000);
+      logger.warn(t('places:edit_kept_local', { song_name: name }));
       break;
     case 'copied':
       if (saved.why === 'changed')
-        logger.warn(t('places:edit_copied', { song_name: name, copy_name: saved.name }), 12000);
+        logger.warn(t('places:edit_copied', { song_name: name, copy_name: saved.name }));
       else if (saved.why === 'deleted-elsewhere')
-        logger.warn(t('places:edit_deleted_elsewhere', { song_name: name }), 12000);
+        logger.warn(t('places:edit_deleted_elsewhere', { song_name: name }));
       else if (saved.why === 'replaced')
-        logger.warn(t('places:edit_kept_for_update', { copy_name: saved.name }), 15000);
-      else logger.warn(t('places:edit_gone', { song_name: name }), 12000);
+        logger.warn(t('places:edit_kept_for_update', { copy_name: saved.name }));
+      else logger.warn(t('places:edit_gone', { song_name: name }));
       break;
   }
   return next;
@@ -138,5 +138,5 @@ async function look(editor: EditorSession): Promise<void> {
   )
     return;
   editor.parts.reload(newer.song, newer.opened);
-  logger.log(t('places:edit_reloaded', { song_name: newer.song.name }));
+  logger.info(t('places:edit_reloaded', { song_name: newer.song.name }));
 }

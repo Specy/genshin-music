@@ -14,6 +14,7 @@
   import IconRotate from '~icons/fa6-solid/rotate';
   import FloatingDropdownRow from '../../utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '../../utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '../../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../../utility/floatingDropdown';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { guarded } from '$lib/music/songGuard';
@@ -63,10 +64,10 @@
   {@const song = id}
   <FloatingDropdownRow class="music-menu-row" onclick={() => press(song)}>
     {#if again}
-      <IconRotate style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconRotate /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('publish:publish_again')} />
     {:else}
-      <IconGlobe style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconGlobe /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('publish:publish_to_library')} />
     {/if}
   </FloatingDropdownRow>

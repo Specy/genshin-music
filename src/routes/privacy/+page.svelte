@@ -4,19 +4,17 @@
   import AppLink from '$cmp/AppLink.svelte';
   import DefaultPage from '$cmp/shell/DefaultPage.svelte';
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
-  import Switch from '$cmp/inputs/Switch.svelte';
   import { LANGUAGE_COOKIE } from '$i18n/languageChoice';
   import { LEGAL_COPYRIGHT, LEGAL_PRIVACY, LEGAL_TERMS } from '$lib/legal';
   import { documentTitle } from '$lib/seo';
-  import { setConsent } from '$lib/telemetry';
   import { ANSWER_KEPT_MONTHS } from '$lib/telemetry/answerExpiry';
-  import { telemetryConsent } from '$lib/telemetry/consent.svelte';
   import {
     GOOGLE_ANALYTICS_CHOICE_MONTHS,
     googleAnalyticsConsent,
     setGoogleAnalyticsConsent,
   } from '$lib/telemetry/googleAnalyticsConsent.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
+  import RememberDeviceSwitch from './RememberDeviceSwitch.svelte';
 
   const appName = `${game.display.name} Music`;
   const signInCookie = `__Host-${game.id}-music-signin`;
@@ -90,18 +88,15 @@
 
     <h2>Remember this device</h2>
     <p>
-      If you turn on Remember this device, here or at the bottom of the Settings on any page, the
-      App also keeps a random device ID in this browser and sends it with the events. It lets us see
-      that a visit came back, never who you are. The App keeps the device ID for {ANSWER_KEPT_MONTHS}
+      If you turn on Remember this device below, the App also keeps a random device ID in this
+      browser and sends it with the events. It lets us see that a visit came back, never who you
+      are. The App keeps the device ID for {ANSWER_KEPT_MONTHS}
       months from the day you turned it on, then deletes it and turns the switch off, so that you can
       choose again. Turning it off deletes the device ID at once. It is off until you turn it on.
     </p>
     <div class="remember-device">
       <span>Remember this device</span>
-      <Switch
-        checked={telemetryConsent.state === 'granted'}
-        onchange={(on) => setConsent(on ? 'granted' : 'denied')}
-      />
+      <RememberDeviceSwitch />
     </div>
 
     <h2>Error reports</h2>
@@ -174,8 +169,7 @@
     text-underline-offset: 0.15em;
   }
 
-  /* The switch itself, under the paragraph that says what it does (RememberDeviceRow.svelte has
-     the same in every Settings panel). */
+  /* The switch itself, under the paragraph that says what it does. */
   .remember-device {
     display: flex;
     align-items: center;

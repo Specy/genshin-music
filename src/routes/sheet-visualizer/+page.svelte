@@ -1,11 +1,12 @@
 <script lang="ts">
   import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { onMount, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { game } from '$game';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { isComposedOrRecorded } from '$core/utils/Utilities';
   import { songService } from '$core/Services/SongService';
-  import { VisualSong, sheetTimeline } from '$core/Songs/VisualSong';
+  import { VisualSong, sheetTimeline, type TempoChunk } from '$core/Songs/VisualSong';
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
@@ -54,6 +55,78 @@
   const flattenSpaces = $derived(settings.mergeEmptySpaces.value);
   const multiColor = $derived(settings.multiColorRows.value);
   const framesPerRow = $derived(settings.framesPerRow.value);
+
+  /**
+   * HOW MANY FRAMES A ROW HOLDS. `framesPerRow` is a count, and a count is the wrong unit once the
+   * row it divides is a phone held upright (~361px): the default 7 lands each frame at ~50px, where
+   * the dot grid inside it is a smudge and the note names overlap each other. Upright, a frame
+   * keeps the user's count but never goes under 7rem, which is where a 7-column grid still reads
+   * and a note name still fits its dot; as many of those as the row has room for (at least one),
+   * so the setting still does something upright (fewer frames per row = bigger ones) and only its
+   * top end is clamped away. Counted here rather than by the stylesheet (an auto-fit track list,
+   * before): the blocks below hold whole rows, so the page has to know how long a row is.
+   */
+  const upright = new MediaQuery('screen and (orientation: portrait)');
+  let sheetWidth = $state(0);
+  let remPx = $state(16);
+  const columns = $derived.by(() => {
+    if (!upright.current || sheetWidth <= 0) return framesPerRow;
+    const narrowest = 7 * remPx;
+    if (sheetWidth / framesPerRow >= narrowest) return framesPerRow;
+    return Math.max(1, Math.min(framesPerRow, Math.floor(sheetWidth / narrowest)));
+  });
+
+  /**
+   * THE FRAMES IN BLOCKS OF WHOLE ROWS, each block drawn or skipped as one (content-visibility):
+   * the browser keeps track of every skipped box on every frame it draws, and a long song is
+   * thousands of frames (2,737 for one measured), which cost ~4ms each time the page was drawn
+   * while it played. A block is BLOCK_ROWS rows, so a few dozen boxes are tracked instead. A
+   * chunk whose columns straddle two blocks is drawn in two parts (SheetFrame2's from/to).
+   */
+  const BLOCK_ROWS = 8;
+  interface BlockPart {
+    readonly chunk: TempoChunk;
+    /** The chunk's place in the sheet, which with `from` names the part. */
+    readonly index: number;
+    readonly from: number;
+    readonly to: number;
+  }
+  interface Block {
+    readonly rows: number;
+    readonly parts: readonly BlockPart[];
+  }
+  const blockFrames = $derived(columns * BLOCK_ROWS);
+  const blocks = $derived.by((): Block[] => {
+    if (sheet === null) return [];
+    const room = blockFrames;
+    const out: Block[] = [];
+    let parts: BlockPart[] = [];
+    let held = 0;
+    sheet.chunks.forEach((chunk, index) => {
+      const total = chunk.columns.length;
+      let from = 0;
+      while (from < total) {
+        const to = Math.min(total, from + room - held);
+        parts.push({ chunk, index, from, to });
+        held += to - from;
+        from = to;
+        if (held === room) {
+          out.push({ rows: BLOCK_ROWS, parts });
+          parts = [];
+          held = 0;
+        }
+      }
+    });
+    if (held > 0) out.push({ rows: Math.ceil(held / columns), parts });
+    return out;
+  });
+
+  /** The cell drawn for frame `frame` (its place in drawing order), if it is drawn. */
+  function cellAt(frame: number): Element | null {
+    const room = blockFrames;
+    return ref?.children[Math.floor(frame / room)]?.children[frame % room] ?? null;
+  }
+
   const dotColor = $derived(theme.layer('primary', 0.2).toString());
   //read by the frames only while multiColor is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
@@ -64,6 +137,8 @@
   onMount(() => {
     settings = settingsService.getSheetVisualizerSettings();
     setPageVisited('sheetVisualizer');
+    // the App's scale (appScale.ts) is set on the home page, so it holds while this page is open
+    remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   });
 
   function handleSettingChange({ key, data }: SettingUpdate) {
@@ -71,12 +146,12 @@
     // wide each one ends up is a measurement rather than something a threshold can express. This
     // is the guard the old +/- buttons carried - asking for more frames does nothing once the ones
     // on screen are already under 50px - kept here because it is the only place that can see them.
-    // In portrait the stylesheet holds its own floor (7rem a frame), so the measurement below
-    // never falls that far there and this guard simply never fires; the CSS clamp is what stops
-    // the frames shrinking instead.
+    // Upright the page holds its own floor (7rem a frame, `columns`), so the measurement below
+    // never falls that far there and this guard simply never fires; that floor is what stops the
+    // frames shrinking instead.
     if (key === 'framesPerRow' && ref) {
       const requested = data.value as number;
-      const frame = ref.children[0]?.children[0] as HTMLDivElement | undefined;
+      const frame = cellAt(0)?.firstElementChild ?? undefined;
       const width = frame?.getBoundingClientRect().width ?? Infinity;
       if (requested > framesPerRow && width < 50) return;
     }
@@ -181,28 +256,27 @@
     () => sheetTimeline(sheet?.chunks ?? []),
     () => listenKey
   );
-  follow.markIn(
-    () => ref,
-    () => sheet
-  );
+  follow.markIn(cellAt, () => blocks);
 
   /**
    * The heard frame's row centred on the screen when the row changes, as the Player centres its
-   * current frame: the sheet is the page here, so the page scrolls. A row is told by where its
-   * cells stand, the grid's columns being the stylesheet's to choose upright.
+   * current frame: the sheet is the page here, so the page scrolls. A row is told by counting
+   * (`columns` frames a row), so nothing is measured while the song plays.
    */
   let followedRow: number | null = null;
   $effect(() => {
     const frame = follow.frame;
-    const grid = ref;
+    const perRow = columns;
+    void blocks;
     untrack(() => {
-      const cell = frame < 0 ? null : grid?.children[frame];
+      const cell = frame < 0 ? null : cellAt(frame);
       if (!(cell instanceof HTMLElement)) {
         followedRow = null;
         return;
       }
-      if (cell.offsetTop === followedRow) return;
-      followedRow = cell.offsetTop;
+      const row = Math.floor(frame / perRow);
+      if (row === followedRow) return;
+      followedRow = row;
       cell.scrollIntoView({
         block: 'center',
         behavior: 'instant',
@@ -270,20 +344,29 @@
     <!-- THE SHEET ON A PANEL, under the frames and their text only, in the Song Library sheet's
          glass. Only once there is a sheet; printing strips it away (the print block below). -->
     <div class={['sheet-panel', sheet !== null && 'sheet-panel-shown']}>
-      <!-- framesPerRow rides in as a custom property rather than as an inline grid-template-columns,
-         so the portrait rule below can restate the track list (clamping how narrow a frame may get)
-         from the stylesheet instead of having to outrank an inline declaration. -->
+      <!-- The counts ride in as custom properties: `--sheet-columns` for the screen's blocks, and
+           `--frames-per-row` for paper, where the blocks give way to one grid of the user's count. -->
       <div
         class="visualizer-frame-wrapper"
-        style="--frames-per-row:{framesPerRow};--sheet-cols:{game.notes
+        style="--frames-per-row:{framesPerRow};--sheet-columns:{columns};--sheet-cols:{game.notes
           .perRow};--sheet-dot-color:{dotColor};--sheet-row-color-0:{rowColors[0]};--sheet-row-color-1:{rowColors[1]};--sheet-row-color-2:{rowColors[2]}"
         bind:this={ref}
+        bind:clientWidth={sheetWidth}
       >
-        {#if sheet}
-          {#each sheet.chunks as chunk, i (i)}
-            <SheetFrame2 {chunk} rows={3} {keyboardLayout} colorByRow={multiColor} />
-          {/each}
-        {/if}
+        {#each blocks as block, b (b)}
+          <div class="sheet-block" style="--block-rows:{block.rows}">
+            {#each block.parts as part (`${part.index}:${part.from}`)}
+              <SheetFrame2
+                chunk={part.chunk}
+                from={part.from}
+                to={part.to}
+                rows={3}
+                {keyboardLayout}
+                colorByRow={multiColor}
+              />
+            {/each}
+          </div>
+        {/each}
       </div>
       {#if songAsText.trim().length > 0}
         <pre class="text-notation-wrapper">{songAsText}</pre>
@@ -337,13 +420,48 @@
       0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
   }
 
+  /* `--sheet-frame-ratio` is SheetFrame2's shape, set here because a block's height counts it;
+     `cqi` below is this box's width. */
   .visualizer-frame-wrapper {
+    --sheet-frame-ratio: 1.5;
+    --sheet-row-gap: 0.2rem;
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    row-gap: var(--sheet-row-gap);
+    container-type: inline-size;
+  }
+
+  /* A BLOCK OF WHOLE ROWS, drawn only near the screen. Its height is worked out from its width, the
+     frames' shape and its row count rather than read off its frames, so it is the same drawn or
+     skipped: a block coming into sight while the sheet follows a song does not change the page's
+     height. When it did (each frame skipped at a guessed 5rem), every row drawn shrank the page,
+     and the page-tall background behind it (ReadingBackground) was painted again whole each time,
+     several times a second. */
+  .sheet-block {
     display: grid;
+    grid-template-columns: repeat(var(--sheet-columns, 5), minmax(0, 1fr));
     justify-items: center;
-    row-gap: 0.2rem;
-    grid-template-columns: repeat(var(--frames-per-row, 5), 1fr);
-    justify-content: center;
+    row-gap: var(--sheet-row-gap);
+    height: calc(
+      var(--block-rows) * 100cqi / var(--sheet-columns, 5) / var(--sheet-frame-ratio) +
+        (var(--block-rows) - 1) * var(--sheet-row-gap)
+    );
+    content-visibility: auto;
+  }
+
+  /* THE FRAMES AS THE PANEL'S INNER TILES, as the Song Library sheet draws them: SheetFrame2 fills
+     a frame with `--primary`, and the panel under it is `--primary` too (the glass, 70% of it), so
+     left alone a frame had no edge to be seen by. `--inner-tile` is the primary darkened. A rest's
+     frame stays a bare dot on the panel, as SheetFrame2 draws it. Screen only: on paper SheetFrame2
+     draws its frames white with a black border, which this would outrank. The heard frame's accent
+     outline still wins (SheetFrame2's rule is the more specific). :global() because the element is
+     SheetFrame2's. */
+  @media screen {
+    .visualizer-frame-wrapper :global(.frame-outer:not(.visualizer-ball)) {
+      border-color: var(--inner-tile);
+      background-color: var(--inner-tile);
+    }
   }
 
   .text-notation-wrapper {
@@ -386,22 +504,6 @@
       padding-inline: 1.4rem;
     }
 
-    /* THE FRAME-WIDTH FLOOR. `framesPerRow` is a count, and a count is the wrong unit once the
-       row it divides is 361px wide: the default 7 lands each frame at ~50px, where the 7x3 dot
-       grid inside it is a smudge and the note names overlap each other. The track list keeps
-       asking for the user's count (100% / --frames-per-row) but refuses to go under 7rem, which
-       is where a 7-column grid still reads and a note name still fits its dot; auto-fit then
-       fits as many of those as the row has room for, so the setting still does something in
-       portrait (fewer frames per row = bigger ones) and only its top end is clamped away.
-       The outer min(100%, ...) is the guard for a viewport narrower than the floor itself - a
-       track wider than the grid would overflow the page sideways. */
-    .visualizer-frame-wrapper {
-      grid-template-columns: repeat(
-        auto-fit,
-        minmax(min(100%, max(7rem, calc(100% / var(--frames-per-row, 5)))), 1fr)
-      );
-    }
-
     /* The note names are sized for a desktop frame; the portrait ones are wider than that, and
        the text is what a phone reads the sheet by. :global() for the same reason as above - the
        element belongs to SheetFrame2. */
@@ -433,6 +535,16 @@
       background: none !important;
       box-shadow: none !important;
       padding: 0 !important;
+    }
+    /* On paper every frame is drawn, in one grid of the user's count, whatever the screen's
+       blocks held: a block's rows are the screen's, which a page of paper is not. */
+    .visualizer-frame-wrapper {
+      display: grid;
+      grid-template-columns: repeat(var(--frames-per-row, 5), minmax(0, 1fr));
+      justify-items: center;
+    }
+    .sheet-block {
+      display: contents;
     }
   }
 </style>

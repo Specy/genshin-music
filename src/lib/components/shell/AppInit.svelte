@@ -58,12 +58,15 @@
   // Not to be confused with the '/blog' string in the dormant home-popup wiring further down -
   // that one gates the OLD home overlay, not this.
   //
+  // /vsrg-player is NOT on it: upright, its play column takes the whole width and its keys always
+  // sit at the foot of the columns, whatever the Keyboard layout setting says (the route's
+  // `keyboardLayout`), because the side buttons have no room beside a full-width column.
+  //
   // Typed as readonly string[] rather than a const tuple so `.includes()` takes a plain string.
   const LANDSCAPE_ONLY_ROUTES: readonly string[] = [
     '/composer',
     '/player',
     '/vsrg-composer',
-    '/vsrg-player',
     '/zen-keyboard',
   ];
 
@@ -209,7 +212,7 @@
     // Not for a person whose songs are all in their account, once the switch says who that is.
     if (shouldShowBackupWarning)
       remindToBackUp(() => {
-        logger.warn(t('logs:suggest_backup'), 8000);
+        logger.warn(t('logs:suggest_backup'));
         settingsService.setLastBackupWarningTime(Date.now());
       });
   });
@@ -292,7 +295,7 @@
         return;
       }
       if (APP_VERSION !== storedVersion || repeatNotice) {
-        logger.log('Update V' + APP_VERSION + '\n' + UPDATE_MESSAGE, 6000);
+        logger.info('Update V' + APP_VERSION + '\n' + UPDATE_MESSAGE);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
       }

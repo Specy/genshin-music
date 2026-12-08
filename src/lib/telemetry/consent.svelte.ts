@@ -1,8 +1,8 @@
 /**
  * The person's answer about telemetry, and the device ID it allows (ADR-0022). It is given with the
- * "Remember this device" switch, at the bottom of every Settings panel and on /privacy
- * (src/lib/components/settings/RememberDeviceRow.svelte): on is `granted`, off is `denied`, and a
- * switch never turned on, or turned off by the date, is `unknown`. Nothing pops up to ask.
+ * "Remember this device" switch on /privacy (src/routes/privacy/RememberDeviceSwitch.svelte): on is
+ * `granted`, off is `denied`, and a switch never turned on, or turned off by the date, is `unknown`.
+ * Nothing pops up to ask.
  *
  * - `granted`: a device ID is made and kept on the device with the date of agreement, so that the
  *   Collector can see a visit come back. 13 months after the agreement it is deleted and the answer

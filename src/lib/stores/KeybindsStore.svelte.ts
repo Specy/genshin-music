@@ -116,7 +116,9 @@ const defaultShortcuts = {
   },
   vsrg_player: {
     'ShiftLeft+KeyR': createShortcut('restart', false, 'restart_description'),
-    Escape: createShortcut('stop', false, 'stop_description'),
+    // Pause, not stop (2026-12-08): the song is left from the pause menu. A stored rebind of the
+    // old 'stop' is skipped as it loads (load() finds no such name) and pause keeps Escape.
+    Escape: createShortcut('pause', false, 'pause_description'),
   },
   keyboard: Object.fromEntries(
     // Default key row = the default instrument's Shape keyboard Label Set (ADR-0003;

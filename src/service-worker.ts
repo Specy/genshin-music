@@ -37,6 +37,7 @@ import {
   answersWithLibraryShell,
   answersWithOfflinePage,
   isLibraryRenderedPage,
+  isSharedLinkPage,
   keepShell,
   keptShell,
   offlinePage,
@@ -74,6 +75,12 @@ const serwist = new Serwist({
       // place of what the App kept since; with no connection the catch handler answers with the
       // library's shell, which draws them from what the App kept ($lib/offlinePage).
       matcher: ({ request }) => isLibraryRenderedPage(request, workerPlace()),
+      handler: new NetworkOnly(),
+    },
+    {
+      // A Share Link's pages: from the network only, kept by no cache, so that a link ended since is
+      // never opened from a copy; with no connection the offline page answers ($lib/offlinePage).
+      matcher: ({ url }) => isSharedLinkPage(new URL(url), workerPlace()),
       handler: new NetworkOnly(),
     },
     {

@@ -11,6 +11,7 @@
   import IconLinkSlash from '~icons/fa6-solid/link-slash';
   import FloatingDropdownRow from '../utility/FloatingDropdownRow.svelte';
   import FloatingDropdownText from '../utility/FloatingDropdownText.svelte';
+  import FloatingDropdownIcon from '../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../utility/floatingDropdown';
   import { shareSong, stopSharing } from '$lib/music/share.svelte';
   import { shareable } from '$lib/music/shareCase';
@@ -35,7 +36,7 @@
     class="music-menu-row"
     onclick={() => press((returnFocus) => shareSong({ id: song, name, type }, returnFocus))}
   >
-    <IconShareNodes style="margin-right:0.4rem" />
+    <FloatingDropdownIcon><IconShareNodes /></FloatingDropdownIcon>
     <FloatingDropdownText text={t('share:share')} />
   </FloatingDropdownRow>
   {#if shared}
@@ -43,7 +44,7 @@
       class="music-menu-row"
       onclick={() => press(() => void stopSharing(song, name))}
     >
-      <IconLinkSlash style="margin-right:0.4rem" />
+      <FloatingDropdownIcon><IconLinkSlash /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('share:stop_sharing')} />
     </FloatingDropdownRow>
   {/if}

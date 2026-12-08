@@ -1,6 +1,5 @@
 <script lang="ts">
   import SettingsRow from './SettingsRow.svelte';
-  import RememberDeviceRow from './RememberDeviceRow.svelte';
   import AccountRow from '../music/AccountRow.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
@@ -28,7 +27,10 @@
     onUpdate: (data: SettingUpdate) => void;
     /** Disable only settings serialized into the open song during a MIDI import session. */
     songLocked?: boolean;
-    /** Settings rendered by a dedicated control elsewhere in the same panel. */
+    /**
+     * Settings left out: rendered by a dedicated control elsewhere in the same panel, or doing
+     * nothing in the page's current layout.
+     */
     hiddenSettings?: readonly SettingUpdateKey[];
   } = $props();
 
@@ -55,8 +57,7 @@
 </script>
 
 <!-- At the top of every Settings panel: the pages it is in have no room on their rail for the
-     account button. At the bottom of every one: the App's own Privacy section, the same on every
-     page. -->
+     account button. The device-ID switch is not here: it lives on the privacy page alone. -->
 <div class="settings-pane">
   {#if music.on}
     <AccountRow />
@@ -81,12 +82,6 @@
       </div>
     </div>
   {/each}
-  <div class="column">
-    <h2 class="settings-group-title">{t('common:privacy')}</h2>
-    <div class="settings-group-card">
-      <RememberDeviceRow />
-    </div>
-  </div>
 </div>
 
 <style>

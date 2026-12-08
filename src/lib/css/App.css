@@ -1220,7 +1220,7 @@ html:has(.default-page-scroll) {
    wants the rail on the left (the pages that only work that way are the ones the rotate warning
    covers), while a portrait tablet is a wide window that still wants its thumb reach at the
    bottom. This is the same axis the rotate warning above is keyed on, and the two are
-   complementary: on the five warned routes these rules still run, but the overlay covers the page
+   complementary: on the four warned routes these rules still run, but the overlay covers the page
    they reshape, so nobody sees the bar there.
 
    It lands after the two `max-width: 920px` blocks above on purpose - `.menu`'s padding and
@@ -1406,14 +1406,23 @@ html:has(.default-page-scroll) {
   transition: all 0.2s;
 }
 
+/* THE PLACE MARK'S COLUMN, spaced the same on both sides (user, 2026-12-08). The mark is centred
+   in a column as wide as the widest mark (the cloud: PlaceMark's `--place-mark-side` times its ink
+   scale, 1.117rem) with 0.375rem of its own on each side; the row's start padding before it and the
+   gap after it (the title button's, or the row's own for a conflict) are both 0.375rem too. So every
+   mark has as much room before it as after it, and the names still line up from row to row. */
 .song-row:has(> .song-place-slot, > .place-mark) {
-  padding-left: 0.8rem;
+  padding-left: 0.375rem;
 }
 
 .song-place-slot {
   display: inline-flex;
-  flex: 0 0 1.5rem;
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  width: 1.125rem;
+  padding-inline: 0.375rem;
   align-items: center;
+  justify-content: center;
 }
 
 .song-row .place-mark:not(.place-mark-changed) {
@@ -2197,7 +2206,7 @@ select {
 }
 
 .buttons-composer-wrapper-right {
-  grid-template-rows: repeat(4, 1fr);
+  grid-template-rows: repeat(3, 1fr);
 }
 
 .tools-button {
@@ -2406,20 +2415,21 @@ select {
 }
 
 .composer-grid-pro .buttons-composer-wrapper-right {
-  /* FIVE TOOLS AND THE TEMPO SLOT. The tools are capped rather than `1fr`: the row this column is
-     stretched to is the full-height canvas here, so equal fractions would make every tool ~200px
-     tall on a 1080p window. 8rem is what `repeat(4, 1fr)` came out as over the Compressed View's
-     45vh card, so the buttons keep the size they have always had and the column packs from the
+  /* FOUR TOOLS AND THE TEMPO SLOT (the add-page tool moved onto the canvas, past the last column).
+     The tools are capped rather than `1fr`: the row this column is stretched to is the full-height
+     canvas here, so equal fractions would make every tool ~200px tall on a 1080p window. 8rem is
+     what `repeat(4, 1fr)` came out as over the Compressed View's 45vh card when that column held
+     four tools, so the buttons keep the size they have always had and the column packs from the
      top.
 
-     THE SIXTH ROW IS THE TEMPO CHANGERS' (phase E). `1fr` and not `auto` so it also swallows the
+     THE LAST ROW IS THE TEMPO CHANGERS' (phase E). `1fr` and not `auto` so it also swallows the
      column's leftover height and holds them against its bottom edge; because a `1fr` row's minimum
-     is still its content, they keep their own height on a short window and the five `minmax(0, …)`
+     is still its content, they keep their own height on a short window and the four `minmax(0, …)`
      tools shrink toward them instead of being covered by them.
 
      ...WHICH NEEDS THE COLUMN'S HEIGHT TO BE DEFINITE, and that is what the cap is for. With the
      tempo slot IN FLOW the column's own content would otherwise size the flex row it sits in, and
-     the six rows would make that row - and the page - taller than the window instead of the tools
+     the five rows would make that row - and the page - taller than the window instead of the tools
      shrinking.
 
      THE CAP IS ITS OWN ROW AND NOT A RESTATEMENT OF THE WINDOW (user revision 2026-08-22, the
@@ -2432,7 +2442,7 @@ select {
      in - and the `min-height: 0` on that row's grid item below is what makes the row a plain `1fr`
      rather than something the content can grow. The tempo changers still sit at the window's bottom
      and the canvas still ends higher, above the sliver. */
-  grid-template-rows: repeat(5, minmax(0, 8rem)) 1fr;
+  grid-template-rows: repeat(4, minmax(0, 8rem)) 1fr;
   max-height: 100%;
 }
 
@@ -2798,11 +2808,11 @@ select {
 
   /* THE PRO VIEW ON A PHONE. The bottom-sheet idiom needs nothing here - it is already what a
      phone expects - so this is the ONE place the desktop numbers do not carry over: the tools
-     column's buttons are `flex: 1; width: 100%` in this block and its five rows would otherwise be
-     a fifth of the window each. The sixth row is the tempo slot's, exactly as on the desktop side.
+     column's buttons are `flex: 1; width: 100%` in this block and its four rows would otherwise be
+     a quarter of the window each. The last row is the tempo slot's, exactly as on the desktop side.
 
      4rem IS A CAP AND NOT A SIZE, which is what makes this survive a landscape phone: at 850x420
-     the column has ~374px for five tools and the tempo slot's ~148, so the tools resolve to ~45px
+     the column has ~374px for four tools and the tempo slot's ~148, so the tools resolve to ~53px
      each rather than overflowing into it.
 
      `--pro-sliver-height` is deliberately NOT re-declared here, tempting as a fatter thumb target
@@ -2810,7 +2820,7 @@ select {
      a viewport-width-dependent value would make the canvas and the sheet overlap by the difference
      at exactly the widths where the least room is going spare. */
   .composer-grid-pro .buttons-composer-wrapper-right {
-    grid-template-rows: repeat(5, minmax(0, 4rem)) 1fr;
+    grid-template-rows: repeat(4, minmax(0, 4rem)) 1fr;
   }
 
   /* THE SCRIM'S BAND ON A PHONE (user revision): the same two terms as on the desktop side, with

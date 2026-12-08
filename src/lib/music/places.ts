@@ -244,8 +244,7 @@ export function sayNotKept(notKept: NotKept): void {
   logger.warn(
     notKept.kind === 'account-changed'
       ? t('places:new_song_account_changed')
-      : t('places:new_song_no_room', { reason: noRoomText(notKept) }),
-    8000
+      : t('places:new_song_no_room', { reason: noRoomText(notKept) })
   );
 }
 
@@ -259,18 +258,18 @@ export function copyName(name: string): string {
 
 /** The song `name` was not deleted: it changed while the person was asked (songsStore.removeAsked). */
 export function sayNotRemoved(name: string): void {
-  logger.warn(t('places:not_removed_changed', { song_name: name }), 8000);
+  logger.warn(t('places:not_removed_changed', { song_name: name }));
 }
 
 /** The folder `folderName` was not deleted: `songNames`, in it, changed while the person was asked. */
 export function sayFolderNotRemoved(folderName: string, songNames: readonly string[]): void {
   const songs = new Intl.ListFormat(language(), { type: 'conjunction' }).format(songNames);
-  logger.warn(t('places:folder_not_removed', { folder_name: folderName, songs }), 12000);
+  logger.warn(t('places:folder_not_removed', { folder_name: folderName, songs }));
 }
 
 /** A new roll of the chart `name` was kept apart from it: the chart changed since it was made. */
 export function sayRollKeptApart(name: string): void {
-  logger.warn(t('places:roll_kept_apart', { song_name: name }), 8000);
+  logger.warn(t('places:roll_kept_apart', { song_name: name }));
 }
 
 /** The filter of the Songs panel by place; while signed out it keeps every song. */
@@ -310,16 +309,16 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
       logger.error(musicText({ key: 'signed_out' }));
       return;
     case 'account-changed':
-      logger.error(t('places:account_changed'), 8000);
+      logger.error(t('places:account_changed'));
       return;
     case 'song-changed':
-      logger.warn(t('places:song_changed', { song_name: name }), 8000);
+      logger.warn(t('places:song_changed', { song_name: name }));
       return;
     case 'choose-first':
-      logger.warn(t('places:choose_first', { song_name: name }), 8000);
+      logger.warn(t('places:choose_first', { song_name: name }));
       return;
     case 'no-room':
-      logger.error(noRoomText(outcome), 8000);
+      logger.error(noRoomText(outcome));
       return;
     case 'moved':
       break;
@@ -330,7 +329,7 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
   }
   const refused = outcome.refused.find((song) => song.id === id);
   if (refused !== undefined)
-    logger.error(songRefusalText(refused.refusal, name, syncStore.state.allowance), 8000);
+    logger.error(songRefusalText(refused.refusal, name, syncStore.state.allowance));
   else if (outcome.done.includes(id))
     logger.success(
       t(to === 'account' ? 'places:moved_to_account' : 'places:kept_on_device', { song_name: name })
@@ -339,8 +338,7 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
     logger.warn(
       t(to === 'account' ? 'places:move_waiting_account' : 'places:move_waiting_device', {
         song_name: name,
-      }),
-      8000
+      })
     );
 }
 

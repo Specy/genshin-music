@@ -10,6 +10,7 @@
    */
   import type { Snippet } from 'svelte';
   import FloatingDropdownRow from '../../utility/FloatingDropdownRow.svelte';
+  import FloatingDropdownIcon from '../../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../../utility/floatingDropdown';
 
   let {
@@ -42,7 +43,7 @@
     onclick();
   }}
 >
-  <span class="song-menu-icon" aria-hidden="true">{@render icon()}</span>
+  <FloatingDropdownIcon>{@render icon()}</FloatingDropdownIcon>
   <span class="song-menu-text"
     >{text}
     {#if reason !== null}<span class="song-menu-reason">{reason}</span>{/if}</span
@@ -55,12 +56,6 @@
   :global(.app-button.song-menu-row) {
     justify-content: flex-start;
     text-align: start;
-  }
-
-  .song-menu-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    margin-right: 0.4rem;
   }
 
   /* FloatingDropdownText's size. */

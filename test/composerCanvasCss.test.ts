@@ -617,7 +617,7 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //column has ~374px and the tools alone wanted 5x64 - the tempo buttons covered the View
         //Lock. As the sixth row of the same grid the two cannot overlap at any height.
         const tools = declarationsOf('.composer-grid-pro .buttons-composer-wrapper-right')
-        expect(tools.get('grid-template-rows')).toBe('repeat(5, minmax(0, 8rem)) 1fr')
+        expect(tools.get('grid-template-rows')).toBe('repeat(4, minmax(0, 8rem)) 1fr')
         //...which needs the column's height to be DEFINITE, or the six rows would make the row it
         //sits in taller than the window instead of the tools shrinking. THE CAP IS ITS OWN ROW
         //(user revision 2026-08-22): it was `calc(100vh - 0.4rem)`, the grid's content box worked
@@ -638,7 +638,7 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         )
         //the same six rows below the breakpoint, with the smaller cap that block already had
         expect(mediaBlock(`only screen and (max-width: ${COMPOSER_MOBILE_MAX_WIDTH}px)`)).toContain(
-            'grid-template-rows: repeat(5, minmax(0, 4rem)) 1fr;'
+            'grid-template-rows: repeat(4, minmax(0, 4rem)) 1fr;'
         )
         const tempo = declarationsOf('.composer-grid-pro .tempo-changers-wrapper')
         //`relative` in place of the base rule's `absolute`, which is what puts them IN the column

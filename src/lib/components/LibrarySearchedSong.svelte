@@ -60,7 +60,7 @@
   // Raised on IMPORT only: play() converts too, but nothing is stored and the toast would fire
   // again on every preview.
   function warnIfLostNotes() {
-    if (cacheLostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+    if (cacheLostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
   }
 
   async function download() {

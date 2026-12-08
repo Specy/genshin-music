@@ -9097,8 +9097,13 @@ describe('the Column Ruler', () => {
                 : null
         const hoverFlag = flagNode(1)
         const flag = flagNode(2)
+        //THE CONTENT'S FIRST CHILD is the selected column's overlay carried up through the band
+        //(2026-12-08), drawn under the ticks so they stay legible across it; the ticks come next.
+        const selection = content
+            ? (content.children[0] as unknown as {ops: unknown[][], x: number, visible: boolean})
+            : null
         const ticks = content
-            ? (content.children[0] as unknown as {ops: unknown[][], clears: number})
+            ? (content.children[1] as unknown as {ops: unknown[][], clears: number})
             : null
 
         const geometry = () => {
@@ -9197,6 +9202,9 @@ describe('the Column Ruler', () => {
             hoverVisible: () => hoverFlag?.visible ?? false,
             hoverAlpha: () => hoverFlag?.alpha ?? null,
             hoverOps: () => hoverFlag?.ops ?? [],
+            selectionX: () => selection?.x ?? null,
+            selectionVisible: () => selection?.visible ?? false,
+            selectionOps: () => selection?.ops ?? [],
             xOfColumn,
             hoverColumn(column: number) {
                 band?.emit('pointerover', {
@@ -9453,6 +9461,33 @@ describe('the Column Ruler', () => {
             )
         } finally {
             harness.destroy()
+        }
+    })
+
+    it("carries the selected column's overlay up through the band, in snap mode only", async () => {
+        const harness = await mountRuler()
+        try {
+            //SNAP MODE (the harness' default) puts the overlay on the selected column and hides the
+            //flag, so the band carries the overlay on: one column wide, in column space like the
+            //ticks, filling the band's height
+            const width = harness.columnWidth()
+            expect(harness.selectionVisible()).toBe(true)
+            expect(harness.selectionX()).toBe(SELECTED * width)
+            expect(harness.selectionOps()).toContainEqual(['rect', 0, 0, width, COLUMN_RULER_HEIGHT])
+            //...and it moves with the selection, in the same push that moves the overlay below it
+            harness.selectColumn(SELECTED + 3)
+            harness.push()
+            expect(harness.selectionX()).toBe((SELECTED + 3) * width)
+        } finally {
+            harness.destroy()
+        }
+        //GLIDE MODE has no overlay - the playhead's line and flag are the mark there - so neither
+        //does the band
+        const glide = await mountRuler({smoothScroll: true})
+        try {
+            expect(glide.selectionVisible()).toBe(false)
+        } finally {
+            glide.destroy()
         }
     })
 

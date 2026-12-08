@@ -580,7 +580,8 @@ export const VsrgComposerSettings = {
 } as const satisfies VsrgComposerSettingsType
 
 export type VsrgPlayerSettingsDataType = {
-    approachTime: SettingsNumber
+    scrollSpeed: SettingsSelect<number>
+    timingOffset: SettingsNumber
     maxFps: SettingsSelect<number>
     keyboardLayout: SettingsSelect<VsrgKeyboardLayout>
     offset: SettingsNumber
@@ -593,14 +594,31 @@ export const VsrgPlayerSettings = {
         settingVersion: APP_NAME + 8
     },
     data: {
-        approachTime: {
-            name: "vsrg_player_approach_time",
-            tooltip: "vsrg_player_approach_time_description",
+        //how fast the notes fall, as the rhythm games say it: 1x is the old 2000ms "approaching time"
+        //(VSRG_BASE_APPROACH_MS), 2x half of it. A new key rather than a retyped `approachTime`
+        //(ADR-0019): a stored approach time is dropped and the speed starts at 1x, since a time in
+        //ms is no speed and no option here would hold it
+        scrollSpeed: {
+            name: "vsrg_player_scroll_speed",
+            tooltip: "vsrg_player_scroll_speed_description",
+            type: "select",
+            songSetting: false,
+            value: 1,
+            category: "player_settings",
+            suffix: "×",
+            options: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
+        },
+        //how much earlier than they land the person's presses are taken to be, in ms: positive for
+        //one judged late when they pressed on time (the delay of a touch screen, a habit). Set by
+        //the timing helper and by the results' suggestion, or by hand
+        timingOffset: {
+            name: "vsrg_player_timing_offset",
+            tooltip: "vsrg_player_timing_offset_description",
             type: "number",
-            songSetting: true,
-            increment: 100,
-            threshold: [1, 5000],
-            value: 2000,
+            songSetting: false,
+            increment: 5,
+            threshold: [-300, 300],
+            value: 0,
             category: "player_settings",
         },
         maxFps: {

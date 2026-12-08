@@ -364,6 +364,23 @@ export function frameAt(timeline: SheetTimeline, ms: number): number {
     return frames[low]
 }
 
+/**
+ * When the next frame after `ms` begins, in ms into the song: the first start later than `ms`;
+ * null once the last frame has begun (or no frame has a time). A follower waits until then to
+ * read the clock again, rather than reading it on every frame the screen draws.
+ */
+export function nextFrameStart(timeline: SheetTimeline, ms: number): number | null {
+    const {starts} = timeline
+    let low = 0
+    let high = starts.length
+    while (low < high) {
+        const middle = (low + high) >> 1
+        if (starts[middle] <= ms) low = middle + 1
+        else high = middle
+    }
+    return low < starts.length ? starts[low] : null
+}
+
 
 export class Chunk {
     notes: RecordedNote[] = []

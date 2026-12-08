@@ -10,7 +10,8 @@
   // `inputs/Select.svelte` sibling component.
   //
   // No separate `type` prop: `data.options[0]`'s typeof (below) tells this
-  // whether to parseInt the changed value, since `data` already carries it.
+  // whether to read the changed value back as a number, since `data` already carries it. Number(),
+  // not parseInt: a speed's options are fractions (1.5), and parseInt would read 1.
   //
   // The look, chevron included, is App.css's `.app-select`, like every other select's.
   let {
@@ -34,7 +35,7 @@
         ...data,
         value:
           typeof data.options[0] === 'number'
-            ? parseInt(e.currentTarget.value)
+            ? Number(e.currentTarget.value)
             : e.currentTarget.value,
       },
     });

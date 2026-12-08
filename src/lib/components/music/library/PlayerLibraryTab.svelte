@@ -260,7 +260,7 @@
         );
         return null;
       }
-      if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'), 8000);
+      if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
       return opened.song;
     } catch (error) {
       console.error('library: the song was not played', error);

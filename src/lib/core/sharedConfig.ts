@@ -103,6 +103,12 @@ export const COMPOSER_CACHE_DATA = {
 // it) - it was dead code in the old app too.
 export const VSRG_TEMPO_CHANGER = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.50, 0.25]
 
+/**
+ * How long a note takes to fall the VSRG Player's whole column at a scroll speed of 1x, in ms: the
+ * speed setting divides it (2x falls in half the time). It is the old "approaching time" default.
+ */
+export const VSRG_BASE_APPROACH_MS = 2000
+
 // old Config.ts:841-844 — `export const DEFAULT_VSRG_KEYS_MAP = {4: ["A", "S", "G", "H"], 6: ["A",
 // "S", "D", "G", "H", "J"]}`. Game-independent (both games' VSRG songs share the same 4-key/6-key
 // default layouts) - Phase-4c Task 1 (VsrgPlayerSettings default keyboard-key assignment).

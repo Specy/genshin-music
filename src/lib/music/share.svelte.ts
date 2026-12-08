@@ -30,7 +30,7 @@ import type { MusicError, SignInReturn } from './contract';
 import { signIn } from './account';
 import { messageOf, musicText } from './messages';
 import { holdDialogs } from './noticeDialogs.svelte';
-import { fullText, movedToAccount } from './places';
+import { fullText, markText, markView, movedToAccount } from './places';
 import { shareCase, shareable } from './shareCase';
 import { forgetKeptShare, keepShare, takeKeptShare } from './shareKept';
 import { newSignInMark } from './signInReturn';
@@ -147,19 +147,17 @@ async function share(
       return;
     }
     const downloadedFrom = readSongLibrary(stored.library)?.downloadedFrom?.id ?? null;
-    // Asked every time, reading the version's file when its kept copy went: a Download not known to
-    // be unedited would otherwise be moved to the account as the person's own song.
+    // Asked every time, reading the version's file when its kept copy went, so that an unedited
+    // Download is shared by its Library page rather than moved to the account. When even that
+    // cannot be read (the song taken down, the Listening Limit, no answer), the song is shared as
+    // the person's own, as an edited one is: Share never stops on the Library's file.
     const unedited =
       downloadedFrom === null ? false : await askUnedited(service, id, { read: 'fetched' });
-    if (unedited === null && shareable(type)) {
-      openDialog(null, name, { kind: 'failed', text: t('library:no_answer') }, returnFocus);
-      return;
-    }
     const { state } = syncStore;
     const found = shareCase({
       type,
       downloadedFrom,
-      unedited: unedited ?? undefined,
+      unedited: unedited ?? false,
       session: state.session.kind,
       inAccount: state.songs.has(id),
     });
@@ -174,7 +172,10 @@ async function share(
           name,
           {
             kind: 'ready',
-            address: whole(sharedSongAddress(found.publishedId, name)),
+            // No slug from the person's own name, which nobody checked and which a Download keeps
+            // however it is renamed: the Library page's redirect puts its own title in place,
+            // keeping ?from=share.
+            address: whole(sharedSongAddress(found.publishedId)),
             link: false,
           },
           returnFocus
@@ -194,7 +195,7 @@ async function share(
         const { session } = syncStore.state;
         if (session.kind !== 'refused') return;
         const message = messageOf({ code: 'ACCOUNT_REFUSED', reason: session.reason });
-        if (message !== null) logger.error(musicText(message), 8000);
+        if (message !== null) logger.error(musicText(message));
         return;
       }
     }
@@ -217,9 +218,30 @@ async function shareByLink(id: string, name: string, returnFocus: Element | null
   if (service === null || engine === null) return;
   const session = music.session;
   const request = openDialog(id, name, { kind: 'making' }, returnFocus);
-  const still = () => shareDialog.open === request && music.session === session;
+  // Still this dialog, for the same person. Someone else signed in (another tab) closes it, so that
+  // it never stays on "making" for an account it no longer speaks for.
+  const still = () => {
+    if (shareDialog.open !== request) return false;
+    if (music.session === session) return true;
+    request.close();
+    return false;
+  };
   await engine.syncNow(id);
   if (!still()) return;
+  // A pass resolves whether or not it sent the song: put off, refused (too large, a full account)
+  // or changed on another device, the account still holds an older version, which a link would
+  // serve. The link is made only for a song the account holds as it is here.
+  const mark = markView(syncStore.state, id);
+  if (mark !== null && mark.kind !== 'in-account') {
+    show(request, {
+      kind: 'failed',
+      text:
+        mark.kind === 'waiting' && mark.refusal !== null
+          ? markText(mark, name)
+          : t('share:not_in_account_yet', { song_name: name }),
+    });
+    return;
+  }
   let answer: Awaited<ReturnType<typeof service.shares.create>>;
   try {
     answer = await service.shares.create({ songId: id });
@@ -318,7 +340,7 @@ export async function carryOnSharing(
   if (id === null || syncStore.state.session.kind !== 'signed-in') return;
   const song = await songService.getSongById(id);
   if (song === null) {
-    logger.warn(t('share:song_gone'), 8000);
+    logger.warn(t('share:song_gone'));
     return;
   }
   shareSong({ id, name: song.name, type: song.type }, null);

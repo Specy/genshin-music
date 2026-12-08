@@ -745,6 +745,9 @@
     //the frame popover is a SIBLING of the card (the containing-block trap) - a press on one of
     //its items belongs to this surface, and "Go to here" must not also collapse the view
     if (target.closest?.('.frame-popover')) return;
+    //...and so does a press on the transport that is MEANT to be used while reading the expanded
+    //sheet (user, 2026-12-08): play/pause and the Section slider. Each carries `keeps-sheet-open`.
+    if (target.closest?.('.keeps-sheet-open')) return;
     surface.closing('backdrop');
     collapseFullscreen();
   }

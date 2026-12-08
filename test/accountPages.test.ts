@@ -285,7 +285,8 @@ describe('the account button on the rail', () => {
         show(AccountButton)
         const rail = () => target.querySelector<HTMLButtonElement>('button[aria-label="Account"]')
         expect(rail()?.querySelector('.profile-picture')).toBeNull()
-        expect(rail()?.querySelector<SVGElement>('svg')?.style.fontSize).toBe('1.3rem')
+        //the rail's own user glyph (RailIcon), sized like every other glyph on the rail
+        expect(rail()?.querySelector('svg.rail-icon')).not.toBeNull()
         rail()?.click()
         expect(navigation.goto).toHaveBeenCalledWith('/account')
         harness = await startHarness()

@@ -113,6 +113,10 @@ export async function loadAuthorPage({ params, url, fetch, setHeaders }: PageEve
  * and its page (src/routes/[shared=shared]/+error.svelte) offers the Song Library instead.
  */
 export async function loadSharePage({ params, url, fetch, setHeaders }: PageEvent) {
+  // Kept by no cache, the 410 and the redirect included: a link ends, or opens again with its
+  // Account, and its title changes, at once (decision 0047), and only the service's own minute of
+  // keeping may lag behind. Set once here, for every answer of this page.
+  setHeaders?.({ 'cache-control': 'no-store' });
   const id = readShareLinkIdParam(params.id);
   if (id === null) error(404, 'Not Found');
   const read = await readPublic(
@@ -123,7 +127,7 @@ export async function loadSharePage({ params, url, fetch, setHeaders }: PageEven
   if (read.kind !== 'found') return withoutValue(read);
   const { title } = read.value;
   if (!slugIsCanonical(params.slug, title === null ? '' : slugOf(title)))
-    toCanonical(url, shareLinkAddress(id, title), setHeaders);
+    toCanonical(url, shareLinkAddress(id, title));
   const { default: Page } = await import('$cmp/music/SharedSongPage.svelte');
   return { rendered: { Page, page: read.value } };
 }

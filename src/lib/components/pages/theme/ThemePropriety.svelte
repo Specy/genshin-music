@@ -353,6 +353,16 @@
     margin: 0;
   }
 
+  /* A DRAG ON THE PICKER MUST NOT SCROLL THE PAGE. The library follows a finger with touchstart and
+     touchmove handlers that call preventDefault, but Svelte 5 adds those two events as PASSIVE
+     listeners, so the call does nothing and the page pans under the drag. touch-action is the
+     browser's own answer, given before the touch starts: the colour area and the hue/alpha sliders
+     take every touch themselves. ColorPicker.svelte carries the same rule. */
+  .color-picker-wrapper :global(.picker),
+  .color-picker-wrapper :global(.slider) {
+    touch-action: none;
+  }
+
   .color-picker-row {
     display: flex;
     gap: 0.4rem;

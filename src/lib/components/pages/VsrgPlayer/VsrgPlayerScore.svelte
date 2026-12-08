@@ -4,6 +4,7 @@
   import { vsrgAccuracy, vsrgGrade } from '$stores/vsrgGrade';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import IconArrowsRotate from '~icons/fa6-solid/arrows-rotate';
+  import IconMusic from '~icons/fa6-solid/music';
   import { t } from '$i18n/binding.svelte';
 
   // vsrgPlayerStore.score is a Svelte-reactive $state object, so the template reads below stay
@@ -14,9 +15,20 @@
     //the score: it ends at VsrgPlayerRenderer.onSongPick, whose first act is resetScore(), so the
     //panel dismisses itself as a consequence of the song restarting rather than by being told to.
     onRetrySong: () => void;
+    /** Leaves the song for the song list, as the pause menu's Quit does. */
+    onSongs: () => void;
+    /** The run beat the chart's personal best (VsrgBestsStore): not said of a first run. */
+    newBest: boolean;
+    /**
+     * How far off the run's presses typically were (ms, positive: late), when that is far enough to
+     * be worth moving the Timing offset for, and whether it has been moved by it; null otherwise.
+     */
+    timingNote: { shiftMs: number; applied: boolean } | null;
+    onAdjustTiming: (shiftMs: number) => void;
   }
 
-  let { onRetrySong }: VsrgPlayerScoreProps = $props();
+  let { onRetrySong, onSongs, newBest, timingNote, onAdjustTiming }: VsrgPlayerScoreProps =
+    $props();
 
   //derived, never stored on the score object - see vsrgGrade.ts. Safe to read the tallies here in a
   //way VsrgLatestScore's animation effect is not: a $derived recomputes from its dependencies and
@@ -40,6 +52,10 @@
   <IconArrowsRotate />
 {/snippet}
 
+{#snippet songsIcon()}
+  <IconMusic />
+{/snippet}
+
 <div class="vsrg-player-score">
   <div class="column space-between">
     <div>
@@ -61,6 +77,9 @@
           {t('vsrg_player:accuracy')}: {accuracy}%
         </span>
       </div>
+      {#if newBest}
+        <span class="vsrg-new-best">{t('vsrg_player:new_best')}</span>
+      {/if}
     </div>
     {@render scoreElement(
       t('vsrg_player:amazing'),
@@ -113,7 +132,29 @@
     </div>
     <!-- cssVar, not the default fill: .app-button's own background IS --primary, which is this
          panel's background too, so a plain button would be an invisible rectangle on it. -->
-    <div class="row" style="justify-content:flex-end;grid-area:r">
+    <!-- THE RUN'S TIMING, said once it is over: the lane games' "you hit late", with the fix one press
+         away. Only for a run with enough presses to tell and a lean big enough to matter (the page
+         decides both); the Timing offset can also be set from the settings' timing helper. -->
+    {#if timingNote !== null}
+      <div class="vsrg-timing-note" style="grid-area:t">
+        {#if timingNote.applied}
+          <span>{t('vsrg_player:timing_adjusted', { ms: Math.abs(timingNote.shiftMs) })}</span>
+        {:else}
+          <span>
+            {timingNote.shiftMs > 0
+              ? t('vsrg_player:timing_late', { ms: timingNote.shiftMs })
+              : t('vsrg_player:timing_early', { ms: -timingNote.shiftMs })}
+          </span>
+          <AppButton cssVar="secondary" onclick={() => onAdjustTiming(timingNote.shiftMs)}>
+            {t('vsrg_player:adjust_timing')}
+          </AppButton>
+        {/if}
+      </div>
+    {/if}
+    <div class="row" style="justify-content:flex-end;gap:0.5rem;grid-area:r">
+      <AppButton onclick={onSongs} icon={songsIcon} cssVar="secondary">
+        {t('vsrg_player:songs')}
+      </AppButton>
       <AppButton onclick={onRetrySong} icon={retryIcon} cssVar="accent">
         {t('vsrg_player:retry')}
       </AppButton>
@@ -154,6 +195,7 @@
       'c d'
       'e f'
       'h h'
+      't t'
       'r r';
     gap: 1rem 2rem;
     background-color: var(--primary);
@@ -187,6 +229,27 @@
     font-size: 2.2rem;
     font-weight: bold;
     line-height: 1;
+  }
+
+  .vsrg-new-best {
+    margin-left: auto;
+    align-self: flex-start;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.4rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.9rem;
+    font-weight: bold;
+  }
+
+  .vsrg-timing-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    max-width: 22rem;
+    font-size: 0.95rem;
   }
 
   .vsrg-final-grade-label {

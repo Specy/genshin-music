@@ -140,12 +140,12 @@
     try {
       if (navigator.storage && navigator.storage.persist) {
         if (await navigator.storage.persist()) {
-          logger.success(t('logs:storage_persisted'), 5000);
+          logger.success(t('logs:storage_persisted'));
         }
       }
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:storage_persisted_error'), 5000);
+      logger.error(t('logs:storage_persisted_error'));
     }
   }
 
