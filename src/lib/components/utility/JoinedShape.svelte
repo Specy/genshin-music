@@ -21,6 +21,14 @@
 
   let faceBox = $state<HTMLDivElement>();
 
+  // CUT OFF above a line (the shape's `cut`: a sticky header its button has scrolled under), each
+  // of its parts on its own: anything clipped round the glass would cut its blur off from the page,
+  // and a mask on it is not drawn where it blurs, so the glass's box starts at the line (glassTop);
+  // its edge and its face are clipped; the shadow's clip leaves it out already. Sideways and below,
+  // the clips reach well past the parts.
+  const clipFrom = (top: number) =>
+    shape.cut === null ? undefined : `inset(${Math.max(0, shape.cut - top)}px -64px -64px -64px)`;
+
   // The face's colour changes softly as it opens, as the button's own does where it is drawn.
   $effect(() => {
     const drawn = faceBox?.firstElementChild;
@@ -40,7 +48,11 @@
   style:width="{shape.box.width}px"
   style:height="{shape.box.height}px"
 >
-  <div class="joined-shape-glass" style:clip-path="path('{shape.clip}')"></div>
+  <div
+    class="joined-shape-glass"
+    style:top="{shape.glassTop}px"
+    style:clip-path="path('{shape.clip}')"
+  ></div>
   <div
     class="joined-shape-shadow"
     style:left="{shape.panel.left}px"
@@ -55,6 +67,7 @@
     width={shape.box.width}
     height={shape.box.height}
     viewBox="0 0 {shape.box.width} {shape.box.height}"
+    style:clip-path={clipFrom(0)}
   >
     <path d={shape.edge} style:stroke-width="{shape.strokeWidth}px" />
   </svg>
@@ -67,6 +80,7 @@
       style:top="{shape.face.top}px"
       style:width="{shape.face.width}px"
       style:height="{shape.face.height}px"
+      style:clip-path={clipFrom(shape.face.top)}
     >
       {@render face()}
     </div>

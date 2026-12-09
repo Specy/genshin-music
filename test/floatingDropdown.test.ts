@@ -288,6 +288,49 @@ describe('FloatingDropdown bounded by the screen', () => {
         expect(isOpen()).toBe(false)
     })
 
+    it('goes on under a sticky header its button scrolls under, opening down, and closes once all of it is under', () => {
+        // A folder's header stuck at the top of the panel, 50 tall, across the button.
+        const header = document.createElement('div')
+        header.style.position = 'sticky'
+        target.before(header)
+        let headerBottom = 50
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this === header) return DOMRect.fromRect({x: 0, y: 0, width: 400, height: headerBottom})
+            if (this.classList.contains('floating-dropdown')) return DOMRect.fromRect({x: 0, y: menuTop, width: 40, height: 0})
+            if (this.classList.contains('floating-dropdown-panel')) {
+                return DOMRect.fromRect({x: 0, y: menuTop + 8, width: 200, height: menuHeight})
+            }
+            return DOMRect.fromRect()
+        })
+        menuTop = 100
+        menuHeight = 120
+        toggle()
+        expect(opensUp()).toBe(false)
+        // Its button under the header, and then off the screen: the rest of the menu is still seen.
+        menuTop = 30
+        nextFrame()
+        expect(isOpen()).toBe(true)
+        menuTop = -40
+        nextFrame()
+        expect(isOpen()).toBe(true)
+        // All of it under the header (its bottom at 28).
+        menuTop = -100
+        nextFrame()
+        expect(isOpen()).toBe(false)
+
+        // Opening up, towards the header, it stays over it, and closes once its button is under it.
+        headerBottom = 260
+        menuTop = 300
+        menuHeight = 200
+        toggle()
+        expect(opensUp()).toBe(true)
+        expect(isOpen()).toBe(true)
+        menuTop = 250
+        nextFrame()
+        expect(isOpen()).toBe(false)
+        header.remove()
+    })
+
     // The line that sets the rows of accounts and the Song Library apart is drawn by these styles
     // from the class those rows carry (music-menu-row); which rows carry it, and in which order they
     // come, is tested with the rows themselves (songPlaces.test.ts and songPlacesSwitchOff.test.ts),

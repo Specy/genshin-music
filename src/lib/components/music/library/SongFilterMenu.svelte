@@ -191,8 +191,8 @@
   /**
    * What the shape is drawn from, measured afresh: as the panel opens, and as the panel or the
    * search field change size. The button's end of the field, from its rule to the field's outer
-   * edge, the field's border included, which the shape's outline goes over: square where the field
-   * goes on, as round as the field's end at its end. The neck curves out only across the gap
+   * edge, the field's border included, which the shape's outline goes over: its top corners as round
+   * as the field's end, a tab standing out of the field. The neck curves out only across the gap
    * between the field and the panel, keeping off the field.
    */
   function fit() {
@@ -206,6 +206,8 @@
     const atBox = at.getBoundingClientRect();
     const panelBox = panel.getBoundingClientRect();
     const panelStyle = getComputedStyle(panel);
+    // Both its top corners as round as the field's end: a tab (user, 2026-12-09).
+    const round = lengthPx(getComputedStyle(field).borderTopRightRadius, fieldBox.height);
     const input: JoinedShapeInput = {
       button: {
         left: atBox.left,
@@ -213,10 +215,7 @@
         right: fieldBox.right,
         bottom: fieldBox.bottom,
       },
-      buttonRadius: {
-        left: 0,
-        right: lengthPx(getComputedStyle(field).borderTopRightRadius, fieldBox.height),
-      },
+      buttonRadius: round,
       panel: {
         left: panelBox.left,
         top: panelBox.top,

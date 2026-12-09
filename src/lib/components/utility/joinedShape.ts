@@ -60,6 +60,9 @@ export interface JoinedShapeInput {
   /** How far the neck may curve out into the panel's edge, px, where less than FLARE: to the gap
    *  between the button's container and the panel, so that the curve keeps off the container. */
   flare?: number;
+  /** Where the shape is cut off, in the window's pixels: nothing of it is drawn above this line
+   *  (a sticky header the button has scrolled under, which it goes on under). None: all of it. */
+  cut?: number;
 }
 
 /** A box, in pixels from the corner of what it is placed in. */
@@ -74,8 +77,11 @@ export interface JoinedShape {
   /** Where everything below is drawn: from the panel's padding box (where its absolutely placed
    *  children start), on whole pixels of the window and of the screen. */
   box: Box;
-  /** The glass's clip, from its own box: the shape's box grown GLASS_REACH each side. */
+  /** The glass's clip, from its own box: the shape's box grown GLASS_REACH each side, from its top
+   *  (glassTop) down. */
   clip: string;
+  /** Where the glass's box starts, from the shape's box: GLASS_REACH above it, or the cut. */
+  glassTop: number;
   /** The outline along the middle of the border, from the shape's box, as thick as strokeWidth. */
   edge: string;
   strokeWidth: number;
@@ -90,6 +96,9 @@ export interface JoinedShape {
   cornerRight: number;
   /** How much of the panel's box is not yet open on each side, px: what its rows are clipped to. */
   hidden: Edges;
+  /** Where it is cut off (the input's `cut`), from the shape's box: nothing above it is drawn. Null
+   *  where nothing of it is. */
+  cut: number | null;
 }
 
 /** A corner of the outline, and the radius it is rounded with. */
@@ -193,6 +202,10 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
   // border as laid out, its whole width, though drawn thinner at a scale that is not whole.
   const originX = input.panel.left + input.border;
   const originY = input.panel.top + input.border;
+  // Cut off (input.cut), from the shape's box; the glass's box starts there, its top edge the cut:
+  // a mask on the glass is not drawn where it blurs.
+  const cut = input.cut === undefined || input.cut <= boxTop ? null : input.cut - boxTop;
+  const glassTop = cut ?? -GLASS_REACH;
 
   // The panel as far as it is open, in the window.
   const openTop = up ? middle - L - height : middle + L;
@@ -214,7 +227,8 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
       height: boxBottom - boxTop,
     },
     // Along the middle of the border: the outline's stroke covers the glass's smoothed edge.
-    clip: outline(corners, border / 2, GLASS_REACH - boxLeft, GLASS_REACH - boxTop),
+    clip: outline(corners, border / 2, GLASS_REACH - boxLeft, -glassTop - boxTop),
+    glassTop,
     edge: outline(corners, border / 2, -boxLeft, -boxTop),
     strokeWidth: border,
     panel: {
@@ -225,7 +239,7 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
       radius: [tl, tr, br, bl].map(px).join(' '),
       // The shadow falls only outside the shape: it falls downwards, and under a panel above its
       // button it fell on the neck and the button, a part of the shape darker from a straight line.
-      clip: `${around(panel.right - panel.left, panel.bottom - panel.top, SHADOW_REACH)} ${outline(corners, 0, -panel.left, -panel.top)}`,
+      clip: `${around(panel.right - panel.left, panel.bottom - panel.top, SHADOW_REACH, input.cut === undefined ? undefined : input.cut - panel.top)} ${outline(corners, 0, -panel.left, -panel.top)}`,
     },
     face: {
       left: input.button.left - boxLeft,
@@ -241,12 +255,15 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
       right: input.panel.right - panel.right,
       bottom: input.panel.bottom - panel.bottom,
     },
+    cut,
   };
 }
 
-/** A rectangle `reach` past a box `width` by `height` all round, as a path from the box's corner. */
-function around(width: number, height: number, reach: number): string {
-  const [x0, y0, x1, y1] = [-reach, -reach, width + reach, height + reach].map(n);
+/** A rectangle `reach` past a box `width` by `height` all round, as a path from the box's corner;
+ *  its top no higher than `from` where given. */
+function around(width: number, height: number, reach: number, from?: number): string {
+  const top = Math.max(-reach, from ?? -reach);
+  const [x0, y0, x1, y1] = [-reach, top, width + reach, height + reach].map(n);
   return `M ${x0} ${y0} H ${x1} V ${y1} H ${x0} Z`;
 }
 

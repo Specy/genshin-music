@@ -1778,8 +1778,12 @@
     font-size: 0.8rem;
   }
 
+  /* Short rows (user, 2026-12-09): a speed is one short number, and the list of them was taller
+     than the phone's screen let it be. */
   .app-select-pop-compact .app-select-option {
     justify-content: center;
+    min-height: 1.6rem;
+    padding-block: 0.15rem;
     padding-inline: 0.4rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;

@@ -118,4 +118,25 @@ describe('joinShape: a button and its open panel as one shape', () => {
         // Square on its left.
         expect(arcs({...below, buttonRadius: {left: 0, right: 8}})).toBe(7)
     })
+
+    it('is cut off above a line its button has scrolled under: the glass starts there, the shadow under it', () => {
+        const whole = joinShape(below)!
+        // A sticky header's bottom at 30, across the button (10 to 42).
+        const cut = joinShape({...below, cut: 30})!
+        // The shape's box starts a pixel over the button (9): the line 21px into it.
+        expect(cut.cut).toBe(21)
+        expect(cut.glassTop).toBe(21)
+        expect(whole.cut).toBeNull()
+        expect(whole.glassTop).toBe(-24)
+        // The outline is the same; the glass's clip is moved up with its box, which starts lower.
+        expect(cut.edge).toBe(whole.edge)
+        expect(cut.clip).not.toBe(whole.clip)
+        expect(joinShape({...below, cut: 30 - 45})!.clip).toBe(whole.clip)
+        // Above the shape, nothing is cut.
+        expect(joinShape({...below, cut: 5})!.cut).toBeNull()
+        // Below the panel's top (48), the shadow's clip starts at the line, not 64px above it.
+        const lower = joinShape({...below, cut: 80})!
+        expect(lower.panel.clip.startsWith('M -64 32 ')).toBe(true)
+        expect(whole.panel.clip.startsWith('M -64 -64 ')).toBe(true)
+    })
 })

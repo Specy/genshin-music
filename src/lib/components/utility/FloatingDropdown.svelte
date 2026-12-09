@@ -28,6 +28,7 @@
   import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
   import {
     anchorPin,
+    topCover,
     freeRoom,
     glassBlurs,
     openOver,
@@ -108,6 +109,17 @@
   const pin = anchorPin(`--floating-dropdown-${uid}`);
   let up = $state(false);
   let bound: number | null = $state(null);
+  /**
+   * What covers its button's top as it scrolls (topCover(), found as it opens): a folder's sticky
+   * header, the top of the panel it scrolls in. Opening down, the menu goes UNDER it with its button,
+   * cut off where it ends, and closes once all of it is under it: it scrolls past it as the page
+   * does. Opening up, towards it, the menu stays over it, and closes once its button is under it
+   * (user, 2026-12-09).
+   */
+  let coverTop: (() => number) | null = null;
+  /** Where a bounded menu has more rows past its edge, which fades there (updateFade()). */
+  let fadeTop = $state(false);
+  let fadeBottom = $state(false);
   // The panel is the popover, placed in the window's pixels, with the arrow on its edge facing the
   // button drawn as part of it (so that the two are rounded to the screen's pixels as one). The
   // menu's box is two layers under the rows: its surface (the glass layer), reaching past the box
@@ -190,8 +202,11 @@
     morph?.();
     morph = null;
     fitShape(null);
+    coverTop = null;
     up = false;
     bound = null;
+    fadeTop = false;
+    fadeBottom = false;
     released(instance);
     onClose?.();
   }
@@ -279,6 +294,14 @@
       up = above > below;
       bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below))) - borders;
     }
+    // The bound on the rows at once, not when the page is next drawn: the shape is measured round
+    // the menu just below, and measured round the whole of it, it grew past the screen's edge as
+    // it opened and snapped back to the bound once it had.
+    const maxHeight = bound === null ? '' : `${bound}px`;
+    if (ref.style.maxHeight !== maxHeight) {
+      ref.style.maxHeight = maxHeight;
+      updateFade();
+    }
     const top = up ? null : snap(button.bottom + gap);
     const bottom = up ? snap(window.innerHeight - button.top + gap) : null;
     // Written only when it moved: this runs on every frame while the menu is open.
@@ -308,6 +331,7 @@
       up,
       border: 1,
       radius: menuRadius,
+      cut: up || coverTop === null ? undefined : coverTop(),
     });
   }
 
@@ -339,14 +363,30 @@
       shape = drawn;
     }
     if (!body || !ref) return;
-    if (drawn === null || progress >= 1) {
+    // Its rows cut off with it where it goes under what covers its button.
+    const cut =
+      drawn === null || shapeAt === null || shapeAt.cut === undefined
+        ? 0
+        : Math.max(0, shapeAt.cut - shapeAt.panel.top);
+    if (drawn === null || (progress >= 1 && cut === 0)) {
       body.style.removeProperty('clip-path');
       ref.style.removeProperty('opacity');
       return;
     }
     const hidden = drawn.hidden;
-    body.style.clipPath = `inset(${hidden.top}px ${hidden.right}px ${hidden.bottom}px ${hidden.left}px)`;
-    ref.style.opacity = String(rowsSeen(progress));
+    body.style.clipPath = `inset(${Math.max(hidden.top, cut)}px ${hidden.right}px ${hidden.bottom}px ${hidden.left}px)`;
+    if (progress >= 1) ref.style.removeProperty('opacity');
+    else ref.style.opacity = String(rowsSeen(progress));
+  }
+
+  /** A bounded menu's edges fade where it has more rows past them, as AppSelect's list does. */
+  function updateFade() {
+    if (!ref) return;
+    const view = ref.clientHeight;
+    const total = ref.scrollHeight;
+    const scrolls = bound !== null && total > view + 1;
+    fadeTop = scrolls && ref.scrollTop > 1;
+    fadeBottom = scrolls && ref.scrollTop + view < total - 1;
   }
 
   /** Whether the shape grows: where things can be animated and motion is welcome. */
@@ -384,17 +424,26 @@
     );
   }
 
-  /** Whether the menu's button is hidden, or out of the room the rail leaves (scrolled away). */
+  /**
+   * Whether the menu's button is hidden, or out of the room the rail leaves (scrolled away), or
+   * under what covers its top (coverTop). Opening down, the menu goes under that with its button,
+   * and is open until all of it is under it or above the room: it scrolls on past the button.
+   */
   function buttonGone(): boolean {
     const holder = panel?.parentElement;
     if (holder === null || holder === undefined) return true;
     const button = holder.getBoundingClientRect();
     const room = freeRoom();
+    const above = Math.max(room.top, coverTop?.() ?? -Infinity);
+    // Opening down, the menu's bottom; never above its button's (a menu not drawn has no box).
+    const lowest = up
+      ? button.bottom
+      : Math.max(button.bottom, panel?.getBoundingClientRect().bottom ?? button.bottom);
     return (
       (button.width === 0 && button.height === 0) ||
       button.right <= room.left ||
       button.left >= room.right ||
-      button.bottom <= room.top ||
+      lowest <= above ||
       button.top >= room.bottom
     );
   }
@@ -458,6 +507,7 @@
     if (panel?.parentElement) {
       openOver(instance, panel.parentElement);
       pin.tie(panel, panel.parentElement);
+      coverTop = topCover(panel.parentElement);
       glass = glassBlurs(panel.parentElement);
       const toggleButton = panel.parentElement.querySelector(':scope > button');
       if (toggleButton) {
@@ -473,6 +523,7 @@
     flushSync();
     reveal();
     place();
+    updateFade();
     flushSync();
     if (shape !== null) growShape();
     else unroll();
@@ -598,8 +649,14 @@
       <div class="floating-dropdown-frame" aria-hidden="true"></div>
       <div
         bind:this={ref}
-        class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
+        class={[
+          'floating-dropdown-children',
+          bound !== null && 'floating-dropdown-bounded',
+          fadeTop && 'fade-top',
+          fadeBottom && 'fade-bottom',
+        ]}
         style:max-height={bound === null ? undefined : `${bound}px`}
+        onscroll={updateFade}
       >
         {@render children()}
       </div>
@@ -783,6 +840,54 @@
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--accent) transparent;
+  }
+
+  /* Where more rows are hidden past its edge, the edge fades, as AppSelect's list does (user,
+     2026-12-09): the rows only, not the scrollbar along its side, kept whole by a second layer. */
+  .floating-dropdown-children.fade-top,
+  .floating-dropdown-children.fade-bottom {
+    --fade-top: #000;
+    --fade-bottom: #000;
+    -webkit-mask-image:
+      linear-gradient(
+        to bottom,
+        var(--fade-top) 0,
+        #000 2.25rem,
+        #000 calc(100% - 2.25rem),
+        var(--fade-bottom) 100%
+      ),
+      linear-gradient(#000, #000);
+    mask-image:
+      linear-gradient(
+        to bottom,
+        var(--fade-top) 0,
+        #000 2.25rem,
+        #000 calc(100% - 2.25rem),
+        var(--fade-bottom) 100%
+      ),
+      linear-gradient(#000, #000);
+    -webkit-mask-size:
+      calc(100% - 0.75rem) 100%,
+      0.75rem 100%;
+    mask-size:
+      calc(100% - 0.75rem) 100%,
+      0.75rem 100%;
+    -webkit-mask-position:
+      left top,
+      right top;
+    mask-position:
+      left top,
+      right top;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+  }
+
+  .floating-dropdown-children.fade-top {
+    --fade-top: transparent;
+  }
+
+  .floating-dropdown-children.fade-bottom {
+    --fade-bottom: transparent;
   }
 
   /* Where the rows of accounts and the Song Library (class music-menu-row) sit among the App's

@@ -41,6 +41,47 @@ export function freeRoom(): Room {
 }
 
 /**
+ * Where what covers the top of `control` ends, as the function returned measures it on each call: a
+ * window y, above which `control` is not seen, or -Infinity. What it scrolls under, up to its
+ * scroller: the top edges of the scroller and of what clips it inside the scroller, and what sticks
+ * at the scroller's top before it (a folder's header over its songs) where it is across `control`.
+ * Found once, as a menu opens: a folder of a thousand songs is a thousand looks.
+ */
+export function topCover(control: HTMLElement): () => number {
+  const clips: HTMLElement[] = [];
+  const stickies: HTMLElement[] = [];
+  for (let child = control; child.parentElement !== null; child = child.parentElement) {
+    for (
+      let before = child.previousElementSibling;
+      before;
+      before = before.previousElementSibling
+    ) {
+      if (before instanceof HTMLElement && getComputedStyle(before).position === 'sticky') {
+        stickies.push(before);
+      }
+    }
+    const parent = child.parentElement;
+    const overflow = getComputedStyle(parent).overflowY;
+    if (overflow === 'visible') continue;
+    clips.push(parent);
+    if (overflow === 'auto' || overflow === 'scroll') break;
+  }
+  return () => {
+    const box = control.getBoundingClientRect();
+    let cover = -Infinity;
+    for (const clip of clips)
+      cover = Math.max(cover, clip.getBoundingClientRect().top + clip.clientTop);
+    for (const sticky of stickies) {
+      const over = sticky.getBoundingClientRect();
+      if (over.height > 0 && over.left < box.right && over.right > box.left) {
+        cover = Math.max(cover, over.bottom);
+      }
+    }
+    return cover;
+  };
+}
+
+/**
  * Whether the App's glass blurs where `element` is: under its own default theme only (App.css's
  * GLASS TOKENS; ThemeVars publishes `--glass-filter: none` under any other). A menu or a list
  * drawn as glass asks as it opens, and is solid where this says no.
@@ -175,6 +216,29 @@ const anchoring = typeof CSS !== 'undefined' && CSS.supports('top', 'anchor(bott
 /** Less than this apart, in pixels, where a layer is drawn is where it was wanted: the browser
  *  draws on its own fractions of a pixel, never quite on a device pixel's. */
 const SAME_PLACE = 0.05;
+/** For this long after anything on the page scrolled, in milliseconds, a layer's offsets are left
+ *  as they are (anchorPin's put()): see scrolledAt. */
+const SCROLL_SETTLES = 150;
+/** When something on the page last scrolled (performance.now()), or -Infinity. While a scroller
+ *  scrolls the browser moves an anchored layer with its control itself, off the page's thread, so
+ *  where the page's thread reads the layer as drawn on a frame of a scroll is a step behind or
+ *  ahead of its control: corrected from that, it was put a step off on every such frame and caught
+ *  up only once the scroll stopped (user, 2026-12-09: the menu lagged behind as a phone scrolled).
+ *  A scroll does not move a layer from its control, so the offsets it had hold. */
+let scrolledAt = -Infinity;
+let watchingScrolls = false;
+function watchScrolls(): void {
+  if (watchingScrolls || typeof document === 'undefined') return;
+  watchingScrolls = true;
+  // Scroll events do not bubble; a listener on the capture side hears every scroller's.
+  document.addEventListener(
+    'scroll',
+    () => {
+      scrolledAt = performance.now();
+    },
+    { capture: true, passive: true }
+  );
+}
 
 /**
  * Puts a menu or a list where its place() wants it, its edges written as offsets from its
@@ -184,7 +248,8 @@ const SAME_PLACE = 0.05;
  * page's thread on each frame, a menu trailed a frame or two behind its button and smeared while
  * the side panel scrolled. Each call corrects the offsets from where the layer is drawn, so that
  * what anchor() leaves out (a transform on the control's panel as it slides) still puts it where
- * it is wanted, a frame late as before. `name` is the anchor's, unique to the control.
+ * it is wanted, a frame late as before; not while something scrolls (scrolledAt). `name` is the
+ * anchor's, unique to the control.
  */
 export function anchorPin(name: string) {
   let tied: { layer: HTMLElement; control: HTMLElement } | null = null;
@@ -203,6 +268,7 @@ export function anchorPin(name: string) {
     /** Ties `layer` to `control`, as it opens. */
     tie(layer: HTMLElement, control: HTMLElement): void {
       if (!anchoring) return;
+      watchScrolls();
       tied = { layer, control };
       renew();
     },
@@ -214,6 +280,7 @@ export function anchorPin(name: string) {
       let y = wantedY;
       if (anchoring && last !== null && last.up === up) {
         renew();
+        if (performance.now() - scrolledAt < SCROLL_SETTLES) return;
         const drawn = layer.getBoundingClientRect();
         const offX = spot.left - drawn.left;
         const offY = wantedY - (up ? window.innerHeight - drawn.bottom : drawn.top);
