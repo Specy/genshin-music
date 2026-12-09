@@ -3,6 +3,14 @@
  * itself is the sync engine's (its memory is shared by every tab), so the state is read from
  * SyncStore; this store adds the person's music profile, their notices, and what the last return
  * from the accounts site said. The switch (src/lib/music/switch.svelte.ts) starts it.
+ *
+ * The profile and the notices are read as the App starts only when what was last read of them, in
+ * this tab or kept in the browser by another (AccountKeeper), is ACCOUNT_KEPT_MS old or more: a page
+ * loaded again, or another tab opened, asks the service's Worker for neither while they are fresh.
+ * The account's pages want them newer (ACCOUNT_PAGE_FRESH_MS), and "Try again" reads them at once.
+ * Who is signed in is still asked of the service at every start (SyncEngine.start): sync's calls
+ * name no Account, so that check is what notices another Account signed in in the meantime, as in
+ * the other game's App, before anything is read or sent for the wrong one.
  */
 import type { SignOutOutcome, SyncEngine, SyncState } from '$lib/sync/engine';
 import type { MusicProfile, ProfileId, RefusalReason } from '$lib/sync/service';
@@ -38,11 +46,35 @@ export type SignInRefusal = Extract<
   { readonly code: 'RETURN_NOT_ALLOWED' | 'RATE_LIMITED' | 'INPUT_REFUSED' | 'NO_ANSWER' }
 >;
 
+/** How old the profile and notices read before may be for the App's start to show them, not read them. */
+export const ACCOUNT_KEPT_MS = 15 * 60_000;
+
+/** How old they may be for the account's pages, which read them again past it. */
+export const ACCOUNT_PAGE_FRESH_MS = 60_000;
+
+/** The profile and notices of one Account as last read, at `at` (Date.now). */
+export interface AccountKept {
+  readonly account: ProfileId;
+  readonly at: number;
+  readonly ownProfile: OwnProfile | null;
+  readonly notices: readonly Notice[];
+}
+
+/** Where they are kept for the other tabs and the next page load: one Account's at a time. */
+export interface AccountKeeper {
+  /** What is kept for `account`; null when nothing is, or what is kept is another's. */
+  read(account: ProfileId): Promise<AccountKept | null>;
+  write(kept: AccountKept): void;
+  forget(): void;
+}
+
 /** What was read for one Account from one service, while the store runs: it is theirs alone. */
 interface Loaded {
   readonly service: MusicAppService;
   readonly account: ProfileId;
   readonly run: number;
+  /** When it was read from the service (Date.now), here or by the tab that kept it. */
+  readonly at: number;
   readonly ownProfile: OwnProfile | null;
   readonly notices: readonly Notice[];
 }
@@ -68,6 +100,15 @@ export class AccountStore {
    */
   private markedReturn: { readonly mark: string; readonly said: SignInReturn } | null = null;
   private service: MusicAppService | null = $state.raw(null);
+  private keeper: AccountKeeper | null = null;
+  /** The read of the service under way, which a load asked meanwhile waits for. */
+  private reading: {
+    readonly run: number;
+    readonly account: ProfileId;
+    /** The age it takes what is held or kept up to; 0 when it reads the service whatever. */
+    readonly maxAgeMs: number;
+    readonly done: Promise<void>;
+  } | null = null;
   /** Counts the starts and stops, so that an answer that comes back after one is dropped. */
   private run = $state.raw(0);
   private loaded: Loaded | null = $state.raw(null);
@@ -84,13 +125,16 @@ export class AccountStore {
   private profileChanges = 0;
   private readonly sync: SyncHandle;
   private readonly navigate: (url: string) => void;
+  private readonly now: () => number;
 
   constructor(
     sync: SyncHandle,
-    navigate: (url: string) => void = (url) => window.location.assign(url)
+    navigate: (url: string) => void = (url) => window.location.assign(url),
+    now: () => number = () => Date.now()
   ) {
     this.sync = sync;
     this.navigate = navigate;
+    this.now = now;
   }
 
   get state(): AccountState {
@@ -123,15 +167,19 @@ export class AccountStore {
 
   /**
    * Takes the service to call, and what the address the App opened at says of a return, with the
-   * mark of the sign-in it returns from, if that sign-in was started with one.
+   * mark of the sign-in it returns from, if that sign-in was started with one; and where the profile
+   * and notices are kept for the other tabs and the next page load, if anywhere.
    */
   start = (
     service: MusicAppService,
     signInReturn: SignInReturn | null,
-    mark: string | null = null
+    mark: string | null = null,
+    keeper: AccountKeeper | null = null
   ) => {
     this.run += 1;
     this.service = service;
+    this.keeper = keeper;
+    this.reading = null;
     this.signInReturn = signInReturn;
     this.redirectingToProfile = false;
     this.markedReturn =
@@ -161,6 +209,8 @@ export class AccountStore {
   stop = () => {
     this.run += 1;
     this.service = null;
+    this.keeper = null;
+    this.reading = null;
     this.signInReturn = null;
     this.redirectingToProfile = false;
     this.markedReturn = null;
@@ -220,6 +270,7 @@ export class AccountStore {
     const outcome = await engine.signOut(account);
     if (outcome.kind === 'signed-out') {
       this.loaded = null;
+      this.keeper?.forget();
       emit('account.signed-out', { detail: 'direct' });
     }
     return outcome;
@@ -235,6 +286,7 @@ export class AccountStore {
     const outcome = await engine.finishSignOut(keepWaiting);
     if (outcome.kind === 'signed-out') {
       this.loaded = null;
+      this.keeper?.forget();
       emit('account.signed-out', { detail: keepWaiting ? 'kept' : 'dropped' });
     }
     return outcome;
@@ -247,35 +299,106 @@ export class AccountStore {
   /** Asks the service who is signed in, then reads the profile and the notices again. */
   refresh = async () => {
     await this.sync.engine?.refreshSignIn();
-    await this.load();
+    await this.load(0);
   };
 
   /**
-   * Reads the profile and the notices of the person signed in; keeps what it had for them when
-   * unanswered. An answer that comes back once the store stopped, or for an Account or a service
-   * that is no longer the one, is dropped.
+   * The profile and the notices of the person signed in: what this tab holds, or what the browser
+   * kept, while it is less than `maxAgeMs` old; otherwise read from the service, keeping what it had
+   * for them when unanswered. `0` always reads, as "Try again" asks. A read asked while one is under
+   * way waits for it. An answer that comes back once the store stopped, or for an Account or a
+   * service that is no longer the one, is dropped. With nobody signed in, what was kept goes.
    */
-  load = async () => {
-    const { service, run, profileChanges } = this;
+  load = async (maxAgeMs: number = ACCOUNT_KEPT_MS): Promise<void> => {
+    const { service, run, keeper } = this;
     const account = this.signedInAccount();
     if (service === null || account === null) {
       this.loaded = null;
+      if (service !== null) keeper?.forget();
       return;
     }
+    const held = this.current();
+    if (held !== null && this.fresh(held.at, maxAgeMs)) return;
+    const reading = this.reading;
+    if (maxAgeMs > 0 && reading !== null && reading.run === run && reading.account === account) {
+      await reading.done;
+      // One that took an older copy than this asks for is not enough: this one goes on.
+      return reading.maxAgeMs <= maxAgeMs ? undefined : this.load(maxAgeMs);
+    }
+    const done = this.loadFor(service, keeper, account, run, held, maxAgeMs);
+    this.reading = { run, account, maxAgeMs, done };
+    try {
+      await done;
+    } finally {
+      if (this.reading?.done === done) this.reading = null;
+    }
+  };
+
+  /** Whether what was read at `at` is less than `maxAgeMs` old; never with 0. */
+  private fresh(at: number, maxAgeMs: number): boolean {
+    const age = this.now() - at;
+    return maxAgeMs > 0 && age >= 0 && age < maxAgeMs;
+  }
+
+  /** What the browser kept, when fresh enough and newer than what this tab holds; else a read. */
+  private async loadFor(
+    service: MusicAppService,
+    keeper: AccountKeeper | null,
+    account: ProfileId,
+    run: number,
+    held: Loaded | null,
+    maxAgeMs: number
+  ): Promise<void> {
+    const stored = maxAgeMs > 0 ? ((await keeper?.read(account)) ?? null) : null;
+    if (run !== this.run || service !== this.service || account !== this.signedInAccount()) return;
+    if (
+      stored !== null &&
+      this.fresh(stored.at, maxAgeMs) &&
+      (held === null || stored.at > held.at)
+    ) {
+      this.loaded = {
+        service,
+        account,
+        run,
+        at: stored.at,
+        ownProfile: stored.ownProfile,
+        notices: this.withMarks(stored.notices),
+      };
+      return;
+    }
+    await this.read(service, account, run);
+  }
+
+  /** Reads the profile and the notices from the service, and keeps them when both came. */
+  private async read(service: MusicAppService, account: ProfileId, run: number): Promise<void> {
+    const { profileChanges } = this;
     const [profile, notices] = await Promise.all([service.profile.get(), service.notices.list()]);
     if (run !== this.run || service !== this.service || account !== this.signedInAccount()) return;
     const kept = this.current();
-    this.loaded = {
+    const loaded: Loaded = {
       service,
       account,
       run,
+      at: profile.ok && notices.ok ? this.now() : (kept?.at ?? 0),
       ownProfile:
         profile.ok && profileChanges === this.profileChanges
           ? profile.value
           : (kept?.ownProfile ?? null),
       notices: this.withMarks(notices.ok ? notices.value.notices : (kept?.notices ?? [])),
     };
-  };
+    this.loaded = loaded;
+    if (profile.ok && notices.ok) this.keep(loaded);
+  }
+
+  /** Keeps what this tab holds for the other tabs and the next page load. */
+  private keep(loaded: Loaded): void {
+    this.keeper?.write({
+      account: loaded.account,
+      at: loaded.at,
+      ownProfile: loaded.ownProfile,
+      notices: loaded.notices,
+    });
+  }
 
   /**
    * Changes the person's profile. The profile it answers becomes theirs as the store holds it only
@@ -295,6 +418,7 @@ export class AccountStore {
     if (answer.ok && now !== null && now.run === asked.run && now.account === asked.account) {
       this.profileChanges += 1;
       this.loaded = { ...now, ownProfile: answer.value };
+      this.keep(this.loaded);
     }
     return answer;
   };
@@ -306,7 +430,10 @@ export class AccountStore {
     if (!answer.ok || asked.run !== this.run) return;
     this.markedRead.add(id);
     const now = this.current();
-    if (now !== null) this.loaded = { ...now, notices: this.withMarks(now.notices) };
+    if (now !== null) {
+      this.loaded = { ...now, notices: this.withMarks(now.notices) };
+      this.keep(this.loaded);
+    }
   };
 
   private withMarks(notices: readonly Notice[]): readonly Notice[] {

@@ -31,7 +31,7 @@ import {openAt} from './libraryAddress.svelte'
 import OwnSongsCard from '../src/lib/components/music/library/OwnSongsCard.svelte'
 import OwnSongsPage from '../src/lib/components/music/library/OwnSongsPage.svelte'
 import AccountPage from '../src/lib/components/music/AccountPage.svelte'
-import {averageOf, barPath, barsOf, chartOf, combinedDays, dayWords, daysTotalOf, orderedSongs, OwnFigures, totalsOf} from '../src/lib/music/library/figures.svelte'
+import {averageOf, barPath, barsOf, chartOf, combinedDays, dayWords, daysTotalOf, FIGURES_SHARED_MS, orderedSongs, OwnFigures, totalsOf} from '../src/lib/music/library/figures.svelte'
 import {changesOf, hearTabs, publishedSongsChanged} from '../src/lib/music/library/publishedChanges.svelte'
 import {takeDown} from '../src/lib/music/library/publish.svelte'
 import {music} from '../src/lib/music/switch.svelte'
@@ -127,7 +127,19 @@ beforeEach(() => {
     openAt('/account/songs')
 })
 
+/**
+ * The time moves on by more than a minute, as when the page is opened again later: the reading the
+ * card or page shared no longer serves the next one that opens. (vi.restoreAllMocks puts it back.)
+ */
+const realNow = Date.now
+let minutesLater = 0
+function aMinuteLater() {
+    minutesLater += 1
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + minutesLater * FIGURES_SHARED_MS)
+}
+
 afterEach(async () => {
+    minutesLater = 0
     if (mounted !== null) unmount(mounted)
     mounted = null
     target.remove()
@@ -548,6 +560,7 @@ describe('the page of one\'s figures', () => {
         unmount(mounted ?? {})
         mounted = null
 
+        aMinuteLater()
         harness.standIn.setOffline(true)
         const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         show(OwnSongsPage)
@@ -564,11 +577,61 @@ describe('the page of one\'s figures', () => {
         unmount(mounted ?? {})
         mounted = null
 
+        aMinuteLater()
         spy.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
         show(OwnSongsPage)
         await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('Too many requests. Try again in 30 seconds.'))
         button('Try again').click()
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
+    })
+
+    it('shows the card\'s reading of the last minute with no read of its own, unless the Published Songs changed; "Try again" always reads', async () => {
+        harness = await startHarness()
+        await seedAna(harness)
+        const figures = vi.spyOn(harness.standIn.service.library, 'figures')
+        show(OwnSongsCard)
+        await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
+        expect(figures).toHaveBeenCalledTimes(1)
+        unmount(mounted ?? {})
+        mounted = null
+        // "See all": the page opens with what the card read, and back on the account page, the card.
+        show(OwnSongsPage)
+        expect(all('.own-figures-song')).toHaveLength(3)
+        unmount(mounted ?? {})
+        mounted = null
+        show(OwnSongsCard)
+        expect(all('.own-songs-row')).toHaveLength(3)
+        expect(figures).toHaveBeenCalledTimes(1)
+        unmount(mounted ?? {})
+        mounted = null
+        // A Published Song changed since (here, or heard from another tab): the page reads them.
+        publishedSongsChanged(ANA.id)
+        show(OwnSongsPage)
+        await vi.waitFor(() => expect(figures).toHaveBeenCalledTimes(2))
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
+        unmount(mounted ?? {})
+        mounted = null
+        // Over a minute later, it reads them again.
+        aMinuteLater()
+        show(OwnSongsCard)
+        await vi.waitFor(() => expect(figures).toHaveBeenCalledTimes(3))
+        await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
+        unmount(mounted ?? {})
+        mounted = null
+        // A reading that did not answer serves nothing: "Try again" reads, as the page opened after it.
+        aMinuteLater()
+        figures.mockResolvedValueOnce({ok: false, error: {code: 'RATE_LIMITED', retryAfterSeconds: 30}})
+        show(OwnSongsPage)
+        await vi.waitFor(() => expect(text(field('.own-figures-state'))).toBe('Too many requests. Try again in 30 seconds.'))
+        button('Try again').click()
+        await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
+        expect(figures).toHaveBeenCalledTimes(5)
+        unmount(mounted ?? {})
+        mounted = null
+        // Another session reads its own.
+        music.session += 1
+        show(OwnSongsCard)
+        await vi.waitFor(() => expect(figures).toHaveBeenCalledTimes(6))
     })
 
     it('signed out, goes to the account page', async () => {
@@ -687,6 +750,7 @@ describe('the page of one\'s figures', () => {
         expect(text(field('.own-figures-more-songs'))).toBe('Showing 20 of 1,000 songs Show more')
         unmount(mounted ?? {})
         mounted = null
+        aMinuteLater()
         figures.mockResolvedValueOnce({ok: true, value: {songs: songs.slice(0, OWN_PUBLISHED_LIST_MAX - 1)}})
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-summary .own-figures-fact').map(fact => text(fact))[0]).toBe('999 songs'))

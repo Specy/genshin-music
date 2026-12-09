@@ -521,7 +521,7 @@ describe('one\'s own profile', () => {
         harness = await startHarness()
         await harness.standIn.addSong({author: ANA.id, title: 'Mine', file: fileOf('Mine')})
         harness.standIn.hideProfile(ANA.id, 'impersonation')
-        await accountStore.load()
+        await accountStore.load(0)
         openAt(`/library/author/${ANA.id}`)
         show(AuthorPage)
         // The server answers that there is no such page, as it does for anyone's hidden profile:
@@ -882,7 +882,7 @@ describe('editing one\'s profile', () => {
         type(nameInput(), 'Ana K.')
         // Another device changed the picture since the page opened.
         h.standIn.addAuthor(ANA, 'ana_plays', {picture: 'moon'})
-        await accountStore.load()
+        await accountStore.load(0)
         flushSync()
         expect(accountStore.ownProfile?.picture).toBe('moon')
         expect(nameInput()?.value).toBe('Ana K.')

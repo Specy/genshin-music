@@ -372,6 +372,70 @@ describe('deleting and moving between the two kinds', () => {
         expect(await b.name('s1')).toBe('Oops')
     })
 
+    it('reads the recently deleted songs again only on "always", once older than asked, or once something changed them', async () => {
+        const {a, b, standIn, later} = await signedIn()
+        for (const [id, name] of [['s1', 'One'], ['s2', 'Two'], ['s3', 'Three']] as const) await a.add(id, name, 'account')
+        await a.engine.syncNow()
+        await b.engine.syncNow()
+        const remove = async (on: TestDevice, id: string) => {
+            await on.library.removeSong(id)
+            await on.engine.songRemoved(id)
+            await on.engine.syncNow()
+        }
+        await remove(a, 's1')
+        let seen = standIn.calls.length
+        /** The deleted songs as `a` gives them, and whether it asked the service for them. */
+        const look = async (maxAgeMs: number) => {
+            const songs = (await a.engine.recentlyDeleted(maxAgeMs))?.map(song => song.id).sort()
+            const read = standIn.calls.slice(seen).includes('deletedSongs.list')
+            seen = standIn.calls.length
+            return {songs, read}
+        }
+        expect(await look(60_000)).toEqual({songs: ['s1'], read: true})
+        expect(await look(60_000)).toEqual({songs: ['s1'], read: false})
+        expect(await look(0)).toEqual({songs: ['s1'], read: true})
+        later(60_000)
+        expect(await look(60_000)).toEqual({songs: ['s1'], read: true})
+        // A deletion sent from here.
+        await remove(a, 's2')
+        expect(await look(60_000)).toEqual({songs: ['s1', 's2'], read: true})
+        // One from another device, once this one has read the Account's changes (any tab may).
+        await remove(b, 's3')
+        expect(await look(60_000)).toEqual({songs: ['s1', 's2'], read: false})
+        await a.engine.nudge()
+        expect(await look(60_000)).toEqual({songs: ['s1', 's2', 's3'], read: true})
+        // A restore.
+        expect(await a.engine.restoreDeleted('s1')).toBeNull()
+        seen = standIn.calls.length
+        expect(await look(60_000)).toEqual({songs: ['s2', 's3'], read: true})
+        // Another Account signed in reads its own.
+        standIn.signInAs({id: 'profile-two-abcdef', displayName: 'Two'})
+        await a.engine.refreshSignIn()
+        expect(await look(60_000)).toEqual({songs: [], read: true})
+    })
+
+    it('does not keep a list of recently deleted songs read while a deletion was on its way', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'One', 'account')
+        await a.engine.syncNow()
+        const real = standIn.service.deletedSongs.list
+        let answer = () => {}
+        const answered = new Promise<void>(resolve => { answer = resolve })
+        standIn.service.deletedSongs.list = async () => {
+            const read = await real()
+            await answered
+            return read
+        }
+        const reading = a.engine.recentlyDeleted(60_000)
+        await a.library.removeSong('s1')
+        await a.engine.songRemoved('s1')
+        await a.engine.syncNow()
+        answer()
+        expect(await reading).toEqual([])
+        standIn.service.deletedSongs.list = real
+        expect((await a.engine.recentlyDeleted(60_000))?.map(song => song.id)).toEqual(['s1'])
+    })
+
     it('a song deleted elsewhere while this device has an edit of it stays here, as a Local Song', async () => {
         const {a, b} = await signedIn()
         await a.add('s1', 'Shared', 'account')
@@ -676,6 +740,8 @@ describe('a device away longer than the service keeps deletions', () => {
         expect(await b.library.song('brief')).toBeNull()
         expect([...b.engine.state.songs.values()].map(mark => mark.status)).toEqual(['up-to-date', 'up-to-date', 'up-to-date'])
         expect(b.engine.state.keptAsLocal).toEqual([])
+        // A sent its deletion without reading after it (ADR-0025): it reads it back with its next read.
+        await a.engine.syncNow()
         const {position} = await a.memory.account(PROFILE.id)
         expect(await b.memory.account(PROFILE.id)).toMatchObject({position, catchUp: null})
         // And it reads on from its place again.
@@ -2731,6 +2797,33 @@ describe('how often sync calls the service (ADR-0025)', () => {
         expect(d.since(from)).toEqual(['changes.read', 'folders.remove', 'songs.delete', 'changes.read'])
     })
 
+    it('sends a deletion with no read before or after it, nor a move back to the device after it, and counts each off the Allowance', async () => {
+        const d = timedDevice()
+        await d.engine.start()
+        for (const id of ['s1', 's2', 's3', 's4']) await d.add(id, `Song ${id}`, 'account')
+        await d.engine.syncNow()
+        const used = d.engine.state.allowance?.used ?? 0
+        expect(used).toBe(4)
+        // A few songs deleted together: one call each, in one pass.
+        let from = d.standIn.calls.length
+        for (const id of ['s1', 's2', 's3']) {
+            await d.library.removeSong(id)
+            await d.engine.songRemoved(id)
+        }
+        await d.engine.sendNow()
+        expect(d.since(from)).toEqual(['songs.delete', 'songs.delete', 'songs.delete'])
+        expect(d.engine.state.allowance?.used).toBe(1)
+        // A move the person asks for reads first, as it always did; nothing is read after it.
+        from = d.standIn.calls.length
+        await d.engine.moveToDevice(['s4'])
+        await d.engine.sendNow()
+        expect(d.since(from)).toEqual(['changes.read', 'songs.makeLocal'])
+        expect(d.engine.state.allowance?.used).toBe(0)
+        // The next read finds the Account as this device counted it.
+        await d.engine.syncNow()
+        expect(d.engine.state.allowance).toEqual(d.standIn.allowance())
+    })
+
     it('reads once for two tabs of one device', async () => {
         const d = timedDevice()
         await d.engine.start()
@@ -2851,5 +2944,91 @@ describe('an edit sent without reading first ends as it would after a read (ADR-
         expect(read.calls).toEqual(['changes.read', 'songs.put'])
         expect(sent.calls).toEqual(['songs.put'])
         expect(sent.inAccount?.song?.name).toBe('Edited on A')
+    })
+})
+
+describe('a deletion sent without reading first ends as it would after a read', () => {
+    type Devices = Awaited<ReturnType<typeof signedIn>>
+
+    /** What device A holds, remembers and says, and what the Account holds of s1. */
+    async function endOf(w: Devices) {
+        const {readAt: _readAt, ...account} = await w.a.memory.account(PROFILE.id)
+        return {
+            songs: [...w.a.library.songsById.values()],
+            records: await w.a.memory.songs(),
+            account,
+            marks: [...w.a.engine.state.songs],
+            changedElsewhere: w.a.engine.state.changedElsewhere,
+            keptAsLocal: w.a.engine.state.keptAsLocal,
+            inAccount: w.standIn.song('s1'),
+        }
+    }
+
+    /**
+     * Device B does `elsewhere` to s1 after both took it, then A deletes it and sends the deletion:
+     * reading first, and without. Both ways end the same once A reads again, its place in the
+     * Account's changes included; answers each way's calls and end.
+     */
+    async function bothWays(elsewhere: (w: Devices) => Promise<void>) {
+        const ends: (Awaited<ReturnType<typeof endOf>> & {calls: string[]})[] = []
+        for (const readFirst of [true, false]) {
+            const w = await signedIn()
+            await w.a.add('s1', 'Base', 'account')
+            await w.a.add('s2', 'Other', 'account')
+            await w.a.engine.syncNow()
+            await w.b.engine.syncNow()
+            await elsewhere(w)
+            await w.a.library.removeSong('s1')
+            await w.a.engine.songRemoved('s1')
+            const from = w.standIn.calls.length
+            await (readFirst ? w.a.engine.syncNow() : w.a.engine.sendNow())
+            const calls = w.standIn.calls.slice(from)
+            await w.a.engine.syncNow()
+            ends.push({...(await endOf(w)), calls})
+        }
+        const [read, sent] = ends
+        const {calls: _readCalls, ...readEnd} = read
+        const {calls: sentCalls, ...sentEnd} = sent
+        expect(sentEnd).toEqual(readEnd)
+        expect(sentCalls[0]).toBe('songs.delete')
+        return {read, sent}
+    }
+
+    it('changed on another device: its version comes back rather than being deleted unseen', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.edit('s1', 'Edited on B')
+            await b.engine.syncNow()
+        })
+        expect(sent.songs.map(song => song.name).sort()).toEqual(['Edited on B', 'Other'])
+        expect(sent.inAccount?.state).toBe('synced')
+    })
+
+    it('deleted on another device: it is gone here too', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.library.removeSong('s1')
+            await b.engine.songRemoved('s1')
+            await b.engine.syncNow()
+        })
+        expect(sent.songs.map(song => song.name)).toEqual(['Other'])
+        expect(sent.records.map(record => record.id)).toEqual(['s2'])
+        expect(sent.inAccount?.state).toBe('deleted')
+    })
+
+    it('moved back to another device: it is gone here, and stays on that device', async () => {
+        const {sent} = await bothWays(async ({b}) => {
+            await b.engine.moveToDevice(['s1'])
+            await b.engine.syncNow()
+        })
+        expect(sent.songs.map(song => song.name)).toEqual(['Other'])
+        expect(sent.records.map(record => record.id)).toEqual(['s2'])
+        expect(sent.inAccount?.state).toBe('local')
+    })
+
+    it('nothing changed elsewhere: the deletion is one call, and the Allowance counts it at once', async () => {
+        const {read, sent} = await bothWays(async () => {})
+        expect(read.calls).toEqual(['changes.read', 'songs.delete'])
+        expect(sent.calls).toEqual(['songs.delete'])
+        expect(sent.inAccount?.state).toBe('deleted')
+        expect(sent.account.allowance?.used).toBe(1)
     })
 })

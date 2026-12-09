@@ -75,8 +75,9 @@
   /** What the last reading was asked for: a change of the Published Songs alone reads quietly. */
   let asked: { readonly session: number; readonly reads: number } | null = null;
 
-  // Read on opening, again when asked, in each session while the card is there, and quietly
-  // whenever this Account's Published Songs changed, here or in another tab.
+  // Read on opening (or shown from the page's reading of the last minute, of the same Published
+  // Songs), again when asked, in each session while the card is there, and quietly whenever this
+  // Account's Published Songs changed, here or in another tab.
   $effect(() => {
     const now = {
       session: music.session,
@@ -86,9 +87,10 @@
     const service = music.service;
     if (account === null || service === null) return;
     untrack(() => {
-      const quiet = asked !== null && asked.session === now.session && asked.reads === now.reads;
+      const opening = asked === null || asked.session !== now.session;
+      const quiet = !opening && asked?.reads === now.reads;
       asked = now;
-      void figures.read(service, quiet);
+      void figures.read(service, quiet, { changes: now.changes, opening });
     });
   });
 </script>

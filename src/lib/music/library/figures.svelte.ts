@@ -6,6 +6,10 @@
  * kept on the device, each reading belongs to the session it was started in, and with no answer
  * from the service the page says so (the rule of ./kept.ts: offline as the browser says, or the
  * service not answering). Loaded only while the music switch is on and someone is signed in.
+ *
+ * The card and the page share one reading for a minute (FIGURES_SHARED_MS), in this tab's memory
+ * alone: going from one to the other, or back, does not ask the music service's Worker again while
+ * the person's Published Songs did not change.
  */
 import { accountStore } from '$stores/AccountStore.svelte';
 import type { DayDownloads, ReviewSpread, SongFigures } from '../contract';
@@ -56,6 +60,31 @@ export async function readOwnFigures(
   return { kind: 'failed', text: musicText(messageOf(got.error) ?? { key: 'no_answer' }) };
 }
 
+/** How long a reading of the figures serves a card or page that opens after it, in its session. */
+export const FIGURES_SHARED_MS = 60_000;
+
+/**
+ * The newest reading of the figures that answered, for a card or page that opens after it: from one
+ * service, in one session, while the Published Songs had changed `changes` times (changesOf).
+ */
+let shared: {
+  readonly service: MusicAppService;
+  readonly session: number;
+  readonly changes: number;
+  readonly at: number;
+  readonly songs: readonly SongFigures[];
+} | null = null;
+
+/** Where a reading stands: how many times the Published Songs had changed, and whether it opens. */
+export interface FiguresAsk {
+  readonly changes: number;
+  /**
+   * The component opens, or opens again in another session: a reading of the same Published Songs
+   * shared less than FIGURES_SHARED_MS ago is shown, with no read. Never on "Try again".
+   */
+  readonly opening: boolean;
+}
+
 /**
  * The figures of the person signed in, read for each component that shows them. The Contract's
  * answer does not name whose figures they are, so each reading belongs to the session it was
@@ -86,13 +115,33 @@ export class OwnFigures {
    * that nobody is signed in, or that the Account is refused, has the account store ask again who
    * is, so that the App goes where a signed-out person goes.
    */
-  async read(service: MusicAppService, quiet = false): Promise<void> {
+  async read(
+    service: MusicAppService,
+    quiet = false,
+    ask: FiguresAsk | null = null
+  ): Promise<void> {
     const session = music.session;
     if (signedInAccount() === null) return;
     const request = ++this.#request;
+    const reading = shared;
+    if (
+      ask !== null &&
+      ask.opening &&
+      reading !== null &&
+      reading.service === service &&
+      reading.session === session &&
+      reading.changes === ask.changes &&
+      Date.now() - reading.at >= 0 &&
+      Date.now() - reading.at < FIGURES_SHARED_MS
+    ) {
+      this.#shown = { session, shown: { kind: 'ready', songs: reading.songs } };
+      return;
+    }
     if (!quiet || this.#shown?.session !== session)
       this.#shown = { session, shown: { kind: 'loading' } };
     const shown = await readOwnFigures(service, this.#online);
+    if (shown.kind === 'ready' && ask !== null && music.session === session)
+      shared = { service, session, changes: ask.changes, at: Date.now(), songs: shown.songs };
     if (!this.#alive || request !== this.#request || music.session !== session) return;
     this.#shown = { session, shown };
     if (shown.kind === 'signed-out') void accountStore.refresh();
@@ -100,6 +149,8 @@ export class OwnFigures {
 
   /** The song `id` left the library under this Account: it leaves what is shown at once. */
   remove(id: string): void {
+    if (shared !== null && shared.session === music.session)
+      shared = { ...shared, songs: shared.songs.filter((song) => song.id !== id) };
     const now = this.#shown;
     if (now === null || now.shown.kind !== 'ready' || now.session !== music.session) return;
     this.#shown = {

@@ -478,8 +478,9 @@ describe('the account page', () => {
         harness = await startHarness()
         await deletedSong(harness, 'gone', 'Paper Boats')
         harness.standIn.hideProfile(ANA.id, 'spam-links')
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         songsStore.songs.push({id: 'here', name: 'Only here', folderId: null, type: 'recorded', _thisIsNotASerializedSong: null})
+        const listsBefore = harness.standIn.calls.filter(name => name === 'deletedSongs.list').length
         show(AccountPage)
         expect(text()).toContain('Ana')
         expect(text()).toContain('@ana_plays')
@@ -503,6 +504,8 @@ describe('the account page', () => {
         expect(deletedLine().classList.contains('active')).toBe(false)
         expect(target.querySelector(`#${deletedLine().getAttribute('aria-controls')}`)?.hasAttribute('hidden')).toBe(false)
         await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
+        // Opened a moment after the page read its count, the list is the one the page read.
+        expect(harness.standIn.calls.filter(name => name === 'deletedSongs.list').length - listsBefore).toBe(1)
         expect(text()).toContain('Permanently deleted in 30 days')
         expect(text()).toContain('Your profile was hidden from the Song Library. Its links are spam.')
         expect(target.querySelector('button[aria-label="Restore \\"Paper Boats\\""]')).not.toBeNull()
@@ -545,7 +548,7 @@ describe('the account page', () => {
             standIn.restoreProfile(ANA.id, 'changed')
             standIn.hideProfile(ANA.id, 'impersonation')
         }})
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         show(AccountPage)
         await vi.waitFor(() => expect(target.querySelectorAll('.account-notice')).toHaveLength(2))
         const notices = target.querySelector('.account-notices')
@@ -584,7 +587,7 @@ describe('the account page', () => {
             automated: false,
             contestUrl,
         })})
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         show(AccountPage)
         const notice = target.querySelector('.account-notice')
         expect(notice?.textContent).toContain('Your profile included a protected logo.')
@@ -606,7 +609,7 @@ describe('the account page', () => {
             automated: true,
             contestUrl,
         })})
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         show(AccountPage)
         const notice = target.querySelector('.account-notice')
         expect(notice?.textContent).toContain('This decision used an automated tool.')
@@ -638,7 +641,7 @@ describe('the account page', () => {
             standIn.restoreProfile(ANA.id, 'changed')
             standIn.hideProfile(ANA.id, 'impersonation')
         }})
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         show(AccountPage)
         await vi.waitFor(() => expect(target.querySelectorAll('.account-disclosure')).toHaveLength(2))
         for (const line of target.querySelectorAll('.account-disclosure')) {
@@ -655,7 +658,7 @@ describe('the account page', () => {
             standIn.restoreProfile(ANA.id, 'changed')
             standIn.hideProfile(ANA.id, 'impersonation')
         }})
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         show(AccountPage)
         await vi.waitFor(() => expect(text()).toContain('Earlier notices (1)'))
         button('Earlier notices (1)').click()
@@ -670,7 +673,7 @@ describe('the account page', () => {
         expect(deletedLine().getAttribute('aria-expanded')).toBe('false')
         harness.standIn.signInAs(ANA)
         await harness.engine.refreshSignIn()
-        await testAccountStore.load()
+        await testAccountStore.load(0)
         await vi.waitFor(() => expect(text()).toContain('Earlier notices (1)'))
         expect(button('Earlier notices (1)').getAttribute('aria-expanded')).toBe('false')
         expect(deletedLine().getAttribute('aria-expanded')).toBe('false')

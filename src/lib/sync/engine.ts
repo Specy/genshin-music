@@ -488,6 +488,18 @@ export class SyncEngine {
   private readonly sending = new Set<string>();
   private lastPassAt = 0;
   private keptAsLocal: string[] = [];
+  /**
+   * The recently deleted songs as last read, in this tab's memory: for the Account they were read
+   * for, at the place its changes had reached then, which any change read since moves on.
+   */
+  private deletedRead: {
+    readonly profile: ProfileId;
+    readonly position: number;
+    readonly at: number;
+    readonly songs: readonly DeletedSong[];
+  } | null = null;
+  /** Goes up whenever something here changes that list, so that a read under way then is not kept. */
+  private deletedChanges = 0;
   private signOutWaiting: StoppedSignOut | null = null;
   private stopped = false;
   /**
@@ -1364,19 +1376,55 @@ export class SyncEngine {
     return this.pass(false, 'always');
   }
 
-  /** The Synced Songs deleted in the last 30 days. */
-  async recentlyDeleted(): Promise<readonly DeletedSong[] | null> {
+  /**
+   * The Synced Songs deleted in the last 30 days: as last read, while that was less than `maxAgeMs`
+   * ago, for the Account signed in, and nothing changed it since (a deletion or a restore sent from
+   * here, or a change of the Account read by any tab); otherwise read from the service. 0 always
+   * reads. Null when the service did not answer.
+   */
+  async recentlyDeleted(maxAgeMs = 0): Promise<readonly DeletedSong[] | null> {
+    const profile = await this.signedInProfile();
+    const position = profile === null ? null : (await this.memory.account(profile)).position;
+    const kept = this.deletedRead;
+    const age = kept === null ? -1 : this.clock.now() - kept.at;
+    if (
+      maxAgeMs > 0 &&
+      kept !== null &&
+      kept.profile === profile &&
+      kept.position === position &&
+      age >= 0 &&
+      age < maxAgeMs
+    )
+      return kept.songs;
+    const changes = this.deletedChanges;
+    let answer: Awaited<ReturnType<MusicService['deletedSongs']['list']>>;
     try {
-      const answer = await this.service.deletedSongs.list();
-      return answer.ok ? answer.value.songs : null;
+      answer = await this.service.deletedSongs.list();
     } catch {
       return null;
     }
+    if (!answer.ok) return null;
+    const { songs } = answer.value;
+    if (
+      profile !== null &&
+      position !== null &&
+      changes === this.deletedChanges &&
+      (await this.signedInProfile()) === profile
+    )
+      this.deletedRead = { profile, position, at: this.clock.now(), songs };
+    return songs;
+  }
+
+  /** Something here changed the recently deleted songs: the next look reads them. */
+  private deletedListChanged(): void {
+    this.deletedRead = null;
+    this.deletedChanges += 1;
   }
 
   /** Brings a deleted Synced Song back, for every device; it counts again against the Allowance. */
   async restoreDeleted(id: string): Promise<ServiceError | null> {
     let answer: Awaited<ReturnType<MusicService['deletedSongs']['restore']>>;
+    this.deletedListChanged();
     try {
       answer = await this.service.deletedSongs.restore({ id });
     } catch {
@@ -1504,10 +1552,10 @@ export class SyncEngine {
 
   /**
    * Whether what a pass would send now needs the Account's changes read first, as every pass read
-   * them before ADR-0025: everything but an edit of a song the Account already holds. Such an edit
-   * finds out for itself whether the song moved on in the Account (put answers VERSION_MOVED_ON),
-   * and the pass reads then. A catch-up under way, an Account never read here and any work on folders
-   * read first.
+   * them before ADR-0025: a new song, a catch-up under way, an Account never read here and any work
+   * on folders. An edit of a song the Account already holds, a deletion and a move back to the device
+   * find out for themselves whether the song moved on in the Account (each answers
+   * VERSION_MOVED_ON), and the pass reads then.
    */
   private async sendsNeedRead(
     profile: ProfileId,
@@ -1520,7 +1568,6 @@ export class SyncEngine {
     for (const record of await this.memory.songs()) {
       if (record.account !== profile) continue;
       const send = whatToSend(record, true, account.allowance, now, flushes(flush, record.id));
-      if (send.kind === 'delete' || send.kind === 'make-local') return true;
       if (send.kind === 'put' && send.startedFrom === 0) return true;
     }
     return false;
@@ -2019,24 +2066,29 @@ export class SyncEngine {
         return;
       case 'delete': {
         this.called = true;
-        this.readAfter = true;
+        this.deletedListChanged();
         const answer = await this.service.songs.delete({ id, startedFrom: send.startedFrom });
         if (answer.ok || answer.error.code === 'SONG_NOT_FOUND') {
           await this.memory.changeSong(id, (stored) =>
             stored?.intent === 'deleted' ? undefined : stored
           );
+          if (answer.ok) await this.leftAllowance(profile);
           return;
         }
         // Changed on another device since: its version comes back rather than being deleted
-        // unseen (chosen), and the person can delete it again.
-        if (answer.error.code === 'VERSION_MOVED_ON') return this.fetchAccountVersion(profile, id);
+        // unseen (chosen), and the person can delete it again. The pass reads then, as it would
+        // have before sending (ADR-0025): a song deleted or moved elsewhere is forgotten there.
+        if (answer.error.code === 'VERSION_MOVED_ON') {
+          this.readAfter = true;
+          return this.fetchAccountVersion(profile, id);
+        }
         throw new PassStopped(answer.error);
       }
       case 'make-local': {
         this.called = true;
-        this.readAfter = true;
         const answer = await this.service.songs.makeLocal({ id, startedFrom: send.startedFrom });
         if (answer.ok || answer.error.code === 'SONG_NOT_FOUND') {
+          if (answer.ok) await this.leftAllowance(profile);
           const version = answer.ok ? answer.value.version : 0;
           // Moved back to the Account while the move was on its way: it is put again, from the
           // version the move gave it.
@@ -2048,6 +2100,7 @@ export class SyncEngine {
           return;
         }
         if (answer.error.code === 'VERSION_MOVED_ON') {
+          this.readAfter = true;
           const { version } = answer.error;
           await this.memory.changeSong(id, (stored) => stored && { ...stored, version });
           if (triesLeft > 0) await this.sendSong(profile, id, flush, triesLeft - 1);
@@ -2060,6 +2113,22 @@ export class SyncEngine {
         await this.put(profile, deviceSong, record, send.startedFrom, send.edit, triesLeft);
         return;
     }
+  }
+
+  /**
+   * A Synced Song left the Account (deleted, or moved back to the device): it no longer counts
+   * against the Allowance, which goes down by one here rather than being read again after it; the
+   * next read brings the service's own word.
+   */
+  private async leftAllowance(profile: ProfileId): Promise<void> {
+    await this.memory.changeAccount(profile, (stored) =>
+      stored.allowance === null
+        ? stored
+        : {
+            ...stored,
+            allowance: { ...stored.allowance, used: Math.max(0, stored.allowance.used - 1) },
+          }
+    );
   }
 
   private async put(

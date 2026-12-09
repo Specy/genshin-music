@@ -41,7 +41,7 @@
   import RecentlyDeleted from './RecentlyDeleted.svelte';
   import OwnSongsCard from './library/OwnSongsCard.svelte';
   import MoveSongsButton from './MoveSongsButton.svelte';
-  import { accountStore } from '$stores/AccountStore.svelte';
+  import { ACCOUNT_PAGE_FRESH_MS, accountStore } from '$stores/AccountStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { syncStore } from '$stores/SyncStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
@@ -117,13 +117,15 @@
   let deletedOpenIn = $state<number | null>(null);
   const deletedOpen = $derived(deletedOpenIn === music.session);
 
-  // Read again when the person asks, or once a song came back.
-  let reads = $state(0);
+  // Read on opening, and again when the person opens the list, unless read less than a minute ago
+  // and nothing changed it since (SyncEngine.recentlyDeleted); read whatever on "Try again", or once
+  // a song came back.
+  let reads = $state.raw<{ readonly maxAgeMs: number }>({ maxAgeMs: ACCOUNT_PAGE_FRESH_MS });
   const deleted = $derived.by(() => {
-    void reads;
+    const { maxAgeMs } = reads;
     const engine = syncStore.engine;
     if (signedInId === null || engine === null) return null;
-    return engine.recentlyDeleted();
+    return engine.recentlyDeleted(maxAgeMs);
   });
 
   onMount(() => setPageVisited('account'));
@@ -143,10 +145,11 @@
     });
   });
 
-  // Read again on opening, and whenever another Account is signed in while the page is open.
+  // Read again on opening, unless read less than a minute ago (here, by the App's start or by another
+  // tab), and whenever another Account is signed in while the page is open.
   $effect(() => {
     if (!music.ready || signedInId === null) return;
-    untrack(() => void accountStore.load());
+    untrack(() => void accountStore.load(ACCOUNT_PAGE_FRESH_MS));
   });
 
   function viewProfile(profileId: string, handle: string | null) {
@@ -447,8 +450,9 @@
             aria-expanded={deletedOpen}
             aria-controls="{id}-deleted"
             onclick={() => {
-              // Opening reads the list again: a song may have been deleted since the page opened.
-              if (!deletedOpen) reads += 1;
+              // Opening reads the list again, unless it was read less than a minute ago: a song
+              // deleted here since forgets it, as does a change of the Account read since.
+              if (!deletedOpen) reads = { maxAgeMs: ACCOUNT_PAGE_FRESH_MS };
               deletedOpenIn = deletedOpen ? null : music.session;
             }}
           >
@@ -478,11 +482,13 @@
                   <div class="account-line">
                     <div class="account-muted">{t('account:not_loaded')}</div>
                     <div class="account-buttons">
-                      <AppButton onclick={() => (reads += 1)}>{t('account:try_again')}</AppButton>
+                      <AppButton onclick={() => (reads = { maxAgeMs: 0 })}
+                        >{t('account:try_again')}</AppButton
+                      >
                     </div>
                   </div>
                 {:else}
-                  <RecentlyDeleted {songs} {offline} onChanged={() => (reads += 1)} />
+                  <RecentlyDeleted {songs} {offline} onChanged={() => (reads = { maxAgeMs: 0 })} />
                 {/if}
               {/await}
             {/if}

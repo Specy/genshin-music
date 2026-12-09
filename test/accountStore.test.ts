@@ -58,7 +58,7 @@ describe('AccountStore', () => {
         const {standIn, store} = await setup()
         standIn.hideProfile(ANA.id, 'spam-links')
         standIn.restoreProfile(ANA.id, 'mistake')
-        await store.load()
+        await store.load(0)
         expect(store.ownProfile).toMatchObject({id: ANA.id, accountName: 'Ana', public: false})
         expect(store.unreadNotices).toBe(2)
         await store.markNoticeRead(store.notices[0].id)
@@ -128,7 +128,7 @@ describe('AccountStore', () => {
     it('shows nothing of one Account once another is signed in, until it is read for that one', async () => {
         const {standIn, store, engine} = await setup()
         standIn.hideProfile(ANA.id, 'spam-links')
-        await store.load()
+        await store.load(0)
         expect(store.ownProfile).toMatchObject({id: ANA.id})
         expect(store.notices).toHaveLength(1)
         standIn.signInAs(BEN)
@@ -143,7 +143,7 @@ describe('AccountStore', () => {
 
     it('drops what a load brings back once the store stopped, or started again', async () => {
         const {standIn, store} = await setup()
-        const loading = store.load()
+        const loading = store.load(0)
         store.stop()
         await loading
         expect(store.ownProfile).toBeNull()
@@ -222,7 +222,7 @@ describe('AccountStore', () => {
         await store.load()
         const [notice] = store.notices
         hold = true
-        const loading = store.load()
+        const loading = store.load(0)
         await store.markNoticeRead(notice.id)
         expect(store.notices[0].read).toBe(true)
         answer()
@@ -241,7 +241,7 @@ describe('AccountStore', () => {
             await held
             return found
         }
-        const reading = store.load()
+        const reading = store.load(0)
         const answer = await store.updateProfile({name: 'Ana K.'})
         expect(answer?.ok).toBe(true)
         expect(store.ownProfile?.name).toBe('Ana K.')
@@ -250,7 +250,7 @@ describe('AccountStore', () => {
         expect(store.ownProfile?.name).toBe('Ana K.')
         // A read that sets out after it is taken as it comes.
         standIn.service.profile.get = real
-        await store.load()
+        await store.load(0)
         expect(store.ownProfile?.name).toBe('Ana K.')
     })
 

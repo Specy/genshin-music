@@ -42,7 +42,7 @@
   import { LINK_SERVICE_ICONS } from './LinkServiceIcon.svelte';
   import AppSelect from '$cmp/inputs/AppSelect.svelte';
   import ProfileDescription from './ProfileDescription.svelte';
-  import { accountStore } from '$stores/AccountStore.svelte';
+  import { ACCOUNT_PAGE_FRESH_MS, accountStore } from '$stores/AccountStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -198,13 +198,14 @@
     );
   });
 
-  // The profile read again on opening, for whoever is signed in, and when the person asks.
+  // The profile read again on opening, for whoever is signed in, unless read less than a minute ago;
+  // and at once when the person asks.
   $effect(() => {
-    void rereads;
+    const asked = rereads;
     const reading = signedInId;
     if (!music.ready || reading === null) return;
     untrack(() => {
-      void accountStore.load().then(() => {
+      void accountStore.load(asked > 0 ? 0 : ACCOUNT_PAGE_FRESH_MS).then(() => {
         if (alive) readFor = reading;
       });
     });
