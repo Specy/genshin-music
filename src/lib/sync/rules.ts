@@ -59,6 +59,21 @@ export const READ_EVERY_MS = 30 * 60_000;
  */
 export const READ_ON_RETURN_MS = 5 * 60_000;
 
+/**
+ * How long a start of the App trusts the service's last word that nobody is signed in on this
+ * device before it asks again (SyncEngine.start, chosen: a day). Every sign-in comes back to the
+ * App's address, which asks at once, and so does the account's page; what this leaves is a sign-in
+ * made where the App does not hear its return, such as the other game's App in the same browser,
+ * which shows here by the next day, or as soon as the person opens their account.
+ */
+export const SIGNED_OUT_CHECK_EVERY_MS = 24 * 60 * 60_000;
+
+/**
+ * How long the account's page trusts that word (chosen: a minute): opened, it asks again unless the
+ * App's start has just asked, so that a sign-in made in the other game's App shows there at once.
+ */
+export const SIGNED_OUT_CHECK_ON_ACCOUNT_MS = 60_000;
+
 /** How long to wait after a pass got no answer, by how many in a row did (chosen). */
 export const NO_ANSWER_WAITS_MS = [5_000, 15_000, 60_000, 5 * 60_000] as const;
 

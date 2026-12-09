@@ -62,6 +62,7 @@
     signOut,
   } from '$lib/music/account';
   import { FileDownloader } from '$core/utils/Utilities';
+  import { SIGNED_OUT_CHECK_ON_ACCOUNT_MS } from '$lib/sync/rules';
   import { language, t } from '$i18n/binding.svelte';
 
   /** The newest notices shown at once; the earlier ones open in place under them. */
@@ -126,6 +127,21 @@
   });
 
   onMount(() => setPageVisited('account'));
+
+  // Opened while the device knows nobody is signed in, the page asks the service once, unless the
+  // App's start has just asked: the start trusts that word for a day (SyncEngine.start), and a
+  // sign-in made where the App did not hear its return, such as the other game's App in the same
+  // browser, shows here as soon as the person looks for their account.
+  let signedOutRechecked = false;
+  $effect(() => {
+    if (!music.ready || account.kind !== 'signed-out' || signedOutRechecked) return;
+    signedOutRechecked = true;
+    untrack(() => {
+      void syncStore.engine
+        ?.recheckSignedOut(SIGNED_OUT_CHECK_ON_ACCOUNT_MS)
+        .catch((error: unknown) => console.error('account: the sign-in was not asked', error));
+    });
+  });
 
   // Read again on opening, and whenever another Account is signed in while the page is open.
   $effect(() => {

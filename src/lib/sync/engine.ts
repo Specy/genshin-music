@@ -27,6 +27,7 @@ import {
 import {
   READ_EVERY_MS,
   READ_ON_RETURN_MS,
+  SIGNED_OUT_CHECK_EVERY_MS,
   agreed,
   anythingWaiting,
   catchUpAfter,
@@ -519,8 +520,14 @@ export class SyncEngine {
     return () => this.listeners.delete(listener);
   }
 
-  /** Starts: hears the other tabs, follows the page, asks the service who is signed in, and syncs. */
-  async start(): Promise<void> {
+  /**
+   * Starts: hears the other tabs, follows the page, asks the service who is signed in, and syncs.
+   * A device that knows nobody is signed in does not ask at each opening of the App, which was a
+   * call to the service's Worker from every signed-out visitor at every page loaded: only when
+   * `signInReturned` (the App opened at the return of a sign-in) or when it last heard so more than
+   * SIGNED_OUT_CHECK_EVERY_MS ago. A device that has never asked, or forgot, asks.
+   */
+  async start(signInReturned = false): Promise<void> {
     this.stopped = false;
     this.stopListening =
       this.tabs?.listen(() => {
@@ -528,7 +535,33 @@ export class SyncEngine {
       }) ?? null;
     this.stopWatchingPage = this.page.onChange(() => this.pageChanged());
     await this.refreshState();
-    await this.refreshSignIn();
+    if (signInReturned || !(await this.knownSignedOut(SIGNED_OUT_CHECK_EVERY_MS)))
+      await this.refreshSignIn();
+  }
+
+  /**
+   * For the account's page: asks the service who is signed in when the device knows nobody is but
+   * heard it more than `maxAgeMs` ago, so that a sign-in made where the App did not hear its return
+   * (the other game's App in the same browser) shows as soon as the person looks for their account.
+   * A device that knows someone is signed in asks nothing here.
+   */
+  async recheckSignedOut(maxAgeMs: number): Promise<void> {
+    const { session } = await this.memory.device();
+    if (session.kind === 'signed-out' && !(await this.knownSignedOut(maxAgeMs)))
+      await this.refreshSignIn();
+  }
+
+  /**
+   * Whether the device knows that nobody is signed in, from the service's word less than `maxAgeMs`
+   * ago or a sign-out made here and told: not when a sign-out is still owed to the service, nor when
+   * the device has no such word (new, from before, or its memory wiped while the service's sign-in
+   * lived on).
+   */
+  private async knownSignedOut(maxAgeMs: number): Promise<boolean> {
+    const { session, endOwed, signedOutSeenAt } = await this.memory.device();
+    if (session.kind !== 'signed-out' || endOwed || signedOutSeenAt === undefined) return false;
+    const age = this.clock.now() - signedOutSeenAt;
+    return age >= 0 && age < maxAgeMs;
   }
 
   stop(): void {
@@ -951,6 +984,7 @@ export class SyncEngine {
       if (!answer.value.signedIn) {
         if (session.kind === 'signed-in' || session.kind === 'refused')
           await this.setSession({ kind: 'ended', profile: session.profile });
+        else if (session.kind === 'signed-out') await this.heardSignedOut();
         return;
       }
       const { profile } = answer.value;
@@ -2257,6 +2291,7 @@ export class SyncEngine {
         ...stored,
         session: { kind: 'signed-out' },
         endOwed: !ended,
+        signedOutSeenAt: this.clock.now(),
       }));
       return { kind: 'signed-out', kept };
     });
@@ -2328,8 +2363,20 @@ export class SyncEngine {
     return true;
   }
 
+  /** The session the device knows now: any other than signed out forgets when nobody was. */
   private async setSession(session: Session): Promise<void> {
-    await this.memory.changeDevice((stored) => ({ ...stored, session }));
+    await this.memory.changeDevice(({ signedOutSeenAt: _forgotten, ...stored }) => ({
+      ...stored,
+      session,
+    }));
+  }
+
+  /** The service said nobody is signed in, as the device knew: start trusts it for a while. */
+  private async heardSignedOut(): Promise<void> {
+    await this.memory.changeDevice((stored) => ({
+      ...stored,
+      signedOutSeenAt: this.clock.now(),
+    }));
   }
 
   private async signedInProfile(): Promise<ProfileId | null> {

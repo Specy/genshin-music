@@ -23,6 +23,7 @@ import {MUSIC_PAGES_ORIGIN} from '../src/lib/music/publicReads'
 import {encodeRpc} from '../src/lib/music/demoPages'
 import {queryOf, readLibraryAddress} from '../src/lib/music/library/view'
 import {LIBRARY_PAGE_DEFAULT} from '../src/lib/music/contract'
+import {moreByInput} from '../src/lib/music/library/moreBy'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {
@@ -103,14 +104,28 @@ afterEach(() => {
 })
 
 describe('a song\'s page on the server', () => {
-    it('reads the song as the page reads it, never its file, and is drawn from it at its canonical address', async () => {
-        const {id, fetch, asked} = await service()
+    it('reads the song as the page reads it, never its file, and "More by" as the page reads it, and is drawn from both at its canonical address', async () => {
+        const {world, id, fetch, asked} = await service()
+        const other = await world.addSong({author: ANA.id, title: 'Starlit Road', file: songFile('Starlit Road')})
         const url = new URL(`http://app.example/library/song/${id}/moonlit-path`)
         const got = await loadSongPage({params: {id, slug: 'moonlit-path'}, url, fetch})
         expect(got.rendered?.page.song.title).toBe('Moonlit Path')
         expect(got.rendered?.Page).toBeTypeOf('function')
-        expect(asked).toEqual([publicReadAddress('songs/get', {id})])
+        // The page's own song left out of "More by".
+        expect(got.rendered?.moreBy?.song).toBe(id)
+        expect(got.rendered?.moreBy?.songs.map(song => song.id)).toEqual([other])
+        expect(asked).toEqual([publicReadAddress('songs/get', {id}), publicReadAddress('authors/get', moreByInput(ANA.id))])
         expect(asked.some(address => address.includes('/songs/file'))).toBe(false)
+    })
+
+    it('is drawn with no "More by" when the author\'s page did not come: the page reads it itself', async () => {
+        const {id, fetch} = await service()
+        const url = new URL(`http://app.example/library/song/${id}/moonlit-path`)
+        const withoutAuthor = async (input: RequestInfo | URL) =>
+            String(input).includes('/authors/get') ? failing(503, 'NO_ANSWER')() : fetch(input)
+        const got = await loadSongPage({params: {id, slug: 'moonlit-path'}, url, fetch: withoutAuthor})
+        expect(got.rendered?.page.song.title).toBe('Moonlit Path')
+        expect(got.rendered?.moreBy).toBeNull()
     })
 
     it('sends a missing or outdated slug to the canonical address, keeping the query', async () => {

@@ -153,7 +153,8 @@ export async function startHarness(options: {
     testSync.engine = engine
     testAccountStore.start(standIn.service, options.signInReturn ?? null, options.signInMark ?? null)
     music.service = standIn.service
-    await engine.start()
+    // As src/lib/music/start.ts starts it: the engine asks who is signed in at a sign-in's return.
+    await engine.start(options.signInReturn !== undefined)
     await testAccountStore.load()
     music.ready = true
     const stop = () => {

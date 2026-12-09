@@ -32,9 +32,13 @@ async function openMusicService(source: MusicSource): Promise<MusicAppService | 
     return openDemoService();
   }
   if (source === 'service' && MUSIC_SERVICE_ORIGIN !== '') {
-    const { openClientService, withoutSignIn } = await import('./clientService');
+    const [{ openClientService, withoutSignIn }, { withPublicReadCache }] = await Promise.all([
+      import('./clientService'),
+      import('./publicReadCache'),
+    ]);
     const service = openClientService(MUSIC_SERVICE_ORIGIN);
-    return MUSIC_SIGN_IN_HERE ? service : withoutSignIn(service);
+    // The pages' public reads kept for a page opened again (./publicReadCache.ts).
+    return withPublicReadCache(MUSIC_SIGN_IN_HERE ? service : withoutSignIn(service));
   }
   return null;
 }
@@ -68,7 +72,7 @@ export async function startRunning(
     accountStore.stop();
   });
   accountStore.start(service, signInReturn, signInReturn === null ? null : readSignInMark(address));
-  await syncStore.start(service, storageNameOf(APP_NAME));
+  await syncStore.start(service, storageNameOf(APP_NAME), signInReturn !== null);
   if (running.stopped()) return false;
   await accountStore.load();
   return !running.stopped();

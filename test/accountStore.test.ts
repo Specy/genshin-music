@@ -192,7 +192,7 @@ describe('AccountStore', () => {
         // The accounts site signs the person in, and the App opens again on the return.
         standIn.signInAs(ANA)
         engine.stop()
-        await engine.start()
+        await engine.start(true)
         await store.load()
         expect(standIn.calls.slice(started)).not.toContain('signIn.end')
         expect(store.state).toEqual({kind: 'signed-in', profile: ANA})

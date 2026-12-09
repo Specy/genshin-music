@@ -11,9 +11,12 @@
  * A pass is renewed with less than five minutes left, and on PASS_NEEDED from a read (one that ran
  * out, or was given to another network address, as a phone moving between Wi-Fi and mobile data
  * meets): a new pass, and that read once more, once. A renewal that fails leaves the pass in use
- * until it runs out. It is dropped whenever who is signed in changes, and never stored, since a
- * signed-in pass names the Account; a pass that comes for whoever was signed in before the change
- * is never used, nor a refusal said for them: the read asks again for who is signed in now. With no pass to be had (no check to
+ * until it runs out. It is dropped whenever who is signed in changes. A signed-in pass names the
+ * Account and is never stored; a pass that took a check, which names nobody, is kept for the tab's
+ * life (PassStore, in sessionStorage: forgotten as the tab closes, as the privacy page says), so that
+ * a page loaded again in the tab, within the pass's hour, runs no check and asks the service's Worker
+ * for no pass. It is used only while the App knows nobody is signed in. A pass that comes for
+ * whoever was signed in before the change is never used, nor a refusal said for them: the read asks again for who is signed in now. With no pass to be had (no check to
  * run, as no library page open; one that could not load, as Turnstile in mainland China; or one that
  * did not pass) a read goes with none, which the service still answers for the songs this reader
  * opened today and a few more a day: signing in is offered only when that read is refused. A check
@@ -33,6 +36,7 @@ import type {
 } from '../contract';
 import type { Answer, MusicAppService } from '../service';
 import { music } from '../switch.svelte';
+import { APP_NAME } from '$core/legacyConfig';
 
 /** A pass with less left than this is renewed before it is used. */
 export const RENEW_BEFORE_MS = 5 * 60 * 1000;
@@ -104,10 +108,22 @@ export type FileReadAnswer = Answer<
   'PUBLISHED_SONG_NOT_FOUND' | 'PASS_NEEDED' | 'LISTENING_LIMIT_REACHED'
 >;
 
+/** Where a pass that took a check is kept for the tab's life, and read back by a page loaded again. */
+export interface PassStore {
+  read(): ReaderPass | null;
+  write(pass: ReaderPass | null): void;
+}
+
 export interface PassKeeperPlace {
   readonly now: () => number;
   /** Who is signed in, as a number that changes with every change of it: a pass is for one. */
   readonly session: () => number;
+  /**
+   * The pass kept for the tab's life, and whether the App knows nobody is signed in now, the only
+   * time a pass kept there is used. Neither: kept in memory only.
+   */
+  readonly store?: PassStore;
+  readonly signedOut?: () => boolean;
   /** The check of the library page open now; null where none is. */
   readonly check: () => HumanCheck | null;
   /** Says a refusal that is left after the pass and the read once more. */
@@ -118,6 +134,46 @@ interface Held {
   readonly service: MusicAppService;
   readonly session: number;
   readonly pass: ReaderPass;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The pass kept in `storage` under `key` for the tab's life (sessionStorage, which the browser
+ * forgets as the tab closes). With no storage, or one that refuses, nothing is kept.
+ */
+export function tabPassStore(
+  key: string,
+  storage: () => Storage | null = () =>
+    typeof sessionStorage === 'undefined' ? null : sessionStorage
+): PassStore {
+  return {
+    read() {
+      try {
+        const value: unknown = JSON.parse(storage()?.getItem(key) ?? 'null');
+        if (!isRecord(value) || typeof value['pass'] !== 'string') return null;
+        const expiresAt = value['expiresAt'];
+        if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return null;
+        return { pass: value['pass'], expiresAt: new Date(expiresAt) };
+      } catch {
+        return null;
+      }
+    },
+    write(pass) {
+      try {
+        if (pass === null) storage()?.removeItem(key);
+        else
+          storage()?.setItem(
+            key,
+            JSON.stringify({ pass: pass.pass, expiresAt: pass.expiresAt.getTime() })
+          );
+      } catch {
+        // No storage here: the pass is kept in memory only.
+      }
+    },
+  };
 }
 
 const NO_ANSWER = { ok: false, error: { code: 'NO_ANSWER' } } as const;
@@ -148,11 +204,32 @@ export class ReaderPassKeeper {
 
   /** The pass kept for this service and who is signed in, with more than `left` milliseconds left. */
   #heldFor(service: MusicAppService, left: number): string | null {
+    this.#restore(service);
     const held = this.#held;
     if (held === null || held.service !== service || held.session !== this.#place.session())
       return null;
     if (held.pass.expiresAt.getTime() - this.#place.now() <= left) return null;
     return held.pass.pass;
+  }
+
+  /**
+   * The pass this tab kept, held again by a page loaded again, while the App knows nobody is signed
+   * in; only when no pass is held for who is signed in now.
+   */
+  #restore(service: MusicAppService): void {
+    const { store, signedOut } = this.#place;
+    if (store === undefined || signedOut?.() !== true) return;
+    const held = this.#held;
+    const session = this.#place.session();
+    if (held !== null && held.session === session) return;
+    const pass = store.read();
+    if (pass !== null) this.#held = { service, session, pass };
+  }
+
+  /** Forgets the pass held, and the one kept for the tab's life, refused or no one's now. */
+  #forget(): void {
+    this.#held = null;
+    this.#place.store?.write(null);
   }
 
   /** With no new pass: the one kept, due for renewal but still good, or none. */
@@ -166,7 +243,7 @@ export class ReaderPassKeeper {
    * changed, or it was refused.
    */
   drop(): void {
-    this.#held = null;
+    this.#forget();
     this.#asking = null;
     this.#checkGone = null;
   }
@@ -193,6 +270,8 @@ export class ReaderPassKeeper {
 
   async #ask(service: MusicAppService, session: number): Promise<PassOutcome> {
     let answer = await askPass(service, {});
+    // A pass given only after a check names nobody, and is the one kept for the tab's life.
+    const checked = !answer.ok && answer.error.code === 'CHECK_NEEDED';
     if (!answer.ok && answer.error.code === 'CHECK_NEEDED') {
       const checks = checksOf(answer.error.checks);
       let check = this.#place.check();
@@ -229,6 +308,7 @@ export class ReaderPassKeeper {
     if (session !== this.#place.session()) return NONE;
     if (!answer.ok) return this.#lasting(service);
     this.#held = { service, session, pass: answer.value };
+    this.#place.store?.write(checked ? answer.value : null);
     return { kind: 'pass', pass: answer.value.pass };
   }
 
@@ -305,7 +385,7 @@ export class ReaderPassKeeper {
     let answer = await this.#read(service, song, outcome);
     // The service takes a pass it refuses as none: with no new pass, the read would meet the same answer.
     if (!answer.ok && answer.error.code === 'PASS_NEEDED' && outcome.kind === 'pass') {
-      if (this.#held?.pass.pass === outcome.pass) this.#held = null;
+      if (this.#held?.pass.pass === outcome.pass) this.#forget();
       outcome = await this.passFor(service);
       if (session !== this.#place.session()) return NO_ANSWER;
       if (outcome.kind === 'pass') answer = await this.#read(service, song, outcome);
@@ -379,6 +459,8 @@ function sayRefusal(refusal: ListeningRefusal): void {
 export const readerPasses = new ReaderPassKeeper({
   now: () => Date.now(),
   session: () => music.session,
+  store: tabPassStore(`${APP_NAME}_reader_pass`),
+  signedOut: () => music.sessionRead && !music.signedIn,
   check: () => checks.at(-1) ?? null,
   say: sayRefusal,
 });

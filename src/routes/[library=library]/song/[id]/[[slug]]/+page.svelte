@@ -24,13 +24,14 @@
   let { data } = $props();
   // The page the server rendered, with its song (./+page.ts): drawn at once, the same as the browser
   // takes it over, and kept while the person stays on this route. A song's page opened inside the
-  // App afterwards comes behind the switch, as above.
+  // App afterwards comes behind the switch, as above, with the song the load read for it, which the
+  // page shows in place of a read of its own (from another song's page too, where it stays open).
   const rendered = untrack(() => data.rendered);
 </script>
 
 {#if rendered !== null || music.on}
   <DefaultPage scroll songsMenu>
-    <SongPage initial={rendered?.page ?? null} />
+    <SongPage initial={data.rendered?.page ?? null} initialMoreBy={data.rendered?.moreBy ?? null} />
     <LibraryFooter />
   </DefaultPage>
 {:else if starting}

@@ -15,16 +15,33 @@
    * every page with `prepare` off for the same, as the Download of a newer version in the person's own
    * songs reads a file; a library page's or the Player's Library tab's own takes its place while it is
    * open.
+   *
+   * A page that reads no file as it shows its songs (the library's home, an author's profile, the
+   * Player's tab) passes `onIntent`: it asks for the pass only once the pointer, a finger or the
+   * keyboard comes onto a Listen, Play or Download (READS_FILE), so that a visit that plays nothing
+   * calls the service's Worker for no pass, and the pass is still on its way before the press. A
+   * song's page reads its file at once, for its sheet, and asks as it shows.
    */
   import { untrack } from 'svelte';
   import { music } from '$lib/music/switch.svelte';
   import { demoCheckVerdict, demoChosen } from '$lib/music/demoChoice';
   import { READER_CHECK_SITE_KEY } from '$lib/sync/config';
   import { readerPasses, useReaderCheck } from '$lib/music/library/readerPass';
+  import { READS_FILE } from '$lib/music/library/readsFile';
   import { pageCheck } from '$lib/music/library/readerCheck';
 
-  /** Whether to ask for the pass now: the page shows at least one song the person could play. */
-  let { prepare }: { prepare: boolean } = $props();
+  /** The events by which a press is near: a pointer or a finger comes onto a button, or the keyboard. */
+  const INTENT_EVENTS = ['pointerover', 'focusin'] as const;
+
+  let {
+    prepare,
+    onIntent = false,
+  }: {
+    /** Whether to ask for the pass: the page shows at least one song the person could play. */
+    prepare: boolean;
+    /** Whether to wait for a Listen, Play or Download to be near before asking. */
+    onIntent?: boolean;
+  } = $props();
 
   let container = $state<HTMLDivElement | null>(null);
 
@@ -43,7 +60,22 @@
     const service = music.service;
     void music.session;
     if (!prepare || !music.ready || service === null) return;
-    untrack(() => readerPasses.prepare(service));
+    if (!onIntent) {
+      untrack(() => readerPasses.prepare(service));
+      return;
+    }
+    const near = (event: Event) => {
+      if (!(event.target instanceof Element) || event.target.closest(`[${READS_FILE}]`) === null)
+        return;
+      stop();
+      readerPasses.prepare(service);
+    };
+    const stop = () => {
+      for (const type of INTENT_EVENTS) document.removeEventListener(type, near, true);
+    };
+    for (const type of INTENT_EVENTS)
+      document.addEventListener(type, near, { capture: true, passive: true });
+    return stop;
   });
 </script>
 

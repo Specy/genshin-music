@@ -37,6 +37,7 @@ import {
   slugOf,
   songPageOf,
 } from './addresses';
+import { moreByInput, moreByOf, type MoreByRead } from './moreBy';
 import { NOT_RENDERED } from './pageLoads';
 import { narrowed, queryOf, readLibraryAddress, viewKey } from './view';
 
@@ -70,21 +71,29 @@ type PageEvent = Pick<
 
 /**
  * A Published Song's page: the song, read as the page reads it (`{ id }`); its file never, so that
- * its notes stay out of the page (the sheet, Listen and Play read it in the browser).
+ * its notes stay out of the page (the sheet, Listen and Play read it in the browser). Then "More
+ * by", the author's page as the page reads it (./moreBy.ts), so that the browser asks the service
+ * for neither as it takes the page over; one that did not come leaves the page to read it, as it
+ * did before.
  */
 export async function loadSongPage({ params, url, fetch, setHeaders }: PageEvent) {
   const id = readSongIdParam(params.id);
   if (id === null) error(404, 'Not Found');
-  const read = await readPublic(
-    pagesReader(fetch).songs.get({ id }),
-    musicPublicContract.songs.get
-  );
+  const reader = pagesReader(fetch);
+  const read = await readPublic(reader.songs.get({ id }), musicPublicContract.songs.get);
   if (read.kind !== 'found') return withoutValue(read);
   const song = read.value.song;
   if (!slugIsCanonical(params.slug, slugOf(song.title)))
     toCanonical(url, songPageOf(song), setHeaders);
-  const { default: Page } = await import('$cmp/music/library/SongPage.svelte');
-  return { rendered: { Page, page: read.value } };
+  const [{ default: Page }, author] = await Promise.all([
+    import('$cmp/music/library/SongPage.svelte'),
+    readPublic(reader.authors.get(moreByInput(song.author.id)), musicPublicContract.authors.get),
+  ]);
+  const moreBy: MoreByRead | null =
+    author.kind === 'found'
+      ? { song: song.id, songs: moreByOf(author.value.songs, song.id) }
+      : null;
+  return { rendered: { Page, page: read.value, moreBy } };
 }
 
 /** An author's profile: with the first page of its songs in the page's first order, asked as the page asks it. */

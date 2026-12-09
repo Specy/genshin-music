@@ -52,3 +52,9 @@ export function openAt(path: string): void {
     testPage.params = paramsOf(testPage.url)
     testPage.state = {}
 }
+
+/** A page's props that change as SvelteKit's do, as a route's load answers again on the same page. */
+export function liveProps<T extends Record<string, unknown>>(props: T): T {
+    const live = $state(props)
+    return live
+}

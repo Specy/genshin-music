@@ -22,6 +22,7 @@
     readOwnDownloads,
   } from '$lib/music/library/ownDownloads.svelte';
   import { downloadAndSay, errorText } from '$lib/music/library/songActions';
+  import { forgetPublicReads } from '$lib/music/publicReadCache';
   import { t } from '$i18n/binding.svelte';
 
   let { id }: { id: string | null } = $props();
@@ -45,6 +46,8 @@
     busy = true;
     menu?.close();
     try {
+      // The newer version, not the song as it was kept from an earlier read.
+      forgetPublicReads();
       const got = await service.public.songs.get({ id: publishedId });
       if (!got.ok) {
         logger.error(t('toast:song_not_downloaded'), errorText(got.error));

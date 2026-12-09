@@ -21,6 +21,7 @@
   import { hasTooltip } from '../utility/tooltip';
   import { leavingOf, listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
   import { t } from '$i18n/binding.svelte';
+  import { READS_FILE_MARK } from '$lib/music/library/readsFile';
 
   let {
     song,
@@ -28,6 +29,7 @@
     round = false,
     disabled = false,
     tooltip,
+    readsFile = false,
     class: cls = '',
   }: {
     song: ListenRequest;
@@ -38,8 +40,11 @@
     disabled?: boolean;
     /** Said under the pointer of a labelled button, as why it is disabled. */
     tooltip?: string;
+    /** Whether a press may read a Published Song's file, which a page may ask its pass for ahead (READS_FILE). */
+    readsFile?: boolean;
     class?: ClassValue;
   } = $props();
+  const readsFileMark = $derived(readsFile ? READS_FILE_MARK : {});
 
   const phase = $derived(
     listenStore.current !== null && listenStore.current.key === song.key
@@ -104,6 +109,7 @@
     ]}
     aria-label={name}
     onclick={press}
+    {...readsFileMark}
   >
     {@render icon()}
     <Tooltip style="left:0;white-space:nowrap"

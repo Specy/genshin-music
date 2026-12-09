@@ -20,7 +20,7 @@ export const load: PageLoad = async (event) => {
     if (id !== null) {
       try {
         const got = await music.service.public.songs.get({ id });
-        if (got.ok) return { rendered: { page: got.value } };
+        if (got.ok) return { rendered: { page: got.value, moreBy: null } };
       } catch {
         // Fall through to let SongPage show its inline offline / cached / retry state.
       }

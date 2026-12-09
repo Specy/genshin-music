@@ -1,9 +1,9 @@
 import {describe, expect, it, vi} from 'vite-plus/test'
 import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type PageVisibility, type SyncClock, type SyncEngineParts} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
-import {inMemorySyncMemory, parseAccountRecord, type SyncMemory} from '../src/lib/sync/memory'
+import {inMemorySyncMemory, parseAccountRecord, parseDeviceRecord, type SyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
-import {READ_ON_RETURN_MS, SEND_GAP_MS, SEND_HOLD_MS, type OpenedVersion} from '../src/lib/sync/rules'
+import {READ_ON_RETURN_MS, SEND_GAP_MS, SEND_HOLD_MS, SIGNED_OUT_CHECK_EVERY_MS, SIGNED_OUT_CHECK_ON_ACCOUNT_MS, type OpenedVersion} from '../src/lib/sync/rules'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock, type SyncLock} from '../src/lib/sync/tabs'
@@ -1000,9 +1000,98 @@ describe('signing out [0037]', () => {
         // The sign-in that follows is not ended when the App opens on its return.
         standIn.signInAs(PROFILE)
         const calls = standIn.calls.length
-        await a.engine.start()
+        await a.engine.start(true)
         expect(standIn.calls.slice(calls)).not.toContain('signIn.end')
         expect(a.engine.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+    })
+})
+
+describe('asking who is signed in as the App starts', () => {
+    // A signed-out visitor called the service at every page loaded; a device that heard nobody is
+    // signed in now trusts it for a day, but for the return of a sign-in and the account's page.
+    const asked = (calls: readonly string[], from: number) => calls.slice(from).filter(call => call === 'signIn.current').length
+
+    it('a device that never asked asks, and so does one whose memory was wiped while the service\'s sign-in lived on', async () => {
+        const w = world()
+        const a = w.device()
+        await a.engine.start()
+        expect(asked(w.standIn.calls, 0)).toBe(1)
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        expect((await a.memory.device()).signedOutSeenAt).toEqual(expect.any(Number))
+        w.standIn.signInAs(PROFILE)
+        const wiped = w.device()
+        await wiped.engine.start()
+        expect(wiped.engine.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+    })
+
+    it('a device that heard nobody is signed in asks again only a day later, or at the return of a sign-in', async () => {
+        const w = world()
+        const a = w.device()
+        await a.engine.start()
+        let calls = w.standIn.calls.length
+        await a.tab().start()
+        // A sign-in made where this App does not hear its return, as in the other game's App.
+        w.standIn.signInAs(PROFILE)
+        await a.tab().start()
+        expect(asked(w.standIn.calls, calls)).toBe(0)
+        expect(a.engine.state.session.kind).toBe('signed-out')
+        w.later(SIGNED_OUT_CHECK_EVERY_MS)
+        const late = a.tab()
+        await late.start()
+        expect(asked(w.standIn.calls, calls)).toBe(1)
+        expect(late.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+
+        const r = world()
+        const b = r.device()
+        await b.engine.start()
+        // The accounts site signs the person in, and the App opens on the return.
+        r.standIn.signInAs(PROFILE)
+        calls = r.standIn.calls.length
+        const returned = b.tab()
+        await returned.start(true)
+        expect(asked(r.standIn.calls, calls)).toBe(1)
+        expect(returned.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+    })
+
+    it("the account's page asks again once the start's word is a minute old; a device signed in asks nothing there", async () => {
+        const w = world()
+        const a = w.device()
+        await a.engine.start()
+        w.standIn.signInAs(PROFILE)
+        const calls = w.standIn.calls.length
+        await a.engine.recheckSignedOut(SIGNED_OUT_CHECK_ON_ACCOUNT_MS)
+        expect(asked(w.standIn.calls, calls)).toBe(0)
+        w.later(SIGNED_OUT_CHECK_ON_ACCOUNT_MS)
+        await a.engine.recheckSignedOut(SIGNED_OUT_CHECK_ON_ACCOUNT_MS)
+        expect(asked(w.standIn.calls, calls)).toBe(1)
+        expect(a.engine.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+        expect((await a.memory.device()).signedOutSeenAt).toBeUndefined()
+        w.later(SIGNED_OUT_CHECK_EVERY_MS)
+        await a.engine.recheckSignedOut(SIGNED_OUT_CHECK_ON_ACCOUNT_MS)
+        expect(asked(w.standIn.calls, calls)).toBe(1)
+    })
+
+    it('a sign-out made here and told is trusted as the service\'s word; one still owed to the service is not', async () => {
+        const told = await signedIn()
+        await told.a.engine.signOut()
+        let calls = told.standIn.calls.length
+        await told.a.tab().start()
+        expect(asked(told.standIn.calls, calls)).toBe(0)
+
+        const owed = await signedIn()
+        owed.standIn.setOffline(true)
+        await owed.a.engine.signOut()
+        owed.standIn.setOffline(false)
+        calls = owed.standIn.calls.length
+        await owed.a.tab().start()
+        expect(owed.standIn.calls.slice(calls)).toEqual(expect.arrayContaining(['signIn.end', 'signIn.current']))
+    })
+
+    it('the word is kept in the device\'s memory; a record from before has none', () => {
+        const record = {session: {kind: 'signed-out'}, endOwed: false, deletedElsewhere: []}
+        expect(parseDeviceRecord({...record, signedOutSeenAt: 1_700_000_000_000})).toEqual({...record, signedOutSeenAt: 1_700_000_000_000})
+        expect(parseDeviceRecord(record)).toEqual(record)
+        expect(parseDeviceRecord({...record, signedOutSeenAt: 'yesterday'})).toEqual(record)
     })
 })
 

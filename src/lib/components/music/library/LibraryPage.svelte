@@ -1101,7 +1101,7 @@
 <!-- The check of a reader with no sign-in, and the Reader Pass asked for as the page opens. -->
 <!-- The pass asked for once a song shows, to be ready by the first listen; an empty library asks
      for none until a file is read. -->
-<ReaderCheck prepare={shown.kind === 'ready' && shown.songs.length > 0} />
+<ReaderCheck prepare={shown.kind === 'ready' && shown.songs.length > 0} onIntent />
 
 <style>
   .library-page {

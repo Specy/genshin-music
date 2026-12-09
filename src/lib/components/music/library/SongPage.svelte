@@ -122,10 +122,8 @@
   } from '$lib/music/library/songActions';
   import { songTime } from '$lib/music/listen/time';
   import { EMPTY_VIEW, libraryAddress } from '$lib/music/library/view';
+  import { moreByInput, moreByOf, type MoreByRead } from '$lib/music/library/moreBy';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
-
-  /** How many of the author's other songs "More by" shows. */
-  const MORE_BY_SHOWN = 4;
 
   type Shown =
     | { readonly kind: 'loading' }
@@ -148,8 +146,21 @@
    * the browser answers, and taken as the answer to the first one (readSong), so that the browser
    * does not read again what the page arrived with.
    */
-  let { initial = null }: { initial?: LibrarySongPage | null } = $props();
-  let initialTaken = false;
+  let {
+    initial = null,
+    initialMoreBy = null,
+  }: {
+    /**
+     * The song read for the page before it shows: by the server that rendered it, or by the route's
+     * load as the page is opened inside the App. Each is shown in place of a read of its own, once.
+     */
+    initial?: LibrarySongPage | null;
+    /** "More by", read by the server with the song (../../../music/library/moreBy.ts). */
+    initialMoreBy?: MoreByRead | null;
+  } = $props();
+  /** The last `initial` shown: a song opened afterwards from another song's page brings its own. */
+  let initialTaken: LibrarySongPage | null = null;
+  let initialMoreByTaken = false;
 
   const id = $derived(readSongIdParam(page.params.id));
   /** Raised to read the song again: "Try again", back online. */
@@ -313,7 +324,14 @@
   let moreBy = $state.raw<{
     readonly request: number;
     readonly songs: readonly LibrarySong[];
-  } | null>(null);
+  } | null>(
+    // Drawn with the page the server rendered, before the service is there to read it.
+    untrack(() =>
+      initialMoreBy !== null && initial?.song.id === initialMoreBy.song
+        ? { request, songs: initialMoreBy.songs }
+        : null
+    )
+  );
   /** Whether the page's song was read from its file, now or kept: it can be listened to offline. */
   const fileHere = $derived(sheetShown !== null && sheetShown.song !== null);
   /** The person's own song published as this one, as last looked for: `copy` null when there is none. */
@@ -458,8 +476,8 @@
     owner: Owner | undefined;
   }) {
     if (asked.service === null || asked.id === null) return;
-    if (!initialTaken && initial !== null && initial.song.id === asked.id) {
-      initialTaken = true;
+    if (initial !== null && initial !== initialTaken && initial.song.id === asked.id) {
+      initialTaken = initial;
       answer = { request: asked.request, shown: { kind: 'ready', page: initial } };
       keepSong(asked.owner, initial);
       return;
@@ -567,18 +585,16 @@
   async function readMoreBy(author: string, of: string, asked: number) {
     const service = music.service;
     if (service === null) return;
+    // What the server read with the page, taken in place of a read of its own, once.
+    if (!initialMoreByTaken && initialMoreBy !== null && initialMoreBy.song === of) {
+      initialMoreByTaken = true;
+      moreBy = { request: asked, songs: initialMoreBy.songs };
+      return;
+    }
     try {
-      const got = await service.public.authors.get({
-        id: author,
-        limit: MORE_BY_SHOWN + 1,
-      });
+      const got = await service.public.authors.get(moreByInput(author));
       if (!alive || asked !== request) return;
-      moreBy = {
-        request: asked,
-        songs: got.ok
-          ? got.value.songs.filter((other) => other.id !== of).slice(0, MORE_BY_SHOWN)
-          : [],
-      };
+      moreBy = { request: asked, songs: got.ok ? moreByOf(got.value.songs, of) : [] };
     } catch (error) {
       console.error("library: the author's songs were not read", error);
     }

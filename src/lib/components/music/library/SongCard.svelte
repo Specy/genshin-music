@@ -39,6 +39,7 @@
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import ListenButton from '../ListenButton.svelte';
+  import { READS_FILE_MARK } from '$lib/music/library/readsFile';
   import ProfilePicture from '../ProfilePicture.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
   import { shownCount } from './LibrarySongRow.svelte';
@@ -167,7 +168,7 @@
   data-library-song={song.id}
 >
   <div class="song-card-top">
-    <ListenButton song={request} round class="song-card-listen" />
+    <ListenButton song={request} round readsFile class="song-card-listen" />
     <div class="song-card-main">
       <div class="song-card-first">
         <AppLink class="song-card-title" href={songPageOf(song)}>{song.title}</AppLink>
@@ -221,6 +222,7 @@
     <button
       type="button"
       class={['song-card-download', hasTooltip(true), { 'song-card-has': downloaded !== null }]}
+      {...READS_FILE_MARK}
       aria-label={downloaded !== null
         ? t('library:open_in_player', { song_name: song.title })
         : downloading

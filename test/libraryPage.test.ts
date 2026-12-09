@@ -923,14 +923,24 @@ describe('for the keyboard and screen readers', () => {
 describe('the Reader Pass, signed out', () => {
     const passes = () => harness?.standIn.calls.filter(call => call === 'library.readerPass').length ?? 0
 
-    it('is asked for once a song shows, its check run then, so that it is ready by the first listen', async () => {
+    it('is asked for once a Listen is near (a pointer, a finger or the keyboard comes onto it), its check run then, so that it is ready by the press', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, [{title: 'Moonlit Path'}])
         show(LibraryPage)
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
+        // A visit that plays nothing asks for no pass, nor for one as the pointer crosses the page.
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
+        cardOf('Moonlit Path').querySelector('.song-card-title')?.dispatchEvent(new PointerEvent('pointerover', {bubbles: true}))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
+        const listen = cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.listen-button')
+        listen?.dispatchEvent(new PointerEvent('pointerover', {bubbles: true}))
         // CHECK_NEEDED, the check (the stand-in, with no site key), and the pass asked for with its token.
         await vi.waitFor(() => expect(passes()).toBe(2))
-        cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.listen-button')?.click()
+        // Coming onto a button again asks for nothing more.
+        listen?.dispatchEvent(new FocusEvent('focusin', {bubbles: true}))
+        listen?.click()
         await vi.waitFor(() => expect(harness?.standIn.fileReads).toHaveLength(1))
         expect(harness.standIn.fileReads[0]?.pass).toMatch(/^stand-in-pass-/)
         expect(passes()).toBe(2)

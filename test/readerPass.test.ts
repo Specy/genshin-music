@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
-import {CHECK_BUDGET_MS, RENEW_BEFORE_MS, ReaderPassKeeper, type CheckRun, type CheckWatch, type HumanCheck, type ListeningRefusal} from '../src/lib/music/library/readerPass'
+import {CHECK_BUDGET_MS, RENEW_BEFORE_MS, ReaderPassKeeper, tabPassStore, type CheckRun, type CheckWatch, type HumanCheck, type ListeningRefusal} from '../src/lib/music/library/readerPass'
 import {musicAppStandIn, type StandInListening} from '../src/lib/music/standIn'
 import {READER_PASS_SECONDS} from '../src/lib/music/contract'
 import {STAND_IN_CHECK_TOKENS, TURNSTILE_LOAD_MS, turnstileCheck, type TurnstileApi, type TurnstileOptions} from '../src/lib/music/library/readerCheck'
@@ -305,6 +305,105 @@ describe('the pass, signed out', () => {
         const pass = w.standIn.fileReads[0].pass ?? 'none'
         for (const storage of [localStorage, sessionStorage])
             for (let at = 0; at < storage.length; at++) expect(storage.getItem(storage.key(at) ?? '')).not.toContain(pass)
+    })
+})
+
+/** A Storage of the tab, in memory, that `refuses` makes throw. */
+function tabStorage() {
+    const items = new Map<string, string>()
+    const storage = {
+        refuses: false,
+        items,
+        getItem: (key: string) => { if (storage.refuses) throw new Error('refused'); return items.get(key) ?? null },
+        setItem: (key: string, value: string) => { if (storage.refuses) throw new Error('refused'); items.set(key, value) },
+        removeItem: (key: string) => { if (storage.refuses) throw new Error('refused'); items.delete(key) },
+    }
+    return storage
+}
+
+describe('the pass kept for the tab\'s life', () => {
+    const KEY = 'test_reader_pass'
+
+    /** A keeper of the page loaded in the tab, as the App's, on `storage`. */
+    function pageKeeper(w: Awaited<ReturnType<typeof world>>, storage: ReturnType<typeof tabStorage>, signedOut: () => boolean) {
+        return new ReaderPassKeeper({
+            now: () => now, session: () => 0, check: () => checkOf(), say: () => {},
+            store: tabPassStore(KEY, () => storage as unknown as Storage), signedOut,
+        })
+    }
+
+    it('keeps a pass that took a check: a page loaded again in the tab reads with it, and asks for no pass', async () => {
+        const w = await world()
+        const storage = tabStorage()
+        expect((await pageKeeper(w, storage, () => true).readFile(w.standIn.service, w.songs[0])).ok).toBe(true)
+        expect(w.passCalls()).toBe(2)
+        expect(storage.items.has(KEY)).toBe(true)
+        // The page loads again in the tab: a new keeper, the same storage.
+        expect((await pageKeeper(w, storage, () => true).readFile(w.standIn.service, w.songs[1])).ok).toBe(true)
+        expect(w.passCalls()).toBe(2)
+        const passes = w.standIn.fileReads.map(read => read.pass)
+        expect(passes[1]).toBe(passes[0])
+    })
+
+    it('is not used until the App knows nobody is signed in, nor with less than five minutes left', async () => {
+        const w = await world()
+        const kept = tabStorage()
+        await pageKeeper(w, kept, () => true).readFile(w.standIn.service, w.songs[0])
+        const first = w.standIn.fileReads[0].pass
+        expect(pageKeeper(w, kept, () => false).kept(w.standIn.service)).toBeNull()
+        now += READER_PASS_SECONDS * 1000 - RENEW_BEFORE_MS
+        expect(pageKeeper(w, kept, () => true).kept(w.standIn.service)).toBeNull()
+        now -= 1
+        expect(pageKeeper(w, kept, () => true).kept(w.standIn.service)).toBe(first)
+    })
+
+    it('never keeps a pass for an Account, and forgets the kept one when one comes', async () => {
+        const w = await world()
+        const kept = tabStorage()
+        let signedOut = true
+        let session = 0
+        const keeper = new ReaderPassKeeper({
+            now: () => now, session: () => session, check: () => checkOf(), say: () => {},
+            store: tabPassStore(KEY, () => kept as unknown as Storage), signedOut: () => signedOut,
+        })
+        await keeper.readFile(w.standIn.service, w.songs[0])
+        expect(kept.items.has(KEY)).toBe(true)
+        w.standIn.signInAs(ANA)
+        signedOut = false
+        session += 1
+        expect((await keeper.readFile(w.standIn.service, w.songs[1])).ok).toBe(true)
+        expect(kept.items.has(KEY)).toBe(false)
+    })
+
+    it('forgets a kept pass the service refused, and keeps the new one', async () => {
+        // No read without a pass is let through, so that the pass refused is seen.
+        const w = await world({...SMALL, callerWithoutPass: {hour: 2, day: 0}})
+        const kept = tabStorage()
+        await pageKeeper(w, kept, () => true).readFile(w.standIn.service, w.songs[0])
+        const first = w.standIn.fileReads[0].pass
+        // The phone moved to another network: the pass kept is refused on the page loaded again.
+        w.standIn.changeNetwork()
+        expect((await pageKeeper(w, kept, () => true).readFile(w.standIn.service, w.songs[1])).ok).toBe(true)
+        const renewed = w.standIn.fileReads.at(-1)?.pass
+        expect(renewed).toMatch(/^stand-in-pass-/)
+        expect(renewed).not.toBe(first)
+        expect(tabPassStore(KEY, () => kept as unknown as Storage).read()?.pass).toBe(renewed)
+    })
+
+    it('keeps nothing, and reads nothing back, where the storage refuses or holds something else', () => {
+        const storage = tabStorage()
+        const store = tabPassStore(KEY, () => storage as unknown as Storage)
+        const pass = {pass: 'stand-in-pass-1', expiresAt: new Date(now + 60_000)}
+        store.write(pass)
+        expect(store.read()).toEqual(pass)
+        storage.items.set(KEY, '{"pass": 3}')
+        expect(store.read()).toBeNull()
+        storage.items.set(KEY, 'not json')
+        expect(store.read()).toBeNull()
+        storage.refuses = true
+        expect(() => store.write(pass)).not.toThrow()
+        expect(store.read()).toBeNull()
+        expect(tabPassStore(KEY, () => null).read()).toBeNull()
     })
 })
 

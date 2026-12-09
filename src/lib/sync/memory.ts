@@ -215,6 +215,14 @@ export interface DeviceRecord {
    * (SyncEngine.saveEdited). At most DELETED_ELSEWHERE_KEPT.
    */
   readonly deletedElsewhere: readonly SongId[];
+  /**
+   * When the service last said, while the device knew nobody signed in, that nobody was, or the
+   * person signed out here, by the device's clock: a start asks again only once this is old
+   * (SIGNED_OUT_CHECK_EVERY_MS), at the return of a sign-in, or on the account's page. Absent in a
+   * new record, a record of before and one wiped and made again, which is asked at once: the
+   * service's sign-in can outlive the device's memory of it.
+   */
+  readonly signedOutSeenAt?: number;
 }
 
 /** How many of the songs deleted on another device the device remembers (deletedElsewhere). */
@@ -500,5 +508,12 @@ export function parseDeviceRecord(value: unknown): DeviceRecord | undefined {
   const session = parseSession(value.session);
   // A record from an older build has no list: nothing was deleted elsewhere since.
   const deletedElsewhere = isIdList(value.deletedElsewhere) ? value.deletedElsewhere : [];
-  return session === undefined ? undefined : { session, endOwed: value.endOwed, deletedElsewhere };
+  if (session === undefined) return undefined;
+  const signedOutSeenAt = parseTime(value.signedOutSeenAt);
+  return {
+    session,
+    endOwed: value.endOwed,
+    deletedElsewhere,
+    ...(signedOutSeenAt !== null && { signedOutSeenAt }),
+  };
 }

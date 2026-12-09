@@ -388,6 +388,34 @@ describe('the account page', () => {
         expect(download).toHaveBeenCalledTimes(1)
     })
 
+    it('asks the service again when opened while nobody is signed in here, so that a sign-in made in the other App shows', async () => {
+        harness = await startHarness({signedIn: false})
+        // The other game's App signs the person in, a while after this one last asked.
+        harness.standIn.signInAs(ANA)
+        await harness.memory.changeDevice(device => ({...device, signedOutSeenAt: Date.now() - 2 * 60_000}))
+        const calls = harness.standIn.calls.length
+        show(AccountPage)
+        await vi.waitFor(() => expect(testAccountStore.state).toMatchObject({kind: 'signed-in', profile: {id: ANA.id}}))
+        expect(harness.standIn.calls.slice(calls).filter(call => call === 'signIn.current')).toHaveLength(1)
+    })
+
+    it('asks nothing more when the App\'s start has just asked, nor when someone is signed in', async () => {
+        harness = await startHarness({signedIn: false})
+        harness.standIn.signInAs(ANA)
+        let calls = harness.standIn.calls.length
+        show(AccountPage)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(harness.standIn.calls.slice(calls)).not.toContain('signIn.current')
+        expect(testAccountStore.state.kind).toBe('signed-out')
+        if (mounted !== null) unmount(mounted)
+        mounted = null
+        harness = await startHarness()
+        calls = harness.standIn.calls.length
+        show(AccountPage)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(harness.standIn.calls.slice(calls)).not.toContain('signIn.current')
+    })
+
     it('lets the person retry a failed music archive request', async () => {
         harness = await startHarness()
         const download = vi.fn(async () => ({ok: false as const, error: {code: 'NO_ANSWER' as const}}))

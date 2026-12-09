@@ -7,6 +7,7 @@
   import { readSongFile } from '$lib/music/library/kept';
   import { authorPageOf, songPageOf } from '$lib/music/library/addresses';
   import { isListeningRefusal } from '$lib/music/library/readerPass';
+  import { READS_FILE_MARK } from '$lib/music/library/readsFile';
   import { SaidRefusal } from '$lib/music/library/saidRefusal';
 
   /** The games' marks, their own names in every language. */
@@ -181,6 +182,7 @@
       <button
         type="button"
         class={['library-row-listen', 'library-row-play', hasTooltip(true)]}
+        {...READS_FILE_MARK}
         aria-label={picked?.name(song.title) ??
           t('library_reading:play_song', { song_name: song.title })}
         onclick={() => onPlay(song)}
@@ -190,7 +192,7 @@
         <Tooltip style="left:0;white-space:nowrap">{picked?.label ?? t('common:play')}</Tooltip>
       </button>
     {:else}
-      <ListenButton song={request} round class="library-row-listen" />
+      <ListenButton song={request} round readsFile class="library-row-listen" />
     {/if}
     <div class="library-row-main">
       <div class="library-row-first">
@@ -198,6 +200,7 @@
           <button
             type="button"
             class={['library-row-title', 'library-row-title-play']}
+            {...READS_FILE_MARK}
             aria-label={picked?.name(song.title) ??
               t('library_reading:play_song', { song_name: song.title })}
             onclick={() => onTitle(song)}
@@ -252,6 +255,7 @@
     <button
       type="button"
       class={['library-row-download', hasTooltip(true), { 'library-row-has': downloaded !== null }]}
+      {...READS_FILE_MARK}
       aria-label={downloaded !== null
         ? (picked?.name(song.title) ?? t('library:open_in_player', { song_name: song.title }))
         : downloading

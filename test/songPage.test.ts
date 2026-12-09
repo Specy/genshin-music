@@ -47,7 +47,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
 })
 
 import {ANA, clearLibraryKept, startHarness, visited, type Harness} from './musicHarness.svelte'
-import {openAt, testPage} from './libraryAddress.svelte'
+import {liveProps, openAt, testPage} from './libraryAddress.svelte'
 import SongPage from '../src/lib/components/music/library/SongPage.svelte'
 import LibraryListenBar from '../src/lib/components/music/library/LibraryListenBar.svelte'
 import ReportNote from '../src/lib/components/music/ReportNote.svelte'
@@ -111,6 +111,8 @@ const pressed = (buttons: HTMLButtonElement[]) => buttons.findIndex(one => one.g
 const figures = () => [...target.querySelectorAll('.song-stats .song-stat')].map(stat => [text(stat.querySelector('dt')), text(stat.querySelector('dd'))])
 /** The status line of "Your review", for screen readers. */
 const said = () => text(target.querySelector('.your-review-said'))
+// What the tab keeps for later (a score, a form), leaving out the reader pass it keeps for its life.
+const keptInTab = () => Object.keys(sessionStorage).filter(key => !key.endsWith('_reader_pass')).length
 
 /** A song file of this game, or of the other one, as an author published it. */
 function fileOf(name: string, other = false) {
@@ -901,7 +903,7 @@ describe('Reviews', () => {
         await vi.waitFor(() => expect(pressed(stars())).toBe(3))
         await vi.waitFor(() => expect(toasts()).toContain('Review saved.'))
         expect(said()).toBe('Review saved.')
-        expect(sessionStorage.length).toBe(0)
+        expect(keptInTab()).toBe(0)
         closePage()
         await openSong(songId)
         await vi.waitFor(() => expect(pressed(stars())).toBe(3))
@@ -918,7 +920,7 @@ describe('Reviews', () => {
         const mark = await signInFrom(songId)
         harness = await startHarness({standIn: harness.standIn, signedIn: false, signInReturn: {kind: 'failed', reason: 'cancelled'}, signInMark: mark})
         await openSong(songId)
-        await vi.waitFor(() => expect(sessionStorage.length).toBe(0))
+        await vi.waitFor(() => expect(keptInTab()).toBe(0))
         // The person then signs in from elsewhere in the App: nothing is sent.
         closePage()
         harness = await startHarness({standIn: harness.standIn, signInReturn: {kind: 'signed-in'}})
@@ -942,7 +944,7 @@ describe('Reviews', () => {
         const put = vi.spyOn(harness.standIn.service.reviews, 'put')
         await openSong(songId)
         await vi.waitFor(() => expect(stars().every(star => !star.disabled)).toBe(true))
-        expect(sessionStorage.length).toBe(0)
+        expect(keptInTab()).toBe(0)
         expect(pressed(stars())).toBe(0)
         expect(put).not.toHaveBeenCalled()
     })
@@ -961,7 +963,7 @@ describe('Reviews', () => {
         await vi.waitFor(() => expect(toasts()).toContain('You can\'t review your own song. Your stars weren\'t submitted.'))
         expect(target.querySelector('.your-review')).toBeNull()
         expect(put).not.toHaveBeenCalled()
-        expect(sessionStorage.length).toBe(0)
+        expect(keptInTab()).toBe(0)
     })
 
     it('says when "Your review" could not be read, and "Try again" reads it', async () => {
@@ -1580,5 +1582,59 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         expect(panel?.querySelectorAll('.complexity-pillar')).toHaveLength(5)
         // The sheet draws its frames in its own time: beside the breakdown, never held back by it.
         await vi.waitFor(() => expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull())
+    })
+})
+
+describe('the reads a page opens with', () => {
+    it('opens another song from a song\'s page with the song its route read, asking the service for it no more', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'Starlit Road'}])
+        const service = music.service
+        if (service === null) throw new Error('the harness started no service')
+        const first = await service.public.songs.get({id: ids['Moonlit Path']})
+        const second = await service.public.songs.get({id: ids['Starlit Road']})
+        if (!first.ok || !second.ok) throw new Error('the stand-in did not give the songs')
+        openAt(`/library/song/${ids['Moonlit Path']}`)
+        const props = liveProps({initial: first.value})
+        mounted.push(mount(SongPage, {target, props}))
+        flushSync()
+        expect(text(title())).toBe('Moonlit Path')
+        const get = vi.spyOn(service.public.songs, 'get')
+        // A link on the page opens the other song: the page stays, and its address and the song the
+        // route's load read change together.
+        openAt(`/library/song/${ids['Starlit Road']}`)
+        props.initial = second.value
+        flushSync()
+        await vi.waitFor(() => expect(text(title())).toBe('Starlit Road'))
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(get).not.toHaveBeenCalled()
+        // Back to the first song with no song read for it (its load read none): the page reads it.
+        openAt(`/library/song/${ids['Moonlit Path']}`)
+        flushSync()
+        await vi.waitFor(() => expect(text(title())).toBe('Moonlit Path'))
+        expect(get).toHaveBeenCalledWith({id: ids['Moonlit Path']})
+    })
+
+    it('draws "More by" the server read with the page at once, and asks the service for it no more once it has started', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'Starlit Road'}])
+        const service = music.service
+        if (service === null) throw new Error('the harness started no service')
+        const got = await service.public.songs.get({id: ids['Moonlit Path']})
+        const other = await service.public.songs.get({id: ids['Starlit Road']})
+        if (!got.ok || !other.ok) throw new Error('the stand-in did not give the songs')
+        const authors = vi.spyOn(service.public.authors, 'get')
+        // The page hydrates with the server's reads before the App's start code has set the service.
+        music.service = null
+        openAt(`/library/song/${ids['Moonlit Path']}`)
+        mounted.push(mount(SongPage, {target, props: {initial: got.value, initialMoreBy: {song: ids['Moonlit Path'], songs: [other.value.song]}}}))
+        flushSync()
+        const moreBy = () => [...target.querySelectorAll('.song-more-by .song-card-title')].map(one => text(one))
+        expect(moreBy()).toEqual(['Starlit Road'])
+        music.service = service
+        flushSync()
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(moreBy()).toEqual(['Starlit Road'])
+        expect(authors).not.toHaveBeenCalled()
     })
 })

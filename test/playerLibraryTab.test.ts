@@ -266,7 +266,7 @@ describe("the Player's Library tab, with the switch on", () => {
         await vi.waitFor(() => expect(logger.pillState.visible).toBe(false))
     })
 
-    it('reads a file with a Reader Pass signed out: the tab runs the check, as the library\'s pages do, and asks for the pass as it opens', async () => {
+    it('reads a file with a Reader Pass signed out: the tab runs the check, as the library\'s pages do, and asks for the pass as a song\'s button is near', async () => {
         harness = await startHarness({signedIn: false})
         await seed(harness, ['Moonlit Path'])
         vi.spyOn(playerStore, 'play').mockImplementation(() => {})
@@ -274,9 +274,13 @@ describe("the Player's Library tab, with the switch on", () => {
         showMenu()
         openTab()
         await vi.waitFor(() => expect(titles()).toEqual(['Moonlit Path']))
-        // Asked for as the tab opens, so that it is ready by the first song.
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(passes()).toBe(0)
+        // Asked for as the keyboard comes onto a song, so that it is ready by the press.
+        const title = rowOf('Moonlit Path').querySelector<HTMLButtonElement>('button.library-row-title')
+        title?.dispatchEvent(new FocusEvent('focusin', {bubbles: true}))
         await vi.waitFor(() => expect(passes()).toBeGreaterThan(0))
-        rowOf('Moonlit Path').querySelector<HTMLButtonElement>('button.library-row-title')?.click()
+        title?.click()
         await vi.waitFor(() => expect(harness?.standIn.fileReads).toHaveLength(1))
         expect(harness?.standIn.fileReads[0]?.pass).toMatch(/^stand-in-pass-/)
     })

@@ -62,7 +62,8 @@ class SyncStore {
    * Starts sync against `service` in this tab, for the App's database named `storageId`: the
    * game's, or the demo's apart from it (src/lib/music/demoChoice.ts).
    */
-  start = async (service: MusicService, storageId: string) => {
+  /** `signInReturned`: the App opened at the return of a sign-in, which the engine asks about. */
+  start = async (service: MusicService, storageId: string, signInReturned = false) => {
     this.stop();
     const tabs = broadcastTabs(`${storageId}-sync`);
     const engine: SyncEngine = new SyncEngine({
@@ -105,7 +106,7 @@ class SyncStore {
       stopOnline();
       engine.stop();
     };
-    await engine.start();
+    await engine.start(signInReturned);
     if (this.engine === engine) await this.retryOncePerUploadForm(engine, storageId);
   };
 
