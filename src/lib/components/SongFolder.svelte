@@ -95,7 +95,9 @@
   let isRenaming = $state(false);
   let folderName = $derived(data.name);
 
-  const wrapperStyle = $derived(`background-color:${backgroundColor};color:${color}`);
+  const wrapperStyle = $derived(
+    `background-color:${backgroundColor};--folder-background:${backgroundColor};color:${color}`
+  );
 
   // The Selection of the Songs Panel this folder is in, or null in a list without one (the Sheet
   // Visualizer's, the list of songs to move to the account): it then draws nothing for it.
@@ -348,9 +350,10 @@
   /* A well in the panel's paper (SongMenu passes ThemeVars.svelte's --menu-well). Its padding is
      the header button's and SongFolderContent's own, as it always was. */
   .folder {
+    --folder-radius: 0.625rem;
     display: flex;
     flex-direction: column;
-    border-radius: 0.625rem;
+    border-radius: var(--folder-radius);
   }
 
   .folder-header {
@@ -376,6 +379,77 @@
     background-color: inherit;
     border-top-left-radius: inherit;
     border-top-right-radius: inherit;
+  }
+
+  /* HELD, IT KEEPS ITS ROUNDED CORNERS AND THE SONGS FADE UNDER IT (the owner, 2026-12-09). Under a
+     held header's corners is the folder itself, which is its colour, or a song going by: the
+     corners are filled with the panel's surface outside their curve, as the Selection's strip
+     draws it (SelectionStrip.svelte), so the header reads as the folder's top and nothing shows
+     around it (`::before`). Under its bottom edge the songs fade into the folder's colour, so they
+     are seen to go behind it rather than be cut off by it (`::after`). Both only while it is held:
+     the folder's place in the scroller is a view timeline, held being its top above the
+     scroller's (`exit-crossing`), and they come in over the first 0.75rem of it, as the songs
+     begin to pass under. The folder clips what it draws (`overflow: clip`, which leaves the
+     scroller the sticky one's), so the fade goes with the header when the folder's end pushes it
+     away, rather than lying over the next folder. Where a browser has no scroll-driven animations,
+     neither is drawn, and the header is held as it is. */
+  @supports (animation-timeline: view()) {
+    .folder {
+      overflow: clip;
+      view-timeline-name: --song-folder;
+      view-timeline-axis: block;
+      view-timeline-inset: 0;
+    }
+
+    .folder-header-sticky::before,
+    .folder-header-sticky::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      animation: folder-held linear both;
+      animation-timeline: --song-folder;
+      animation-range: exit-crossing 0% exit-crossing 0.75rem;
+    }
+
+    .folder-header-sticky::before {
+      --folder-corner: color-mix(
+        in srgb,
+        rgb(var(--menu-background-rgb)) 90%,
+        rgb(var(--background-rgb))
+      );
+      top: 0;
+      height: var(--folder-radius);
+      background:
+        radial-gradient(
+            circle at 100% 100%,
+            transparent calc(var(--folder-radius) - 0.5px),
+            var(--folder-corner) calc(var(--folder-radius) + 0.5px)
+          )
+          left top / var(--folder-radius) var(--folder-radius) no-repeat,
+        radial-gradient(
+            circle at 0 100%,
+            transparent calc(var(--folder-radius) - 0.5px),
+            var(--folder-corner) calc(var(--folder-radius) + 0.5px)
+          )
+          right top / var(--folder-radius) var(--folder-radius) no-repeat;
+    }
+
+    .folder-header-sticky::after {
+      top: 100%;
+      height: 0.75rem;
+      background: linear-gradient(var(--folder-background), transparent);
+    }
+  }
+
+  @keyframes folder-held {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   .folder-header-button {
