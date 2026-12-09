@@ -69,7 +69,10 @@
     // A query for the current scale only changes once the scale has: then follow the new one.
     let stopScale = () => {};
     const followScale = () => {
-      stopScale = on(matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`), 'change', () => {
+      // `?.` as the App's other queries have it: the test DOM has no matchMedia.
+      const scale = globalThis.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`);
+      if (scale === undefined) return;
+      stopScale = on(scale, 'change', () => {
         stopScale();
         draw();
         followScale();
