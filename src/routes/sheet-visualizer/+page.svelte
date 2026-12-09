@@ -34,6 +34,7 @@
   } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
   import SheetPlayhead from '$cmp/pages/SheetVisualizer/SheetPlayhead.svelte';
   import { RowScroll } from '$cmp/pages/SheetVisualizer/rowScroll';
+  import { glideToTop } from '$cmp/pages/SheetVisualizer/glideToTop';
   import MiniPlayer from '$cmp/music/MiniPlayer.svelte';
   import {
     MINI_PLAYER_TOOLTIP,
@@ -735,7 +736,11 @@
       bind:open={menuOpen}
       bind:selectedPage={menuPage}
       class="no-print"
-      onSongLoaded={(song) => (currentSong = song)}
+      onSongLoaded={(song) => {
+        // the new sheet is read from its first row: the page glides up to it from where it was
+        glideToTop();
+        currentSong = song;
+      }}
       {currentSong}
       {settings}
       onSettingsUpdate={handleSettingChange}
