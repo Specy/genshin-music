@@ -61,7 +61,7 @@ import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {listenStore} from '../src/lib/stores/ListenStore.svelte'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
 import {libraryKeeper, type KeptList, type KeptSong} from '../src/lib/music/library/kept'
-import {goto} from '$app/navigation'
+import {goto, preloadData} from '$app/navigation'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {buildComposedSong} from './builders'
 import {music} from '../src/lib/music/switch.svelte'
@@ -547,6 +547,15 @@ describe('a page the server rendered, taken over before the start has read who i
         flushSync()
         await new Promise(resolve => setTimeout(resolve, 50))
         expect(await libraryKeeper.song(null, ids['Moonlit Path'])).toBeNull()
+    })
+})
+
+describe('the error pages loaded ahead as the App starts (MusicShell)', () => {
+    it("load the library's through its shell, whose load reads nothing: never /library, whose load reads two lists of the Song Library", async () => {
+        harness = await startHarness({signedIn: false})
+        vi.mocked(preloadData).mockClear()
+        show(MusicShell)
+        await vi.waitFor(() => expect(vi.mocked(preloadData).mock.calls.map(([address]) => address)).toEqual(['/library/shell', '/account']))
     })
 })
 

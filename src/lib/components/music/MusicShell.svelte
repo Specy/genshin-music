@@ -59,13 +59,17 @@
   // The error pages of the routes of these features are loaded ahead, once the switch is on, as a
   // navigation to a page under them loads them: a page not opened before that cannot be loaded
   // with no connection then says so on its own error page (MusicPageError), and not on the App's.
+  // preloadData and not preloadCode, which loads no error page. The library's through its shell,
+  // which has the library's layout and error page and a load that reads nothing: /library's own
+  // load reads two lists of the Song Library, two calls to the music service's Worker at every
+  // start of the App in every tab, for a page most never open.
   let errorPagesAsked = false;
   $effect(() => {
     if (!music.ready || errorPagesAsked) return;
     errorPagesAsked = true;
     untrack(() => {
       for (const address of [
-        resolve('/[library=library]', { library: 'library' }),
+        resolve('/[library=library]/shell', { library: 'library' }),
         resolve('/[account=account]', { account: 'account' }),
       ])
         preloadData(address).catch((error: unknown) =>

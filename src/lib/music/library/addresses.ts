@@ -124,6 +124,19 @@ export function readShareLinkIdParam(value: string | undefined | null): string |
   return value != null && SHARE_LINK_ID_PATTERN.test(value) ? value : null;
 }
 
+/**
+ * Whether `href`, the App's own address as AppLink is given one (no base path), leads to a page of
+ * the Song Library (/library and every page under it) or to a Share Link's page (/shared/...). Their
+ * loads read the music service in the browser, so a link to one never preloads its data as the
+ * pointer rests on it or a finger touches it (AppLink): each such preload would be a call to the
+ * music service's Worker for a page the person may never open. The page's code still loads ahead,
+ * which is a static file.
+ */
+export function isLibraryPageHref(href: string): boolean {
+  const path = href.split(/[?#]/, 1)[0] ?? '';
+  return [LIBRARY_PATH, SHARED_PATH].some((page) => path === page || path.startsWith(`${page}/`));
+}
+
 /** Whether a Library page's address says it was opened from a share (`?from=share`). */
 export function openedFromShare(query: Pick<URLSearchParams, 'get'>): boolean {
   return query.get(FROM_PARAM) === FROM_SHARE;

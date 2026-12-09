@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import { resolve } from '$app/paths';
+  import { isLibraryPageHref } from '$lib/music/library/addresses';
 
   // Unstyled by design - callers pass `style`/`class` explicitly for any
   // visual styling (e.g. Home's privacy links, `.blog-link`).
@@ -36,11 +37,21 @@
   // which works for any string starting with "/".
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
   const resolvedHref = $derived(href.startsWith('/') ? resolve(href as any) : href);
+
+  // A link to a page of the Song Library or a Share Link's page preloads its code, never its data:
+  // app.html preloads every link's data on hover and touch, and these pages' loads call the music
+  // service's Worker ($lib/music/library/addresses.ts, isLibraryPageHref). Given before `rest`, so
+  // that a caller's own data-sveltekit-* still wins.
+  const preload = $derived(
+    isLibraryPageHref(href)
+      ? { 'data-sveltekit-preload-data': 'false', 'data-sveltekit-preload-code': 'hover' }
+      : {}
+  );
 </script>
 
 <!-- resolvedHref already branches through resolve() for internal hrefs; the
      lint rule can't trace that at the runtime branch, so it's suppressed here. -->
 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-<a href={resolvedHref} class={cls} {style} {onclick} {...rest}>
+<a href={resolvedHref} class={cls} {style} {onclick} {...preload} {...rest}>
   {@render children?.()}
 </a>

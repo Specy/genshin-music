@@ -3,6 +3,7 @@ import {
     authorPageOf,
     authorPagePath,
     authorRoute,
+    isLibraryPageHref,
     LIBRARY_PATH,
     openedFromShare,
     readProfileIdParam,
@@ -145,6 +146,32 @@ describe('the addresses of a shared song', () => {
         expect(readShareLinkIdParam(LINK)).toBe(LINK)
         for (const wrong of [undefined, null, '', 'library', LINK.slice(1), `${LINK}A`, 'Ab3_-xY9Ab3_-xY9Ab3_+x', 'Ab3_-xY9Ab3_-xY9Ab3_=x']) {
             expect(readShareLinkIdParam(wrong)).toBeNull()
+        }
+    })
+})
+
+describe('a link that preloads no data', () => {
+    // AppLink preloads only the code of the pages whose loads read the music service in the browser.
+    const LINK = 'Ab3_-xY9Ab3_-xY9Ab3_-x'
+    it('is any link to the Song Library or a Share Link, its query and hash aside', () => {
+        for (const href of [
+            LIBRARY_PATH,
+            '/library?q=star&sort=newest',
+            '/library#top',
+            '/library/publish',
+            songPagePath('song00000000000001', 'Moonlit Path'),
+            sharedSongAddress('song00000000000001', 'Moonlit Path'),
+            authorPagePath('profile-ben-00000001', 'ben_plays'),
+            shareLinkAddress(LINK, 'Moonlit Path'),
+            `${SHARED_PATH}/${LINK}`,
+        ]) {
+            expect(isLibraryPageHref(href), href).toBe(true)
+        }
+    })
+
+    it('is no other page, nor an address that only starts with the same letters', () => {
+        for (const href of ['/', '/player', '/composer', '/account', '/account/songs', '/librarything', '/library-old', '/sharedx', '/blog?from=/library', 'https://specy.app/library', '#library']) {
+            expect(isLibraryPageHref(href), href).toBe(false)
         }
     })
 })

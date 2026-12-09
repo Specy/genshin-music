@@ -1,6 +1,7 @@
 /**
  * Client-side in-memory cache and loader for the Song Library's initial view. Populated during
- * client-side `+page.ts` loads (hover / startup preloadData and in-app navigation) and kept updated
+ * client-side `+page.ts` loads (in-app navigation only: nothing preloads the library's data, which
+ * would call the music service's Worker for a page that may never be opened) and kept updated
  * as `LibraryPage` reads lists, so navigating into `/library` renders populated (or the empty-
  * library message) on its first frame instead of flashing skeletons.
  */
