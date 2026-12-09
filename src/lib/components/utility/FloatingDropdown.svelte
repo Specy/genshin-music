@@ -3,7 +3,8 @@
   const MENU_MIN = 96;
   /** Pixels left free between a menu bounded by the screen and the screen's edge. */
   const MENU_MARGIN = 8;
-  /** Space between a menu and its button, in rem: the arrow's tip spans it. */
+  /** Space between a menu and its button, in rem, where its arrow points at it: the arrow's tip
+   *  spans it. A menu joined to its button by the neck has none (place()). */
   const MENU_GAP = 0.5;
   /** How far, in pixels, the arrow's middle keeps from the menu's sides: its half-width (8px in
    *  the CSS) past the menu's rounded corners. */
@@ -218,22 +219,6 @@
     const button = holder.getBoundingClientRect();
     const room = freeRoom();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const gap = MENU_GAP * rem;
-    // Its whole height, the panel's borders included, also while a bound holds it shorter.
-    const borders = panel.offsetHeight - panel.clientHeight;
-    const height = ref.scrollHeight + borders;
-    const below = room.bottom - MENU_MARGIN - gap - button.bottom;
-    const above = button.top - gap - room.top - MENU_MARGIN;
-    if (height <= below) {
-      up = false;
-      bound = null;
-    } else if (height <= above) {
-      up = true;
-      bound = null;
-    } else {
-      up = above > below;
-      bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below))) - borders;
-    }
     // Whole screen pixels: the browser draws the panel's border on whole pixels, the arrow (turned)
     // where it falls, so a panel placed between two would leave the arrow a fraction off its border.
     const scale = window.devicePixelRatio || 1;
@@ -251,6 +236,29 @@
         )
       )
     );
+    // HUNG STRAIGHT FROM ITS BUTTON where it spans it, the neck (shapeNeck(), below) only the two
+    // curves from the button's sides into its edge (user, 2026-12-09). Across a gap, the neck ran
+    // down from a button inside something (a song row) over that thing's lower edge and the strip
+    // of panel under it, which showed beside it in slivers; this way the menu lies over them. Where
+    // it does not span its button its arrow points at it across the gap. Spanning as shapeNeck()
+    // counts it, on the button's edges as drawn, so the two never disagree.
+    const spans = snap(button.left) - left >= -0.5 && left + width - snap(button.right) >= -0.5;
+    const gap = spans ? 0 : MENU_GAP * rem;
+    // Its whole height, the panel's borders included, also while a bound holds it shorter.
+    const borders = panel.offsetHeight - panel.clientHeight;
+    const height = ref.scrollHeight + borders;
+    const below = room.bottom - MENU_MARGIN - gap - button.bottom;
+    const above = button.top - gap - room.top - MENU_MARGIN;
+    if (height <= below) {
+      up = false;
+      bound = null;
+    } else if (height <= above) {
+      up = true;
+      bound = null;
+    } else {
+      up = above > below;
+      bound = Math.max(MENU_MIN, Math.floor(Math.max(above, below))) - borders;
+    }
     const top = up ? null : snap(button.bottom + gap);
     const bottom = up ? snap(window.innerHeight - button.top + gap) : null;
     // Written only when it moved: this runs on every frame while the menu is open.

@@ -224,11 +224,8 @@
   let valueText = $state<HTMLSpanElement>();
   let pop = $state<HTMLDivElement>();
   /** The list's box as it opens and closes (unroll(), fold()): its surface, edge, options and
-   *  thumb, without the neck, which stays where its select is. */
+   *  thumb, without the neck, which stays where its select is as the box grows and shrinks. */
   let body = $state<HTMLDivElement>();
-  let glassLayer = $state<HTMLDivElement>();
-  let frameLayer = $state<HTMLDivElement>();
-  let neckLayer = $state<SVGSVGElement>();
   let list = $state<HTMLDivElement>();
   let rail = $state<HTMLDivElement>();
   /** A round select's list folding away as it closes (fold()): still drawn, and taking no
@@ -867,34 +864,31 @@
 
   /**
    * A round select's closing, the opening the other way (user, 2026-12-09): the list shrinks back
-   * towards its select while it, its edge, its options and the neck fade out, and it is hidden
-   * once they have (putAway()). Each layer fades on its own, the list's box only shrinks: faded,
-   * the box would cut the glass's blur off from the page, as unroll() says. The select is closed
-   * from the first frame (its own look, and its value read out as closed). False where nothing can
-   * be animated: then it is hidden at once.
+   * towards its select and fades out, while the select and its neck stay as they are, in their open
+   * look; once the list has gone they go at once (putAway()), the select back in its own, as they
+   * came at once as it opened. The two outlines are never both drawn: faded out over the select's
+   * own edge coming back, the neck showed that edge, and the list's under it, through itself as a
+   * second ring. The list's box fades as one, so its blur goes as it starts to fade (a faded box is
+   * its own backdrop), which a list this nearly opaque hides in the time it takes. The select is
+   * closed from the first frame for what reads it (aria-expanded). False where nothing can be
+   * animated: then it is hidden at once.
    */
   function fold(): boolean {
-    const layers = [glassLayer, frameLayer, list, rail, neckLayer].filter(
-      (layer): layer is HTMLDivElement | SVGSVGElement => layer !== undefined
-    );
-    if (!body?.animate || layers.some((layer) => !layer.animate)) return false;
+    if (!body?.animate) return false;
     opening?.cancel();
     opening = null;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const timing = {
+    closing = true;
+    body.style.transformOrigin = side === 'down' ? 'top' : 'bottom';
+    const folded = reduced ? { opacity: 0 } : { opacity: 0, transform: 'scaleY(0.9)' };
+    const animation = body.animate([{ opacity: 1, transform: 'none' }, folded], {
       duration: reduced ? 90 : CLOSING_MS,
       easing: 'cubic-bezier(0.4, 0, 1, 1)',
-      fill: 'forwards' as const,
-    };
-    const vanish = [{ opacity: 1 }, { opacity: 0 }];
-    closing = true;
-    folding = layers.map((layer) => layer.animate(vanish, timing));
-    if (!reduced) {
-      body.style.transformOrigin = side === 'down' ? 'top' : 'bottom';
-      folding.push(body.animate([{ transform: 'none' }, { transform: 'scaleY(0.9)' }], timing));
-    }
+      fill: 'forwards',
+    });
+    folding = [animation];
     // Cancelled where it opens again first (show()), which this then leaves alone.
-    folding[0].onfinish = () => {
+    animation.onfinish = () => {
       if (!open) putAway();
     };
     return true;
@@ -1022,7 +1016,9 @@
     'app-select',
     `app-select-${variant}`,
     open && joined && variant !== 'row' && `joined-${side}`,
-    open && neck?.edge && 'app-select-outlined',
+    // Held in its open look while its list folds away (fold()), its value read out as closed.
+    (open || closing) && neck?.edge && 'app-select-outlined',
+    (open || closing) && variant === 'round' && 'app-select-round-open',
     glass && 'app-select-glassy',
     cls,
   ]}
@@ -1087,8 +1083,8 @@
        closes (fold()); the neck, outside it, stays with the select. -->
   <div bind:this={body} class="app-select-body">
     <!-- the surface (glass where the App's glass blurs) and, over it, the edge: border, shadow, bevel -->
-    <div bind:this={glassLayer} class="app-select-glass" aria-hidden="true"></div>
-    <div bind:this={frameLayer} class="app-select-frame" aria-hidden="true"></div>
+    <div class="app-select-glass" aria-hidden="true"></div>
+    <div class="app-select-frame" aria-hidden="true"></div>
     <!-- The keys are the select's (onKeyDown), which keeps the focus and points at the option they
          are on: the list takes presses only. -->
     <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -1145,7 +1141,6 @@
   {#if neck}
     <!-- The neck (fitNeck()), over the edge it opens through and the options' top. -->
     <svg
-      bind:this={neckLayer}
       class="app-select-neck"
       aria-hidden="true"
       width={neck.width}
@@ -1318,6 +1313,9 @@
     font-size: 0.8rem;
     font-weight: 700;
     text-align: center;
+    /* Its glyph's colour (the accent while open) changes softly both ways; its surface and edge
+       at once, as the neck appears and goes (fold()). */
+    transition: color 130ms ease;
   }
 
   .app-select-round .app-select-value {
@@ -1335,7 +1333,7 @@
 
   /* Over the hover's raised surface too, which this outweighs. In the colour its list is seen as
      (THE COLOUR IT IS SEEN AS, below). */
-  .app-select.app-select-round[aria-expanded='true']:not(:disabled) {
+  .app-select.app-select-round.app-select-round-open:not(:disabled) {
     border-width: 1px;
     background-color: var(--surface-seen);
     color: var(--accent);

@@ -407,8 +407,9 @@ describe('FloatingDropdown kept inside the screen and clear of the rail', () => 
         })
         rail = DOMRect.fromRect()
         open()
-        // 800 tall less 560 is room for it, but the bar takes the last 60 of it.
-        expect(menu()?.style.bottom).toBe('248px')
+        // 800 tall less 560 is room for it, but the bar takes the last 60 of it. It spans its button, so the
+        // neck joins them and it hangs straight from the button's top: no gap, 240 from the screen's bottom.
+        expect(menu()?.style.bottom).toBe('240px')
         Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight')
     })
 })
