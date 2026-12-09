@@ -401,6 +401,18 @@
     return run;
   }
 
+  /**
+   * Settles once every instrument load asked for so far has finished, loaded or not: the end of
+   * the queue above as it stands. A run waits on it before it starts (PlayerKeyboard), so that a
+   * song's first notes are not played on engines still fetching their samples.
+   */
+  function instrumentsLoaded(): Promise<void> {
+    return instrumentsTasks.then(
+      () => {},
+      () => {}
+    );
+  }
+
   function loadInstrument(name: InstrumentName, instrumentSettings?: InstrumentSettingValues) {
     return enqueueInstrumentsTask(async () => {
       //queued before the page left: the unmount already disposed every engine, nothing to replace
@@ -979,6 +991,7 @@
         restartMetronome,
         setHasSong,
         onSongFinished,
+        instrumentsLoaded,
       }}
     />
   </div>

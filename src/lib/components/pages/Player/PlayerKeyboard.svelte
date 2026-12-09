@@ -87,6 +87,8 @@
       restartMetronome: (bpm: number, firstBeatDelayMs?: number) => void;
       setHasSong: (override: boolean) => void;
       onSongFinished: () => void;
+      /** Settles once the instruments Player.svelte has been asked to load have loaded. */
+      instrumentsLoaded: () => Promise<void>;
     };
   } = $props();
 
@@ -1086,6 +1088,13 @@
           functions.setHasSong(false);
         } else {
           if (!song) return;
+          // THE SONG'S INSTRUMENTS LOAD BEFORE IT STARTS (the owner, 2026-12-09), in every mode:
+          // Player.svelte began loading them as this run was asked for, and a run started at once
+          // played its first notes, or took the first presses, on engines still fetching their
+          // samples, in silence. The previous run is already torn down above; the loading pill is
+          // Player's. A transition made in the meantime owns the surface, as above.
+          await functions.instrumentsLoaded();
+          if (!mounted || playerStore.state.key !== runKey) return;
           const runSong = song.isComposed ? song.toRecordedSong().clone() : song.clone();
           // ON THE USER'S OWN KEYBOARD, when songs play on it: every track moved onto the user's
           // instrument and Basepoint by button (songRetarget.ts), before anything below reads a

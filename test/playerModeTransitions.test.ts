@@ -149,6 +149,8 @@ describe('Player mode transition ownership', () => {
     let recordSoundedNote: ReturnType<typeof vi.fn>
     let cancelScheduledSounds: ReturnType<typeof vi.fn>
     let onSongFinished: ReturnType<typeof vi.fn>
+    /** What the keyboard waits on before a run starts: Player.svelte's instrument loads. */
+    let instrumentsLoaded: Promise<void>
     // the props object the component keeps reading from - the harness mutates it where
     // Player.svelte would republish it (see setHasSong below)
     let data: ComponentProps<typeof PlayerKeyboard>['data']
@@ -194,6 +196,7 @@ describe('Player mode transition ownership', () => {
         recordSoundedNote = vi.fn()
         cancelScheduledSounds = vi.fn(() => teardownOrder.push('cancel'))
         onSongFinished = vi.fn()
+        instrumentsLoaded = Promise.resolve()
         component = mount(PlayerKeyboard, {
             target,
             props: {
@@ -212,6 +215,7 @@ describe('Player mode transition ownership', () => {
                         data.hasSong = hasSong
                     },
                     onSongFinished,
+                    instrumentsLoaded: () => instrumentsLoaded,
                 },
             },
         })
@@ -427,6 +431,41 @@ describe('Player mode transition ownership', () => {
         expect(playerControlsStore.current).toBe(cursor)
         await vi.waitFor(() => expect(onSongFinished).toHaveBeenCalled(), {timeout: 4000})
     }, 15000)
+
+    // A run waits for the instruments Player.svelte is loading for it: started at once, its first
+    // notes went to engines still fetching their samples and were not heard.
+    it('starts a run only once the instruments loading for it have loaded', async () => {
+        let loaded = () => {}
+        instrumentsLoaded = new Promise<void>(resolve => (loaded = resolve))
+        const song = buildRecordedSong()
+        playerStore.play(song, 0, song.notes.length)
+        await new Promise(resolve => setTimeout(resolve, 60))
+        flushSync()
+        expect(commitSongNote).not.toHaveBeenCalled()
+        expect(playerControlsStore.pagesState.pages).toEqual([])
+
+        loaded()
+        await vi.waitFor(() => expect(commitSongNote).toHaveBeenCalled())
+        expect(playerControlsStore.pagesState.pages.length).toBeGreaterThan(0)
+    })
+
+    it('starts only the newest run when another is asked for while the instruments load', async () => {
+        let loaded = () => {}
+        instrumentsLoaded = new Promise<void>(resolve => (loaded = resolve))
+        const song = buildRecordedSong()
+        playerStore.play(song, 0, song.notes.length)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        playerStore.practice(song, 0, song.notes.length)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(commitSongNote).not.toHaveBeenCalled()
+
+        loaded()
+        await vi.waitFor(() => expect(playerControlsStore.pagesState.pages.length).toBeGreaterThan(0))
+        await new Promise(resolve => setTimeout(resolve, 60))
+        //the play run asked for first never started: practice owns the keyboard
+        expect(commitSongNote).not.toHaveBeenCalled()
+        expect(playerStore.eventType).toBe('practice')
+    })
 
     // Approaching owns nothing but its tick, so that IS its pause: no re-anchoring, and in
     // particular no teardown - a run whose score was reset by a pause would be unplayable.
