@@ -49,10 +49,13 @@ const CONTENT = 1000
  * Thirty notes a tenth of a second apart: thirty frames, the frame heard at `s` seconds the one at
  * `floor(s * 10)`; seven a row, the Sheet Visualizer's own setting, so five rows.
  */
+const EVEN_TIMES = Array.from({length: 30}, (_, index) => index * 100)
+/** When the song's notes are, in ms: EVEN_TIMES unless a test gives its own. */
+let noteTimes = EVEN_TIMES
 function songOf() {
     const song = new RecordedSong('Sheet test', [], [INSTRUMENTS[0]])
     song.pitch = 'C'
-    song.notes = Array.from({length: 30}, (_, index) => new RecordedNote(60 + (index % 8), index * 100, 0, 0))
+    song.notes = noteTimes.map((time, index) => new RecordedNote(60 + (index % 8), time, 0, 0))
     return song
 }
 const requestOf = (key: string): ListenRequest => ({key, name: 'Song ' + key, author: 'Ana', song: async () => songOf().serialize()})
@@ -120,6 +123,7 @@ beforeEach(() => {
     music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
     localStorage.clear()
     stand.t = 0
+    noteTimes = EVEN_TIMES
     scrolls = []
     reduceMotion = false
     target = document.createElement('div')
@@ -166,6 +170,27 @@ describe('the Sheet panel following the listen', () => {
         await vi.waitFor(() => expect(marked()).toEqual([heardNow()]))
         expect(heardNow()).toBeGreaterThanOrEqual(21)
         await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(3), behavior: 'instant'}))
+    })
+
+    it('marks only a frame with notes: through a rest the mark stays on the last one heard', async () => {
+        // Three notes, a second and a half of silence (drawn as bare rest frames, each with its
+        // share of the silence's time), then three more.
+        noteTimes = [0, 100, 200, 1700, 1800, 1900]
+        showSheet()
+        await listenStore.listen(requestOf(KEY))
+        await settle()
+        const rests = frames().flatMap((frame, index) => (frame.querySelector('.visualizer-ball') === null ? [] : [index]))
+        expect(rests.length).toBeGreaterThan(1)
+        const before = rests[0] - 1
+        const after = rests[rests.length - 1] + 1
+        for (const s of [0.5, 1, 1.5]) {
+            listenStore.seek(s)
+            flushSync()
+            await vi.waitFor(() => expect(marked()).toEqual([before]))
+        }
+        listenStore.seek(1.75)
+        flushSync()
+        await vi.waitFor(() => expect(marked()).toEqual([after]))
     })
 
     it('paused, keeps the mark where the listen stands, which a seek moves and the clock does not', async () => {

@@ -479,7 +479,7 @@
   /**
    * LISTENING TO THE SHEET, as a song of the Song Library is listened to on its page: Listen by
    * the title, the mini player at the page's foot, and the sheet following the listen
-   * (SheetFollow), its rests marked as their time comes. The song is the App's own, so it plays
+   * (SheetFollow), the frame with notes heard marked and the playhead going on through rests. The song is the App's own, so it plays
    * with the music switch off (ListenRequest.local). Another song opened stops it. It plays as
    * `listenShape` says, which the effect below tells the listen again whenever it changes.
    */

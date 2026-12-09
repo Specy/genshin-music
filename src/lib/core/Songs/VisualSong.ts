@@ -193,7 +193,7 @@ export class VisualSong {
      * `chunk`, then the empty frames its `delay` of silence after it is drawn as, one per
      * THRESHOLDS.pause. Given when that silence begins (`from`, in ms), each empty frame is given
      * its own time in it: the silence is shared out evenly between the chunk and the frames after
-     * it, so a listen's mark steps through the rest at the pace it lasts.
+     * it, so a listen's playhead goes through the rest at the pace it lasts.
      */
     addChunk(chunk: TempoChunk, delay: number, from?: number) {
         const numberOfEmptyChunks = Math.floor(delay / THRESHOLDS.pause)
@@ -263,8 +263,8 @@ export class TempoChunkColumn {
      * When the column begins in the song, in ms (a recorded song's first note of it, a composed
      * song's column start, offset 0): what a listen's position is matched against to mark the
      * frame being heard. A rest has one too (a composed song's empty column; a recorded song's
-     * pause frame, its share of the silence it stands for), so the mark steps through rests as they
-     * last. Null only for a frame that is no time in the song.
+     * pause frame, its share of the silence it stands for), so the playhead goes through rests as
+     * they last. Null only for a frame that is no time in the song.
      */
     startMs: number | null = null
 
@@ -332,9 +332,10 @@ export class TempoChunk {
 
 
 /**
- * The frames a listen marks, in drawing order (the index of each frame's cell in the sheet's
+ * The frames a listen follows, in drawing order (the index of each frame's cell in the sheet's
  * grid, one cell per column of each chunk), with when each begins: every frame with a time, notes
- * or a rest, so the mark steps through a rest at its pace and the sheet shows the song's tempo.
+ * or a rest, so the playhead goes through a rest at its pace and the sheet shows the song's tempo
+ * (the mark itself skips rests: SheetFollow's `marked`).
  */
 export interface SheetTimeline {
     readonly frames: readonly number[]

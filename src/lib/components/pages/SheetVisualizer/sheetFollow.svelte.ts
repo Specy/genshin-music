@@ -4,9 +4,11 @@
  * song is the one listened to, the frame being heard is marked on its own cell, which the sheet
  * finds for it (SheetFrame2 draws each of a chunk's columns as one bare cell, in drawing order:
  * the Song Library's sheet in one grid, the Sheet Visualizer's in blocks of rows), and the frames
- * are neither drawn again nor told anything when the mark moves. A rest
- * is marked too, as its time comes (sheetTimeline): the mark steps through it at its pace, so the
- * sheet shows the song's tempo. SheetFrame2 draws both marks.
+ * are neither drawn again nor told anything when the mark moves. Only a frame with notes is marked
+ * (`marked`): through a rest the mark stays on the last one heard, and the playhead alone goes on
+ * through the rest's bare frames at its pace, so the line shows the song's tempo and the mark
+ * moves only as notes are heard (the owner, 2026-12-09: a mark stepping through every rest as well
+ * was too much movement). SheetFrame2 draws the mark.
  *
  * THE PLAYHEAD (playheadIn, SheetPlayhead.svelte): a line that moves on from the heard frame's left
  * edge and reaches the next frame's as that one is heard, seen as if under the frames: it stands out
@@ -100,12 +102,9 @@ function middleKeyframes(
   return keyframes;
 }
 
-/**
- * Frame `frame`'s time, when it is one of the timed frames: when it begins, and the next timed frame
- * with when that one begins (the next null for the last, which lasts to `endMs`).
- */
-function spanOf(timeline: SheetTimeline, frame: number, endMs: number) {
-  const { frames, starts } = timeline;
+/** Where frame `frame` is in the timeline's `frames`; -1 when it is not one of the timed frames. */
+function timedIndexOf(timeline: SheetTimeline, frame: number): number {
+  const { frames } = timeline;
   let low = 0;
   let high = frames.length - 1;
   while (low < high) {
@@ -113,10 +112,20 @@ function spanOf(timeline: SheetTimeline, frame: number, endMs: number) {
     if (frames[middle] < frame) low = middle + 1;
     else high = middle;
   }
-  if (frames[low] !== frame) return null;
-  const next = low + 1 < frames.length ? frames[low + 1] : null;
-  const fromMs = starts[low];
-  return { fromMs, toMs: next === null ? Math.max(fromMs, endMs) : starts[low + 1], next };
+  return frames[low] === frame ? low : -1;
+}
+
+/**
+ * Frame `frame`'s time, when it is one of the timed frames: when it begins, and the next timed frame
+ * with when that one begins (the next null for the last, which lasts to `endMs`).
+ */
+function spanOf(timeline: SheetTimeline, frame: number, endMs: number) {
+  const { frames, starts } = timeline;
+  const at = timedIndexOf(timeline, frame);
+  if (at < 0) return null;
+  const next = at + 1 < frames.length ? frames[at + 1] : null;
+  const fromMs = starts[at];
+  return { fromMs, toMs: next === null ? Math.max(fromMs, endMs) : starts[at + 1], next };
 }
 
 /** How far behind the audio clock the line may fall, in ms, before it is put forward onto it. */
@@ -207,15 +216,30 @@ export class SheetFollow {
   });
 
   /**
-   * Marks the heard frame's cell (`cell(frame)`, null while it is not drawn) with `data-heard`,
-   * and takes the mark off the one before. Called while a component is set up; `drawn` is read for
+   * The frame the mark is on, in drawing order: the frame being heard, or through a rest the last
+   * frame with notes before it; -1 before a song's first notes (a song may begin with silence) and
+   * when the song is not followed. It changes only as notes are heard, not with each rest.
+   */
+  readonly marked = $derived.by(() => {
+    const frame = this.frame;
+    const { frames, rests } = this.#timeline;
+    if (frame < 0 || !rests.has(frame)) return frame;
+    for (let at = timedIndexOf(this.#timeline, frame) - 1; at >= 0; at--) {
+      if (!rests.has(frames[at])) return frames[at];
+    }
+    return -1;
+  });
+
+  /**
+   * Marks the cell of the frame the mark is on (`marked`; `cell(frame)`, null while it is not
+   * drawn) with `data-heard`, and takes the mark off the one before. Called while a component is set up; `drawn` is read for
    * the cells it draws, so the mark is put again when they are.
    */
   markIn(cell: (frame: number) => Element | null, drawn: () => unknown): void {
     let marked: Element | null = null;
     $effect(() => {
       void drawn();
-      const frame = this.frame;
+      const frame = this.marked;
       const next = frame < 0 ? null : cell(frame);
       if (next === marked) return;
       marked?.removeAttribute('data-heard');

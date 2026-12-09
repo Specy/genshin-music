@@ -17,8 +17,9 @@
    * scroll neither meets blank frames nor moves rows as their sizes become known.
    *
    * While this song is the one listened to (`listenKey`), the sheet follows it as the Player's
-   * sheet card follows a run (ADR-0010, SheetFollow): the frame being heard is marked, a rest as
-   * its time comes too, and its row is centred inside the panel, never by scrolling the page.
+   * sheet card follows a run (ADR-0010, SheetFollow): the frame with notes being heard is marked
+   * (through a rest, the last one heard), and the row the listen is in is centred inside the panel,
+   * never by scrolling the page.
    * Paused, the mark stays; ended or another song's listen, the sheet is back at its start. Closed
    * (the mini player's cross), the mark goes and the sheet stays where it was, until it is folded or
    * opened, or another listen begins.
