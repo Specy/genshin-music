@@ -2,8 +2,9 @@
  * THE JOINED SHAPE (user, 2026-12-09): a button and the list or menu open from it drawn as ONE
  * surface, with one outline round the lot: the button's far half, its sides carried on to the
  * panel's edge and curving out into it (the neck), and the panel. AppSelect's round selects and
- * FloatingDropdown's menus that span their button draw it (JoinedShape.svelte), in the panel's top
- * layer, over the button.
+ * its lists wider than their select (the Player's and the Sheet Visualizer's speed), the menus of
+ * FloatingDropdown that span their button, and the Songs panel's Filters (SongFilterMenu) draw it
+ * (JoinedShape.svelte), over the button.
  *
  * Drawn as two parts, its button was hidden under its neck: the neck covered the panel's border
  * and whatever the button sat in (a song row's lower edge), and could only be opaque, in the
@@ -23,8 +24,6 @@
  * button's width with no height, at the panel's edge on the button's side, to the whole panel.
  * The button's half never moves.
  */
-
-import { lengthPx, wholeOnBoth } from './neck';
 
 /** How far the neck curves out into the panel's edge on each side, at most, in pixels. */
 const FLARE = 10;
@@ -48,8 +47,9 @@ interface Edges {
 export interface JoinedShapeInput {
   /** The button, in the window's pixels, as its element's box gives it. */
   button: Edges;
-  /** The radius of the button's corners, px (half its height for a circle). */
-  buttonRadius: number;
+  /** The radius of the button's corners on its far side, px (half its height for a circle): one
+   *  for both, or each (a button at the end of a field, square where the field goes on). */
+  buttonRadius: number | { left: number; right: number };
   /** The panel's border box, open all the way, in the window's pixels. */
   panel: Edges;
   /** The panel opens above the button. */
@@ -57,6 +57,9 @@ export interface JoinedShapeInput {
   /** The panel's border's width, and the radius its corners have away from the neck, px. */
   border: number;
   radius: number;
+  /** How far the neck may curve out into the panel's edge, px, where less than FLARE: to the gap
+   *  between the button's container and the panel, so that the curve keeps off the container. */
+  flare?: number;
 }
 
 /** A box, in pixels from the corner of what it is placed in. */
@@ -106,8 +109,10 @@ const n = (value: number) => String(Math.round(value * 100) / 100);
  */
 export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | null {
   const { up } = input;
-  // The button's box as the browser draws it, on whole screen pixels, and borders as it draws them
-  // (neck.ts explains both).
+  // The button's box as the browser draws it, on whole screen pixels: its edge is drawn there, and
+  // the shape's sides carry that line on, not one a fraction of a pixel beside it. And a border as
+  // the browser draws it: whole screen pixels, rounded down, one at least. At a scale that is not
+  // whole (125%, 250%), a 1px border is drawn thinner than 1px.
   const scale = (typeof window === 'undefined' ? 1 : window.devicePixelRatio) || 1;
   const snap = (value: number) => Math.round(value * scale) / scale;
   const drawn = (width: number) =>
@@ -137,8 +142,9 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
 
   const radius = input.radius;
   const minCorner = Math.min(lengthPx(`${MIN_CORNER_REM}rem`), radius);
+  const most = Math.min(FLARE, input.flare ?? FLARE);
   const flare = (beside: number) =>
-    Math.max(0, Math.min(FLARE, reach, beside - Math.min(minCorner, Math.max(0, beside))));
+    Math.max(0, Math.min(most, reach, beside - Math.min(minCorner, Math.max(0, beside))));
   const corner = (beside: number, curve: number) => Math.max(0, Math.min(radius, beside - curve));
   const besideLeft = -rw - left;
   const besideRight = right - rw;
@@ -147,14 +153,17 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
   const cornerLeft = corner(besideLeft, flareLeft);
   const cornerRight = corner(besideRight, flareRight);
   const far = Math.max(0, Math.min(radius, height / 2, (right - left) / 2));
-  const round = Math.max(0, Math.min(input.buttonRadius, rw, rh));
+  const given = input.buttonRadius;
+  const fit = (radius: number) => Math.max(0, Math.min(radius, rw, rh));
+  const roundLeft = fit(typeof given === 'number' ? given : given.left);
+  const roundRight = fit(typeof given === 'number' ? given : given.right);
   const L = reach;
   // Clockwise as drawn below the button: over its far side, down its right side and out along the
   // panel's edge, round the panel, and back along its edge and up the button's left side. The two
   // corners where the button's sides meet the panel's edge turn inwards: their radius is the curve.
   const frame: Corner[] = [
-    { x: -rw, y: -rh, r: round },
-    { x: rw, y: -rh, r: round },
+    { x: -rw, y: -rh, r: roundLeft },
+    { x: rw, y: -rh, r: roundRight },
     { x: rw, y: L, r: flareRight },
     { x: right, y: L, r: cornerRight },
     { x: right, y: L + height, r: far },
@@ -170,8 +179,9 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
   }));
   if (up) corners.reverse();
 
-  // Its box on whole pixels of the window and of the screen (neck.ts explains why), with a pixel
-  // of room each side for the smoothing of its edge.
+  // Its box on whole pixels of the window and of the screen too (every 2px of the window at 250%,
+  // say): a box drawn a fraction off one is moved onto one, which put the shape half a pixel off the
+  // button it meets. With a pixel of room each side for the smoothing of its edge.
   const unit = wholeOnBoth(scale);
   const xs = corners.map((c) => c.x);
   const ys = corners.map((c) => c.y);
@@ -381,4 +391,24 @@ export const shapeCloses = cubicBezier(0.4, 0, 1, 1);
  *  once it is open, so they come in as it grows and go first as it shrinks. */
 export function rowsSeen(progress: number): number {
   return Math.min(1, Math.max(0, (progress - 0.35) / 0.65));
+}
+
+/** The fewest pixels of the window that are also whole pixels of the screen at `scale`. */
+export function wholeOnBoth(scale: number): number {
+  for (let pixels = 1; pixels <= 20; pixels++) {
+    if (Math.abs(pixels * scale - Math.round(pixels * scale)) < 0.001) return pixels;
+  }
+  return 1;
+}
+
+/** A length the browser computed (`12px`), or one written in rem or percent of `of`, in pixels. */
+export function lengthPx(value: string, of = 0): number {
+  const number = parseFloat(value);
+  if (!Number.isFinite(number)) return 0;
+  if (value.trim().endsWith('%')) return (number / 100) * of;
+  if (value.trim().endsWith('rem')) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return number * rem;
+  }
+  return number;
 }

@@ -34,10 +34,10 @@
     released,
     type AnchoredLayer,
   } from './anchoredLayers';
-  import { lengthPx } from './neck';
   import JoinedShape from './JoinedShape.svelte';
   import {
     joinShape,
+    lengthPx,
     rowsSeen,
     runShape,
     SHAPE_OPENING_MS,
