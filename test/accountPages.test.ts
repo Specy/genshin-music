@@ -369,6 +369,36 @@ describe('the account row in Settings', () => {
 })
 
 describe('the account page', () => {
+    it('shows the list of recently deleted songs as the page read it when opened soon after, and reads it again once a song left the device or a minute went by', async () => {
+        harness = await startHarness()
+        await deletedSong(harness, 'gone', 'Paper Boats')
+        songsStore.songs.push({id: 'here', name: 'Only here', folderId: null, type: 'recorded', _thisIsNotASerializedSong: null})
+        const lists = () => harness?.standIn.calls.filter(name => name === 'deletedSongs.list').length ?? 0
+        const before = lists()
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('Recently deleted (1)'))
+        expect(lists() - before).toBe(1)
+        const toggle = () => { deletedLine().click(); flushSync() }
+        toggle()
+        await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
+        expect(lists() - before).toBe(1)
+        // A song left the device since (it may have been one of the account's, deleted).
+        toggle()
+        songsStore.songs.splice(0, songsStore.songs.length)
+        toggle()
+        await vi.waitFor(() => expect(lists() - before).toBe(2))
+        // Closed and opened again at once, then a minute later.
+        toggle()
+        toggle()
+        expect(lists() - before).toBe(2)
+        toggle()
+        const realNow = Date.now
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + ACCOUNT_PAGE_FRESH_MS)
+        toggle()
+        await vi.waitFor(() => expect(lists() - before).toBe(3))
+        await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
+    })
+
     it('reads the profile and notices again on opening once what it has is a minute old, not before', async () => {
         harness = await startHarness()
         const {calls} = harness.standIn
@@ -498,7 +528,6 @@ describe('the account page', () => {
         harness.standIn.hideProfile(ANA.id, 'spam-links')
         await testAccountStore.load(0)
         songsStore.songs.push({id: 'here', name: 'Only here', folderId: null, type: 'recorded', _thisIsNotASerializedSong: null})
-        const listsBefore = harness.standIn.calls.filter(name => name === 'deletedSongs.list').length
         show(AccountPage)
         expect(text()).toContain('Ana')
         expect(text()).toContain('@ana_plays')
@@ -522,8 +551,6 @@ describe('the account page', () => {
         expect(deletedLine().classList.contains('active')).toBe(false)
         expect(target.querySelector(`#${deletedLine().getAttribute('aria-controls')}`)?.hasAttribute('hidden')).toBe(false)
         await vi.waitFor(() => expect(text()).toContain('Paper Boats'))
-        // Opened a moment after the page read its count, the list is the one the page read.
-        expect(harness.standIn.calls.filter(name => name === 'deletedSongs.list').length - listsBefore).toBe(1)
         expect(text()).toContain('Permanently deleted in 30 days')
         expect(text()).toContain('Your profile was hidden from the Song Library. Its links are spam.')
         expect(target.querySelector('button[aria-label="Restore \\"Paper Boats\\""]')).not.toBeNull()

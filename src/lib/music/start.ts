@@ -61,8 +61,6 @@ export async function startRunning(
 ): Promise<boolean> {
   const service = await openMusicService(source);
   if (service === null || running.stopped()) return false;
-  const { browserAccountKeeper } = await import('./accountKept');
-  if (running.stopped()) return false;
   const address = inputs.address?.() ?? new URL(window.location.href);
   const { result: signInReturn } = readSignInReturn(address);
   if (signInReturn !== null) {
@@ -73,13 +71,7 @@ export async function startRunning(
     syncStore.stop();
     accountStore.stop();
   });
-  accountStore.start(
-    service,
-    signInReturn,
-    signInReturn === null ? null : readSignInMark(address),
-    // The profile and notices kept for the other tabs and the next page load (AccountStore.load).
-    browserAccountKeeper(`${storageNameOf(APP_NAME)}_account`)
-  );
+  accountStore.start(service, signInReturn, signInReturn === null ? null : readSignInMark(address));
   await syncStore.start(service, storageNameOf(APP_NAME), signInReturn !== null);
   if (running.stopped()) return false;
   await accountStore.load();

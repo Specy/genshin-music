@@ -35,11 +35,8 @@
     <h2>On this device</h2>
     <p>
       Songs and folders you keep only on this device, your themes and your settings are saved in
-      this browser. While you are signed in, the app also keeps a copy of your music profile and
-      your notices in this browser, so that pages open without asking the music server again. The
-      app deletes that copy when you sign out, or as soon as it finds that your sign-in has ended. A
-      cookie (<code>{LANGUAGE_COOKIE}</code>) remembers your language for one year so the server can
-      show pages in the language you chose.
+      this browser. A cookie (<code>{LANGUAGE_COOKIE}</code>) remembers your language for one year
+      so the server can show pages in the language you chose.
     </p>
 
     <h2>When you sign in</h2>

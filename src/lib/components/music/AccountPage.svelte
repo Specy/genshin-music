@@ -117,16 +117,23 @@
   let deletedOpenIn = $state<number | null>(null);
   const deletedOpen = $derived(deletedOpenIn === music.session);
 
-  // Read on opening, and again when the person opens the list, unless read less than a minute ago
-  // and nothing changed it since (SyncEngine.recentlyDeleted); read whatever on "Try again", or once
-  // a song came back.
-  let reads = $state.raw<{ readonly maxAgeMs: number }>({ maxAgeMs: ACCOUNT_PAGE_FRESH_MS });
+  // Read on opening (its count is on the line that opens the list), again on "Try again" or once a
+  // song came back, and when the person opens the list unless the page read it less than a minute
+  // before with as many songs on the device: a song deleted since shows then.
+  let reads = $state(0);
+  /** When the list was last asked for (Date.now), and how many songs the device had then. */
+  let lastRead = { at: Date.now(), songs: songsStore.songs.length };
   const deleted = $derived.by(() => {
-    const { maxAgeMs } = reads;
+    void reads;
     const engine = syncStore.engine;
     if (signedInId === null || engine === null) return null;
-    return engine.recentlyDeleted(maxAgeMs);
+    return engine.recentlyDeleted();
   });
+
+  function readDeleted() {
+    lastRead = { at: Date.now(), songs: songsStore.songs.length };
+    reads += 1;
+  }
 
   onMount(() => setPageVisited('account'));
 
@@ -145,8 +152,8 @@
     });
   });
 
-  // Read again on opening, unless read less than a minute ago (here, by the App's start or by another
-  // tab), and whenever another Account is signed in while the page is open.
+  // Read again on opening, unless read less than a minute ago (here, or by the App's start), and
+  // whenever another Account is signed in while the page is open.
   $effect(() => {
     if (!music.ready || signedInId === null) return;
     untrack(() => void accountStore.load(ACCOUNT_PAGE_FRESH_MS));
@@ -450,9 +457,14 @@
             aria-expanded={deletedOpen}
             aria-controls="{id}-deleted"
             onclick={() => {
-              // Opening reads the list again, unless it was read less than a minute ago: a song
-              // deleted here since forgets it, as does a change of the Account read since.
-              if (!deletedOpen) reads = { maxAgeMs: ACCOUNT_PAGE_FRESH_MS };
+              // Opening reads the list again, unless the page read it less than a minute ago and no
+              // song left the device since.
+              const age = Date.now() - lastRead.at;
+              const same =
+                age >= 0 &&
+                age < ACCOUNT_PAGE_FRESH_MS &&
+                songsStore.songs.length === lastRead.songs;
+              if (!deletedOpen && !same) readDeleted();
               deletedOpenIn = deletedOpen ? null : music.session;
             }}
           >
@@ -482,13 +494,11 @@
                   <div class="account-line">
                     <div class="account-muted">{t('account:not_loaded')}</div>
                     <div class="account-buttons">
-                      <AppButton onclick={() => (reads = { maxAgeMs: 0 })}
-                        >{t('account:try_again')}</AppButton
-                      >
+                      <AppButton onclick={readDeleted}>{t('account:try_again')}</AppButton>
                     </div>
                   </div>
                 {:else}
-                  <RecentlyDeleted {songs} {offline} onChanged={() => (reads = { maxAgeMs: 0 })} />
+                  <RecentlyDeleted {songs} {offline} onChanged={readDeleted} />
                 {/if}
               {/await}
             {/if}

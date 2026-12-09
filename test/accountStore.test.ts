@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vite-plus/test'
-import {AccountStore} from '../src/lib/stores/AccountStore.svelte'
+import {ACCOUNT_PAGE_FRESH_MS, AccountStore} from '../src/lib/stores/AccountStore.svelte'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {SIGNED_OUT_STATE, SyncEngine, type SyncClock, type SyncState} from '../src/lib/sync/engine'
 import {inMemoryDevice} from '../src/lib/sync/device'
@@ -25,7 +25,7 @@ async function setup(options: {signedIn?: boolean} = {}) {
     const sync: {state: SyncState, engine: SyncEngine} = {state: engine.state, engine}
     engine.subscribe(state => { sync.state = state })
     const visited: string[] = []
-    const store = new AccountStore(sync, url => visited.push(url))
+    const store = new AccountStore(sync, url => visited.push(url), () => now)
     store.start(standIn.service, null)
     await engine.start()
     await store.load()
@@ -64,6 +64,38 @@ describe('AccountStore', () => {
         await store.markNoticeRead(store.notices[0].id)
         expect(store.unreadNotices).toBe(1)
         expect(store.notices[0].read).toBe(true)
+    })
+
+    it('reads the profile and notices again only once what the tab holds is older than asked, at once on "Try again", and once for loads asked together', async () => {
+        const {standIn, store, later} = await setup()
+        let seen = standIn.calls.length
+        const reads = () => {
+            const calls = standIn.calls.slice(seen).filter(name => name === 'profile.get' || name === 'notices.list')
+            seen = standIn.calls.length
+            return calls
+        }
+        await store.load()
+        await store.load(ACCOUNT_PAGE_FRESH_MS)
+        expect(reads()).toEqual([])
+        later(ACCOUNT_PAGE_FRESH_MS)
+        await store.load(ACCOUNT_PAGE_FRESH_MS)
+        expect(reads()).toEqual(['profile.get', 'notices.list'])
+        await store.load(0)
+        expect(reads()).toEqual(['profile.get', 'notices.list'])
+        later(ACCOUNT_PAGE_FRESH_MS)
+        await Promise.all([store.load(), store.load(), store.load(ACCOUNT_PAGE_FRESH_MS)])
+        expect(reads()).toEqual(['profile.get', 'notices.list'])
+    })
+
+    it('shows no profile answered for another Account than the one sync says is signed in, and asks who is', async () => {
+        const {standIn, store} = await setup()
+        // Ben signed in through the other game's App while this tab still says Ana.
+        standIn.signInAs(BEN)
+        await store.load(0)
+        expect(store.state).toEqual({kind: 'signed-in', profile: BEN})
+        expect(store.ownProfile).toBeNull()
+        await store.load()
+        expect(store.ownProfile).toMatchObject({id: BEN.id})
     })
 
     it('leaves for the accounts site to come back where it was, without a former return in the address', async () => {

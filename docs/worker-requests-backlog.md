@@ -15,9 +15,12 @@ measured against real traffic: weigh each against how often the path runs.
 - Public reads (songs, author pages, first pages of lists) are kept in memory for 2 minutes, and
   nothing is kept for a minute after the person's own change.
 - A deletion is sent without reading the Account's changes before or after it.
-- The profile and notices are kept in the browser for 15 minutes, for one Account.
-- The account page reads the recently deleted list once per visit, and the card and the page of
-  one's songs share a reading of the figures for a minute.
+- The account's pages reuse the profile and notices the tab read less than a minute before, and
+  loads asked together share one read. (Keeping them in the browser between page loads was tried
+  and taken out: it saved two calls per signed-in page load at the cost of a privacy note, notices
+  up to 15 minutes late, and the riskiest code of the lot. Service item 2 below is the better way.)
+- The account page reads the recently deleted list once per visit when it is opened soon after the
+  page, and the card and the page of one's songs share a reading of the figures for a minute.
 
 ## Changes in the music service
 
@@ -29,9 +32,9 @@ These need a new or changed call in the Contract, then a change in the App to us
    they were answered for, the App could notice a switch from any answer and drop the check at start.
    Saves one request per page load for every signed-in person.
 2. **One call for who is signed in, the profile and the notices.** A signed-in start makes three
-   calls when nothing is kept: `signIn.current`, `profile.get` and `notices.list`. One answer with all
-   three (or `signIn.current` with the profile and the number of unread notices) saves two, and lets
-   the App drop the 15-minute browser copy of the profile and notices, with its privacy note.
+   calls at each page load or new tab: `signIn.current`, `profile.get` and `notices.list`. One answer
+   with all three (or `signIn.current` with the profile and the number of unread notices) saves two
+   per signed-in page load, with nothing kept in the browser.
 3. **Delete many songs in one call.** A bulk delete from the Songs Panel is one `songs.delete` per
    song. A `songs.deleteMany` taking each song's `startedFrom`, answering each song's outcome
    (deleted, `VERSION_MOVED_ON`, `SONG_NOT_FOUND`), would make it one call. The same for
@@ -56,12 +59,12 @@ These need a new or changed call in the Contract, then a change in the App to us
 9. **The library home in one read.** The server render of `/library` reads the main list and the
    "newest" list: two requests to the music service per view. One call answering both halves it.
 10. **Fewer preflights.** Every kind of call from the browser to `music-api.specy.app` is preceded
-    by a CORS preflight, which is a request too. Chrome keeps a preflight's answer for at most 2
-    hours, Safari for much less. Ways to cut them: answer with `Access-Control-Max-Age` set to the
-    most the browsers take (check it is set); send reads as simple requests (`GET` with no custom
-    headers); or serve the API from the App's own origin (for example `/api` on the App, passed to
-    the music Worker through the `MUSIC` service binding), which needs no preflight at all. Check
-    how Cloudflare bills a request passed through a service binding first.
+    by a CORS preflight, which is a request too. The service already answers them with a max age of
+    2 hours, Chrome's cap (ADR 0025); Safari keeps them for much less. Ways to cut the rest: send
+    reads as simple requests (`GET` with no custom headers), or serve the API from the App's own
+    origin (for example `/api` on the App, passed to the music Worker through the `MUSIC` service
+    binding), which needs no preflight at all. Check how Cloudflare bills a request passed through a
+    service binding first.
 11. **Recently deleted count in the changes answer.** The account page reads `deletedSongs.list` to
     show "Recently deleted (n)". If `changes.read` (or the Allowance it already answers) carried the
     number, the list would be read only when opened.
@@ -94,7 +97,7 @@ These need a new or changed call in the Contract, then a change in the App to us
 ## Tests
 
 - **Page tests with the public read cache.** The page tests (`test/musicHarness.svelte.ts`) run
-  with the kept profile and notices but without the 2-minute public read cache. The cache copies the
+  without the 2-minute public read cache the App wraps its service in. The cache copies the
   service's functions when it wraps them, and many tests replace or spy on the stand-in's functions
   after the harness starts, so wrapping in the harness would stop their spies being called. Have
   those tests spy on `music.service` (the wrapped service), then wrap in the harness.
