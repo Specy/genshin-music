@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import { blurEvent } from '$core/utils/Utilities';
-  import { getMenuContext } from './menuContext';
+  import { getMenuContext, isTabOpen } from './menuContext';
 
   let {
     class: cls = '',
@@ -21,7 +21,7 @@
   } = $props();
 
   const ctx = getMenuContext();
-  const isActive = $derived(ctx.current === id && ctx.open && ctx.visible);
+  const isActive = $derived(isTabOpen(ctx, id));
 
   function handleClick(e: MouseEvent) {
     blurEvent(e);
@@ -37,8 +37,10 @@
   }
 </script>
 
+<!-- `data-menu-tab`: the rail's edge drawing (RailEdge) finds the items it draws a tab round by it. -->
 <button
-  class={['menu-item', 'menu-tab', isActive && 'menu-item-active', cls]}
+  class={['menu-item', isActive && 'menu-item-active', cls]}
+  data-menu-tab={id}
   {style}
   aria-label={ariaLabel}
   onclick={handleClick}

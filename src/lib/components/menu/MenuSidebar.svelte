@@ -3,6 +3,7 @@
   import type { ClassValue } from 'svelte/elements';
   import { setMenuContext, type MenuContextState } from './menuContext';
   import { containScroll } from '$lib/utils/containScroll';
+  import RailEdge from './RailEdge.svelte';
 
   // `style` targets the outer `.menu-wrapper` div. A `menuStyle` prop used to
   // target the inner `.menu` div as well; it carried nothing but
@@ -63,13 +64,14 @@
 <!-- Scrolling over the rail or its panel scrolls them, never the page under them (containScroll). -->
 <div class={['menu-wrapper', cls]} {style} bind:this={wrapperEl} {@attach containScroll}>
   {@render hamburger?.()}
-  <!-- `--menu-opacity` is read by the open tab's fill (App.css `.menu-tab`): a faded rail fades
-       its tab too, and the tab must still come out the colour of its panel. -->
+  <!-- `--menu-opacity` is read by the open tab's fill (App.css `.menu`'s `--menu-tab-fill`): a
+       faded rail fades its tab too, and the tab must still come out the colour of its panel. -->
   <div
     class={['menu', isVisible && 'menu-visible']}
     style:opacity
     style:--menu-opacity={opacity ?? 1}
   >
+    <RailEdge />
     {@render children?.()}
   </div>
   {@render panel?.()}
