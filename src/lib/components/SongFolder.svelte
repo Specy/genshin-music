@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { slide } from 'svelte/transition';
   import cloneDeep from 'lodash.clonedeep';
   import { Folder, type FolderFilterType } from '$core/Folder';
@@ -79,10 +79,16 @@
   // dependency changes again).
   let expanded = $derived(defaultOpen);
   let instantOpen = $state(false);
+  // Whether the folder's songs are growing in (`.folder-open-growing`): from a closed folder opened
+  // by the person or a request that is not instant, until the animation ends. Never on the first
+  // draw, as a Svelte intro would not be either, and never left on: the panel is display:none
+  // while closed, and a CSS animation still set would play again each time it is shown.
+  let growing = $state(false);
   // Each new request opens the folder, whatever the person did with it since; none closes it.
   $effect.pre(() => {
     if (openRequest !== null) {
       instantOpen = openRequest.instant === true;
+      if (!untrack(() => expanded)) growing = !instantOpen;
       expanded = true;
     }
   });
@@ -116,6 +122,7 @@
   function toggleExpanded() {
     if (isRenaming) return;
     instantOpen = false;
+    growing = !expanded;
     expanded = !expanded;
   }
 
@@ -270,26 +277,74 @@
     {/if}
   </div>
 
-  <!-- {#if}+slide, NOT an animated max-height with a measured content
+  <!-- {#if}, NOT an animated max-height with a measured content
        height: the menu panels are display:none while closed (App.css
        `.menu-panel`), so any height measured or cached there reads 0 and
        goes stale - past measured-height versions (effect-, timeout- and
        ResizeObserver-based) all ended up painting folder contents over the
-       folders below because of exactly that. `slide` measures at toggle
-       time, when the folder is necessarily visible, and applies
-       overflow:hidden only while the transition runs - so once open there
-       is no clipping ancestor and the song rows' absolutely positioned
-       dropdowns escape the folder without the old overflow-flipping
-       keyframe hack. Collapsed content leaves the DOM entirely: it can't
-       paint over siblings or take keyboard focus. -->
+       folders below because of exactly that. Opening measures nothing (the
+       CSS animation `folder-open` below); closing is `slide`, which measures
+       at toggle time, when the folder is necessarily visible. Both clip only
+       while they run - so once open there is no clipping ancestor and the
+       song rows' absolutely positioned dropdowns escape the folder.
+       Collapsed content leaves the DOM entirely: it can't paint over
+       siblings or take keyboard focus. -->
   {#if expanded}
-    <div class="column" transition:slide={{ duration: instantOpen ? 0 : 200 }}>
-      {@render children?.()}
+    <div
+      class={['folder-open', growing && 'folder-open-growing']}
+      onanimationend={(event) => {
+        if (event.target === event.currentTarget) growing = false;
+      }}
+      out:slide={{ duration: instantOpen ? 0 : 200 }}
+    >
+      <div class="column folder-open-songs">
+        {@render children?.()}
+      </div>
     </div>
   {/if}
 </div>
 
 <style>
+  /* THE FOLDER OPENING, in CSS alone: the songs grow in over 200ms, the first 85% of it for what
+     the screen can show and the rest for whatever is past it. A folder shorter than the screen
+     grows at the pace every folder did (the old `slide`'s cubicOut); a taller one grows over the
+     screen at that same pace, not racing through its whole height in the time, and the part
+     below the screen, which nobody sees grow, comes in at the end. Its height is the smaller of
+     the rows' (the grid's `fr`, its songs' own height) and the screen's (`max-height`), both
+     taken the same share of the way, so nothing is measured. */
+  .folder-open {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+
+  .folder-open-songs {
+    min-height: 0;
+  }
+
+  .folder-open-growing {
+    animation: folder-open 200ms;
+  }
+
+  @keyframes folder-open {
+    0% {
+      grid-template-rows: 0fr;
+      max-height: 0;
+      overflow: hidden;
+      animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+    }
+    85% {
+      grid-template-rows: 1fr;
+      max-height: 100dvh;
+      overflow: hidden;
+      animation-timing-function: linear;
+    }
+    100% {
+      grid-template-rows: 1fr;
+      max-height: 400dvh;
+      overflow: hidden;
+    }
+  }
+
   /* A well in the panel's paper (SongMenu passes ThemeVars.svelte's --menu-well). Its padding is
      the header button's and SongFolderContent's own, as it always was. */
   .folder {
