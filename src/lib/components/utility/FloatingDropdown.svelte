@@ -4,19 +4,18 @@
   /** Pixels left free between a menu bounded by the screen and the screen's edge. */
   const MENU_MARGIN = 8;
   /** Space between a menu and its button, in rem, where its arrow points at it: the arrow's tip
-   *  spans it. A menu joined to its button by the neck has none (place()). */
+   *  spans it. A menu that is one shape with its button has none (place()). */
   const MENU_GAP = 0.5;
   /** How far, in pixels, the arrow's middle keeps from the menu's sides: its half-width (8px in
    *  the CSS) past the menu's rounded corners. */
   const ARROW_INSET = 15;
   /** How long the menu takes to grow out of its button, in ms. */
   const OPENING_MS = 110;
-  /** The toggle while its menu is open and joined to it by the neck: the top of the menu's shape,
-   *  in the colour the menu is seen as (`--surface-seen`, its CSS), its X in the accent, its edge
-   *  drawn by the neck (./neck.ts) with the menu's, its own (as wide, so nothing moves) left
-   *  transparent. */
-  const NECKED_TOGGLE =
-    'background-color:var(--surface-seen);color:var(--accent);border:1px solid transparent;box-shadow:none;';
+  /** The copy of the toggle that the menu's shape draws where the toggle is (./joinedShape.ts):
+   *  the toggle's own box and icon in its open look, the accent, on nothing of its own, its edge
+   *  (as wide, so nothing moves) the shape's. */
+  const FACE =
+    'width:100%;height:100%;background-color:transparent;border-color:transparent;box-shadow:none;color:var(--accent);transition:none;';
 </script>
 
 <script lang="ts">
@@ -35,7 +34,17 @@
     released,
     type AnchoredLayer,
   } from './anchoredLayers';
-  import { lengthPx, shapeNeck, type Neck } from './neck';
+  import { lengthPx } from './neck';
+  import JoinedShape from './JoinedShape.svelte';
+  import {
+    joinShape,
+    rowsSeen,
+    runShape,
+    SHAPE_OPENING_MS,
+    shapeOpens,
+    type JoinedShape as Shape,
+    type JoinedShapeInput,
+  } from './joinedShape';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. A select some callers put inside a dropdown row is AppSelect's
@@ -108,8 +117,7 @@
   // The rows are in the list (ref) above it, which scrolls where the menu is bounded; the arrow
   // outside the list is not clipped by that.
   let panel: HTMLDivElement | undefined = $state();
-  /** The menu's box as it opens (unroll()): its surface, edge and rows, without the neck, which
-   *  stays where its button is. */
+  /** The menu's box as it opens (unroll()): its surface, edge and rows. */
   let body: HTMLDivElement | undefined = $state();
   /** The opening's animation while it runs: the per-frame placing waits until it is over. */
   let opening: Animation | null = null;
@@ -119,11 +127,22 @@
   /** Where the arrow's tip is, in pixels from the panel's left edge: the button's middle, kept off
    *  the menu's corners. */
   let arrowX: number | null = $state(null);
-  /** The neck (./neck.ts) joining the menu to its button, in the arrow's place, where the menu
-   *  spans the button; its last shape, so that a frame that moves nothing writes nothing; and the
-   *  toggle's corners and the menu's in pixels, measured as it opens. */
-  let neck: Neck | null = $state(null);
-  let neckKey = '';
+  /**
+   * The toggle and the menu drawn as ONE SHAPE (./joinedShape.ts), in the arrow's place, where the
+   * menu spans the toggle: what it is drawn from, how far open it is drawn (0 to 1), the shape so
+   * drawn and its last key, so that a frame that changes nothing writes nothing; the menu's corners
+   * on the toggle's side it gives; and the toggle's corners and the menu's in pixels, measured as
+   * it opens.
+   */
+  let shapeAt: JoinedShapeInput | null = null;
+  let shapeProgress = 1;
+  let shape: Shape | null = $state(null);
+  let shapeKey = '';
+  let corners: { up: boolean; left: number; right: number } | null = $state(null);
+  /** Stops the shape growing out of the toggle while that runs (growShape()). */
+  let morph: (() => void) | null = null;
+  /** The colour the toggle's icon had before it opened: the shape's copy of it fades from it. */
+  let faceFrom = $state('');
   let toggleRadius = 0;
   let menuRadius = 6;
 
@@ -168,8 +187,9 @@
     // Measured anew as it opens again.
     pin.reset();
     arrowX = null;
-    neck = null;
-    neckKey = '';
+    morph?.();
+    morph = null;
+    fitShape(null);
     up = false;
     bound = null;
     released(instance);
@@ -236,12 +256,12 @@
         )
       )
     );
-    // HUNG STRAIGHT FROM ITS BUTTON where it spans it, the neck (shapeNeck(), below) only the two
-    // curves from the button's sides into its edge (user, 2026-12-09). Across a gap, the neck ran
-    // down from a button inside something (a song row) over that thing's lower edge and the strip
-    // of panel under it, which showed beside it in slivers; this way the menu lies over them. Where
-    // it does not span its button its arrow points at it across the gap. Spanning as shapeNeck()
-    // counts it, on the button's edges as drawn, so the two never disagree.
+    // HUNG STRAIGHT FROM ITS BUTTON where it spans it, the neck of their one shape (fitShape(),
+    // below) only the two curves from the button's sides into its edge (user, 2026-12-09). Across a
+    // gap, the neck ran down from a button inside something (a song row) over that thing's lower
+    // edge and the strip of panel under it; this way the menu lies over them. Where it does not
+    // span its button its arrow points at it across the gap. Spanning as joinShape() counts it, on
+    // the button's edges as drawn, so the two never disagree.
     const spans = snap(button.left) - left >= -0.5 && left + width - snap(button.right) >= -0.5;
     const gap = spans ? 0 : MENU_GAP * rem;
     // Its whole height, the panel's borders included, also while a bound holds it shorter.
@@ -268,24 +288,100 @@
       Math.max(ARROW_INSET, Math.min(button.left + button.width / 2 - left, width - ARROW_INSET))
     );
     if (arrowX !== middle) arrowX = middle;
-    // The neck from the toggle (1px in its open edge) to the menu's edge, where the menu spans it.
-    const drawn = shapeNeck({
+    // One shape with the toggle where it spans it, drawn round the menu as it is drawn: its height
+    // what it holds or the bound it is held to, its width to the fraction of a pixel.
+    if (!spans) {
+      fitShape(null);
+      return;
+    }
+    const drawnBox = panel.getBoundingClientRect();
+    const edgeY = top ?? window.innerHeight - (bottom ?? 0);
+    fitShape({
       button,
       buttonRadius: toggleRadius,
-      buttonEdge: 1,
-      panelLeft: left,
-      panelRight: left + width,
-      panelEdgeY: top ?? window.innerHeight - (bottom ?? 0),
+      panel: {
+        left,
+        right: left + drawnBox.width,
+        top: up ? edgeY - drawnBox.height : edgeY,
+        bottom: up ? edgeY : edgeY + drawnBox.height,
+      },
       up,
-      panelBorder: 1,
-      panelRadius: menuRadius,
-      edged: true,
+      border: 1,
+      radius: menuRadius,
     });
+  }
+
+  /**
+   * The ONE SHAPE of the toggle and its menu (./joinedShape.ts), or none (null): where the menu
+   * spans the toggle, the toggle, the neck and the menu are one glass in one outline, and the
+   * toggle is drawn on it (its face copied there) while the toggle itself is not seen. Its corners
+   * on the toggle's side are the menu's.
+   */
+  function fitShape(at: JoinedShapeInput | null) {
+    const full = at === null ? null : joinShape(at, 1);
+    shapeAt = full === null ? null : at;
+    const next =
+      full === null || at === null
+        ? null
+        : { up: at.up, left: full.cornerLeft, right: full.cornerRight };
+    if (JSON.stringify(next) !== JSON.stringify(corners)) corners = next;
+    drawShape(shapeProgress);
+  }
+
+  /** The shape drawn `progress` open (0 to 1), and the rows shown as far as it is open, coming in
+   *  as it grows. */
+  function drawShape(progress: number) {
+    shapeProgress = progress;
+    const drawn = shapeAt === null ? null : joinShape(shapeAt, progress);
     const key = drawn === null ? '' : JSON.stringify(drawn);
-    if (key !== neckKey) {
-      neckKey = key;
-      neck = drawn;
+    if (key !== shapeKey) {
+      shapeKey = key;
+      shape = drawn;
     }
+    if (!body || !ref) return;
+    if (drawn === null || progress >= 1) {
+      body.style.removeProperty('clip-path');
+      ref.style.removeProperty('opacity');
+      return;
+    }
+    const hidden = drawn.hidden;
+    body.style.clipPath = `inset(${hidden.top}px ${hidden.right}px ${hidden.bottom}px ${hidden.left}px)`;
+    ref.style.opacity = String(rowsSeen(progress));
+  }
+
+  /** Whether the shape grows: where things can be animated and motion is welcome. */
+  function shapeMoves(): boolean {
+    return (
+      typeof body?.animate === 'function' &&
+      !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  /**
+   * The opening where the menu is one shape with its toggle (user, 2026-12-09): it grows out of
+   * the toggle, from the toggle's width at the menu's edge to all of it, while its rows come in as
+   * far as it has grown; the toggle's half never moves. Drawn afresh on each frame (runShape()),
+   * its outline being one path: a transform would squash the toggle's half with the menu's. It
+   * closes at once, as it always did.
+   */
+  function growShape() {
+    morph?.();
+    morph = null;
+    if (!shapeMoves()) {
+      drawShape(1);
+      return;
+    }
+    morph = runShape(
+      shapeProgress,
+      1,
+      SHAPE_OPENING_MS * (1 - shapeProgress),
+      shapeOpens,
+      drawShape,
+      () => {
+        morph = null;
+        drawShape(1);
+      }
+    );
   }
 
   /** Whether the menu's button is hidden, or out of the room the rail leaves (scrolled away). */
@@ -332,9 +428,9 @@
         hidden = true;
         return;
       }
-      // Not while it opens (unroll()): nothing moves in those few frames, and reading where things
-      // are would only make the page lay itself out again in the middle of the opening.
-      if (opening?.playState === 'running') return;
+      // Not while it opens (unroll(), growShape()): nothing moves in those few frames, and reading
+      // where things are would only make the page lay itself out again in the middle of the opening.
+      if (opening?.playState === 'running' || morph !== null) return;
       if (buttonGone()) {
         cancelAnimationFrame(frame);
         close();
@@ -354,6 +450,10 @@
       close();
       return;
     }
+    // Its shape starts at the toggle (growShape()), the toggle's icon as it is now.
+    shapeProgress = shapeMoves() ? 0 : 1;
+    const shown = panel?.parentElement?.querySelector(':scope > button');
+    faceFrom = shown ? getComputedStyle(shown).color : '';
     isActive = true;
     if (panel?.parentElement) {
       openOver(instance, panel.parentElement);
@@ -374,19 +474,19 @@
     reveal();
     place();
     flushSync();
-    unroll();
+    if (shape !== null) growShape();
+    else unroll();
   }
 
   /**
    * The opening, as AppSelect's: the menu grows out of its button, from 90% of its height to all of
-   * it, its edge on the button's side (the arrow's or the neck's) staying where it is, while its
+   * it, its edge on the button's side (the arrow's) staying where it is, while its
    * rows fade in. Transform and opacity alone, which the compositor runs on its own whatever the
    * page's thread is doing. Nothing clips the glass as it grows (a clip growing over a blur is drawn
    * with the blur for the whole menu, ahead of the glass), and the menu is scaled, never faded: a
    * fade on something the glass is inside would cut its blur off from the page until it ended.
-   * What grows is the menu's box (body), not the panel: the neck, which draws the toggle's outline,
-   * stays put with the toggle instead of squashing. A menu joined to its toggle by a neck had
-   * stopped growing for that, its rows fading in alone (user, 2026-12-09: it grows again).
+   * What grows is the menu's box (body), not the panel. A menu that is one shape with its toggle
+   * grows out of it instead (growShape()).
    */
   function unroll() {
     if (!body?.animate || !ref) return;
@@ -403,23 +503,47 @@
   }
 </script>
 
-<div
-  class={[
-    cls,
-    'floating-dropdown',
-    isActive && 'floating-dropdown-active',
-    glass && 'floating-dropdown-glassy',
-  ]}
->
+<!-- The X the toggle shows while its menu is open. -->
+{#snippet closeGlyph()}
+  <svg
+    stroke="currentColor"
+    fill="currentColor"
+    stroke-width="0"
+    viewBox="0 0 352 512"
+    height="1em"
+    width="1em"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
+    />
+  </svg>
+{/snippet}
+
+<!-- The toggle as the menu's shape draws it over the toggle (fitShape()): the same button, open,
+     a copy that takes no presses or focus. -->
+{#snippet toggleFace()}
+  {#if label !== undefined}
+    <AppButton style="margin:0;{style};{FACE}">
+      {#snippet icon()}<Icon aria-hidden="true" />{/snippet}
+      {@render label()}
+    </AppButton>
+  {:else}
+    <SongActionButton style="margin:0;{style};{FACE}">{@render closeGlyph()}</SongActionButton>
+  {/if}
+{/snippet}
+
+<div class={[cls, 'floating-dropdown', isActive && 'floating-dropdown-active']}>
   <!-- the `;` after {style} is load-bearing: callers pass declarations without a trailing one
        (e.g. the song rows' `background-color:...`), so without it the two run together into a
        single invalid declaration and the browser drops the accent background, leaving the X
        icon in --accent-text on the untouched default background. -->
   {#if label !== undefined}
+    <!-- Not seen while the menu's shape draws it (fitShape()), still taking its presses. -->
     <AppButton
-      style="margin:0;{style};{isActive && neck !== null ? NECKED_TOGGLE : ''}"
+      style="margin:0;{style};{isActive && shape !== null && !covered ? 'opacity:0;' : ''}"
       onclick={toggle}
-      toggled={isActive && neck === null}
+      toggled={isActive && (shape === null || covered)}
       expanded={isActive}
       tooltip={isActive ? undefined : tooltip}
     >
@@ -427,10 +551,11 @@
       {@render label()}
     </AppButton>
   {:else}
+    <!-- Not seen while the menu's shape draws it (fitShape()), still taking its presses. -->
     <SongActionButton
       style="margin:0;{style};{isActive
-        ? neck !== null
-          ? NECKED_TOGGLE
+        ? shape !== null && !covered
+          ? 'opacity:0;'
           : 'background-color:var(--accent);color:var(--accent-text);'
         : ''}"
       onclick={toggle}
@@ -439,19 +564,7 @@
       tooltip={isActive ? undefined : tooltip}
     >
       {#if isActive}
-        <svg
-          stroke="currentColor"
-          fill="currentColor"
-          stroke-width="0"
-          viewBox="0 0 352 512"
-          height="1em"
-          width="1em"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M242.72 256l100.07-100.07c12.28-12.28 12.28-32.19 0-44.48l-22.24-22.24c-12.28-12.28-32.19-12.28-44.48 0L176 189.28 75.93 89.21c-12.28-12.28-32.19-12.28-44.48 0L9.21 111.45c-12.28 12.28-12.28 32.19 0 44.48L109.28 256 9.21 356.07c-12.28 12.28-12.28 32.19 0 44.48l22.24 22.24c12.28 12.28 32.2 12.28 44.48 0L176 322.72l100.07 100.07c12.28 12.28 32.2 12.28 44.48 0l22.24-22.24c12.28-12.28 12.28-32.19 0-44.48L242.72 256z"
-          />
-        </svg>
+        {@render closeGlyph()}
       {:else}
         <Icon />
       {/if}
@@ -465,16 +578,21 @@
       covered && 'floating-dropdown-panel-covered',
       up && 'floating-dropdown-panel-up',
       glass && 'floating-dropdown-panel-glass',
-      neck !== null && 'floating-dropdown-panel-necked',
+      shape !== null && 'floating-dropdown-panel-shaped',
     ]}
     style:--arrow-x={arrowX === null ? undefined : `${arrowX}px`}
-    style:--r-tl={neck !== null && !neck.up ? `${neck.cornerLeft}px` : undefined}
-    style:--r-tr={neck !== null && !neck.up ? `${neck.cornerRight}px` : undefined}
-    style:--r-bl={neck?.up ? `${neck.cornerLeft}px` : undefined}
-    style:--r-br={neck?.up ? `${neck.cornerRight}px` : undefined}
+    style:--r-tl={corners !== null && !corners.up ? `${corners.left}px` : undefined}
+    style:--r-tr={corners !== null && !corners.up ? `${corners.right}px` : undefined}
+    style:--r-bl={corners?.up ? `${corners.left}px` : undefined}
+    style:--r-br={corners?.up ? `${corners.right}px` : undefined}
   >
-    <!-- The menu's box, which grows as it opens (unroll()); the neck, outside it, stays with the
-         toggle. -->
+    {#if shape}
+      <!-- The toggle and the menu as one shape (fitShape()), in the arrow's place, under the rows,
+           reaching out of the menu's box over the toggle, whose face it copies there. -->
+      <JoinedShape {shape} face={toggleFace} {faceFrom} />
+    {/if}
+    <!-- The menu's box, which grows as it opens (unroll()). Where a shape is drawn (fitShape()),
+         its own surface and edge are the shape's. -->
     <div bind:this={body} class="floating-dropdown-body">
       <div class="floating-dropdown-glass" aria-hidden="true"></div>
       <div class="floating-dropdown-frame" aria-hidden="true"></div>
@@ -486,31 +604,6 @@
         {@render children()}
       </div>
     </div>
-    {#if neck !== null}
-      <!-- The neck (./neck.ts) from the toggle to the menu, in the arrow's place, over the edge it
-           opens through. -->
-      <svg
-        class="floating-dropdown-neck"
-        aria-hidden="true"
-        width={neck.width}
-        height={neck.height}
-        viewBox={neck.viewBox}
-        style:left="{neck.left}px"
-        style:top={neck.up ? 'auto' : `${neck.offset}px`}
-        style:bottom={neck.up ? `${neck.offset}px` : 'auto'}
-      >
-        <g transform={neck.up ? 'scale(1 -1)' : undefined}>
-          <path class="floating-dropdown-neck-fill" d={neck.fill} fill-rule="evenodd" />
-          {#if neck.edge !== null}
-            <path
-              class="floating-dropdown-neck-edge"
-              d={neck.edge}
-              style:stroke-width="{neck.strokeWidth}px"
-            />
-          {/if}
-        </g>
-      </svg>
-    {/if}
   </div>
 </div>
 
@@ -522,7 +615,8 @@
     --panel-solid: var(--floating-primary);
     --panel-blur: var(--floating-primary-blur);
     --panel-bg: var(--panel-solid);
-    /* Its corners: the neck (./neck.ts) writes those on its button's side over these. */
+    /* Its corners: its shape with its toggle (fitShape()) writes those on the toggle's side over
+       these. */
     --r-tl: 0.4rem;
     --r-tr: 0.4rem;
     --r-br: 0.4rem;
@@ -584,11 +678,7 @@
      own beside the box's, not inside it: a blur inside another blurred element sees only that
      element, never the page. */
   .floating-dropdown-panel-glass {
-    --panel-bg: color-mix(
-      in oklab,
-      var(--panel-solid) calc(var(--panel-glass-share) * 100%),
-      transparent
-    );
+    --panel-bg: color-mix(in oklab, var(--panel-solid) 94%, transparent);
     --panel-blur: blur(12px) saturate(1.2);
   }
 
@@ -670,28 +760,20 @@
     transform: scaleY(-1);
   }
 
-  /* Joined to its button by the neck (./neck.ts), the menu draws no arrow. */
-  .floating-dropdown-panel-necked::before,
-  .floating-dropdown-panel-necked::after {
+  /* ONE SHAPE with its toggle (fitShape(), JoinedShape): no arrow, and the shape draws the menu's
+     surface, edge and shadow round the toggle and the menu both, in place of its own layers. */
+  .floating-dropdown-panel-shaped {
+    --shape-bg: var(--panel-bg);
+    --shape-blur: var(--panel-blur);
+    --shape-edge: var(--secondary);
+    --shape-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.2), 0 8px 10px -6px rgb(0 0 0 / 0.2);
+  }
+
+  .floating-dropdown-panel-shaped::before,
+  .floating-dropdown-panel-shaped::after,
+  .floating-dropdown-panel-shaped .floating-dropdown-glass,
+  .floating-dropdown-panel-shaped .floating-dropdown-frame {
     display: none;
-  }
-
-  /* Out of the panel's box to the toggle; it takes no presses, which go to the toggle under it. Its
-     surface and edge are the menu's. */
-  .floating-dropdown-neck {
-    position: absolute;
-    overflow: visible;
-    pointer-events: none;
-  }
-
-  .floating-dropdown-neck-fill {
-    fill: var(--surface-seen);
-  }
-
-  .floating-dropdown-neck-edge {
-    fill: none;
-    stroke: var(--secondary);
-    stroke-width: 1px;
   }
 
   /* Bounded by the screen (bound, above): the rows scroll inside, the menu's own colours kept. Only a
@@ -723,27 +805,8 @@
     pointer-events: none;
   }
 
-  /* THE COLOUR THE MENU IS SEEN AS: its colour at its opacity over the colour taken to lie under it
-     (App.css's `--surface-under`), opaque. What joins the toggle to its menu (the open toggle, the
-     neck) is drawn in it, so that the three read as one surface though only the menu is see-through
-     (user, 2026-12-09), as the rail's open tab is drawn in its panel's colour (App.css, `.menu`'s
-     `--menu-tab-fill`); drawn in the menu's colour, they stood out darker than the menu over a light
-     panel. Exact over a plain page; over what is drawn on it, the menu shows that a little through
-     where the toggle does not. Here, so that the toggle reads it as well as the panel. */
   .floating-dropdown {
     position: relative;
-    /* the glass's share of the menu's colour (`.floating-dropdown-panel-glass`) */
-    --panel-glass-share: 0.94;
-    --seen-alpha: var(--floating-primary-alpha, 100%);
-    --surface-seen: color-mix(
-      in srgb,
-      var(--floating-primary-opaque, var(--floating-primary)) var(--seen-alpha),
-      var(--surface-under, var(--html-background))
-    );
-  }
-
-  .floating-dropdown.floating-dropdown-glassy {
-    --seen-alpha: calc(var(--floating-primary-alpha, 100%) * var(--panel-glass-share));
   }
 
   /* The menu's box, the panel's own (unroll()): its layers are placed against it. */

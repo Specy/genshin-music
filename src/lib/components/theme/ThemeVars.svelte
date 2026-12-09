@@ -106,17 +106,11 @@
     // default theme's only: these surfaces are small and open for a moment.
     // `--floating-glass` is a floating surface drawn as the glass where the glass blurs (the select
     // lists' and menus' glass, the primary at 94%), and as the floored primary elsewhere.
-    // Each also has its colour made opaque (`-opaque`) and its opacity as a percentage (`-alpha`),
-    // to work out the colour it is seen as over a colour under it, as `color-mix(in srgb,
-    // <opaque> <alpha>, <under>)`: what joins a button to its open list is drawn in that colour,
-    // opaque (AppSelect's and FloatingDropdown's `--surface-seen`).
     const floored = (color: ColorInstance) =>
       color.alpha(Math.max(color.alpha(), FLOATING_MIN_ALPHA));
     const floating = (name: string, surface: ColorInstance) => {
       map.set(`--floating-${name}`, surface.toString());
       map.set(`--floating-${name}-blur`, surface.alpha() < 1 ? FLOATING_BLUR : 'none');
-      map.set(`--floating-${name}-opaque`, surface.alpha(1).toString());
-      map.set(`--floating-${name}-alpha`, `${Math.round(surface.alpha() * 1000) / 10}%`);
     };
     floating('primary', floored(primary));
     floating('primary-layer-10', floored(theme.layer('primary', 0.1)));
