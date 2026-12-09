@@ -6,6 +6,7 @@ import {SyncEngine, type SyncClock, type SyncState} from '../src/lib/sync/engine
 import {inMemoryDevice} from '../src/lib/sync/device'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {inTabLock} from '../src/lib/sync/tabs'
+import {heardSession} from '../src/lib/music/switch.svelte'
 import {game as currentGame} from '$game'
 
 // The signed-in person's profile and notices, kept in the browser between page loads and tabs
@@ -43,7 +44,8 @@ async function world() {
     async function tab(returning = false) {
         const engine = new SyncEngine({service: standIn.service, memory, device: inMemoryDevice(), lock: inTabLock(), clock})
         const sync: {state: SyncState, engine: SyncEngine} = {state: engine.state, engine}
-        engine.subscribe(state => { sync.state = state })
+        // As SyncStore tells it: the store forgets what it kept once its Account is no longer signed in.
+        engine.subscribe(state => { sync.state = state; heardSession(state.session) })
         const store = new AccountStore(sync, () => {}, () => now)
         store.start(standIn.service, null, null, browserAccountKeeper(KEY, () => storage))
         await engine.start(returning)
@@ -72,11 +74,36 @@ describe('the profile and notices kept in the browser', () => {
         const read = await keeper.read(ANA.id)
         expect(read).toEqual(kept)
         expect(read?.notices[0].at).toBeInstanceOf(Date)
-        // Another Account's are not theirs.
+        // A read that set out before the one kept does not replace it.
+        keeper.write({...kept, at: 1000, notices: []})
+        expect(await keeper.read(ANA.id)).toEqual(kept)
+        keeper.write({...kept, at: 2000, notices: []})
+        expect((await keeper.read(ANA.id))?.notices).toEqual([])
+        // Another Account's are not theirs, and go.
         expect(await keeper.read(BEN.id)).toBeNull()
+        expect(storage.items.size).toBe(0)
+        keeper.write(kept)
         keeper.forget()
         expect(storage.items.size).toBe(0)
         expect(await keeper.read(ANA.id)).toBeNull()
+    })
+
+    it('changes only the part a change made here is about, and keeps nothing when nothing was kept', async () => {
+        const {standIn, storage} = await world()
+        const profile = await standIn.service.profile.get()
+        const notices = await standIn.service.notices.list()
+        if (!profile.ok || !notices.ok) throw new Error('the stand-in did not answer')
+        const keeper = browserAccountKeeper(KEY, () => storage)
+        keeper.change(ANA.id, {ownProfile: {...profile.value, name: 'Ana K.'}})
+        expect(storage.items.size).toBe(0)
+        const [notice] = notices.value.notices
+        keeper.write({account: ANA.id, at: 1234, ownProfile: profile.value, notices: notices.value.notices})
+        keeper.change(ANA.id, {ownProfile: {...profile.value, name: 'Ana K.'}})
+        keeper.change(ANA.id, {read: notice.id})
+        keeper.change(BEN.id, {ownProfile: {...profile.value, name: 'Ben'}})
+        expect(await keeper.read(ANA.id)).toEqual({
+            account: ANA.id, at: 1234, ownProfile: {...profile.value, name: 'Ana K.'}, notices: [{...notice, read: true}],
+        })
     })
 
     it('are not shown when what is kept is not what the Contract answers, or is not JSON at all', async () => {
@@ -89,6 +116,8 @@ describe('the profile and notices kept in the browser', () => {
         const written = JSON.parse(storage.items.get(KEY) ?? 'null')
         const tampered = [
             {...written, ownProfile: {...written.ownProfile, id: undefined}},
+            {...written, ownProfile: {...written.ownProfile, id: BEN.id}},
+            {...written, ownProfile: null},
             {...written, notices: [{...written.notices[0], at: 'yesterday'}]},
             {...written, notices: 'none'},
             {...written, at: 'noon'},
@@ -177,6 +206,23 @@ describe('AccountStore with what the browser kept', () => {
         expect(reads()).toEqual([])
     })
 
+    it('keeps one tab\'s profile change when another tab, holding the profile from before, marks a notice read', async () => {
+        const {tab, reads} = await world()
+        const first = await tab()
+        await first.store.load()
+        const second = await tab()
+        await second.store.load()
+        expect(await first.store.updateProfile({name: 'Ana K.'})).toMatchObject({ok: true})
+        await second.store.markNoticeRead(second.store.notices[0].id)
+        expect(second.store.ownProfile?.name).not.toBe('Ana K.')
+        reads()
+        const third = await tab()
+        await third.store.load()
+        expect(reads()).toEqual([])
+        expect(third.store.ownProfile?.name).toBe('Ana K.')
+        expect(third.store.unreadNotices).toBe(0)
+    })
+
     it('keeps a notice marked read and a profile changed, for the next page load', async () => {
         const {tab, reads} = await world()
         const first = await tab()
@@ -208,6 +254,40 @@ describe('AccountStore with what the browser kept', () => {
         await third.store.load()
         expect(third.store.ownProfile).toBeNull()
         expect(storage.items.has(KEY)).toBe(false)
+    })
+
+    it('forgets what it kept as soon as sync hears its Account is no longer signed in, however that came about', async () => {
+        const {tab, storage, standIn} = await world()
+        const {store, engine} = await tab()
+        await store.load()
+        expect(storage.items.has(KEY)).toBe(true)
+        // The sign-in ended elsewhere (expired, or signed out in the other game's App).
+        standIn.endSignIn()
+        await engine.refreshSignIn()
+        expect(storage.items.has(KEY)).toBe(false)
+        // Another Account signed in under it.
+        standIn.signInAs(ANA)
+        await engine.refreshSignIn()
+        await store.load()
+        expect(storage.items.has(KEY)).toBe(true)
+        standIn.signInAs(BEN)
+        await engine.refreshSignIn()
+        expect(storage.items.has(KEY)).toBe(false)
+    })
+
+    it('neither shows nor keeps a profile and notices answered for another Account, and asks who is signed in', async () => {
+        const {tab, storage, standIn} = await world()
+        const {store} = await tab()
+        expect(store.state).toMatchObject({kind: 'signed-in', profile: ANA})
+        // Ben signed in through the other game's App while this tab still says Ana.
+        standIn.signInAs(BEN)
+        await store.load()
+        expect(store.state).toEqual({kind: 'signed-in', profile: BEN})
+        expect(store.ownProfile).toBeNull()
+        expect(storage.items.has(KEY)).toBe(false)
+        await store.load()
+        expect(store.ownProfile).toMatchObject({id: BEN.id})
+        expect(JSON.parse(storage.items.get(KEY) ?? 'null')).toMatchObject({account: BEN.id, ownProfile: {id: BEN.id}})
     })
 
     it('shows nothing kept for one Account once another is signed in, and keeps that one\'s instead', async () => {

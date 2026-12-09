@@ -414,6 +414,29 @@ describe('deleting and moving between the two kinds', () => {
         expect(await look(60_000)).toEqual({songs: [], read: true})
     })
 
+    it('reads the recently deleted songs again once another tab notes a deletion, and once it sends it', async () => {
+        const {a, standIn} = await signedIn()
+        await a.add('s1', 'One', 'account')
+        await a.engine.syncNow()
+        const other = a.tab()
+        await other.start()
+        let seen = standIn.calls.length
+        const look = async () => {
+            const songs = (await a.engine.recentlyDeleted(60_000))?.map(song => song.id)
+            const read = standIn.calls.slice(seen).includes('deletedSongs.list')
+            seen = standIn.calls.length
+            return {songs, read}
+        }
+        expect(await look()).toEqual({songs: [], read: true})
+        expect(await look()).toEqual({songs: [], read: false})
+        await a.library.removeSong('s1')
+        await other.songRemoved('s1')
+        expect(await look()).toEqual({songs: [], read: true})
+        await other.syncNow()
+        expect(await look()).toEqual({songs: ['s1'], read: true})
+        expect(await look()).toEqual({songs: ['s1'], read: false})
+    })
+
     it('does not keep a list of recently deleted songs read while a deletion was on its way', async () => {
         const {a, standIn} = await signedIn()
         await a.add('s1', 'One', 'account')

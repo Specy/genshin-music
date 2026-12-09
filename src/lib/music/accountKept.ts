@@ -3,9 +3,11 @@
  * (localStorage, which every tab of the App shares) for the Account they belong to: a page loaded
  * again, or another tab, shows them without asking the music service's Worker for them again while
  * they are fresh enough (AccountStore.load). Only one Account's are kept: another Account's read
- * replaces them, and signing out forgets them, as does the App finding nobody signed in. What is
- * read back is checked against the Contract's own shapes, so a copy left by another build, or
- * changed by hand, is never shown: it is read again from the service.
+ * replaces them, and they are forgotten once their Account is no longer the one signed in, as
+ * AccountStore hears it. What is read back is checked against the Contract's own shapes, and its
+ * profile must be the Account's own, so a copy left by another build, or changed by hand, is never
+ * shown: it is read again from the service. Tabs write in turn: a read never replaces one that set
+ * out later, and a change made here changes only its own part of what another tab may have kept.
  *
  * Loaded by the App's start (./start.ts) only while the music switch is on.
  */
@@ -41,35 +43,68 @@ export function browserAccountKeeper(
   key: string,
   storage: () => Storage | null = () => (typeof localStorage === 'undefined' ? null : localStorage)
 ): AccountKeeper {
+  /** What is kept, as written, dates as dates; null when nothing is, or it cannot be read. */
+  function stored(): Record<string, unknown> | null {
+    try {
+      const value: unknown = JSON.parse(storage()?.getItem(key) ?? 'null', readDates);
+      return isRecord(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  function put(value: unknown): void {
+    try {
+      storage()?.setItem(key, JSON.stringify(value, writeDates));
+    } catch {
+      // Full or refused: nothing is kept, and the next load reads the service.
+    }
+  }
+  function forget(): void {
+    try {
+      storage()?.removeItem(key);
+    } catch {
+      // Nothing could be kept there either.
+    }
+  }
   return {
     async read(account) {
-      let value: unknown;
-      try {
-        value = JSON.parse(storage()?.getItem(key) ?? 'null', readDates);
-      } catch {
+      const value = stored();
+      if (value === null) return null;
+      if (value['account'] !== account) {
+        forget();
         return null;
       }
-      if (!isRecord(value) || value['account'] !== account) return null;
       const { at, ownProfile, notices } = value;
       if (typeof at !== 'number' || !Number.isFinite(at)) return null;
-      if (ownProfile !== null && !(await answersContract(ownProfile, musicContract.profile.get)))
-        return null;
+      if (!isRecord(ownProfile) || ownProfile['id'] !== account) return null;
+      if (!(await answersContract(ownProfile, musicContract.profile.get))) return null;
       if (!(await answersContract({ notices }, musicContract.notices.list))) return null;
       return { account, at, ownProfile, notices } as AccountKept;
     },
     write(kept) {
-      try {
-        storage()?.setItem(key, JSON.stringify(kept, writeDates));
-      } catch {
-        // Full or refused: nothing is kept, and the next load reads the service.
-      }
+      const value = stored();
+      const at = value?.['at'];
+      if (value?.['account'] === kept.account && typeof at === 'number' && at > kept.at) return;
+      put(kept);
     },
-    forget() {
-      try {
-        storage()?.removeItem(key);
-      } catch {
-        // Nothing could be kept there either.
-      }
+    change(account, change) {
+      const value = stored();
+      if (value === null || value['account'] !== account) return;
+      const { notices } = value;
+      put({
+        ...value,
+        ...(change.ownProfile === undefined ? {} : { ownProfile: change.ownProfile }),
+        ...(change.read === undefined || !Array.isArray(notices)
+          ? {}
+          : {
+              notices: notices.map((notice: unknown) =>
+                isRecord(notice) && notice['id'] === change.read
+                  ? { ...notice, read: true }
+                  : notice
+              ),
+            }),
+      });
     },
+    forget,
   };
 }

@@ -45,7 +45,7 @@ vi.mock('../src/lib/music/noticeDialogs.svelte', async importOriginal => {
 })
 
 import {ANA, startHarness, testSync, visited, type Harness} from './musicHarness.svelte'
-import {accountStore as testAccountStore} from '../src/lib/stores/AccountStore.svelte'
+import {ACCOUNT_PAGE_FRESH_MS, accountStore as testAccountStore} from '../src/lib/stores/AccountStore.svelte'
 import {signIn, signOut, restoreSong, openAccountSettings, ACCOUNT_SETTINGS_ADDRESS} from '../src/lib/music/account'
 import {APP_NAMES} from '../src/lib/music/messages'
 import {noticeText} from '../src/lib/music/accountView'
@@ -369,6 +369,24 @@ describe('the account row in Settings', () => {
 })
 
 describe('the account page', () => {
+    it('reads the profile and notices again on opening once what it has is a minute old, not before', async () => {
+        harness = await startHarness()
+        const {calls} = harness.standIn
+        const profileReads = () => calls.filter(name => name === 'profile.get').length
+        const atStart = profileReads()
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('@ana_plays'))
+        expect(profileReads()).toBe(atStart)
+        unmount(mounted ?? {})
+        mounted = null
+        harness.standIn.hideProfile(ANA.id, 'spam-links')
+        const realNow = Date.now
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + ACCOUNT_PAGE_FRESH_MS)
+        show(AccountPage)
+        await vi.waitFor(() => expect(text()).toContain('Your profile was hidden from the Song Library. Its links are spam.'))
+        expect(profileReads()).toBe(atStart + 1)
+    })
+
     it('saves the music archive and links to the Platform export', async () => {
         harness = await startHarness()
         const archive = new Blob(['{}'], {type: 'application/json'})

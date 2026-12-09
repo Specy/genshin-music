@@ -490,11 +490,12 @@ export class SyncEngine {
   private keptAsLocal: string[] = [];
   /**
    * The recently deleted songs as last read, in this tab's memory: for the Account they were read
-   * for, at the place its changes had reached then, which any change read since moves on.
+   * for, at the place its changes had reached then, which any change read since moves on, and with
+   * the deletions that waited then, which one asked for or sent in any tab changes (deletedPlace).
    */
   private deletedRead: {
     readonly profile: ProfileId;
-    readonly position: number;
+    readonly place: string;
     readonly at: number;
     readonly songs: readonly DeletedSong[];
   } | null = null;
@@ -1384,14 +1385,14 @@ export class SyncEngine {
    */
   async recentlyDeleted(maxAgeMs = 0): Promise<readonly DeletedSong[] | null> {
     const profile = await this.signedInProfile();
-    const position = profile === null ? null : (await this.memory.account(profile)).position;
+    const place = profile === null ? null : await this.deletedPlace(profile);
     const kept = this.deletedRead;
     const age = kept === null ? -1 : this.clock.now() - kept.at;
     if (
       maxAgeMs > 0 &&
       kept !== null &&
       kept.profile === profile &&
-      kept.position === position &&
+      kept.place === place &&
       age >= 0 &&
       age < maxAgeMs
     )
@@ -1407,12 +1408,26 @@ export class SyncEngine {
     const { songs } = answer.value;
     if (
       profile !== null &&
-      position !== null &&
+      place !== null &&
       changes === this.deletedChanges &&
-      (await this.signedInProfile()) === profile
+      (await this.signedInProfile()) === profile &&
+      (await this.deletedPlace(profile)) === place
     )
-      this.deletedRead = { profile, position, at: this.clock.now(), songs };
+      this.deletedRead = { profile, place, at: this.clock.now(), songs };
     return songs;
+  }
+
+  /**
+   * Where the Account's recently deleted songs stand as this device knows it: the place its changes
+   * have reached, and the songs whose deletion waits to be sent, which any tab notes and sends.
+   */
+  private async deletedPlace(profile: ProfileId): Promise<string> {
+    const { position } = await this.memory.account(profile);
+    const waiting = (await this.memory.songs())
+      .filter((record) => record.account === profile && record.intent === 'deleted')
+      .map((record) => record.id)
+      .sort();
+    return `${position}:${waiting.join(',')}`;
   }
 
   /** Something here changed the recently deleted songs: the next look reads them. */
@@ -1429,6 +1444,8 @@ export class SyncEngine {
       answer = await this.service.deletedSongs.restore({ id });
     } catch {
       return { code: 'NO_ANSWER' };
+    } finally {
+      this.deletedListChanged();
     }
     if (!answer.ok) return answer.error;
     await this.pass(false, 'always');
@@ -2068,6 +2085,8 @@ export class SyncEngine {
         this.called = true;
         this.deletedListChanged();
         const answer = await this.service.songs.delete({ id, startedFrom: send.startedFrom });
+        // Again once answered: a list read meanwhile may have been answered before it was deleted.
+        this.deletedListChanged();
         if (answer.ok || answer.error.code === 'SONG_NOT_FOUND') {
           await this.memory.changeSong(id, (stored) =>
             stored?.intent === 'deleted' ? undefined : stored
