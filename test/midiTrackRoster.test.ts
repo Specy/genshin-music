@@ -155,7 +155,7 @@ describe('MidiParser roster guards', () => {
 
   it('zeros an empty selection and returns before installing a preview song', () => {
     const guard = source.indexOf('if (selectedTracks.length === 0)');
-    const preview = source.indexOf('functions.loadSong(song, { preview: true })');
+    const preview = source.indexOf('functions.loadSong(song, { preview: true, selectedLayer })');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(preview);
     const guardBody = source.slice(guard, source.indexOf('\n    }', guard));

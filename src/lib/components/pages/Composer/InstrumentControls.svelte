@@ -23,6 +23,7 @@
     instruments,
     selected,
     usedLayers,
+    highlightedLayers = [],
     onLayerSelect,
     onInstrumentChange,
     onInstrumentDelete,
@@ -43,6 +44,11 @@
     songReverb: boolean;
     selected: number;
     usedLayers: ReadonlySet<number>;
+    /**
+     * Layers framed as linked to something outside the list: those whose track has its settings
+     * open in the MIDI importer. A frame only: nothing is selected.
+     */
+    highlightedLayers?: readonly number[];
     onLayerSelect: (index: number) => void;
     onInstrumentChange: (instrument: InstrumentData, index: number) => void;
     onInstrumentDelete: (index: number) => void;
@@ -107,6 +113,18 @@
       if (selected && !keepScrollOnce) node.scrollIntoView({ behavior: 'auto', block: 'nearest' });
     }
     run(isSelected);
+    return {
+      update: run,
+    };
+  }
+
+  // The same for a row as it becomes framed: a frame on a row scrolled out of sight says nothing.
+  // The drop's keepScrollOnce is not this one's business - a drop moves no frame.
+  function scrollIntoViewOnHighlight(node: HTMLElement, isHighlighted: boolean) {
+    function run(highlighted: boolean) {
+      if (highlighted) node.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    }
+    run(isHighlighted);
     return {
       update: run,
     };
@@ -454,6 +472,7 @@
     {@const isSelected = i === selected}
     {@const isUsedBySelectedColumn = !isSelected && usedLayers.has(i)}
     {@const isLifted = activeCarry?.from === i}
+    {@const isHighlighted = highlightedLayers.includes(i)}
     {@const passiveIconBase = ThemeProvider.getText('primary')}
     {@const passiveIcon = passiveIconBase.isDark()
       ? passiveIconBase.lighten(0.2)
@@ -469,9 +488,11 @@
         isSelected && 'instrument-button-selected',
         hasSolo && !ins.solo && 'instrument-button-outside-solo',
         isLifted && 'instrument-button-lifted',
+        isHighlighted && 'instrument-button-framed',
       ]}
       style:transform={isLifted ? `translateY(${liftedOffset}px)` : undefined}
       use:scrollIntoViewOnSelect={isSelected}
+      use:scrollIntoViewOnHighlight={isHighlighted}
     >
       {#if !isSelected}
         <div class="row" style="position:absolute;gap:0.2rem;top:0.2rem;left:0.3rem">
@@ -791,6 +812,25 @@
 
   .instrument-button-used {
     background-color: rgba(var(--composer-secondary-layer-rgb), 0.2);
+  }
+
+  /* A LAYER WHOSE TRACK HAS ITS SETTINGS OPEN IN THE MIDI IMPORTER, framed in the colour of the
+     line the importer draws around that open row (TrackInfo's `.midi-track-open`), so the two read
+     as one thing. The frame is the row's own lines: above, the separator of the row before it (the
+     first row has none, and draws its own), below, the row's own separator, and the two sides
+     added here at the separators' width. Shadows, not borders: they take no room, so framing a row
+     moves nothing in it, and a top border would double the separator above into a thick line. */
+  .instrument-button-framed {
+    box-shadow:
+      inset 2px 0 0 var(--secondary),
+      inset -2px 0 0 var(--secondary);
+  }
+
+  .instrument-button-framed:first-child {
+    box-shadow:
+      inset 2px 0 0 var(--secondary),
+      inset -2px 0 0 var(--secondary),
+      inset 0 2px 0 var(--secondary);
   }
 
   /* An unselected row that carries the solo bar, and only that row: the selected one below is

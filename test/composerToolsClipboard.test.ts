@@ -160,7 +160,7 @@ describe('the composer attaches a history and restores what the song does not ow
         )
         expect(midiParser).not.toContain('functions.changePitch')
         expect(midiParser).toContain('pitch = value')
-        expect(midiParser).toContain('functions.loadSong(song, { preview: true })')
+        expect(midiParser).toContain('functions.loadSong(song, { preview: true, selectedLayer })')
     })
 })
 

@@ -828,6 +828,7 @@
             "number_of_notes": "Jumlah note",
             "open_midi_audio_file": "Buka file MIDI/Audio/Video",
             "no_file_selected": "pilih file",
+            "selected_layer": "Dipilih",
             "there_are_no_notes": "Tidak ada note",
             "error_is_file_midi": "Ada kesalahan dalam mengimpor file ini, apakah ini file .mid?",
             "converting_audio_to_midi": "Mengonversi audio ke midi (mungkin membutuhkan waktu)..",

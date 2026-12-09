@@ -828,6 +828,7 @@
             "number_of_notes": "音符数量",
             "open_midi_audio_file": "打开 MIDI/音频/视频文件",
             "no_file_selected": "选择文件",
+            "selected_layer": "已选择",
             "there_are_no_notes": "没有音符",
             "error_is_file_midi": "导入此文件时出错，它是 .mid 文件吗？",
             "converting_audio_to_midi": "正在将音频转换为 midi（可能需要一段时间）...",

@@ -1079,6 +1079,8 @@ export const i18n_en = {
 
       open_midi_audio_file: 'Select MIDI/Audio/Video file',
       no_file_selected: 'select a file',
+      //a badge on the importer's row of the track the composer's selected layer shows
+      selected_layer: 'Selected',
       there_are_no_notes: 'There are no notes',
       error_is_file_midi: 'There was an error importing this file, is it a .mid file?',
       converting_audio_to_midi: 'Converting audio to midi (might take a while)..',

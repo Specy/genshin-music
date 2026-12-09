@@ -272,6 +272,12 @@
    */
   let midiPreviewLoaded = $state(false);
   /**
+   * The preview's layers whose track has its settings open in the MIDI importer: the layer list
+   * frames them as the importer frames those open rows, without selecting them. Reported by the
+   * importer, which empties it as it closes.
+   */
+  let importerOpenLayers: readonly number[] = $state.raw([]);
+  /**
    * WHETHER THE OPEN SONG HAS UNSAVED WORK, and the ONE answer every prompt below reads (CONTEXT.md
    * § Savepoint): the leave guard, the load/create/import questions, the menu's dot, the export
    * question. Derived from the history's Savepoint, so undoing back to the last save makes the song
@@ -2297,10 +2303,20 @@
     emit('composer.song.created', { detail: 'blank' });
   }
 
-  /** `opened`: the version a stored song was opened at, read through sync with it (editing). */
+  /**
+   * `opened`: the version a stored song was opened at, read through sync with it (editing).
+   * `selectedLayer`: the layer to show once it is in, clamped to its roster. Only the MIDI importer
+   * passes one - each edit there rebuilds the preview, and the layer the person was looking at
+   * must survive that (it says which, as it knows how the edit moved the layers); every other load
+   * starts on the first layer.
+   */
   async function loadSong(
     songToLoad: SerializedSong | ComposedSong,
-    { preview = false, opened }: { preview?: boolean; opened?: OpenedVersion } = {}
+    {
+      preview = false,
+      opened,
+      selectedLayer = 0,
+    }: { preview?: boolean; opened?: OpenedVersion; selectedLayer?: number } = {}
   ) {
     //loading replaces the song under a running transport, and the committed window, the
     //sounding position and the play-run promise all belong to the song being replaced — playing
@@ -2351,7 +2367,7 @@
       AudioProvider.setReverb(parsed.reverb);
       changes = 0;
       console.log('song loaded');
-      layer = 0;
+      layer = Math.max(0, Math.min(selectedLayer, parsed.instruments.length - 1));
       song = parsed;
       editing.hold(opened ?? null, songToLoad instanceof ComposedSong ? null : songToLoad);
       midiPreviewLoaded = preview;
@@ -3235,11 +3251,13 @@
     <MidiParser
       data={{
         selectedColumn: song.selected,
+        selectedLayer: layer,
       }}
       initialFile={pendingMidiFile}
       functions={{
         changeMidiVisibility,
         loadSong,
+        highlightLayers: (layers) => (importerOpenLayers = layers),
       }}
     />
   {/key}
@@ -3324,6 +3342,7 @@
       instruments={song.instruments}
       selected={layer}
       usedLayers={usedLayersInSelectedColumn}
+      highlightedLayers={importerOpenLayers}
       onLayerSelect={changeLayer}
       onInstrumentAdd={addInstrument}
       onInstrumentChange={editInstrument}

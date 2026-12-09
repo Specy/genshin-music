@@ -840,6 +840,7 @@
             "number_of_notes": "Number of notes",
             "open_midi_audio_file": "Open MIDI/Audio/Video file",
             "no_file_selected": "выберите файл",
+            "selected_layer": "Выбран",
             "there_are_no_notes": "There are no notes",
             "error_is_file_midi": "There was an error importing this file, is it a .mid file?",
             "converting_audio_to_midi": "Converting audio to midi (might take a while)..",

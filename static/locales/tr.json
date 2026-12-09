@@ -832,6 +832,7 @@
             "number_of_notes": "Nota sayısı",
             "open_midi_audio_file": "MIDI/ses/video dosyasını aç",
             "no_file_selected": "bir dosya seçin",
+            "selected_layer": "Seçili",
             "there_are_no_notes": "Burada nota yok",
             "error_is_file_midi": "Dosyayı içe aktarırken bir sorun oluştu, bu dosyanın uzantısının .mid olduğundan emin ol",
             "converting_audio_to_midi": "Ses midiye dönüştürülüyor (Bu biraz sürebilir...)",

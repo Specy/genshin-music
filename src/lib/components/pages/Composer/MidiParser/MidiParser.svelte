@@ -41,10 +41,20 @@
   }: {
     data: {
       selectedColumn: number;
+      /** The composer's current layer: a layer of the preview this importer installed last. */
+      selectedLayer: number;
     };
     functions: {
       changeMidiVisibility: (override: boolean) => void;
-      loadSong: (song: ComposedSong, options?: { preview?: boolean }) => void;
+      loadSong: (
+        song: ComposedSong,
+        options?: { preview?: boolean; selectedLayer?: number }
+      ) => void;
+      /**
+       * The layers of the preview whose track has its settings open here, for the composer to
+       * frame in its layer list (framed, not selected). An empty list once this importer closes.
+       */
+      highlightLayers?: (layers: readonly number[]) => void;
     };
     /**
      * A file that already made the app open this screen (dropped on a menu that can't parse it):
@@ -74,6 +84,27 @@
   // cancelled inside Basic Pitch, so a newer selection revokes the older run's right to publish
   // progress, state, logger cleanup, or a preview.
   let fileRequestGeneration = 0;
+  // The roster of the preview installed last, as each layer's MIDI track (`originalIndex`). An
+  // edit rebuilds the preview, and this is what lets the composer stay on the TRACK it was
+  // showing: deselecting a track above it moves that track up a layer. Emptied by a new file,
+  // whose preview opens on its first layer. State, because it also says which row to mark.
+  let previewTracks: number[] = $state.raw([]);
+  // The tracks whose settings are open in the list below, as `originalIndex`. Emptied by a new
+  // file, whose rows are other tracks.
+  let openTracks: number[] = $state.raw([]);
+  // The track of the layer the composer shows, whose row in the list below wears the badge.
+  const shownTrack = $derived(previewTracks[data.selectedLayer]);
+  // ...and the other way round: the layers whose track has its settings open, which the composer
+  // frames in its layer list as an open row is framed here. A track left out of the preview has no
+  // layer to frame.
+  const openLayers = $derived(
+    openTracks.map((track) => previewTracks.indexOf(track)).filter((layer) => layer >= 0)
+  );
+  // A file is being read, from its pick until its song is in the preview (or it failed). Its own
+  // loading pill is up meanwhile, so an edit's conversion neither raises nor lowers one.
+  let readingFile = false;
+  // An edit's conversion is waiting for the paint that shows its loading pill.
+  let conversionScheduled = false;
 
   function claimFileRequest(): number {
     const generation = ++fileRequestGeneration;
@@ -83,6 +114,20 @@
     return generation;
   }
 
+  /**
+   * Resolves once what is on screen now has been painted. Parsing and converting a MIDI is one
+   * synchronous block that can hold the page for seconds on a big file, so the loading pill
+   * announcing it has to be drawn BEFORE that block starts - set and then blocked on, it would never
+   * show; drawn first, it slides in and its spinner turns through the block, both being animations
+   * the browser runs off the main thread. A rAF callback runs just before a paint, and a task
+   * queued from it runs after that paint. A hidden page paints nothing and fires no rAF, so there
+   * it resolves at once instead of waiting for the person to come back.
+   */
+  function afterNextPaint(): Promise<void> {
+    if (document.visibilityState === 'hidden') return Promise.resolve();
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  }
+
   function ownsFileRequest(generation: number): boolean {
     return componentAlive && generation === fileRequestGeneration;
   }
@@ -90,7 +135,17 @@
   onDestroy(() => {
     componentAlive = false;
     logger.hidePill();
+    functions.highlightLayers?.([]);
   });
+
+  $effect(() => {
+    functions.highlightLayers?.(openLayers);
+  });
+
+  function setTrackOpen(track: number, open: boolean) {
+    const others = openTracks.filter((candidate) => candidate !== track);
+    openTracks = open ? [...others, track] : others;
+  }
 
   const midiInputsStyle = $derived(
     `background-color:${ThemeProvider.layer('primary', 0.2).toString()};color:${ThemeProvider.getText('primary').toString()}`
@@ -104,6 +159,10 @@
     // From the file picked to its song shown in the preview; detail = what kind of file it was.
     const imported = span('timing.midi.import');
     const name = files[0].file.name;
+    readingFile = true;
+    // Up from the pick for every kind of file: an audio or video file's decoding takes a while too
+    // before its note detection puts its own progress in the pill.
+    logger.showPill(t('logs:loading_song'), { spinner: true });
     const kind: ImportKind = isVideoFormat(name) ? 'video' : isAudioFormat(name) ? 'audio' : 'midi';
     midiImportUsage.started(kind);
     // The file's song in the preview, or not: a newer file taking over says neither.
@@ -122,6 +181,9 @@
       if (!ownsFileRequest(generation)) return;
       const file = { data, file: pickedFile.file };
       if (kind === 'midi') {
+        // Parse and conversion below are synchronous: let the pill reach the screen first.
+        await afterNextPaint();
+        if (!ownsFileRequest(generation)) return;
         const midi = new MidiConstructor(file.data);
         if (!ownsFileRequest(generation)) return;
         settled(mandleMidiFile(midi, name, generation));
@@ -136,6 +198,12 @@
       console.error(e);
       logger.hidePill();
       logger.error(t('toast:file_not_opened'));
+    } finally {
+      // A newer file owns the pill once it has been picked.
+      if (ownsFileRequest(generation)) {
+        readingFile = false;
+        logger.hidePill();
+      }
     }
   }
 
@@ -255,6 +323,9 @@
         return false;
       }
       if (tracks.length > BASE_LAYER_LIMIT) warnTrackLimit();
+      //a new file's preview opens on its first layer, whichever the previous file's was showing
+      previewTracks = [];
+      openTracks = [];
       convertMidi();
       return true;
     } catch (e) {
@@ -333,7 +404,43 @@
       return logger.warn(t('composer:midi_parser.there_are_no_notes'));
     }
     if (!componentAlive) return;
-    functions.loadSong(song, { preview: true });
+    const selectedLayer = layerToKeep(selectedTracks);
+    previewTracks = selectedTracks.map((track) => track.originalIndex);
+    functions.loadSong(song, { preview: true, selectedLayer });
+  }
+
+  /**
+   * The layer of the rebuilt preview that shows the track the composer is showing now. When that
+   * track is no longer selected, the same position (the composer clamps it to the roster); on a
+   * new file's first preview, the first layer.
+   */
+  function layerToKeep(selectedTracks: CustomTrack[]): number {
+    if (previewTracks.length === 0) return 0;
+    const shown = previewTracks[data.selectedLayer];
+    const kept = selectedTracks.findIndex((track) => track.originalIndex === shown);
+    return kept >= 0 ? kept : data.selectedLayer;
+  }
+
+  /**
+   * Re-convert after an edit, once the loading pill it raises is on screen (see afterNextPaint).
+   * Edits made before it runs join it: the conversion reads the settings as they are when it runs.
+   * On a small file the pill is gone again before its slide-in has got anywhere, so it only shows
+   * where the wait does.
+   */
+  function requestConversion() {
+    if (conversionScheduled) return;
+    conversionScheduled = true;
+    if (!readingFile) logger.showPill(t('logs:loading_song'), { spinner: true });
+    void afterNextPaint().then(() => {
+      conversionScheduled = false;
+      try {
+        if (componentAlive && tracks.length > 0) convertMidi();
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (componentAlive && !readingFile) logger.hidePill();
+      }
+    });
   }
 
   function warnTrackLimit() {
@@ -356,7 +463,7 @@
       return warnTrackLimit();
     }
     Object.assign(track, update);
-    if (tracks.length > 0) convertMidi();
+    if (tracks.length > 0) requestConversion();
   }
 
   function suggestGlobalOffset() {
@@ -390,31 +497,31 @@
     if (!Number.isInteger(value)) value = 0;
     if (offset === value) return;
     offset = value;
-    if (tracks.length > 0) convertMidi();
+    if (tracks.length > 0) requestConversion();
   }
 
   function changePitch(value: Pitch) {
     pitch = value;
     //the Basepoint is an input to the CONVERSION now, not just a playback label the composer
     //keeps beside it: re-run so the preview the user is looking at is the song they would load
-    if (tracks.length > 0) convertMidi();
+    if (tracks.length > 0) requestConversion();
   }
 
   function toggleAccidentals() {
     includeAccidentals = !includeAccidentals;
-    if (tracks.length > 0) convertMidi();
+    if (tracks.length > 0) requestConversion();
   }
 
   function toggleOutOfRange() {
     includeOutOfRange = !includeOutOfRange;
-    if (tracks.length > 0) convertMidi();
+    if (tracks.length > 0) requestConversion();
   }
 
   function changeBpm(value: number) {
     if (!Number.isInteger(value)) value = 0;
     if (bpm === value) return;
     bpm = value;
-    if (tracks.length > 0) convertMidi();
+    if (tracks.length > 0) requestConversion();
   }
 </script>
 
@@ -509,7 +616,17 @@
         <legend>{t('composer:midi_parser.track_settings')}</legend>
         <Column style="width:100%">
           {#each tracks as track, i (i)}
-            <TrackInfo data={track} index={i} songPitch={pitch} onChange={editTrack} />
+            <TrackInfo
+              data={track}
+              index={i}
+              songPitch={pitch}
+              onChange={editTrack}
+              isCurrentLayer={track.originalIndex === shownTrack}
+              bind:open={
+                () => openTracks.includes(track.originalIndex),
+                (open) => setTrackOpen(track.originalIndex, open)
+              }
+            />
           {/each}
         </Column>
       </fieldset>

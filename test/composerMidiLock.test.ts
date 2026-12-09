@@ -160,7 +160,7 @@ describe('the MIDI import lifecycle has one save boundary', () => {
   it('keeps the importer Basepoint local and marks conversions as previews', () => {
     expect(midiParser).not.toContain('functions.changePitch');
     expect(midiParser).toContain('pitch = value');
-    expect(midiParser).toContain('functions.loadSong(song, { preview: true })');
+    expect(midiParser).toContain('functions.loadSong(song, { preview: true, selectedLayer })');
   });
 
   it('waits for a recursive first save and abandons parsers whose importer closed', () => {
@@ -168,7 +168,7 @@ describe('the MIDI import lifecycle has one save boundary', () => {
     expect(midiParser).toContain('onDestroy(() => {');
     expect(midiParser).toContain('componentAlive = false');
     expect(midiParser.indexOf('if (!componentAlive) return;')).toBeLessThan(
-      midiParser.indexOf('functions.loadSong(song, { preview: true })')
+      midiParser.indexOf('functions.loadSong(song, { preview: true, selectedLayer })')
     );
     expect(midiParser).toContain('await parseAudioToMidi(audio, name, generation)');
   });

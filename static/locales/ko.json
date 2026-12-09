@@ -828,6 +828,7 @@
       "number_of_notes": "노트의 개수",
       "open_midi_audio_file": "MIDI/오디오/비디오 파일 열기",
       "no_file_selected": "파일 선택",
+      "selected_layer": "선택됨",
       "there_are_no_notes": "노트가 없습니다",
       "error_is_file_midi": "이 파일을 불러오는데 오류가 발생했습니다. 해당 파일이 .mid 확장자를 가진 파일인지 확인해주세요.",
       "converting_audio_to_midi": "오디오를 MIDI로 변환하는중 (시간이 걸릴 수 있습니다)..",

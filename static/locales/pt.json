@@ -836,6 +836,7 @@
       "number_of_notes": "Número de notas",
       "open_midi_audio_file": "Abrir arquivo MIDI/Áudio/Vídeo",
       "no_file_selected": "selecione um arquivo",
+      "selected_layer": "Selecionada",
       "there_are_no_notes": "Não há notas",
       "error_is_file_midi": "Houve um erro ao importar este arquivo, este é um arquivo .mid?",
       "converting_audio_to_midi": "Convertendo áudio para midi (pode levar um tempo)..",

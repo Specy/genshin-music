@@ -828,6 +828,7 @@
             "number_of_notes": "ノート数",
             "open_midi_audio_file": "MIDI/オーディオ/ビデオファイルを開く",
             "no_file_selected": "ファイルを選択",
+            "selected_layer": "選択中",
             "there_are_no_notes": "ノートがありません",
             "error_is_file_midi": "このファイルのインポート中にエラーが発生しました。.mid ファイルですか？",
             "converting_audio_to_midi": "オーディオをmidiに変換中です（時間がかかる場合があります）...",
