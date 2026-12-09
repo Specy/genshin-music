@@ -1073,9 +1073,13 @@ html:has(.default-page-scroll) {
   box-shadow: none;
 }
 
+/* Its plate goes at once as it opens: the tab growing under it is the opening, and a plate fading
+   out over it showed a second one on the button alone (user, 2026-12-09). Only the glyph's colour
+   fades. Closing, `.menu-item`'s own transition brings the plate back as the tab folds under it. */
 .menu-item-active {
   background-color: transparent;
   color: var(--menu-background-text);
+  transition: color 0.3s;
 }
 
 /* The rail's start slot (see `.menu` above): an auto margin on the side facing the rest eats all
