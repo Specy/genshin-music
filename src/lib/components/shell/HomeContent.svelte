@@ -56,6 +56,8 @@
   import IconHeart from '~icons/lucide/heart';
   import IconCompactDisc from '~icons/fa6-solid/compact-disc';
   import IconMusicPlayer from '~icons/bi/music-player-fill';
+  import IconPianoFilled from '~icons/tabler/piano-filled';
+  import IconFileMusicFilled from '~icons/tabler/file-music-filled';
   import HomeComposerCardArt from './HomeComposerCardArt.svelte';
   import HomePlayerCardArt from './HomePlayerCardArt.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
@@ -189,11 +191,26 @@
   });
 </script>
 
-{#snippet middleSizePage(href: string, isCurrent: boolean, label: string, icon: Snippet)}
+{#snippet middleSizePage(
+  pageKey: PagesVersionsKeys,
+  href: string,
+  isCurrent: boolean,
+  label: string,
+  icon: Snippet
+)}
+  {@const visited = hasVisitedPage(pageKey)}
   <AppLink
     {href}
     onclick={onNavigate}
-    class={['middle-size-page', 'glass-fill', 'bevel', 'row', isCurrent && 'current-page']}
+    class={[
+      'middle-size-page',
+      'glass-fill',
+      'bevel',
+      'row',
+      !visited && 'non-visited',
+      isCurrent && 'current-page'
+    ]}
+    style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
   >
     {@render icon()}
     <span class="middle-size-page-label">{label}</span>
@@ -280,20 +297,13 @@
   </svg>
 {/snippet}
 
-{#snippet mdOutlinePianoIcon()}
-  <svg
-    class="middle-size-page-icon"
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 24 24"
-    height="1em"
-    width="1em"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path fill="none" d="M0 0h24v24H0z" /><path
-      d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 11.5h.25V19h-4.5v-4.5H10c.55 0 1-.45 1-1V5h2v8.5c0 .55.45 1 1 1zM5 5h2v8.5c0 .55.45 1 1 1h.25V19H5V5zm14 14h-3.25v-4.5H16c.55 0 1-.45 1-1V5h2v14z"
-    /></svg
-  >
+<!-- Sized like the inline icons above: 1em of the icon's font size, not iconify's 1.2em. -->
+{#snippet zenKeyboardIcon()}
+  <IconPianoFilled class="middle-size-page-icon" width="1em" height="1em" />
+{/snippet}
+
+{#snippet sheetVisualizerIcon()}
+  <IconFileMusicFilled class="middle-size-page-icon" width="1em" height="1em" />
 {/snippet}
 
 {#snippet faDownloadIcon()}
@@ -502,22 +512,32 @@
   {/if}
   <div class="middle-size-pages-wrapper">
     {@render middleSizePage(
+      'zenKeyboard',
+      '/zen-keyboard',
+      currentPage === '/zen-keyboard',
+      t('home:zen_keyboard_name'),
+      zenKeyboardIcon
+    )}
+    {@render middleSizePage(
+      'sheetVisualizer',
+      '/sheet-visualizer',
+      currentPage === '/sheet-visualizer',
+      t('home:sheet_visualizer_name'),
+      sheetVisualizerIcon
+    )}
+    {@render middleSizePage(
+      'vsrgComposer',
       '/vsrg-composer',
       currentPage === '/vsrg-composer',
       t('home:vsrg_composer_name'),
       vsrgComposerIcon
     )}
     {@render middleSizePage(
+      'vsrgPlayer',
       '/vsrg-player',
       currentPage === '/vsrg-player',
       t('home:vsrg_player_name'),
       vsrgIcon
-    )}
-    {@render middleSizePage(
-      '/zen-keyboard',
-      currentPage === '/zen-keyboard',
-      t('home:zen_keyboard_name'),
-      mdOutlinePianoIcon
     )}
   </div>
   <div class="home-separator"></div>
@@ -532,12 +552,6 @@
       )}
     {/if}
 
-    {@render pageRedirect(
-      'sheetVisualizer',
-      '/sheet-visualizer',
-      currentPage === '/sheet-visualizer',
-      t('home:sheet_visualizer_name')
-    )}
     {@render pageRedirect('theme', '/theme', currentPage === '/theme', t('home:themes_name'))}
     {@render pageRedirect(
       'keybinds',
@@ -1148,11 +1162,12 @@
     }
   }
 
-  /* THE OTHER TOOLS: three equal glass buttons, the icon leading, the label
-     left-aligned. */
+  /* THE OTHER TOOLS: four equal glass buttons in two rows of two, the icon leading, the label
+     left-aligned. Four in one row cut "VSRG Composer" and "Sheet Visualizer" short: the column is
+     at most 48rem, and on a phone held sideways less than that. */
   .middle-size-pages-wrapper {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.625rem;
     margin-top: 0.625rem;
   }
@@ -1173,7 +1188,7 @@
     }
   }
 
-  /* THE PRESS, ONE FOR EVERY BUTTON ON THE PAGE: the two cards, the Song Library row, the three
+  /* THE PRESS, ONE FOR EVERY BUTTON ON THE PAGE: the two cards, the Song Library row, the four
      tools and the link chips under them all shrink by the same amount and light up by the same
      amount while held, so a press reads the same whichever one you touch. The light-up is the
      colour change touch gets (it has no hover); on a pointer it goes past the hover's 1.08 so the
@@ -1209,7 +1224,7 @@
     }
   }
 
-  .middle-size-page-icon {
+  .middle-size-pages-wrapper :global(.middle-size-page-icon) {
     flex-shrink: 0;
     color: var(--primary-text);
     font-size: 1.6rem;
@@ -1265,7 +1280,7 @@
     width: 100%;
   }
 
-  /* The "New!" marker on a card, the library row or a chip is App.css's `.non-visited`. */
+  /* The "New!" marker on a card, the library row, a tool or a chip is App.css's `.non-visited`. */
 
   /* The phone tier's sizes and the chips' padding, as they were. */
   @media only screen and (max-width: 920px) {
@@ -1287,7 +1302,7 @@
     }
   }
 
-  /* PORTRAIT: the two cards and the three tools stack (HomePage.svelte makes the same call for the
+  /* PORTRAIT: the two cards and the four tools stack (HomePage.svelte makes the same call for the
      grid). */
   @media screen and (orientation: portrait) {
     .middle-size-pages-wrapper {
