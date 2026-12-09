@@ -13,9 +13,12 @@ vi.mock('$stores/SongsStore.svelte', () => ({songsStore: {addSong: vi.fn(), addS
 
 import ComposerSongRow from '../src/lib/components/pages/Composer/ComposerSongRow.svelte'
 import SongFolder from '../src/lib/components/SongFolder.svelte'
-import FloatingSelection from '../src/lib/components/utility/FloatingSelection.svelte'
+import PitchSelect from '../src/lib/components/inputs/PitchSelect.svelte'
+import InstrumentSelect from '../src/lib/components/inputs/InstrumentSelect.svelte'
 import HelpTooltip from '../src/lib/components/utility/HelpTooltip.svelte'
 import {Folder} from '../src/lib/core/Folder'
+import {INSTRUMENTS} from './imports'
+import IconPiano from '~icons/material-symbols/piano'
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -86,21 +89,33 @@ describe("the rows of the App's own menus", () => {
         listRow('Sort songs')
     })
 
-    it("the Zen Keyboard's pickers, which show only an icon, and the help's \"?\" are named in the person's language", () => {
-        mounted = mount(FloatingSelection<string>, {
+    it("the Zen Keyboard's pickers, round selects that show only an icon or the pitch, and the help's \"?\" are named in the person's language", () => {
+        /** The round select's trigger, the one control it draws until it is opened. */
+        const picker = () => {
+            const found = target.querySelector('button[role="combobox"]')
+            if (found === null) throw new Error('no picker')
+            return found
+        }
+        mounted = mount(PitchSelect, {
+            target,
+            props: {selected: 'C', label: 'Pitch', variant: 'round', surface: 'zen-keyboard.pitch', onChange: vi.fn()},
+        })
+        flushSync()
+        expect(accessibleName(picker())).toBe('Pitch')
+        unmount(mounted)
+        mounted = mount(InstrumentSelect, {
             target,
             props: {
-                items: [{value: 'C', label: 'C'}],
-                value: 'C',
-                label: 'Pitch',
+                selected: INSTRUMENTS[0],
+                label: 'Instrument',
+                glyph: IconPiano,
+                variant: 'round',
+                surface: 'zen-keyboard.instrument',
                 onChange: vi.fn(),
-                Icon: createRawSnippet(() => ({render: () => '<svg></svg>'})),
             },
         })
         flushSync()
-        const picker = target.querySelector('button')
-        if (picker === null) throw new Error('no picker')
-        expect(accessibleName(picker)).toBe('Pitch')
+        expect(accessibleName(picker())).toBe('Instrument')
         unmount(mounted)
         mounted = mount(HelpTooltip, {target, props: {children: createRawSnippet(() => ({render: () => '<span>How it works</span>'}))}})
         flushSync()
