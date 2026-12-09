@@ -1849,6 +1849,7 @@
         "send_report": "報告を送信",
         "report_sent": "ありがとうございます。報告を送信しました。",
         "open_in_library": "ソングライブラリで開く",
+        "from_library": "ソングライブラリから",
         "newer_version": "ソングライブラリに新しいバージョンがあります",
         "download_new_version": "新しいバージョンをダウンロード",
         "new_version_downloaded": "「{{song_name}}」の新しいバージョンがあなたの曲に追加されました。",

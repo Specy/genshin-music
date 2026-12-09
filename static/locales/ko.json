@@ -1849,6 +1849,7 @@
     "send_report": "신고 보내기",
     "report_sent": "감사합니다. 신고를 보냈습니다.",
     "open_in_library": "노래 라이브러리에서 열기",
+    "from_library": "노래 라이브러리에서 가져옴",
     "newer_version": "노래 라이브러리에 새 버전이 있습니다",
     "download_new_version": "새 버전 다운로드",
     "new_version_downloaded": "\"{{song_name}}\"의 새 버전이 내 노래에 추가되었습니다.",

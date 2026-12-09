@@ -2445,7 +2445,9 @@ export const i18n_en = {
     report_sent: 'Report sent.',
     // In the "⋯" menu of a song downloaded from the Song Library, in the person's own songs.
     open_in_library: 'Open in the Song Library',
-    // A mark on such a song when its author published it again since.
+    // The tag on such a song, an icon whose words show on hover and are read to screen readers.
+    from_library: 'From the Song Library',
+    // The same tag when its author published it again since.
     newer_version: 'New version in the Song Library',
     download_new_version: 'Download new version',
     new_version_downloaded: 'Downloaded the new version of "{{song_name}}".',

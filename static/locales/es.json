@@ -1871,6 +1871,7 @@
     "send_report": "Enviar denuncia",
     "report_sent": "Gracias. Se envió la denuncia.",
     "open_in_library": "Abrir en la Biblioteca de canciones",
+    "from_library": "De la Biblioteca de canciones",
     "newer_version": "Hay una versión más nueva en la Biblioteca de canciones",
     "download_new_version": "Descargar la nueva versión",
     "new_version_downloaded": "La nueva versión de \"{{song_name}}\" ya está en tus canciones.",

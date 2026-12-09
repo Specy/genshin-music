@@ -1860,6 +1860,7 @@
         "send_report": "Bildirimi gönder",
         "report_sent": "Teşekkürler. Bildirim gönderildi.",
         "open_in_library": "Şarkı Kütüphanesi’nde aç",
+        "from_library": "Şarkı Kütüphanesi’nden",
         "newer_version": "Şarkı Kütüphanesi’nde daha yeni bir sürüm var",
         "download_new_version": "Yeni sürümü indir",
         "new_version_downloaded": "\"{{song_name}}\" şarkısının yeni sürümü artık şarkılarınızda.",

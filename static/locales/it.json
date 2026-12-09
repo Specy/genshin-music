@@ -1871,6 +1871,7 @@
     "send_report": "Invia segnalazione",
     "report_sent": "Grazie. La segnalazione è stata inviata.",
     "open_in_library": "Apri nella Libreria dei brani",
+    "from_library": "Dalla Libreria dei brani",
     "newer_version": "Nella Libreria dei brani c’è una versione più recente",
     "download_new_version": "Scarica la nuova versione",
     "new_version_downloaded": "La nuova versione di \"{{song_name}}\" ora è tra i tuoi brani.",

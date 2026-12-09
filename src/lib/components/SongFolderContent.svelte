@@ -32,17 +32,23 @@
      only because the legacy app shipped it. The open/close animation itself
      lives in SongFolder.svelte as an {#if}+slide transition - there is
      deliberately NO transition/animation CSS on the folder body, since a CSS
-     transition on it would fight slide's per-frame inline styles. */
+     transition on it would fight slide's per-frame inline styles. Its top
+     padding is room for the first row's Download tag (DownloadMark) under the
+     folder's header, which is drawn over the songs (SongFolder's
+     `.folder-header-sticky`): 0.4rem, as on a narrow screen (below), past the
+     0.375rem the tag stands above its row. */
   .folder-content {
     padding: 0.5rem;
-    padding-top: 0;
+    padding-top: 0.4rem;
     flex-direction: column;
   }
 
+  /* Room for a Download's tag, which lies across its row's top edge (DownloadMark): as wide as the
+     Song Library tab's rows are apart. */
   .folder-songs-wrapper {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.3rem;
+    gap: 0.5rem;
   }
 
   .folder-title {

@@ -1849,6 +1849,7 @@
         "send_report": "Kirim laporan",
         "report_sent": "Terima kasih. Laporan telah dikirim.",
         "open_in_library": "Buka di Perpustakaan Lagu",
+        "from_library": "Dari Perpustakaan Lagu",
         "newer_version": "Ada versi yang lebih baru di Perpustakaan Lagu",
         "download_new_version": "Unduh versi baru",
         "new_version_downloaded": "Versi baru \"{{song_name}}\" kini ada di lagu Anda.",

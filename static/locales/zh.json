@@ -1849,6 +1849,7 @@
         "send_report": "发送举报",
         "report_sent": "谢谢。举报已发送。",
         "open_in_library": "在曲库中打开",
+        "from_library": "来自曲库",
         "newer_version": "曲库中有更新的版本",
         "download_new_version": "下载新版本",
         "new_version_downloaded": "“{{song_name}}”的新版本已加入您的歌曲。",

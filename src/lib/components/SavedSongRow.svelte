@@ -379,13 +379,17 @@
     }
   }
 
+  /* The box of the Download's tag on the row's top left corner (DownloadMark). */
+  .song-row {
+    position: relative;
+  }
+
   /* A row taller than its buttons (a name on two lines, a line of details under it) keeps its
-     place mark, its newer-version mark and its buttons at its top, each in a band as tall as the
-     buttons; a row of one line is that band, so they stand in its middle as before. The name is
-     centred in the row's whole height either way, and so starts at its top in a taller row. */
+     place mark and its buttons at its top, each in a band as tall as the buttons; a row of one
+     line is that band, so they stand in its middle as before. The name is centred in the row's
+     whole height either way, and so starts at its top in a taller row. */
   .song-buttons-wrapper,
-  .song-place-slot,
-  .song-row > :global(.download-mark) {
+  .song-place-slot {
     align-self: flex-start;
     height: 2rem;
   }
