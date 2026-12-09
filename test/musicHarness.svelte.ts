@@ -114,6 +114,24 @@ export interface Harness {
 
 let stopLast: (() => void) | null = null
 
+/**
+ * The browser's storage of the profile and notices kept between page loads (src/lib/music/accountKept.ts),
+ * as the App's start gives the account store one: new with each harness, and kept when the App
+ * opens again against the same stand-in, as a page loaded again in the same browser.
+ */
+function memoryStorage(): Storage {
+    const items = new Map<string, string>()
+    return {
+        get length() { return items.size },
+        clear: () => items.clear(),
+        getItem: key => items.get(key) ?? null,
+        key: index => [...items.keys()][index] ?? null,
+        removeItem: key => { items.delete(key) },
+        setItem: (key, value) => { items.set(key, String(value)) },
+    }
+}
+let keptStorage = memoryStorage()
+
 /** Starts the switch on the stand-in, as the App does when it opens, and waits until it is ready. */
 export async function startHarness(options: {
     signedIn?: boolean
@@ -130,7 +148,10 @@ export async function startHarness(options: {
     memory?: SyncMemory
 } = {}): Promise<Harness> {
     const {accountStore: testAccountStore} = await import('../src/lib/stores/AccountStore.svelte')
+    const {browserAccountKeeper} = await import('../src/lib/music/accountKept')
     stopLast?.()
+    if (options.standIn === undefined) keptStorage = memoryStorage()
+    const storage = keptStorage
     visited.length = 0
     const clock: SyncClock = {now: () => Date.now(), after: () => () => {}}
     const standIn = options.standIn ?? musicAppStandIn({clock, game: currentGame.id === 'sky' ? 'sky' : 'genshin'})
@@ -151,7 +172,7 @@ export async function startHarness(options: {
     }
     const unsubscribe = engine.subscribe(state => { testSync.state = state })
     testSync.engine = engine
-    testAccountStore.start(standIn.service, options.signInReturn ?? null, options.signInMark ?? null)
+    testAccountStore.start(standIn.service, options.signInReturn ?? null, options.signInMark ?? null, browserAccountKeeper('harness_account', () => storage))
     music.service = standIn.service
     // As src/lib/music/start.ts starts it: the engine asks who is signed in at a sign-in's return.
     await engine.start(options.signInReturn !== undefined)

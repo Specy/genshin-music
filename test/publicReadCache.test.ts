@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it} from 'vite-plus/test'
-import {forgetPublicReads, PUBLIC_READ_KEEP_MS, withPublicReadCache} from '../src/lib/music/publicReadCache'
+import {forgetPublicReads, PUBLIC_EDGE_MS, PUBLIC_READ_KEEP_MS, withPublicReadCache} from '../src/lib/music/publicReadCache'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {buildComposedSong} from './builders'
@@ -116,6 +116,26 @@ describe('what is kept is forgotten', () => {
         expect((await w.service.library.publishAgain({id: w.songs[0], title: 'One again', categories: []})).ok).toBe(true)
         const again = await w.service.public.songs.get({id: w.songs[0]})
         expect(again.ok && again.value.song.title).toBe('One again')
+        await w.service.public.authors.get({id: BEN.id})
+        expect(w.asked('public.authors.get')).toBe(2)
+    })
+
+    it('keeps nothing read for a minute after such a change, the edge\'s answer being maybe from before it, while reads asked together still go once', async () => {
+        const w = await world()
+        w.standIn.signInAs(ANA)
+        await w.service.reviews.put({songId: w.songs[0], overall: 4})
+        await w.service.public.songs.get({id: w.songs[0]})
+        now += PUBLIC_EDGE_MS - 1
+        const [first, second] = await Promise.all([w.service.public.songs.get({id: w.songs[0]}), w.service.public.songs.get({id: w.songs[0]})])
+        expect(first).toEqual(second)
+        expect(w.asked('public.songs.get')).toBe(2)
+        now += 1
+        await w.service.public.songs.get({id: w.songs[0]})
+        await w.service.public.songs.get({id: w.songs[0]})
+        expect(w.asked('public.songs.get')).toBe(3)
+        // As after anything that forgets everything: another tab's publishing, a newer version.
+        forgetPublicReads()
+        await w.service.public.authors.get({id: BEN.id})
         await w.service.public.authors.get({id: BEN.id})
         expect(w.asked('public.authors.get')).toBe(2)
     })

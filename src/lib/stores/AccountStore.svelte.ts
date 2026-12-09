@@ -8,9 +8,11 @@
  * this tab or kept in the browser by another (AccountKeeper), is ACCOUNT_KEPT_MS old or more: a page
  * loaded again, or another tab opened, asks the service's Worker for neither while they are fresh.
  * The account's pages want them newer (ACCOUNT_PAGE_FRESH_MS), and "Try again" reads them at once.
- * Who is signed in is still asked of the service at every start (SyncEngine.start): sync's calls
- * name no Account, so that check is what notices another Account signed in in the meantime, as in
- * the other game's App, before anything is read or sent for the wrong one. What was kept goes as
+ * Who is signed in is still asked of the service at every start of a device signed in
+ * (SyncEngine.start; one known signed out asks only once a day, or at a sign-in's return): sync's
+ * calls name no Account, so that check is what notices another Account signed in in the meantime,
+ * as in the other game's App, before anything is read or sent for the wrong one; nothing kept is
+ * shown while nobody is signed in. What was kept goes as
  * soon as sync hears that the Account it was kept for is no longer the one signed in, however that
  * came about, and an answer that names another Account's profile is neither shown nor kept.
  */

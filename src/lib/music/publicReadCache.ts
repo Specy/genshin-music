@@ -10,7 +10,9 @@
  * down forget it in the other tabs too (./library/publishedChanges.svelte.ts), while a Review or
  * the profile reaches them within PUBLIC_READ_KEEP_MS. A file read refused as of a version no
  * longer there forgets everything kept, and so does a page after the first refused because the
- * order moved on under its cursor.
+ * order moved on under its cursor. Nothing says the edge forgets its answers on such a change, so
+ * for PUBLIC_EDGE_MS after everything was forgotten nothing read is kept once it is answered: an
+ * answer the edge kept from before the change is not held for PUBLIC_READ_KEEP_MS more.
  *
  * Kept: only answers, never a refusal or no answer; only first pages, never one asked for with a
  * cursor, which goes on from a first page read at its own time. Each taker gets its own copy. Never
@@ -21,6 +23,9 @@ import type { MusicAppService } from './service';
 
 /** How long a public read is kept. */
 export const PUBLIC_READ_KEEP_MS = 2 * 60_000;
+
+/** About how long the edge keeps a public answer, which may be from before a change made since. */
+export const PUBLIC_EDGE_MS = 60_000;
 
 /** The most reads kept at once; the oldest goes first. */
 const KEPT_MOST = 100;
@@ -50,9 +55,12 @@ export function withPublicReadCache(
   const kept = new Map<string, Kept>();
   /** Raised as everything kept is forgotten: a read asked before is not kept when it comes. */
   let generation = 0;
+  /** Until when a read is not kept once answered, the edge's answer may be from before. */
+  let keepFrom = 0;
   const forget = () => {
     generation += 1;
     kept.clear();
+    keepFrom = place.now() + PUBLIC_EDGE_MS;
   };
   latest = forget;
 
@@ -75,6 +83,8 @@ export function withPublicReadCache(
         return found.answer.then(copy) as Promise<R>;
       kept.delete(key);
       const asked = generation;
+      // Still shared with a read asked with it while it is on its way.
+      const keep = now >= keepFrom;
       const answer = ask(input);
       kept.set(key, { at: now, answer });
       while (kept.size > KEPT_MOST) {
@@ -86,7 +96,7 @@ export function withPublicReadCache(
         if (kept.get(key)?.answer === answer) kept.delete(key);
       };
       answer.then((got) => {
-        if (!got.ok || asked !== generation) drop();
+        if (!got.ok || asked !== generation || !keep) drop();
       }, drop);
       return answer.then(copy);
     };
