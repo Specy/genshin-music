@@ -84,11 +84,30 @@
   // draw, as a Svelte intro would not be either, and never left on: the panel is display:none
   // while closed, and a CSS animation still set would play again each time it is shown.
   let growing = $state(false);
+  // The room the songs are seen in as they grow, in px (`--folder-room`): from the header's foot to
+  // the foot of what the folder scrolls in, or of the window. Read as the folder opens, when it is
+  // on screen; null where there is none to read (not laid out), and the CSS takes the screen's.
+  let openRoom = $state<number | null>(null);
+  let header = $state<HTMLElement>();
+
+  function roomUnder(): number | null {
+    if (header === undefined) return null;
+    let scroller: Element | null = header.parentElement;
+    while (scroller !== null && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    const foot = Math.min(scroller?.getBoundingClientRect().bottom ?? Infinity, window.innerHeight);
+    const room = foot - header.getBoundingClientRect().bottom;
+    return room > 0 ? room : null;
+  }
   // Each new request opens the folder, whatever the person did with it since; none closes it.
   $effect.pre(() => {
     if (openRequest !== null) {
       instantOpen = openRequest.instant === true;
-      if (!untrack(() => expanded)) growing = !instantOpen;
+      if (!untrack(() => expanded)) {
+        growing = !instantOpen;
+        openRoom = growing ? untrack(roomUnder) : null;
+      }
       expanded = true;
     }
   });
@@ -125,6 +144,7 @@
     if (isRenaming) return;
     instantOpen = false;
     growing = !expanded;
+    openRoom = growing ? roomUnder() : null;
     expanded = !expanded;
   }
 
@@ -174,7 +194,10 @@
 </script>
 
 <div class="folder" style={wrapperStyle}>
-  <div class={['folder-header', expanded && !selecting && 'folder-header-sticky']}>
+  <div
+    bind:this={header}
+    class={['folder-header', expanded && !selecting && 'folder-header-sticky']}
+  >
     <div
       onclick={toggleExpanded}
       onkeydown={handleHeaderKeydown}
@@ -284,9 +307,10 @@
        `.menu-panel`), so any height measured or cached there reads 0 and
        goes stale - past measured-height versions (effect-, timeout- and
        ResizeObserver-based) all ended up painting folder contents over the
-       folders below because of exactly that. Opening measures nothing (the
-       CSS animation `folder-open` below); closing is `slide`, which measures
-       at toggle time, when the folder is necessarily visible. Both clip only
+       folders below because of exactly that. Opening is the CSS animation
+       `folder-open` below, told only the room under the header, read as it
+       opens; closing is `slide`, which measures its height then. Both read
+       at toggle time, when the folder is necessarily visible, and clip only
        while they run - so once open there is no clipping ancestor and the
        song rows' absolutely positioned dropdowns escape the folder.
        Collapsed content leaves the DOM entirely: it can't paint over
@@ -294,6 +318,7 @@
   {#if expanded}
     <div
       class={['folder-open', growing && 'folder-open-growing']}
+      style={growing && openRoom !== null ? `--folder-room:${openRoom}px` : undefined}
       onanimationend={(event) => {
         if (event.target === event.currentTarget) growing = false;
       }}
@@ -307,13 +332,15 @@
 </div>
 
 <style>
-  /* THE FOLDER OPENING, in CSS alone: the songs grow in over 200ms, the first 85% of it for what
-     the screen can show and the rest for whatever is past it. A folder shorter than the screen
-     grows at the pace every folder did (the old `slide`'s cubicOut); a taller one grows over the
-     screen at that same pace, not racing through its whole height in the time, and the part
-     below the screen, which nobody sees grow, comes in at the end. Its height is the smaller of
-     the rows' (the grid's `fr`, its songs' own height) and the screen's (`max-height`), both
-     taken the same share of the way, so nothing is measured. */
+  /* THE FOLDER OPENING: the songs grow in over 200ms, the first 85% of it for what can be seen
+     of them and the rest for whatever is past it. A folder that fits grows at the pace every
+     folder did (the old `slide`'s cubicOut); a taller one grows over what is seen at that same
+     pace, not racing through its whole height in the time, and the part out of sight, which
+     nobody sees grow, comes in at the end. Its height is the smaller of the rows' (the grid's
+     `fr`, its songs' own height) and the room under the header (`max-height`, `--folder-room`),
+     both taken the same share of the way, so the songs' height is never measured. The room is
+     read as the folder opens: the screen's height in its place grew a folder opened halfway down
+     the panel through all that can be seen of it in the first 30-80ms (the owner, 2026-12-09). */
   .folder-open {
     display: grid;
     grid-template-rows: 1fr;
@@ -336,7 +363,7 @@
     }
     85% {
       grid-template-rows: 1fr;
-      max-height: 100dvh;
+      max-height: var(--folder-room, 100dvh);
       overflow: hidden;
       animation-timing-function: linear;
     }
@@ -385,8 +412,9 @@
      held header's corners is the folder itself, which is its colour, or a song going by: the
      corners are filled with the panel's surface outside their curve, as the Selection's strip
      draws it (SelectionStrip.svelte), so the header reads as the folder's top and nothing shows
-     around it (`::before`). Under its bottom edge the songs fade into the folder's colour, so they
-     are seen to go behind it rather than be cut off by it (`::after`). Both only while it is held:
+     around it (`::before`). Under its bottom edge the songs fade a little into the folder's
+     colour, so they are seen to go behind it rather than be cut off by it (`::after`): short and
+     light, as a shadow taller or stronger read as one (the owner, 2026-12-09). Both only while it is held:
      the folder's place in the scroller is a view timeline, held being its top above the
      scroller's (`exit-crossing`), and they come in over the first 0.75rem of it, as the songs
      begin to pass under. The folder clips what it draws (`overflow: clip`, which leaves the
@@ -438,8 +466,11 @@
 
     .folder-header-sticky::after {
       top: 100%;
-      height: 0.75rem;
-      background: linear-gradient(var(--folder-background), transparent);
+      height: 0.375rem;
+      background: linear-gradient(
+        color-mix(in srgb, var(--folder-background) 70%, transparent),
+        transparent
+      );
     }
   }
 
