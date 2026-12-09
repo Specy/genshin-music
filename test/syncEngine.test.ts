@@ -1053,6 +1053,34 @@ describe('asking who is signed in as the App starts', () => {
         expect(returned.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
     })
 
+    it('a sign-in started here is asked about at the next start, whether its return was lost or the return\'s check did not come', async () => {
+        const w = world()
+        const a = w.device()
+        await a.engine.start()
+        // Sign in is pressed; the accounts site signs the person in, but the return never lands.
+        expect(await a.engine.settleSignOut()).toBe(true)
+        w.standIn.signInAs(PROFILE)
+        let calls = w.standIn.calls.length
+        const lost = a.tab()
+        await lost.start()
+        expect(asked(w.standIn.calls, calls)).toBe(1)
+        expect(lost.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+
+        const r = world()
+        const b = r.device()
+        await b.engine.start()
+        r.standIn.signInAs(PROFILE)
+        // The return lands, from a sign-in started in another App, but its check gets no answer.
+        r.standIn.setOffline(true)
+        await b.tab().start(true)
+        r.standIn.setOffline(false)
+        calls = r.standIn.calls.length
+        const next = b.tab()
+        await next.start()
+        expect(asked(r.standIn.calls, calls)).toBe(1)
+        expect(next.state.session).toEqual({kind: 'signed-in', profile: PROFILE})
+    })
+
     it("the account's page asks again once the start's word is a minute old; a device signed in asks nothing there", async () => {
         const w = world()
         const a = w.device()

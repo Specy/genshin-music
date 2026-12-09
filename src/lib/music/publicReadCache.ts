@@ -4,10 +4,13 @@
  * a link, asks the music service's Worker nothing; reads asked together, as two parts of a page do,
  * go as one. Public reads carry no credentials, so what is kept is the same for whoever is signed
  * in. What the service answers is already up to about a minute old at the edge: a page shows what
- * it shows at most this much later, and the person's own changes at once, since every change of
- * theirs that the public reads show (publishing, taking down, a Review, the profile, a synced song
- * deleted or restored) forgets everything kept, as a file read refused as of a version no longer
- * there does.
+ * it shows at most this much later. The person's own changes show at once in the tab that made
+ * them: every change of theirs that the public reads show (publishing, taking down, a Review, the
+ * profile, a synced song deleted or restored) forgets everything kept there; publishing and taking
+ * down forget it in the other tabs too (./library/publishedChanges.svelte.ts), while a Review or
+ * the profile reaches them within PUBLIC_READ_KEEP_MS. A file read refused as of a version no
+ * longer there forgets everything kept, and so does a page after the first refused because the
+ * order moved on under its cursor.
  *
  * Kept: only answers, never a refusal or no answer; only first pages, never one asked for with a
  * cursor, which goes on from a first page read at its own time. Each taker gets its own copy. Never
@@ -58,7 +61,13 @@ export function withPublicReadCache(
     ask: (input: I) => Promise<R>
   ): (input: I) => Promise<R> {
     return (input) => {
-      if (hasCursor(input)) return ask(input);
+      // A cursor refused: the order moved on under it, and the first page it came from, which the
+      // page reads again, is out of date.
+      if (hasCursor(input))
+        return ask(input).then((got) => {
+          if (refusedAs(got, 'CURSOR_NOT_VALID')) forget();
+          return got;
+        });
       const key = `${procedure}:${JSON.stringify(input)}`;
       const now = place.now();
       const found = kept.get(key);
@@ -126,6 +135,12 @@ export function withPublicReadCache(
       authors: { ...service.public.authors, get: read('authors.get', service.public.authors.get) },
     },
   };
+}
+
+function refusedAs(answer: { readonly ok: boolean }, code: string): boolean {
+  if (answer.ok || !('error' in answer)) return false;
+  const { error } = answer as { readonly error: unknown };
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
 }
 
 function hasCursor(input: unknown): boolean {

@@ -321,15 +321,14 @@
       ? sheet
       : null
   );
-  let moreBy = $state.raw<{
-    readonly request: number;
-    readonly songs: readonly LibrarySong[];
-  } | null>(
-    // Drawn with the page the server rendered, before the service is there to read it.
+  /**
+   * "More by" of the song it names, as last read: shown while that song is the page's, and kept
+   * while it is read again. Drawn at first with the page the server rendered, before the service is
+   * there to read it.
+   */
+  let moreBy = $state.raw<MoreByRead | null>(
     untrack(() =>
-      initialMoreBy !== null && initial?.song.id === initialMoreBy.song
-        ? { request, songs: initialMoreBy.songs }
-        : null
+      initialMoreBy !== null && initial?.song.id === initialMoreBy.song ? initialMoreBy : null
     )
   );
   /** Whether the page's song was read from its file, now or kept: it can be listened to offline. */
@@ -441,13 +440,15 @@
   // The song's sheet, its file read once for the page; again while it is the one kept or failed.
   // Not before the service has started: a page rendered on the server has its song before the App's
   // start code has set the service, and the song stays the same object once it has, so the read
-  // waits for the service here rather than answering that no file came.
+  // waits for the service here rather than answering that no file came. Nor before the device's
+  // memory has said who is signed in (no call to the service): until then the copy of the file kept
+  // for them, and the Reader Pass the tab kept, cannot be used, and the file would be read again.
   $effect(() => {
     const of = song;
     const service = music.service;
     void sheetReads;
     void owner;
-    if (of === null || service === null) return;
+    if (of === null || service === null || !(music.sessionRead || music.failed)) return;
     untrack(() => void readSheet(of));
   });
 
@@ -588,13 +589,13 @@
     // What the server read with the page, taken in place of a read of its own, once.
     if (!initialMoreByTaken && initialMoreBy !== null && initialMoreBy.song === of) {
       initialMoreByTaken = true;
-      moreBy = { request: asked, songs: initialMoreBy.songs };
+      if (moreBy?.song !== of) moreBy = initialMoreBy;
       return;
     }
     try {
       const got = await service.public.authors.get(moreByInput(author));
       if (!alive || asked !== request) return;
-      moreBy = { request: asked, songs: got.ok ? moreByOf(got.value.songs, of) : [] };
+      moreBy = { song: of, songs: got.ok ? moreByOf(got.value.songs, of) : [] };
     } catch (error) {
       console.error("library: the author's songs were not read", error);
     }
@@ -1172,7 +1173,7 @@
           {@render cards(view.remixes.songs, 'song-made-from-title')}
         </section>
       {/if}
-      {#if moreBy !== null && moreBy.request === request && moreBy.songs.length > 0}
+      {#if moreBy !== null && moreBy.song === songId && moreBy.songs.length > 0}
         <section class={['song-section', 'song-more-by']} aria-labelledby="song-more-by-title">
           <SectionHeading
             id="song-more-by-title"

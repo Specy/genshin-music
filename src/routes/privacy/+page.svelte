@@ -72,7 +72,8 @@
       spend a few seconds solving a small puzzle instead. Only the music server receives the answer.
       Cloudflare tells the music server which country your connection appears to come from. We use
       that information only to decide whether to offer the puzzle and do not keep it. The app
-      remembers that you passed the check for a short time and forgets it when you close the page.
+      remembers that you passed the check for up to an hour in that browser tab, also when you
+      reload the page, and forgets it when you close the tab.
     </p>
     <p>
       If you use the older Song Library search, it also sends what you type to

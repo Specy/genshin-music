@@ -19,8 +19,9 @@
    * A page that reads no file as it shows its songs (the library's home, an author's profile, the
    * Player's tab) passes `onIntent`: it asks for the pass only once the pointer, a finger or the
    * keyboard comes onto a Listen, Play or Download (READS_FILE), so that a visit that plays nothing
-   * calls the service's Worker for no pass, and the pass is still on its way before the press. A
-   * song's page reads its file at once, for its sheet, and asks as it shows.
+   * calls the service's Worker for no pass. Turnstile's script is loaded as the page shows its songs,
+   * as before, so that the check after the pointer comes is short; the first press can still wait a
+   * moment for it. A song's page reads its file at once, for its sheet, and asks as it shows.
    */
   import { untrack } from 'svelte';
   import { music } from '$lib/music/switch.svelte';
@@ -28,7 +29,7 @@
   import { READER_CHECK_SITE_KEY } from '$lib/sync/config';
   import { readerPasses, useReaderCheck } from '$lib/music/library/readerPass';
   import { READS_FILE } from '$lib/music/library/readsFile';
-  import { pageCheck } from '$lib/music/library/readerCheck';
+  import { loadTurnstile, pageCheck } from '$lib/music/library/readerCheck';
 
   /** The events by which a press is near: a pointer or a finger comes onto a button, or the keyboard. */
   const INTENT_EVENTS = ['pointerover', 'focusin'] as const;
@@ -64,6 +65,9 @@
       untrack(() => readerPasses.prepare(service));
       return;
     }
+    // Turnstile's script, which asks the service's Worker nothing, loaded now: the check then takes
+    // less time between the pointer coming onto a button and its press.
+    if (READER_CHECK_SITE_KEY !== '' && !demoChosen()) void loadTurnstile();
     const near = (event: Event) => {
       if (!(event.target instanceof Element) || event.target.closest(`[${READS_FILE}]`) === null)
         return;

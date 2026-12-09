@@ -3,9 +3,9 @@
  * library's pages, in managed mode with the interaction-only appearance (most people see nothing, a
  * doubtful one a checkbox), given the action the service checks the token for; or, with no site key
  * configured (READER_CHECK_SITE_KEY) and in the demo, a stand-in whose tokens name their verdict, as
- * the music service's local configuration takes them. Turnstile's script is loaded only when the
- * check first runs, in a build with the music switch on and a site key (ReaderCheck.svelte): as a
- * page shows a song the person could play, or as a file is first read where none shows. One that
+ * the music service's local configuration takes them. Turnstile's script is loaded only in a build
+ * with the music switch on and a site key (ReaderCheck.svelte): as a page shows a song the person
+ * could play, or as the check first runs where a file is read with none shown. One that
  * hangs is stopped by the keeper's budget (CHECK_BUDGET_MS, ./readerPass.ts), unless Turnstile shows
  * its checkbox, which a person takes the time to press.
  *

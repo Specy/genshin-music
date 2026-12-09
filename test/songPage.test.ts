@@ -1586,6 +1586,27 @@ describe('the page as revised: actions, facts, categories, details, the spread a
 })
 
 describe('the reads a page opens with', () => {
+    it('reads the sheet once the device has said who is signed in, so that a page loaded again reads the copy kept, not the service', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path', file: longFileOf('Moonlit Path', 0)}])
+        const frames = () => target.querySelectorAll('.song-sheet:not(.song-sheet-waiting) .frame-outer-background').length
+        await openSong(ids['Moonlit Path'])
+        await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
+        expect(harness.standIn.fileReads).toHaveLength(1)
+        // Let the copy be kept.
+        await new Promise(resolve => setTimeout(resolve, 50))
+        closePage()
+        // The page loads again: the start has set the service, and the device's memory has not
+        // yet said who is signed in.
+        music.sessionRead = false
+        await openSong(ids['Moonlit Path'])
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(harness.standIn.fileReads).toHaveLength(1)
+        music.sessionRead = true
+        await vi.waitFor(() => expect(frames()).toBeGreaterThan(0))
+        expect(harness.standIn.fileReads).toHaveLength(1)
+    })
+
     it('opens another song from a song\'s page with the song its route read, asking the service for it no more', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'Starlit Road'}])

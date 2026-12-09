@@ -6,6 +6,7 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 import type { AccountTabSignal } from '$lib/sync/tabs';
+import { forgetPublicReads } from '../publicReadCache';
 
 const changes = new SvelteMap<string, number>();
 let tabs: AccountTabSignal | null = null;
@@ -25,10 +26,17 @@ export function publishedSongsChanged(account: string): void {
   tabs?.tell(account);
 }
 
-/** Hears the other tabs on `signal`, and tells them on it, until the answer is called. */
+/**
+ * Hears the other tabs on `signal`, and tells them on it, until the answer is called. What this tab
+ * kept of the public reads (../publicReadCache.ts) is forgotten first, so that the views read the
+ * change.
+ */
 export function hearTabs(signal: AccountTabSignal | null): () => void {
   tabs = signal;
-  const stop = signal?.listen(raise);
+  const stop = signal?.listen((account) => {
+    forgetPublicReads();
+    raise(account);
+  });
   return () => {
     stop?.();
     if (tabs === signal) tabs = null;

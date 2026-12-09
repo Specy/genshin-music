@@ -3,6 +3,7 @@ import {forgetPublicReads, PUBLIC_READ_KEEP_MS, withPublicReadCache} from '../sr
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {buildComposedSong} from './builders'
+import {hearTabs} from '../src/lib/music/library/publishedChanges.svelte'
 import {game} from '$game'
 import {musicGameOf} from '../src/lib/music/accountView'
 
@@ -127,6 +128,25 @@ describe('what is kept is forgotten', () => {
         await reading
         await w.service.public.songs.get({id: w.songs[0]})
         expect(w.asked('public.songs.get')).toBe(2)
+    })
+
+    it('when a page after the first is refused as the order moved on under its cursor: the first page read again is new', async () => {
+        const w = await world()
+        await w.service.public.songs.list({game: APP_GAME, limit: 1})
+        expect(await w.service.public.songs.list({game: APP_GAME, limit: 1, cursor: 'not-a-cursor'})).toEqual({ok: false, error: {code: 'CURSOR_NOT_VALID'}})
+        await w.service.public.songs.list({game: APP_GAME, limit: 1})
+        expect(w.asked('public.songs.list')).toBe(3)
+    })
+
+    it('when another tab publishes or takes down', async () => {
+        const w = await world()
+        let heard: (account: string) => void = () => {}
+        const stop = hearTabs({tell: () => {}, listen: (on) => { heard = on; return () => {} }})
+        await w.service.public.authors.get({id: BEN.id})
+        heard(BEN.id)
+        await w.service.public.authors.get({id: BEN.id})
+        expect(w.asked('public.authors.get')).toBe(2)
+        stop()
     })
 
     it('when a file is refused as of a version no longer there, and when the newer version is asked for', async () => {

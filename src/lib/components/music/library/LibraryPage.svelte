@@ -65,6 +65,7 @@
   import { accountStore } from '$stores/AccountStore.svelte';
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
+  import { READS_FILE_MARK } from '$lib/music/library/readsFile';
   import { libraryKeeper, type Owner } from '$lib/music/library/kept';
   import { keepOnceKnown } from '$lib/music/library/keepOnceKnown.svelte';
   import { EarlierLists, earlierFor } from '$lib/music/library/earlierLists.svelte';
@@ -769,6 +770,7 @@
     <button
       type="button"
       class={['library-mini-button', hasTooltip(true), { 'library-mini-has': has !== null }]}
+      {...READS_FILE_MARK}
       aria-label={has !== null
         ? t('library:open_in_player', { song_name: song.title })
         : downloadsUnderWay.has(song.id)

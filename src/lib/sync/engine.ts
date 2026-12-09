@@ -535,6 +535,8 @@ export class SyncEngine {
       }) ?? null;
     this.stopWatchingPage = this.page.onChange(() => this.pageChanged());
     await this.refreshState();
+    // A return whose check does not come leaves the next start to ask again.
+    if (signInReturned) await this.forgetSignedOutSeen();
     if (signInReturned || !(await this.knownSignedOut(SIGNED_OUT_CHECK_EVERY_MS)))
       await this.refreshSignIn();
   }
@@ -1328,12 +1330,15 @@ export class SyncEngine {
 
   /**
    * Whether nothing is owed to the service of an earlier sign-out: what is owed is paid now. A
-   * sign-in waits for it, or the sign-in it starts would be the one ended.
+   * sign-in waits for it, or the sign-in it starts would be the one ended. The device no longer
+   * counts as known signed out from here (knownSignedOut): a sign-in whose return is lost, or whose
+   * check does not come, is asked about at the next start.
    */
   async settleSignOut(): Promise<boolean> {
-    return this.lock.run(
-      async () => !(await this.memory.device()).endOwed || (await this.payEndOwed())
-    );
+    return this.lock.run(async () => {
+      await this.forgetSignedOutSeen();
+      return !(await this.memory.device()).endOwed || (await this.payEndOwed());
+    });
   }
 
   /**
@@ -2372,6 +2377,10 @@ export class SyncEngine {
   }
 
   /** The service said nobody is signed in, as the device knew: start trusts it for a while. */
+  private async forgetSignedOutSeen(): Promise<void> {
+    await this.memory.changeDevice(({ signedOutSeenAt: _forgotten, ...stored }) => stored);
+  }
+
   private async heardSignedOut(): Promise<void> {
     await this.memory.changeDevice((stored) => ({
       ...stored,

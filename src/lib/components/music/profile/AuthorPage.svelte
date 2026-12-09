@@ -60,6 +60,7 @@
   import { music } from '$lib/music/switch.svelte';
   import { downloadsUnderWay } from '$lib/music/library/download';
   import { RowDownloads } from '$lib/music/library/rowDownloads.svelte';
+  import { READS_FILE_MARK } from '$lib/music/library/readsFile';
   import { report } from '$lib/music/report.svelte';
   import { linkAddress, serviceName } from '$lib/music/profile';
   import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
@@ -398,6 +399,7 @@
     {@const has = rows.downloads.get(song.id) ?? null}
     <button
       class={['author-mini-button', hasTooltip(true), { 'author-mini-has': has !== null }]}
+      {...READS_FILE_MARK}
       aria-label={has !== null
         ? t('library:open_in_player', { song_name: song.title })
         : downloadsUnderWay.has(song.id)
