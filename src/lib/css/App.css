@@ -842,11 +842,12 @@ html:has(.default-page-scroll) {
   /* The edge on the panel's side is a line inside the rail, over 2px of padding kept for it, drawn
      with the open tab by RailEdge.svelte (one SVG under the items, placed against this box, so
      `position: relative`). Until it has measured the rail, this inset shadow is the line
-     (`.menu:has(> .rail-edge-drawn)`, below). Turned to the top edge in the portrait block. */
+     (`.menu:has(> .rail-edge-drawn)`, below). Turned to the top edge in the portrait block. The
+     edge on the screen's side has no line: there is nothing past it to set the rail apart from
+     (the owner, 2026-12-09), as the portrait bar has none on its bottom. */
   position: relative;
   box-shadow: inset -2px 0 0 var(--secondary);
   gap: 0.5rem;
-  border-left: solid 2px var(--secondary);
   align-items: center;
   justify-content: flex-end;
   flex-direction: column;
@@ -1361,7 +1362,6 @@ html:has(.default-page-scroll) {
     /* The edge turns to the top, inside the bar as the column's is (base `.menu`): RailEdge draws
        it there and runs the open tab up through it into the sheet. */
     padding: 2px 0.4rem 0;
-    border-left: none;
     box-shadow: inset 0 2px 0 var(--secondary);
     /* The theme's primary, at least 80% opaque (ThemeVars.svelte): the bar lies over the page the
        way the landscape rail does not, and a see-through theme let the page read through it. */
