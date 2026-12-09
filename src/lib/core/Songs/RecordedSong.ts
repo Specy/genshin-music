@@ -73,7 +73,6 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
     notes: RecordedNote[]
     timestamp = 0
     reverb = false
-    private lastPlayedNote = -1
 
     constructor(name: string, notes?: RecordedNote[], instruments: InstrumentName[] = []) {
         super(name, 4, 'recorded', {
@@ -310,27 +309,6 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
             id: this.id,
             ...libraryField(this.library)
         }
-    }
-
-    startPlayback(timestamp: number) {
-        this.lastPlayedNote = -1
-        for (let i = 0; i < this.notes.length; i++) {
-            if (this.notes[i].time >= timestamp) break
-            this.lastPlayedNote = i
-        }
-    }
-
-    tickPlayback(timestamp: number) {
-        const surpassed = []
-        for (let i = this.lastPlayedNote + 1; i < this.notes.length; i++) {
-            if (this.notes[i].time <= timestamp) {
-                surpassed.push(this.notes[i])
-                this.lastPlayedNote = i
-                continue
-            }
-            break
-        }
-        return surpassed
     }
 
     addInstrument = (name: InstrumentName) => {

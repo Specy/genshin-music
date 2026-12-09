@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconStopwatch from '~icons/fa6-solid/stopwatch';
   import { onMount, untrack } from 'svelte';
   import DialogFrame from '$cmp/shell/DialogFrame.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
@@ -106,6 +107,7 @@
     focus: () => overlay?.querySelector<HTMLElement>('.vsrg-timing-lane'),
   }}
 >
+  {#snippet icon()}<IconStopwatch />{/snippet}
   <div class="vsrg-timing-body">
     <!-- the event's own timeStamp, not the time the handler runs: it is on performance.now()'s
          clock, and it is when the finger landed rather than when the page got to it -->

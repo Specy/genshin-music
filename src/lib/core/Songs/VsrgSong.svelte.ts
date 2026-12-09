@@ -692,8 +692,8 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
      *  - it runs once per frame for as long as the key is held, so a bump here would invalidate
      *    every reader of `tracks` at frame rate;
      *  - what shows the growing tail is the canvas, and during playback the canvas already redraws
-     *    on its own ThrottledEventLoop tick (VsrgComposerRenderer.handleTick -> setTimestamp ->
-     *    draw), so a publish would buy a SECOND draw per frame, not a first one.
+     *    on its own ThrottledEventLoop tick (VsrgComposerRenderer.handleTick -> moveTo -> draw),
+     *    so a publish would buy a SECOND draw per frame, not a first one.
      *
      * See #bumpStructure for the other methods here that reach the graph without publishing.
      */

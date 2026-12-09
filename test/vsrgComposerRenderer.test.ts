@@ -322,7 +322,6 @@ function makeProps() {
         scaling: 60,
         maxFps: 60,
         renderableNotes: [],
-        tempoChanger: 1,
     }
 }
 
@@ -345,6 +344,10 @@ interface Harness {
     app: FakeApp
     /** Every timestamp the renderer reported, in order - the playback clock's own output. */
     timestamps: number[]
+    /** Every seek the renderer reported, in order: the person's moves, never a playback tick. */
+    seeks: number[]
+    /** Where the run's clock answers playback is, in ms (VsrgRunAudio.positionMs). */
+    position: {ms: number}
     /** Push the current song + props at the renderer and report what it recalculated. */
     push(): Recalculated
     destroy(): void
@@ -367,6 +370,8 @@ async function mount(): Promise<Harness> {
     const song = makeSong()
     const props = makeProps()
     const timestamps: number[] = []
+    const seeks: number[] = []
+    const position = {ms: 0}
     const state = (): VsrgComposerRendererState => ({...captureVsrgSongState(song), ...props})
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -376,6 +381,8 @@ async function mount(): Promise<Harness> {
         onAddTime: () => {},
         onRemoveTime: () => {},
         onTimestampChange: (timestamp) => timestamps.push(timestamp),
+        onSeek: (timestamp) => seeks.push(timestamp),
+        runPositionMs: () => position.ms,
         onSnapPointSelect: () => {},
         dragHitObject: () => {},
         releaseHitObject: () => {},
@@ -393,6 +400,8 @@ async function mount(): Promise<Harness> {
         props,
         app,
         timestamps,
+        seeks,
+        position,
         push() {
             const resizes = app.renderer.resize.mock.calls.length
             const textures = app.renderer.generateTexture.mock.calls.length
@@ -728,7 +737,18 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
         }
     })
 
-    it('runs the playback clock only while playing, and starts it without jumping the song', async () => {
+    it('reports a move of the timeline as a seek, so that playback going follows it', async () => {
+        const harness = await mount()
+        try {
+            vsrgComposerStore.emitEvent('timestampChange', 750)
+            expect(harness.timestamps[harness.timestamps.length - 1]).toBe(750)
+            expect(harness.seeks).toEqual([750])
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('runs the playback clock only while playing, drawing where the run clock says', async () => {
         vi.useFakeTimers()
         const harness = await mount()
         try {
@@ -736,12 +756,14 @@ describe('VsrgComposerRenderer paints from pools and renders on demand', () => {
             harness.push()
             const playing = harness.app.render.mock.calls.length
             harness.timestamps.length = 0
+            harness.position.ms = 1234
             await vi.advanceTimersByTimeAsync(500)
             expect(harness.app.render.mock.calls.length).toBeGreaterThan(playing)
-            //ThrottledEventLoop.start() anchors `previousTickTime` on the run's own start time; the
-            //0 it used to anchor on made the first tick of a run advance the song by the epoch
+            //each tick draws at the run's clock (ADR-0026), never at its own added-up frames, and a
+            //tick is not a seek: a run going must not start over at every frame
             expect(harness.timestamps.length).toBeGreaterThan(0)
-            expect(harness.timestamps[harness.timestamps.length - 1]).toBeLessThan(1000)
+            expect(new Set(harness.timestamps)).toEqual(new Set([1234]))
+            expect(harness.seeks).toEqual([])
 
             harness.props.isPlaying = false
             harness.push()

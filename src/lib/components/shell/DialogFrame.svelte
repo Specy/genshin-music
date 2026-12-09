@@ -41,10 +41,12 @@
 <script lang="ts">
   /**
    * The App's dialog frame: the card with the App's decoration at its corners, over the page, with
-   * a head (the question, or a title and a line, an icon before them, a control after them and a
-   * close button in the corner), a body, and a footer (a way back, a line, the answers). Its height
-   * is bounded by the room the screen leaves, an on-screen keyboard's included: the footer stays in
-   * view, and the head and the body share the rest, each scrolling once it has less than it needs.
+   * a head (the question; or an icon at its top left, a title in one line beside it and a text
+   * under the two at the frame's whole width; a control after them and a close button in the
+   * corner), a body, and a footer (a way back, a line, the answers). Its height
+   * is bounded by the screen: the footer stays in view, and the head and the body share the rest,
+   * each scrolling once it has less than it needs. An on-screen keyboard covers it rather than
+   * shrinking it, and the overlay scrolls what it covers up above it.
    * AsyncPrompt draws the App's questions in it; a dialog with a body of its own passes `modal` and
    * sits under those questions. Either is a dialog for a screen reader and holds Tab while it is the
    * topmost. Every colour is the theme's. The options are typed in ./dialogFrame.ts and said at the
@@ -64,9 +66,10 @@
     DialogBack,
     DialogClose,
     DialogFooter,
-    DialogHead,
     DialogLook,
     DialogModal,
+    DialogQuestionHead,
+    DialogTitleHead,
   } from './dialogFrame';
 
   let {
@@ -88,10 +91,15 @@
     overlay = $bindable(),
     class: cls,
     surface,
-  }: {
-    head: DialogHead;
+  }: (
+    | { head: DialogQuestionHead; icon?: never }
+    | {
+        head: DialogTitleHead;
+        /** At the head's top left, before the title: every titled dialog has one. */
+        icon: Snippet;
+      }
+  ) & {
     look?: DialogLook;
-    icon?: Snippet;
     /** The dialog's own controls beside its words, before the close button. */
     headEnd?: Snippet;
     children?: Snippet;
@@ -278,12 +286,14 @@
     >
       <div class="prompt-head">
         <div class="prompt-head-main">
-          {@render icon?.()}
-          <div class="prompt-head-words">
+          <div class={['prompt-head-words', icon !== undefined && 'prompt-head-titled']}>
             {#if head.question !== undefined}
               <div id={titleId} class="prompt-question">{head.question}</div>
             {:else}
-              <div id={titleId} class="prompt-title">{head.title}</div>
+              {#if icon !== undefined}
+                <span class="prompt-head-icon" aria-hidden="true">{@render icon()}</span>
+              {/if}
+              <div id={titleId} class="prompt-title" title={head.title}>{head.title}</div>
               {#if head.text !== undefined}
                 <div id={textId} class="prompt-text">{head.text}</div>
               {/if}
@@ -342,6 +352,24 @@
     left: 0;
     transition: all 0.2s;
     animation: overlay-show 0.2s linear;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  /* Room under the frame as tall as an on-screen keyboard that the App lets cover the page
+     (AppInit's virtualKeyboard.overlaysContent), whose height the browser gives as
+     keyboard-inset-height: the frame keeps its size, and the overlay scrolls just far enough to
+     bring what the keyboard covers of it (its answers) up above the keyboard. With no keyboard up,
+     or with the frame clear of it, there is nothing to scroll. */
+  .prompt-overlay::after {
+    content: '';
+    display: block;
+    height: env(keyboard-inset-height, 0px);
+  }
+
+  .prompt-overlay::-webkit-scrollbar {
+    display: none;
   }
 
   @keyframes overlay-show {
@@ -358,26 +386,23 @@
     opacity: 0;
   }
 
-  /* Bounded by the screen, a rem from its top and its bottom, and by an on-screen keyboard that the
-     App lets cover the page (AppInit's virtualKeyboard.overlaysContent), whose height the browser
-     gives as keyboard-inset-height: nothing is cut off on a phone held sideways, nor hidden under
-     its keyboard. The card itself does not scroll, which keeps the decoration at its corners
-     outside it. A dialog's own least width (look.minWidth, as --prompt-min-width) wins over the
-     width and the max-width below and in the media queries, as a min-width does, and is clamped to
-     the screen here as the wide frame is. */
+  /* Bounded by the screen, a rem from its top and its bottom: nothing is cut off on a phone held
+     sideways. An on-screen keyboard does not shrink it, as a frame squeezed into the strip above
+     a sideways phone's keyboard left its question and its field a line each; the overlay scrolls
+     instead (.prompt-overlay::after), and the card stands in its flow so that the scroll ends
+     where the card's bottom clears the keyboard. The card itself does not scroll, which keeps
+     the decoration at its corners outside it. A dialog's own least width (look.minWidth, as
+     --prompt-min-width) wins over the width and the max-width below and in the media queries, as
+     a min-width does, and is clamped to the screen here as the wide frame is. */
   :global(.floating-prompt) {
-    position: absolute;
-    margin-right: auto;
-    margin-left: auto;
-    top: 1rem;
+    position: relative;
+    margin: 1rem auto;
     display: flex;
     flex-direction: column;
-    left: 0;
-    right: 0;
     width: 45vw;
     max-width: 22rem;
     min-width: min(var(--prompt-min-width, 0px), calc(100vw - 2rem));
-    max-height: calc(100% - 2rem - env(keyboard-inset-height, 0px));
+    max-height: calc(100% - 2rem);
     padding: 0.6rem;
     /* floored and blurred where see-through: ThemeVars' FLOATING SURFACES */
     background-color: var(--floating-primary);
@@ -497,6 +522,35 @@
   .prompt-text {
     font-size: 0.9rem;
     opacity: 0.85;
+  }
+
+  /* A titled head, as the toasts have it (Logger.svelte): the icon at the top left, the title on
+     one line beside it ("…" where it does not fit, the whole of it on hover), and the text under
+     the two, the head's whole width. */
+  .prompt-head-titled {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0.25rem;
+  }
+
+  .prompt-head-titled .prompt-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .prompt-head-titled .prompt-text {
+    grid-column: 1 / -1;
+  }
+
+  /* As tall as the title's line, in the theme's icon colour unless the dialog gives its own. */
+  .prompt-head-icon {
+    display: flex;
+    align-items: center;
+    font-size: 1.1rem;
+    color: var(--icon-color);
   }
 
   .prompt-body {
@@ -622,6 +676,21 @@
   @media screen and (orientation: portrait) {
     :global(.floating-prompt) {
       width: min(90vw, 24rem);
+    }
+
+    :global(.floating-prompt-wide) {
+      width: min(36rem, calc(100vw - 2rem));
+    }
+  }
+
+  /* A phone held sideways has width to spare and little height, most of it under the keyboard
+     while one is up: every frame there is wider, so a question takes fewer lines and the frame
+     fewer rows, and the wide one keeps its own width. After the blocks above, for the same
+     reason. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    :global(.floating-prompt) {
+      width: min(28rem, calc(100vw - 2rem));
+      max-width: none;
     }
 
     :global(.floating-prompt-wide) {

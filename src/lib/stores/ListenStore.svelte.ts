@@ -245,7 +245,7 @@ export class ListenStore {
       const loaded = await audio.load(plan.tracks, wanted);
       if (!wanted()) return;
       // The Player goes on with what loaded too: a missing sample is a silent note.
-      if (!loaded) logger.error(t('logs:error_loading_instrument'));
+      if (!loaded) logger.error(t('toast:instrument_not_loaded'));
       const running = await started;
       if (!wanted()) return;
       this.playback = new ListenPlayback(

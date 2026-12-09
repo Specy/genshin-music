@@ -44,12 +44,14 @@
 
 <!-- A PLAIN 1px EDGE, not the slider's own accent ring (user, 2026-12-08): the pill under the
      running mode already says which one it is in the accent, and a second accent line around the
-     whole control made it the loudest thing in the column. Passed in `style`, which the slider
-     writes after its own border, so the other sliders keep theirs. -->
+     whole control made it the loudest thing in the column. In the words' colour, faint, and not
+     `--secondary`, which the default theme makes a muted gold that still read as the accent (user,
+     2026-12-09). Passed in `style`, which the slider writes after its own border, so the other
+     sliders keep theirs. -->
 <div class="player-mode-selector">
   <MultipleOptionSlider
     {selected}
-    style="width:100%;border:1px solid var(--secondary)"
+    style="width:100%;border:1px solid color-mix(in srgb, var(--primary-text) 20%, transparent)"
     onChange={onSelect}
     options={[
       {

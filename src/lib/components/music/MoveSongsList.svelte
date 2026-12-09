@@ -1,6 +1,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import IconCloudArrowUp from '~icons/fa6-solid/cloud-arrow-up';
   /**
    * The list for choosing songs to move to the Account (the interface study, 3.3): the person's
    * folders and songs with a checkbox each, under their folders' names as in the Songs panels, each
@@ -123,6 +124,7 @@
       close={{ onclose: () => open.close(null) }}
       modal={{ returnFocus: open.returnFocus }}
     >
+      {#snippet icon()}<IconCloudArrowUp />{/snippet}
       {#snippet headEnd()}
         <div class="move-songs-all">
           <AppButton

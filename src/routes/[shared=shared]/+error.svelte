@@ -11,7 +11,7 @@
 </script>
 
 {#if page.status === 410}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll>
     <SharedLinkGone slug={page.params.slug} />
   </DefaultPage>
 {:else}

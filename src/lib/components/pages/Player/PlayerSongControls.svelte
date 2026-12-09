@@ -247,7 +247,7 @@
            over that button, Loop over Stop. -->
       <div class={[hasTooltip(true), 'row']} style="flex:0 0 2.4rem">
         <!-- AppSelect's compact variant: centred, no chevron, the App's button edge as the Loop
-             beside it has. Its list may grow past the narrow button to fit `x0.25`, and floats then.
+             beside it has. Its list may grow past the narrow button to fit `x0.25`, centred on it.
              Named by the tooltip's words; the list no longer opens on an English-only "Speed". -->
         <AppSelect
           variant="compact"

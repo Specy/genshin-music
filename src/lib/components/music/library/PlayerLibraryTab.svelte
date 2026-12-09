@@ -232,7 +232,7 @@
   ) {
     if (playing !== null) return;
     if (recording) {
-      logger.warn(t('library_reading:recording'));
+      logger.warn(t('toast:recording_on'), t('library_reading:recording'));
       return;
     }
     const pressed = playerStore.state.key;
@@ -242,7 +242,7 @@
       const loaded = await load();
       if (loaded === null || !alive || !open) return;
       if (recording) {
-        logger.warn(t('library_reading:recording'));
+        logger.warn(t('toast:recording_on'), t('library_reading:recording'));
         return;
       }
       if (playerStore.state.key !== pressed) return;
@@ -265,17 +265,19 @@
         // A refusal of the Listening Limit is said by its own question.
         if (!read.ok && isListeningRefusal(read.error)) return null;
         logger.error(
+          t('toast:cant_open_song'),
           read.ok || read.error === null
             ? t('library:not_a_song', { song_name: song.title })
             : errorText(read.error)
         );
         return null;
       }
-      if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
+      if (opened.lostNotes)
+        logger.warn(t('toast:notes_wont_play'), t('logs:converted_song_stranded_notes'));
       return opened.song;
     } catch (error) {
       console.error('library: the song was not played', error);
-      logger.error(t('library:not_a_song', { song_name: song.title }));
+      logger.error(t('toast:cant_open_song'), t('library:not_a_song', { song_name: song.title }));
       return null;
     }
   }

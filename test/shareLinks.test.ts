@@ -40,7 +40,7 @@ function show<Props extends Record<string, unknown>>(component: Component<Props>
     flushSync()
 }
 
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const rows = () => [...target.querySelectorAll('button')].map(row => row.textContent?.replace(/\s+/g, ' ').trim())
 
 /** A song of the person's, on this device, in the account or only on this device. */

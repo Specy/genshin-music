@@ -211,46 +211,46 @@ export class FileService {
             return id === null ? [] : [id]
         })
         if (songs.length > 5) {
-            sayWithPlace(i18n.t("logs:imported_n_songs", {n: songs.length}), text => logger.success(text), idsOf(songs))
+            sayWithPlace(i18n.t("logs:imported_n_songs", {n: songs.length}), text => logger.success(i18n.t('toast:songs_imported'), text), idsOf(songs))
         } else {
             songs.forEach(s => sayWithPlace(i18n.t("logs:imported_song", {
                 song_name: s.name,
                 song_type: i18n.t(`menu:${s.type}`)
-            }), text => logger.success(text), idsOf([s])))
+            }), text => logger.success(i18n.t('toast:song_imported'), text), idsOf([s])))
         }
-        songErrors.forEach(e => logger.error(`${i18n.t('logs:error_importing_song', {song_name: e.file?.name ?? ''})} | ${e.error}`))
+        songErrors.forEach(e => logger.error(i18n.t('toast:song_not_imported'), `${i18n.t('logs:error_importing_song', {song_name: e.file?.name ?? ''})} | ${e.error}`))
         const unknown = result.getUnknownErrors()
-        unknown.forEach(e => logger.error(`${i18n.t('logs:error_importing_unknown_file', {file_name: e.file?.name ?? ''})} | ${e.error}`))
+        unknown.forEach(e => logger.error(i18n.t('toast:file_not_imported'), `${i18n.t('logs:error_importing_unknown_file', {file_name: e.file?.name ?? ''})} | ${e.error}`))
         //ONCE per import operation, never per song (ADR-0011): restoring a foreign backup is one
         //file holding N converted songs and must not toast N times. A gesture handing over
         //SEVERAL files calls importAndLog once per file, which is the granularity every other
         //message in this method already has.
-        if (result.convertedWithStrandedNotes > 0) logger.warn(i18n.t('logs:converted_song_stranded_notes'))
+        if (result.convertedWithStrandedNotes > 0) logger.warn(i18n.t('toast:notes_wont_play'), i18n.t('logs:converted_song_stranded_notes'))
 
         const folders = result.getSuccessfulFolders()
         if (folders.length > 5) {
             logger.success(i18n.t("logs:imported_n_folders", {n: folders.length}))
         } else {
-            folders.forEach(f => logger.success(i18n.t("logs:imported_folder", {folder_name: f?.name ?? ''})))
+            folders.forEach(f => logger.success(i18n.t('toast:folder_imported'), i18n.t("logs:imported_folder", {folder_name: f?.name ?? ''})))
         }
         const folderErrors = result.getFolderErrors()
-        folderErrors.forEach(e => logger.error(`${i18n.t('logs:error_importing_folder', {folder_name: e.file?.name ?? ''})} | ${e.error}`))
+        folderErrors.forEach(e => logger.error(i18n.t('toast:folder_not_imported'), `${i18n.t('logs:error_importing_folder', {folder_name: e.file?.name ?? ''})} | ${e.error}`))
 
         const themes = result.getSuccessfulThemes()
         if (themes.length > 5) {
             logger.success(i18n.t("logs:imported_n_themes", {n: themes.length}))
         } else {
-            themes.forEach(t => logger.success(i18n.t("logs:imported_theme", {theme_name: t?.other?.name ?? ''})))
+            themes.forEach(t => logger.success(i18n.t('toast:theme_imported'), i18n.t("logs:imported_theme", {theme_name: t?.other?.name ?? ''})))
         }
         const themeErrors = result.getThemeErrors()
-        themeErrors.forEach(e => logger.error(`${i18n.t('logs:error_importing_theme', {theme_name: e.file?.other?.name ?? ''})} | ${e.error}`))
+        themeErrors.forEach(e => logger.error(i18n.t('toast:theme_not_imported'), `${i18n.t('logs:error_importing_theme', {theme_name: e.file?.other?.name ?? ''})} | ${e.error}`))
 
         //one message per kind, however many were left out: a backup imported again skips most of it
         const numbers = new Intl.NumberFormat(i18n.language)
         const skipped = result.alreadyHere
-        if (skipped.songs > 0) logger.success(i18n.t('logs:skipped_songs_already_here', {count: skipped.songs, number: numbers.format(skipped.songs)}))
-        if (skipped.folders > 0) logger.success(i18n.t('logs:skipped_folders_already_here', {count: skipped.folders, number: numbers.format(skipped.folders)}))
-        if (skipped.themes > 0) logger.success(i18n.t('logs:skipped_themes_already_here', {count: skipped.themes, number: numbers.format(skipped.themes)}))
+        if (skipped.songs > 0) logger.success(i18n.t('toast:already_here'), i18n.t('logs:skipped_songs_already_here', {count: skipped.songs, number: numbers.format(skipped.songs)}))
+        if (skipped.folders > 0) logger.success(i18n.t('toast:already_here'), i18n.t('logs:skipped_folders_already_here', {count: skipped.folders, number: numbers.format(skipped.folders)}))
+        if (skipped.themes > 0) logger.success(i18n.t('toast:already_here'), i18n.t('logs:skipped_themes_already_here', {count: skipped.themes, number: numbers.format(skipped.themes)}))
         return result
     }
 
@@ -285,7 +285,7 @@ export class FileService {
                     own = songFromOwnMidi(new MidiConstructor(await file.arrayBuffer()), file.name)
                 } catch (e) {
                     console.error(e)
-                    logger.error(i18n.t('composer:midi_parser.error_is_file_midi'))
+                    logger.error(i18n.t('toast:file_not_imported'), i18n.t('composer:midi_parser.error_is_file_midi'))
                     continue
                 }
                 if (!own) {
@@ -304,7 +304,7 @@ export class FileService {
                 data = JSON.parse(await file.text())
             } catch (e) {
                 console.error(e)
-                logger.error(i18n.t('logs:error_importing_invalid_format'))
+                logger.error(i18n.t('toast:file_not_imported'), i18n.t('logs:error_importing_invalid_format'))
                 continue
             }
             try {
@@ -318,7 +318,7 @@ export class FileService {
         //save question opened nothing, and a warning saying otherwise would be false
         const opened = await importer.open(forImporter[0])
         if (opened && forImporter.length > 1) {
-            logger.warn(i18n.t('logs:only_first_file_opened_in_composer', {
+            logger.warn(i18n.t('toast:one_file_opened'), i18n.t('logs:only_first_file_opened_in_composer', {
                 file_name: forImporter[0].name,
             })
             )

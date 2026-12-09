@@ -1,6 +1,7 @@
 import {APP_NAME, APP_VERSION} from "./legacyConfig"
 import {UPDATE_URL} from "./sharedConfig"
 import {logger} from "$stores/LoggerStore.svelte"
+import {t} from "$i18n/binding.svelte"
 import semverLt from 'semver/functions/lt'
 import semverCoerce from 'semver/functions/coerce'
 import {delay} from "./utils/Utilities"
@@ -57,7 +58,7 @@ export async function checkIfneedsUpdate() {
             // old blob branched here on `!IS_TAURI` (always true - the desktop/Tauri build is
             // out of scope for this migration, spec §8) to pick between this web-close-tabs
             // copy and an empty string; the branch collapses to always-this-copy.
-            logger.warn(
+            logger.warn(t('toast:update_available'), 
                 `A New version of the app is available.
                     Please close the app and restart it to update. On the web you need to close all tabs with the app open.
                 ${message ? `\nUpdate Message: "${message}"` : ""}
@@ -65,7 +66,7 @@ export async function checkIfneedsUpdate() {
                 )
         }
         if (urgentMessage) {
-            logger.error(urgentMessage)
+            logger.error(t('toast:important_update'), urgentMessage)
         }
     }
 }

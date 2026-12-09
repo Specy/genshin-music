@@ -10,6 +10,11 @@
   const ARROW_INSET = 15;
   /** How long the menu takes to grow out of its button, in ms. */
   const OPENING_MS = 110;
+  /** The toggle while its menu is open and joined to it by the neck: the top of the menu's shape,
+   *  in the menu's surface, its X in the accent, its edge drawn by the neck (./neck.ts) with the
+   *  menu's, its own (as wide, so nothing moves) left transparent. */
+  const NECKED_TOGGLE =
+    'background-color:var(--floating-primary);color:var(--accent);border:1px solid transparent;box-shadow:none;';
 </script>
 
 <script lang="ts">
@@ -21,6 +26,7 @@
   import { t } from '$i18n/binding.svelte';
   import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
   import { freeRoom, glassBlurs, openOver, released, type AnchoredLayer } from './anchoredLayers';
+  import { lengthPx, shapeNeck, type Neck } from './neck';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. A select some callers put inside a dropdown row is AppSelect's
@@ -97,6 +103,13 @@
   /** Where the arrow's tip is, in pixels from the panel's left edge: the button's middle, kept off
    *  the menu's corners. */
   let arrowX: number | null = $state(null);
+  /** The neck (./neck.ts) joining the menu to its button, in the arrow's place, where the menu
+   *  spans the button; its last shape, so that a frame that moves nothing writes nothing; and the
+   *  toggle's corners and the menu's in pixels, measured as it opens. */
+  let neck: Neck | null = $state(null);
+  let neckKey = '';
+  let toggleRadius = 0;
+  let menuRadius = 6;
 
   // Own local click-outside handling below (hasFocusable + the $effect
   // further down), not the shared `clickOutside` action from
@@ -121,6 +134,7 @@
   const instance: AnchoredLayer = {
     close,
     holds: (node) => panel?.contains(node) ?? false,
+    element: () => panel,
   };
   // A row inside may close the menu (./floatingDropdown.ts); none of the App's own rows does.
   provideFloatingDropdown({ close });
@@ -132,6 +146,8 @@
     // Measured anew as it opens again.
     at = null;
     arrowX = null;
+    neck = null;
+    neckKey = '';
     up = false;
     bound = null;
     released(instance);
@@ -223,6 +239,24 @@
       Math.max(ARROW_INSET, Math.min(button.left + button.width / 2 - left, width - ARROW_INSET))
     );
     if (arrowX !== middle) arrowX = middle;
+    // The neck from the toggle (1px in its open edge) to the menu's edge, where the menu spans it.
+    const drawn = shapeNeck({
+      button,
+      buttonRadius: toggleRadius,
+      buttonEdge: 1,
+      panelLeft: left,
+      panelRight: left + width,
+      panelEdgeY: top ?? window.innerHeight - (bottom ?? 0),
+      up,
+      panelBorder: 1,
+      panelRadius: menuRadius,
+      edged: true,
+    });
+    const key = drawn === null ? '' : JSON.stringify(drawn);
+    if (key !== neckKey) {
+      neckKey = key;
+      neck = drawn;
+    }
   }
 
   /** Whether the menu's button is hidden, or out of the room the rail leaves (scrolled away). */
@@ -275,6 +309,15 @@
     if (panel?.parentElement) {
       openOver(instance, panel.parentElement);
       glass = glassBlurs(panel.parentElement);
+      const toggleButton = panel.parentElement.querySelector(':scope > button');
+      if (toggleButton) {
+        const toggleStyle = getComputedStyle(toggleButton);
+        toggleRadius = lengthPx(
+          toggleStyle.borderBottomLeftRadius,
+          toggleButton.getBoundingClientRect().width
+        );
+      }
+      menuRadius = lengthPx('0.4rem');
     }
     // Shown at once, so that it is measured before it is first drawn.
     flushSync();
@@ -304,6 +347,12 @@
       return;
     }
     const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    // Joined to its toggle by the neck, it does not grow: the neck draws the toggle's outline, which
+    // would squash with it. The rows fade in alone.
+    if (neck !== null) {
+      ref.animate(appear, timing);
+      return;
+    }
     const x = arrowX === null ? 'center' : `${arrowX}px`;
     panel.style.transformOrigin = `${x} ${up ? 'bottom' : 'top'}`;
     opening = panel.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
@@ -318,9 +367,9 @@
        icon in --accent-text on the untouched default background. -->
   {#if label !== undefined}
     <AppButton
-      style="margin:0;{style}"
+      style="margin:0;{style};{isActive && neck !== null ? NECKED_TOGGLE : ''}"
       onclick={toggle}
-      toggled={isActive}
+      toggled={isActive && neck === null}
       expanded={isActive}
       tooltip={isActive ? undefined : tooltip}
     >
@@ -330,7 +379,9 @@
   {:else}
     <SongActionButton
       style="margin:0;{style};{isActive
-        ? 'background-color:var(--accent);color:var(--accent-text);'
+        ? neck !== null
+          ? NECKED_TOGGLE
+          : 'background-color:var(--accent);color:var(--accent-text);'
         : ''}"
       onclick={toggle}
       ariaLabel={tooltip ?? t('settings:more_options')}
@@ -363,14 +414,43 @@
       'floating-dropdown-panel',
       up && 'floating-dropdown-panel-up',
       glass && 'floating-dropdown-panel-glass',
+      neck !== null && 'floating-dropdown-panel-necked',
     ]}
     style:left={at === null ? undefined : `${at.left}px`}
     style:top={at === null ? undefined : at.top === null ? 'auto' : `${at.top}px`}
     style:bottom={at?.bottom == null ? undefined : `${at.bottom}px`}
     style:--arrow-x={arrowX === null ? undefined : `${arrowX}px`}
+    style:--r-tl={neck !== null && !neck.up ? `${neck.cornerLeft}px` : undefined}
+    style:--r-tr={neck !== null && !neck.up ? `${neck.cornerRight}px` : undefined}
+    style:--r-bl={neck?.up ? `${neck.cornerLeft}px` : undefined}
+    style:--r-br={neck?.up ? `${neck.cornerRight}px` : undefined}
   >
     <div class="floating-dropdown-glass" aria-hidden="true"></div>
     <div class="floating-dropdown-frame" aria-hidden="true"></div>
+    {#if neck !== null}
+      <!-- The neck (./neck.ts) from the toggle to the menu, in the arrow's place. -->
+      <svg
+        class="floating-dropdown-neck"
+        aria-hidden="true"
+        width={neck.width}
+        height={neck.height}
+        viewBox={neck.viewBox}
+        style:left="{neck.left}px"
+        style:top={neck.up ? 'auto' : `${neck.offset}px`}
+        style:bottom={neck.up ? `${neck.offset}px` : 'auto'}
+      >
+        <g transform={neck.up ? 'scale(1 -1)' : undefined}>
+          <path class="floating-dropdown-neck-fill" d={neck.fill} fill-rule="evenodd" />
+          {#if neck.edge !== null}
+            <path
+              class="floating-dropdown-neck-edge"
+              d={neck.edge}
+              style:stroke-width="{neck.strokeWidth}px"
+            />
+          {/if}
+        </g>
+      </svg>
+    {/if}
     <div
       bind:this={ref}
       class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
@@ -389,6 +469,11 @@
     --panel-solid: var(--floating-primary);
     --panel-blur: var(--floating-primary-blur);
     --panel-bg: var(--panel-solid);
+    /* Its corners: the neck (./neck.ts) writes those on its button's side over these. */
+    --r-tl: 0.4rem;
+    --r-tr: 0.4rem;
+    --r-br: 0.4rem;
+    --r-bl: 0.4rem;
     display: none;
     /* In the top layer, placed in the window's pixels (place()); its own width whatever its
        place, so that it is measured the same wherever it goes. The popover's own inset, margin,
@@ -416,7 +501,10 @@
   .floating-dropdown-glass {
     position: absolute;
     inset: -24px;
-    clip-path: inset(24px round calc(0.4rem - 1px));
+    clip-path: inset(
+      24px round max(0px, calc(var(--r-tl) - 1px)) max(0px, calc(var(--r-tr) - 1px))
+        max(0px, calc(var(--r-br) - 1px)) max(0px, calc(var(--r-bl) - 1px))
+    );
     background-color: var(--panel-bg);
     -webkit-backdrop-filter: var(--panel-blur);
     backdrop-filter: var(--panel-blur);
@@ -428,7 +516,7 @@
     position: absolute;
     inset: -1px;
     border: solid 1px var(--secondary);
-    border-radius: 0.4rem;
+    border-radius: var(--r-tl) var(--r-tr) var(--r-br) var(--r-bl);
     box-shadow:
       0 20px 25px -5px rgb(0 0 0 / 0.2),
       0 8px 10px -6px rgb(0 0 0 / 0.2);
@@ -469,7 +557,8 @@
     flex-direction: column;
     padding: 0.2rem;
     /* Inside the panel's border, so that a bounded list's scrollbar keeps to its rounded corners. */
-    border-radius: calc(0.4rem - 1px);
+    border-radius: max(0px, calc(var(--r-tl) - 1px)) max(0px, calc(var(--r-tr) - 1px))
+      max(0px, calc(var(--r-br) - 1px)) max(0px, calc(var(--r-bl) - 1px));
   }
 
   /* The arrow on the panel's edge facing the button, its tip at --arrow-x (place()): upright, 16px
@@ -519,6 +608,30 @@
     top: auto;
     bottom: -8px;
     transform: scaleY(-1);
+  }
+
+  /* Joined to its button by the neck (./neck.ts), the menu draws no arrow. */
+  .floating-dropdown-panel-necked::before,
+  .floating-dropdown-panel-necked::after {
+    display: none;
+  }
+
+  /* Out of the panel's box to the toggle; it takes no presses, which go to the toggle under it. Its
+     surface and edge are the menu's. */
+  .floating-dropdown-neck {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .floating-dropdown-neck-fill {
+    fill: var(--panel-solid);
+  }
+
+  .floating-dropdown-neck-edge {
+    fill: none;
+    stroke: var(--secondary);
+    stroke-width: 1px;
   }
 
   /* Bounded by the screen (bound, above): the rows scroll inside, the menu's own colours kept. Only a

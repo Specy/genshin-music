@@ -412,7 +412,8 @@
           : null;
       if (waiting !== null) keptScore = null;
       if (mine) {
-        if (waiting !== null) logger.warn(t('library_song:kept_score_own'));
+        if (waiting !== null)
+          logger.warn(t('toast:review_not_sent'), t('library_song:kept_score_own'));
         return;
       }
       void review.load(waiting);
@@ -1007,7 +1008,10 @@
               </span>
             </FactPill>
             {#if instruments !== ''}
-              <FactPill><IconMusic aria-hidden="true" />{instruments}</FactPill>
+              <FactPill title={instruments}
+                ><IconMusic aria-hidden="true" /><span class="fact-pill-text">{instruments}</span
+                ></FactPill
+              >
             {/if}
             {#if otherGame}
               <span class={['song-game-mark', hasTooltip(true)]}>

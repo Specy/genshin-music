@@ -53,6 +53,7 @@ function harness() {
         lengthS: event => (event.durationMs ?? 0) / 1000,
         sound: () => { counts.sounds++ },
         silence: () => { counts.silenced++ },
+        retract: () => {},
         release: () => { counts.released++ },
         onTeardown: handler => {
             teardown = handler
@@ -137,7 +138,7 @@ function leavingTo(to: string | null) {
 }
 
 const text = (key: string) => i18n.t(key)
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 
 let h: ReturnType<typeof harness>
 
@@ -265,7 +266,7 @@ describe('listening to a song', () => {
         await h.store.listen(requestOf('b', async () => { throw new Error('offline') }))
         expect(h.store.current).toBeNull()
         // The same news while it shows is one card, counted.
-        expect(logger.toasts.filter(toast => toast.text === text('listen:cannot_play')).map(toast => toast.count)).toEqual([2])
+        expect(logger.toasts.filter(toast => (toast.text ?? toast.heading) === text('listen:cannot_play')).map(toast => toast.count)).toEqual([2])
 
         await h.store.listen(requestOf('c', async () => songOf(true).serialize()))
         expect(h.store.current).toBeNull()
@@ -276,7 +277,7 @@ describe('listening to a song', () => {
         h.audio.load = async () => false
         await h.store.listen(requestOf('a'))
         expect(h.store.current?.phase).toBe('playing')
-        expect(toasts()).toContain(text('logs:error_loading_instrument'))
+        expect(toasts()).toContain(text('toast:instrument_not_loaded'))
     })
 })
 

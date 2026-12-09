@@ -223,7 +223,10 @@ export async function report(
       logger.success(t('library_song:report_sent'));
       return;
     }
-    logger.error(musicText(messageOf(answer.error) ?? { key: 'no_answer' }));
+    logger.error(
+      t('toast:report_not_sent'),
+      musicText(messageOf(answer.error) ?? { key: 'no_answer' })
+    );
   } finally {
     release();
     underWay.delete(key);

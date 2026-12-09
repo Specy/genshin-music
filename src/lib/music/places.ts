@@ -270,6 +270,7 @@ export function noRoomText(outcome: Extract<MoveOutcome, { readonly kind: 'no-ro
 /** Says why a new song is kept on this device, where the person chose their account. */
 export function sayNotKept(notKept: NotKept): void {
   logger.warn(
+    t('toast:saved_on_device'),
     notKept.kind === 'account-changed'
       ? t('places:new_song_account_changed')
       : t('places:new_song_no_room', { reason: noRoomText(notKept) })
@@ -286,18 +287,21 @@ export function copyName(name: string): string {
 
 /** The song `name` was not deleted: it changed while the person was asked (songsStore.removeAsked). */
 export function sayNotRemoved(name: string): void {
-  logger.warn(t('places:not_removed_changed', { song_name: name }));
+  logger.warn(t('toast:song_not_deleted'), t('places:not_removed_changed', { song_name: name }));
 }
 
 /** The folder `folderName` was not deleted: `songNames`, in it, changed while the person was asked. */
 export function sayFolderNotRemoved(folderName: string, songNames: readonly string[]): void {
   const songs = new Intl.ListFormat(language(), { type: 'conjunction' }).format(songNames);
-  logger.warn(t('places:folder_not_removed', { folder_name: folderName, songs }));
+  logger.warn(
+    t('toast:folder_not_deleted'),
+    t('places:folder_not_removed', { folder_name: folderName, songs })
+  );
 }
 
 /** A new roll of the chart `name` was kept apart from it: the chart changed since it was made. */
 export function sayRollKeptApart(name: string): void {
-  logger.warn(t('places:roll_kept_apart', { song_name: name }));
+  logger.warn(t('toast:chart_saved_apart'), t('places:roll_kept_apart', { song_name: name }));
 }
 
 /** The filter of the Songs panel by place; while signed out it keeps every song. */
@@ -337,16 +341,16 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
       logger.error(musicText({ key: 'signed_out' }));
       return;
     case 'account-changed':
-      logger.error(t('places:account_changed'));
+      logger.error(t('toast:account_changed'), t('places:account_changed'));
       return;
     case 'song-changed':
-      logger.warn(t('places:song_changed', { song_name: name }));
+      logger.warn(t('toast:song_not_moved'), t('places:song_changed', { song_name: name }));
       return;
     case 'choose-first':
-      logger.warn(t('places:choose_first', { song_name: name }));
+      logger.warn(t('toast:choose_version_first'), t('places:choose_first', { song_name: name }));
       return;
     case 'no-room':
-      logger.error(noRoomText(outcome));
+      logger.error(t('toast:no_room'), noRoomText(outcome));
       return;
     case 'moved':
       break;
@@ -357,13 +361,18 @@ function sayMoved(outcome: MoveOutcome, id: string, name: string, to: SongPlace)
   }
   const refused = outcome.refused.find((song) => song.id === id);
   if (refused !== undefined)
-    logger.error(songRefusalText(refused.refusal, name, syncStore.state.allowance));
+    logger.error(
+      t('toast:song_not_moved'),
+      songRefusalText(refused.refusal, name, syncStore.state.allowance)
+    );
   else if (outcome.done.includes(id))
     logger.success(
+      t(to === 'account' ? 'toast:song_moved' : 'toast:song_kept_here'),
       t(to === 'account' ? 'places:moved_to_account' : 'places:kept_on_device', { song_name: name })
     );
   else if (outcome.waiting.includes(id))
     logger.warn(
+      t('toast:song_waiting'),
       t(to === 'account' ? 'places:move_waiting_account' : 'places:move_waiting_device', {
         song_name: name,
       })

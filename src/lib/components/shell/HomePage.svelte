@@ -222,9 +222,11 @@
       padding-bottom: var(--menu-size);
     }
 
-    /* The rail covers the bottom of the window here, so the first screen ends at its top edge. */
+    /* The rail covers the bottom of the window here, so the first screen ends at its top edge.
+       `svh`, the window with the browser's bars showing: the first screen does not stretch to fill
+       the room a phone's toolbar leaves as it scrolls away, so nothing under it moves. */
     .home-first-screen {
-      min-height: calc(100dvh - var(--menu-size));
+      min-height: calc(100svh - var(--menu-size));
     }
 
     .home-page :global(.home-content) {

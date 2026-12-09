@@ -1,12 +1,10 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
-  import { game } from '$game';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { PITCHES } from '$core/sharedConfig';
   import { clickOutside } from '$lib/utils/clickOutside';
-  import { language, t, tInstrument } from '$i18n/binding.svelte';
-  import { sortedInstruments } from '$cmp/inputs/instrumentOrder';
+  import { t } from '$i18n/binding.svelte';
+  import IconPiano from '~icons/material-symbols/piano';
   import MenuSidebar from '$cmp/menu/MenuSidebar.svelte';
   import MenuButton from '$cmp/menu/MenuButton.svelte';
   import MenuItem from '$cmp/menu/MenuItem.svelte';
@@ -14,7 +12,8 @@
   import MenuPanelWrapper from '$cmp/menu/MenuPanelWrapper.svelte';
   import SettingsPane from '$cmp/settings/SettingsPane.svelte';
   import IconButton from '$cmp/inputs/IconButton.svelte';
-  import FloatingSelection from '$cmp/utility/FloatingSelection.svelte';
+  import PitchSelect from '$cmp/inputs/PitchSelect.svelte';
+  import InstrumentSelect from '$cmp/inputs/InstrumentSelect.svelte';
   import type { ZenKeyboardSettingsDataType } from '$core/BaseSettings';
   import type {
     SettingInstrumentSettingsUpdate,
@@ -38,23 +37,10 @@
     setIsMetronomePlaying: (val: boolean) => void;
   } = $props();
 
-  const pitchesLabels = PITCHES.map((p) => ({ value: p, label: p }));
-
   let selectedPage = $state('Settings');
   let isOpen = $state(true);
   let isVisible = $state(false);
   let wrapperEl: HTMLDivElement | undefined = $state();
-
-  // The same order as every other instrument menu (instrumentOrder.ts): alphabetical by the
-  // localized name, re-sorted when the language changes.
-  const instrumentLabels = $derived(
-    sortedInstruments(game.instruments.list, language(), tInstrument).map((i) => ({
-      // keyed by the instrument, never the label: two instruments may share one translation
-      key: i,
-      value: i,
-      label: tInstrument(i),
-    }))
-  );
 
   $effect(() => {
     if (!wrapperEl) return;
@@ -99,66 +85,35 @@
   >
 {/snippet}
 
-{#snippet ioMdMusicalNoteIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 512 512"
-    height="18"
-    width="18"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path
-      d="M256 64v225.1c-12.6-7.3-27.1-11.7-42.7-11.7-47.1 0-85.3 38.2-85.3 85.3s38.2 85.3 85.3 85.3 85.3-38.2 85.3-85.3V149.3H384V64H256z"
-    /></svg
+<!-- The keyboard's three controls at the top right, three circles: the metronome, then the App's
+     selects in their round variant, the pitch showing the one picked and the instrument its icon. -->
+<div class="zen-top-controls">
+  <IconButton
+    toggled={isMetronomePlaying}
+    onclick={() => setIsMetronomePlaying(!isMetronomePlaying)}
+    class="metronome-button"
+    style="border-radius:1rem;border:solid 0.1rem var(--secondary)"
+    ariaLabel={t('settings:toggle_metronome')}
   >
-{/snippet}
-
-{#snippet mdPianoIcon()}
-  <svg
-    stroke="currentColor"
-    fill="currentColor"
-    stroke-width="0"
-    viewBox="0 0 24 24"
-    height="18"
-    width="18"
-    xmlns="http://www.w3.org/2000/svg"
-    ><path fill="none" d="M0 0h24v24H0z" /><path
-      d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 11.5h.25V19h-4.5v-4.5H10c.55 0 1-.45 1-1V5h2v8.5c0 .55.45 1 1 1zM5 5h2v8.5c0 .55.45 1 1 1h.25V19H5V5zm14 14h-3.25v-4.5H16c.55 0 1-.45 1-1V5h2v14z"
-    /></svg
-  >
-{/snippet}
-
-<IconButton
-  toggled={isMetronomePlaying}
-  onclick={() => setIsMetronomePlaying(!isMetronomePlaying)}
-  class="metronome-button"
-  style="position:absolute;top:0.5rem;right:5.1rem;border-radius:1rem;border:solid 0.1rem var(--secondary)"
-  ariaLabel={t('settings:toggle_metronome')}
->
-  {@render giMetronomeIcon()}
-</IconButton>
-<div style="position:absolute;top:0.5rem;right:2.8rem">
-  <FloatingSelection
+    {@render giMetronomeIcon()}
+  </IconButton>
+  <PitchSelect
     surface="zen-keyboard.pitch"
-    value={settings.pitch.value}
-    items={pitchesLabels}
-    Icon={ioMdMusicalNoteIcon}
+    selected={settings.pitch.value}
     label={t('common:pitch')}
+    variant="round"
     onChange={(pitch) =>
       handleSettingChange({
         key: 'pitch',
         data: { ...settings.pitch, value: pitch },
       })}
   />
-</div>
-<div style="position:absolute;top:0.5rem;right:0.5rem">
-  <FloatingSelection
+  <InstrumentSelect
     surface="zen-keyboard.instrument"
-    value={settings.instrument.value}
-    items={instrumentLabels}
-    Icon={mdPianoIcon}
+    selected={settings.instrument.value}
     label={t('common:instrument')}
+    glyph={IconPiano}
+    variant="round"
     onChange={(instrument) =>
       handleSettingChange({
         key: 'instrument',
@@ -217,3 +172,15 @@
     </MenuPanelWrapper>
   {/snippet}
 </MenuSidebar>
+
+<style>
+  .zen-top-controls {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    align-items: center;
+    /* the 0.3rem the three round buttons always stood apart */
+    gap: 0.3rem;
+  }
+</style>

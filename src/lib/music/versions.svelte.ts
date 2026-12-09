@@ -144,7 +144,10 @@ export class OpenChoice {
       return;
     }
     if (versions === null) {
-      logger.warn(t('places:versions_gone', { song_name: this.name }));
+      logger.warn(
+        t('toast:nothing_to_choose'),
+        t('places:versions_gone', { song_name: this.name })
+      );
       this.close('gone');
       return;
     }
@@ -179,11 +182,14 @@ export class OpenChoice {
           await this.#read();
           return;
         case 'not-marked':
-          logger.warn(t('places:versions_gone', { song_name: this.name }));
+          logger.warn(
+            t('toast:nothing_to_choose'),
+            t('places:versions_gone', { song_name: this.name })
+          );
           this.close('gone');
           return;
         case 'account-changed':
-          logger.error(t('places:versions_account_changed'));
+          logger.error(t('toast:account_changed'), t('places:versions_account_changed'));
           this.close('gone');
           return;
         case 'resolved':
@@ -191,11 +197,16 @@ export class OpenChoice {
       }
       emit('sync.conflict.resolved', { detail: choice });
       const name = this.name;
-      if (choice === 'device') logger.success(t('places:kept_device', { song_name: name }));
+      if (choice === 'device')
+        logger.success(t('toast:version_kept'), t('places:kept_device', { song_name: name }));
       else if (choice === 'account')
-        logger.success(t('places:kept_account', { song_name: versions.held.song.name }));
+        logger.success(
+          t('toast:version_kept'),
+          t('places:kept_account', { song_name: versions.held.song.name })
+        );
       else
         logger.success(
+          t('toast:both_versions_kept'),
           t('places:kept_both', {
             song_name: versions.held.song.name,
             copy_name: copyName(name),
@@ -219,11 +230,15 @@ export class OpenChoice {
       // What was done before the failure is said: a copy made, or the song replaced.
       if (error instanceof PickFailed && error.copy !== null)
         logger.error(
+          t('toast:choice_not_saved'),
           t('places:versions_failed_copied', { song_name: this.name, copy_name: error.copy })
         );
       else if (error instanceof PickFailed && error.replaced)
-        logger.error(t('places:versions_failed_replaced', { song_name: this.name }));
-      else logger.error(t('places:versions_failed'));
+        logger.error(
+          t('toast:choice_not_saved'),
+          t('places:versions_failed_replaced', { song_name: this.name })
+        );
+      else logger.error(t('toast:choice_not_saved'), t('places:versions_failed'));
     } finally {
       this.busy = false;
     }
@@ -290,7 +305,7 @@ async function openChoice(id: string, name: string): Promise<ChoiceEnd> {
   const versions = await engine.versions(id);
   if (versions !== null && !stillFor(engine, versions.account)) return 'gone';
   if (versions === null) {
-    logger.warn(t('places:versions_gone', { song_name: name }));
+    logger.warn(t('toast:nothing_to_choose'), t('places:versions_gone', { song_name: name }));
     return 'gone';
   }
   versionChoice.open?.close('closed');

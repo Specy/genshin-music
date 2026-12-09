@@ -25,9 +25,15 @@
     maxFps: number;
     /** The Timing offset setting, in ms: moves when presses are judged (VsrgPlayerRenderer). */
     inputOffset: number;
+    /** Where the run is, in ms, as it is heard (VsrgRunAudio): what is drawn and judged at. */
+    runPositionMs: () => number;
     onSizeChange: (sizes: VsrgPlayerCanvasSizes) => void;
     onTick: (timestamp: number) => void;
     playHitObject: (hitObject: VsrgHitObject, instrumentIndex: number) => void;
+    /** A press hit no note. */
+    onEmptyPress: () => void;
+    /** A miss ended a long combo. */
+    onComboBreak: () => void;
     //overlays that must be positioned against the PLAY COLUMN rather than the viewport. This
     //wrapper is `position:absolute`, so it is the containing block for whatever is rendered into
     //it - the only place `top:0;left:0` lands on the canvas's own corner. Everything else in this
@@ -41,9 +47,12 @@
     keyboardLayout,
     maxFps,
     inputOffset,
+    runPositionMs,
     onSizeChange,
     onTick,
     playHitObject,
+    onEmptyPress,
+    onComboBreak,
     children,
   }: VsrgPlayerCanvasProps = $props();
 
@@ -73,9 +82,12 @@
           inputOffset,
         },
         {
+          runPositionMs,
           onSizeChange,
           onTick,
           playHitObject,
+          onEmptyPress,
+          onComboBreak,
           onTimestampChange: (t) => (timestamp = t),
         }
       );

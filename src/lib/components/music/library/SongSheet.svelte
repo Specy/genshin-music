@@ -35,7 +35,13 @@
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { settingsService } from '$core/Services/SettingsService';
   import { TempoChunk, TempoChunkColumn, VisualSong, sheetTimeline } from '$core/Songs/VisualSong';
-  import { SheetFollow } from '../../pages/SheetVisualizer/sheetFollow.svelte';
+  import {
+    SheetFollow,
+    sheetGridOf,
+    type SheetGrid,
+  } from '../../pages/SheetVisualizer/sheetFollow.svelte';
+  import SheetPlayhead from '../../pages/SheetVisualizer/SheetPlayhead.svelte';
+  import { RowScroll } from '../../pages/SheetVisualizer/rowScroll';
   import { listenStore } from '$stores/ListenStore.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
@@ -220,11 +226,15 @@
     readonly height: number;
     readonly gap: number;
   } | null>(null);
+  /** The frames' grid as the playhead (SheetPlayhead) is moved over it, measured with the rows. */
+  let playheadGrid = $state.raw<SheetGrid | null>(null);
   $effect(() => {
     void viewWidth;
     void shown;
+    const columns = perRow;
     if (!followed || frames === undefined) {
       rows = null;
+      playheadGrid = null;
       return;
     }
     const grid = frames;
@@ -234,8 +244,14 @@
       const height = frame.getBoundingClientRect().height;
       const gap = Number.parseFloat(getComputedStyle(grid).rowGap) || 0;
       if (height > 0) rows = { start: grid.offsetTop, height, gap };
+      playheadGrid = sheetGridOf(frame, columns, gap);
     });
   });
+  let playhead = $state<HTMLDivElement>();
+  follow.playheadIn(
+    () => playhead,
+    () => playheadGrid
+  );
   const gridStyle = $derived(
     `--frames-per-row:${framesPerRow};--sheet-cols:${game.notes.perRow};--sheet-dot-color:${dotColor};` +
       `--sheet-row-color-0:${rowColors[0]};--sheet-row-color-1:${rowColors[1]};--sheet-row-color-2:${rowColors[2]}`
@@ -251,8 +267,11 @@
    * The heard frame's row centred in the box when the row changes, as the Player centres its
    * current frame (PlayerSheetCard's centeredScrollTop: the row's centre at the box's, clamped to
    * the scroll range, which the padding at the sheet's end lengthens, so the last rows come up
-   * clear of the pill); the start when nothing is heard. Only the box scrolls, never the page.
+   * clear of the pill); the start when nothing is heard. Only the box scrolls, never the page, in a
+   * short glide (RowScroll).
    */
+  const rowScroll = new RowScroll();
+  $effect(() => () => rowScroll.stop());
   const heardRow = $derived(heardFrame < 0 ? -1 : Math.floor(heardFrame / perRow));
   $effect(() => {
     const row = heardRow;
@@ -273,7 +292,7 @@
         );
       }
       if (Math.abs(box.scrollTop - top) < 1) return;
-      box.scrollTo({ top, behavior: 'instant' });
+      rowScroll.to(box, top, metrics === null ? box.clientHeight : metrics.height + metrics.gap);
     });
   });
 
@@ -395,6 +414,7 @@
             colorByRow={settings.multiColorRows.value}
           />
         {/each}
+        <SheetPlayhead bind:element={playhead} />
       </div>
     </div>
     {#if more}
@@ -492,8 +512,10 @@
     padding: 0;
   }
 
-  /* The Sheet Visualizer's own grid (src/routes/sheet-visualizer): the person's frames a row. */
+  /* The Sheet Visualizer's own grid (src/routes/sheet-visualizer): the person's frames a row.
+     Positioned for the playhead (SheetPlayhead), which is put at its top left. */
   .song-sheet-frames {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(var(--frames-per-row, 5), minmax(0, 1fr));
     justify-items: center;
@@ -501,13 +523,17 @@
     width: 100%;
   }
 
-  /* Its frames sit in the panel as its inner tiles do, rests too (the empty frames shown while the
-     song is read are rests), with the edge the frames with notes have; the one heard is marked by
-     SheetFrame2. All of them drawn (SheetFrame2
-     skips none; the Sheet Visualizer skips its own, in blocks): a sheet here is short enough, and a
-     fast scroll meets no blank frames. */
+  /* Its frames sit in the panel as its inner tiles do, with the edge the frames with notes have;
+     the one heard is marked by SheetFrame2. A rest's frame is a bare dot on the panel, as on the
+     Sheet Visualizer, so the playhead is seen through it (the owner, 2026-12-09),
+     except the empty frames drawn while the song is read, which are its skeleton's tiles. All of
+     them drawn (SheetFrame2 skips none; the Sheet Visualizer skips its own, in blocks): a sheet
+     here is short enough, and a fast scroll meets no blank frames. */
   .song-sheet-frames {
     --sheet-frame-fill: var(--inner-tile);
+  }
+
+  .song-sheet-waiting .song-sheet-frames {
     --sheet-rest-fill: var(--inner-tile);
     --sheet-rest-edge: var(--primary-layer-20);
   }

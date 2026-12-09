@@ -1,6 +1,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import IconFlag from '~icons/fa6-solid/flag';
   /**
    * A report, in one dialog of two steps (src/lib/music/report.svelte.ts): first the reasons, one
    * choice among them as a radio group (the arrow keys move the choice), each with its second line,
@@ -99,6 +100,7 @@
         ? { text: t('report:change_reason'), onclick: changeReason }
         : undefined}
     >
+      {#snippet icon()}<IconFlag />{/snippet}
       {#if step === 'reason'}
         <div class="report-reasons" role="radiogroup" aria-label={open.question}>
           {#each open.reasons as one, index (one.value)}

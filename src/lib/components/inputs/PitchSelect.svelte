@@ -15,6 +15,7 @@
     unsetLabel,
     label,
     labelledby,
+    variant,
     style = '',
     class: cls = '',
     disabled = false,
@@ -25,6 +26,8 @@
     surface: SurfaceName;
     unsetLabel?: string;
     label?: string;
+    /** `round`: an icon button's circle (AppSelect's round variant), sized by its own CSS. */
+    variant?: 'round';
     labelledby?: string;
     style?: string;
     class?: ClassValue;
@@ -45,9 +48,10 @@
   {surface}
   {label}
   {labelledby}
+  {variant}
   {disabled}
   layout="grid"
   columns={4}
-  style="width:100%;{style}"
+  style={variant === 'round' ? style : `width:100%;${style}`}
   class={cls}
 />

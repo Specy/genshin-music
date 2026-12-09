@@ -8,6 +8,7 @@
   import PageMetadata from '$cmp/shell/PageMetadata.svelte';
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import SimpleMenu from '$cmp/shell/SimpleMenu.svelte';
+  import { cameFromApp } from '$cmp/shell/cameFromApp.svelte';
   import MenuButton from '$cmp/menu/MenuButton.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import AppLink from '$cmp/AppLink.svelte';
@@ -20,6 +21,7 @@
   import { t } from '$i18n/binding.svelte';
 
   const cacheVersion = import.meta.env.PUBLIC_SW_VERSION ?? '';
+  const fromApp = cameFromApp();
 
   onMount(() => {
     setPageVisited('changelog');
@@ -35,15 +37,13 @@
       })
       .catch((e) => {
         console.error(e);
-        // QUIRK: raw i18n key string, not wrapped in t(...) - intentional, not a missed
-        // translation call. delete-cache/+page.svelte has the identical pattern.
-        logger.error('cache:error_clearing_cache');
+        logger.error(t('home:error_clearing_cache'));
       });
   }
 </script>
 
 {#snippet changelogMenu()}
-  <SimpleMenu>
+  <SimpleMenu showBack={fromApp.value}>
     <a
       href="https://github.com/Specy/genshin-music"
       target="_blank"

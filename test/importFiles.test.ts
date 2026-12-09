@@ -46,8 +46,8 @@ beforeEach(() => {
         imported.push(data)
         return undefined as never
     })
-    vi.spyOn(logger, 'warn').mockImplementation((text: string) => void warnings.push(text))
-    vi.spyOn(logger, 'error').mockImplementation((text: string) => void errors.push(text))
+    vi.spyOn(logger, 'warn').mockImplementation((heading: string) => void warnings.push(heading))
+    vi.spyOn(logger, 'error').mockImplementation((heading: string) => void errors.push(heading))
 })
 
 afterEach(() => vi.restoreAllMocks())

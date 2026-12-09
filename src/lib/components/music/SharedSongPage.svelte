@@ -13,9 +13,9 @@
    * open it a Library song's page has (OpenSongTiles): Play, which opens it in the Player without
    * keeping it, and Practice, Approach and Edit a copy, which add it first when there is no copy
    * from this link; and Report in its "⋯". A song added from this link before is remembered on this
-   * device (../../music/shareNotes.ts): the page then offers "Open my copy", and "Add the new
-   * version" once the song changed. A link that no longer works shows SharedLinkGone. Loaded only
-   * while the music switch is on (src/routes/[shared=shared]/[id]/[[slug]]), or as the server
+   * device (../../music/shareNotes.ts): the page then offers "Open my copy", which shows it in the
+   * Player's Songs panel without playing it, and "Add the new version" once the song changed. A link
+   * that no longer works shows SharedLinkGone. Loaded only while the music switch is on (src/routes/[shared=shared]/[id]/[[slug]]), or as the server
    * renders the link.
    */
   import { onMount, untrack } from 'svelte';
@@ -36,7 +36,7 @@
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { emit } from '$lib/telemetry';
-  import { openInPlayer } from '$stores/PlayerSongRoute';
+  import { revealInPlayer } from '$stores/PlayerSongRoute';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { musicGameOf } from '$lib/music/accountView';
@@ -494,8 +494,6 @@
                 {t('library:other_game', { app: APP_NAMES[link.game] })}
               </Tooltip>
             </span>
-          {:else}
-            <FactPill>{t('library_song:made_for', { app: APP_NAMES[link.game] })}</FactPill>
           {/if}
           {#if facts === undefined && fileShown?.ok !== false}
             <!-- Worked out from the file, on this device: their places held until then. -->
@@ -512,7 +510,10 @@
               <PlayableMark fit={facts.keyboardFit} instrument={facts.fitOn} />
             </FactPill>
             {#if instruments !== ''}
-              <FactPill><IconMusic aria-hidden="true" />{instruments}</FactPill>
+              <FactPill title={instruments}
+                ><IconMusic aria-hidden="true" /><span class="fact-pill-text">{instruments}</span
+                ></FactPill
+              >
             {/if}
           {/if}
         </div>
@@ -553,7 +554,7 @@
           <AppButton
             class={['shared-keep', 'shared-keep-again']}
             disabled={pressing !== null}
-            onclick={() => void act('open', () => openInPlayer(copy))}
+            onclick={() => void act('open', () => revealInPlayer(copy))}
           >
             {#snippet icon()}<IconFolderOpen />{/snippet}
             {t('shared_song:open_copy')}

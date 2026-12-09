@@ -58,7 +58,10 @@
       fileService.downloadSong([file], `${songName}.${APP_NAME.toLowerCase()}sheet`);
       logger.success(t('logs:song_downloaded'));
       if (droppedNotes > 0)
-        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
+        logger.warn(
+          t('toast:notes_left_out'),
+          t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+        );
     } catch (e) {
       console.error(e);
       logger.error(t('logs:error_downloading_song'));
@@ -76,7 +79,7 @@
       logger.success(t('error:logs_copied'));
     } catch (e) {
       console.error(e);
-      logger.error(t('error:logs_copy_failed'));
+      logger.error(t('toast:logs_not_copied'), t('error:logs_copy_failed'));
     }
   }
 

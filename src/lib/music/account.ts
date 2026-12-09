@@ -44,7 +44,7 @@ export async function signIn(
   options: { readonly landOnAccount?: boolean } = {}
 ): Promise<boolean> {
   if (!MUSIC_SIGN_IN_HERE) {
-    logger.warn(t('account:sign_in_needs_local'));
+    logger.warn(t('toast:sign_in_unavailable'), t('account:sign_in_needs_local'));
     return false;
   }
   if (!(await canLeave(ACCOUNTS_SITE))) return false;
@@ -68,7 +68,7 @@ export async function signIn(
   }
   logger.hidePill();
   const message = messageOf(refusal);
-  if (message !== null) logger.error(musicText(message));
+  if (message !== null) logger.error(t('account:not_signed_in'), musicText(message));
   return false;
 }
 
@@ -131,13 +131,16 @@ export async function signOut(): Promise<void> {
     outcome = await accountStore.finishSignOut(answer === 'keep');
   }
   if (outcome.kind === 'account-changed') {
-    logger.warn(t('account:sign_out_stopped'));
+    logger.warn(t('toast:sign_out_canceled'), t('account:sign_out_stopped'));
     return;
   }
   if (outcome.kind !== 'signed-out') return;
   if (outcome.kept.length > 0) {
     const list = new Intl.ListFormat(language(), { type: 'conjunction' });
-    logger.warn(t('account:changed_songs_kept', { songs: list.format(songNames(outcome.kept)) }));
+    logger.warn(
+      t('toast:songs_stayed_here'),
+      t('account:changed_songs_kept', { songs: list.format(songNames(outcome.kept)) })
+    );
   }
   logger.success(t('account:signed_out'));
 }
@@ -160,14 +163,14 @@ export async function restoreSong(song: DeletedSong): Promise<'restored' | 'gone
   const error = await engine.restoreDeleted(song.id);
   const name = song.name || t('account:unnamed_song');
   if (error === null) {
-    logger.success(t('account:restored', { song_name: name }));
+    logger.success(t('toast:song_restored'), t('account:restored', { song_name: name }));
     return 'restored';
   }
   if (error.code === 'SONG_NOT_FOUND') {
-    logger.warn(t('account:restore_gone', { song_name: name }));
+    logger.warn(t('toast:song_not_restored'), t('account:restore_gone', { song_name: name }));
     return 'gone';
   }
   const message = messageOf(error);
-  logger.error(musicText(message ?? { key: 'no_answer' }));
+  logger.error(t('toast:song_not_restored'), musicText(message ?? { key: 'no_answer' }));
   return 'failed';
 }

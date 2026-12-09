@@ -53,11 +53,29 @@ export interface AnchoredLayer {
   close(): void;
   /** Whether `node` is inside it: a select in one of a menu's rows is inside that menu. */
   holds(node: Node): boolean;
+  /** The element it is drawn as (the popover), marked while it is the one on top. */
+  element(): Element | undefined;
 }
+
+/** Class on the page's root while a menu or a list is open. */
+const LAYER_OPEN = 'anchored-layer-open';
+/** Attribute on the one open on top: Tooltip.svelte shows only the tooltips inside it, as any
+ *  other belongs to something under it and would be drawn under it (or, for a select in a row with
+ *  a tooltip, show while the pointer is on the select's own list). */
+const TOP_LAYER = 'data-top-anchored-layer';
 
 // A plain module array, not `$state`: nothing renders from it, it only routes close calls. Only a
 // click or a key ever writes it, so it stays empty through prerendering.
 let open: AnchoredLayer[] = [];
+
+/** Moves the marks above onto what is open now. */
+function mark(): void {
+  for (const marked of document.querySelectorAll(`[${TOP_LAYER}]`)) {
+    marked.removeAttribute(TOP_LAYER);
+  }
+  open.at(-1)?.element()?.setAttribute(TOP_LAYER, '');
+  document.documentElement.classList.toggle(LAYER_OPEN, open.length > 0);
+}
 
 /**
  * Notes `layer` as open, from the control `anchor`, and closes what else is open, but for what
@@ -71,9 +89,12 @@ export function openOver(layer: AnchoredLayer, anchor: Node): void {
   // Noted BEFORE the others close: their close() calls released() on themselves.
   open = [...kept, layer];
   for (const other of others) if (!kept.includes(other)) other.close();
+  mark();
 }
 
 /** Notes `layer` as closed (or gone with its component). */
 export function released(layer: AnchoredLayer): void {
+  if (!open.includes(layer)) return;
   open = open.filter((other) => other !== layer);
+  mark();
 }

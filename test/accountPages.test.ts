@@ -75,7 +75,7 @@ function show(component: Component) {
 }
 
 const text = () => target.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const buttons = () => [...target.querySelectorAll('button')]
 const button = (name: string) => {
     const found = buttons().find(candidate => candidate.textContent?.trim() === name)

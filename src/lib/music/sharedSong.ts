@@ -139,11 +139,12 @@ function opened(
 export async function playShared(song: SerializedSong, still: () => boolean): Promise<boolean> {
   const got = opened(song);
   if (got === null) {
-    logger.error(t('shared_song:not_a_song'));
+    logger.error(t('toast:cant_open_link'), t('shared_song:not_a_song'));
     return false;
   }
   if (!still()) return false;
-  if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
+  if (got.lostNotes)
+    logger.warn(t('toast:notes_wont_play'), t('logs:converted_song_stranded_notes'));
   emit('library.share.played');
   await playUnsavedInPlayer(got.song);
   return true;
@@ -171,7 +172,7 @@ export async function addShared(
 ): Promise<string | null> {
   const got = opened(song);
   if (got === null) {
-    logger.error(t('shared_song:not_a_song'));
+    logger.error(t('toast:cant_open_link'), t('shared_song:not_a_song'));
     return null;
   }
   const made =
@@ -181,15 +182,18 @@ export async function addShared(
     songId = await songsStore.addSong(made, 'device');
   } catch (error) {
     console.error('music: the shared song was not added', error);
-    logger.error(t('shared_song:not_added'));
+    logger.error(t('toast:song_not_added'));
     return null;
   }
   await notes.keep(link.id, { songId, version: link.version });
   emit('library.share.added');
-  sayWithPlace(t('shared_song:added', { song_name: made.name }), (text) => logger.success(text), [
-    songId,
-  ]);
-  if (got.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
+  sayWithPlace(
+    t('shared_song:added', { song_name: made.name }),
+    (text) => logger.success(t('toast:song_added'), text),
+    [songId]
+  );
+  if (got.lostNotes)
+    logger.warn(t('toast:notes_wont_play'), t('logs:converted_song_stranded_notes'));
   return songId;
 }
 

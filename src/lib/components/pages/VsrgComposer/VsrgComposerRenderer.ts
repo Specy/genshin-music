@@ -104,7 +104,6 @@ export interface VsrgComposerRendererState extends VsrgSongRenderState {
   scaling: number;
   maxFps: number;
   renderableNotes: RecordedNote[];
-  tempoChanger: number;
 }
 
 /**
@@ -418,6 +417,16 @@ export interface VsrgComposerRendererCallbacks {
   onAddTime: () => void;
   onRemoveTime: () => void;
   onTimestampChange: (timestamp: number) => void;
+  /**
+   * The person moved the timeline (a drag, the wheel, the timeline bar, a breakpoint): called after
+   * onTimestampChange, never for a playback tick, so that a run going can go on from there.
+   */
+  onSeek: (timestamp: number) => void;
+  /**
+   * Where playback is, in ms, as it is heard (VsrgRunAudio, ADR-0026). Each playback tick draws
+   * there; the frame loop only decides when to look.
+   */
+  runPositionMs: () => number;
   onSnapPointSelect: (timestamp: number, key: number, clickType?: ClickType) => void;
   dragHitObject: (timestamp: number, key?: number) => void;
   releaseHitObject: () => void;
@@ -850,11 +859,10 @@ export class VsrgComposerRenderer {
     this.setTimestamp(data as number);
   };
 
-  // The ThrottledEventLoop-driven playback tick.
-  private handleTick = (_elapsed: number, sinceLast: number) => {
-    if (this.state.isPlaying) {
-      this.setTimestamp(this.timestamp + sinceLast * this.state.tempoChanger);
-    }
+  // The ThrottledEventLoop-driven playback tick: it reads where the run is off the audio clock,
+  // which carries the tempo too, rather than adding up its own frames' steps.
+  private handleTick = () => {
+    if (this.state.isPlaying) this.moveTo(this.callbacks.runPositionMs());
   };
 
   // Resets both the canvas-wide drag flag and the timeline's own click flag - two independent
@@ -970,11 +978,18 @@ export class VsrgComposerRenderer {
     this.callbacks.selectHitObject(hitObject, trackIndex, clickType);
   };
 
+  /** Moves the timeline to `timestamp` as the person does, a run going following (onSeek). */
   setTimestamp = (timestamp: number) => {
+    this.moveTo(timestamp);
+    this.callbacks.onSeek(timestamp);
+  };
+
+  /** Moves the timeline to `timestamp`, and draws it there. */
+  private moveTo(timestamp: number): void {
     this.timestamp = timestamp;
     this.callbacks.onTimestampChange(timestamp);
     this.draw();
-  };
+  }
 
   // ---- timeline-internal pointer handlers ----
 
@@ -1435,8 +1450,8 @@ export class VsrgComposerRenderer {
 
     this.timelineNotesLayer.x = -timestamp * sizes.scaling + PLAY_BAR_OFFSET;
     this.timelineNotesLayer.y = 0;
-    // WINDOWED: the background song's notes are time-ascending (RecordedSong.tickPlayback already
-    // relies on it, and getRenderableNotes only filters), so the whole song no longer has to be
+    // WINDOWED: the background song's notes are time-ascending (a recorded song keeps them so, and
+    // getRenderableNotes only filters), so the whole song no longer has to be
     // read to draw the handful of ticks under the timeline.
     const noteTexture = cache.textures.timeline.note!;
     this.timelineNoteSlots.begin();

@@ -2,7 +2,7 @@
   import { documentTitle, SHARE_IMAGES } from '$lib/seo';
   import { game } from '$game';
   import AppBackground from '$cmp/theme/AppBackground.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { ClickType, clamp, isFocusable } from '$core/utils/Utilities';
@@ -31,6 +31,8 @@
   import type { SettingUpdate } from '$core/types/SettingsPropriety';
   import type { VsrgComposerSettingsDataType } from '$core/BaseSettings';
   import { AudioPlayer } from '$lib/audio/AudioPlayer';
+  import { VsrgRunAudio, unmutedLayers } from '$lib/audio/VsrgRunAudio';
+  import { AudioProvider } from '$lib/providers/AudioProvider';
   import { KeyboardProvider } from '$lib/providers/KeyboardProvider';
   import type { KeyboardEventData } from '$lib/providers/KeyboardProvider';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -104,8 +106,28 @@
 
   // svelte-ignore state_referenced_locally
   const audioPlayer = new AudioPlayer(settings.pitch.value);
-  // svelte-ignore state_referenced_locally
-  const audioPlaybackPlayer = new AudioPlayer(settings.pitch.value);
+  /**
+   * PLAYBACK ON THE AUDIO CLOCK (ADR-0026). Where playback is is read off the audio clock, and both
+   * the background song and the chart's own sounds are committed ahead on it, as the Composer plays
+   * a song; the canvas draws where the run is heard. What the person taps or clicks still sounds at
+   * once, on audioPlayer. The chart's sounds share audioPlayer's instruments: a change to the chart
+   * while it plays takes back what was committed of it and commits it again (the $effect below).
+   */
+  const runAudio = new VsrgRunAudio({
+    chart: {
+      tracks: () => vsrg.tracks,
+      sound: (trackIndex, id, at, holdMs) =>
+        audioPlayer.pressNoteOfInstrument(trackIndex, id, holdMs, undefined, at),
+      retract: (fromS) => audioPlayer.cancelScheduledAfter(fromS),
+      silence: () => {
+        audioPlayer.cancelScheduledAfter(AudioProvider.now());
+        audioPlayer.releaseAllNotes();
+      },
+    },
+    onInterrupted: () => {
+      isPlaying = false;
+    },
+  });
   let selectedTrack = $state(0);
   let snapPoint: SnapPoint = $state(1);
   /**
@@ -241,7 +263,6 @@
       pitch: loadedSettings.pitch.value,
     });
     audioPlayer.setBasePitch(loadedSettings.pitch.value);
-    audioPlaybackPlayer.setBasePitch(loadedSettings.pitch.value);
     mounted = true;
     calculateSnapPoints();
     syncInstruments();
@@ -261,7 +282,7 @@
     return () => {
       mounted = false;
       KeyboardProvider.unregisterById('vsrg-composer');
-      audioPlaybackPlayer.destroy();
+      runAudio.dispose();
       audioPlayer.destroy();
       cleanup.forEach((dispose) => dispose());
     };
@@ -337,14 +358,34 @@
   }
 
   function syncInstruments() {
-    audioPlayer.syncInstruments(vsrg.tracks.map((track) => track.instrument));
+    // a swapped instrument takes back what was committed on it; the chart is committed again on
+    // the one that replaced it
+    void audioPlayer
+      .syncInstruments(vsrg.tracks.map((track) => track.instrument))
+      .then(() => runAudio.chartChanged());
   }
 
+  /** The background song, planned and loaded to play as the Player plays it (ADR-0026). */
   function syncAudioSongInstruments() {
-    if (audioSong === null) return;
-    audioPlaybackPlayer.syncInstruments(audioSong.instruments);
-    audioPlaybackPlayer.basePitch = audioSong.pitch;
+    void runAudio.setBackground(audioSong);
   }
+
+  // The background song's tracks muted in the chart are left out of what plays.
+  $effect(() => {
+    const layers =
+      audioSong === null ? null : unmutedLayers(vsrg.trackModifiers, audioSong.instruments.length);
+    untrack(() => runAudio.setLayers(layers));
+  });
+  // The tempo is the run's speed: the chart and its song go through faster or slower together.
+  $effect(() => {
+    const speed = tempoChanger;
+    untrack(() => runAudio.setSpeed(speed));
+  });
+  // A change to the chart while it plays is committed again from where it is (ADR-0006's rule).
+  $effect(() => {
+    void vsrg.structureVersion;
+    untrack(() => runAudio.chartChanged());
+  });
 
   function handleKeyboardDown({ event, letter, shift }: KeyboardEventData) {
     if (shift) return;
@@ -524,6 +565,8 @@
       }
       const hitObject = vsrg.createHitObjectInTrack(selectedTrack, timestamp, key);
       playHitObject(hitObject, selectedTrack);
+      // it sounded now; playback going past it does not sound it again
+      if (isPlaying) runAudio.markSounded(hitObject);
       selectedHitObject = hitObject;
     }
     // if wants to add a hold note
@@ -579,6 +622,7 @@
       audioSong = null;
       audioSongOriginal = null;
       renderableNotes = [];
+      syncAudioSongInstruments();
       return;
     }
     const parsed = songService.parseSong(song);
@@ -586,7 +630,6 @@
       // setAudioSong assigns audioSongId and a whole new trackModifiers array; both are signals,
       // so VsrgComposerMenu's modifier list updates off the assignment alone.
       vsrg.setAudioSong(parsed);
-      parsed.startPlayback(lastTimestamp);
       vsrg.setDurationFromNotes(parsed.notes);
       renderableNotes = vsrg.getRenderableNotes(parsed);
       audioSong = parsed;
@@ -597,7 +640,6 @@
     if (parsed instanceof ComposedSong) {
       const recorded = parsed.toRecordedSong(0);
       vsrg.setDurationFromNotes(recorded.notes);
-      recorded.startPlayback(lastTimestamp);
       vsrg.setAudioSong(parsed); //set as composed song because it's the original song
       renderableNotes = vsrg.getRenderableNotes(recorded);
       audioSong = recorded;
@@ -727,18 +769,31 @@
   }
 
   function togglePlay() {
-    vsrg.startPlayback(lastTimestamp);
-    if (lastTimestamp >= vsrg.duration) {
-      isPlaying = false;
+    if (isPlaying) {
+      stopPlayback();
       return;
     }
-    if (audioSong) audioSong.startPlayback(lastTimestamp);
-    isPlaying = !isPlaying;
-    //stopping playback releases voices still held from hold notes
-    if (!isPlaying) {
-      audioPlayer?.releaseAllNotes();
-      audioPlaybackPlayer?.releaseAllNotes();
-    }
+    if (lastTimestamp >= vsrg.duration) return;
+    isPlaying = true;
+    runAudio.start(lastTimestamp);
+  }
+
+  /**
+   * Playback stops where the canvas last drew it, and what it committed is taken back; voices
+   * still held from hold notes are let go.
+   */
+  function stopPlayback() {
+    isPlaying = false;
+    runAudio.stop(lastTimestamp);
+  }
+
+  /**
+   * Playback reached the end of the timeline: it stops there as stopPlayback does, but what sounds
+   * rings out, as a song's last notes do, rather than being cut as they are heard.
+   */
+  function endPlayback() {
+    isPlaying = false;
+    runAudio.finish(lastTimestamp);
   }
 
   function playHitObject(hitObject: VsrgHitObject, trackIndex: number) {
@@ -754,28 +809,15 @@
   }
 
   /**
-   * THE PLAYBACK AUDIO LOOP. It runs on the canvas's own tick (VsrgComposerRenderer.handleTick ->
-   * setTimestamp), BEFORE that tick draws - which is the ordering that matters, and the one the
-   * vsrg player does not have.
-   *
-   * Written as plain `for` loops rather than the `forEach` chains it replaced. Each of those built
-   * a closure per call, and this is per frame: at the default 48fps with three tracks that was
-   * ~300 short-lived closures a second on the path whose jitter is audible. What is left per tick
-   * is the arrays VsrgSong/RecordedSong.tickPlayback return, which belong to those classes and are
-   * shared with the vsrg player.
-   *
-   * NOT a transport, deliberately. ComposerTransport/PlayerTransport commit a 1s horizon ahead on
-   * the AudioContext clock (ADR-0006/ADR-0009), which is what would make these onsets
-   * sample-accurate instead of quantised to the tick - but VSRG's other half is interactive (a key
-   * press has to sound NOW, not on a horizon), so the two paths have to be designed to coexist
-   * rather than line-edited into one. Until then, what keeps the jitter down is the frame this
-   * tick shares having stopped allocating.
+   * Where the canvas is, each playback tick and each move of the timeline. Playback's SOUND is not
+   * here: it is committed ahead on the audio clock by runAudio (ADR-0026), and each tick only reads
+   * where that clock is. What is left per tick is growing the holds being recorded.
    */
   function onTimestampChange(timestamp: number) {
     lastTimestamp = timestamp;
     if (!isPlaying) return;
     if (lastTimestamp >= vsrg.duration) {
-      isPlaying = false;
+      endPlayback();
       return;
     }
     for (let i = 0; i < heldKeys.length; i++) {
@@ -788,19 +830,11 @@
       //redrawing on its own playback tick. See its comment in VsrgSong.svelte.ts.
       if (diff > snapPointDuration) vsrg.extendHeldHitObject(hitObject, diff);
     }
-    if (audioSong) {
-      const notes = audioSong.tickPlayback(timestamp);
-      for (let i = 0; i < notes.length; i++) {
-        const note = notes[i];
-        if (vsrg.trackModifiers[note.trackIndex]?.muted) continue;
-        audioPlaybackPlayer.pressNoteOfInstrument(note.trackIndex, note.id, note.duration);
-      }
-    }
-    const tracks = vsrg.tickPlayback(timestamp);
-    for (let index = 0; index < tracks.length; index++) {
-      const track = tracks[index];
-      for (let i = 0; i < track.length; i++) playHitObject(track[i], index);
-    }
+  }
+
+  /** The person moved the timeline: playback going goes on from there, nothing skipped sounding. */
+  function onSeek(timestamp: number) {
+    if (isPlaying) runAudio.seek(timestamp);
   }
 
   async function deleteTrack(index: number) {
@@ -986,10 +1020,7 @@
 
   function onBreakpointSelect(direction: -1 | 1) {
     const breakpoint = vsrg.getClosestBreakpoint(lastTimestamp, direction);
-    if (isPlaying) {
-      audioSong?.startPlayback(breakpoint);
-      vsrg.startPlayback(breakpoint);
-    }
+    // the canvas moves there as a seek, which playback going follows (onSeek)
     vsrgComposerStore.emitEvent('timestampChange', breakpoint);
   }
 </script>
@@ -1060,9 +1091,10 @@
           {vsrg}
           {renderableNotes}
           {onTimestampChange}
+          {onSeek}
+          runPositionMs={() => runAudio.positionMs()}
           {selectedHitObject}
           isHorizontal={!settings.isVertical.value}
-          {tempoChanger}
           scrollSnap={settings.scrollSnap.value}
           maxFps={settings.maxFps.value}
           {scaling}

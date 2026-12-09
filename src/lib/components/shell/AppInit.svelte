@@ -212,7 +212,7 @@
     // Not for a person whose songs are all in their account, once the switch says who that is.
     if (shouldShowBackupWarning)
       remindToBackUp(() => {
-        logger.warn(t('logs:suggest_backup'));
+        logger.warn(t('toast:backup_reminder'), t('logs:suggest_backup'));
         settingsService.setLastBackupWarningTime(Date.now());
       });
   });
@@ -241,7 +241,10 @@
             }
           } catch (e) {
             console.error(e);
-            logger.error(t('logs:error_importing_file', { file_name: file.name }));
+            logger.error(
+              t('toast:file_not_imported'),
+              t('logs:error_importing_file', { file_name: file.name })
+            );
           }
         }
       }
@@ -295,7 +298,7 @@
         return;
       }
       if (APP_VERSION !== storedVersion || repeatNotice) {
-        logger.info('Update V' + APP_VERSION + '\n' + UPDATE_MESSAGE);
+        logger.info(t('toast:app_updated', { version: APP_VERSION }), UPDATE_MESSAGE);
         localStorage.setItem(APP_NAME + '_repeat_update_notice', 'false');
         localStorage.setItem(APP_NAME + '_Version', APP_VERSION);
       }

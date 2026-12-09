@@ -9,11 +9,11 @@
   import IconXmark from '~icons/fa6-solid/xmark';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
-  // Anchored to one Sheet Frame. Neither FloatingDropdown nor FloatingSelection fits: both are flow
-  // siblings of their own trigger button, and this one is opened by whichever of dozens of frames
-  // was clicked. The mechanics follow ComposerDurationPopover (fixed box positioned off the
-  // anchor's rect, dismissed on outside POINTERDOWN so the frame's own click can still toggle it);
-  // the palette follows FloatingSelection's card.
+  // Anchored to one Sheet Frame. FloatingDropdown does not fit: it is a flow sibling of its own
+  // trigger button, and this one is opened by whichever of dozens of frames was clicked. The
+  // mechanics follow ComposerDurationPopover (fixed box positioned off the anchor's rect, dismissed
+  // on outside POINTERDOWN so the frame's own click can still toggle it); the palette is the
+  // floating card's: the floating primary surface, a secondary border.
   //
   // It is deliberately rendered as a SIBLING of the Sheet Card, never inside it: expanded, the card
   // is a clipping scroll container, so a box inside it could not reach past its edges, and any

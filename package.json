@@ -67,6 +67,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@iconify-json/bi": "^1.2.7",
+    "@iconify-json/circle-flags": "^1.2.15",
     "@iconify-json/fa6-brands": "1.2.6",
     "@iconify-json/fa6-regular": "1.2.4",
     "@iconify-json/fa6-solid": "^1.2.4",

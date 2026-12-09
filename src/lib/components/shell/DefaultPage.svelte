@@ -9,14 +9,13 @@
   // The page opens (pageOpening.ts) when it is reached from another page of the App; on a cold load
   // its column only fades in, as it was drawn from the prerendered HTML before any script ran.
   import type { Snippet } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
-  import { onlyShallow } from '$lib/utils/shallowNavigation';
   import type { ClassValue } from 'svelte/elements';
   import SimpleMenu from './SimpleMenu.svelte';
   import ReadingBackground from '../theme/ReadingBackground.svelte';
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { openPage } from './pageOpening';
   import { fieldsInSight } from './fieldsInSight';
+  import { cameFromApp } from './cameFromApp.svelte';
 
   let {
     excludeMenu = false,
@@ -29,7 +28,7 @@
     narrow = false,
     floatingBarRoom = false,
     scroll = false,
-    showBack = false,
+    showBack = true,
     songsMenu = false,
     veil = false,
   }: {
@@ -51,9 +50,9 @@
     /** Always show the document's vertical scrollbar so the column never shifts as content loads. */
     scroll?: boolean;
     /**
-     * The rail's back button, to the page before this one, as the home page has it: shown only
-     * when that page is one of the App's (HomePage.svelte says why a page reached by Back or
-     * opened cold shows none).
+     * The rail's back button, to the page before this one, as the home page has it: on by default,
+     * shown only when that page is one of the App's (cameFromApp). The instrument pages draw a
+     * rail of their own and have none.
      */
     showBack?: boolean;
     /** The person's songs in a panel of the rail, taken to the Player from there (SimpleMenu's `songs`). */
@@ -62,11 +61,7 @@
     veil?: boolean;
   } = $props();
 
-  let fromApp = $state(false);
-  afterNavigate((navigation) => {
-    if (onlyShallow(navigation)) return;
-    fromApp = navigation.from !== null && navigation.type !== 'popstate';
-  });
+  const fromApp = cameFromApp();
 
   const hasMenu = $derived(Boolean(menu) || !excludeMenu);
   // padding:0 comes first so a caller's own `style` (appended after) can
@@ -94,7 +89,7 @@
   {#if menu}
     {@render menu()}
   {:else if !excludeMenu}
-    <SimpleMenu showBack={showBack && fromApp} songs={songsMenu} />
+    <SimpleMenu showBack={showBack && fromApp.value} songs={songsMenu} />
   {/if}
   <main
     class={[

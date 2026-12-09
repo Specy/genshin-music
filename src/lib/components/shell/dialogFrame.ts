@@ -5,13 +5,28 @@
 import type { Snippet } from 'svelte';
 import type { AnswersLook } from '$stores/AsyncPromptStore.svelte';
 
+/** One of the App's questions, one text as it was written. */
+export type DialogQuestionHead = {
+  readonly question: string;
+  readonly title?: never;
+  readonly text?: never;
+};
+
 /**
- * What the head says: one of the App's questions, one text as it was written; or a title in bold
- * with an optional line under it; never both. The frame ties them to the dialog for a screen reader.
+ * A title in bold on one line, after the dialog's icon (DialogFrame's `icon`, which a titled head
+ * always has), and an optional text under the two, the frame's whole width.
  */
-export type DialogHead =
-  | { readonly question: string; readonly title?: never; readonly text?: never }
-  | { readonly title: string; readonly text?: string; readonly question?: never };
+export type DialogTitleHead = {
+  readonly title: string;
+  readonly text?: string;
+  readonly question?: never;
+};
+
+/**
+ * What the head says: a question, or a title and its text; never both. The frame ties them to the
+ * dialog for a screen reader.
+ */
+export type DialogHead = DialogQuestionHead | DialogTitleHead;
 
 /**
  * How the frame is laid out: its width, and where the answers sit. `minWidth`, a CSS length, is the

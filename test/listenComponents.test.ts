@@ -40,6 +40,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),
@@ -284,6 +285,47 @@ describe('the mini player', () => {
         slider.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}))
         flushSync()
         expect(listenStore.current).toMatchObject({phase: 'paused', positionS: 0})
+    })
+
+    it('ready with the page\'s song, is moved by a drag without playing it, and plays it from there', async () => {
+        show(MiniPlayer, {standby: {...requestOf('a'), lengthS: 3}})
+        const slider = bar()
+        if (slider === null) throw new Error('no bar')
+        slider.getBoundingClientRect = () => DOMRect.fromRect({x: 0, y: 0, width: 300, height: 20})
+        slider.dispatchEvent(pointer('pointerdown', 200))
+        slider.dispatchEvent(pointer('pointerup', 200))
+        flushSync()
+        // Nothing plays: the song stands where it was let go.
+        expect(listenStore.current).toBeNull()
+        expect(slider.getAttribute('aria-valuetext')).toBe('0:02 of 0:03')
+        target.querySelector<HTMLButtonElement>('.mini-player-play')?.click()
+        await settle()
+        expect(listenStore.current).toMatchObject({key: 'a', phase: 'playing', positionS: 2})
+    })
+
+    it('a section\'s handle the thumb is drawn over is the song\'s to drag, all of it, until the song moves off it', async () => {
+        const move = vi.fn()
+        show(MiniPlayer, {section: {key: 'a', fromS: 0, toS: null, move, step: vi.fn()}})
+        await listenStore.listen(requestOf('a'))
+        listenStore.pause()
+        flushSync()
+        const slider = bar()
+        if (slider === null) throw new Error('no bar')
+        slider.getBoundingClientRect = () => DOMRect.fromRect({x: 0, y: 0, width: 300, height: 20})
+        const start = target.querySelector<HTMLElement>('.mini-player-edge-from')
+        if (start === null) throw new Error('no handle')
+        // The song at the start, its thumb over the start's bracket: pressed past the thumb's own
+        // reach, still on the bracket, it is the song that is dragged.
+        start.dispatchEvent(pointer('pointerdown', 12))
+        start.dispatchEvent(pointer('pointerup', 100))
+        flushSync()
+        expect(move).not.toHaveBeenCalled()
+        expect(listenStore.current?.positionS).toBe(1)
+        // Moved off it, the bracket is the handle's again.
+        start.dispatchEvent(pointer('pointerdown', 3))
+        start.dispatchEvent(pointer('pointerup', 3))
+        flushSync()
+        expect(move).toHaveBeenCalledWith('from', expect.any(Number), true)
     })
 
     it('a drag belongs to its pointer and its song: another pointer, or another song, does not move it', async () => {

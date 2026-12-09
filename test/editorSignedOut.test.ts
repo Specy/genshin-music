@@ -147,7 +147,7 @@ describe('an editor with the switch on and nobody signed in', () => {
             expect(await songService.getSongById(kept)).toMatchObject({name: 'Starfall Overture', bpm: 111})
             expect(editor.probe.song?.history?.isDirty).toBe(false)
             expect(editor.probe.moves).toEqual([[stored, kept]])
-            expect(logger.toasts.map(toast => toast.text)).toContain('"Starfall Overture" is no longer on this device. Your version is now open as a new song only on this device.')
+            expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('"Starfall Overture" is no longer on this device. Your version is now open as a new song only on this device.')
             // Nothing of sync's for an editor was loaded for it.
             expect(loaded).toEqual(new Set())
             await songService.removeSong(kept)

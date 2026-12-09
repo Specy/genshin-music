@@ -12,7 +12,7 @@
   import ShapeKeyboard from '$lib/games/shapes/ShapeKeyboard.svelte';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { playerControlsStore } from '$stores/PlayerControlsStore.svelte';
-  import { Array2d, clamp, delay, groupArrayEvery, type Timer } from '$core/utils/Utilities';
+  import { Array2d, clamp, groupArrayEvery, type Timer } from '$core/utils/Utilities';
   import { emit } from '$lib/telemetry';
   import { ApproachingNote, type RecordedNote } from '$core/Songs/SongClasses';
   import type { NoteStatus } from '$core/types';
@@ -95,6 +95,25 @@
   const approachPreparationMs = 2000 * 0.65;
   const approachCountdownValues = [3, 2, 1] as const;
   let approachCountdown: (typeof approachCountdownValues)[number] | null = $state(null);
+  /**
+   * Ends the approach countdown's current wait early. A pause calls it to hold the count, the
+   * resume calls it to go on, and a teardown calls it so a countdown left waiting returns.
+   */
+  let wakeCountdown: (() => void) | null = null;
+
+  /** Waits `ms`, or until woken when `ms` is left out; either way `wakeCountdown` ends it early. */
+  function countdownWait(ms?: number) {
+    return new Promise<void>((resolve) => {
+      const timer = ms === undefined ? undefined : setTimeout(wake, ms);
+      function wake() {
+        clearTimeout(timer);
+        //a newer countdown may own the waker by now, and must keep it
+        if (wakeCountdown === wake) wakeCountdown = null;
+        resolve();
+      }
+      wakeCountdown = wake;
+    });
+  }
   let approachingNotesList: ApproachingNote[] = [];
   // QUIRK: written but never read - dead field, preserved rather than removed.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -281,11 +300,22 @@
     //the user the first circles at a predictable moment, and the moment they get them is now their
     //own press of play. Skipping it also keeps this whole path synchronous, so the dispatch's
     //`pausedRunKey` hand-off lands on a queue that is already built.
+    //A PAUSE TAKEN DURING THE COUNT holds it on its number: the pause wakes the beat it lands in,
+    //the count waits there until the resume wakes it again, and that number then gets its whole
+    //beat over before the next one. Without the hold the count ran on and started the clock under
+    //a paused store, so the circles came anyway.
     if (!startsPaused) {
-      for (const count of approachCountdownValues) {
+      const beatMs = approachPreparationMs / approachCountdownValues.length;
+      for (let beat = 0; beat < approachCountdownValues.length;) {
         if (!isCurrentRun(runKey, 'approaching')) return;
-        approachCountdown = count;
-        await delay(approachPreparationMs / approachCountdownValues.length);
+        approachCountdown = approachCountdownValues[beat];
+        if (pausedRunKey === runKey) {
+          await countdownWait();
+          continue;
+        }
+        await countdownWait(beatMs);
+        //a beat a pause cut short is played again; one that ran out moves on
+        if (pausedRunKey !== runKey) beat++;
       }
     }
     // A mode change during the preparation delay owns the surface now. Without this guard, the
@@ -729,6 +759,8 @@
     if (isCurrentRun(runKey, 'approaching')) {
       pausedRunKey = runKey;
       setTicker(false);
+      //still counting in: the count holds on its number (see approachingSong)
+      wakeCountdown?.();
     }
   }
 
@@ -736,7 +768,11 @@
     const runKey = pausedRunKey;
     pausedRunKey = null;
     if (runKey === null) return;
-    if (isCurrentRun(runKey, 'approaching')) return setTicker(true, runKey);
+    if (isCurrentRun(runKey, 'approaching')) {
+      //still counting in: the count goes on from its number and starts the clock when it ends
+      if (approachCountdown !== null) return void wakeCountdown?.();
+      return setTicker(true, runKey);
+    }
     if (!isCurrentRun(runKey, 'play')) return;
     //PLAY RESUMES BY RE-ANCHORING, because the transport it lost was committed to absolute audio
     //times: the seek path is what already knows how to enter a run part-way (mid-span notes
@@ -771,6 +807,8 @@
     //already cleared by whichever command brought us here)
     pausedRunKey = null;
     approachCountdown = null;
+    //a countdown held by a pause would wait forever; woken, it finds its run gone and returns
+    wakeCountdown?.();
     songTimestamp = 0;
     timeouts.forEach((timeout) => clearTimeout(timeout));
     timeouts.clear();

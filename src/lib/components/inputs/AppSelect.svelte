@@ -36,6 +36,9 @@
   const MIN_BOUND = 96;
   /** Between a list and its select, in pixels, where the list floats instead of joining it. */
   const GAP = 6;
+  /** A side of a list the room's edge moved within this many pixels of its select's side is lined
+   *  up with it: a hair apart, the two edges read as a step. */
+  const ALIGN = 2;
   /** The list's padding, in pixels (its CSS): the options' words start this much less inset. */
   const LIST_PAD = 4;
   /** How long the list takes to unroll, in ms. */
@@ -63,6 +66,7 @@
     released,
     type AnchoredLayer,
   } from '$cmp/utility/anchoredLayers';
+  import { lengthPx, shapeNeck, type Neck } from '$cmp/utility/neck';
 
   // THE APP'S SELECT, in place of the browser's <select>: the closed select keeps the App's
   // control look, and its list is the App's too, drawn in the browser's top layer (a manual
@@ -70,8 +74,10 @@
   //
   // - Attached: the open list grows out of its select, exactly as wide as it (long options wrap),
   //   below it where it fits, above where only that fits, else on the side with more room, shorter
-  //   and scrolling. It floats as a card of its own only where it could not stay joined: its select
-  //   runs past the screen's edge or the rail (freeRoom), or `fitContent` let it grow wider.
+  //   and scrolling. Where `fitContent` lets it grow wider than a narrow select (the Player's
+  //   speed), it is centred on the select, kept inside the room, and still joined: its corners
+  //   past the select's sides round. It floats as a card of its own only where it could not stay
+  //   joined: its select runs past the screen's edge or the rail (freeRoom).
   // - The picked option is a nudge of the accent and bold words; no check mark takes width.
   // - Glass from the first frame where the App's glass blurs. It opens by unrolling from its
   //   select (a clip that grows away from it) while only the options inside slide in: the blurred
@@ -126,9 +132,11 @@
     disabled?: boolean;
     /**
      * `field`, the App's control; `row`, a line of a FloatingDropdown menu, no surface of its own;
-     * `compact`, the Player's speed: centred, no chevron; `bare`, inside a field drawn around it.
+     * `compact`, the Player's speed: centred, no chevron; `bare`, inside a field drawn around it;
+     * `round`, an icon button's circle (the Zen Keyboard's), its `glyph` alone where it has one,
+     * else the picked option's label, its list always a card of its own under it.
      */
-    variant?: 'field' | 'row' | 'compact' | 'bare';
+    variant?: 'field' | 'row' | 'compact' | 'bare' | 'round';
     /** `grid`: the options as keys, `columns` to a row at most, as wide as the select (pitches). */
     layout?: 'list' | 'grid';
     columns?: number;
@@ -185,6 +193,8 @@
   /** The option picked, or the first of those picked where several may be. */
   const pickedIndex = $derived(entries.findIndex((entry) => isPick(entry.option.value)));
   const picked = $derived(multiple ? undefined : entries[pickedIndex]?.option);
+  /** A round select with a glyph shows the glyph alone, its value read out but not drawn. */
+  const glyphOnly = $derived(variant === 'round' && glyph !== undefined);
   /** Where several may be picked, the rows of a list are one column (app-select-option-stacked). */
   const stacked = $derived(multiple && layout === 'list' && entries.length > 1);
   const optionId = (index: number) => `${uid}-option-${index}`;
@@ -230,6 +240,7 @@
   const layer: AnchoredLayer = {
     close: () => close(),
     holds: (node) => pop?.contains(node) ?? false,
+    element: () => pop,
   };
 
   /** Where the list was last put, so that a frame that moves nothing writes nothing (place()). */
@@ -242,6 +253,15 @@
   } | null = null;
   /** The width the options need, measured as the list opens (fitContent). */
   let naturalWidth = 0;
+  /** The neck joining the open list to its select (fitNeck()), and its last shape, so that a frame
+   *  that moves nothing writes nothing. */
+  let neck = $state<Neck | null>(null);
+  let neckKey = '';
+  /** A round select's edge while open, and the list's corners floating and joined, in pixels,
+   *  measured as it opens. */
+  let ringWidth = 1;
+  let floatingRadius = 8;
+  let joinedRadius = 7;
   /** The letters typed to find an option, and when the last one was. */
   let typed = '';
   let typedAt = 0;
@@ -306,6 +326,7 @@
       // Already closed.
     }
     placed = null;
+    fitNeck(null);
     released(layer);
   }
 
@@ -592,15 +613,24 @@
   /** Measured once as the list opens: what does not change while it is open. */
   function measure() {
     if (!trigger || !pop || !list) return;
-    // The options' words start where the select's do: under its icon where both have one.
-    const anchor = picked?.icon !== undefined && triggerIcon ? triggerIcon : valueText;
+    // The options' words start where the select's do: under its icon where both have one. Where
+    // several may be picked, each option starts with its tick box, which goes under the icon.
+    const anchor =
+      (picked?.icon !== undefined || multiple) && triggerIcon ? triggerIcon : valueText;
     const box = anchorBox();
-    if (anchor && box && variant !== 'compact') {
+    if (anchor && box && variant !== 'compact' && variant !== 'round') {
       const from = anchor.getBoundingClientRect().left - box.left;
       list.style.setProperty('--inset', `${Math.max(LIST_PAD, from - LIST_PAD)}px`);
     } else list.style.removeProperty('--inset');
     naturalWidth = 0;
-    if (fitContent) {
+    // Its tokens in pixels, for the neck (fitNeck()): the corners of a floating list (its CSS's
+    // `.floating`) and of a joined one (the select's control radius).
+    const triggerStyle = getComputedStyle(trigger);
+    ringWidth = variant === 'round' ? lengthPx(triggerStyle.borderTopWidth) || 1 : 0;
+    floatingRadius = lengthPx('0.5rem');
+    joinedRadius = lengthPx(triggerStyle.getPropertyValue('--control-radius-small')) || 7;
+    // A round select is far narrower than any list: its list always takes its options' width.
+    if (fitContent || variant === 'round') {
       pop.style.width = 'max-content';
       naturalWidth = pop.offsetWidth;
     }
@@ -612,13 +642,40 @@
     if (!open || !box || !pop || !list) return;
     const room = freeRoom();
     const roomWidth = Math.max(0, room.right - room.left - 2 * MARGIN);
-    const width = Math.min(Math.max(box.width, naturalWidth), roomWidth);
     const scale = window.devicePixelRatio || 1;
     const snap = (pixels: number) => Math.round(pixels * scale) / scale;
-    const left = snap(
-      Math.max(room.left + MARGIN, Math.min(box.left, room.right - MARGIN - width))
+    // The select as the browser draws it: its sides on whole screen pixels, each rounded on its
+    // own, which can move its middle off the middle of its box. The list is placed against that.
+    const drawnLeft = snap(box.left);
+    const drawnRight = snap(box.right);
+    const drawnWidth = drawnRight - drawnLeft;
+    // As wide as the select as drawn, or as its options (fitContent), up to whole screen pixels so
+    // that rounding takes nothing from them.
+    const width = Math.min(
+      Math.max(drawnWidth, Math.ceil(naturalWidth * scale) / scale),
+      roomWidth
     );
-    const isJoined = Math.abs(left - box.left) < 1 && Math.abs(width - box.width) < 1;
+    // Centred on the select where it is wider, and moved back inside the room where that would
+    // pass its edge; a side that move leaves within ALIGN of the select's own lined up with it.
+    const centred = (drawnLeft + drawnRight - width) / 2;
+    let wanted = Math.max(room.left + MARGIN, Math.min(centred, room.right - MARGIN - width));
+    if (wanted !== centred) {
+      if (Math.abs(wanted - drawnLeft) < ALIGN) wanted = drawnLeft;
+      else if (Math.abs(wanted + width - drawnRight) < ALIGN) wanted = drawnRight - width;
+    }
+    const left = snap(wanted);
+    // Joined wherever it spans the select; where it is wider, the neck (fitNeck()) rounds the
+    // corners where the two meet, and its own corners past the select's sides. A bare select has
+    // no surface of its own for a wider list to hang from (a part of a field): that one joins only
+    // as wide as it, and floats wider. A round one has no straight edge to share: its list floats,
+    // joined to it by the neck.
+    const reachLeft = drawnLeft - left;
+    const reachRight = left + width - drawnRight;
+    const isJoined =
+      variant !== 'round' &&
+      reachLeft > -1 &&
+      reachRight > -1 &&
+      (variant !== 'bare' || Math.abs(width - drawnWidth) < 1);
     const gap = isJoined ? 0 : GAP;
     // A floating list has a border all round (its CSS); a joined one has none.
     const borders = isJoined ? 0 : 2;
@@ -648,6 +705,69 @@
     placed = { left, top, bottom, width, bound };
     side = opensDown ? 'down' : 'up';
     joined = isJoined;
+    fitNeck(
+      (variant === 'round' && !isJoined) || (isJoined && width - drawnWidth > 1)
+        ? {
+            box,
+            left,
+            width,
+            edgeY: top ?? window.innerHeight - (bottom ?? 0),
+            up: !opensDown,
+            border: borders / 2,
+          }
+        : null
+    );
+  }
+
+  /**
+   * The neck (neck.ts) between the open list and its select, or none (null): a round select's,
+   * whose list floats under it, its sides the list's edge carried up the circle's; and a joined
+   * list's that is wider than its select, which rounds the corners where the select meets it. The
+   * list's corners on the select's side are the neck's, written over its CSS's.
+   */
+  function fitNeck(
+    at: {
+      box: DOMRect;
+      left: number;
+      width: number;
+      edgeY: number;
+      up: boolean;
+      /** The list's border, as place() has just made it: its element shows it a frame later. */
+      border: number;
+    } | null
+  ) {
+    if (!pop) return;
+    const round = variant === 'round';
+    const drawn =
+      at === null
+        ? null
+        : shapeNeck({
+            button: at.box,
+            buttonRadius: round ? Math.min(at.box.width, at.box.height) / 2 : 0,
+            buttonEdge: ringWidth,
+            panelLeft: at.left,
+            panelRight: at.left + at.width,
+            panelEdgeY: at.edgeY,
+            up: at.up,
+            panelBorder: at.border,
+            panelRadius: round ? floatingRadius : joinedRadius,
+            edged: round,
+          });
+    const key = drawn === null ? '' : JSON.stringify(drawn);
+    if (key === neckKey) return;
+    neckKey = key;
+    neck = drawn;
+    const corners =
+      drawn === null
+        ? {}
+        : drawn.up
+          ? { bl: drawn.cornerLeft, br: drawn.cornerRight }
+          : { tl: drawn.cornerLeft, tr: drawn.cornerRight };
+    for (const corner of ['tl', 'tr', 'br', 'bl'] as const) {
+      const radius = corners[corner as keyof typeof corners];
+      if (radius === undefined) pop.style.removeProperty(`--r-${corner}`);
+      else pop.style.setProperty(`--r-${corner}`, `${Math.round(radius * 100) / 100}px`);
+    }
   }
 
   /** Whether the select is hidden, or out of the room the rail leaves (scrolled away). */
@@ -681,6 +801,13 @@
       return;
     }
     const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    // Where its neck draws its select's outline (a round select's), it does not grow: the outline
+    // would squash with it. Its options fade in alone.
+    if (neck?.edge) {
+      list.animate(appear, timing);
+      rail.animate(appear, timing);
+      return;
+    }
     pop.style.transformOrigin = side === 'down' ? 'top' : 'bottom';
     opening = pop.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
     list.animate(appear, timing);
@@ -799,6 +926,7 @@
     'app-select',
     `app-select-${variant}`,
     open && joined && variant !== 'row' && `joined-${side}`,
+    open && neck?.edge && 'app-select-outlined',
     cls,
   ]}
   {style}
@@ -817,15 +945,18 @@
   onkeydown={onKeyDown}
   onkeyup={onKeyUp}
 >
-  {#if picked?.icon !== undefined}
+  {#if picked?.icon !== undefined && !glyphOnly}
     <span bind:this={triggerIcon} class="app-select-icon" aria-hidden="true"
       >{@render icon(picked)}</span
     >
   {:else if glyph !== undefined}
     {@const Glyph = glyph}
-    <span class="app-select-icon app-select-glyph" aria-hidden="true"><Glyph /></span>
+    <span bind:this={triggerIcon} class="app-select-icon app-select-glyph" aria-hidden="true"
+      ><Glyph /></span
+    >
   {/if}
-  <span bind:this={valueText} class="app-select-value"
+  <!-- Under a round select's glyph, still there for screen readers: the value the select holds. -->
+  <span bind:this={valueText} class={['app-select-value', glyphOnly && 'app-select-value-unseen']}
     >{multiple ? summary : (picked?.label ?? placeholder)}</span
   >
   {#if previewInTrigger && picked?.preview}
@@ -833,7 +964,7 @@
       >{@render notes(picked.preview)}</span
     >
   {/if}
-  {#if variant !== 'compact'}
+  {#if variant !== 'compact' && variant !== 'round'}
     <span class="app-select-chevron" aria-hidden="true"><IconChevronDown /></span>
   {/if}
 </button>
@@ -848,7 +979,8 @@
     open && 'shown',
     side,
     joined ? 'joined' : 'floating',
-    glass && 'glass',
+    neck !== null && 'necked',
+    glass && 'app-select-pop-glass',
   ]}
   onpointerdown={keepFocus}
   onmousedown={keepFocus}
@@ -856,6 +988,30 @@
   <!-- the surface (glass where the App's glass blurs) and, over it, the edge: border, shadow, bevel -->
   <div class="app-select-glass" aria-hidden="true"></div>
   <div class="app-select-frame" aria-hidden="true"></div>
+  {#if neck}
+    <!-- The neck (fitNeck()), over the edge it opens through. -->
+    <svg
+      class="app-select-neck"
+      aria-hidden="true"
+      width={neck.width}
+      height={neck.height}
+      viewBox={neck.viewBox}
+      style:left="{neck.left}px"
+      style:top={neck.up ? 'auto' : `${neck.offset}px`}
+      style:bottom={neck.up ? `${neck.offset}px` : 'auto'}
+    >
+      <g transform={neck.up ? 'scale(1 -1)' : undefined}>
+        <path class="app-select-neck-fill" d={neck.fill} fill-rule="evenodd" />
+        {#if neck.edge !== null}
+          <path
+            class="app-select-neck-edge"
+            d={neck.edge}
+            style:stroke-width="{neck.strokeWidth}px"
+          />
+        {/if}
+      </g>
+    </svg>
+  {/if}
   <!-- The keys are the select's (onKeyDown), which keeps the focus and points at the option they
        are on: the list takes presses only. -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -970,9 +1126,12 @@
     opacity: 1;
   }
 
-  /* Pointer-only: on touch a latched hover would keep the raised surface after the tap. */
+  /* Pointer-only: on touch a latched hover would keep the raised surface after the tap. Not while
+     open: it is then its list's colour, the top of one shape with it (in a see-through theme the
+     raised surface is see-through where the list is not). In :where(), so that the variants'
+     own hover rules (a menu row's) still outrank this one as before. */
   @media (hover: hover) {
-    .app-select:not(:disabled):hover {
+    .app-select:not(:disabled):where(:not([aria-expanded='true'])):hover {
       background-color: var(--primary-layer-10);
     }
 
@@ -1041,6 +1200,77 @@
     flex: none;
   }
 
+  /* An icon button's circle and edge, as the metronome's beside it in the Zen Keyboard: its glyph
+     alone, or the picked label (a pitch) short and bold. Open, it is the top of its list's shape
+     (shapeNeck()): the list's floating surface and 1px edge, its label or icon in the accent. */
+  .app-select-round {
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    min-width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    border: 0.1rem solid var(--secondary);
+    border-radius: 50%;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .app-select-round .app-select-value {
+    flex: none;
+  }
+
+  .app-select-round .app-select-glyph {
+    width: auto;
+  }
+
+  .app-select-round .app-select-glyph :global(svg) {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  /* Over the hover's raised surface too, which this outweighs. */
+  .app-select.app-select-round[aria-expanded='true']:not(:disabled) {
+    border-width: 1px;
+    background-color: var(--floating-primary);
+    color: var(--accent);
+    box-shadow: none;
+  }
+
+  /* Its outline drawn by the neck, in one line with its list's (neck.ts, THE OUTLINE): its own
+     edge, as wide, so nothing moves, is left transparent. */
+  .app-select.app-select-outlined {
+    border-color: transparent;
+  }
+
+  /* In the list's top layer, reaching out of its box to the circle; it takes no presses, which go
+     to the circle under it. Its surface and edge are the floating list's (THE LIST below). */
+  .app-select-neck {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .app-select-neck-fill {
+    fill: var(--pop-solid);
+  }
+
+  .app-select-neck-edge {
+    fill: none;
+    stroke: var(--secondary);
+    stroke-width: 1px;
+  }
+
+  .app-select-value-unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* Inside a field drawn around it: the field's surface and words. */
   .app-select-bare {
     align-self: stretch;
@@ -1096,6 +1326,8 @@
     display: block;
   }
 
+  /* The edge it shares with its select is square; where it is wider than the select, the neck
+     (fitNeck()) writes its corners past the select's sides over these. */
   .app-select-pop.joined.down {
     --r-tl: 0px;
     --r-tr: 0px;
@@ -1138,7 +1370,9 @@
      see-through over a blur of what lies under it. As the list opens (unroll()) it grows with it,
      its own clip unchanged, and nothing it is inside fades or is clipped: either would cut its blur
      off from the page until it ended. */
-  .app-select-pop.glass {
+  /* Its own class, not App.css's `.glass` utility: named that, the list took the utility's shadow
+     (a light line along its top, square past its round corners) and a second blur over its box. */
+  .app-select-pop.app-select-pop-glass {
     --pop-bg: color-mix(in oklab, var(--pop-solid) 94%, transparent);
     --pop-blur: blur(12px) saturate(1.2);
   }
@@ -1226,6 +1460,20 @@
   .app-select-pop.joined.up .app-select-list {
     padding-bottom: 0.2rem;
     border-bottom: 1px solid color-mix(in oklab, var(--primary-text) 12%, transparent);
+  }
+
+  /* Wider than its select, the neck carrying the select into it (fitNeck()): no line where the two
+     meet, which past the select's sides read as the top of a card of its own. */
+  .app-select-pop.joined.necked .app-select-list {
+    border-color: transparent;
+  }
+
+  /* And solid, as its select and the neck are: see-through, what it covers next to the select
+     showed in it as a line along the joint (the mini player bar's edge, under the Sheet
+     Visualizer's speed). */
+  .app-select-pop.app-select-pop-glass.joined.necked {
+    --pop-bg: var(--pop-solid);
+    --pop-blur: none;
   }
 
   /* Where more options are hidden by a list shortened to fit, its edge fades. */
@@ -1482,6 +1730,12 @@
 
   .app-select-list.grid .app-select-label {
     flex: none;
+  }
+
+  /* Under a round select, which gives it no width to fill: `columns` keys to a row. */
+  .app-select-pop-round .app-select-list.grid {
+    width: calc(var(--columns) * 2.6rem + (var(--columns) - 1) * 4px + 8px);
+    max-width: 100%;
   }
 
   .app-select-list.grid .app-select-option.wide {

@@ -90,7 +90,7 @@
       shownName(accountStore.state, accountStore.ownProfile)
     );
     if (ret.kind === 'signed-in') {
-      logger.success(musicText(message));
+      logger.success(t('music:signed_in'), musicText(message));
       if (
         ret.first &&
         accountStore.state.kind === 'signed-in' &&
@@ -104,7 +104,7 @@
         });
       }
     } else {
-      logger.error(musicText(message));
+      logger.error(t('account:not_signed_in'), musicText(message));
     }
   }
 

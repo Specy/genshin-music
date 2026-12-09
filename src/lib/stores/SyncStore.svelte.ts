@@ -37,7 +37,7 @@ class SyncStore {
     for (const folder of state.refusedFolders) {
       if (this.saidFolders.has(folder.id)) continue;
       this.saidFolders.add(folder.id);
-      logger.warn(t('places:folder_not_taken', { name: folder.name }));
+      logger.warn(t('toast:folder_kept_here'), t('places:folder_not_taken', { name: folder.name }));
     }
   }
 

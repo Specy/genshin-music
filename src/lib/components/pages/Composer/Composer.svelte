@@ -437,7 +437,7 @@
     getLayers: () => layers,
     setLayers: (nextLayers) => (layers = nextLayers),
     isMounted: () => mounted,
-    onLoadError: () => logger.error(t('logs:error_loading_instrument')),
+    onLoadError: () => logger.error(t('toast:instrument_not_loaded')),
     //ADR-0006 resync-on-mutation: an instrument swap replaces the layer that would sound the
     //committed window, and only NOW does the loaded replacement exist to recommit through.
     onSynced: () => resyncPlayback(),
@@ -869,12 +869,21 @@
    */
   function countActivity() {
     changes++;
-    if (!suppressAutoSave && changes > 5 && settings.autosave.value) {
-      //TODO maybe add here that songs which arent saved dont get autosaved
-      if (song.name !== 'Untitled') {
-        updateSong(song, null);
-      }
+    if (!suppressAutoSave && changes > 5 && autoSaves()) {
+      updateSong(song, null);
     }
+  }
+
+  /**
+   * Whether autosave looks after the open song: the setting is on AND the song is already in the
+   * library. One that is not - a new Untitled song, a MIDI preview, a recorded song opened as
+   * "- Composed" - can only be saved by naming it, so it is never saved unasked: editing leaves it
+   * be, and leaving, loading and exporting ask about it as they would with the setting off, "Don't
+   * save" included. Asking for the name straight away instead would leave a cancel nowhere to go
+   * but back to the page.
+   */
+  function autoSaves(): boolean {
+    return settings.autosave.value && song.id !== null && song.name !== 'Untitled';
   }
 
   function handleMidi([eventType, note, velocity]: MIDIEvent) {
@@ -1013,6 +1022,7 @@
     if (songLocked) return;
     if (song.instruments.length >= NoteLayer.MAX_LAYERS)
       return logger.error(
+        t('toast:too_many_layers'),
         t('composer:cant_add_more_than_n_layers', { max_layers: NoteLayer.MAX_LAYERS })
       );
     song.addInstrument(game.instruments.list[0]);
@@ -2276,7 +2286,7 @@
       }
       if (!parsed) return;
       if (!preview && songIsDirty) {
-        let confirm = settings.autosave.value && song.name !== 'Untitled';
+        let confirm = autoSaves();
         if (!confirm) {
           //TODO is there a reason why this was not cancellable before?
           const promptResult = await asyncConfirm(
@@ -2316,7 +2326,7 @@
       void syncInstruments().then(() => timed?.('composer'));
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:error_loading_song'));
+      logger.error(t('toast:song_not_loaded'));
     }
   }
 
@@ -2513,7 +2523,7 @@
     // was under way is still unsaved when it ends, and is saved too; the question comes back only
     // should edits keep coming.
     for (let saves = 0; songIsDirty; saves++) {
-      if ((saves === 0 && !settings.autosave.value) || saves >= 3) {
+      if ((saves === 0 && !autoSaves()) || saves >= 3) {
         const shouldSave = await asyncConfirm(
           t('question:unsaved_song_save', { song_name: song.name }),
           true
@@ -2901,7 +2911,7 @@
   async function downloadSong(songToDownload: SerializedSong, as: 'song' | 'midi') {
     try {
       if (songToDownload.id === song.id) {
-        if (settings.autosave.value) {
+        if (autoSaves()) {
           await updateSong(song);
           songToDownload = song.serialize();
         } else {
@@ -2925,7 +2935,10 @@
         fileService.downloadSong([file], `${songName}.${APP_NAME.toLowerCase()}sheet`);
         logger.success(t('logs:song_downloaded'));
         if (droppedNotes > 0)
-          logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
+          logger.warn(
+            t('toast:notes_left_out'),
+            t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+          );
         emit('composer.song.downloaded');
         emit('composer.export.finished', { detail: 'json' });
       } else if (as === 'midi') {
@@ -2959,10 +2972,10 @@
       if (song.id === null || song.name === 'Untitled') {
         //never stored, so there is no saved version to fall back on and nothing updateSong could
         //write without stopping to ask for a name mid-export: what is on screen is what goes out
-        logger.warn(t('logs:exporting_unsaved_song'));
+        logger.warn(t('toast:song_not_saved_yet'), t('logs:exporting_unsaved_song'));
         return exportAudio(song, song.name, exportStage);
       }
-      if (settings.autosave.value) {
+      if (autoSaves()) {
         await updateSong(song);
         return exportAudio(song, song.name, exportStage);
       }
@@ -2984,7 +2997,7 @@
       await exportAudio(parsed, parsed.name, exportStage);
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:error_exporting_song_audio'));
+      logger.error(t('toast:audio_not_exported'));
     }
   }
 

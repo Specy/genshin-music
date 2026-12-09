@@ -52,7 +52,7 @@ function show<Props extends Record<string, unknown>>(component: Component<Props>
 }
 
 const text = (element: Element | null = target) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const fileOf = (name: string) => new File([encodeSongFile({...buildComposedSong().serialize(), name})], 'song.json.gz', {type: 'application/gzip'})
 const noop = () => {}
 /** A row's name, without its tooltip. */

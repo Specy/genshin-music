@@ -21,7 +21,7 @@
 
   async function selectAsAudioSong() {
     const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error('Could not find song');
+    if (!song) return logger.error(t('logs:could_not_find_song'));
     onClick(song);
   }
 </script>

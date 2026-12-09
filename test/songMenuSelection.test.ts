@@ -376,7 +376,7 @@ describe('the actions of a Selection', () => {
         expect(await songService.getSongById(ids['Above the Clouds'])).toBeNull()
         expect(await songService.getSongById(ids['Basement Tapes'])).toBeNull()
         expect(await songService.getSongById(ids['Cold Harbour'])).not.toBeNull()
-        expect(logger.toasts.map(toast => toast.text)).toContain('Songs deleted: 2')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Songs deleted: 2')
     })
 
     it('an action finishing after its Selection was closed leaves a newer Selection open', async () => {
@@ -426,6 +426,6 @@ describe('the actions of a Selection', () => {
         await vi.waitFor(() => expect(strip()).toBeNull())
         expect((await songService.getSongById(ids['Above the Clouds']))?.folderId).toBe(FOLDER_ID)
         expect((await songService.getSongById(ids['Basement Tapes']))?.folderId).toBe(FOLDER_ID)
-        expect(logger.toasts.map(toast => toast.text)).toContain('Songs moved: 2')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Songs moved: 2')
     })
 })

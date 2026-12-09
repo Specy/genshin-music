@@ -166,11 +166,20 @@ export class ReviewDraft {
     }
   }
 
-  private say(text: string, kind: 'success' | 'error', toast: boolean = true): void {
+  /**
+   * Says `text` on the card, and as a toast unless `toast` is false: a short success as the
+   * toast's heading, an error under the heading of what did not happen (`heading`).
+   */
+  private say(
+    text: string,
+    kind: 'success' | 'error',
+    toast: boolean = true,
+    heading: string = t('toast:review_not_saved')
+  ): void {
     this.said = text;
     if (!toast) return;
     if (kind === 'success') logger.success(text);
-    else logger.error(text);
+    else logger.error(heading, text);
   }
 
   private take(review: OwnReview | null): void {
@@ -294,7 +303,7 @@ export class ReviewDraft {
       return;
     }
     this.sending = null;
-    this.say(errorText(answer.error), 'error');
+    this.say(errorText(answer.error), 'error', true, t('toast:review_not_removed'));
   };
 
   /**
@@ -321,7 +330,13 @@ export class ReviewDraft {
         sent === null ? t('library_song:review_removed') : t('library_song:review_saved'),
         'success'
       );
-    else this.say(t('library:no_answer'), 'error');
+    else
+      this.say(
+        t('library:no_answer'),
+        'error',
+        true,
+        t(sent === null ? 'toast:review_not_removed' : 'toast:review_not_saved')
+      );
     if (!sameScores(scoresOf(before), now)) this.changed();
   }
 

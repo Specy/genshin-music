@@ -28,6 +28,9 @@ import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
 import type { VsrgAccuracyBounds, VsrgHitObject } from '$core/Songs/VsrgSong.svelte';
 import type { VsrgKeyboardLayout } from './VsrgPlayerKeyboard.svelte';
 import { VsrgPlayerCache } from './VsrgPlayerCache';
+import { vsrgRunStartMs } from './runStart';
+import { COMBO_BREAK_MIN } from '$lib/audio/VsrgEffectSounds';
+import { HitObjectStatus, pressTarget, releaseTarget } from './pressTarget';
 
 export type VsrgPlayerCanvasColors = {
   background_plain: [string, number];
@@ -67,13 +70,6 @@ export const defaultVsrgPlayerSizes: VsrgPlayerCanvasSizes = {
   verticalOffset: 0,
 };
 
-export enum HitObjectStatus {
-  Idle,
-  Pressed,
-  Missed,
-  Hit,
-}
-
 export class RenderableHitObject {
   hitObject: VsrgHitObject;
   color: string = '#FFFFFF';
@@ -105,9 +101,18 @@ export interface VsrgPlayerRendererState {
 }
 
 export interface VsrgPlayerRendererCallbacks {
+  /**
+   * Where the run is, in ms, as it is heard (VsrgRunAudio, ADR-0026): what each frame draws at and
+   * each press is judged against. The frame loop only decides when to look.
+   */
+  runPositionMs: () => number;
   onSizeChange: (sizes: VsrgPlayerCanvasSizes) => void;
   onTick: (timestamp: number) => void;
   playHitObject: (hitObject: VsrgHitObject, instrumentIndex: number) => void;
+  /** A press hit no note: none waiting in its lane was in reach. */
+  onEmptyPress: () => void;
+  /** A miss ended a combo of COMBO_BREAK_MIN or more. */
+  onComboBreak: () => void;
   onTimestampChange: (timestamp: number) => void;
 }
 
@@ -288,9 +293,8 @@ export class VsrgPlayerRenderer {
     vsrgPlayerStore.resetScore();
     const { scrollSpeed } = this.state;
     if (type === 'play' && song) {
-      const countDown = 3000 / 2;
       this.song = song;
-      this.timestamp = -countDown - scrollSpeed;
+      this.timestamp = vsrgRunStartMs(scrollSpeed);
       this.renderableHitObjects = [];
       song.startPlayback(0);
       this.calculateSizes();
@@ -330,45 +334,51 @@ export class VsrgPlayerRenderer {
   // ThrottledEventLoop tick (whose validateHitObjects call ends in a real draw()). Flagged, not
   // fixed - don't add a draw() call here for "responsiveness" without checking the timing.
   private handleKeyboard = (key: KeyboardKey, type: VsrgKeyboardPressType) => {
-    // A PAUSED RUN JUDGES NOTHING. The clock stands still while it is paused (handleTick), so a
+    // A PAUSED RUN JUDGES NOTHING. The run's clock stands still while it is paused, so a
     // press would be judged against the frozen moment: a note sitting on its ring would score
     // Amazing with the run stopped. A key let go during the pause leaves a hold that was held as
     // it stood: pressing again after the countdown takes it up, and letting go at its end scores it.
     if (!this.state.isPlaying) return;
     const { renderableHitObjects, accuracy } = this;
-    const timestamp = this.judgeTime(this.timestamp);
-    // rho = renderable hit object
-    const rho = renderableHitObjects.find((r) => r.hitObject.index === key.index);
-    if (!rho) return;
+    // The run's clock at the press itself, not at the last frame drawn: a press is judged as
+    // finely as the audio clock reads, however far apart the frames are.
+    const timestamp = this.judgeTime(this.callbacks.runPositionMs());
+    // which note it is for: see pressTarget.ts
     if (type === 'down') {
-      const isInRange = isNumberCloseTo(rho.hitObject.timestamp, timestamp, accuracy);
-      const isIdle = rho.status === HitObjectStatus.Idle;
-      if (isInRange && isIdle) {
-        if (!rho.hitObject.isHeld) {
-          rho.status = HitObjectStatus.Hit;
-        } else {
-          rho.status = HitObjectStatus.Pressed;
-        }
-        this.callbacks.playHitObject(rho.hitObject, rho.instrumentIndex);
-        vsrgPlayerStore.incrementScore(
-          this.getHitRating(rho.hitObject, timestamp),
-          timestamp - rho.hitObject.timestamp
-        );
+      const target = pressTarget(renderableHitObjects, key.index, timestamp, accuracy);
+      if (target.kind === 'taken') return;
+      if (target.kind === 'empty') {
+        this.callbacks.onEmptyPress();
+        return;
       }
+      const rho = target.note;
+      rho.status = rho.hitObject.isHeld ? HitObjectStatus.Pressed : HitObjectStatus.Hit;
+      this.callbacks.playHitObject(rho.hitObject, rho.instrumentIndex);
+      vsrgPlayerStore.incrementScore(
+        this.getHitRating(rho.hitObject, timestamp),
+        timestamp - rho.hitObject.timestamp
+      );
     }
     if (type === 'up') {
-      if (rho.hitObject.isHeld) {
-        if (
-          isNumberCloseTo(rho.hitObject.timestamp + rho.hitObject.holdDuration, timestamp, accuracy)
-        ) {
-          rho.status = HitObjectStatus.Hit;
-        } else {
-          rho.status = HitObjectStatus.Missed;
-          vsrgPlayerStore.incrementScore('miss');
-        }
+      const rho = releaseTarget(renderableHitObjects, key.index);
+      if (!rho) return;
+      if (
+        isNumberCloseTo(rho.hitObject.timestamp + rho.hitObject.holdDuration, timestamp, accuracy)
+      ) {
+        rho.status = HitObjectStatus.Hit;
+      } else {
+        rho.status = HitObjectStatus.Missed;
+        this.miss();
       }
     }
   };
+
+  /** Scores a miss, and says so when it ended a combo long enough to be sounded. */
+  private miss(): void {
+    const broken = vsrgPlayerStore.score.combo;
+    vsrgPlayerStore.incrementScore('miss');
+    if (broken >= COMBO_BREAK_MIN) this.callbacks.onComboBreak();
+  }
 
   // Bound to the resize listener and called directly at mount/song-pick.
   private calculateSizes = () => {
@@ -461,10 +471,12 @@ export class VsrgPlayerRenderer {
   };
 
   // The ThrottledEventLoop-driven playback tick.
-  private handleTick = (_elapsed: number, sinceLast: number) => {
+  private handleTick = () => {
     const { isPlaying, scrollSpeed } = this.state;
     if (!isPlaying) return;
-    const timestamp = this.timestamp + sinceLast;
+    // Read off the audio clock, never added up from the frames' own steps: a late frame draws
+    // where the sound is, not where the frames would have got to.
+    const timestamp = this.callbacks.runPositionMs();
     const tracks = this.song.tickPlayback(timestamp + scrollSpeed + this.sizes.height);
     const toAdd = tracks
       .map((track, i) => {
@@ -508,7 +520,7 @@ export class VsrgPlayerRenderer {
       const isIdle = ro.status === HitObjectStatus.Idle;
       if (!key.isPressed && isIdle && ro.hitObject.timestamp < judged - accuracy) {
         ro.status = HitObjectStatus.Missed;
-        vsrgPlayerStore.incrementScore('miss');
+        this.miss();
         continue;
       }
       if (key.isPressed && ro.status === HitObjectStatus.Pressed) {
@@ -517,7 +529,7 @@ export class VsrgPlayerRenderer {
         ro.heldScoreTimeout -= timestamp - previousTimestamp;
         if (pressedTooLong) {
           ro.status = HitObjectStatus.Missed;
-          vsrgPlayerStore.incrementScore('miss');
+          this.miss();
         } else {
           if (ro.heldScoreTimeout <= 0) {
             ro.heldScoreTimeout = 300;

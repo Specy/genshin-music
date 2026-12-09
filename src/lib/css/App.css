@@ -837,13 +837,17 @@ html:has(.default-page-scroll) {
   width: var(--menu-size);
   background-color: var(--primary);
   height: 100%;
-  border-right: solid 2px var(--secondary);
+  /* The edge on the panel's side is a line drawn INSIDE the rail (an inset shadow over 2px of
+     padding), not a border: the open tab (`.menu-tab`, below) is a child, clipped to the padding
+     box by the rail's own scroll, and a line inside that box is one it can cover - so the tab runs
+     into its panel with nothing between them. Turned to the top edge in the portrait block. */
+  box-shadow: inset -2px 0 0 var(--secondary);
   gap: 0.5rem;
   border-left: solid 2px var(--secondary);
   align-items: center;
   justify-content: flex-end;
   flex-direction: column;
-  padding: 0.4rem 0;
+  padding: 0.4rem 2px 0.4rem 0;
   max-height: 100%;
   overflow-y: auto;
   z-index: 15;
@@ -872,14 +876,16 @@ html:has(.default-page-scroll) {
    it - ComposerTools and MidiParser both use 0.9 - and the `-rgb` twin is minted per theme colour by
    ThemeVars.svelte. It carries no alpha of its own, so a theme that authored one into its
    `menu_background` lands on 0.9 here like all the others, which is also what keeps the text legible
-   on the two themes that had gone as far as 0.72. */
+   on the two themes that had gone as far as 0.72.
+   The alpha is `--side-menu-alpha` (`.menu-wrapper`) because the rail's open tab (`.menu-tab`)
+   works out the colour the panel shows from it. */
 .side-menu {
   width: var(--panel-size);
   border-radius: 0.3rem;
   border-top-left-radius: unset;
   border-bottom-left-radius: unset;
   height: 100%;
-  background-color: rgba(var(--menu-background-rgb), 0.9);
+  background-color: rgba(var(--menu-background-rgb), var(--side-menu-alpha));
   color: var(--menu-background-text);
   /* No padding above or below: `--side-menu-pad-y` is the scroller's own (`.panel-content-wrapper`),
      so content scrolled past it fades out at the panel's edge instead of being cut a padding short
@@ -887,7 +893,12 @@ html:has(.default-page-scroll) {
   --side-menu-pad-y: 1rem;
   padding: 0 1rem;
   display: flex;
-  left: calc(var(--panel-size) * -1);
+  /* PLACED BY LAYOUT, AGAINST THE RAIL, not moved there by a transform: the rail's edge is placed
+     by layout, and an edge a transform places is not snapped as layout's are, so where the rail is
+     a fraction of a pixel wide (3.6rem on a phone, 57.6px) the two edges shared a device pixel and
+     the panel showed through the faded rail's open tab as a light hairline (2026-12-09). Placed
+     the same way, they snap to the same pixel. */
+  left: var(--menu-size);
   position: fixed;
   /* THE OPENING, as the App's selects open (AppSelect): the panel stands where it stands open in
      both states, its blur on from the first frame, and grows out of the rail, from 85% of its width
@@ -895,8 +906,9 @@ html:has(.default-page-scroll) {
      fade out, and is hidden once they have (visibility, so nothing in a closed panel takes the
      focus). Transform and opacity alone, which the compositor runs on its own: the blurred surface
      is never faded as it opens (that would show its blur only at the end, as `delayBackdrop` did
-     here), and nothing that lays the page out differs between the two states. */
-  transform: translateX(calc(var(--panel-size) + var(--menu-size))) scaleX(0.85);
+     here), and nothing that lays the page out differs between the two states. Open, the transform
+     is `none`, so it stands snapped to the rail (above). */
+  transform: scaleX(0.85);
   transform-origin: left center;
   opacity: 0;
   visibility: hidden;
@@ -918,7 +930,7 @@ html:has(.default-page-scroll) {
 }
 
 .side-menu-open {
-  transform: translateX(calc(var(--panel-size) + var(--menu-size))) scaleX(1);
+  transform: none;
   opacity: 1;
   visibility: visible;
   /* Opening, the surface is there at once, blurred: only the grow runs (and what is in it fades). */
@@ -942,7 +954,7 @@ html:has(.default-page-scroll) {
 
 @media (prefers-reduced-motion: reduce) {
   .side-menu {
-    transform: translateX(calc(var(--panel-size) + var(--menu-size)));
+    transform: none;
   }
 }
 
@@ -971,10 +983,10 @@ html:has(.default-page-scroll) {
 }
 
 /* Pointer-only for the reason given at `.app-button:hover`, and this rail is where a stuck
-   highlight would cost the most: it is mounted on every page, and its plate is one step off
-   `.menu-item-active`'s, so a tapped item would go on claiming its panel was open. */
+   highlight would cost the most: it is mounted on every page, so a tapped item would go on standing
+   out from the others. Not on the open tab (`.menu-item-active`), whose plate is its tab. */
 @media (hover: hover) {
-  .menu-item:hover:not(:disabled) {
+  .menu-item:hover:not(:disabled):not(.menu-item-active) {
     background-color: var(--primary-layer-15);
   }
 }
@@ -990,8 +1002,147 @@ html:has(.default-page-scroll) {
   opacity: 0.6;
 }
 
+/* THE OPEN TAB. The item whose panel is open (`.menu-item-active`, MenuItem.svelte) becomes a tab
+   of that panel: the panel's colour, run out to the rail's edge on the panel's side with no line
+   between them (`.menu`'s inset edge, above) and curving into that edge above and below. It used to
+   be a plate one shade off the others, which read as nothing on a phone, while the home button's
+   border read as the selected one (user, 2026-12-09).
+   Drawn under the glyph (`isolation` + z-index -1) by the item's ::before: the tab and its two
+   concave joins, which curve it into the rail's edge. It stands on every item, folded into the
+   edge, and grows out of it as the panel grows out of the rail, with the panel's timing
+   (`.side-menu`): switching panels, the old tab folds back as the new one grows.
+   `.menu-tab` rather than `.menu-item`: only MenuItem opens a panel, and a `position` on every rail
+   button would tie with `.close-home`'s (Home.svelte).
+   `--menu-tab-reach`: from the item's side to the rail's outer edge (the content's free width on
+   either side of the 2.8rem item, plus the 2px edge). Restated for the portrait bar.
+   THE RAIL'S EDGE RUNS AROUND THE TAB (user, 2026-12-09): the line between the rail and the panel
+   leaves the rail's edge through the upper join, goes round the tab and comes back through the
+   lower one, so the tab and the panel read as one surface outlined against the rail.
+   ALL OF IT IS GRADIENTS IN ONE BOX, for the line to come out one width and unbroken. The rail's
+   edge is a shadow, drawn at its exact width; a border is rounded to whole device pixels, so at a
+   125% display a 2px border was 2 pixels beside the rail's 2.5, and the joins, gradients in a box of
+   their own, met neither (user's screenshot, 2026-12-09). Here every edge of the line is a stop
+   measured in the same box, the joins and corners as rings (`--menu-tab-ring`/`-corner`), the
+   straight runs as bands, each blended over `--menu-tab-aa` either side of its edge. The tiles
+   are laid so that any tile's own edge falls where the colour on both sides is the same: the joins
+   are anchored on the rail's edge (the box's right) and run a pixel into the tab, the corners
+   reach out to the box's edges. */
+.menu {
+  --menu-tab-reach: calc((var(--menu-size) - 4px - 2.8rem) / 2 + 2px);
+  --menu-tab-join: 0.4rem;
+  --menu-tab-radius: 0.5rem;
+  /* The rail's edge line (`.menu`'s inset shadow and the portrait bar's), drawn round the tab. */
+  --menu-tab-edge: 2px;
+  --menu-tab-aa: 0.25px;
+}
+
+/* THE TAB'S FILL IS THE COLOUR THE PANEL IS SEEN AS, worked out rather than drawn the same way: the
+   panel is see-through (`--side-menu-alpha`) over the PAGE, the tab would be over the RAIL, so the
+   same see-through fill came out a different colour on each, by theme, and let the rail's edge line
+   show through the tab. So the tab is opaque, in the colour the panel shows:
+   - A rail drawn faded (`--menu-opacity`, MenuSidebar's `opacity`: the player's 0.9) fades its tab
+     over the same page the panel lies on. The fill takes the menu colour at the panel's alpha
+     DIVIDED by the rail's, so seen through the fade it is the panel's colour again; where the two
+     are equal that is the menu colour itself and the page drops out - exact on every theme.
+   - What is left of the page is taken as its own colour (`--html-background`). Over a theme's
+     image or the page's content the panel shows them a tenth through, so there the tab is that
+     colour give or take a few levels. Measured 2026-12-09 on the Sky themes: within 1 level on
+     plain pages, up to 8 on the Composer and Zen Keyboard with an image; the image's average
+     colour, tried first, came out further off (what lies next to the rail is rarely the image's
+     average). */
+.menu-tab {
+  --menu-tab-fill: color-mix(
+    in srgb,
+    rgb(var(--menu-background-rgb))
+      min(100%, calc(var(--side-menu-alpha) / var(--menu-opacity, 1) * 100%)),
+    var(--html-background)
+  );
+  /* A join's stops, from its circle's centre: the rail inside the radius, then the line, then the
+     tab. */
+  --menu-tab-ring:
+    transparent calc(var(--menu-tab-join) - var(--menu-tab-aa)),
+    var(--secondary) calc(var(--menu-tab-join) + var(--menu-tab-aa)),
+    var(--secondary) calc(var(--menu-tab-join) + var(--menu-tab-edge) - var(--menu-tab-aa)),
+    var(--menu-tab-fill) calc(var(--menu-tab-join) + var(--menu-tab-edge) + var(--menu-tab-aa));
+  /* A rounded corner's: the tab inside, then the line, then the rail. */
+  --menu-tab-corner:
+    var(--menu-tab-fill) calc(var(--menu-tab-radius) - var(--menu-tab-edge) - var(--menu-tab-aa)),
+    var(--secondary) calc(var(--menu-tab-radius) - var(--menu-tab-edge) + var(--menu-tab-aa)),
+    var(--secondary) calc(var(--menu-tab-radius) - var(--menu-tab-aa)),
+    transparent calc(var(--menu-tab-radius) + var(--menu-tab-aa));
+  /* A straight run's, from the tab's closed side: the line, then the tab. */
+  --menu-tab-side:
+    var(--secondary) calc(var(--menu-tab-edge) - var(--menu-tab-aa)),
+    var(--menu-tab-fill) calc(var(--menu-tab-edge) + var(--menu-tab-aa));
+  /* Across the tab from the box's edge to the other, the joins standing out on either side: the
+     rail, the line, the tab, the line, the rail. */
+  --menu-tab-across:
+    transparent calc(var(--menu-tab-join) - var(--menu-tab-aa)),
+    var(--secondary) calc(var(--menu-tab-join) + var(--menu-tab-aa)),
+    var(--secondary) calc(var(--menu-tab-join) + var(--menu-tab-edge) - var(--menu-tab-aa)),
+    var(--menu-tab-fill) calc(var(--menu-tab-join) + var(--menu-tab-edge) + var(--menu-tab-aa)),
+    var(--menu-tab-fill)
+      calc(100% - var(--menu-tab-join) - var(--menu-tab-edge) - var(--menu-tab-aa)),
+    var(--secondary) calc(100% - var(--menu-tab-join) - var(--menu-tab-edge) + var(--menu-tab-aa)),
+    var(--secondary) calc(100% - var(--menu-tab-join) - var(--menu-tab-aa)),
+    transparent calc(100% - var(--menu-tab-join) + var(--menu-tab-aa));
+  /* A join's tile: as wide as its ring out from the edge, and a pixel longer into the tab, so the
+     straight run it bends the line off is covered to the end. */
+  --menu-tab-join-tile: calc(var(--menu-tab-join) + var(--menu-tab-edge));
+  --menu-tab-join-tile-long: calc(var(--menu-tab-join) + var(--menu-tab-edge) + 1px);
+  --menu-tab-corner-tile: calc(var(--menu-tab-join) + var(--menu-tab-radius));
+  position: relative;
+  isolation: isolate;
+}
+
+/* The box: the item and a join's height above and below it, out to the rail's edge. Top layer
+   first: the two joins, the two rounded corners, the closed side between the corners, and the
+   top and bottom runs with the tab between them. */
+.menu-tab::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: right center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform 240ms cubic-bezier(0.3, 0.6, 0.3, 1),
+    opacity 240ms cubic-bezier(0.3, 0.6, 0.3, 1);
+  inset: calc(var(--menu-tab-join) * -1) calc(var(--menu-tab-reach) * -1)
+    calc(var(--menu-tab-join) * -1) 0;
+  background:
+    radial-gradient(circle at 0 0, var(--menu-tab-ring)) right top / var(--menu-tab-join-tile)
+      var(--menu-tab-join-tile-long) no-repeat,
+    radial-gradient(circle at 0 100%, var(--menu-tab-ring)) right bottom / var(--menu-tab-join-tile)
+      var(--menu-tab-join-tile-long) no-repeat,
+    radial-gradient(circle at 100% 100%, var(--menu-tab-corner)) left top / var(--menu-tab-radius)
+      var(--menu-tab-corner-tile) no-repeat,
+    radial-gradient(circle at 100% 0, var(--menu-tab-corner)) left bottom / var(--menu-tab-radius)
+      var(--menu-tab-corner-tile) no-repeat,
+    linear-gradient(to right, var(--menu-tab-side)) left 0 top var(--menu-tab-corner-tile) /
+      var(--menu-tab-radius) calc(100% - 2 * var(--menu-tab-corner-tile)) no-repeat,
+    linear-gradient(to bottom, var(--menu-tab-across)) left var(--menu-tab-radius) top 0 /
+      calc(100% - var(--menu-tab-radius)) 100% no-repeat;
+}
+
 .menu-item-active {
-  background-color: var(--primary-layer-20);
+  background-color: transparent;
+  color: var(--menu-background-text);
+}
+
+/* Two classes, so the portrait block's folded state (one class) never outranks it. */
+.menu-tab.menu-item-active::before {
+  transform: none;
+  opacity: 1;
+}
+
+/* Two classes for the same reason: it has to hold over the portrait block's folded state too. */
+@media (prefers-reduced-motion: reduce) {
+  .menu .menu-tab::before {
+    transform: none;
+    transition: opacity 240ms cubic-bezier(0.3, 0.6, 0.3, 1);
+  }
 }
 
 /* The rail's start slot (see `.menu` above): an auto margin on the side facing the rest eats all
@@ -1077,6 +1228,8 @@ html:has(.default-page-scroll) {
 }
 
 .menu-wrapper {
+  /* The side panel's opacity (`.side-menu`), read by the open tab too (`.menu-tab`). */
+  --side-menu-alpha: 0.9;
   position: fixed;
   left: 0;
   top: 0;
@@ -1183,7 +1336,8 @@ html:has(.default-page-scroll) {
   .menu {
     width: var(--menu-size);
     gap: 0.4rem;
-    padding: 0.3rem 0;
+    /* 2px on the right: the inset edge's room (base `.menu`). */
+    padding: 0.3rem 2px 0.3rem 0;
   }
 
   .side-menu {
@@ -1261,10 +1415,12 @@ html:has(.default-page-scroll) {
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 0 0.4rem;
+    /* The edge turns to the top, drawn inside the bar as the column's is (base `.menu`), so the
+       open tab can run up through it into the sheet. */
+    padding: 2px 0.4rem 0;
     border-left: none;
-    border-right: none;
-    border-top: solid 2px var(--secondary);
+    box-shadow: inset 0 2px 0 var(--secondary);
+    --menu-tab-reach: calc((var(--menu-size) - 2px - 2.8rem) / 2 + 2px);
     /* The theme's primary, at least 80% opaque (ThemeVars.svelte): the bar lies over the page the
        way the landscape rail does not, and a see-through theme let the page read through it. */
     background-color: var(--menu-bar-background);
@@ -1309,13 +1465,35 @@ html:has(.default-page-scroll) {
     min-width: 2.8rem;
   }
 
-  /* THE PANEL BECOMES A BOTTOM SHEET, by the landscape trick turned through 90 degrees: landscape
-     places it one panel-width off the LEFT edge (`left: calc(var(--panel-size) * -1)`) and moves
-     it in by its own width plus the rail's; portrait places it one full height BELOW the viewport
-     (`top: 100%`, so the sheet's top edge starts on the bottom edge) and moves it up by its own
-     height plus the bar's. It stands there open and closed alike, and grows up out of the bar as
-     the side panel grows out of the rail (the base rule's opening); its size and padding are the
-     same in both states, so nothing is laid out again as it opens or closes.
+  /* The open tab (base `.menu-tab`) turned through 90 degrees: it runs UP into the sheet, grows
+     down out of the bar's top edge, and its joins curve into that edge left and right. The same
+     layers, turned: the joins anchored on the bar's top, the corners reaching out to the box's
+     sides, the closed side along the bottom. */
+  .menu-tab::before {
+    transform-origin: center top;
+    transform: scaleY(0);
+    inset: calc(var(--menu-tab-reach) * -1) calc(var(--menu-tab-join) * -1) 0;
+    background:
+      radial-gradient(circle at 0 100%, var(--menu-tab-ring)) left top /
+        var(--menu-tab-join-tile-long) var(--menu-tab-join-tile) no-repeat,
+      radial-gradient(circle at 100% 100%, var(--menu-tab-ring)) right top /
+        var(--menu-tab-join-tile-long) var(--menu-tab-join-tile) no-repeat,
+      radial-gradient(circle at 100% 0, var(--menu-tab-corner)) left bottom /
+        var(--menu-tab-corner-tile) var(--menu-tab-radius) no-repeat,
+      radial-gradient(circle at 0 0, var(--menu-tab-corner)) right bottom /
+        var(--menu-tab-corner-tile) var(--menu-tab-radius) no-repeat,
+      linear-gradient(to top, var(--menu-tab-side)) left var(--menu-tab-corner-tile) bottom 0 /
+        calc(100% - 2 * var(--menu-tab-corner-tile)) var(--menu-tab-radius) no-repeat,
+      linear-gradient(to right, var(--menu-tab-across)) left top / 100%
+        calc(100% - var(--menu-tab-radius)) no-repeat;
+  }
+
+  /* THE PANEL BECOMES A BOTTOM SHEET, the landscape panel turned through 90 degrees: landscape
+     stands it against the rail's side (`left: var(--menu-size)`), portrait on the bar's top
+     (`bottom: var(--menu-size)`), placed by layout for the reason given there (base `.side-menu`).
+     It stands there open and closed alike, and grows up out of the bar as the side panel grows out
+     of the rail (the base rule's opening); its size and padding are the same in both states, so
+     nothing is laid out again as it opens or closes.
      `height: auto` + a 70vh cap makes the sheet hug short panels instead of always eating most of
      the screen; `.panel-content-wrapper` (overflow-y: scroll, flex: 1) is what scrolls once the
      content outgrows the cap. The rounded corners follow the edge it now enters from. */
@@ -1323,22 +1501,23 @@ html:has(.default-page-scroll) {
     width: 100%;
     left: 0;
     right: 0;
-    top: 100%;
+    top: auto;
+    bottom: var(--menu-size);
     height: auto;
     max-height: 70vh;
     min-height: 60vh;
     --side-menu-pad-y: 1rem;
     padding: 0 1rem;
     border-radius: 0.5rem 0.5rem 0 0;
-    /* Where it stands open, growing up out of the bar from 85% of its height (the landscape
-       panel's opening, turned through 90 degrees). */
-    transform: translateY(calc(-100% - var(--menu-size))) scaleY(0.85);
+    /* Growing up out of the bar from 85% of its height (the landscape panel's opening, turned
+       through 90 degrees). Open, it is the base rule's `none`. */
+    transform: scaleY(0.85);
     transform-origin: center bottom;
     box-shadow: 0 -0.5rem 1.375rem rgb(0 0 0 / 0.35);
   }
 
   .side-menu-open {
-    transform: translateY(calc(-100% - var(--menu-size))) scaleY(1);
+    transform: none;
   }
 
   /* Page content must not end up under the bar. `.default-page` is the wrapper every de-warned
@@ -1356,7 +1535,7 @@ html:has(.default-page-scroll) {
 
 @media screen and (orientation: portrait) and (prefers-reduced-motion: reduce) {
   .side-menu {
-    transform: translateY(calc(-100% - var(--menu-size)));
+    transform: none;
   }
 }
 
@@ -2998,12 +3177,21 @@ select {
   }
 }
 
-.floating-bar {
+/* THE BARS DOCKED ON THE PAGE'S FOOT (the mini player, a form's actions): on the window's bottom
+   edge, or on the rail where the rail is the bottom bar (portrait), each bar placing itself. Their
+   edge is the rail's own (`.menu`: 2px of the secondary), along the top and the sides, the foot
+   open; their top corners are `--docked-bar-radius`, which a bar sets to its buttons' corner grown
+   by its padding and this edge, so that the two curves run side by side. The shadow falls up, onto
+   the page. */
+.docked-bar {
+  --docked-bar-edge: 2px;
   background-color: var(--floating-bar);
   color: var(--background-text);
-  border: 1px solid var(--secondary);
-  border-radius: var(--radius-panel);
-  box-shadow: 0 1.25rem 2.75rem -0.875rem rgba(0, 0, 0, 0.75);
+  border: var(--docked-bar-edge) solid var(--secondary);
+  border-bottom: none;
+  border-radius: var(--docked-bar-radius, var(--radius-panel))
+    var(--docked-bar-radius, var(--radius-panel)) 0 0;
+  box-shadow: 0 -0.5rem 1.5rem -0.75rem rgb(0 0 0 / 0.6);
   -webkit-backdrop-filter: var(--glass-filter, blur(6px));
   backdrop-filter: var(--glass-filter, blur(6px));
 }

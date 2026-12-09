@@ -7,24 +7,39 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { emit } from '$lib/telemetry';
   import AppSelect from '$cmp/inputs/AppSelect.svelte';
+  import type { Component } from 'svelte';
+  import IconFlagGb from '~icons/circle-flags/gb';
+  import IconFlagEs from '~icons/circle-flags/es';
+  import IconFlagCn from '~icons/circle-flags/cn';
+  import IconFlagHk from '~icons/circle-flags/hk';
+  import IconFlagTw from '~icons/circle-flags/tw';
+  import IconFlagId from '~icons/circle-flags/id';
+  import IconFlagIt from '~icons/circle-flags/it';
+  import IconFlagBr from '~icons/circle-flags/br';
+  import IconFlagRu from '~icons/circle-flags/ru';
+  import IconFlagTr from '~icons/circle-flags/tr';
+  import IconFlagJp from '~icons/circle-flags/jp';
+  import IconFlagKr from '~icons/circle-flags/kr';
 
   // All three props below are optional: a bare `<LanguageSelector/>` is a
   // fully self-contained selector (AVAILABLE_LANGUAGES, the current i18n
   // language, and a pill-feedback onChange), but a caller can override any
   // of languages/currentLanguage/onChange to fully control it instead.
-  const flagsMap: Record<AppLanguage, string> = {
-    en: '🇬🇧',
-    es: '🇪🇸',
-    zh: '🇨🇳',
-    'zh-HK': '🇭🇰',
-    'zh-TW': '🇹🇼',
-    id: '🇮🇩',
-    it: '🇮🇹',
-    pt: '🇧🇷',
-    ru: '🇷🇺',
-    tr: '🇹🇷',
-    ja: '🇯🇵',
-    ko: '🇰🇷',
+  // Each language's flag as an icon (round, so every one has the same ink), not an emoji: emoji
+  // flags are letters on Windows and differ between systems.
+  const flagsMap: Record<AppLanguage, Component> = {
+    en: IconFlagGb,
+    es: IconFlagEs,
+    zh: IconFlagCn,
+    'zh-HK': IconFlagHk,
+    'zh-TW': IconFlagTw,
+    id: IconFlagId,
+    it: IconFlagIt,
+    pt: IconFlagBr,
+    ru: IconFlagRu,
+    tr: IconFlagTr,
+    ja: IconFlagJp,
+    ko: IconFlagKr,
   };
 
   const namesMap: Record<AppLanguage, string> = {
@@ -104,12 +119,15 @@
   surface="app.language"
   class={['i18n-selector', cls]}
   {style}
+  fitContent
 />
 
 <style>
-  /* A language name is short, so the select is too. */
+  /* Wide enough for the longest name, "中文（香港）", on one line; the list grows past it where an
+     option needs more (fitContent). */
   :global(.app-select.i18n-selector) {
-    max-width: 8rem;
+    width: 10.5rem;
+    max-width: 100%;
     min-width: unset;
     font-size: 0.8rem;
   }

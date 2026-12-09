@@ -248,18 +248,23 @@
      and `--sheet-rest-fill` (a rest's, bare unless set), and never by a rule of its own on these
      elements: such a rule ties with the heard frame's outline below, and wherever the host's
      stylesheet came later the outline was gone.
-     ITS EDGE, a 1px ring outside it in the primary a step toward contrast (lighter on a dark
-     theme, darker on a light one), so a frame reads off the panel under it (user, 2026-12-08):
-     a ring and not the border, which stays the heard frame's accent mark, and which would change
-     the frame's size. The Player's frames (SheetFrame) wear the same. A rest's frame has one only
-     where the host draws it as a tile (`--sheet-rest-edge`, with its `--sheet-rest-fill`). */
+     ITS EDGE, a 1px ring in the primary a step toward contrast (lighter on a dark theme, darker
+     on a light one), so a frame reads off the panel under it (user, 2026-12-08): a ring and not
+     the border, which stays the heard frame's accent mark, and which would change the frame's
+     size. The ring is an outline pulled 1px in, the frame's own outermost pixel, so it takes
+     none of the room between frames (user, 2026-12-09: outside, it had eaten most of the
+     Player's 0.2rem gap); the heard frame's outline turns accent with its border, so the mark
+     keeps the border's full width. The Player's frames (SheetFrame) wear the same. A rest's frame
+     has one only where the host draws it as a tile (`--sheet-rest-edge`, with its
+     `--sheet-rest-fill`). Where outlines are drawn square, see the @supports below. */
   .frame-outer {
     border-radius: 0.4rem;
     background-color: var(--sheet-frame-fill, var(--primary));
     width: 100%;
     height: 100%;
     border: solid var(--sheet-frame-fill, var(--primary)) 0.18rem;
-    box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
+    outline: 1px solid var(--sheet-frame-edge, var(--primary-layer-20));
+    outline-offset: -1px;
     position: relative;
   }
 
@@ -303,7 +308,7 @@
     height: 100%;
     border-color: var(--sheet-rest-fill, transparent);
     background-color: var(--sheet-rest-fill, transparent);
-    box-shadow: 0 0 0 1px var(--sheet-rest-edge, transparent);
+    outline-color: var(--sheet-rest-edge, transparent);
   }
 
   .visualizer-ball div {
@@ -317,12 +322,29 @@
     opacity: 0.5;
   }
 
+  /* WHERE AN OUTLINE IS DRAWN SQUARE (Safari before 16.4, Chrome before 94, Firefox before 88): the
+     ring as a box-shadow outside the frame, as it was first drawn; the cell's 0.25rem padding has
+     the room for it. `lh` came in the same Safari release as rounded outlines and later than them
+     in the other browsers, so a browser that knows it draws them rounded. After the two rules it
+     replaces, so it wins the ties with them. */
+  @supports not (width: 1lh) {
+    .frame-outer {
+      outline: none;
+      box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
+    }
+
+    .visualizer-ball {
+      box-shadow: 0 0 0 1px var(--sheet-rest-edge, transparent);
+    }
+  }
+
   /* THE MARK OF A LISTEN (sheetFollow.svelte.ts puts data-heard on the cell being heard): the
      frame is outlined in the accent, as the Player marks its current one, a rest's empty frame
      too, its fill and its dot left as they are, so the mark is seen to wait through a rest for as
      long as it lasts and the sheet shows the song's tempo. */
   .frame-outer-background:global([data-heard]) .frame-outer {
     border-color: var(--accent);
+    outline-color: var(--accent);
   }
 
   @media print {
@@ -338,6 +360,7 @@
       background-color: white !important;
       border: solid 0.1rem black;
       box-shadow: none;
+      outline: none;
     }
 
     /* nor the listen's mark: the paper is the sheet, not where a listen had got to */

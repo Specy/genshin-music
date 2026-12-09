@@ -183,6 +183,16 @@ export function appListenAudio(): ListenAudio {
     silence() {
       silenceAll(player?.audioInstruments ?? []);
     },
+    retract(from) {
+      // As the instrument takes back its own (cancelScheduledAfter): only what is still to come.
+      const now = AudioProvider.now();
+      for (const hit of hits) {
+        if (hit.at <= now || hit.at < from) continue;
+        hit.gain.disconnect();
+        hits.delete(hit);
+      }
+      player?.audioInstruments.forEach((instrument) => instrument.cancelScheduledAfter(from));
+    },
     release() {
       released += 1;
       const old = player;

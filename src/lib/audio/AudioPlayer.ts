@@ -90,22 +90,32 @@ export class AudioPlayer {
     numbers.forEach((number) => this.playNoteOfInstrument(instrumentIndex, number, pitch));
   }
 
-  /** Like playNoteOfInstrument, but holds for `durationMs` when the instrument sustains (VSRG hold notes); one-shot otherwise. */
+  /**
+   * Like playNoteOfInstrument, but holds for `durationMs` when the instrument sustains (VSRG hold
+   * notes); one-shot otherwise. `at` commits it to that time of the audio clock, where it can be
+   * taken back until it starts (cancelScheduledAfter); left out, it sounds now.
+   */
   pressNoteOfInstrument(
     instrumentIndex: number,
     number: number,
     durationMs?: number,
-    pitch?: Pitch
+    pitch?: Pitch,
+    at?: number
   ) {
     const instrumentData = this.instruments[instrumentIndex];
     const audioInstrument = this.audioInstruments[instrumentIndex];
     if (!audioInstrument || !instrumentData) return;
     const resolvedPitch = pitch ?? (instrumentData.pitch || this.basePitch);
     if (durationMs !== undefined && durationMs > 0 && audioInstrument.supportsSustain) {
-      audioInstrument.pressNote(number, resolvedPitch, { durationMs });
+      audioInstrument.pressNote(number, resolvedPitch, { at, durationMs });
     } else {
-      audioInstrument.play(number, resolvedPitch);
+      audioInstrument.play(number, resolvedPitch, at);
     }
+  }
+
+  /** Takes back, on every instrument, what was committed to start after `at` (ADR-0006). */
+  cancelScheduledAfter(at: number) {
+    this.audioInstruments.forEach((instrument) => instrument.cancelScheduledAfter(at));
   }
 
   /** Release every held/scheduled voice on every instrument (playback stop). */

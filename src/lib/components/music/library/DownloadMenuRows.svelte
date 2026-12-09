@@ -47,7 +47,7 @@
     try {
       const got = await service.public.songs.get({ id: publishedId });
       if (!got.ok) {
-        logger.error(errorText(got.error));
+        logger.error(t('toast:song_not_downloaded'), errorText(got.error));
         return;
       }
       await downloadAndSay(service, got.value.song, 'new-version');

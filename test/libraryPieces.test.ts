@@ -389,7 +389,7 @@ describe('the bar of a form\'s actions', () => {
         const bar = one('.action-bar')
         expect(bar.getAttribute('role')).toBe('group')
         expect(bar.getAttribute('aria-label')).toBe('Publish "Moonlit Path"')
-        expect(bar.classList.contains('floating-bar')).toBe(true)
+        expect(bar.classList.contains('docked-bar')).toBe(true)
         expect(text(bar.querySelector('.action-bar-status'))).toBe('Moonlit Path')
         expect([...bar.querySelectorAll('.action-bar-actions button')].map(button => text(button))).toEqual(['Cancel', 'Publish'])
     })

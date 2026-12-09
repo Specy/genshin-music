@@ -27,12 +27,13 @@
     scaling: number;
     maxFps: number;
     renderableNotes: RecordedNote[];
-    tempoChanger: number;
     onKeyDown: (key: number) => void;
     onKeyUp: (key: number) => void;
     onAddTime: () => void;
     onRemoveTime: () => void;
     onTimestampChange: (timestamp: number) => void;
+    onSeek: (timestamp: number) => void;
+    runPositionMs: () => number;
     onSnapPointSelect: (timestamp: number, key: number, clickType?: ClickType) => void;
     dragHitObject: (timestamp: number, key?: number) => void;
     releaseHitObject: () => void;
@@ -51,12 +52,13 @@
     scaling,
     maxFps,
     renderableNotes,
-    tempoChanger,
     onKeyDown,
     onKeyUp,
     onAddTime,
     onRemoveTime,
     onTimestampChange,
+    onSeek,
+    runPositionMs,
     onSnapPointSelect,
     dragHitObject,
     releaseHitObject,
@@ -86,7 +88,6 @@
           scaling,
           maxFps,
           renderableNotes,
-          tempoChanger,
         },
         {
           onKeyDown,
@@ -94,6 +95,8 @@
           onAddTime,
           onRemoveTime,
           onTimestampChange,
+          onSeek,
+          runPositionMs,
           onSnapPointSelect,
           dragHitObject,
           releaseHitObject,
@@ -160,7 +163,6 @@
       scaling,
       maxFps,
       renderableNotes,
-      tempoChanger,
     });
   });
 </script>

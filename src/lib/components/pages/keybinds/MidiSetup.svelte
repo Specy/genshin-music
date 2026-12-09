@@ -123,7 +123,7 @@
 
   async function loadInstrument(name: InstrumentName) {
     const result = await audioPlayer.syncInstruments([new InstrumentData({ name })]);
-    if (result.some((e) => !e)) return logger.error('Error loading instrument');
+    if (result.some((e) => !e)) return logger.error(t('toast:instrument_not_loaded'));
     if (!mounted) return audioPlayer.destroy();
   }
 
@@ -146,7 +146,7 @@
           return logger.warn(t('keybinds:key_already_used'));
         deselectNotes();
         if (MIDIProvider.isPresetBuiltin(currentPreset))
-          return logger.warn(t('keybinds:cannot_edit_builtin_preset'));
+          return logger.warn(t('toast:built_in_preset'), t('keybinds:cannot_edit_builtin_preset'));
         MIDIProvider.updateNoteOfCurrentPreset(selectedNote.index, note, 'right');
         selectedNote = null;
         notes = [...MIDIProvider.notes];
@@ -233,7 +233,7 @@
       const name = await asyncPrompt(t('keybinds:ask_preset_name'));
       if (!name) return;
       if (MIDIProvider.isPresetBuiltin(name) || presets.some((p) => p.name === name)) {
-        logger.warn(t('keybinds:already_existing_preset'));
+        logger.warn(t('toast:preset_name_taken'));
         continue;
       }
       // One empty slot per BUTTON of the instrument the grid draws, so a fresh preset always

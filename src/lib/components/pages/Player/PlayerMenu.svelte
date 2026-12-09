@@ -161,7 +161,7 @@
     ).then((res) => res.json());
     if (fetchedSongs.error) {
       searchStatus = t('logs:no_empty_name');
-      logger.error(fetchedSongs.error);
+      logger.error(t('toast:search_failed'), fetchedSongs.error);
       return;
     }
     searchStatus = 'success';

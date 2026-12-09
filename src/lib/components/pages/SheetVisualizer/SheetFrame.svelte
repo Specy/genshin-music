@@ -63,6 +63,8 @@
   });
   // cs() returns a CSSProperties-shaped object; Svelte's style attribute is string-only, so only
   // the one property this call produces is read directly rather than stringifying the whole object.
+  // The edge ring (an outline over the border's outer pixel) takes the same colour, so the current
+  // frame's accent mark keeps the border's full width.
   const borderColor = $derived(cs([selected, { borderColor: 'var(--accent)' }]).borderColor);
 </script>
 
@@ -72,7 +74,7 @@
     [chunk.notes.length === 0, 'visualizer-ball'],
     [keyboardLayout === '1 2 3', 'jianpu-mode']
   )}
-  style={borderColor ? `border-color:${borderColor}` : ''}
+  style={borderColor ? `border-color:${borderColor};outline-color:${borderColor}` : ''}
 >
   {#if chunk.notes.length === 0}
     <div></div>
@@ -124,7 +126,8 @@
     -webkit-print-color-adjust: exact;
   }
 
-  /* Its edge, a 1px ring outside it, as SheetFrame2's frames wear (see the reason there): the
+  /* Its edge, a 1px ring, as SheetFrame2's frames wear (see the reason there): an outline pulled
+     1px in, the frame's own outermost pixel, so it takes none of the grid's 0.2rem gap, and the
      border stays the current frame's accent mark. A rest is a bare dot, with none. */
   .frame-outer-smaller {
     border-radius: 0.4rem;
@@ -132,9 +135,25 @@
     width: 100%;
     height: 100%;
     border: solid var(--primary) 0.18rem;
-    box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
+    outline: 1px solid var(--sheet-frame-edge, var(--primary-layer-20));
+    outline-offset: -1px;
     padding-bottom: 49%;
     position: relative;
+  }
+
+  /* WHERE AN OUTLINE IS DRAWN SQUARE (Safari before 16.4, Chrome before 94, Firefox before 88): the
+     ring as a box-shadow outside the frame, with the frame 1px in from its cell on every side to
+     leave it the room, so the space between two rings is still the grid's whole gap. `lh` came in
+     the same Safari release as rounded outlines and later than them in the other browsers, so a
+     browser that knows it draws them rounded. Before .visualizer-ball, which takes the ring off a
+     rest again by winning the tie. */
+  @supports not (width: 1lh) {
+    .frame-outer-smaller {
+      outline: none;
+      box-shadow: 0 0 0 1px var(--sheet-frame-edge, var(--primary-layer-20));
+      margin: 1px;
+      width: calc(100% - 2px);
+    }
   }
 
   .frame-note-s {
@@ -177,6 +196,7 @@
     height: 100%;
     border-color: transparent;
     background-color: transparent;
+    outline: none;
     box-shadow: none;
   }
 
@@ -206,6 +226,7 @@
 
     .frame-outer-smaller {
       box-shadow: none;
+      outline: none;
     }
   }
 </style>

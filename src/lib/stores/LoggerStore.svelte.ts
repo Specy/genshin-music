@@ -14,7 +14,10 @@ export type ToastOptions = {
 
 export type ToastState = {
   id: number;
-  text: string;
+  /** What happened, in a few words: one line beside the icon (the `toast` strings). */
+  heading: string;
+  /** The rest, under the heading, where there is more to say. */
+  text?: string;
   type: ToastType;
   /** False while it fades out, for the 300 ms before it is removed. */
   visible: boolean;
@@ -113,9 +116,15 @@ class LoggerStore {
     }
   }
 
-  private show = (text: string, type: ToastType, options: ToastOptions = {}) => {
+  private show = (
+    heading: string,
+    text: string | undefined,
+    type: ToastType,
+    options: ToastOptions = {}
+  ) => {
     const actions = options.actions ?? [];
-    const duration = options.duration ?? toastDuration(text, type, actions.length > 0);
+    const spoken = text === undefined ? heading : `${heading}. ${text}`;
+    const duration = options.duration ?? toastDuration(spoken, type, actions.length > 0);
     const now = Date.now();
     const code = type === 'error' ? recentReportCode() : null;
     // The same news again while it shows counts on the card already up. A toast with buttons is
@@ -124,7 +133,11 @@ class LoggerStore {
       actions.length === 0
         ? this.toasts.find(
             (one) =>
-              one.visible && one.type === type && one.text === text && one.actions.length === 0
+              one.visible &&
+              one.type === type &&
+              one.heading === heading &&
+              one.text === text &&
+              one.actions.length === 0
           )
         : undefined;
     if (same !== undefined) {
@@ -135,13 +148,14 @@ class LoggerStore {
       same.held = false;
       if (code !== null) same.code = code;
       this.restart(same.id, duration);
-      this.announce(same.id * 1000 + same.count, text, type);
+      this.announce(same.id * 1000 + same.count, spoken, type);
       return;
     }
     const id = ++this.lastId;
     this.toasts.push({
       id,
-      text,
+      heading,
+      ...(text !== undefined && { text }),
       type,
       visible: true,
       timestamp: now,
@@ -153,7 +167,7 @@ class LoggerStore {
       ...(code !== null && { code }),
     });
     this.restart(id, duration);
-    this.announce(id * 1000 + 1, text, type);
+    this.announce(id * 1000 + 1, spoken, type);
     this.trim();
   };
 
@@ -258,14 +272,27 @@ class LoggerStore {
     action.onClick();
   };
 
-  success = (text: string, options?: ToastOptions) => this.show(text, 'success', options);
+  /*
+   * Each toast says what happened as its `heading`, in a few words on one line (a `toast` string,
+   * or a short message that says it all), and, where there is more to say, the rest as its `text`
+   * under it. A heading too long for the line ends in "…", so a message that may be long, or
+   * names a song, goes in the text under a heading of its own.
+   */
+  success = (heading: string, text?: string, options?: ToastOptions) =>
+    this.show(heading, text, 'success', options);
   /** Neutral news: an update's notes, a song reloaded with a newer edit. */
-  info = (text: string, options?: ToastOptions) => this.show(text, 'info', options);
-  warn = (text: string, options?: ToastOptions) => this.show(text, 'warn', options);
+  info = (heading: string, text?: string, options?: ToastOptions) =>
+    this.show(heading, text, 'info', options);
+  warn = (heading: string, text?: string, options?: ToastOptions) =>
+    this.show(heading, text, 'warn', options);
   /** An error toast, kept on the Error logs page too, where the person can find it again. */
-  error = (text: string, options?: ToastOptions) => {
-    this.show(text, 'error', options);
-    logsStore.addLog({ message: text, source: 'toast', report: false });
+  error = (heading: string, text?: string, options?: ToastOptions) => {
+    this.show(heading, text, 'error', options);
+    logsStore.addLog({
+      message: text === undefined ? heading : `${heading}: ${text}`,
+      source: 'toast',
+      report: false,
+    });
   };
   logAppError = (error: Error) => {
     if (error instanceof AppError) {

@@ -10,7 +10,7 @@ describe('LoggerStore', () => {
     })
     it('a toast leaves after its display time and is removed once it has faded', () => {
         logger.success('hello')
-        expect(logger.toasts.map(toast => [toast.text, toast.type, toast.visible])).toEqual([['hello', 'success', true]])
+        expect(logger.toasts.map(toast => [toast.heading, toast.text, toast.type, toast.visible])).toEqual([['hello', undefined, 'success', true]])
         vi.advanceTimersByTime(3999)
         expect(logger.toasts[0].visible).toBe(true)
         vi.advanceTimersByTime(1)
@@ -27,7 +27,7 @@ describe('LoggerStore', () => {
         expect(toastDuration('x'.repeat(1000), 'success')).toBe(10000)
         expect(toastDuration('x'.repeat(1000), 'error')).toBe(15000)
         expect(toastDuration('Song deleted', 'success', true)).toBe(8000)
-        logger.warn('Careful', {duration: 1000})
+        logger.warn('Careful', undefined, {duration: 1000})
         expect(logger.toasts[0].duration).toBe(1000)
     })
     it('counts the same news on the card already showing, and starts its time again', () => {
@@ -42,9 +42,19 @@ describe('LoggerStore', () => {
         vi.advanceTimersByTime(1)
         expect(logger.toasts[0].visible).toBe(false)
     })
+    it('keeps a heading and the text under it, and counts a repeat only with the same text', () => {
+        logger.error('Song not imported', 'Error importing song "One"')
+        logger.error('Song not imported', 'Error importing song "One"')
+        logger.error('Song not imported', 'Error importing song "Two"')
+        expect(logger.toasts.map(toast => [toast.heading, toast.text, toast.count])).toEqual([
+            ['Song not imported', 'Error importing song "One"', 2],
+            ['Song not imported', 'Error importing song "Two"', 1],
+        ])
+        expect(logger.announcement.text).toBe('Song not imported. Error importing song "Two"')
+    })
     it('never merges toasts with buttons', () => {
-        logger.success('Song deleted', {actions: [{text: 'Undo', onClick: () => {}}]})
-        logger.success('Song deleted', {actions: [{text: 'Undo', onClick: () => {}}]})
+        logger.success('Song deleted', undefined, {actions: [{text: 'Undo', onClick: () => {}}]})
+        logger.success('Song deleted', undefined, {actions: [{text: 'Undo', onClick: () => {}}]})
         expect(logger.toasts.length).toBe(2)
     })
     it('stops every toast while paused, and goes on with the time each had left', () => {
@@ -91,20 +101,20 @@ describe('LoggerStore', () => {
         logger.success('first news')
         logger.error('second error')
         logger.success('second news')
-        expect(logger.toasts.filter(toast => toast.visible).map(toast => toast.text))
+        expect(logger.toasts.filter(toast => toast.visible).map(toast => (toast.text ?? toast.heading)))
             .toEqual(['first error', 'second error', 'second news'])
         logger.error('third error')
-        expect(logger.toasts.filter(toast => toast.visible).map(toast => toast.text))
+        expect(logger.toasts.filter(toast => toast.visible).map(toast => (toast.text ?? toast.heading)))
             .toEqual(['first error', 'second error', 'third error'])
         // All errors: the oldest goes.
         logger.error('fourth error')
-        expect(logger.toasts.filter(toast => toast.visible).map(toast => toast.text))
+        expect(logger.toasts.filter(toast => toast.visible).map(toast => (toast.text ?? toast.heading)))
             .toEqual(['second error', 'third error', 'fourth error'])
     })
     it('runs a pressed button and closes its toast', () => {
         const undo = vi.fn()
         const action = {text: 'Undo', onClick: undo}
-        logger.success('Song deleted', {actions: [action]})
+        logger.success('Song deleted', undefined, {actions: [action]})
         logger.act(logger.toasts[0].id, action)
         expect(undo).toHaveBeenCalledTimes(1)
         expect(logger.toasts[0].visible).toBe(false)

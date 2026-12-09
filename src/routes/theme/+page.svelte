@@ -106,7 +106,7 @@
 
   function logImportError(error?: unknown) {
     if (error) console.error(error);
-    logger.error(t('theme:error_importing_theme'));
+    logger.error(t('toast:theme_not_imported'), t('theme:error_importing_theme'));
   }
 
   async function cloneTheme(name: string) {

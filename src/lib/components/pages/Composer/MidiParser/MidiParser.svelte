@@ -135,7 +135,7 @@
       settled(false);
       console.error(e);
       logger.hidePill();
-      logger.error(t('logs:error_opening_file'));
+      logger.error(t('toast:file_not_opened'));
     }
   }
 
@@ -166,7 +166,8 @@
     generation: number
   ): Promise<boolean> {
     if (!ownsFileRequest(generation)) return false;
-    if (!warnedOfExperimental) logger.warn(t('composer:midi_parser.audio_conversion_warning'));
+    if (!warnedOfExperimental)
+      logger.warn(t('toast:experimental'), t('composer:midi_parser.audio_conversion_warning'));
     warnedOfExperimental = true;
     const frames: number[][] = [];
     const onsets: number[][] = [];
@@ -258,7 +259,7 @@
       return true;
     } catch (e) {
       console.error(e);
-      logger.error(t('composer:midi_parser.error_is_file_midi'));
+      logger.error(t('toast:file_not_imported'), t('composer:midi_parser.error_is_file_midi'));
       return false;
     }
   }
@@ -337,6 +338,7 @@
 
   function warnTrackLimit() {
     logger.warn(
+      t('toast:too_many_layers'),
       t('composer:cant_add_more_than_n_layers', {
         max_layers: BASE_LAYER_LIMIT,
       })
@@ -375,6 +377,7 @@
     );
     changeOffset(suggestion.offset);
     logger.success(
+      t('toast:suggested_offset'),
       t('composer:midi_parser.suggested_offset', {
         offset: `${suggestion.offset}`,
         accidentals: `${suggestion.accidentals}`,

@@ -24,6 +24,7 @@ function standIn(hitS = 0) {
             sounds.push({kind: event.kind, id: event.id, at: round(at), durationMs: event.durationMs, skipMs})
         },
         silence: () => { counts.silenced++ },
+        retract: () => {},
         release: () => { counts.released++ },
         onTeardown: () => () => {},
     }
@@ -113,6 +114,23 @@ describe('a listen', () => {
         advanceTo(5)
         // The note at 3 s sounds one second after 2 s is reached, which is a tenth after the seek.
         expect(sounds.slice(before).filter(sound => sound.id === 63).map(sound => sound.at)).toEqual([1.3])
+    })
+
+    it('playAt sounds the second asked for at the audio time asked for, for a caller keeping its own clock', () => {
+        const {playback, sounds, advanceTo} = playbackOf()
+        expect(playback.playAt(0.5, 2)).toBe(true)
+        advanceTo(5)
+        // 0.5 s of the song at 2 s of the clock: the notes at 0.5, 1 and 3 s.
+        expect(sounds.map(sound => sound.at)).toEqual([2, 2.5, 4.5])
+        expect(playback.position()).toBe(0)
+    })
+
+    it('playAt from before the song starts it where the clock reaches its first second', () => {
+        const {playback, sounds, advanceTo} = playbackOf()
+        // A count-in: the song's second -1.5 at 0.2 s of the clock puts its start at 1.7 s.
+        expect(playback.playAt(-1.5, 0.2)).toBe(true)
+        advanceTo(6)
+        expect(sounds.map(sound => sound.at)).toEqual([1.7, 2.2, 2.7, 4.7])
     })
 
     it('a seek while paused only moves where it will start', () => {

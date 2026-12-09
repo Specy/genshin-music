@@ -68,7 +68,7 @@ function show<Props extends Record<string, unknown>>(component: Component<Props>
     flushSync()
 }
 
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const words = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 const dialog = () => target.querySelector<HTMLElement>('[role="dialog"]')
 const cards = () => [...target.querySelectorAll('.version-card')].map(words)

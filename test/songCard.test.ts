@@ -21,6 +21,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),

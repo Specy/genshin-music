@@ -20,7 +20,7 @@
 </script>
 
 {#if music.on || starting}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll>
     <PageMetadata
       text={documentTitle(t('own_songs:page_title'))}
       description={t('own_songs:page_description', { app: game.display.name })}

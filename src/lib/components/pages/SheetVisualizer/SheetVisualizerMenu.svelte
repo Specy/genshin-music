@@ -28,6 +28,7 @@
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
   import IconFileLines from '~icons/fa6-solid/file-lines';
+  import { cameFromApp } from '$cmp/shell/cameFromApp.svelte';
 
   // wrapperEl is owned by the child MenuSidebar's own template, not this file's markup, so a
   // `use:clickOutside` directive can't attach to it (use: only attaches within the component that
@@ -56,6 +57,7 @@
   } = $props();
 
   let wrapperEl: HTMLDivElement | undefined = $state();
+  const fromApp = cameFromApp();
 
   /**
    * A song of the Song Library picked in the Library tab, as the Player's tab plays one: its sheet
@@ -116,9 +118,8 @@
   {open}
   setOpen={(o) => (open = o)}
 >
-  <!-- The rail's start slot (`.menu-pinned-start` in App.css). A back button used to share it with
-       this one, gated on "did we navigate here" - it is gone from every page but home now, where
-       there is nothing else to go back to; from here the home button below is the way out. -->
+  <!-- The rail's start slot (`.menu-pinned-start` in App.css): the X while the panel is open, else
+       the back button, as SimpleMenu has it, where the page came from another of the App's. -->
   {#if open}
     <MenuButton
       ariaLabel={t('menu:close_menu')}
@@ -126,6 +127,14 @@
       onclick={() => (open = false)}
     >
       <RailIcon glyph="close" />
+    </MenuButton>
+  {:else if fromApp.value}
+    <MenuButton
+      ariaLabel={t('menu:go_back')}
+      class="menu-pinned-start"
+      onclick={() => window.history.back()}
+    >
+      <RailIcon glyph="back" />
     </MenuButton>
   {/if}
   <!-- The Song Library, as the Player has it, while the music switch is on. -->

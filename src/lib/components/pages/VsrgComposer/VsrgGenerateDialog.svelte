@@ -242,7 +242,7 @@
     } catch (error) {
       // generation asserts its own invariants by throwing (a lane collision, a background song
       // with no id): the chart is unusable, so it is never registered and the user is told
-      logger.error(t('vsrg_composer:generate.failed'));
+      logger.error(t('toast:chart_not_generated'));
       console.error(error);
     } finally {
       running = false;
@@ -252,7 +252,9 @@
 
 <DecoratedCard class="floating-vsrg-generate" size="1.2rem" isRelative={false} offset="0.1rem">
   <Column class="floating-vsrg-generate-content" gap="0.4rem">
-    <Row align="center" style="width:100%">
+    <!-- The App's titled head (DialogFrame): its icon at the top left, the title on one line. -->
+    <Row align="center" gap="0.5rem" style="width:100%">
+      <IconWandMagicSparkles class="generate-icon" aria-hidden="true" />
       <h1 class="generate-title">{t('vsrg_composer:generate.title')}</h1>
       <AppButton style="margin-left:auto" onclick={functions.onClose}>
         {t('common:close')}
@@ -442,9 +444,19 @@
     overflow-y: auto;
   }
 
+  :global(.floating-vsrg-generate-content .generate-icon) {
+    flex-shrink: 0;
+    font-size: 1.2rem;
+    color: var(--icon-color);
+  }
+
   .generate-title {
+    min-width: 0;
+    overflow: hidden;
     font-size: 1.3rem;
     margin: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* A real fieldset/legend: the browser breaks the border under the title on its own, which no

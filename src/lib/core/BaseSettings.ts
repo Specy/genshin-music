@@ -582,6 +582,7 @@ export const VsrgComposerSettings = {
 export type VsrgPlayerSettingsDataType = {
     scrollSpeed: SettingsSelect<number>
     timingOffset: SettingsNumber
+    missSounds: SettingsCheckbox
     maxFps: SettingsSelect<number>
     keyboardLayout: SettingsSelect<VsrgKeyboardLayout>
     offset: SettingsNumber
@@ -619,6 +620,16 @@ export const VsrgPlayerSettings = {
             increment: 5,
             threshold: [-300, 300],
             value: 0,
+            category: "player_settings",
+        },
+        //a thud for a press that hits no note, and a falling tone when a long combo ends
+        //(VsrgEffectSounds). A new key needs no settingVersion bump (ADR-0019)
+        missSounds: {
+            name: "vsrg_player_miss_sounds",
+            tooltip: "vsrg_player_miss_sounds_description",
+            type: "checkbox",
+            songSetting: false,
+            value: true,
             category: "player_settings",
         },
         maxFps: {

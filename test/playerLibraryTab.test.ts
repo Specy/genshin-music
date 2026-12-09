@@ -34,6 +34,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),
@@ -318,7 +319,7 @@ describe("the Player's Library tab, with the switch on", () => {
         menuProps.recording = true
         flushSync()
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('button.library-row-listen')?.click()
-        expect(logger.toasts.map(toast => toast.text)).toContain('Stop the recording before you play a song.')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Stop the recording before you play a song.')
         expect(play).toHaveBeenCalledTimes(1)
         expect(listen).not.toHaveBeenCalled()
     })
@@ -335,7 +336,7 @@ describe("the Player's Library tab, with the switch on", () => {
         await vi.waitFor(() => expect(rowOf('Moonlit Path').querySelector('.library-row-has')).not.toBeNull())
         const songs = await songService.getSongs()
         expect(songs).toHaveLength(1)
-        expect(logger.toasts.map(toast => toast.text)).toContain('Downloaded "Moonlit Path".')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Downloaded "Moonlit Path".')
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.library-row-download')?.click()
         await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
         expect(play.mock.calls[0][0].id).toBe(songs[0].id)
@@ -420,7 +421,7 @@ describe("the Player's Library tab, with the switch on", () => {
         menuProps.recording = true
         flushSync()
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('button.library-row-title')?.click()
-        expect(logger.toasts.map(toast => toast.text)).toContain('Stop the recording before you play a song.')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Stop the recording before you play a song.')
         expect(file).not.toHaveBeenCalled()
 
         menuProps.recording = false
@@ -433,7 +434,7 @@ describe("the Player's Library tab, with the switch on", () => {
         flushSync()
         held.release()
         await held.done()
-        await vi.waitFor(() => expect(logger.toasts.map(toast => toast.text)).toContain('Stop the recording before you play a song.'))
+        await vi.waitFor(() => expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Stop the recording before you play a song.'))
         expect(play).not.toHaveBeenCalled()
     })
 
@@ -452,7 +453,7 @@ describe("the Player's Library tab, with the switch on", () => {
         menuProps.recording = true
         flushSync()
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.library-row-download')?.click()
-        expect(logger.toasts.map(toast => toast.text)).toContain('Stop the recording before you play a song.')
+        expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain('Stop the recording before you play a song.')
         menuProps.recording = false
         flushSync()
         rowOf('Moonlit Path').querySelector<HTMLButtonElement>('.library-row-download')?.click()

@@ -104,7 +104,11 @@
 
   function openComposer(event: MouseEvent) {
     const { id, name, type } = song;
-    if (type === 'recorded') logger.warn(t('logs:converting_recorded_to_composed_warning'));
+    if (type === 'recorded')
+      logger.warn(
+        t('toast:converted_to_composed'),
+        t('logs:converting_recorded_to_composed_warning')
+      );
     if (id === null || !mustPickFirst(id)) return;
     event.preventDefault();
     void pickFirst(id, name).then((go) => {
@@ -143,7 +147,10 @@
           : serializeForDownload(songService.parseSong(serialized));
       await fileService.downloadSong(file, `${serialized.name}.${APP_NAME.toLowerCase()}sheet`);
       if (droppedNotes > 0) {
-        logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
+        logger.warn(
+          t('toast:notes_left_out'),
+          t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+        );
       }
     } catch (error) {
       console.error(error);

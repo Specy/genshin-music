@@ -44,6 +44,7 @@ function sayNotDownloaded(song: LibrarySong, error: MusicError | null): void {
   // The Listening Limit's refusals are said by their own question, as the read met them.
   if (isListeningRefusal(error)) return;
   logger.error(
+    t('toast:song_not_downloaded'),
     error === null ? t('library:not_a_song', { song_name: song.title }) : errorText(error)
   );
 }
@@ -78,7 +79,7 @@ export async function downloadAndSay(
     if (outcome.already && words === 'new-version')
       sayWithPlace(
         t('library_song:new_version_already', { song_name: song.title }),
-        (text) => logger.success(text),
+        (text) => logger.success(t('toast:already_downloaded'), text),
         [outcome.songId]
       );
     if (!outcome.already) {
@@ -89,8 +90,11 @@ export async function downloadAndSay(
           : words === 'new-version'
             ? t('library_song:new_version_downloaded', { song_name: song.title })
             : t('library:downloaded', { song_name: song.title });
-      sayWithPlace(said, (text) => logger.success(text), [outcome.songId]);
-      if (outcome.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
+      sayWithPlace(said, (text) => logger.success(t('logs:song_downloaded'), text), [
+        outcome.songId,
+      ]);
+      if (outcome.lostNotes)
+        logger.warn(t('toast:notes_wont_play'), t('logs:converted_song_stranded_notes'));
     }
     return outcome.songId;
   } catch (error) {
@@ -146,7 +150,8 @@ export async function playPublished(
     return;
   }
   if (!still()) return;
-  if (opened.lostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
+  if (opened.lostNotes)
+    logger.warn(t('toast:notes_wont_play'), t('logs:converted_song_stranded_notes'));
   emit('library.song.opened', { detail: 'play' });
   await playUnsavedInPlayer(opened.song);
 }

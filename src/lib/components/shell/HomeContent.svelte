@@ -140,12 +140,12 @@
     try {
       if (navigator.storage && navigator.storage.persist) {
         if (await navigator.storage.persist()) {
-          logger.success(t('logs:storage_persisted'));
+          logger.success(t('toast:storage_persisted'));
         }
       }
     } catch (e) {
       console.error(e);
-      logger.error(t('logs:storage_persisted_error'));
+      logger.error(t('toast:storage_not_persisted'));
     }
   }
 
@@ -602,7 +602,7 @@
   <span class="home-rights">
     {t('home:rights', { company_name: game.display.company.shortName })}
   </span>
-  <Row gap="0.5rem">
+  <Row gap="0.5rem" align="center">
     {@render bottomControls?.()}
     {#if hasVisited}
       <AppLink href="/privacy" onclick={onNavigate} class="home-privacy-link">

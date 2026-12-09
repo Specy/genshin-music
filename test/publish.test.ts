@@ -47,6 +47,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),
@@ -100,6 +101,7 @@ import {APP_NAME} from '../src/lib/core/legacyConfig'
 import {goto} from '$app/navigation'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {readFixture} from './golden'
+import {readSongFile} from '../src/lib/music/library/kept'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 const OTHER_APP = APP_NAME === 'Sky' ? 'Genshin Music' : 'Sky Music'
@@ -139,7 +141,7 @@ function confirmPublishingRights() {
 }
 const problems = () => [...target.querySelectorAll('.publish-field .publish-problem')].map(problem => text(problem))
 const songMessage = () => field('.publish-song-message')
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const type = (element: HTMLInputElement | HTMLTextAreaElement | null, value: string) => {
     if (element === null) throw new Error('no field')
     element.value = value
@@ -830,6 +832,31 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await openList()
         expect(text(field('.publish-page section'))).toContain('You have no recorded or composed songs on this device.')
         expect(field('.publish-pick-row')).toBeNull()
+    })
+
+    it('leaves out the songs the library has: one the person published, and a Download as it was Downloaded', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
+        // The file of the version, kept as a Download keeps it: the list reads only that.
+        expect((await readSongFile(harness.standIn.service, {id: original, version: 1})).ok).toBe(true)
+        const reads = harness.standIn.fileReads.length
+        await ownSong(longSong('Original Song', 12), {downloadedFrom: {id: original, version: 1}})
+        await ownSong(longSong('Starfall Overture'), {publishedAs: {id: 'published-song-00007'}})
+        await openList()
+        expect(text(field('.publish-page section'))).toContain(
+            'All your songs on this device are already in the Song Library. To update one you published, choose Publish again in its menu.'
+        )
+        expect(field('.publish-pick-row')).toBeNull()
+        expect(search()).toBeNull()
+        // An edited Download is the person's remix, and their own song is theirs: both are offered.
+        closePage()
+        await ownSong(longSong('My Remix', 30), {downloadedFrom: {id: original, version: 1}})
+        await ownSong(longSong('Moonlit Path', 21))
+        await openList()
+        expect([...rows()].sort()).toEqual(['Moonlit Path', 'My Remix'])
+        // Known from what is on this device: no file was read from the service.
+        expect(harness.standIn.fileReads).toHaveLength(reads)
     })
 
     it('searches the songs by their name, whatever the case, and says when none match', async () => {

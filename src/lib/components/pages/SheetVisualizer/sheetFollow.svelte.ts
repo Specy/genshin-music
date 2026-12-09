@@ -7,10 +7,126 @@
  * are neither drawn again nor told anything when the mark moves. A rest
  * is marked too, as its time comes (sheetTimeline): the mark steps through it at its pace, so the
  * sheet shows the song's tempo. SheetFrame2 draws both marks.
+ *
+ * THE PLAYHEAD (playheadIn, SheetPlayhead.svelte): a line that moves on from the heard frame's left
+ * edge and reaches the next frame's as that one is heard, seen as if under the frames: it stands out
+ * of them above and below, and its middle shows only where no frame with notes covers it, in the
+ * gaps and over a rest's bare frame (the owner's pick of the mockups, 2026-12-09). The mark says
+ * which frame is heard and jumps to it; the line says how long until the next, by how far it has to
+ * go. Drawn OVER the frames, its middle hidden where they are, rather than under them: a tempo's
+ * band is the cell's own fill, under the frame, and the Sheet Visualizer's blocks are each painted
+ * whole (content-visibility), so a line under them was hidden by every band, there being no way in
+ * between. It is one Web Animation a frame for where it is and one for whether its middle shows,
+ * from one edge to the next at the listen's speed, which the compositor runs: nothing is read off
+ * the clock on every frame the screen draws, only as each frame begins and on the mini player's
+ * tick, when the animations are put back on the clock if they drifted.
  */
+import { untrack } from 'svelte';
 import { createSubscriber } from 'svelte/reactivity';
 import { listenStore } from '$stores/ListenStore.svelte';
 import { frameAt, nextFrameStart, type SheetTimeline } from '$core/Songs/VisualSong';
+
+/**
+ * How a sheet lays out its frames, for its playhead: rows of equal cells side by side from the
+ * left of the box the line is drawn in, the first row at its top. In px.
+ */
+export interface SheetGrid {
+  /** Frames a row. */
+  readonly columns: number;
+  /** From a cell's left to the next one's, and from a row's top to the next one's. */
+  readonly cellWidth: number;
+  readonly rowPitch: number;
+  /** The frame drawn inside each cell (SheetFrame2 pads it): where it is in its cell, and its size. */
+  readonly frameLeft: number;
+  readonly frameTop: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+}
+
+/**
+ * The grid of a sheet whose first cell is `cell`, its rows `rowGap` apart, measured: a cell's size
+ * off it, and its frame's box off the frame inside it. Null while it is not laid out. Measured when
+ * the sheet is laid out again, never while the song plays.
+ */
+export function sheetGridOf(
+  cell: Element | null,
+  columns: number,
+  rowGap: number
+): SheetGrid | null {
+  if (cell === null) return null;
+  const box = cell.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0) return null;
+  const frame = cell.firstElementChild?.getBoundingClientRect() ?? box;
+  return {
+    columns,
+    cellWidth: box.width,
+    rowPitch: box.height + rowGap,
+    frameLeft: frame.left - box.left,
+    frameTop: frame.top - box.top,
+    frameWidth: frame.width,
+    frameHeight: frame.height,
+  };
+}
+
+/**
+ * How far the line stands out of the frames above and below, as a share of the room between two
+ * rows' frames: two thirds of the way to the next row's, where it is plainly seen and still clear of
+ * that row.
+ */
+const PLAYHEAD_REACH = 2 / 3;
+
+/**
+ * Whether the line's middle shows as it moves from `from` to `to` (px), as keyframes of its opacity
+ * over the move: hidden while it crosses one of `covered`, the spans its middle is under a frame
+ * with notes, in order; shown elsewhere.
+ */
+function middleKeyframes(
+  from: number,
+  to: number,
+  covered: readonly (readonly [number, number])[]
+): Keyframe[] {
+  const span = to - from;
+  const offsetAt = (x: number) => (span <= 0 ? 0 : Math.min(1, Math.max(0, (x - from) / span)));
+  const shownAt = (x: number) => !covered.some(([start, end]) => x >= start && x <= end);
+  const keyframes: Keyframe[] = [{ offset: 0, opacity: shownAt(from) ? 1 : 0 }];
+  for (const [start, end] of covered) {
+    const enter = offsetAt(start);
+    const leave = offsetAt(end);
+    if (leave <= 0 || enter >= 1) continue;
+    if (enter > 0) keyframes.push({ offset: enter, opacity: 1 }, { offset: enter, opacity: 0 });
+    if (leave < 1) keyframes.push({ offset: leave, opacity: 0 }, { offset: leave, opacity: 1 });
+  }
+  keyframes.push({ offset: 1, opacity: shownAt(to) ? 1 : 0 });
+  return keyframes;
+}
+
+/**
+ * Frame `frame`'s time, when it is one of the timed frames: when it begins, and the next timed frame
+ * with when that one begins (the next null for the last, which lasts to `endMs`).
+ */
+function spanOf(timeline: SheetTimeline, frame: number, endMs: number) {
+  const { frames, starts } = timeline;
+  let low = 0;
+  let high = frames.length - 1;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (frames[middle] < frame) low = middle + 1;
+    else high = middle;
+  }
+  if (frames[low] !== frame) return null;
+  const next = low + 1 < frames.length ? frames[low + 1] : null;
+  const fromMs = starts[low];
+  return { fromMs, toMs: next === null ? Math.max(fromMs, endMs) : starts[low + 1], next };
+}
+
+/** How far behind the audio clock the line may fall, in ms, before it is put forward onto it. */
+const PLAYHEAD_BEHIND_MS = 30;
+/**
+ * How far ahead of the audio clock the line may run, in ms, before it is put back onto it: further,
+ * as a line seen to step back is worse than one a little early, and a listen's clock starts a few
+ * tens of ms after its animation does (measured 2026-12-09: ~46 ms, a step back of 10px).
+ */
+const PLAYHEAD_AHEAD_MS = 150;
 
 /**
  * How long after a frame's start the clock is read again, in ms: a timer is never early but may
@@ -24,6 +140,8 @@ export class SheetFollow {
   readonly #key: () => string | null;
   /** Read once per sheet drawn, not on every frame of the clock. */
   readonly #timeline = $derived.by(() => this.#readTimeline());
+  /** Moved on to have the playhead look at the clock again: a playhead waiting for its frame to begin. */
+  #playheadWake = $state(0);
   /**
    * The audio clock as a reactive read: it ticks when the next frame begins, while something
    * reads it (while the song plays), and stops with the last reader. Not on every frame the
@@ -108,5 +226,122 @@ export class SheetFollow {
       marked?.removeAttribute('data-heard');
       marked = null;
     });
+  }
+
+  /**
+   * Moves the playhead `line` (SheetPlayhead, its middle its first child) over the sheet laid out as
+   * `grid` says, from the heard frame's left edge to the next timed frame's, which it reaches as
+   * that frame begins: on the same row, to that frame; on a later row, to just past this row's end,
+   * the line jumping down as the frame begins; after the last frame, across it, by the listen's end.
+   * Its middle is hidden while it crosses a frame with notes. Paused, it stands where the listen
+   * does. Hidden while the song is not followed. Called while a component is set up.
+   */
+  playheadIn(line: () => HTMLElement | undefined, grid: () => SheetGrid | null): void {
+    let running: {
+      readonly element: HTMLElement;
+      readonly animations: readonly Animation[];
+      readonly key: string;
+    } | null = null;
+    let wake: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      clearTimeout(wake);
+      for (const animation of running?.animations ?? []) animation.cancel();
+      running = null;
+    };
+    $effect(() => {
+      const element = line();
+      const layout = grid();
+      const frame = this.frame;
+      const listen = this.listen;
+      // every move of the listen (a seek, a pause, a speed, the mini player's tick) puts it on the clock again
+      const current = listenStore.current;
+      void this.#playheadWake;
+      untrack(() => {
+        clearTimeout(wake);
+        if (running !== null && running.element !== element) stop();
+        if (element === undefined) return;
+        const span =
+          listen === null || frame < 0 || layout === null || current === null
+            ? null
+            : spanOf(this.#timeline, frame, current.durationS * 1000);
+        if (span === null || layout === null || current === null) {
+          stop();
+          element.style.visibility = 'hidden';
+          return;
+        }
+        // read before anything is written, so that it costs no layout of its own
+        const width = element.offsetWidth;
+        const speed = listenStore.speedNow() || 1;
+        const { columns, cellWidth, rowPitch, frameLeft, frameTop, frameWidth, frameHeight } =
+          layout;
+        const row = Math.floor(frame / columns);
+        const edgeOf = (at: number) => (at % columns) * cellWidth + frameLeft;
+        const from = edgeOf(frame);
+        const to =
+          span.next === null
+            ? from + cellWidth
+            : Math.floor(span.next / columns) === row
+              ? edgeOf(span.next)
+              : columns * cellWidth + frameLeft;
+        // the frames with notes it crosses on its way, which hide its middle; a rest's bare frame does not
+        const covered: (readonly [number, number])[] = [];
+        const until = span.next === null ? frame + 1 : span.next;
+        for (let at = frame; at < until && Math.floor(at / columns) === row; at++) {
+          if (this.#timeline.rests.has(at)) continue;
+          covered.push([edgeOf(at) - width / 2, edgeOf(at) + frameWidth + width / 2]);
+        }
+        const reach = (rowPitch - frameHeight) * PLAYHEAD_REACH;
+        const top = row * rowPitch + frameTop - reach;
+        const duration = Math.max(1, (span.toMs - span.fromMs) / speed);
+        const atMs = (listen === 'paused' ? current.positionS : listenStore.positionNow()) * 1000;
+        const at = Math.min(duration, Math.max(0, (atMs - span.fromMs) / speed));
+        const middle = element.firstElementChild;
+        element.style.visibility = 'visible';
+        element.style.height = `${frameHeight + 2 * reach}px`;
+        element.style.setProperty('--sheet-playhead-reach', `${reach}px`);
+        // jsdom has no Web Animations: the line is put where it is, and stays
+        if (typeof element.animate !== 'function' || !(middle instanceof HTMLElement)) {
+          element.style.transform = `translate(${from + ((to - from) * at) / duration}px, ${top}px)`;
+          return;
+        }
+        const key = `${from}:${to}:${top}:${duration}:${covered.flat().join(',')}`;
+        if (running === null || running.key !== key) {
+          stop();
+          const timing: KeyframeAnimationOptions = { duration, easing: 'linear', fill: 'both' };
+          const animations = [
+            element.animate(
+              [
+                { transform: `translate(${from}px, ${top}px)` },
+                { transform: `translate(${to}px, ${top}px)` },
+              ],
+              timing
+            ),
+            middle.animate(middleKeyframes(from, to, covered), timing),
+          ];
+          for (const animation of animations) animation.currentTime = at;
+          running = { element, animations, key };
+        } else {
+          const ahead = Number(running.animations[0].currentTime ?? 0) - at;
+          if (listen === 'paused' || ahead < -PLAYHEAD_BEHIND_MS || ahead > PLAYHEAD_AHEAD_MS) {
+            for (const animation of running.animations) animation.currentTime = at;
+          }
+        }
+        // Playing, but the clock not yet past the frame's start: the audio begins a little after
+        // the listen does (its clock holds at its start until then), and a song may begin with
+        // silence. The line waits at the frame's edge and looks at the clock again then.
+        const waiting = listen === 'playing' && atMs <= span.fromMs;
+        for (const animation of running.animations) {
+          if (listen === 'paused' || waiting) animation.pause();
+          else if (animation.playState === 'paused') animation.play();
+        }
+        if (waiting) {
+          wake = setTimeout(
+            () => (this.#playheadWake += 1),
+            Math.max(16, (span.fromMs - atMs) / speed)
+          );
+        }
+      });
+    });
+    $effect(() => () => stop());
   }
 }

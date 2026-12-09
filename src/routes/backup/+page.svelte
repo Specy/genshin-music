@@ -68,7 +68,10 @@
       } catch (e) {
         console.error(e);
         errors.push(song);
-        logger.error(t('backup:error_validating_song', { song_name: song?.name }));
+        logger.error(
+          t('toast:invalid_data'),
+          t('backup:error_validating_song', { song_name: song?.name })
+        );
       }
     }
     if (errors.length > 0) {
@@ -91,7 +94,10 @@
       } catch (e) {
         console.error(e);
         folderErrors.push(folder);
-        logger.error(t('backup:error_validating_folder', { folder_name: folder?.name }));
+        logger.error(
+          t('toast:invalid_data'),
+          t('backup:error_validating_folder', { folder_name: folder?.name })
+        );
       }
     }
     if (folderErrors.length > 0) {
@@ -117,7 +123,10 @@
       } catch (e) {
         console.error(e);
         errors.push(theme);
-        logger.error(t('backup:error_validating_theme', { theme_name: theme?.other?.name }));
+        logger.error(
+          t('toast:invalid_data'),
+          t('backup:error_validating_theme', { theme_name: theme?.other?.name })
+        );
       }
     }
     if (errors.length > 0) {
@@ -139,7 +148,10 @@
         await fileService.importAndLog(fileArray);
       } catch (e) {
         console.error(e);
-        logger.error(t('logs:error_importing_file', { file_name: file?.file?.name }));
+        logger.error(
+          t('toast:file_not_imported'),
+          t('logs:error_importing_file', { file_name: file?.file?.name })
+        );
       }
     }
   }
@@ -399,7 +411,7 @@
             <FilePicker
               onPick={onFilePick}
               as="json"
-              onError={() => logger.error(t('backup:error_reading_file'))}
+              onError={() => logger.error(t('toast:file_not_opened'))}
             >
               <AppButton
                 class="flex-centered backup-action"

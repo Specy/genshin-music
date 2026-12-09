@@ -23,13 +23,11 @@
   // popstate like any other in-app navigation (same as AppLink.svelte).
   let {
     children,
-    // OFF EVERYWHERE BUT THE HOME PAGE. Every page of this app is reachable from home and shows the
-    // home button below, so a second way back was one button of noise on /theme, /blog, /backup and
-    // the rest; home itself is the one page with nothing behind it to offer, which is why the back
-    // button lives there now (HomePage.svelte, which also decides WHEN there is somewhere to go
-    // back to). The Song Library's and the account's pages have it too (DefaultPage's `showBack`,
-    // by the same rule): one goes from page to page among them, and back is how one returns. The
-    // rail's start slot is otherwise the panel-closing X on the pages that have one.
+    // The rail's back button, to the page before this one. Every page but the instrument pages
+    // (Player, Composer, VSRG Player and Composer, Zen Keyboard, which draw a rail of their own) has
+    // it: DefaultPage turns it on where the page came from another of the App's (cameFromApp), and
+    // home by its own rule (HomePage.svelte). The rail's start slot is otherwise the panel-closing X
+    // on the pages that have one.
     showBack = false,
     songs = false,
     class: cls = '',

@@ -76,6 +76,8 @@
     publishable,
     openPublishPage,
     publishFileOf,
+    publishedBySong,
+    readPublishedSongs,
     readPublishAs,
     readPublishSong,
     refusalPlace,
@@ -92,6 +94,8 @@
   } from '$lib/music/library/publish.svelte';
   import { workedOutFacts } from '$lib/music/library/publishFacts';
   import { publishedSongsChanged } from '$lib/music/library/publishedChanges.svelte';
+  import { downloadsBySong, readOwnDownloads } from '$lib/music/library/ownDownloads.svelte';
+  import { askUnedited, uneditedDownload } from '$lib/music/library/unedited.svelte';
   import { LEGAL_COPYRIGHT, LEGAL_TERMS } from '$lib/legal';
   import TextCheckReview from '$cmp/music/TextCheckReview.svelte';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
@@ -143,9 +147,25 @@
   const songId = $derived(inBrowser ? readPublishSong(page.url.searchParams) : null);
   /** The Published Song the person chose to publish again, which their song must still remember. */
   const chosen = $derived(inBrowser ? readPublishAs(page.url.searchParams) : null);
+  /** The person's songs on this device the library takes (no chart). */
+  const ownSongs = $derived(
+    songsStore.songs.flatMap((song) =>
+      song.id !== null && publishable(song.type)
+        ? [{ id: song.id, name: song.name, type: song.type }]
+        : []
+    )
+  );
+  /**
+   * Set once it is known which of the person's songs the library already has, so the list does
+   * not show them and then take them away.
+   */
+  let inLibraryKnown = $state(false);
   /** While prerendering or waiting for the initial song list/service, show the skeleton inside the picker only. */
   const pickerLoading = $derived(
-    !inBrowser || !music.on || (!songsStore.loaded && songsStore.songs.length === 0)
+    !inBrowser ||
+      !music.on ||
+      (!songsStore.loaded && songsStore.songs.length === 0) ||
+      (ownSongs.length > 0 && !inLibraryKnown)
   );
   const account = $derived(
     accountStore.state.kind === 'signed-out' ? null : accountStore.state.profile.id
@@ -638,7 +658,7 @@
         reads += 1;
         return;
       case 'toast':
-        logger.error(errorText(error));
+        logger.error(t('toast:song_not_published'), errorText(error));
         return;
       case 'fault':
         console.error('library: the service refused what the App sent', error.code);
@@ -694,22 +714,46 @@
     });
   }
 
-  /** The songs offered to pick: the person's songs on this device the library takes (no chart). */
+  /**
+   * The songs offered to pick: not one the person already published (publishing again starts from
+   * its own "⋯"), nor a Download as it was Downloaded, which the library would refuse as a copy
+   * (unedited.svelte.ts, as the "⋯" leaves its row out). Both are known from what is on this
+   * device: the songs themselves and the copies kept of what was Downloaded, with no call.
+   */
   const pickable = $derived(
-    songsStore.songs.flatMap((song) =>
-      song.id !== null && publishable(song.type)
-        ? [{ id: song.id, name: song.name, type: song.type }]
-        : []
-    )
+    ownSongs.filter((song) => !publishedBySong.has(song.id) && uneditedDownload(song.id) !== true)
   );
+
+  // Which songs are in the library, read again when the person's songs change.
+  $effect(() => {
+    if (shown.kind !== 'pick') return;
+    void pickableKey;
+    const service = music.service;
+    // Without the service a Download is not asked about (askUnedited), so nothing is known yet.
+    if (service === null) return;
+    let stopped = false;
+    void (async () => {
+      try {
+        await Promise.all([readPublishedSongs(), readOwnDownloads()]);
+        if (stopped) return;
+        await Promise.all([...downloadsBySong.keys()].map((id) => askUnedited(service, id)));
+      } catch (error) {
+        console.error('library: the songs in the library were not read', error);
+      }
+      if (!stopped) inLibraryKnown = true;
+    })();
+    return () => {
+      stopped = true;
+    };
+  });
   let search = $state('');
   const picked = $derived.by(() => {
     const words = search.trim().toLocaleLowerCase(language());
     if (words === '') return pickable;
     return pickable.filter((song) => song.name.toLocaleLowerCase(language()).includes(words));
   });
-  /** What a change of the songs offered is seen by: their IDs and names. */
-  const pickableKey = $derived(pickable.map((song) => `${song.id}:${song.name}`).join('|'));
+  /** What a change of the person's songs is seen by: their IDs and names. */
+  const pickableKey = $derived(ownSongs.map((song) => `${song.id}:${song.name}`).join('|'));
   /** The facts of each song offered, by its ID, as publishing would work them out; null for none. */
   const pickFacts = new SvelteMap<string, PublishedFacts | null>();
 
@@ -904,8 +948,10 @@
             </div>
           {/each}
         </div>
-      {:else if pickable.length === 0}
+      {:else if ownSongs.length === 0}
         <p class="publish-quiet">{t('publish:no_songs_to_pick')}</p>
+      {:else if pickable.length === 0}
+        <p class="publish-quiet">{t('publish:all_songs_in_library')}</p>
       {:else}
         <label class="publish-search">
           <IconSearch class="publish-search-icon" aria-hidden="true" />
@@ -1085,7 +1131,11 @@
                   <span aria-label={t('library:length_of', { time })}>{time}</span>
                 </FactPill>
                 {#if instruments !== ''}
-                  <FactPill><IconMusic aria-hidden="true" />{instruments}</FactPill>
+                  <FactPill title={instruments}
+                    ><IconMusic aria-hidden="true" /><span class="fact-pill-text"
+                      >{instruments}</span
+                    ></FactPill
+                  >
                 {/if}
               </div>
               <dl class="publish-stats">
@@ -1384,13 +1434,13 @@
     gap: 1.25rem;
   }
 
-  /* The room kept clear of the bar that stays in sight: its height (measured, --publish-foot), its
-     distance from the window's bottom edge and a little more. What takes the keyboard's focus, in
+  /* The room kept clear of the bar that stays in sight: its height (measured, --publish-foot), on
+     the window's bottom edge (StickyActionBar), and a little more. What takes the keyboard's focus, in
      this page or in a component of it, and each refusal brought into view, scroll clear of it. The
      bar's own controls are in view already, and keep none, so that taking the focus does not
      scroll the page. */
   .publish-page {
-    --publish-room: calc(var(--publish-foot, 3.375rem) + 0.625rem + 0.8rem);
+    --publish-room: calc(var(--publish-foot, 3.375rem) + 0.8rem);
   }
 
   .publish-page
@@ -1465,11 +1515,13 @@
   }
 
   /* Cap the song-picker panel at 60vh so Step 2 stays visible; header and search stay pinned
-     above while only the song list scrolls. */
+     above while only the song list scrolls. On a short window (a landscape phone) 60vh left room
+     for one song under the search, so there it may be 28rem tall, up to nearly the whole window,
+     for a few songs to read at once. */
   .publish-page :global(.publish-picker-panel) {
     /* The panel body's bottom padding (PanelCard), which the song list reaches across. */
     --publish-pick-end: 1.375rem;
-    max-height: 60vh;
+    max-height: max(60vh, min(28rem, 90svh));
     overflow: hidden;
   }
 
@@ -2204,10 +2256,10 @@
     }
   }
 
-  /* A phone: the bar stands lower, the panels are tighter, and the hero's title smaller. */
+  /* A phone: the bar is lower, the panels are tighter, and the hero's title smaller. */
   @media only screen and (max-width: 920px) {
     .publish-page {
-      --publish-room: calc(var(--publish-foot, 2.875rem) + 0.25rem + 0.8rem);
+      --publish-room: calc(var(--publish-foot, 2.875rem) + 0.8rem);
       gap: 0.75rem;
     }
 
@@ -2250,11 +2302,11 @@
     }
   }
 
-  /* A phone held upright: the figures two by two, with no lines between them; and the bar over
+  /* A phone held upright: the figures two by two, with no lines between them; and the bar on
      the rail's bar along the bottom. */
   @media screen and (orientation: portrait) {
     .publish-page {
-      --publish-room: calc(var(--publish-foot, 2.875rem) + var(--menu-size) + 0.25rem + 0.8rem);
+      --publish-room: calc(var(--publish-foot, 2.875rem) + var(--menu-size) + 0.8rem);
     }
   }
 

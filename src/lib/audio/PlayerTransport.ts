@@ -156,6 +156,16 @@ export class PlayerTransport {
     fromIndex: number,
     marginS: number = PLAYER_TRANSPORT_START_MARGIN_S
   ): void {
+    this.anchorAt(timeline, fromIndex, this.clock.now() + marginS);
+  }
+
+  /**
+   * anchor(), with the anchor event sounding at the absolute audio time `atAudioS` instead of a
+   * margin from now: for a caller that keeps a clock of its own (the VSRG run, ADR-0026) and has
+   * to land this run on exactly its grid. A time already past is the caller's mistake; the events
+   * it puts in the past are skipped as any late commit is.
+   */
+  anchorAt(timeline: PlayerTimeline, fromIndex: number, atAudioS: number): void {
     this.clearPendingWake();
     const { events } = timeline;
     if (fromIndex < 0 || fromIndex > events.length - 1) {
@@ -165,7 +175,7 @@ export class PlayerTransport {
     this.running = true;
     this.events = events;
     this.anchorPlanS = events[fromIndex].atS;
-    this.anchorAudioS = this.clock.now() + marginS;
+    this.anchorAudioS = atAudioS;
     // A finish before the last onset would end the run while an event still had to sound; clamp
     // rather than trust it, so a caller's arithmetic mistake cannot truncate the song.
     const lastOnsetS = events[events.length - 1].atS;

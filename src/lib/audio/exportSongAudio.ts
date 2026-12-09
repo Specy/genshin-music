@@ -86,7 +86,7 @@ export async function exportSongAudio(
     }
     onStage?.('failed', format);
     console.error(e);
-    logger.error(i18n.t('logs:error_exporting_song_audio'));
+    logger.error(i18n.t('toast:audio_not_exported'));
   } finally {
     logger.hidePill();
   }

@@ -23,6 +23,11 @@
   };
   const CIRCLE: Ink = [1, 1];
   const TRIANGLE: Ink = [1, 0.875];
+  /**
+   * A heading is drawn without the full stop a short message that says it all may end with, as
+   * the `toast` headings are written: "Song link copied." heads its toast as "Song link copied".
+   */
+  const headingOf = (heading: string) => heading.replace(/[.。]$/u, '');
   const ICONS: Record<ToastType, { icon: Component<SVGAttributes<SVGSVGElement>>; ink: Ink }> = {
     success: { icon: IconCircleCheck, ink: CIRCLE },
     info: { icon: IconCircleInfo, ink: CIRCLE },
@@ -97,7 +102,9 @@
            since it holds buttons. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="logger-body" onclick={(event) => tap(event, toast.id)}>
-        <div class="logger-line">
+        <!-- The icon at the top left, the heading on one line beside it, and the text under the
+             two, the card's whole width: the App's dialogs' titled head (DialogFrame). -->
+        <div class="logger-head">
           <span class="logger-icon">
             <Icon
               aria-hidden="true"
@@ -106,16 +113,19 @@
               )});width:auto;color:{COLORS[toast.type]}"
             />
           </span>
+          <span class="logger-title">{headingOf(toast.heading)}</span>
+          {#if toast.count > 1}
+            <span class="logger-count">×{toast.count}</span>
+          {/if}
+        </div>
+        {#if toast.text !== undefined || toast.code !== undefined}
           <div class="logger-text">
-            {toast.text}
-            {#if toast.count > 1}
-              <span class="logger-count">×{toast.count}</span>
-            {/if}
+            {toast.text ?? ''}
             {#if toast.code !== undefined}
               <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
             {/if}
           </div>
-        </div>
+        {/if}
         {#if toast.actions.length > 0}
           <div class="logger-actions">
             {#each toast.actions as action (action)}
@@ -274,31 +284,38 @@
     cursor: pointer;
   }
 
-  .logger-line {
+  .logger-head {
     display: flex;
     gap: 0.45rem;
-    align-items: flex-start;
+    align-items: center;
+    min-height: 1.5rem;
   }
 
-  /* The icon's slot is one line of text tall, so the icon centres on the first line. */
   .logger-icon {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     width: 1.15rem;
-    height: 1.35em;
+  }
+
+  /* One line: a heading too long for it ends in "…". */
+  .logger-title {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .logger-text {
-    flex: 1;
-    min-width: 0;
+    margin-top: 0.15rem;
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
 
   .logger-count {
-    margin-left: 0.3rem;
+    flex-shrink: 0;
     font-size: 0.8rem;
     opacity: 0.75;
   }

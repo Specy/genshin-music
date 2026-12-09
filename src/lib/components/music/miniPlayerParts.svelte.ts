@@ -54,7 +54,7 @@ export const MINI_PLAYER_TOOLTIP =
   'right:0;width:max-content;--tooltip-arrow-left:calc(100% - var(--mini-player-button, 2.75rem) / 2 - 7px)';
 
 /**
- * The player's leaving, the mirror of its rise: down and out, and the room it kept under the page
+ * The player's leaving, the mirror of its rise: down into the edge it stands on, and the room it kept under the page
  * closing with it, so that the end of the page glides back rather than jumps. At once with less
  * motion asked for, or where the page cannot animate (the test DOM has no Web Animations).
  */
@@ -65,7 +65,7 @@ export function miniPlayerLeave(node: HTMLElement, part: 'bar' | 'room'): Transi
   )
     return { duration: 0 };
   return part === 'bar'
-    ? fly(node, { y: '0.5rem', duration: LEAVE_MS, easing: easeIn })
+    ? fly(node, { y: '100%', opacity: 1, duration: LEAVE_MS, easing: easeIn })
     : slide(node, { duration: LEAVE_MS, easing: easeIn });
 }
 

@@ -189,9 +189,8 @@
     overflow-wrap: anywhere;
   }
 
+  /* Two copies that differ: the head's icon in the warning colour, not the frame's own. */
   :global(.version-dialog) :global(.version-head-icon) {
-    flex-shrink: 0;
-    margin-top: 0.2rem;
     color: var(--orange);
   }
 

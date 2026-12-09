@@ -35,6 +35,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),
@@ -99,7 +100,7 @@ const action = (name: string) => {
     if (found === undefined) throw new Error(`no button "${name}" in: ${text()}`)
     return found
 }
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 /** Waits until no score is being sent. */
 const sent = () => vi.waitFor(() => expect(target.querySelector('.your-review-sending')).toBeNull())
 const title = () => target.querySelector('.song-title')
@@ -1293,7 +1294,7 @@ describe('reporting', () => {
             {about: 'song', id: ids['Moonlit Path'], reason: 'broken'},
         ])
         // The same news while it shows is one card, counted.
-        await vi.waitFor(() => expect(logger.toasts.filter(toast => toast.text === 'Report sent.').map(toast => toast.count)).toEqual([2]))
+        await vi.waitFor(() => expect(logger.toasts.filter(toast => (toast.text ?? toast.heading) === 'Report sent.').map(toast => toast.count)).toEqual([2]))
 
         pressMenu('Report').click()
         await vi.waitFor(() => expect(dialog()).not.toBeNull())

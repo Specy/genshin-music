@@ -68,7 +68,7 @@ const button = (name: string) => {
     if (!(found instanceof HTMLButtonElement)) throw new Error(`no button "${name}" in: ${text()}`)
     return found
 }
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const fileOf = (name: string) => new File([encodeSongFile({...buildComposedSong().serialize(), name})], 'song.json.gz', {type: 'application/gzip'})
 const day = (ago: number) => new Date(NOW - ago * DAY_MS).toISOString().slice(0, 10)
 /** A day as the page writes it in English, its spaces as text() reads them. */

@@ -70,6 +70,15 @@
     }
   }
 
+  /* While a menu or a select's list is open (anchoredLayers.ts), only the tooltips inside the one on
+     top show: any other belongs to something under it, so it would be drawn under it. That holds
+     for a select in a row with a tooltip, whose list hovers the row too. The `.has-tooltip` in
+     front outranks the showing rules above. */
+  :global(html.anchored-layer-open .has-tooltip)
+    .tooltip:not(:global([data-top-anchored-layer] *)) {
+    display: none;
+  }
+
   .tooltip {
     display: none;
     opacity: 0;

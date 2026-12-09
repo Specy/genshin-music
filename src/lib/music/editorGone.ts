@@ -31,6 +31,6 @@ export async function keptIfGone(
   songsStore.sync();
   song.id = added;
   song.library = kept.library;
-  logger.warn(t('places:edit_gone', { song_name: serialized.name }));
+  logger.warn(t('toast:song_gone'), t('places:edit_gone', { song_name: serialized.name }));
   return added;
 }

@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import type { Component } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import { capitalize } from '$core/utils/Utilities';
   import { language, tInstrument } from '$i18n/binding.svelte';
@@ -28,6 +29,8 @@
     surface,
     label,
     labelledby,
+    glyph,
+    variant,
     style = '',
     class: cls = '',
     disabled = false,
@@ -37,6 +40,10 @@
     surface: SurfaceName;
     label?: string;
     labelledby?: string;
+    /** An icon before the instrument, where nothing beside the select says what it picks. */
+    glyph?: Component;
+    /** `round`: an icon button's circle (AppSelect's round variant), sized by its own CSS. */
+    variant?: 'round';
     style?: string;
     class?: ClassValue;
     disabled?: boolean;
@@ -65,7 +72,9 @@
   {surface}
   {label}
   {labelledby}
+  {glyph}
+  {variant}
   {disabled}
-  style="width:100%;{style}"
+  style={variant === 'round' ? style : `width:100%;${style}`}
   class={cls}
 />

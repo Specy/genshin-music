@@ -350,7 +350,7 @@
       return;
     }
     const message = messageOf(answer.error, { profile: true });
-    logger.error(musicText(message ?? { key: 'no_answer' }));
+    logger.error(t('toast:profile_not_saved'), musicText(message ?? { key: 'no_answer' }));
   }
 
   function view(profileId: string) {
@@ -749,9 +749,9 @@
     flex: 1;
     flex-direction: column;
     gap: 1.25rem;
-    /* What the bar stands off the window's bottom edge: StickyActionBar's own offsets, restated
-       for the room below. */
-    --profile-bar-offset: 0.625rem;
+    /* What the bar stands off the window's bottom edge: nothing, docked on it (StickyActionBar),
+       or the rail's height in portrait, where it stands on the rail; for the room below. */
+    --profile-bar-offset: 0rem;
     --profile-choice: 3rem;
   }
 
@@ -1221,7 +1221,6 @@
   @media only screen and (max-width: 920px) {
     .profile-editor {
       gap: 0.75rem;
-      --profile-bar-offset: 0.25rem;
       --profile-choice: 2.75rem;
     }
 
@@ -1247,7 +1246,7 @@
 
   @media screen and (orientation: portrait) {
     .profile-editor {
-      --profile-bar-offset: calc(var(--menu-size) + 0.25rem);
+      --profile-bar-offset: var(--menu-size);
     }
   }
 

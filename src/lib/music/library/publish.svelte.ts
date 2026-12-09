@@ -512,7 +512,7 @@ export async function takeDown(
   );
   // The answer holds only for the session it was asked in.
   if (!sameSession()) {
-    logger.warn(t('places:versions_account_changed'));
+    logger.warn(t('toast:account_changed'), t('places:versions_account_changed'));
     return 'kept';
   }
   if (agreed !== true) return 'kept';
@@ -530,17 +530,20 @@ export async function takeDown(
     return got.ok ? 'gone' : 'kept';
   }
   if (got.ok) {
-    logger.success(t('publish:taken_down', { title: song.title }));
+    logger.success(t('toast:song_taken_down'), t('publish:taken_down', { title: song.title }));
     await forgetPublished(song.id);
     return 'gone';
   }
   if (got.error.code !== 'PUBLISHED_SONG_NOT_FOUND') {
-    logger.error(musicText(messageOf(got.error) ?? { key: 'no_answer' }));
+    logger.error(
+      t('toast:song_not_taken_down'),
+      musicText(messageOf(got.error) ?? { key: 'no_answer' })
+    );
     return 'failed';
   }
   // Not this Account's, or no longer: the person's song forgets it only once they say so.
   if ((await songsPublishedAs(song.id)).length === 0) {
-    if (sameSession()) logger.warn(musicText({ key: 'published_song_not_found' }));
+    if (sameSession()) logger.warn(t('toast:song_no_longer_published'));
     return 'gone';
   }
   const forget = await askInSession(t('publish:not_found_forget', { title: song.title }), session);

@@ -674,6 +674,14 @@
         "value": 0,
         "category": "player_settings"
       },
+      "missSounds": {
+        "name": "vsrg_player_miss_sounds",
+        "tooltip": "vsrg_player_miss_sounds_description",
+        "type": "checkbox",
+        "songSetting": false,
+        "value": true,
+        "category": "player_settings"
+      },
       "maxFps": {
         "name": "vsrg_player_max_fps",
         "tooltip": "vsrg_player_max_fps_description",

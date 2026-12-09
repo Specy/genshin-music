@@ -47,7 +47,11 @@
   }
 
   async function editSong() {
-    if (data?.type === 'recorded') logger.warn(t('logs:converting_recorded_to_composed_warning'));
+    if (data?.type === 'recorded')
+      logger.warn(
+        t('toast:converted_to_composed'),
+        t('logs:converting_recorded_to_composed_warning')
+      );
     const song = await songService.getOneSerializedFromStorable(data);
     if (!song) return logger.error(t('logs:could_not_find_song'));
     functions.loadSong(song);
@@ -80,9 +84,11 @@
     clone.library = libraryOfCopy(parsed.library);
     const id = await songsStore.addSong(clone);
     emit('composer.song.duplicated');
-    sayWithPlace(t('logs:cloned_song', { song_name: data.name }), (text) => logger.success(text), [
-      id,
-    ]);
+    sayWithPlace(
+      t('logs:cloned_song', { song_name: data.name }),
+      (text) => logger.success(t('toast:song_duplicated'), text),
+      [id]
+    );
   }
 </script>
 

@@ -35,7 +35,10 @@ export async function downloadSongFile(
   fileService.downloadSong([file], `${song.name}.${APP_NAME.toLowerCase()}sheet`);
   logger.success(t('logs:song_downloaded'));
   if (droppedNotes > 0)
-    logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
+    logger.warn(
+      t('toast:notes_left_out'),
+      t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+    );
   return 'sheet';
 }
 
@@ -58,7 +61,10 @@ export async function downloadSongsBackup(): Promise<void> {
     fileService.downloadFiles(files, `${APP_NAME}_Backup_${date}.${APP_NAME.toLowerCase()}backup`);
     logger.success(t('logs:song_backup_downloaded'));
     if (droppedNotes > 0)
-      logger.warn(t('logs:old_format_export_dropped_notes', { count: droppedNotes }));
+      logger.warn(
+        t('toast:notes_left_out'),
+        t('logs:old_format_export_dropped_notes', { count: droppedNotes })
+      );
     settingsService.setLastBackupWarningTime(Date.now());
   } catch (e) {
     console.error(e);

@@ -71,7 +71,10 @@
           // where it sits on screen, is all this needs.
           const existing = keyBinds.setKeyboardKeybind(selectedNote.noteNames.keyboard, code);
           if (existing !== undefined)
-            logger.warn(t('keybinds:already_used_keybind', { note_name: existing.name }));
+            logger.warn(
+              t('keybinds:key_already_used'),
+              t('keybinds:already_used_keybind', { note_name: existing.name })
+            );
           selectedNote = null;
           return;
         }
@@ -142,7 +145,8 @@
           onChangeShortcut={(oldKey, newKey) => {
             if (oldKey === newKey) return;
             const existing = keyBinds.setShortcut('composer', oldKey, newKey);
-            if (existing) logger.warn(shortcutInUseMessage(existing));
+            if (existing)
+              logger.warn(t('keybinds:key_already_used'), shortcutInUseMessage(existing));
           }}
         />
         <!-- Wheel gestures listed with the shortcuts they live beside, but not through the
@@ -161,7 +165,8 @@
           onChangeShortcut={(oldKey, newKey) => {
             if (oldKey === newKey) return;
             const existing = keyBinds.setShortcut('player', oldKey, newKey);
-            if (existing) logger.warn(shortcutInUseMessage(existing));
+            if (existing)
+              logger.warn(t('keybinds:key_already_used'), shortcutInUseMessage(existing));
           }}
         />
       </PanelCard>
@@ -179,7 +184,8 @@
           onChangeShortcut={(oldKey, newKey) => {
             if (oldKey === newKey) return;
             const existing = keyBinds.setShortcut('vsrg_composer', oldKey, newKey);
-            if (existing) logger.warn(shortcutInUseMessage(existing));
+            if (existing)
+              logger.warn(t('keybinds:key_already_used'), shortcutInUseMessage(existing));
           }}
         />
         <Header type="h3">
@@ -190,7 +196,8 @@
           onChangeShortcut={(oldKey, newKey) => {
             if (oldKey === newKey) return;
             const existing = keyBinds.setShortcut('vsrg_player', oldKey, newKey);
-            if (existing) logger.warn(shortcutInUseMessage(existing));
+            if (existing)
+              logger.warn(t('keybinds:key_already_used'), shortcutInUseMessage(existing));
           }}
         />
         <Header type="h3">

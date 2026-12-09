@@ -518,7 +518,9 @@ describe('the vsrg composer re-seeds its placeholder song from the persisted set
         expect(reSeededFields()).toEqual(expect.arrayContaining(['bpm', 'pitch']))
     })
 
-    it('gives that same Basepoint to both audio players, so song and engine agree', () => {
+    //one player since ADR-0026: the background song is planned at its OWN Basepoint
+    //(planSongRender), so only the chart's player takes the settings' one
+    it('gives that same Basepoint to the chart\'s audio player, so song and engine agree', () => {
         const basePitchArguments: string[] = []
         visitOnMount(node => {
             if (
@@ -530,7 +532,7 @@ describe('the vsrg composer re-seeds its placeholder song from the persisted set
                 basePitchArguments.push(node.arguments[0].getText(vsrgComposerSource))
             }
         })
-        expect(basePitchArguments).toEqual(['loadedSettings.pitch.value', 'loadedSettings.pitch.value'])
+        expect(basePitchArguments).toEqual(['loadedSettings.pitch.value'])
     })
 })
 

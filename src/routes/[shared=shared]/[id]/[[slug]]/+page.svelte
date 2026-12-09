@@ -28,11 +28,11 @@
 </script>
 
 {#if rendered !== null || music.on}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll>
     <SharedSongPage initial={rendered?.page ?? null} />
   </DefaultPage>
 {:else if starting}
-  <DefaultPage scroll showBack>
+  <DefaultPage scroll>
     <PageMetadata
       image={SHARE_IMAGES.library}
       text={documentTitle(t('shared_song:a_shared_song'))}

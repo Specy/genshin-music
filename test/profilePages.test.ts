@@ -35,6 +35,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),
@@ -87,7 +88,7 @@ const button = (name: string) => {
     return found
 }
 const rows = () => [...target.querySelectorAll('.song-card')]
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const problems = () => [...target.querySelectorAll('.profile-problem')].map(problem => text(problem))
 const type = (element: HTMLInputElement | HTMLTextAreaElement | null, value: string) => {
     if (element === null) throw new Error('no field')

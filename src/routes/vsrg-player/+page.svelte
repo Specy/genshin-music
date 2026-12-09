@@ -30,11 +30,12 @@
     type VsrgChartSource,
   } from '$stores/VsrgBestsStore.svelte';
   import { VsrgSong, type VsrgHitObject } from '$core/Songs/VsrgSong.svelte';
-  import { RecordedSong } from '$core/Songs/RecordedSong';
-  import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import { AudioPlayer } from '$lib/audio/AudioPlayer';
+  import { VsrgRunAudio, unmutedLayers } from '$lib/audio/VsrgRunAudio';
+  import { playComboBreak, playThud } from '$lib/audio/VsrgEffectSounds';
+  import { listenableSong } from '$lib/music/listen/playback';
+  import { vsrgRunStartMs } from '$cmp/pages/VsrgPlayer/runStart';
   import { songsStore } from '$stores/SongsStore.svelte';
-  import { songService } from '$core/Services/SongService';
   import { settingsService } from '$core/Services/SettingsService';
   import type { VsrgPlayerSettingsDataType } from '$core/BaseSettings';
   import type { SettingUpdate } from '$core/types/SettingsPropriety';
@@ -76,7 +77,6 @@
   let madeChartKeys: VsrgSongKeys = $state(4);
   let timingHelperOpen = $state(false);
   let songDuration = $state(0);
-  let audioSong: RecordedSong | null = $state(null);
   // QUIRK (load-bearing): duplicated verbatim from VsrgPlayerRenderer.ts's own
   // defaultVsrgPlayerSizes export - this route must never statically import that module (it
   // touches pixi.js, which would break prerendering), so it keeps its own copy instead.
@@ -109,8 +109,11 @@
 
   // Hardcoded 'C' base pitch below (not settings-derived - VsrgPlayerSettingsDataType has no
   // pitch field), matching old.
-  const songAudioPlayer = new AudioPlayer('C');
   const keyboardAudioPlayer = new AudioPlayer('C');
+  // THE RUN'S CLOCK AND ITS SONG (ADR-0026): where the run is is read off the audio clock, and the
+  // background song is committed ahead on it, as the Player plays a song. The keyboard's sounds are
+  // the person's presses and sound at once, on keyboardAudioPlayer.
+  const runAudio = new VsrgRunAudio({ onInterrupted: () => pauseRun() });
   let lastTimestamp = 0;
   /** The runs, counted: one event as each starts and one as it finishes or is left (vsrgRun.ts). */
   const runs = new VsrgRunTracker();
@@ -144,7 +147,7 @@
       offVisibility();
       clearResume();
       quitRun('page');
-      songAudioPlayer.destroy();
+      runAudio.dispose();
       keyboardAudioPlayer.destroy();
       vsrgPlayerStore.resetScore();
       logger.hidePill();
@@ -181,24 +184,18 @@
     isPlaying = false;
     clearResume();
     paused = false;
+    runAudio.stop();
     const serializedAudioSong = await songsStore.getSongById(newSong.audioSongId);
     logger.showPill(t('logs:loading_instruments'), { spinner: true });
-    if (serializedAudioSong) {
-      const parsed = songService.parseSong(serializedAudioSong);
-      // QUIRK: raw field write below, not the .setBasePitch() method AudioPlayer also exposes - functionally identical (setBasePitch is a one-line wrapper around this same field write), but reproduced verbatim to match old rather than "cleaned up" to call the method.
-      songAudioPlayer.basePitch = parsed.pitch;
-      if (parsed instanceof RecordedSong) {
-        audioSong = parsed;
-        await songAudioPlayer.syncInstruments(parsed.instruments);
-      }
-      if (parsed instanceof ComposedSong) {
-        const recorded = parsed.toRecordedSong(0);
-        audioSong = recorded;
-        await songAudioPlayer.syncInstruments(recorded.instruments);
-      }
-    } else {
-      audioSong = null;
-    }
+    // planned as the Player plays it: its own Basepoint, and its tracks muted in the chart left out
+    const audioSong = serializedAudioSong ? listenableSong(serializedAudioSong) : null;
+    runAudio.setLayers(
+      audioSong === null
+        ? null
+        : unmutedLayers(newSong.trackModifiers, audioSong.instruments.length)
+    );
+    runAudio.setOffset(settings.offset.value);
+    await runAudio.setBackground(audioSong);
     //the vsrg song's own Basepoint: its hit objects store Note Numbers entered at it, so the
     //keyboard player must resolve them at it (ADR-0007). Previously left at the constructor's 'C',
     //which under the old play-time-rate meaning was only the wrong playback speed.
@@ -214,6 +211,8 @@
     if (type === 'play') {
       vsrgPlayerStore.setLayout(keyBinds.getVsrgKeybinds(newSong.keys));
       vsrgPlayerStore.playSong(newSong);
+      // in the same task as the renderer's pick, so no frame reads the clock between the two
+      runAudio.start(vsrgRunStartMs(approachMs));
       runs.start(
         { rating: untrack(() => rateChart(newSong)), keys: newSong.keys, durationMs: songDuration },
         from
@@ -226,6 +225,7 @@
     // @ts-expect-error SettingUpdateKey spans all settings families; narrower here by design.
     settings[setting.key] = { ...settings[setting.key], value: data.value };
     updateSettings();
+    if (setting.key === 'offset') runAudio.setOffset(data.value as number);
     //maxFps needs nothing here: it is a plain prop the canvas already receives, and the
     //renderer picks the change up by diffing it (it used to be pushed through a store event
     //that fired before the prop landed, so the renderer re-read the previous value)
@@ -246,8 +246,8 @@
     paused = false;
     song = null;
     //stopping playback releases voices still held from hold notes
-    keyboardAudioPlayer?.releaseAllNotes();
-    songAudioPlayer?.releaseAllNotes();
+    silenceKeyboard();
+    runAudio.stop(0);
     vsrgPlayerStore.stopSong();
   }
 
@@ -280,7 +280,7 @@
     } catch (error) {
       console.error(error);
       logger.hidePill();
-      logger.error(t('vsrg_composer:generate.failed'));
+      logger.error(t('toast:chart_not_generated'));
     }
   }
 
@@ -294,6 +294,7 @@
   /** The run reached its end: its score shows, its best is kept, its timing is said. */
   function finishRun() {
     isPlaying = false;
+    runAudio.stop();
     vsrgPlayerStore.showScore();
     const tally = vsrgPlayerStore.score;
     runs.finish(tally);
@@ -341,8 +342,8 @@
     if (paused) return;
     paused = true;
     // what is ringing (a hold's voice, the song's own notes) stops with the run, not over the menu
-    keyboardAudioPlayer.releaseAllNotes();
-    songAudioPlayer.releaseAllNotes();
+    silenceKeyboard();
+    runAudio.pause();
   }
 
   /** Back into the run after a 3-2-1, or at once when paused in its own count-in. */
@@ -351,18 +352,24 @@
     // still before the first note's approach: the canvas's own 3-2-1 is on screen and has yet to
     // run out, so a second one over it would only count twice
     if (lastTimestamp + approachMs < 0) {
-      paused = false;
+      continueRun();
       return;
     }
     resumeCount = 3;
     resumeTimer = setInterval(() => {
       if (resumeCount === null || resumeCount <= 1) {
         clearResume();
-        paused = false;
+        continueRun();
         return;
       }
       resumeCount -= 1;
     }, RESUME_STEP_MS);
+  }
+
+  /** The run goes on from where it was paused, its song with it. */
+  function continueRun() {
+    paused = false;
+    runAudio.start(runAudio.positionMs());
   }
 
   function clearResume() {
@@ -387,27 +394,29 @@
     lastTimestamp = timestamp;
     if (!song) return;
     if (lastTimestamp >= songDuration + 2000) finishRun();
-    if (lastTimestamp >= song.duration || timestamp < 0) return;
-    if (audioSong) {
-      const notes = audioSong.tickPlayback(timestamp + settings.offset.value);
-      notes.forEach((n) => {
-        if (song!.trackModifiers[n.trackIndex]?.muted) return;
-        songAudioPlayer.pressNoteOfInstrument(n.trackIndex, n.id, n.duration);
-      });
-    }
   }
 
   function playHitObject(hitObject: VsrgHitObject, instrumentIndex: number) {
-    if (keyboardAudioPlayer) {
-      hitObject.notes.forEach((n) => {
-        //hold notes sustain for their hold length when the track's instrument supports it
-        keyboardAudioPlayer.pressNoteOfInstrument(
-          instrumentIndex,
-          n,
-          hitObject.isHeld ? hitObject.holdDuration : undefined
-        );
-      });
-    }
+    // EARLY HITS LAND ON THE BEAT (user's call, 2026-12-09): a hit pressed before its note's time
+    // is committed to sound at that time on the audio clock, in step with the song; one pressed
+    // after it sounds at once, as it always did, since a sound cannot be moved back.
+    const at = runAudio.aheadAudioTime(hitObject.timestamp) ?? undefined;
+    hitObject.notes.forEach((n) => {
+      //hold notes sustain for their hold length when the track's instrument supports it
+      keyboardAudioPlayer.pressNoteOfInstrument(
+        instrumentIndex,
+        n,
+        hitObject.isHeld ? hitObject.holdDuration : undefined,
+        undefined,
+        at
+      );
+    });
+  }
+
+  /** Lets go of the keyboard's sounds, those committed ahead by early hits with them. */
+  function silenceKeyboard() {
+    keyboardAudioPlayer.cancelScheduledAfter(runAudio.clock.audioNow());
+    keyboardAudioPlayer.releaseAllNotes();
   }
 </script>
 
@@ -457,8 +466,15 @@
         maxFps={settings.maxFps.value}
         scrollSpeed={approachMs}
         inputOffset={settings.timingOffset.value}
+        runPositionMs={() => runAudio.positionMs()}
         {onSizeChange}
         {playHitObject}
+        onEmptyPress={() => {
+          if (settings.missSounds.value) playThud();
+        }}
+        onComboBreak={() => {
+          if (settings.missSounds.value) playComboBreak();
+        }}
         isPlaying={isPlaying && !paused}
       >
         <!-- inside the canvas, not beside it: the combo sits in the play column's top-left corner

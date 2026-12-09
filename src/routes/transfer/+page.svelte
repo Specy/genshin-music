@@ -43,7 +43,7 @@
       const data = await askForAppData(target, address);
       importedData = Array.isArray(data) ? data : [data];
     } catch (e) {
-      logger.error(t('transfer:error_connecting'));
+      logger.error(t('toast:cant_connect'), t('transfer:error_connecting'));
       error = `Error fetching: ${e}`;
     }
     logger.hidePill();

@@ -27,7 +27,13 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import SheetVisualizerMenu from '$cmp/pages/SheetVisualizer/SheetVisualizerMenu.svelte';
   import SheetFrame2 from '$cmp/pages/SheetVisualizer/SheetFrame2.svelte';
-  import { SheetFollow } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
+  import {
+    SheetFollow,
+    sheetGridOf,
+    type SheetGrid,
+  } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
+  import SheetPlayhead from '$cmp/pages/SheetVisualizer/SheetPlayhead.svelte';
+  import { RowScroll } from '$cmp/pages/SheetVisualizer/rowScroll';
   import MiniPlayer from '$cmp/music/MiniPlayer.svelte';
   import {
     MINI_PLAYER_TOOLTIP,
@@ -79,10 +85,11 @@
    * HOW MANY FRAMES A ROW HOLDS. `framesPerRow` is a count, and a count is the wrong unit once the
    * row it divides is a phone held upright (~361px): the default 7 lands each frame at ~50px, where
    * the dot grid inside it is a smudge and the note names overlap each other. Upright, a frame
-   * keeps the user's count but never goes under 7rem, which is where a 7-column grid still reads
-   * and a note name still fits its dot; as many of those as the row has room for (at least one),
-   * so the setting still does something upright (fewer frames per row = bigger ones) and only its
-   * top end is clamped away. Counted here rather than by the stylesheet (an auto-fit track list,
+   * keeps the user's count but never goes under 6rem, which is where a 7-column grid still reads
+   * and a note name still fits its dot, and three fit across a 360px phone once the page and the
+   * panel give up their padding (the portrait rules below); as many of those as the row has room
+   * for (at least one), so the setting still does something upright (fewer frames per row = bigger
+   * ones) and only its top end is clamped away. Counted here rather than by the stylesheet (an auto-fit track list,
    * before): the blocks below hold whole rows, so the page has to know how long a row is.
    */
   const upright = new MediaQuery('screen and (orientation: portrait)');
@@ -90,7 +97,7 @@
   let remPx = $state(16);
   const columns = $derived.by(() => {
     if (!upright.current || sheetWidth <= 0) return framesPerRow;
-    const narrowest = 7 * remPx;
+    const narrowest = 6 * remPx;
     if (sheetWidth / framesPerRow >= narrowest) return framesPerRow;
     return Math.max(1, Math.min(framesPerRow, Math.floor(sheetWidth / narrowest)));
   });
@@ -169,7 +176,7 @@
     // wide each one ends up is a measurement rather than something a threshold can express. This
     // is the guard the old +/- buttons carried - asking for more frames does nothing once the ones
     // on screen are already under 50px - kept here because it is the only place that can see them.
-    // Upright the page holds its own floor (7rem a frame, `columns`), so the measurement below
+    // Upright the page holds its own floor (6rem a frame, `columns`), so the measurement below
     // never falls that far there and this guard simply never fires; that floor is what stops the
     // frames shrinking instead.
     if (key === 'framesPerRow' && ref) {
@@ -246,7 +253,11 @@
     try {
       const temp = songService.parseSong(song);
       const isValid = isComposedOrRecorded(temp);
-      if (!isValid) return logger.error(t('sheet_visualizer:invalid_song_to_visualize'));
+      if (!isValid)
+        return logger.error(
+          t('toast:sheet_not_shown'),
+          t('sheet_visualizer:invalid_song_to_visualize')
+        );
       const parsed = temp as RecordedSong | ComposedSong;
       songLayers = layersOf(parsed);
       songLengthS = lengthOf(parsed);
@@ -257,21 +268,24 @@
         songAsText = vs.toText(layout);
       } catch (e) {
         console.error(e);
-        logger.error(t('sheet_visualizer:error_converting_to_visual_song_try_convert_in_recorded'));
+        logger.error(
+          t('toast:sheet_not_shown'),
+          t('sheet_visualizer:error_converting_to_visual_song_try_convert_in_recorded')
+        );
         try {
           const vs = VisualSong.from(parsed.toRecordedSong(), flattenSpaces, shown);
           sheet = vs;
           songAsText = vs.toText(layout);
         } catch (e) {
           console.error(e);
-          logger.error(t('sheet_visualizer:error_converting_to_visual_song'));
+          logger.error(t('toast:sheet_not_shown'));
           sheet = null;
           songAsText = '';
         }
       }
     } catch (e) {
       console.error(e);
-      logger.error(t('sheet_visualizer:error_converting_to_visual_song'));
+      logger.error(t('toast:sheet_not_shown'));
     }
     emit('sheet.visualized');
   }
@@ -318,16 +332,21 @@
         })
   );
 
-  /** The picker's ticks: every layer, or those ticked, never none. */
+  /**
+   * The picker's ticks: every layer, those ticked, or none, "All layers" unticked while every one
+   * is shown clearing them all to pick a few from.
+   */
   function pickLayers(values: number[]) {
     if (songKey === null) return;
     const every = songLayers.map((layer) => layer.index);
     const wasAll = shownLayers === null;
     const ticksAll = values.includes(ALL_LAYERS);
-    // "All layers" unticked: one layer at least stays shown, so every one does.
-    if (wasAll && !ticksAll && values.length === every.length) return;
-    const next = ticksAll && !wasAll ? every : values.filter((value) => value !== ALL_LAYERS);
-    if (next.length === 0) return;
+    const next =
+      wasAll && !ticksAll
+        ? []
+        : ticksAll && !wasAll
+          ? every
+          : values.filter((value) => value !== ALL_LAYERS);
     const shown = next.length === every.length ? null : next;
     const others = Object.fromEntries(
       Object.entries(layerPicks).filter(([key]) => key !== songKey)
@@ -347,6 +366,18 @@
   function pickNoteNames(value: NoteNameType) {
     handleSettingChange({ key: 'noteNameType', data: { ...settings.noteNameType, value } });
   }
+
+  /**
+   * Why the sheet has no note to draw, where it has none: the song has none (`song`), or the
+   * layers picked have none (`layers`), as when "All layers" was unticked to pick a few. The panel
+   * says so in place of the empty frames.
+   */
+  const sheetEmpty = $derived.by((): 'song' | 'layers' | null => {
+    if (sheet === null) return null;
+    if (sheet.chunks.some((chunk) => chunk.columns.some((column) => column.notes.length > 0)))
+      return null;
+    return songLayers.length === 0 ? 'song' : 'layers';
+  });
 
   /** The sheet's frames that have a time in the song, with when each begins (sheetTimeline). */
   const timeline = $derived(sheetTimeline(sheet?.chunks ?? []));
@@ -640,10 +671,37 @@
   follow.markIn(cellAt, () => blocks);
 
   /**
-   * The heard frame's row centred on the screen when the row changes, as the Player centres its
-   * current frame: the sheet is the page here, so the page scrolls. A row is told by counting
-   * (`columns` frames a row), so nothing is measured while the song plays.
+   * THE PLAYHEAD under the frames (SheetPlayhead), moved by the follow over the frames as they are
+   * laid out: the blocks' rows are all one grid, so the first frame's cell is measured, when the
+   * sheet is laid out again while a listen is followed, never as the song plays.
    */
+  let playhead = $state<HTMLDivElement>();
+  let playheadGrid = $state.raw<SheetGrid | null>(null);
+  $effect(() => {
+    void sheetWidth;
+    void blocks;
+    void remPx;
+    const perRow = columns;
+    const wrapper = ref;
+    if (follow.listen === null || wrapper === undefined) return;
+    untrack(() => {
+      const gap = Number.parseFloat(getComputedStyle(wrapper).rowGap) || 0;
+      playheadGrid = sheetGridOf(cellAt(0), perRow, gap);
+    });
+  });
+  follow.playheadIn(
+    () => playhead,
+    () => playheadGrid
+  );
+
+  /**
+   * The heard frame's row centred on the screen when the row changes, as the Player centres its
+   * current frame: the sheet is the page here, so the page scrolls, in a short glide (RowScroll).
+   * A row is told by counting (`columns` frames a row), so nothing is measured while the song plays
+   * but the heard frame, once its row changes.
+   */
+  const rowScroll = new RowScroll();
+  $effect(() => () => rowScroll.stop());
   let followedRow: number | null = null;
   $effect(() => {
     const frame = follow.frame;
@@ -658,10 +716,9 @@
       const row = Math.floor(frame / perRow);
       if (row === followedRow) return;
       followedRow = row;
-      cell.scrollIntoView({
-        block: 'center',
-        behavior: 'instant',
-      });
+      const box = cell.getBoundingClientRect();
+      const top = window.scrollY + box.top + box.height / 2 - window.innerHeight / 2;
+      rowScroll.to(null, top, box.height);
     });
   });
 
@@ -672,7 +729,7 @@
   );
 </script>
 
-<DefaultPage excludeMenu={true} class="page-no-print">
+<DefaultPage excludeMenu={true} class={['page-no-print', 'sheet-page']}>
   {#snippet menu()}
     <SheetVisualizerMenu
       bind:open={menuOpen}
@@ -698,7 +755,7 @@
     </h2>
     <div style="width:100%" class="noprint">
       <div class="sheet-header">
-        <h2 class="sheet-title text-ellipsis" style="margin-top:0.8rem">
+        <h2 class="sheet-title text-ellipsis">
           {currentSong ? currentSong.name : t('sheet_visualizer:no_song_selected')}
         </h2>
         <!-- The 0.4rem that used to be an inline margin-left is the .sheet-header gap now:
@@ -734,7 +791,8 @@
         <!-- What the sheet draws: its layers (where the song has more than one) and its note
              names, the setting of the same name. On the screen only. -->
         <div class="sheet-toolbar no-print">
-          {#if songLayers.length > 1}
+          <!-- Also where the layers picked are what leaves the sheet empty, so the way out is there. -->
+          {#if songLayers.length > 1 || sheetEmpty === 'layers'}
             <AppSelect
               class={['sheet-toolbar-select', 'sheet-layers-select']}
               label={t('sheet_visualizer:layers')}
@@ -761,6 +819,18 @@
         <!-- Between the song's choices and the sheet they shape, in the text box's edge colour. -->
         <Separator class="no-print" background="var(--secondary)" height="1px" verticalMargin="0" />
       {/if}
+      <!-- A sheet with no notes says why in place of its frames, which would be empty rests. -->
+      {#if sheetEmpty !== null}
+        <p class="sheet-empty no-print" role="status">
+          {#if sheetEmpty === 'layers'}
+            <IconLayers aria-hidden="true" />
+            {t('sheet_visualizer:empty_layers')}
+          {:else}
+            <IconMusic aria-hidden="true" />
+            {t('sheet_visualizer:empty_song')}
+          {/if}
+        </p>
+      {/if}
       <!-- The counts ride in as custom properties: `--sheet-columns` for the screen's blocks, and
            `--frames-per-row` for paper, where the blocks give way to one grid of the user's count. -->
       <div
@@ -771,7 +841,7 @@
         bind:clientWidth={sheetWidth}
         {@attach frameClicks}
       >
-        {#each blocks as block, b (b)}
+        {#each sheetEmpty === null ? blocks : [] as block, b (b)}
           <div class="sheet-block" style="--block-rows:{block.rows}">
             {#each block.parts as part (`${part.index}:${part.from}`)}
               <SheetFrame2
@@ -788,8 +858,9 @@
             {/each}
           </div>
         {/each}
+        <SheetPlayhead bind:element={playhead} />
       </div>
-      {#if songAsText.trim().length > 0}
+      {#if sheetEmpty === null && songAsText.trim().length > 0}
         <pre class="text-notation-wrapper">{songAsText}</pre>
       {/if}
     </div>
@@ -885,20 +956,28 @@
     gap: 0.4rem;
   }
 
+  /* The title gives up its room before the buttons do: they stay on one row beside it, the
+     title cut short. Portrait stacks the two and lets the buttons wrap. */
+  .sheet-title {
+    min-width: 0;
+    margin-top: 0.8rem;
+  }
+
   .sheet-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.4rem;
   }
 
-  /* The speed in the bar at the page's foot, as tall as the bar's buttons and wide enough for
-     "1.25×", the select filling it. :global() because the snippet is drawn inside MiniPlayer. */
+  /* The speed in the bar at the page's foot, as tall as the bar's buttons and just wide enough for
+     its longest, "0.75×" (41px measured), the select filling it. :global() because the snippet is
+     drawn inside MiniPlayer. */
   :global(.sheet-speed) {
     position: relative;
     display: flex;
     flex-shrink: 0;
-    min-width: 3.5rem;
+    width: 2.75rem;
     height: var(--mini-player-button, 2.5rem);
   }
 
@@ -977,17 +1056,39 @@
       0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
   }
 
+  /* What a sheet with no notes says in place of its frames, its icon before it, quiet and centred. */
+  .sheet-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 1.5rem 0.5rem;
+    color: var(--text-quiet);
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+  }
+
+  .sheet-empty :global(svg) {
+    flex-shrink: 0;
+    color: var(--icon-color);
+  }
+
   /* `--sheet-frame-ratio` is SheetFrame2's shape, set here because a block's height counts it;
      `cqi` below is this box's width.
      THE FRAMES AS THE PANEL'S INNER TILES, as the Song Library sheet draws them: SheetFrame2 fills
      a frame with `--primary`, and the panel under it is `--primary` too (the glass, 70% of it), so
      left alone a frame had no edge to be seen by. `--inner-tile` is the primary darkened. A rest's
-     frame stays a bare dot on the panel (no `--sheet-rest-fill`). On paper SheetFrame2's own print
-     rule draws the frames white with a black border whatever this says. */
+     frame stays a bare dot on the panel (no `--sheet-rest-fill`), which the playhead is seen
+     through. On paper SheetFrame2's own print rule draws the frames white with a black border
+     whatever this says.
+     Positioned for the playhead (SheetPlayhead), which is put at its top left. */
   .visualizer-frame-wrapper {
     --sheet-frame-ratio: 1.5;
     --sheet-frame-fill: var(--inner-tile);
     --sheet-row-gap: 0.2rem;
+    position: relative;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -1041,6 +1142,10 @@
       align-items: flex-start;
     }
 
+    .sheet-actions {
+      flex-wrap: wrap;
+    }
+
     .sheet-title {
       white-space: normal;
       overflow: visible;
@@ -1051,6 +1156,13 @@
     .sheet-header :global(.app-button) {
       min-height: 2.75rem;
       padding-inline: 1.4rem;
+    }
+
+    /* The sheet takes the width the panel's padding held: the frames are the panel's tiles and
+       need no frame of their own. */
+    .sheet-panel-shown {
+      padding: 0.75rem 0.5rem;
+      gap: 0.75rem;
     }
 
     /* The note names are sized for a desktop frame; the portrait ones are wider than that, and
@@ -1065,6 +1177,31 @@
        the page sideways with it. */
     .text-notation-wrapper {
       overflow-x: auto;
+    }
+  }
+
+  /* A PHONE ON ITS SIDE has height for little more than the header and two rows of frames, so the
+     sheet starts right under its controls: the title drops its heading margins (the buttons beside
+     it set the row's height) and the panel comes up to half its gap. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    .sheet-title {
+      margin-block: 0;
+    }
+
+    .sheet-panel {
+      margin-top: 0.5rem;
+    }
+  }
+
+  /* On a phone held upright the page's side gutters are half App.css's 0.875rem, so the sheet,
+     which is what the page is for, has the room for a third frame across. `.default-page` is
+     DefaultPage's own element, so :global(); the two classes outrank App.css's one. The mini
+     player is held to the same gutters, through its own variable. */
+  @media only screen and (max-width: 920px) and (orientation: portrait) {
+    :global(.default-page.sheet-page) {
+      --mini-player-gutter: 0.5rem;
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
     }
   }
 

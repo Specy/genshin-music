@@ -195,7 +195,7 @@ async function share(
         const { session } = syncStore.state;
         if (session.kind !== 'refused') return;
         const message = messageOf({ code: 'ACCOUNT_REFUSED', reason: session.reason });
-        if (message !== null) logger.error(musicText(message));
+        if (message !== null) logger.error(t('toast:cant_share'), musicText(message));
         return;
       }
     }
@@ -340,7 +340,7 @@ export async function carryOnSharing(
   if (id === null || syncStore.state.session.kind !== 'signed-in') return;
   const song = await songService.getSongById(id);
   if (song === null) {
-    logger.warn(t('share:song_gone'));
+    logger.warn(t('toast:song_gone'), t('share:song_gone'));
     return;
   }
   shareSong({ id, name: song.name, type: song.type }, null);
@@ -390,11 +390,11 @@ export async function stopSharing(id: string, name: string): Promise<void> {
       answer = { ok: false, error: { code: 'NO_ANSWER' } };
     }
     if (!answer.ok) {
-      logger.error(errorText(answer.error));
+      logger.error(t('toast:sharing_not_stopped'), errorText(answer.error));
       return;
     }
     if (answer.value.ended) emit('library.share.ended');
-    logger.success(t('share:stopped', { song_name: name }));
+    logger.success(t('toast:sharing_stopped'), t('share:stopped', { song_name: name }));
     shown?.close();
     void syncStore.engine?.nudge().catch((error: unknown) => console.error('sync', error));
   } finally {

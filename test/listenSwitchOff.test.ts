@@ -93,9 +93,14 @@ describe('listening, with the switch off', () => {
         // shares: they listen to the App's own songs, with the switch on or off.
         const sheetVisualizer = ['lib/components/pages/SheetVisualizer/sheetFollow.svelte.ts', 'routes/sheet-visualizer/+page.svelte']
         for (const importer of sheetVisualizer) expect(importers).toContain(importer)
+        // The VSRG pages' background song (ADR-0026), the same way: the App's own songs, played by a
+        // listen of the page's own, never ListenStore's.
+        const vsrg = ['lib/audio/VsrgRunAudio.ts', 'routes/vsrg-player/+page.svelte']
+        for (const importer of vsrg) expect(importers).toContain(importer)
+        const ownSongs = [...sheetVisualizer, ...vsrg]
         // The music parts, each loaded behind the switch (MusicOnly, which imports none of it), and
         // the store they share.
-        for (const importer of importers.filter(importer => !sheetVisualizer.includes(importer))) {
+        for (const importer of importers.filter(importer => !ownSongs.includes(importer))) {
             expect(importer === 'lib/stores/ListenStore.svelte.ts' || importer.startsWith('lib/components/music/'), importer).toBe(true)
             expect(importer).not.toBe('lib/components/music/MusicOnly.svelte')
         }

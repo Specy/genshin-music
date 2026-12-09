@@ -84,7 +84,7 @@ const text = (of: Element = target) => of.textContent?.replace(/\s+/g, ' ').trim
  * the dialog frame makes for each mount written alike.
  */
 const markup = () => target.innerHTML.replace(/<!--[^>]*-->/g, '').replace(/ (id|aria-labelledby|aria-describedby)="[^"]*"/g, ' $1=""')
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 /** The choice of the place in the prompt that is open now (an answered one stays drawn as it fades). */
 const choice = () => asyncPromptStore.promptState.deferred === null ? null : target.querySelector<HTMLElement>('.place-choice')
 const option = (value: string) => choice()?.querySelector<HTMLButtonElement>(`button[data-value="${value}"]`) ?? null
@@ -841,7 +841,7 @@ describe('"Move to account" on the account page', () => {
         button('Move').click()
         const said = 'Songs moved to your account: 1\nSongs waiting to sync: 2\nSongs that couldn\'t move: 1. Kept on this device.'
         await vi.waitFor(() => expect(toasts()).toContain(said))
-        expect(error).toHaveBeenCalledWith(said)
+        expect(error).toHaveBeenCalledWith('Some songs not moved', said)
 
         // Only what is not none is said.
         hide()

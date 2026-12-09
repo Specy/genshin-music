@@ -38,6 +38,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
             lengthS: () => 0,
             sound: () => {},
             silence: () => {},
+            retract: () => {},
             release: () => {},
             onTeardown: () => () => {},
         }),
@@ -113,7 +114,7 @@ function press(found: HTMLElement) {
     found.click()
     flushSync()
 }
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 
 /** A song file of this game, or of the other one, as an author published it. */
 function fileOf(name: string, other = false) {

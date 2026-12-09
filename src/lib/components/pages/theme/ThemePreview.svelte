@@ -3,6 +3,7 @@
   import { APP_NAME } from '$core/legacyConfig';
   import { fileService } from '$core/Services/FileService';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { t } from '$i18n/binding.svelte';
   import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
 
   let {
@@ -23,7 +24,7 @@
 
   function handleDownload(e: MouseEvent) {
     e.stopPropagation();
-    logger.success(`The theme "${theme.other.name}" was downloaded`);
+    logger.success(t('toast:theme_downloaded'));
     fileService.downloadTheme(
       theme,
       `${theme.other.name || APP_NAME}.${APP_NAME.toLowerCase()}theme`

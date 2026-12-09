@@ -70,7 +70,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 30))
 const text = () => target.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 /** The markup, without the empty comments Svelte leaves where a block shows nothing. */
 const markup = () => target.innerHTML.replace(/<!--[^>]*-->/g, '')
-const toasts = () => logger.toasts.map(toast => toast.text)
+const toasts = () => logger.toasts.map(toast => (toast.text ?? toast.heading))
 const marks = () => [...target.querySelectorAll<HTMLElement>('[data-place-mark]')]
 
 function storable(id: string, name: string, type: SongStorable['type'] = 'composed'): SongStorable {

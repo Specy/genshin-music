@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconPause from '~icons/fa6-solid/pause';
   import { untrack } from 'svelte';
   import DialogFrame from '$cmp/shell/DialogFrame.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
@@ -52,6 +53,7 @@
     focus: () => overlay?.querySelector<HTMLElement>('.vsrg-pause-resume'),
   }}
 >
+  {#snippet icon()}<IconPause />{/snippet}
   {#snippet actions()}
     <AppButton icon={quitIcon} onclick={onQuit}>
       {t('vsrg_player:quit')}

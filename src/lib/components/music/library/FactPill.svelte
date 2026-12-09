@@ -6,7 +6,9 @@
    * cornered, for its kind, Complexity, length and instruments (a song's page, Publish); `accent`
    * in the secondary colour, for the other game's mark. `outlined` is the other shape, a round
    * pill ringed in the secondary colour with its icon in gold, for a category; given `href` it is
-   * a link there, whose target reaches past the small pill to a finger's height.
+   * a link there, whose target reaches past the small pill to a finger's height. Words that may
+   * not fit go in a `.fact-pill-text` span, which ends them in "…" (the pill is a flex box, whose
+   * bare text cannot), the whole of them given as `title`.
    */
   import type { Snippet } from 'svelte';
   import AppLink from '../../AppLink.svelte';
@@ -16,6 +18,7 @@
     accent = false,
     outlined = false,
     href,
+    title,
   }: {
     children: Snippet;
     accent?: boolean;
@@ -23,6 +26,8 @@
     outlined?: boolean;
     /** Makes the pill a link. */
     href?: string;
+    /** The whole of words cut short in a `.fact-pill-text`, shown on hover. */
+    title?: string;
   } = $props();
 </script>
 
@@ -35,7 +40,8 @@
         'fact-pill-outlined': outlined,
         'fact-pill-link': href !== undefined,
       },
-    ]}>{@render children()}</span
+    ]}
+    {title}>{@render children()}</span
   >
 {/snippet}
 
@@ -65,6 +71,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The words of a pill that may be cut short (the instruments): one line, ending in "…", the
+     same as the library's rows and the Publish page's song picker cut theirs. */
+  .fact-pill :global(.fact-pill-text) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fact-pill :global(svg) {
+    flex-shrink: 0;
   }
 
   .fact-pill-accent {

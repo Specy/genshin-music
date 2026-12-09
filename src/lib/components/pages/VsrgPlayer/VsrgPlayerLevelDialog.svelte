@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconGaugeHigh from '~icons/fa6-solid/gauge-high';
   import { untrack } from 'svelte';
   import DialogFrame from '$cmp/shell/DialogFrame.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
@@ -52,6 +53,7 @@
   close={{ onclose: onClose, button: true, backdrop: true }}
   modal={{ returnFocus }}
 >
+  {#snippet icon()}<IconGaugeHigh />{/snippet}
   <div class="vsrg-level-body">
     <div class="vsrg-level-keys" role="group" aria-label={t('vsrg_player:lanes')}>
       {#each KEY_COUNTS as count (count)}

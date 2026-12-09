@@ -411,7 +411,7 @@
       const instrument = new Instrument(name, instrumentSettings);
       isLoadingInstrument = true;
       const loaded = await instrument.load(AudioProvider.getAudioContext());
-      if (!loaded) logger.error(t('logs:error_loading_instrument'));
+      if (!loaded) logger.error(t('toast:instrument_not_loaded'));
       //left while the samples loaded: the engine is nobody's, so it must not become live
       if (!mounted) return instrument.dispose();
       AudioProvider.connect(instrument.endNode, null);
@@ -536,7 +536,7 @@
         const instrument = new Instrument(ins.name, ins.settings);
         instruments[i] = instrument;
         const loaded = await instrument.load(AudioProvider.getAudioContext());
-        if (!loaded) logger.error(t('logs:error_loading_instrument'));
+        if (!loaded) logger.error(t('toast:instrument_not_loaded'));
         if (!mounted) return instrument.dispose();
         AudioProvider.connect(instrument.endNode, ins.reverbOverride);
         instrument.changeVolume(ins.volume);
@@ -556,7 +556,7 @@
         const instrument = new Instrument(ins.name, ins.settings);
         instruments[i] = instrument;
         const loaded = await instrument.load(AudioProvider.getAudioContext());
-        if (!loaded) logger.error(t('logs:error_loading_instrument'));
+        if (!loaded) logger.error(t('toast:instrument_not_loaded'));
         if (!mounted) return instrument.dispose();
         AudioProvider.connect(instrument.endNode, ins.reverbOverride);
         instrument.changeVolume(ins.volume);
@@ -776,12 +776,15 @@
           song_name: song.name,
           folder_name: t(`menu:${type}`),
         }),
-        (text) => logger.success(text),
+        (text) => logger.success(t('toast:song_added'), text),
         [id]
       );
     } catch (e) {
       console.error(e);
-      return logger.error(t('logs:error_importing_song', { song_name: song.name }));
+      return logger.error(
+        t('toast:song_not_imported'),
+        t('logs:error_importing_song', { song_name: song.name })
+      );
     }
   }
 
@@ -906,7 +909,7 @@
         }
       } catch (e) {
         console.error(e);
-        logger.error(t('logs:error_downloading_audio'));
+        logger.error(t('toast:audio_not_downloaded'), t('logs:error_downloading_audio'));
       }
     }
   }

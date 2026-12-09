@@ -10,7 +10,7 @@
    * Drawn in the App's dialog frame (DialogFrame), which holds it modal: Tab stays in it, focus goes
    * back as it closes, the App's keys do not reach the page behind it, and Escape, its Close button
    * and a press beside it close it; it has no close button in its corner, as Close is under it. Placed once in MusicShell. Inside the frame it wears the Song
-   * Library's look (HANDOFF.md): the field an inner tile, and buttons a finger's height.
+   * Library's look (HANDOFF.md): the field an inner tile, and Copy a finger's height beside it.
    */
   import IconShareNodes from '~icons/fa6-solid/share-nodes';
   import IconCopy from '~icons/fa6-solid/copy';
@@ -73,7 +73,6 @@
     <DialogFrame
       surface="library.share"
       class="share-dialog"
-      look={{ actions: 'end' }}
       head={lead === undefined
         ? { title: t('share:title', { song_name: open.name }) }
         : { title: t('share:title', { song_name: open.name }), text: lead }}
@@ -81,7 +80,7 @@
       modal={{ returnFocus: open.returnFocus, focus: () => field }}
     >
       {#snippet icon()}
-        <IconShareNodes class="share-head-icon" />
+        <IconShareNodes />
       {/snippet}
       {#if shown.kind === 'making'}
         <div class="share-address share-address-making" aria-busy="true">
@@ -90,11 +89,11 @@
       {:else if shown.kind === 'ready'}
         {@const address = shown.address}
         <div class="share-address">
-          <label class="share-address-label" for="{uid}-address">{t('share:address_label')}</label>
           <div class="share-address-row">
             <input
               bind:this={field}
               id="{uid}-address"
+              aria-label={t('share:address_label')}
               class="share-address-field"
               readonly
               value={address}
@@ -133,7 +132,6 @@
         {#if shown.kind === 'ready' && shown.link && open.songId !== null}
           {@const songId = open.songId}
           <AppButton
-            class={['share-button', 'share-stop']}
             disabled={shareDialog.stopping}
             onclick={() => void stopSharing(songId, open.name)}
           >
@@ -141,7 +139,7 @@
             {t('share:stop_sharing')}
           </AppButton>
         {/if}
-        <AppButton class={['share-button', 'share-close']} onclick={() => open.close()}>
+        <AppButton class="share-close" onclick={() => open.close()}>
           {t('common:close')}
         </AppButton>
       {/snippet}
@@ -150,14 +148,8 @@
 {/if}
 
 <style>
-  :global(.share-dialog) :global(.share-head-icon) {
-    flex-shrink: 0;
-    margin-top: 0.2rem;
-    color: var(--icon-color);
-  }
-
-  /* The Song Library's buttons (HANDOFF.md, section 4): a finger's height; the plain ones on an
-     inner tile, which stands off the dialog's card in every theme. */
+  /* Copy, beside the field: the Song Library's button (HANDOFF.md, section 4), a finger's height
+     like the field. */
   :global(.share-dialog) :global(.share-button) {
     display: inline-flex;
     align-items: center;
@@ -171,10 +163,10 @@
     white-space: nowrap;
   }
 
-  :global(.share-dialog) :global(.share-close),
-  :global(.share-dialog) :global(.share-stop) {
-    background-color: var(--inner-tile);
-    color: var(--primary-text);
+  /* Stop sharing and Close are the App's own buttons, at the footer's two ends; Close keeps the
+     right end where it stands alone. */
+  :global(.share-dialog) :global(.share-close) {
+    margin-left: auto;
   }
 
   :global(.share-dialog) :global(.share-copy) {
@@ -185,11 +177,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.375rem;
-  }
-
-  .share-address-label {
-    font-size: 1rem;
-    font-weight: 700;
   }
 
   /* The field and Copy always on one line: the field takes what Copy leaves, and its address ends

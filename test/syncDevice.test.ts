@@ -771,7 +771,7 @@ describe('the App\'s own writes of songs, as one step with sync\'s [0037]', () =
         answer(true)
         expect(await removing).toBe(false)
         expect((await songService.getSongById(id))?.bpm).toBe(233)
-        await vi.waitFor(() => expect(logger.toasts.map(toast => toast.text)).toContain(`"${stored.name}" changed before it could be deleted. Review it before trying again.`))
+        await vi.waitFor(() => expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain(`"${stored.name}" changed before it could be deleted. Review it before trying again.`))
     })
 
     it('a folder removed looks again at each song as the person answered: one written since stays in it, and so does the folder, which is said', async () => {
@@ -805,7 +805,7 @@ describe('the App\'s own writes of songs, as one step with sync\'s [0037]', () =
         expect((await songService.getSongById(renamed))?.folderId).toBe(folder.id)
         expect((await _folderService.getFolders()).some(one => one.id === folder.id)).toBe(true)
         // Named as it is now, whether this tab's list of songs was read again since the rename or not.
-        await vi.waitFor(() => expect(logger.toasts.map(toast => toast.text)).toContain(
+        await vi.waitFor(() => expect(logger.toasts.map(toast => (toast.text ?? toast.heading))).toContain(
             'Couldn\'t delete "Festival" because these songs changed: Renamed meanwhile, again. They stayed in the folder. Review them before trying again.'))
         // Asked again, with nothing written meanwhile: it goes, and its songs leave it.
         await songsStore.sync()

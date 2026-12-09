@@ -19,9 +19,8 @@
   // CSS (.song-row/.song-name/.song-buttons-wrapper/.song-button) lives in
   // global App.css; the only local rule is the spinner's rotation below.
   //
-  // QUIRK: aria-label below and the two logger.error() messages are
-  // hardcoded English, never run through i18n - a pre-existing gap, not
-  // something to translate as a "fix".
+  // QUIRK: the aria-label below is hardcoded English, never run through
+  // i18n - a pre-existing gap, not something to translate as a "fix".
   let {
     onClick,
     importSong,
@@ -60,7 +59,8 @@
   // Raised on IMPORT only: play() converts too, but nothing is stored and the toast would fire
   // again on every preview.
   function warnIfLostNotes() {
-    if (cacheLostNotes) logger.warn(t('logs:converted_song_stranded_notes'));
+    if (cacheLostNotes)
+      logger.warn(t('toast:notes_wont_play'), t('logs:converted_song_stranded_notes'));
   }
 
   async function download() {
@@ -76,7 +76,7 @@
     } catch (e) {
       fetching = false;
       console.error(e);
-      logger.error('Error downloading song');
+      logger.error(t('logs:error_downloading_song'));
     }
   }
 
@@ -88,7 +88,7 @@
     } catch (e) {
       console.error(e);
       fetching = false;
-      logger.error('Error downloading song');
+      logger.error(t('logs:error_downloading_song'));
     }
   }
 

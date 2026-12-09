@@ -272,7 +272,7 @@
         return;
       }
       more = { request: asked.request, failed: true };
-      logger.error(errorText(got.error));
+      logger.error(t('toast:songs_not_loaded'), errorText(got.error));
       await tick();
       list?.querySelector<HTMLElement>('.author-more button')?.focus();
       return;

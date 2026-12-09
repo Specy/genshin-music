@@ -36,6 +36,11 @@ export interface ListenAudio {
   sound(event: PlannedEvent, track: PlannedTrack, at: number, skipMs?: number): void;
   /** Takes back the notes handed to the clock that have not started, and fades those sounding. */
   silence(): void;
+  /**
+   * Takes back the notes handed to the clock that start at or after `fromS` and have not started;
+   * those before it, and those sounding, ring on.
+   */
+  retract(fromS: number): void;
   /** Fades what sounds and lets the instruments go. */
   release(): void;
   /** Calls `handler` when the audio clock is about to be replaced; answers how to stop asking. */
@@ -240,11 +245,24 @@ export class ListenPlayback {
    * the part ends and no held note is still held there, as at the very end.
    */
   play(fromS: number = this.pausedAtS): boolean {
+    return this.playAt(fromS, this.audio.now() + START_MARGIN_S);
+  }
+
+  /**
+   * Plays as play() does, with the second `fromS` of the song sounding at `atAudioS` on the audio
+   * clock: for a caller keeping a clock of its own that the song has to follow (a VSRG run,
+   * ADR-0026). A `fromS` before the part played starts the part where the audio clock reaches it.
+   * `held: false` leaves out the held notes still sounding at `fromS`, for a caller whose earlier
+   * notes ring on (retractFrom): sounded again, they would sound twice.
+   */
+  playAt(fromS: number, atAudioS: number, { held: resumeHeld = true } = {}): boolean {
     if (this.anchor !== null) return true;
     const speed = this.shape.speed;
     const startS = this.startS;
     const endS = this.endS;
     const from = clamp(fromS, startS, endS);
+    // Where `from` sounds: later than `atAudioS` by as much as it was moved into the part.
+    const fromAudioS = atAudioS + Math.max(0, from - fromS) / speed;
     if (from >= endS) return false;
     const first = this.firstAtOrAfter(startS - EDGE_S);
     const bounded = this.bounded;
@@ -291,7 +309,7 @@ export class ListenPlayback {
     const fromIndex = ahead === -1 ? events.length : ahead;
     // The silence before the first note heard is kept, so that a seek lands where it was dragged.
     const gapS = Math.max(0, timeline.events[fromIndex].atS - from / speed);
-    this.transport.anchor(timeline, fromIndex, START_MARGIN_S + gapS);
+    this.transport.anchorAt(timeline, fromIndex, fromAudioS + gapS);
     const anchorAudioS = this.transport.anchorAudioTime;
     if (anchorAudioS === null) {
       this.run = null;
@@ -299,7 +317,7 @@ export class ListenPlayback {
     }
     const audioS = anchorAudioS - gapS;
     this.anchor = { songS: from, audioS };
-    for (const event of held) {
+    for (const event of resumeHeld ? held : []) {
       this.sound(
         { ...event, durationMs: (event.atS + holdS(event) - from) * 1000 },
         audioS,
@@ -347,6 +365,21 @@ export class ListenPlayback {
   stop(): void {
     this.halt();
     this.pausedAtS = this.startS;
+  }
+
+  /**
+   * Stops handing notes to the audio clock from `atAudioS` on: those handed over for then or later
+   * are taken back, while what starts before it, and what sounds, rings on. For a caller keeping a
+   * clock of its own (a VSRG run, ADR-0026) that plays on from that moment itself, with
+   * playAt(..., { held: false }), or that lets a song's last notes ring out at its end.
+   */
+  retractFrom(atAudioS: number): void {
+    if (this.anchor === null) return;
+    this.pausedAtS = this.position();
+    this.anchor = null;
+    this.run = null;
+    this.transport.stop();
+    this.audio.retract(atAudioS);
   }
 
   /** The run reached its end: a part that loops starts again, anything else is finished. */
