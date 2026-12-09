@@ -3,6 +3,36 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 const mocks = vi.hoisted(() => {
     const pendingDelays: {ms: number, resolve: () => void}[] = []
+    // THE APPROACH COUNTDOWN'S BEATS are parked here too, each until the test resolves it: the
+    // countdown waits on its beat with the global setTimeout (PlayerKeyboard's countdownWait, which
+    // a pause or a teardown can wake early), and its beat - the preparation over its three numbers -
+    // is the only timer of that length, so only it is held. A beat cleared (woken early) leaves the
+    // list; every other timer runs as it would, and vi.useFakeTimers still takes over from here.
+    const countdownBeatMs = (2000 * 0.65) / 3
+    const realSetTimeout = globalThis.setTimeout
+    const realClearTimeout = globalThis.clearTimeout
+    const parked = new Map<number, {ms: number, resolve: () => void}>()
+    let nextParked = -1
+    globalThis.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) => {
+        if (typeof handler !== 'function' || ms === undefined || Math.abs(ms - countdownBeatMs) > 0.001) {
+            return realSetTimeout(handler, ms, ...rest)
+        }
+        const id = nextParked--
+        const beat = {ms, resolve: () => {
+            parked.delete(id)
+            handler()
+        }}
+        parked.set(id, beat)
+        pendingDelays.push(beat)
+        return id
+    }) as typeof globalThis.setTimeout
+    globalThis.clearTimeout = ((id?: number) => {
+        const beat = id === undefined ? undefined : parked.get(id)
+        if (beat === undefined) return realClearTimeout(id)
+        parked.delete(id!)
+        const at = pendingDelays.indexOf(beat)
+        if (at >= 0) pendingDelays.splice(at, 1)
+    }) as typeof globalThis.clearTimeout
     return {
         pendingDelays,
         delay: vi.fn((ms: number) => new Promise<void>(resolve => pendingDelays.push({ms, resolve}))),
@@ -10,8 +40,9 @@ const mocks = vi.hoisted(() => {
     }
 })
 
-// PlayerKeyboard's real delay uses worker-timers (which jsdom cannot run). Keeping each promise
-// pending also gives the test direct control over every phase of an approach run's preparation.
+// The App's real delay uses worker-timers (which jsdom cannot run); Player.svelte still waits on it.
+// Keeping each promise pending, as the countdown's beats above are, gives the test direct control
+// over every phase of an approach run's preparation.
 vi.mock('$core/utils/Utilities', async importOriginal => ({
     ...(await importOriginal<typeof import('../src/lib/core/utils/Utilities')>()),
     delay: mocks.delay,
