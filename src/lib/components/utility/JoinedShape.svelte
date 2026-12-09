@@ -48,6 +48,7 @@
     style:width="{shape.panel.width}px"
     style:height="{shape.panel.height}px"
     style:border-radius={shape.panel.radius}
+    style:clip-path="path(evenodd, '{shape.panel.clip}')"
   ></div>
   <svg
     class="joined-shape-edge"
@@ -89,7 +90,8 @@
   }
 
   /* The panel's shadow, the box-shadow it had of its own: drawn only outside the panel's box, and
-     it falls away from the button, so the neck and the button cast none. */
+     clipped off the rest of the shape (its panel's clip), on which it fell where the panel is above
+     its button. The neck and the button cast none of their own. */
   .joined-shape-shadow {
     position: absolute;
     box-shadow: var(--shape-shadow);

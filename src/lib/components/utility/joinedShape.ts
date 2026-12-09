@@ -34,6 +34,9 @@ const MIN_CORNER_REM = 0.2;
  *  only what is under its own box, and reaching past the shape its edges are blurred from what
  *  really lies around them. */
 export const GLASS_REACH = 24;
+/** How far the panel's shadow may reach past its box, in pixels (JoinedShape's `--shape-shadow`s
+ *  reach 40px below it): what its clip leaves room for. */
+const SHADOW_REACH = 64;
 
 interface Edges {
   left: number;
@@ -74,8 +77,9 @@ export interface JoinedShape {
   edge: string;
   strokeWidth: number;
   /** The panel as far as it is open, from the shape's box, and its corners (CSS border-radius):
-   *  what casts the shadow. */
-  panel: Box & { radius: string };
+   *  what casts the shadow; and the shadow's clip, from the panel's own box (evenodd): all round
+   *  it but the shape. */
+  panel: Box & { radius: string; clip: string };
   /** The button, from the shape's box: where the copy of its face goes. */
   face: Box;
   /** The radius of the panel's two corners on the button's side, px. */
@@ -209,6 +213,9 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
       width: panel.right - panel.left,
       height: panel.bottom - panel.top,
       radius: [tl, tr, br, bl].map(px).join(' '),
+      // The shadow falls only outside the shape: it falls downwards, and under a panel above its
+      // button it fell on the neck and the button, a part of the shape darker from a straight line.
+      clip: `${around(panel.right - panel.left, panel.bottom - panel.top, SHADOW_REACH)} ${outline(corners, 0, -panel.left, -panel.top)}`,
     },
     face: {
       left: input.button.left - boxLeft,
@@ -225,6 +232,12 @@ export function joinShape(input: JoinedShapeInput, progress = 1): JoinedShape | 
       bottom: input.panel.bottom - panel.bottom,
     },
   };
+}
+
+/** A rectangle `reach` past a box `width` by `height` all round, as a path from the box's corner. */
+function around(width: number, height: number, reach: number): string {
+  const [x0, y0, x1, y1] = [-reach, -reach, width + reach, height + reach].map(n);
+  return `M ${x0} ${y0} H ${x1} V ${y1} H ${x0} Z`;
 }
 
 /**

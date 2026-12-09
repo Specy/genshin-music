@@ -1974,7 +1974,8 @@
 
   /* A group's heading: in the accent, pinned to the very top of the list while its options scroll
      under it (over the list's top padding too, or a sliver of the row scrolled past would show
-     above it), and solid even on glass, or they would show through it. */
+     above it), and opaque, the list's colour with no see-through of its own even where the theme's
+     has some, or they would show through it (user, 2026-12-09: the Sky Music theme's did). */
   .app-select-heading {
     position: sticky;
     top: calc(-1 * var(--list-pad-top));
@@ -1991,6 +1992,14 @@
     line-height: 1;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+  }
+
+  /* Its alpha written, 1: left out, it is the colour's own. Where a colour cannot be made from
+     another (an older browser), it keeps the list's colour as it is. */
+  @supports (color: rgb(from red r g b / 1)) {
+    .app-select-heading {
+      background-color: rgb(from var(--pop-solid) r g b / 1);
+    }
   }
 
   .app-select-group + .app-select-group {

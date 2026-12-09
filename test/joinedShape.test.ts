@@ -63,6 +63,15 @@ describe('joinShape: a button and its open panel as one shape', () => {
         }
     })
 
+    it("keeps the panel's shadow off the shape: a panel above its button casts it down on the button", () => {
+        for (const input of [below, above]) {
+            const shape = joinShape(input)!
+            // Round the panel, past where its shadow reaches, less the whole shape (evenodd).
+            expect(shape.panel.clip.match(/M /g)).toHaveLength(2)
+            expect(shape.panel.clip.startsWith('M -64 -64 H 264 V 214 H -64 Z M ')).toBe(true)
+        }
+    })
+
     it('grows out of its button: not yet open, the panel is the width of the button at its edge', () => {
         for (const input of [below, above]) {
             const shape = joinShape(input, 0)!
