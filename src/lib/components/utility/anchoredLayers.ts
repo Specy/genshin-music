@@ -40,14 +40,22 @@ export function freeRoom(): Room {
   return room;
 }
 
+/** What covers the top of a control (topCover()): where it ends, a window y above which the control
+ *  is not seen, or -Infinity; the sticky element that ends there, if one does; and the right edge
+ *  of what clips the control inside its scroller (a song folder), or Infinity. */
+export interface TopCover {
+  top: number;
+  by: HTMLElement | null;
+  right: number;
+}
+
 /**
- * Where what covers the top of `control` ends, as the function returned measures it on each call: a
- * window y, above which `control` is not seen, or -Infinity. What it scrolls under, up to its
+ * What covers the top of `control`, as the function returned measures it on each call (TopCover). What it scrolls under, up to its
  * scroller: the top edges of the scroller and of what clips it inside the scroller, and what sticks
  * at the scroller's top before it (a folder's header over its songs) where it is across `control`.
  * Found once, as a menu opens: a folder of a thousand songs is a thousand looks.
  */
-export function topCover(control: HTMLElement): () => number {
+export function topCover(control: HTMLElement): () => TopCover {
   const clips: HTMLElement[] = [];
   const stickies: HTMLElement[] = [];
   for (let child = control; child.parentElement !== null; child = child.parentElement) {
@@ -68,13 +76,22 @@ export function topCover(control: HTMLElement): () => number {
   }
   return () => {
     const box = control.getBoundingClientRect();
-    let cover = -Infinity;
-    for (const clip of clips)
-      cover = Math.max(cover, clip.getBoundingClientRect().top + clip.clientTop);
+    const cover: TopCover = { top: -Infinity, by: null, right: Infinity };
+    for (const clip of clips) {
+      const edges = clip.getBoundingClientRect();
+      cover.top = Math.max(cover.top, edges.top + clip.clientTop);
+      cover.right = Math.min(cover.right, edges.left + clip.clientLeft + clip.clientWidth);
+    }
     for (const sticky of stickies) {
       const over = sticky.getBoundingClientRect();
-      if (over.height > 0 && over.left < box.right && over.right > box.left) {
-        cover = Math.max(cover, over.bottom);
+      if (
+        over.height > 0 &&
+        over.left < box.right &&
+        over.right > box.left &&
+        over.bottom > cover.top
+      ) {
+        cover.top = over.bottom;
+        cover.by = sticky;
       }
     }
     return cover;

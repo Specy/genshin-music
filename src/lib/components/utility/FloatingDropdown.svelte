@@ -29,6 +29,7 @@
   import {
     anchorPin,
     topCover,
+    type TopCover,
     freeRoom,
     glassBlurs,
     openOver,
@@ -45,7 +46,9 @@
     shapeOpens,
     type JoinedShape as Shape,
     type JoinedShapeInput,
+    type ShapeShade,
   } from './joinedShape';
+  import ScrollThumb from './ScrollThumb.svelte';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. A select some callers put inside a dropdown row is AppSelect's
@@ -116,7 +119,17 @@
    * does. Opening up, towards it, the menu stays over it, and closes once its button is under it
    * (user, 2026-12-09).
    */
-  let coverTop: (() => number) | null = null;
+  let coverTop: (() => TopCover) | null = null;
+  /**
+   * What the sticky header the menu goes under draws below its bottom edge (its `::after`: a song
+   * folder's header fades the songs going under it into its colour), drawn over the menu too where
+   * it goes under, so that the menu is seen under it as the songs are (user, 2026-12-09); the menu
+   * is in the top layer, over the header and its fade, which would otherwise not fall on it.
+   */
+  let shade = $state<ShapeShade | null>(null);
+  /** The scroll thumb over a bounded menu's rows (ScrollThumb), as a select's list has. */
+  let thumb = $state<ScrollThumb>();
+  let thumbRail = $state<HTMLDivElement>();
   /** Where a bounded menu has more rows past its edge, which fades there (updateFade()). */
   let fadeTop = $state(false);
   let fadeBottom = $state(false);
@@ -203,6 +216,7 @@
     morph = null;
     fitShape(null);
     coverTop = null;
+    shade = null;
     up = false;
     bound = null;
     fadeTop = false;
@@ -258,16 +272,24 @@
     // where it falls, so a panel placed between two would leave the arrow a fraction off its border.
     const scale = window.devicePixelRatio || 1;
     const snap = (value: number) => Math.round(value * scale) / scale;
+    // What it scrolls in and under (coverTop): measured once a frame.
+    const view = coverTop?.() ?? null;
     // Leftward from its button; moved right where it would pass the rail or the window's left
-    // edge, and left where it would pass the right one. The left edge wins on a menu wider than
-    // the room.
+    // edge, and left where it would pass the right one, or what clips its button (a song folder,
+    // whose header it goes under as the folder scrolls: past the folder's edge, its corner stood
+    // out beside the header; user, 2026-12-09), though never off its button. The left edge wins
+    // on a menu wider than the room.
     const width = panel.offsetWidth;
+    const right = Math.min(
+      room.right - MENU_MARGIN,
+      Math.max(button.right, view?.right ?? Infinity)
+    );
     const left = snap(
       Math.max(
         room.left + MENU_MARGIN,
         Math.min(
           (label === undefined ? button.left + offset * rem : button.right) - width,
-          room.right - MENU_MARGIN - width
+          right - width
         )
       )
     );
@@ -315,8 +337,11 @@
     // what it holds or the bound it is held to, its width to the fraction of a pixel.
     if (!spans) {
       fitShape(null);
+      putShade(null);
       return;
     }
+    // Opening down, cut off where it goes under what covers its button (coverTop).
+    const cover = up ? null : view;
     const drawnBox = panel.getBoundingClientRect();
     const edgeY = top ?? window.innerHeight - (bottom ?? 0);
     fitShape({
@@ -331,8 +356,28 @@
       up,
       border: 1,
       radius: menuRadius,
-      cut: up || coverTop === null ? undefined : coverTop(),
+      cut: cover?.top,
     });
+    putShade(cover);
+  }
+
+  /** The shade (shade) of what the menu goes under, as it is drawn there now, or none. */
+  function putShade(cover: TopCover | null) {
+    let next: ShapeShade | null = null;
+    if (cover !== null && cover.by !== null && shape?.cut != null) {
+      const under = getComputedStyle(cover.by, '::after');
+      const opacity = parseFloat(under.opacity);
+      const height = parseFloat(under.height);
+      if (
+        under.content !== 'none' &&
+        under.backgroundImage !== 'none' &&
+        opacity > 0 &&
+        height > 0
+      ) {
+        next = { image: under.backgroundImage, height, opacity };
+      }
+    }
+    if (JSON.stringify(next) !== JSON.stringify(shade)) shade = next;
   }
 
   /**
@@ -371,12 +416,17 @@
     if (drawn === null || (progress >= 1 && cut === 0)) {
       body.style.removeProperty('clip-path');
       ref.style.removeProperty('opacity');
+      thumbRail?.style.removeProperty('opacity');
       return;
     }
     const hidden = drawn.hidden;
     body.style.clipPath = `inset(${Math.max(hidden.top, cut)}px ${hidden.right}px ${hidden.bottom}px ${hidden.left}px)`;
-    if (progress >= 1) ref.style.removeProperty('opacity');
-    else ref.style.opacity = String(rowsSeen(progress));
+    // The thumb comes in with the rows.
+    for (const seen of [ref, thumbRail]) {
+      if (!seen) continue;
+      if (progress >= 1) seen.style.removeProperty('opacity');
+      else seen.style.opacity = String(rowsSeen(progress));
+    }
   }
 
   /** A bounded menu's edges fade where it has more rows past them, as AppSelect's list does. */
@@ -387,6 +437,7 @@
     const scrolls = bound !== null && total > view + 1;
     fadeTop = scrolls && ref.scrollTop > 1;
     fadeBottom = scrolls && ref.scrollTop + view < total - 1;
+    thumb?.update();
   }
 
   /** Whether the shape grows: where things can be animated and motion is welcome. */
@@ -434,7 +485,7 @@
     if (holder === null || holder === undefined) return true;
     const button = holder.getBoundingClientRect();
     const room = freeRoom();
-    const above = Math.max(room.top, coverTop?.() ?? -Infinity);
+    const above = Math.max(room.top, coverTop?.().top ?? -Infinity);
     // Opening down, the menu's bottom; never above its button's (a menu not drawn has no box).
     const lowest = up
       ? button.bottom
@@ -544,6 +595,7 @@
     const appear = [{ opacity: 0 }, { opacity: 1 }];
     if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       ref.animate(appear, { duration: 90 });
+      thumbRail?.animate(appear, { duration: 90 });
       return;
     }
     const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
@@ -551,6 +603,7 @@
     body.style.transformOrigin = `${x} ${up ? 'bottom' : 'top'}`;
     opening = body.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
     ref.animate(appear, timing);
+    thumbRail?.animate(appear, timing);
   }
 </script>
 
@@ -640,7 +693,7 @@
     {#if shape}
       <!-- The toggle and the menu as one shape (fitShape()), in the arrow's place, under the rows,
            reaching out of the menu's box over the toggle, whose face it copies there. -->
-      <JoinedShape {shape} face={toggleFace} {faceFrom} />
+      <JoinedShape {shape} face={toggleFace} {faceFrom} {shade} />
     {/if}
     <!-- The menu's box, which grows as it opens (unroll()). Where a shape is drawn (fitShape()),
          its own surface and edge are the shape's. -->
@@ -660,6 +713,8 @@
       >
         {@render children()}
       </div>
+      <!-- Over the rows' right edge, taking none of their width, as a select's list's. -->
+      <ScrollThumb bind:this={thumb} bind:rail={thumbRail} scroller={ref} />
     </div>
   </div>
 </div>
@@ -835,59 +890,45 @@
 
   /* Bounded by the screen (bound, above): the rows scroll inside, the menu's own colours kept. Only a
      real layout shows it: the pictures, at 800x360, are where it is checked. */
+  /* The browser's scrollbar hidden, the App's thumb drawn over the rows instead (ScrollThumb), as a
+     select's list's (user, 2026-12-09). */
   .floating-dropdown-bounded {
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--accent) transparent;
+    scrollbar-width: none;
+  }
+
+  .floating-dropdown-bounded::-webkit-scrollbar {
+    display: none;
   }
 
   /* Where more rows are hidden past its edge, the edge fades, as AppSelect's list does (user,
-     2026-12-09): the rows only, not the scrollbar along its side, kept whole by a second layer. */
-  .floating-dropdown-children.fade-top,
-  .floating-dropdown-children.fade-bottom {
-    --fade-top: #000;
-    --fade-bottom: #000;
-    -webkit-mask-image:
-      linear-gradient(
-        to bottom,
-        var(--fade-top) 0,
-        #000 2.25rem,
-        #000 calc(100% - 2.25rem),
-        var(--fade-bottom) 100%
-      ),
-      linear-gradient(#000, #000);
-    mask-image:
-      linear-gradient(
-        to bottom,
-        var(--fade-top) 0,
-        #000 2.25rem,
-        #000 calc(100% - 2.25rem),
-        var(--fade-bottom) 100%
-      ),
-      linear-gradient(#000, #000);
-    -webkit-mask-size:
-      calc(100% - 0.75rem) 100%,
-      0.75rem 100%;
-    mask-size:
-      calc(100% - 0.75rem) 100%,
-      0.75rem 100%;
-    -webkit-mask-position:
-      left top,
-      right top;
-    mask-position:
-      left top,
-      right top;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-  }
-
+     2026-12-09). */
   .floating-dropdown-children.fade-top {
-    --fade-top: transparent;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
   }
 
   .floating-dropdown-children.fade-bottom {
-    --fade-bottom: transparent;
+    -webkit-mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
+    mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
+  }
+
+  .floating-dropdown-children.fade-top.fade-bottom {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 2.25rem,
+      #000 calc(100% - 2.25rem),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 2.25rem,
+      #000 calc(100% - 2.25rem),
+      transparent 100%
+    );
   }
 
   /* Where the rows of accounts and the Song Library (class music-menu-row) sit among the App's

@@ -45,9 +45,6 @@
   const OPENING_MS = 110;
   /** How long a round select's list takes to fold back into it as it closes (fold()), in ms. */
   const CLOSING_MS = 130;
-  /** The scroll thumb's room from the list's top and bottom, and its least height, in pixels. */
-  const THUMB_MARGIN = 4;
-  const THUMB_MIN = 24;
   /** How many options Page Up and Page Down move. */
   const PAGE = 8;
   /** How long the letters typed to find an option are read as one word, in ms. */
@@ -70,6 +67,7 @@
     type AnchoredLayer,
   } from '$cmp/utility/anchoredLayers';
   import JoinedShape from '$cmp/utility/JoinedShape.svelte';
+  import ScrollThumb from '$cmp/utility/ScrollThumb.svelte';
   import {
     joinShape,
     lengthPx,
@@ -226,11 +224,8 @@
   let joined = $state(true);
   let fadeTop = $state(false);
   let fadeBottom = $state(false);
-  /** The scroll thumb (updateFade()): shown only while the list scrolls, its size and place. */
-  let scrollable = $state(false);
-  let thumbHeight = $state(0);
-  let thumbOffset = $state(0);
-  let thumbHeld = $state(false);
+  /** The scroll thumb (ScrollThumb), measured again as the list scrolls (updateFade()). */
+  let thumb = $state<ScrollThumb>();
 
   let trigger = $state<HTMLButtonElement>();
   let triggerIcon = $state<HTMLSpanElement>();
@@ -661,38 +656,7 @@
     // A list of groups shows its pinned heading at the top instead of a fade there.
     fadeTop = !grouped && list.scrollTop > 1;
     fadeBottom = list.scrollTop + view < total - 1;
-    scrollable = total > view + 1;
-    if (!scrollable) return;
-    const track = view - 2 * THUMB_MARGIN;
-    const height = Math.max(THUMB_MIN, Math.round((track * view) / total));
-    thumbHeight = height;
-    thumbOffset = THUMB_MARGIN + Math.round(((track - height) * list.scrollTop) / (total - view));
-  }
-
-  /** Dragging the thumb scrolls the list, as a scrollbar's does. The focus stays on the select. */
-  function grabThumb(event: PointerEvent) {
-    if (!list) return;
-    event.preventDefault();
-    const thumb = event.currentTarget as HTMLElement;
-    thumb.setPointerCapture(event.pointerId);
-    thumbHeld = true;
-    const scroller = list;
-    const startY = event.clientY;
-    const startScroll = scroller.scrollTop;
-    const travel = scroller.clientHeight - 2 * THUMB_MARGIN - thumbHeight;
-    const ratio = travel > 0 ? (scroller.scrollHeight - scroller.clientHeight) / travel : 0;
-    const drag = (move: PointerEvent) => {
-      scroller.scrollTop = startScroll + (move.clientY - startY) * ratio;
-    };
-    const release = () => {
-      thumbHeld = false;
-      thumb.removeEventListener('pointermove', drag);
-      thumb.removeEventListener('pointerup', release);
-      thumb.removeEventListener('pointercancel', release);
-    };
-    thumb.addEventListener('pointermove', drag);
-    thumb.addEventListener('pointerup', release);
-    thumb.addEventListener('pointercancel', release);
+    thumb?.update();
   }
 
   /**
@@ -1232,6 +1196,7 @@
       class={[
         'app-select-list',
         layout === 'grid' && 'grid',
+        sections[0]?.heading != null && 'headed',
         fadeTop && 'fade-top',
         fadeBottom && 'fade-bottom',
       ]}
@@ -1262,19 +1227,9 @@
         {/each}
       {/if}
     </div>
-    <!-- The scroll thumb, over the list's edge so that it takes none of its width: there only while
-         the list scrolls. A pointer convenience: the wheel, a finger and the keys scroll it too. -->
-    <div bind:this={rail} class="app-select-rail" aria-hidden="true">
-      {#if scrollable}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class={['app-select-thumb', thumbHeld && 'held']}
-          style:height="{thumbHeight}px"
-          style:transform="translateY({thumbOffset}px)"
-          onpointerdown={grabThumb}
-        ></div>
-      {/if}
-    </div>
+    <!-- The scroll thumb, over the list's edge so that it takes none of its width; the focus stays
+         on the select as it is dragged. -->
+    <ScrollThumb bind:this={thumb} bind:rail scroller={list} />
   </div>
 </div>
 
@@ -1673,7 +1628,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     /* The browser's scrollbar hidden: where one takes width (Windows, Linux) a list that scrolls
-       lost 10px of its words to it. The App's thumb (.app-select-thumb) is drawn over the list. */
+       lost 10px of its words to it. The App's thumb (ScrollThumb) is drawn over the list. */
     scrollbar-width: none;
     outline: none;
     border-radius: calc(var(--r-tl) - var(--edge)) calc(var(--r-tr) - var(--edge))
@@ -1682,36 +1637,6 @@
 
   .app-select-list::-webkit-scrollbar {
     display: none;
-  }
-
-  /* The thumb's rail: the list's box, over it. Only the thumb takes presses. */
-  .app-select-rail {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  /* Plain to see, in the right edge's padding of the options it lies over. */
-  .app-select-thumb {
-    position: absolute;
-    top: 0;
-    right: 2px;
-    width: 5px;
-    border-radius: 3px;
-    background-color: color-mix(in oklab, var(--primary-text) 42%, transparent);
-    pointer-events: auto;
-    touch-action: none;
-    transition: background-color 0.12s;
-  }
-
-  .app-select-thumb.held {
-    background-color: color-mix(in oklab, var(--primary-text) 65%, transparent);
-  }
-
-  @media (hover: hover) {
-    .app-select-thumb:hover {
-      background-color: color-mix(in oklab, var(--primary-text) 65%, transparent);
-    }
   }
 
   .app-select-pop.joined.down .app-select-list {
@@ -1776,6 +1701,13 @@
     font-family: var(--font-main);
     font-weight: var(--font-weight-main);
     font-size: 0.8rem;
+  }
+
+  /* A round select's list of words (the Zen Keyboard's instruments): shorter rows (user,
+     2026-12-09), as many as can be on a phone's short screen. */
+  .app-select-pop-round .app-select-list:not(.grid) .app-select-option {
+    min-height: 1.75rem;
+    padding-block: 0.2rem;
   }
 
   /* Short rows (user, 2026-12-09): a speed is one short number, and the list of them was taller
@@ -1946,6 +1878,7 @@
      above it), and opaque, the list's colour with no see-through of its own even where the theme's
      has some, or they would show through it (user, 2026-12-09: the Sky Music theme's did). */
   .app-select-heading {
+    --heading-bg: var(--pop-solid);
     position: sticky;
     top: calc(-1 * var(--list-pad-top));
     z-index: 1;
@@ -1954,7 +1887,7 @@
     gap: 0.5rem;
     margin: 0 -4px;
     padding: 0.6rem 0.6rem 0.4rem calc(var(--inset, 6px) + 4px);
-    background-color: var(--pop-solid);
+    background-color: var(--heading-bg);
     color: var(--accent);
     font-size: 0.7rem;
     font-weight: 700;
@@ -1967,7 +1900,55 @@
      another (an older browser), it keeps the list's colour as it is. */
   @supports (color: rgb(from red r g b / 1)) {
     .app-select-heading {
-      background-color: rgb(from var(--pop-solid) r g b / 1);
+      --heading-bg: rgb(from var(--pop-solid) r g b / 1);
+    }
+  }
+
+  /* A list whose first row is a heading starts with it, at the very top: no padding over it, so
+     that it is pinned already and does not move up before it holds (user, 2026-12-09). */
+  .app-select-list.headed,
+  .app-select-pop.joined.down .app-select-list.headed {
+    --list-pad-top: 0px;
+  }
+
+  /* HELD, THE OPTIONS FADE UNDER IT, as under a song folder's held header (SongFolder.svelte): a
+     short, light fade into its colour below its bottom edge, with a faint shadow, so that the
+     options are seen to go behind it rather than be cut off by it (user, 2026-12-09). Only while it is held: its group's
+     place in the list is a view timeline, held being the group's top above the list's
+     (`exit-crossing`), and it comes in over the first 0.75rem of that. Where a browser has no
+     scroll-driven animations, it is not drawn. */
+  @supports (animation-timeline: view()) {
+    .app-select-group {
+      view-timeline-name: --select-group;
+      view-timeline-axis: block;
+      view-timeline-inset: 0;
+    }
+
+    .app-select-heading::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      height: 0.375rem;
+      /* Its colour, the options fading into it, and over that a faint shadow: the heading is the
+         list's own colour, so the fade alone was seen only on words going under it. */
+      background:
+        linear-gradient(rgb(0 0 0 / 0.2), transparent),
+        linear-gradient(color-mix(in srgb, var(--heading-bg) 70%, transparent), transparent);
+      pointer-events: none;
+      animation: select-heading-held linear both;
+      animation-timeline: --select-group;
+      animation-range: exit-crossing 0% exit-crossing 0.75rem;
+    }
+  }
+
+  @keyframes select-heading-held {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 

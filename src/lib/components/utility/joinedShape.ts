@@ -65,6 +65,14 @@ export interface JoinedShapeInput {
   cut?: number;
 }
 
+/** What a sticky header draws below its bottom edge (a background image `height` px tall, at
+ *  `opacity`), drawn over the shape too at its cut, where the shape goes under the header. */
+export interface ShapeShade {
+  image: string;
+  height: number;
+  opacity: number;
+}
+
 /** A box, in pixels from the corner of what it is placed in. */
 export interface Box {
   left: number;

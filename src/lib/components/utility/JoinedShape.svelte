@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { JoinedShape } from './joinedShape';
+  import type { JoinedShape, ShapeShade } from './joinedShape';
 
   // A button and its open panel drawn as one shape (./joinedShape.ts): its glass, the panel's
   // shadow, its outline, and over them a copy of the button's face where the button is. Placed in
@@ -11,12 +11,15 @@
     shape,
     face,
     faceFrom = '',
+    shade = null,
   }: {
     shape: JoinedShape;
     /** The button's face as it is while open (its icon or words), filling the button's box. */
     face?: Snippet;
     /** The colour the button's face had before it opened: the copy's fades from it. */
     faceFrom?: string;
+    /** What the header it is cut off under (its `cut`) draws below its edge, drawn over it there. */
+    shade?: ShapeShade | null;
   } = $props();
 
   let faceBox = $state<HTMLDivElement>();
@@ -85,6 +88,18 @@
       {@render face()}
     </div>
   {/if}
+  {#if shade !== null && shape.cut !== null}
+    <!-- Over everything of its panel, its rows too, where it is cut off: the header's fade, from the
+         cut down, inside the shape (the glass's box and clip). -->
+    <div
+      class="joined-shape-shade"
+      style:top="{shape.glassTop}px"
+      style:clip-path="path('{shape.clip}')"
+      style:background-image={shade.image}
+      style:background-size="100% {shade.height}px"
+      style:opacity={shade.opacity}
+    ></div>
+  {/if}
 </div>
 
 <style>
@@ -121,6 +136,15 @@
   .joined-shape-edge path {
     fill: none;
     stroke: var(--shape-edge);
+  }
+
+  /* Above the panel's rows (which are positioned, and later in it). */
+  .joined-shape-shade {
+    position: absolute;
+    inset: -24px;
+    z-index: 1;
+    background-repeat: no-repeat;
+    pointer-events: none;
   }
 
   .joined-shape-face {
