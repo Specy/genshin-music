@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => {
     return {
         pendingDelays,
         delay: vi.fn((ms: number) => new Promise<void>(resolve => pendingDelays.push({ms, resolve}))),
+        /** Whether an instrument's load hangs, as a sample whose download never ends would. */
+        loadHangs: false,
     }
 })
 
@@ -31,7 +33,7 @@ vi.mock('$lib/audio/Instrument.svelte', async importOriginal => {
     return {
         ...actual,
         Instrument: class extends actual.Instrument {
-            load = vi.fn(async () => true)
+            load = vi.fn(() => (mocks.loadHangs ? new Promise<boolean>(() => {}) : Promise.resolve(true)))
         },
     }
 })
@@ -114,6 +116,8 @@ describe('Player metronome transport synchronization', () => {
         await Promise.resolve()
         playerStore.resetSong()
         metronome.stop()
+        mocks.loadHangs = false
+        vi.useRealTimers()
         vi.restoreAllMocks()
     })
 
@@ -198,6 +202,25 @@ describe('Player metronome transport synchronization', () => {
         playerStore.restartSong(0, song.notes.length)
         await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(3))
         expect(metronome.bpm).toBe(song.bpm)
+        expect(restart).toHaveBeenLastCalledWith(200)
+    })
+
+    // A song waits for its instruments before it starts, but not forever: a load that never ends
+    // (a download that hangs without failing) would otherwise keep it from ever being heard.
+    it('starts a song whose instruments never finish loading once ten seconds have gone by', async () => {
+        clickMetronomeToggle()
+        restart.mockClear()
+        vi.useFakeTimers()
+        mocks.loadHangs = true
+        //on other instruments than the keyboard's own, so the Player has engines to load for it
+        const song = buildRecordedSong()
+
+        playerStore.play(song)
+        await vi.advanceTimersByTimeAsync(9900)
+        expect(restart).not.toHaveBeenCalled()
+
+        await vi.advanceTimersByTimeAsync(200)
+        expect(restart).toHaveBeenCalledTimes(1)
         expect(restart).toHaveBeenLastCalledWith(200)
     })
 

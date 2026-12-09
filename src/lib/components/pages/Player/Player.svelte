@@ -402,15 +402,29 @@
   }
 
   /**
-   * Settles once every instrument load asked for so far has finished, loaded or not: the end of
-   * the queue above as it stands. A run waits on it before it starts (PlayerKeyboard), so that a
-   * song's first notes are not played on engines still fetching their samples.
+   * The longest a run waits for its instruments, in ms. A sample that fails to download or decode
+   * still lets its load finish, but one whose download hangs without failing never would, and
+   * the song would never start: past this it starts anyway, the loading pill staying up until the
+   * loads are done (the owner, 2026-12-09).
+   */
+  const INSTRUMENTS_WAIT_MAX_MS = 10_000;
+
+  /**
+   * Settles once every instrument load asked for so far has finished, loaded or not (the end of
+   * the queue above as it stands), or after INSTRUMENTS_WAIT_MAX_MS, whichever comes first. A run
+   * waits on it before it starts (PlayerKeyboard), so that a song's first notes are not played on
+   * engines still fetching their samples.
    */
   function instrumentsLoaded(): Promise<void> {
-    return instrumentsTasks.then(
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, INSTRUMENTS_WAIT_MAX_MS);
+    });
+    const loaded = instrumentsTasks.then(
       () => {},
       () => {}
     );
+    return Promise.race([loaded, late]).finally(() => clearTimeout(timer));
   }
 
   function loadInstrument(name: InstrumentName, instrumentSettings?: InstrumentSettingValues) {
