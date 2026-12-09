@@ -93,11 +93,14 @@
   /* Held at the top of the panel's scrolling area while the list scrolls under it, on the panel's
      own surface made opaque, so that no row shows through it or around the bar's corners: the
      menu's colour over the page's, as the panel is, with no alpha of its own (a theme may give
-     its menu colour one). */
+     its menu colour one).
+     It stops at the very top of the scrolling area, so no row is seen scrolling past above it (user,
+     2026-12-09): a sticky box's offset counts from inside the scroller's padding, which is the side
+     menu's top band (`--side-menu-pad-y`), so it is held that much above. While it is there the
+     band no longer fades (App.css, `.panel-content-wrapper:has(.selection-strip)`). */
   .selection-strip {
     position: sticky;
-    /* Below the side menu's faded top band (App.css, `.panel-content-wrapper`), not in it. */
-    top: var(--side-menu-pad-y, 0);
+    top: calc(var(--side-menu-pad-y, 0rem) * -1);
     z-index: 2;
     margin-top: 0.4rem;
     padding: 0.2rem 0 0.4rem;
