@@ -43,6 +43,8 @@
   const LIST_PAD = 4;
   /** How long the list takes to unroll, in ms. */
   const OPENING_MS = 110;
+  /** How long a round select's list takes to fold back into it as it closes (fold()), in ms. */
+  const CLOSING_MS = 130;
   /** The scroll thumb's room from the list's top and bottom, and its least height, in pixels. */
   const THUMB_MARGIN = 4;
   const THUMB_MIN = 24;
@@ -221,8 +223,18 @@
   let triggerIcon = $state<HTMLSpanElement>();
   let valueText = $state<HTMLSpanElement>();
   let pop = $state<HTMLDivElement>();
+  /** The list's box as it opens and closes (unroll(), fold()): its surface, edge, options and
+   *  thumb, without the neck, which stays where its select is. */
+  let body = $state<HTMLDivElement>();
+  let glassLayer = $state<HTMLDivElement>();
+  let frameLayer = $state<HTMLDivElement>();
+  let neckLayer = $state<SVGSVGElement>();
   let list = $state<HTMLDivElement>();
   let rail = $state<HTMLDivElement>();
+  /** A round select's list folding away as it closes (fold()): still drawn, and taking no
+   *  presses, until it has. */
+  let closing = $state(false);
+  let folding: Animation[] = [];
   /**
    * Whether the options are drawn: from the first sign the list is about to open (the pointer over
    * the select, a finger on it, the focus on it), so that the press itself only shows and places a
@@ -294,6 +306,8 @@
 
   function show(at?: number) {
     if (open || disabled || !trigger || !pop || !list) return;
+    // Opened again while it folds away: it opens from where it is.
+    stopFolding();
     openOver(layer, trigger);
     pin.tie(pop, variant === 'row' ? (trigger.parentElement ?? trigger) : trigger);
     glass = glassBlurs(trigger);
@@ -351,10 +365,25 @@
     open = false;
     covered = false;
     active = -1;
+    released(layer);
+    // A round select's list folds back into it (fold()), and is hidden once it has.
+    if (variant === 'round' && fold()) return;
+    putAway();
+  }
+
+  /** Out of the top layer, and its neck gone: the end of a closing. */
+  function putAway() {
+    stopFolding();
     hidePop();
     placed = null;
     fitNeck(null);
-    released(layer);
+  }
+
+  function stopFolding() {
+    closing = false;
+    const running = folding;
+    folding = [];
+    for (const animation of running) animation.cancel();
   }
 
   function choose(index: number, by: 'pointer' | 'key') {
@@ -816,11 +845,13 @@
    * on the select's side staying where it is, while its options and its thumb fade in. Transform
    * and opacity alone, which the compositor runs on its own whatever the page's thread is doing.
    * Nothing clips the glass as it grows: a clip growing over a blur is drawn with the blur for the
-   * whole list, ahead of the glass. And the popover is scaled, never faded: a fade on something
-   * the glass is inside would cut its blur off from the page until it ended.
+   * whole list, ahead of the glass. And the list is scaled, never faded: a fade on something the
+   * glass is inside would cut its blur off from the page until it ended. What grows is the list's
+   * box (body), not the popover: a round select's neck, which draws its outline, stays put with it
+   * instead of squashing (user, 2026-12-09: the round selects grow open as the others do).
    */
   function unroll() {
-    if (!pop?.animate || !list || !rail) return;
+    if (!body?.animate || !list || !rail) return;
     const appear = [{ opacity: 0 }, { opacity: 1 }];
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       list.animate(appear, { duration: 90 });
@@ -828,17 +859,45 @@
       return;
     }
     const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
-    // Where its neck draws its select's outline (a round select's), it does not grow: the outline
-    // would squash with it. Its options fade in alone.
-    if (neck?.edge) {
-      list.animate(appear, timing);
-      rail.animate(appear, timing);
-      return;
-    }
-    pop.style.transformOrigin = side === 'down' ? 'top' : 'bottom';
-    opening = pop.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
+    body.style.transformOrigin = side === 'down' ? 'top' : 'bottom';
+    opening = body.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
     list.animate(appear, timing);
     rail.animate(appear, timing);
+  }
+
+  /**
+   * A round select's closing, the opening the other way (user, 2026-12-09): the list shrinks back
+   * towards its select while it, its edge, its options and the neck fade out, and it is hidden
+   * once they have (putAway()). Each layer fades on its own, the list's box only shrinks: faded,
+   * the box would cut the glass's blur off from the page, as unroll() says. The select is closed
+   * from the first frame (its own look, and its value read out as closed). False where nothing can
+   * be animated: then it is hidden at once.
+   */
+  function fold(): boolean {
+    const layers = [glassLayer, frameLayer, list, rail, neckLayer].filter(
+      (layer): layer is HTMLDivElement | SVGSVGElement => layer !== undefined
+    );
+    if (!body?.animate || layers.some((layer) => !layer.animate)) return false;
+    opening?.cancel();
+    opening = null;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timing = {
+      duration: reduced ? 90 : CLOSING_MS,
+      easing: 'cubic-bezier(0.4, 0, 1, 1)',
+      fill: 'forwards' as const,
+    };
+    const vanish = [{ opacity: 1 }, { opacity: 0 }];
+    closing = true;
+    folding = layers.map((layer) => layer.animate(vanish, timing));
+    if (!reduced) {
+      body.style.transformOrigin = side === 'down' ? 'top' : 'bottom';
+      folding.push(body.animate([{ transform: 'none' }, { transform: 'scaleY(0.9)' }], timing));
+    }
+    // Cancelled where it opens again first (show()), which this then leaves alone.
+    folding[0].onfinish = () => {
+      if (!open) putAway();
+    };
+    return true;
   }
 
   // Follows its select while open: the page scrolls under it, a panel slides, the window turns.
@@ -964,6 +1023,7 @@
     `app-select-${variant}`,
     open && joined && variant !== 'row' && `joined-${side}`,
     open && neck?.edge && 'app-select-outlined',
+    glass && 'app-select-glassy',
     cls,
   ]}
   {style}
@@ -1013,7 +1073,8 @@
     'app-select-pop',
     'ignore_click_outside',
     `app-select-pop-${variant}`,
-    open && !covered && 'shown',
+    (open || closing) && !covered && 'shown',
+    closing && 'closing',
     side,
     joined ? 'joined' : 'floating',
     neck !== null && 'necked',
@@ -1022,12 +1083,69 @@
   onpointerdown={keepFocus}
   onmousedown={keepFocus}
 >
-  <!-- the surface (glass where the App's glass blurs) and, over it, the edge: border, shadow, bevel -->
-  <div class="app-select-glass" aria-hidden="true"></div>
-  <div class="app-select-frame" aria-hidden="true"></div>
+  <!-- The list's box, which grows as it opens (unroll()) and a round select's shrinks back as it
+       closes (fold()); the neck, outside it, stays with the select. -->
+  <div bind:this={body} class="app-select-body">
+    <!-- the surface (glass where the App's glass blurs) and, over it, the edge: border, shadow, bevel -->
+    <div bind:this={glassLayer} class="app-select-glass" aria-hidden="true"></div>
+    <div bind:this={frameLayer} class="app-select-frame" aria-hidden="true"></div>
+    <!-- The keys are the select's (onKeyDown), which keeps the focus and points at the option they
+         are on: the list takes presses only. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div
+      bind:this={list}
+      id="{uid}-list"
+      class={[
+        'app-select-list',
+        layout === 'grid' && 'grid',
+        fadeTop && 'fade-top',
+        fadeBottom && 'fade-bottom',
+      ]}
+      style:--columns={columns}
+      role="listbox"
+      tabindex="-1"
+      aria-multiselectable={multiple || undefined}
+      aria-label={label}
+      aria-labelledby={labelledby ?? (label === undefined ? (id ?? uid) : undefined)}
+      onscroll={updateFade}
+      onclick={onListClick}
+      onpointermove={onListPointerMove}
+    >
+      {#if open || prepared}
+        {#each sections as section, s (s)}
+          {#if section.heading === null}
+            {#each section.entries as entry (entry.index)}
+              {@render row(entry)}
+            {/each}
+          {:else}
+            <div class="app-select-group" role="group" aria-labelledby="{uid}-group-{s}">
+              <div class="app-select-heading" id="{uid}-group-{s}">{section.heading}</div>
+              {#each section.entries as entry (entry.index)}
+                {@render row(entry)}
+              {/each}
+            </div>
+          {/if}
+        {/each}
+      {/if}
+    </div>
+    <!-- The scroll thumb, over the list's edge so that it takes none of its width: there only while
+         the list scrolls. A pointer convenience: the wheel, a finger and the keys scroll it too. -->
+    <div bind:this={rail} class="app-select-rail" aria-hidden="true">
+      {#if scrollable}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class={['app-select-thumb', thumbHeld && 'held']}
+          style:height="{thumbHeight}px"
+          style:transform="translateY({thumbOffset}px)"
+          onpointerdown={grabThumb}
+        ></div>
+      {/if}
+    </div>
+  </div>
   {#if neck}
-    <!-- The neck (fitNeck()), over the edge it opens through. -->
+    <!-- The neck (fitNeck()), over the edge it opens through and the options' top. -->
     <svg
+      bind:this={neckLayer}
       class="app-select-neck"
       aria-hidden="true"
       width={neck.width}
@@ -1049,58 +1167,6 @@
       </g>
     </svg>
   {/if}
-  <!-- The keys are the select's (onKeyDown), which keeps the focus and points at the option they
-       are on: the list takes presses only. -->
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div
-    bind:this={list}
-    id="{uid}-list"
-    class={[
-      'app-select-list',
-      layout === 'grid' && 'grid',
-      fadeTop && 'fade-top',
-      fadeBottom && 'fade-bottom',
-    ]}
-    style:--columns={columns}
-    role="listbox"
-    tabindex="-1"
-    aria-multiselectable={multiple || undefined}
-    aria-label={label}
-    aria-labelledby={labelledby ?? (label === undefined ? (id ?? uid) : undefined)}
-    onscroll={updateFade}
-    onclick={onListClick}
-    onpointermove={onListPointerMove}
-  >
-    {#if open || prepared}
-      {#each sections as section, s (s)}
-        {#if section.heading === null}
-          {#each section.entries as entry (entry.index)}
-            {@render row(entry)}
-          {/each}
-        {:else}
-          <div class="app-select-group" role="group" aria-labelledby="{uid}-group-{s}">
-            <div class="app-select-heading" id="{uid}-group-{s}">{section.heading}</div>
-            {#each section.entries as entry (entry.index)}
-              {@render row(entry)}
-            {/each}
-          </div>
-        {/if}
-      {/each}
-    {/if}
-  </div>
-  <!-- The scroll thumb, over the list's edge so that it takes none of its width: there only while
-       the list scrolls. A pointer convenience: the wheel, a finger and the keys scroll it too. -->
-  <div bind:this={rail} class="app-select-rail" aria-hidden="true">
-    {#if scrollable}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class={['app-select-thumb', thumbHeld && 'held']}
-        style:height="{thumbHeight}px"
-        style:transform="translateY({thumbOffset}px)"
-        onpointerdown={grabThumb}
-      ></div>
-    {/if}
-  </div>
 </div>
 
 <style>
@@ -1267,10 +1333,11 @@
     height: 1.125rem;
   }
 
-  /* Over the hover's raised surface too, which this outweighs. */
+  /* Over the hover's raised surface too, which this outweighs. In the colour its list is seen as
+     (THE COLOUR IT IS SEEN AS, below). */
   .app-select.app-select-round[aria-expanded='true']:not(:disabled) {
     border-width: 1px;
-    background-color: var(--floating-primary);
+    background-color: var(--surface-seen);
     color: var(--accent);
     box-shadow: none;
   }
@@ -1291,6 +1358,11 @@
 
   .app-select-neck-fill {
     fill: var(--pop-solid);
+  }
+
+  /* A round select's neck joins it to a floating list: the colour that list is seen as. */
+  .app-select-pop.floating .app-select-neck-fill {
+    fill: var(--surface-seen);
   }
 
   .app-select-neck-edge {
@@ -1366,6 +1438,16 @@
     display: block;
   }
 
+  /* Folding away (fold()): the presses go to what is under it. */
+  .app-select-pop.closing {
+    pointer-events: none;
+  }
+
+  /* The list's box, the popover's own (unroll(), fold()): its layers are placed against it. */
+  .app-select-body {
+    position: relative;
+  }
+
   /* The edge it shares with its select is square; where it is wider than the select, the neck
      (fitNeck()) writes its corners past the select's sides over these. */
   .app-select-pop.joined.down {
@@ -1413,8 +1495,32 @@
   /* Its own class, not App.css's `.glass` utility: named that, the list took the utility's shadow
      (a light line along its top, square past its round corners) and a second blur over its box. */
   .app-select-pop.app-select-pop-glass {
-    --pop-bg: color-mix(in oklab, var(--pop-solid) 94%, transparent);
+    --pop-bg: color-mix(in oklab, var(--pop-solid) var(--pop-glass-alpha), transparent);
     --pop-blur: blur(12px) saturate(1.2);
+  }
+
+  /* THE COLOUR IT IS SEEN AS: a floating list's colour at its opacity over the colour taken to lie
+     under it (App.css's `--surface-under`), opaque. What joins a round select to its list (the open
+     circle, the neck) is drawn in it, so that the three read as one surface though only the list is
+     see-through (user, 2026-12-09), as the rail's open tab is drawn in its panel's colour (App.css,
+     `.menu`'s `--menu-tab-fill`). Exact over a plain page; over what is drawn on it, the list shows
+     that a little through where the circle does not. On glass, the glass's share of the colour. */
+  .app-select-round,
+  .app-select-pop {
+    /* the glass's share of its colour (THE SURFACE's glass, above) */
+    --pop-glass-share: 0.94;
+    --pop-glass-alpha: calc(var(--pop-glass-share) * 100%);
+    --seen-alpha: var(--floating-primary-alpha, 100%);
+    --surface-seen: color-mix(
+      in srgb,
+      var(--floating-primary-opaque, var(--floating-primary)) var(--seen-alpha),
+      var(--surface-under, var(--html-background))
+    );
+  }
+
+  .app-select-round.app-select-glassy,
+  .app-select-pop.app-select-pop-glass {
+    --seen-alpha: calc(var(--floating-primary-alpha, 100%) * var(--pop-glass-share));
   }
 
   /* THE EDGE, over the surface: a floating list's border, the shadow, the bevel's line. */

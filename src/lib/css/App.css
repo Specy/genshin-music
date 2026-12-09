@@ -1066,6 +1066,17 @@ html:has(.default-page-scroll) {
   );
 }
 
+/* What floats over the side panel from a button in it (a song row's menu) lies over the panel as
+   it is seen: its colour at its alpha over the page's (`--surface-under`, App.css's glass tokens),
+   as the open tab's fill takes it. */
+.side-menu {
+  --surface-under: color-mix(
+    in srgb,
+    rgb(var(--menu-background-rgb)) calc(var(--side-menu-alpha) * 100%),
+    var(--html-background)
+  );
+}
+
 /* Once RailEdge has drawn the edge, the inset shadow steps aside for it (base `.menu`): the
    drawing's line is on whole device pixels, the shadow's is not, and both would show. Two classes'
    weight, so the portrait bar's own shadow gives way too. */
@@ -3066,6 +3077,12 @@ select {
   --text-quiet: color-mix(in srgb, currentColor 80%, transparent);
   --radius-panel: 1rem;
   --radius-card: 0.75rem;
+  /* THE COLOUR TAKEN TO LIE UNDER WHAT FLOATS OVER THE PAGE from here: the page's own. A list or a
+     menu is see-through, and what joins it to its button (the neck, the open button) is drawn
+     opaque, in the colour the list is seen as over this one (AppSelect's and FloatingDropdown's
+     `--surface-seen`), as the rail's open tab is in its panel's (`.menu`'s `--menu-tab-fill`).
+     A surface that such a button sits on sets its own (`.side-menu`). */
+  --surface-under: var(--html-background);
 }
 .glass,
 .glass-plain {

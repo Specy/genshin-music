@@ -11,10 +11,11 @@
   /** How long the menu takes to grow out of its button, in ms. */
   const OPENING_MS = 110;
   /** The toggle while its menu is open and joined to it by the neck: the top of the menu's shape,
-   *  in the menu's surface, its X in the accent, its edge drawn by the neck (./neck.ts) with the
-   *  menu's, its own (as wide, so nothing moves) left transparent. */
+   *  in the colour the menu is seen as (`--surface-seen`, its CSS), its X in the accent, its edge
+   *  drawn by the neck (./neck.ts) with the menu's, its own (as wide, so nothing moves) left
+   *  transparent. */
   const NECKED_TOGGLE =
-    'background-color:var(--floating-primary);color:var(--accent);border:1px solid transparent;box-shadow:none;';
+    'background-color:var(--surface-seen);color:var(--accent);border:1px solid transparent;box-shadow:none;';
 </script>
 
 <script lang="ts">
@@ -106,6 +107,9 @@
   // The rows are in the list (ref) above it, which scrolls where the menu is bounded; the arrow
   // outside the list is not clipped by that.
   let panel: HTMLDivElement | undefined = $state();
+  /** The menu's box as it opens (unroll()): its surface, edge and rows, without the neck, which
+   *  stays where its button is. */
+  let body: HTMLDivElement | undefined = $state();
   /** The opening's animation while it runs: the per-frame placing waits until it is over. */
   let opening: Animation | null = null;
   let ref: HTMLDivElement | undefined = $state();
@@ -367,34 +371,38 @@
 
   /**
    * The opening, as AppSelect's: the menu grows out of its button, from 90% of its height to all of
-   * it, its edge on the button's side (the arrow's) staying where it is, while its rows fade in.
-   * Transform and opacity alone, which the compositor runs on its own whatever the page's thread is
-   * doing. Nothing clips the glass as it grows (a clip growing over a blur is drawn with the blur
-   * for the whole menu, ahead of the glass), and the panel is scaled, never faded: a fade on
-   * something the glass is inside would cut its blur off from the page until it ended.
+   * it, its edge on the button's side (the arrow's or the neck's) staying where it is, while its
+   * rows fade in. Transform and opacity alone, which the compositor runs on its own whatever the
+   * page's thread is doing. Nothing clips the glass as it grows (a clip growing over a blur is drawn
+   * with the blur for the whole menu, ahead of the glass), and the menu is scaled, never faded: a
+   * fade on something the glass is inside would cut its blur off from the page until it ended.
+   * What grows is the menu's box (body), not the panel: the neck, which draws the toggle's outline,
+   * stays put with the toggle instead of squashing. A menu joined to its toggle by a neck had
+   * stopped growing for that, its rows fading in alone (user, 2026-12-09: it grows again).
    */
   function unroll() {
-    if (!panel?.animate || !ref) return;
+    if (!body?.animate || !ref) return;
     const appear = [{ opacity: 0 }, { opacity: 1 }];
     if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       ref.animate(appear, { duration: 90 });
       return;
     }
     const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
-    // Joined to its toggle by the neck, it does not grow: the neck draws the toggle's outline, which
-    // would squash with it. The rows fade in alone.
-    if (neck !== null) {
-      ref.animate(appear, timing);
-      return;
-    }
     const x = arrowX === null ? 'center' : `${arrowX}px`;
-    panel.style.transformOrigin = `${x} ${up ? 'bottom' : 'top'}`;
-    opening = panel.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
+    body.style.transformOrigin = `${x} ${up ? 'bottom' : 'top'}`;
+    opening = body.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
     ref.animate(appear, timing);
   }
 </script>
 
-<div class={[cls, 'floating-dropdown', isActive && 'floating-dropdown-active']}>
+<div
+  class={[
+    cls,
+    'floating-dropdown',
+    isActive && 'floating-dropdown-active',
+    glass && 'floating-dropdown-glassy',
+  ]}
+>
   <!-- the `;` after {style} is load-bearing: callers pass declarations without a trailing one
        (e.g. the song rows' `background-color:...`), so without it the two run together into a
        single invalid declaration and the browser drops the accent background, leaving the X
@@ -457,10 +465,22 @@
     style:--r-bl={neck?.up ? `${neck.cornerLeft}px` : undefined}
     style:--r-br={neck?.up ? `${neck.cornerRight}px` : undefined}
   >
-    <div class="floating-dropdown-glass" aria-hidden="true"></div>
-    <div class="floating-dropdown-frame" aria-hidden="true"></div>
+    <!-- The menu's box, which grows as it opens (unroll()); the neck, outside it, stays with the
+         toggle. -->
+    <div bind:this={body} class="floating-dropdown-body">
+      <div class="floating-dropdown-glass" aria-hidden="true"></div>
+      <div class="floating-dropdown-frame" aria-hidden="true"></div>
+      <div
+        bind:this={ref}
+        class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
+        style:max-height={bound === null ? undefined : `${bound}px`}
+      >
+        {@render children()}
+      </div>
+    </div>
     {#if neck !== null}
-      <!-- The neck (./neck.ts) from the toggle to the menu, in the arrow's place. -->
+      <!-- The neck (./neck.ts) from the toggle to the menu, in the arrow's place, over the edge it
+           opens through. -->
       <svg
         class="floating-dropdown-neck"
         aria-hidden="true"
@@ -483,13 +503,6 @@
         </g>
       </svg>
     {/if}
-    <div
-      bind:this={ref}
-      class={['floating-dropdown-children', bound !== null && 'floating-dropdown-bounded']}
-      style:max-height={bound === null ? undefined : `${bound}px`}
-    >
-      {@render children()}
-    </div>
   </div>
 </div>
 
@@ -563,7 +576,11 @@
      own beside the box's, not inside it: a blur inside another blurred element sees only that
      element, never the page. */
   .floating-dropdown-panel-glass {
-    --panel-bg: color-mix(in oklab, var(--panel-solid) 94%, transparent);
+    --panel-bg: color-mix(
+      in oklab,
+      var(--panel-solid) calc(var(--panel-glass-share) * 100%),
+      transparent
+    );
     --panel-blur: blur(12px) saturate(1.2);
   }
 
@@ -660,7 +677,7 @@
   }
 
   .floating-dropdown-neck-fill {
-    fill: var(--panel-solid);
+    fill: var(--surface-seen);
   }
 
   .floating-dropdown-neck-edge {
@@ -698,7 +715,31 @@
     pointer-events: none;
   }
 
+  /* THE COLOUR THE MENU IS SEEN AS: its colour at its opacity over the colour taken to lie under it
+     (App.css's `--surface-under`), opaque. What joins the toggle to its menu (the open toggle, the
+     neck) is drawn in it, so that the three read as one surface though only the menu is see-through
+     (user, 2026-12-09), as the rail's open tab is drawn in its panel's colour (App.css, `.menu`'s
+     `--menu-tab-fill`); drawn in the menu's colour, they stood out darker than the menu over a light
+     panel. Exact over a plain page; over what is drawn on it, the menu shows that a little through
+     where the toggle does not. Here, so that the toggle reads it as well as the panel. */
   .floating-dropdown {
+    position: relative;
+    /* the glass's share of the menu's colour (`.floating-dropdown-panel-glass`) */
+    --panel-glass-share: 0.94;
+    --seen-alpha: var(--floating-primary-alpha, 100%);
+    --surface-seen: color-mix(
+      in srgb,
+      var(--floating-primary-opaque, var(--floating-primary)) var(--seen-alpha),
+      var(--surface-under, var(--html-background))
+    );
+  }
+
+  .floating-dropdown.floating-dropdown-glassy {
+    --seen-alpha: calc(var(--floating-primary-alpha, 100%) * var(--panel-glass-share));
+  }
+
+  /* The menu's box, the panel's own (unroll()): its layers are placed against it. */
+  .floating-dropdown-body {
     position: relative;
   }
 
