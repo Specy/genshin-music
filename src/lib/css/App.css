@@ -1161,9 +1161,9 @@ html:has(.default-page-scroll) {
 }
 
 /* A Songs Panel selecting holds its strip (SelectionStrip.svelte) at the very top of the scroller,
-   with rows scrolling under it: faded there, the strip's top would fade out with them. Only the
-   bottom still fades. */
-.panel-content-wrapper:has(.selection-strip) {
+   with rows scrolling under it, and otherwise an open folder's header (SongFolder.svelte): faded
+   there, the strip's or the header's top would fade out with them. Only the bottom still fades. */
+.panel-content-wrapper:has(.selection-strip, .folder-header-sticky) {
   mask-image: linear-gradient(
     to bottom,
     #000 calc(100% - var(--side-menu-pad-y, 0rem)),

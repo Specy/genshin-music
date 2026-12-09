@@ -172,7 +172,7 @@
 </script>
 
 <div class="folder" style={wrapperStyle}>
-  <div class="folder-header">
+  <div class={['folder-header', expanded && !selecting && 'folder-header-sticky']}>
     <div
       onclick={toggleExpanded}
       onkeydown={handleHeaderKeydown}
@@ -358,6 +358,24 @@
     align-items: center;
     justify-content: space-between;
     padding-right: 0.5rem;
+  }
+
+  /* AN OPEN FOLDER'S HEADER IS HELD at the top of the panel's scrolling area while its songs scroll
+     under it, so the folder they are in is always in sight (the owner, 2026-12-09), until the
+     folder's end pushes it up and away. Not while songs are selected: the Selection's strip is held
+     there then (SelectionStrip.svelte), and two bars held over the list crowded it. At the very top
+     of the area, as the strip is, for the same reason: a sticky box's offset counts from inside the
+     scroller's padding (`--side-menu-pad-y`), and the band it leaves no longer fades while the
+     header is there (App.css, `.panel-content-wrapper:has(...)`). On the folder's own colour, which
+     is opaque (ThemeVars' --menu-well), with its top corners, so that at rest it is the folder's
+     own top and no row shows through it once held. */
+  .folder-header-sticky {
+    position: sticky;
+    top: calc(var(--side-menu-pad-y, 0rem) * -1);
+    z-index: 1;
+    background-color: inherit;
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
   }
 
   .folder-header-button {
