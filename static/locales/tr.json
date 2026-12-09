@@ -114,6 +114,7 @@
         "stop": "Durdur",
         "erase": "Sil",
         "copy": "Kopyala",
+        "cut": "Kes",
         "paste": "Yapıştır",
         "pause": "Durdur",
         "settings": "Ayarlar",
@@ -801,7 +802,10 @@
             "erase_all_selected_notes": "Tüm seçili notaları sil",
             "insert_copied_notes": "Kopyalanan notaları ekle",
             "paste_copied_notes": "Kopyalanan notaları yapıştır",
-            "copy_notes": "Tüm notaları kopyala"
+            "copy_notes": "Tüm notaları kopyala",
+            "cut_notes": "Notaları kes: yapıştırdığın yere taşınırlar",
+            "paste_cut_notes": "Kesilen notaları buraya, yeni sütunlara taşı",
+            "insert_cut_notes": "Kesilen notaları buradaki sütunlara taşı"
         },
         "midi_parser": {
             "import_settings": "İçe aktarma ayarları",

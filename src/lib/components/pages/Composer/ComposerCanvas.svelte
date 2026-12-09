@@ -66,6 +66,11 @@
     breakpoints: number[];
     selectedColumns: number[];
     /**
+     * CONTEXT.md: Cut. Where the pending cut's columns are now (Composer.svelte's
+     * `cutColumnIndexes`), drawn as the cut band. Empty, as one constant array, while none pends.
+     */
+    cutColumns: number[];
+    /**
      * CONTEXT.md: View Lock. Ephemeral UI state owned by Composer.svelte (every mount starts locked),
      * read HERE in the $effect object like every other reactive value - the renderer both READS it
      * (an unlocked drag pans the camera) and DIFFS it (re-locking eases back to the Editable Zone).
@@ -161,6 +166,7 @@
     settings,
     breakpoints,
     selectedColumns,
+    cutColumns,
     viewLocked,
     keyboardRaised,
     overlayDismissesClicks,
@@ -312,6 +318,7 @@
           noteNameType: settings.noteNameType.value,
           breakpoints,
           selectedColumns,
+          cutColumns,
           viewLocked,
           keyboardRaised,
           bpm: Number(settings.bpm.value),
@@ -473,6 +480,7 @@
       noteNameType: settings.noteNameType.value,
       breakpoints,
       selectedColumns,
+      cutColumns,
       // The View Lock, read HERE for the reason the whole comment above gives: update() is free to
       // skip work, so a value first read inside it would be dropped from this effect's dependency
       // set by the first run that skipped - and this one changes only when the user presses a button

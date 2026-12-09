@@ -113,9 +113,15 @@
     <li>Clears the selection</li>
     <li>
       Copies the notes in the selected columns. Once you press it, the selection will be cleared and
-      you will enter the "insert" mode, the next image will show you more info for it.
+      you will enter the "insert" mode, the next image will show you more info for it. The "cut"
+      button under it is how you move notes: it marks the selected notes, and they leave their place
+      only when you paste them somewhere else. Until then nothing changes, and clearing the
+      selection or closing the tools leaves the song as it was.
     </li>
-    <li>Paste and insert, they stay disabled until you "copy" some notes with the copy button.</li>
+    <li>
+      Paste and insert, they stay disabled until you "copy" or "cut" some notes. After a cut, they
+      move the notes instead of copying them, and pressing "undo" once puts them back.
+    </li>
     <li>
       The "erase" button will erase all the notes that are currently selected, if you selected all
       layers, it will clear the contents of the whole columns, while if you selected only one layer,

@@ -110,6 +110,7 @@
         "stop": "停止",
         "erase": "擦除",
         "copy": "複製",
+        "cut": "剪下",
         "paste": "貼上",
         "pause": "暫停",
         "settings": "設定",
@@ -797,7 +798,10 @@
             "erase_all_selected_notes": "刪除所有選定的音符",
             "insert_copied_notes": "插入複製的音符",
             "paste_copied_notes": "貼上複製的音符",
-            "copy_notes": "複製所有音符"
+            "copy_notes": "複製所有音符",
+            "cut_notes": "剪下音符：貼上到哪裡，音符就移到哪裡",
+            "paste_cut_notes": "將剪下的音符移到此處的新列中",
+            "insert_cut_notes": "將剪下的音符移入此處的列"
         },
         "midi_parser": {
             "import_settings": "匯入設定",

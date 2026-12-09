@@ -114,6 +114,7 @@
     "stop": "Stop",
     "erase": "Erase",
     "copy": "Copy",
+    "cut": "Cut",
     "paste": "Paste",
     "pause": "Pause",
     "settings": "Settings",
@@ -801,7 +802,10 @@
       "erase_all_selected_notes": "Erase all selected notes",
       "insert_copied_notes": "Insert copied notes",
       "paste_copied_notes": "Paste copied notes",
-      "copy_notes": "Copy all notes"
+      "copy_notes": "Copy all notes",
+      "cut_notes": "Cut notes: they move where you paste them",
+      "paste_cut_notes": "Move cut notes here, in new columns",
+      "insert_cut_notes": "Move cut notes into the columns here"
     },
     "midi_parser": {
       "import_settings": "Import settings",

@@ -10,6 +10,12 @@
    * written and nothing may observe it change.
    */
   const NO_HELD_BUTTONS = new Set<number>();
+  /**
+   * The canvas' cut band while no cut is pending (`cutColumnIndexes`): ONE array, for the reason
+   * NO_HELD_BUTTONS is one Set - the renderer compares the band by identity and repaints its whole
+   * window when it moves, so an empty band must stay the same empty array. Never written.
+   */
+  const NO_CUT_COLUMNS: number[] = [];
 </script>
 
 <script lang="ts">
@@ -60,6 +66,7 @@
     ComposedSong,
     type ClipboardTrack,
     type ComposedSongHistory,
+    type CutSource,
   } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
@@ -201,11 +208,45 @@
    * `$state.raw`, like selectedColumns: every write below replaces the whole value, and the
    * columns are handed to the model rather than read element-by-element. The rule that comes with
    * it: assign a new object, never mutate this one in place.
+   *
+   * `cut` IS THE THIRD HALF, set by Cut and by nothing else (CONTEXT.md: Cut): the live notes the
+   * next paste moves rather than copies, and the song they live in. It does not change what is
+   * pasted - `columns` is the cut's snapshot exactly as it is a copy's - only what the paste takes
+   * out first, and it is spent by that paste. Read it through `pendingCut`, never directly.
    */
-  type ComposerClipboard = { columns: NoteColumn[]; tracks: ClipboardTrack[] };
+  type ComposerCut = CutSource & { song: ComposedSong };
+  type ComposerClipboard = {
+    columns: NoteColumn[];
+    tracks: ClipboardTrack[];
+    cut: ComposerCut | null;
+  };
   /** What `composer.song.saved` says of a save: the menu's Save, or one on the way to something else. */
   type SaveHow = 'button' | 'before';
-  let clipboard: ComposerClipboard = $state.raw({ columns: [], tracks: [] });
+  let clipboard: ComposerClipboard = $state.raw({ columns: [], tracks: [], cut: null });
+  /**
+   * THE CUT THE NEXT PASTE MOVES, or null when it would copy. Only a cut made in the song on the
+   * canvas qualifies: the clipboard outlives a song change (see loadSong) and its notes would be
+   * found nowhere in the new one, so there a cut simply pastes as the copy it also is - which this
+   * one comparison says without any install point having to clear it.
+   */
+  const pendingCut = $derived(clipboard.cut?.song === song ? clipboard.cut : null);
+  /**
+   * WHERE THE PENDING CUT IS ON THE CANVAS NOW: the indexes of its live columns, for the canvas'
+   * cut band. Derived from `song.columns`, which subscribes to the structure version, so the band
+   * follows a column added or removed before the paste the way the cut itself does (it follows its
+   * notes, never their indexes). A fresh array per structural edit while a cut pends, which the
+   * renderer answers with one full repaint of the window; the constant below otherwise, so the
+   * identity it compares does not move on edits made with no cut pending.
+   */
+  const cutColumnIndexes: number[] = $derived.by(() => {
+    if (pendingCut === null) return NO_CUT_COLUMNS;
+    const cut = new Set(pendingCut.columns);
+    const indexes: number[] = [];
+    song.columns.forEach((column, index) => {
+      if (cut.has(column)) indexes.push(index);
+    });
+    return indexes;
+  });
   let isToolsVisible = $state(false);
 
   // Back closes the tools the person opened, as their button does, which ends the copy session.
@@ -2322,7 +2363,9 @@
       // the clipboard is deliberately NOT reset: its NoteColumns were cloned by copyColumns(), so
       // they are safe to carry across songs and serve as the tools panel's clipboard — and it
       // carries the Basepoints they were copied at, which is what lets the incoming song restate
-      // them rather than paste another song's numbers verbatim (see its declaration).
+      // them rather than paste another song's numbers verbatim (see its declaration). A CUT it
+      // holds pastes into the incoming song as a copy: its notes are the song being replaced's,
+      // which `pendingCut` sees without anything here clearing it.
       void syncInstruments().then(() => timed?.('composer'));
     } catch (e) {
       console.error(e);
@@ -2632,11 +2675,13 @@
     // - but only for as long as the panel stays open; closing discards it, so reopening always
     // starts clean rather than offering a paste from whatever was copied hours ago. Opening
     // discards nothing, there being nothing yet to discard.
-    if (wasVisible) clipboard = { columns: [], tracks: [] };
+    // A CUT GOES WITH IT, and with nothing to undo: its notes only ever leave at a paste
+    // (CONTEXT.md: Cut), so one that was never pasted has changed nothing.
+    if (wasVisible) clipboard = { columns: [], tracks: [], cut: null };
   }
 
   function resetSelection() {
-    clipboard = { columns: [], tracks: [] };
+    clipboard = { columns: [], tracks: [], cut: null };
     selectedColumns = [song.selected];
   }
 
@@ -2738,6 +2783,7 @@
     clipboard = {
       columns: song.copyColumns(selectedColumns, targetLayer),
       tracks: song.clipboardTracks(),
+      cut: null,
     };
     emit('composer.columns.copied', {
       detail: targetLayer === 'all' ? 'all' : 'layer',
@@ -2748,15 +2794,44 @@
     selectedColumns = [];
   }
 
+  /**
+   * CUT (CONTEXT.md: Cut): what Copy takes, plus the notes the next paste MOVES. Nothing leaves
+   * the song here - the paste takes the cut's notes out in its own Undo Step - so this is Copy's
+   * path with the cut beside it, down to the uniform tail, and it is guarded where Copy is not only
+   * because the paste it sets up writes.
+   */
+  function cutColumns(targetLayer: number | 'all') {
+    if (songLocked) return;
+    // ONE assignment, as in copyColumns: the snapshot, the terms it was written in and the live
+    // notes it moves all describe the same moment
+    clipboard = {
+      columns: song.copyColumns(selectedColumns, targetLayer),
+      tracks: song.clipboardTracks(),
+      cut: { ...song.cutSource(selectedColumns, targetLayer), song },
+    };
+    emit('composer.columns.cut', {
+      detail: targetLayer === 'all' ? 'all' : 'layer',
+      value: clipboard.columns.length,
+    });
+    changes++;
+    resyncPlayback();
+    selectedColumns = [];
+  }
+
   function pasteColumns(insert: boolean, targetLayer: number | 'all') {
     if (songLocked) return;
-    if (targetLayer === 'all') song.pasteColumns(clipboard.columns, insert, clipboard.tracks);
+    // a cut from another song is undefined here and pastes as the copy it also is (pendingCut)
+    const cut = pendingCut ?? undefined;
+    if (targetLayer === 'all') song.pasteColumns(clipboard.columns, insert, clipboard.tracks, cut);
     else if (Number.isFinite(targetLayer))
-      song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.tracks);
+      song.pasteLayer(clipboard.columns, insert, targetLayer, clipboard.tracks, cut);
+    // A CUT MOVES ONCE: from here the clipboard pastes as the copy it also is, so a second paste
+    // places the notes again rather than taking out notes that have already left
+    if (clipboard.cut !== null) clipboard = { ...clipboard, cut: null };
     syncInstruments();
     changes++;
     resyncPlayback();
-    emit('composer.columns.pasted', {
+    emit(cut ? 'composer.columns.moved' : 'composer.columns.pasted', {
       detail: insert ? 'insert' : 'replace',
       value: clipboard.columns.length,
     });
@@ -3302,6 +3377,7 @@
           {settings}
           breakpoints={song.breakpoints}
           {selectedColumns}
+          cutColumns={cutColumnIndexes}
           {viewLocked}
           keyboardRaised={keyboardSheetRaised}
           {overlayDismissesClicks}
@@ -3480,12 +3556,14 @@
     isToolsVisible,
     layer,
     hasCopiedColumns: clipboard.columns.length > 0,
+    cutPending: pendingCut !== null,
     selectedColumns,
     proView,
     songLocked,
   }}
   functions={{
     copyColumns,
+    cutColumns,
     eraseColumns,
     moveNotesBy,
     pasteColumns,

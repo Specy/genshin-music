@@ -275,6 +275,7 @@ describe('ComposerRenderer rendering', () => {
             columnsPerCanvas: Number(ComposerSettings.data.columnsPerCanvas.value),
             breakpoints: song.breakpoints,
             selectedColumns: [],
+            cutColumns: [],
             smoothScroll: false,
             bpm: Number(ComposerSettings.data.bpm.value),
         }

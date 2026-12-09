@@ -118,6 +118,7 @@
     "stop": "Interrompi",
     "erase": "Cancella",
     "copy": "Copia",
+    "cut": "Taglia",
     "paste": "Incolla",
     "pause": "Pausa",
     "settings": "Impostazioni",
@@ -805,7 +806,10 @@
       "erase_all_selected_notes": "Cancella tutte le note selezionate",
       "insert_copied_notes": "Inserisci le note copiate",
       "paste_copied_notes": "Incolla le note copiate",
-      "copy_notes": "Copia tutte le note"
+      "copy_notes": "Copia tutte le note",
+      "cut_notes": "Taglia le note: si spostano dove le incolli",
+      "paste_cut_notes": "Sposta qui le note tagliate, in nuove colonne",
+      "insert_cut_notes": "Sposta le note tagliate nelle colonne qui"
     },
     "midi_parser": {
       "import_settings": "Impostazioni di importazione",

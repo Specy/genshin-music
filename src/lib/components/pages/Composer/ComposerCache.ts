@@ -19,6 +19,33 @@ export const GRID_BAR_LINE_WIDTH = 2;
  */
 export const GRID_HATCH_SPACING = 7;
 
+/**
+ * THE CUT BAND (CONTEXT.md: Cut): the columns a pending cut will move, drawn as a faint band in the
+ * tools selection's colour with a dashed outline round the range - the spreadsheet's mark for cut
+ * cells, and deliberately not the hatch above, which on this canvas already means "this row takes
+ * no note". Static dashes: the canvas renders on demand, and marching ants would keep it rendering.
+ *
+ * ONE TEXTURE PER COMBINATION OF RANGE EDGES a column can carry, indexed as a bitmask - see
+ * cutEdgesOf - because a column's outline depends on whether its neighbours are cut too, while the
+ * column itself is the same either way.
+ */
+export const CUT_EDGE_LEFT = 1;
+export const CUT_EDGE_RIGHT = 2;
+/** The band's fill, as an alpha of the tools selection's colour - fainter than that band's own. */
+const CUT_BAND_ALPHA = 0.18;
+/** The outline's thickness, and the length of one dash plus its gap, in px. */
+const CUT_LINE_WIDTH = 2;
+const CUT_DASH_PERIOD = 10;
+
+/**
+ * The cut band texture a column takes: which ends of a run of cut columns it stands at, as an index
+ * into ComposerCacheData.cut. A column whose left neighbour is not cut starts a run and carries the
+ * left side of the outline; one whose right neighbour is not cut ends one and carries the right.
+ */
+export function cutEdgesOf(leftIsCut: boolean, rightIsCut: boolean): number {
+  return (leftIsCut ? 0 : CUT_EDGE_LEFT) | (rightIsCut ? 0 : CUT_EDGE_RIGHT);
+}
+
 interface ComposerCacheProps {
   width: number;
   height: number;
@@ -114,6 +141,8 @@ export type ComposerCacheData = {
   breakpoints: Texture[];
   /** The hatch tile (see GRID_HATCH_SPACING), white, to be tinted by the fill that repeats it. */
   hatch: Texture | null;
+  /** The cut band, one per combination of range edges (cutEdgesOf); see CUT_EDGE_LEFT. */
+  cut: Texture[];
 };
 
 export class ComposerCache {
@@ -154,6 +183,7 @@ export class ComposerCache {
       standardLarger: [],
       breakpoints: [],
       hatch: null,
+      cut: [],
     };
     this.width = width;
     this.height = height;
@@ -177,6 +207,7 @@ export class ComposerCache {
     this.cache.standardLarger.forEach((e) => e.destroy(true));
     this.cache.breakpoints.forEach((e) => e.destroy(true));
     this.cache.hatch?.destroy(true);
+    this.cache.cut.forEach((e) => e.destroy(true));
     Object.values(this.cache.notes).forEach((e) => e.destroy(true));
     this.app = null;
   };
@@ -202,6 +233,10 @@ export class ComposerCache {
 
   generate = () => {
     this.cache.hatch = this.drawHatch();
+    for (let edges = 0; edges <= (CUT_EDGE_LEFT | CUT_EDGE_RIGHT); edges++) {
+      const texture = this.drawCutBand(edges);
+      if (texture) this.cache.cut.push(texture);
+    }
     TEMPO_CHANGERS.forEach((tempoChanger) => {
       const texture = this.drawColumn(tempoChanger, false);
       if (texture) this.cache.columns.push(texture);
@@ -413,6 +448,45 @@ export class ComposerCache {
    * The edge line is a rect INSIDE the frame rather than a stroke centred on the edge: a centred
    * stroke lost half its width to the texture frame, which left a 1px line half a pixel wide.
    */
+  /**
+   * One column of the cut band (see CUT_EDGE_LEFT): the faint fill, dashes along the top and the
+   * bottom, and a dashed side at each range edge `edges` names.
+   *
+   * THE DASHES ARE LAID PER COLUMN, a whole number of periods to the column, so every column's are
+   * the same and the line reads as one across the range: a dash pattern laid in the song's
+   * coordinates would need a texture per phase, and these are shared by every cut column.
+   */
+  private drawCutBand = (edges: number): Texture | undefined => {
+    if (!this.app) return;
+    const color = this.colors.bars[3].color;
+    const { width, height } = this;
+    const g = new Graphics();
+    g.rect(0, 0, width, height).fill({ color, alpha: CUT_BAND_ALPHA });
+    const across = Math.max(1, Math.round(width / CUT_DASH_PERIOD));
+    const stepX = width / across;
+    for (let i = 0; i < across; i++) {
+      const x = i * stepX + stepX / 4;
+      g.rect(x, 0, stepX / 2, CUT_LINE_WIDTH);
+      g.rect(x, height - CUT_LINE_WIDTH, stepX / 2, CUT_LINE_WIDTH);
+    }
+    const down = Math.max(1, Math.round(height / CUT_DASH_PERIOD));
+    const stepY = height / down;
+    for (let i = 0; i < down; i++) {
+      const y = i * stepY + stepY / 4;
+      if (edges & CUT_EDGE_LEFT) g.rect(0, y, CUT_LINE_WIDTH, stepY / 2);
+      if (edges & CUT_EDGE_RIGHT) g.rect(width - CUT_LINE_WIDTH, y, CUT_LINE_WIDTH, stepY / 2);
+    }
+    g.fill({ color, alpha: 1 });
+    const texture = this.app.renderer.generateTexture({
+      target: g,
+      resolution: window?.devicePixelRatio || 1,
+      frame: new Rectangle(0, 0, width, height),
+      textureSourceOptions: { scaleMode: 'linear' },
+    });
+    g.destroy(true);
+    return texture;
+  };
+
   drawColumn = (data: { color: number }, bar: boolean) => {
     const g = new Graphics();
     const background = new Color(data.color);

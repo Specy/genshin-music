@@ -7,6 +7,7 @@
   import { hasTooltip } from '$cmp/utility/tooltip';
   import IconPaste from '~icons/fa6-solid/paste';
   import IconEraser from '~icons/fa6-solid/eraser';
+  import IconScissors from '~icons/fa6-solid/scissors';
 
   let {
     data,
@@ -15,6 +16,12 @@
     data: {
       isToolsVisible: boolean;
       hasCopiedColumns: boolean;
+      /**
+       * CONTEXT.md: Cut. Whether the clipboard is a cut the next paste MOVES rather than a copy -
+       * Composer.svelte's `pendingCut`, so a cut made in another song is a copy here as it is there.
+       * It decides which of Copy and Cut is lit and what Paste and Insert say they do.
+       */
+      cutPending: boolean;
       selectedColumns: number[];
       layer: number;
       /**
@@ -28,6 +35,7 @@
     };
     functions: {
       copyColumns: (layer: number | 'all') => void;
+      cutColumns: (layer: number | 'all') => void;
       eraseColumns: (layer: number | 'all') => void;
       moveNotesBy: (amount: number, layer: number | 'all') => void;
       pasteColumns: (insert: boolean, layer: number | 'all') => void;
@@ -58,7 +66,6 @@
     disabled: boolean;
     onClick: () => void;
     active?: boolean;
-    stacked?: boolean;
     tooltip?: string;
     tooltipPosition?: 'top' | 'bottom';
     area?: string;
@@ -70,7 +77,7 @@
     onclick={opts.onClick}
     class={[
       'tools-button',
-      opts.stacked ? 'flex-centered tools-button-stacked' : 'tools-button-row',
+      'tools-button-row',
       opts.active && 'tools-button-highlighted',
       hasTooltip(opts.tooltip),
     ]}
@@ -96,14 +103,19 @@
     fill="currentColor"
     stroke-width="0"
     viewBox="0 0 448 512"
-    height="24"
-    width="24"
+    height="1em"
+    width="1em"
     xmlns="http://www.w3.org/2000/svg"
     ><path
       d="M320 448v40c0 13.255-10.745 24-24 24H24c-13.255 0-24-10.745-24-24V120c0-13.255 10.745-24 24-24h72v296c0 30.879 25.121 56 56 56h168zm0-344V0H152c-13.255 0-24 10.745-24 24v368c0 13.255 10.745 24 24 24h272c13.255 0 24-10.745 24-24V128H344c-13.2 0-24-10.8-24-24zm120.971-31.029L375.029 7.029A24 24 0 0 0 358.059 0H352v96h96v-6.059a24 24 0 0 0-7.029-16.97z"
     /></svg
   >
   <span class="tools-label">{t('common:copy')}</span>
+{/snippet}
+
+{#snippet cutContent()}
+  <IconScissors class="tools-icon" width="1em" height="1em" />
+  <span class="tools-label">{t('common:cut')}</span>
 {/snippet}
 
 {#snippet pasteContent()}
@@ -276,9 +288,9 @@
         {
           disabled: data.hasCopiedColumns,
           onClick: () => functions.copyColumns(selectedTarget),
-          active: data.hasCopiedColumns,
+          //lit for the clipboard it filled: a copy, and not a cut, which lights Cut instead
+          active: data.hasCopiedColumns && !data.cutPending,
           tooltip: t('composer:tools.copy_notes'),
-          stacked: true,
           tooltipPosition: 'bottom',
           area: 'a',
         },
@@ -288,17 +300,33 @@
         {
           disabled: data.songLocked || !data.hasCopiedColumns,
           onClick: () => functions.pasteColumns(false, selectedTarget),
-          tooltip: t('composer:tools.paste_copied_notes'),
+          tooltip: data.cutPending
+            ? t('composer:tools.paste_cut_notes')
+            : t('composer:tools.paste_copied_notes'),
           tooltipPosition: 'bottom',
           area: 'b',
         },
         pasteContent
       )}
+      <!-- CUT MARKS AND THE PASTE MOVES (CONTEXT.md: Cut): disabled exactly where Erase is, the
+           panel's other way to take notes out, and lit while its cut is the clipboard -->
+      {@render toolButton(
+        {
+          disabled: data.songLocked || data.hasCopiedColumns,
+          onClick: () => functions.cutColumns(selectedTarget),
+          active: data.cutPending,
+          tooltip: t('composer:tools.cut_notes'),
+          area: 'h',
+        },
+        cutContent
+      )}
       {@render toolButton(
         {
           disabled: data.songLocked || !data.hasCopiedColumns,
           onClick: () => functions.pasteColumns(true, selectedTarget),
-          tooltip: t('composer:tools.insert_copied_notes'),
+          tooltip: data.cutPending
+            ? t('composer:tools.insert_cut_notes')
+            : t('composer:tools.insert_copied_notes'),
           area: 'c',
         },
         insertContent
@@ -352,11 +380,12 @@
     font-size: 1.2rem;
   }
 
-  /* EACH HALF IS FOUR TRACKS - space, icon, label, space - and every button but copy SUBGRIDS its
-     half, so the icons of one column share a track and sit on one vertical line whatever the length
-     of their labels, while the two outer `1fr`s keep the icon + label pair centred in the button.
-     Copy stacks its icon over its label and has nothing in its column to line up with, so it stays a
-     plain centred flexbox across the same four tracks. */
+  /* EACH HALF IS FOUR TRACKS - space, icon, label, space - and every button SUBGRIDS its half, so
+     the icons of one column share a track and sit on one vertical line whatever the length of their
+     labels, while the two outer `1fr`s keep the icon + label pair centred in the button.
+     THE TWO COLUMNS ARE TWO KINDS OF TOOL: the left one takes notes out of the selection (copy, cut,
+     erase, delete), the right one puts them in or moves them (paste, insert, up, down). Copy was a
+     tall tile across the first two rows until Cut took the second, and is a row like the rest. */
   .tools-buttons-grid {
     display: grid;
     grid-template-columns:
@@ -364,7 +393,7 @@
       minmax(0, 1fr) auto auto minmax(0, 1fr);
     grid-template-areas:
       'a a a a b b b b'
-      'a a a a c c c c'
+      'h h h h c c c c'
       'd d d d e e e e'
       'f f f f g g g g';
     flex: 1;
@@ -388,10 +417,6 @@
   .tools-button-row > .tools-label {
     grid-column: 3;
     text-align: start;
-  }
-
-  .tools-button-stacked {
-    flex-direction: column;
   }
 
   .tools-tooltip-anchor {

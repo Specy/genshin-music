@@ -119,6 +119,7 @@ import {
 } from './proViewNotes';
 import {
   ComposerCache,
+  cutEdgesOf,
   GRID_BAR_LINE_WIDTH,
   GRID_HATCH_SPACING,
   GRID_LINE_WIDTH,
@@ -616,6 +617,22 @@ const COMPOSER_MOTION_MAX_FPS = 48;
 /** A breakpoint remains legible even when a long song makes one timeline column sub-pixel wide. */
 const TIMELINE_BREAKPOINT_MIN_WIDTH = 3;
 
+/**
+ * THE CUT ON THE TIMELINE (CONTEXT.md: Cut), drawn as the canvas draws it at the strip's scale: a
+ * faint fill in the tools selection's colour with a dashed line along its top and bottom - no sides,
+ * which at one or two px a column read as stray marks rather than ends.
+ *
+ * THE DASHES ARE INSET to clear the visible window's outline, a 3px line round the strip's edge
+ * (draw()'s viewportGraphics): an outline ON the edge was hidden under it wherever the cut was on
+ * screen, which is exactly when it is drawn. Same minimum width as a breakpoint, for the same reason.
+ */
+const TIMELINE_CUT_FILL_ALPHA = 0.22;
+const TIMELINE_CUT_INSET = 5;
+const TIMELINE_CUT_LINE_WIDTH = 2;
+const TIMELINE_CUT_DASH = 3;
+const TIMELINE_CUT_DASH_PERIOD = 6;
+const TIMELINE_CUT_MIN_WIDTH = 3;
+
 /** The exact colour source ComposerCache uses for breakpoint markers on the notes canvas. */
 function composerBreakpointMarkerColor(): ColorInstance {
   return ThemeProvider.get('composer_accent').rotate(20).darken(0.5);
@@ -793,6 +810,21 @@ const NO_OVERLAY_COLUMN = -1;
  * painted before they are on screen rather than on the frame they appear.
  */
 const WINDOW_BLEED_COLUMNS = 2;
+
+/**
+ * An ascending list of column indexes as its runs of adjacent ones, `[first, last]` each - what the
+ * timeline outlines a cut as (CONTEXT.md: Cut). A cut is one run when it is made, and splits only
+ * where a column has since been inserted inside it.
+ */
+export function columnRuns(indexes: readonly number[]): [number, number][] {
+  const runs: [number, number][] = [];
+  for (const index of indexes) {
+    const run = runs.at(-1);
+    if (run !== undefined && index === run[1] + 1) run[1] = index;
+    else runs.push([index, index]);
+  }
+  return runs;
+}
 
 /**
  * The PIXEL half of what the drawn window is a function of - the other half is the scroll position,
@@ -1107,6 +1139,13 @@ export interface ComposerRendererState {
   breakpoints: number[];
   selectedColumns: number[];
   /**
+   * CONTEXT.md: Cut. The columns a pending cut will move, as indexes into `columns`, drawn as the
+   * cut band (ColumnView.paintSelection) and outlined on the timeline. REPLACED, never edited, by
+   * its owner - Composer.svelte's `cutColumnIndexes`, which hands over one constant empty array
+   * while no cut pends - and compared by identity like `selectedColumns` for that reason.
+   */
+  cutColumns: number[];
+  /**
    * ComposerSettings' `smoothScroll`, which chooses between TWO MUTUALLY EXCLUSIVE ways of marking
    * where the composer is - and, since it also gates manual motion, between a canvas that moves
    * continuously and one that moves in whole columns. It decides six things:
@@ -1378,6 +1417,11 @@ interface ColumnPaintParams {
   isBreakpoint: boolean;
   isSelected: boolean;
   isToolsSelected: boolean;
+  /**
+   * CONTEXT.md: Cut. Null off the cut; on it, which ends of its run of cut columns this one stands
+   * at (ComposerCache's cutEdgesOf), which is the cut band texture it takes.
+   */
+  cutEdges: number | null;
   /** CONTEXT.md: Pro View. Null in the Compressed View, whose rows are the Song Grid's. */
   pro: ProPaintGeometry | null;
 }
@@ -1732,7 +1776,7 @@ class ColumnView {
     const topBleed = params.pro?.topBleed ?? 0;
     this.background.y = topBleed === 0 ? 0 : -topBleed;
     this.background.height = sizes.height + topBleed;
-    this.paintSelection(cache, params.isSelected, params.isToolsSelected);
+    this.paintSelection(cache, params.isSelected, params.isToolsSelected, params.cutEdges);
     this.breakpointMarker.texture = cache.breakpoints[1];
     this.breakpointMarker.visible = params.isBreakpoint;
     if (params.pro) return this.paintProNotes(params, params.pro);
@@ -1834,8 +1878,25 @@ class ColumnView {
    * this draws the tools band and nothing else. That is R1's mutual exclusion, and it needs no code
    * here: a column that is both the playhead's column and tools-selected shows the tools band, with
    * the line crossing it. The precedence above is what OFF mode still gets.
+   *
+   * THE CUT BAND IS THE SAME SPRITE'S THIRD STATE (CONTEXT.md: Cut), and the weakest: the selected
+   * column wins over it as it wins over the tools band, and so does the tools band, although those
+   * two never meet in practice - a cut empties the tools selection, and nothing selects again until
+   * the clipboard is cleared, which ends the cut. Its texture carries its own alpha (the faint fill
+   * and the solid dashes), so the sprite's is 1.
    */
-  paintSelection(cache: ComposerCacheData, isSelected: boolean, isToolsSelected: boolean): void {
+  paintSelection(
+    cache: ComposerCacheData,
+    isSelected: boolean,
+    isToolsSelected: boolean,
+    cutEdges: number | null
+  ): void {
+    if (cutEdges !== null && !isSelected && !isToolsSelected) {
+      this.overlay.texture = cache.cut[cutEdges];
+      this.overlay.alpha = 1;
+      this.overlay.visible = true;
+      return;
+    }
     const toolsOnly = isToolsSelected && !isSelected;
     this.overlay.texture = toolsOnly ? cache.standard[3] : cache.standard[2];
     this.overlay.alpha = toolsOnly ? 0.4 : 0.8;
@@ -8708,9 +8769,9 @@ export class ComposerRenderer {
    *    line is drawn (see the state field). Without it here, toggling the setting while the song is
    *    stopped on an exact column moves neither the scroll position nor any `version` counter, so
    *    update()'s tail returns and the canvas keeps showing the mode it is no longer in;
-   *  - `breakpoints` and `selectedColumns` are arbitrary index SETS. Narrowing either would mean
-   *    diffing two arrays into a symmetric difference to repaint one marker or one overlay sprite,
-   *    which costs about what it saves;
+   *  - `breakpoints`, `selectedColumns` and `cutColumns` are arbitrary index SETS. Narrowing any
+   *    of them would mean diffing two arrays into a symmetric difference to repaint one marker or
+   *    one overlay sprite, which costs about what it saves;
    *  - `columns` (array identity) rules out a NoteColumn object being re-installed at an index a
    *    view already holds a paint key for - deleteColumns assigns a new array and a song swap hands
    *    over a different song's, while an undo re-splices the very column objects it removed (an
@@ -8725,9 +8786,9 @@ export class ComposerRenderer {
    * `instruments` 5, `selectedColumns` 4, the other four 3 each).
    *
    * The comparisons are identity comparisons on purpose, and they are only sound because each of
-   * `instruments`, `breakpoints` and `selectedColumns` is REPLACED rather than edited in place by
-   * whoever owns it: the first two are `$state.raw` on the song, the third is `$state.raw` in
-   * Composer.svelte.
+   * `instruments`, `breakpoints`, `selectedColumns` and `cutColumns` is REPLACED rather than edited
+   * in place by whoever owns it: the first two are `$state.raw` on the song, the third is
+   * `$state.raw` in Composer.svelte, and the fourth a `$derived` there.
    *
    * `columns` is the one that does NOT work that way, and it is why `structureVersion` is compared
    * beside it - in update() rather than here, since a moved structure version is the one change
@@ -8765,6 +8826,7 @@ export class ComposerRenderer {
       previous.songPitch !== next.songPitch ||
       previous.breakpoints !== next.breakpoints ||
       previous.selectedColumns !== next.selectedColumns ||
+      previous.cutColumns !== next.cutColumns ||
       previous.currentLayer !== next.currentLayer ||
       previous.beatMarks !== next.beatMarks ||
       previous.smoothScroll !== next.smoothScroll ||
@@ -8888,6 +8950,7 @@ export class ComposerRenderer {
       cache: cacheData,
       background,
       isToolsSelected: state.selectedColumns.includes(index),
+      cutEdges: this.cutEdgesAt(index),
       //false everywhere while smooth scrolling is on - see the overlayColumn field
       isSelected: index === this.overlayColumn,
       //isFixedBreakpoint rather than withFixedBreakpoints: this runs once per painted column, and
@@ -9146,8 +9209,21 @@ export class ComposerRenderer {
       cacheData,
       //matching paintColumn, which the narrowed repaint reaches other columns through
       index === this.overlayColumn,
-      this.state.selectedColumns.includes(index)
+      this.state.selectedColumns.includes(index),
+      this.cutEdgesAt(index)
     );
+  }
+
+  /**
+   * Whether column `index` is under the cut band, and if so which ends of its run it carries
+   * (ColumnPaintParams.cutEdges). Three lookups in a list as long as the cut, per painted column -
+   * the same cost `selectedColumns.includes` already pays beside it, and paid only while a cut
+   * pends: the list is empty otherwise.
+   */
+  private cutEdgesAt(index: number): number | null {
+    const cut = this.state.cutColumns;
+    if (cut.length === 0 || !cut.includes(index)) return null;
+    return cutEdgesOf(cut.includes(index - 1), cut.includes(index + 1));
   }
 
   /**
@@ -9219,6 +9295,31 @@ export class ComposerRenderer {
       selectedRange.rect(x, 0, xEnd - x, this.timelineHeight);
       selectedRange.fill({ color: this.theme.timeline.selected, alpha: 0.6 });
       this.timelineContentContainer.addChild(selectedRange);
+    }
+
+    // THE CUT, where the selection is filled (CONTEXT.md: Cut; TIMELINE_CUT_FILL_ALPHA): its columns
+    // are not selected - they are what the next paste moves. One band per run of adjacent columns, as
+    // a column inserted inside the cut since it was made splits it. Only while a cut pends: the
+    // child is absent otherwise, so this container is built as it always was.
+    const cutRuns = columnRuns(this.state.cutColumns);
+    if (cutRuns.length) {
+      const cutRange = new Graphics();
+      const bands = cutRuns.map(([first, last]) => {
+        const width = Math.max(TIMELINE_CUT_MIN_WIDTH, (last + 1 - first) * relativeColumnWidth);
+        return { x: Math.min(first * relativeColumnWidth, this.stripWidth() - width), width };
+      });
+      for (const { x, width } of bands) cutRange.rect(x, 0, width, this.timelineHeight);
+      cutRange.fill({ color: this.theme.timeline.selected, alpha: TIMELINE_CUT_FILL_ALPHA });
+      const bottom = this.timelineHeight - TIMELINE_CUT_INSET - TIMELINE_CUT_LINE_WIDTH;
+      for (const { x, width } of bands) {
+        for (let dash = x; dash < x + width; dash += TIMELINE_CUT_DASH_PERIOD) {
+          const length = Math.min(TIMELINE_CUT_DASH, x + width - dash);
+          cutRange.rect(dash, TIMELINE_CUT_INSET, length, TIMELINE_CUT_LINE_WIDTH);
+          cutRange.rect(dash, bottom, length, TIMELINE_CUT_LINE_WIDTH);
+        }
+      }
+      cutRange.fill({ color: this.theme.timeline.selected, alpha: 1 });
+      this.timelineContentContainer.addChild(cutRange);
     }
 
     // The stored breakpoints AND the two fixed ones (first/last column - see isFixedBreakpoint):

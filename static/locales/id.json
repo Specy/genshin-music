@@ -110,6 +110,7 @@
         "stop": "Berhenti",
         "erase": "Hapus",
         "copy": "Salin",
+        "cut": "Potong",
         "paste": "Tempel",
         "pause": "Jeda",
         "settings": "Pengaturan",
@@ -797,7 +798,10 @@
             "erase_all_selected_notes": "Hapus semua nada yang dipilih",
             "insert_copied_notes": "Sisipkan note yang disalin",
             "paste_copied_notes": "Tempel note yang disalin",
-            "copy_notes": "Salin semua note"
+            "copy_notes": "Salin semua note",
+            "cut_notes": "Potong note: note pindah ke tempat kamu menempelkannya",
+            "paste_cut_notes": "Pindahkan note yang dipotong ke sini, di kolom baru",
+            "insert_cut_notes": "Pindahkan note yang dipotong ke kolom di sini"
         },
         "midi_parser": {
             "import_settings": "Pengaturan impor",

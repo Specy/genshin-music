@@ -118,6 +118,7 @@
     "stop": "Detener",
     "erase": "Borrar",
     "copy": "Copiar",
+    "cut": "Cortar",
     "paste": "Pegar",
     "pause": "Pausa",
     "settings": "Ajustes",
@@ -805,7 +806,10 @@
       "erase_all_selected_notes": "Borrar todas las notas seleccionadas",
       "insert_copied_notes": "Insertar notas copiadas",
       "paste_copied_notes": "Pegar notas copiadas",
-      "copy_notes": "Copiar todas las notas"
+      "copy_notes": "Copiar todas las notas",
+      "cut_notes": "Cortar notas: se mueven donde las pegues",
+      "paste_cut_notes": "Mover aquí las notas cortadas, en columnas nuevas",
+      "insert_cut_notes": "Mover las notas cortadas a las columnas de aquí"
     },
     "midi_parser": {
       "import_settings": "Configuración de importación",

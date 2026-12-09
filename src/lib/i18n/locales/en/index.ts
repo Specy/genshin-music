@@ -141,6 +141,7 @@ export const i18n_en = {
     stop: 'Stop',
     erase: 'Erase',
     copy: 'Copy',
+    cut: 'Cut', //as in cut and paste: the notes are moved where they are pasted
     paste: 'Paste',
     pause: 'Pause',
     settings: 'Settings',
@@ -1039,6 +1040,13 @@ export const i18n_en = {
       insert_copied_notes: 'Insert copied notes',
       paste_copied_notes: 'Paste copied notes',
       copy_notes: 'Copy all notes',
+      //Cut's tooltip. A cut takes nothing out by itself: the notes leave their place only when
+      //they are pasted somewhere else, so cut + paste MOVES them
+      cut_notes: 'Cut notes: they move where you paste them',
+      //what the paste and insert buttons say while cut notes are waiting to be pasted. Paste puts
+      //them in new columns at the cursor, insert puts them in the columns that are already there
+      paste_cut_notes: 'Move cut notes here, in new columns',
+      insert_cut_notes: 'Move cut notes into the columns here',
     },
     midi_parser: {
       import_settings: 'Import settings',

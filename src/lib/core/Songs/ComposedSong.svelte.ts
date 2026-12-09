@@ -51,6 +51,19 @@ type OldFormatNoteType = OldFormat['songNotes'][number]
 export type ClipboardTrack = {name: InstrumentName, pitch: Pitch, settings: InstrumentSettingValues}
 
 /**
+ * WHAT A CUT WILL MOVE (CONTEXT.md: Cut), as `cutSource()` reads it off the live song: the columns
+ * it was made over and the notes the paste that follows takes out of them. LIVE OBJECTS, never
+ * clones, and that is the whole point - the cut follows its notes rather than their column
+ * indexes, so a column added or removed before the paste, or an undo that splices back the very
+ * objects it detached (ADR-0013), leaves it aimed at the same notes. A note no longer in the song
+ * when the paste comes is simply not found.
+ *
+ * `columns` serves the composer's band (where the cut is now) and is never written through; only
+ * `notes` decides what a paste takes out.
+ */
+export type CutSource = {readonly columns: readonly NoteColumn[], readonly notes: ReadonlySet<ColumnNote>}
+
+/**
  * WHAT ONE UNIT OF moveNotesBy'S `amount` MEANS — the composer's statement of which canvas the user
  * is looking at, since a row of the Compressed View is a Song-Grid row and a row of the Pro View is
  * a semitone (ADR-0015). The song model never asks which view is open; it is told.
@@ -1746,17 +1759,31 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
      * terms are looked up by the track index the retag is about to overwrite. The merge has to
      * follow the rewrite for the same reason it does everywhere else: two numbers are only
      * comparable once both are stated in the same terms.
+     *
+     * `cut` moves instead of copying - see pasteColumns, which takes it out.
      */
-    pasteLayer(copiedColumns: NoteColumn[], insert: boolean, layer: number, sourceTracks: readonly TrackTerms[] = []) {
-        this.#asStep('pasteLayer', () => this.#pasteLayer(copiedColumns, insert, layer, sourceTracks))
+    pasteLayer(
+        copiedColumns: NoteColumn[],
+        insert: boolean,
+        layer: number,
+        sourceTracks: readonly TrackTerms[] = [],
+        cut?: CutSource
+    ) {
+        this.#asStep('pasteLayer', () => this.#pasteLayer(copiedColumns, insert, layer, sourceTracks, cut))
     }
 
     /**
      * pasteLayer's body, so the Step scope reads as one line above it. The prep below runs on
      * CLONES that are not in the live graph yet, so it records nothing - the recording sites are
-     * the writes pasteColumns then makes INTO the song.
+     * the writes pasteColumns then makes INTO the song, the cut's included.
      */
-    #pasteLayer(copiedColumns: NoteColumn[], insert: boolean, layer: number, sourceTracks: readonly TrackTerms[]) {
+    #pasteLayer(
+        copiedColumns: NoteColumn[],
+        insert: boolean,
+        layer: number,
+        sourceTracks: readonly TrackTerms[],
+        cut: CutSource | undefined
+    ) {
         const target = this.#termsOf(layer)
         const layerColumns = copiedColumns.map(col => {
             const clone = col.clone()
@@ -1778,9 +1805,30 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
             return clone
         })
         //already stated in this song's terms, so no sourceTracks are handed on: rewriting twice
-        //would move the whole paste a second time
-        this.pasteColumns(layerColumns, insert)
+        //would move the whole paste a second time. The cut IS handed on: what it takes out is in
+        //the live graph, which the prep above never touched.
+        this.pasteColumns(layerColumns, insert, [], cut)
         this.ensureInstruments()
+    }
+
+    /**
+     * Take a cut's notes out of the song - the first write of the paste that moves them, and inside
+     * that paste's Step, so one undo puts them back where they were and off where they landed.
+     *
+     * FIRST, before anything lands: an Insert onto columns the cut overlaps merges into those very
+     * columns, and a pasted note can collide with a marked one there - merging into it and then
+     * taking it out would lose the note being pasted.
+     *
+     * By IDENTITY over the whole song rather than by the columns the cut was made over: what the cut
+     * remembers is its notes (CutSource), and a note is wherever its column now is. One filtered
+     * array per column that held a marked note, recorded as Erase records its own.
+     */
+    #takeCut(cut: CutSource) {
+        if (cut.notes.size === 0) return
+        for (const column of this.#columns) {
+            const kept = column.notes.filter(note => !cut.notes.has(note))
+            if (kept.length !== column.notes.length) this.#writeColumnNotes(column, kept)
+        }
     }
 
     /**
@@ -1855,7 +1903,20 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         if (added.length > 0) this.#writeInstruments([...this.instruments, ...added])
     }
 
-    pasteColumns = async (copiedColumns: NoteColumn[], insert: boolean, sourceTracks: readonly ClipboardTrack[] = []) => this.#asStep('pasteColumns', () => {
+    /**
+     * `cut` makes the paste a MOVE (CONTEXT.md: Cut): its notes leave the song first, in this same
+     * Step (#takeCut). The clipboard is the snapshot the cut took, so `copiedColumns` is pasted as
+     * it is either way.
+     */
+    pasteColumns = async (
+        copiedColumns: NoteColumn[],
+        insert: boolean,
+        sourceTracks: readonly ClipboardTrack[] = [],
+        cut?: CutSource
+    ) => this.#asStep('pasteColumns', () => {
+        //the one live write above the clones, and first for the reason #takeCut gives;
+        //normalizeSpans at the end publishes it with the rest of the paste
+        if (cut !== undefined) this.#takeCut(cut)
         const cloned: NoteColumn[] = copiedColumns.map(column => column.clone())
         this.#addTracksForPaste(cloned, sourceTracks)
         //on the CLONES, before either branch below inserts them: the clipboard is the editor's and
@@ -2074,6 +2135,30 @@ export class ComposedSong extends Song<ComposedSong, SerializedComposedSong, 5> 
         }
         return copiedColumns
     }
+
+    /**
+     * A CUT, read and NOT made: the live columns at `selectedColumns` and the notes Erase would
+     * take from them for `layer` (CutSource). Nothing leaves the song here - the paste that follows
+     * takes these out in its own Undo Step (pasteColumns/pasteLayer), so a cut that is never pasted
+     * has changed nothing and leaves nothing to undo (CONTEXT.md: Cut).
+     *
+     * A read in the class's sense, through the `columns` getter like copyColumns beside it. The
+     * clipboard half of a cut is copyColumns itself, called with the same arguments.
+     */
+    cutSource(selectedColumns: number[], layer: number | 'all'): CutSource {
+        const columns: NoteColumn[] = []
+        const notes = new Set<ColumnNote>()
+        selectedColumns.forEach(index => {
+            const column = this.columns[index]
+            if (column === undefined) return
+            columns.push(column)
+            column.notes.forEach(note => {
+                if (layer === 'all' || note.trackIndex === layer) notes.add(note)
+            })
+        })
+        return {columns, notes}
+    }
+
     deleteColumns = (selectedColumns: number[]) => this.#asStep('deleteColumns', () => {
         //same rule as removeColumns: spans shrink by their removed tail columns
         this.adjustSpansForRemovedColumns(new Set(selectedColumns))

@@ -9,6 +9,7 @@ import {
 } from './imports'
 import {instanceCallables} from './reflect'
 import {variantSettingOf} from '$lib/games/instrumentSettings'
+import type {CutSource} from '$core/Songs/ComposedSong.svelte'
 
 /** By capability, never by game id: the instrument (if any) whose config declares a Variant. */
 const VARIANT = INSTRUMENTS.find((name: string) => variantSettingOf(name) !== undefined)
@@ -221,6 +222,12 @@ async function noOp(row: Row) {
     assertInvariants(song)
 }
 
+/**
+ * A cut made in a row's setup, handed to its run: setup runs before the history is attached, so a
+ * cut made there and pasted in run is a paste with edits between it and its cut.
+ */
+const cutMadeInSetup = new WeakMap<ComposedSong, {clipboard: NoteColumn[], cut: CutSource}>()
+
 /** Clipboard content, as copyColumns hands it over - clones, never the live columns. */
 function copied(song: ComposedSong, columns: number[]): NoteColumn[] {
     return song.copyColumns(columns, 'all')
@@ -306,12 +313,65 @@ const ROUND_TRIPS: Row[] = [
         },
     },
     {
+        name: 'pasteColumns',
+        //A CUT (CONTEXT.md: Cut): its notes leave the columns they were cut from in the SAME Step
+        //that lands them - two delta families, columnNotesReplaced before the paste's own - so one
+        //undo has to put them back where they were and off where they went
+        label: 'a cut, inserting new columns',
+        run: async song => {
+            const clipboard = copied(song, [0, 2])
+            const cut = song.cutSource([0, 2], 'all')
+            song.selected = 6
+            await song.pasteColumns(clipboard, false, song.clipboardTracks(), cut)
+        },
+    },
+    {
+        name: 'pasteColumns',
+        //merged one column on, onto a column the cut is taking notes out of: the taking-out has to
+        //come first and be undone last, or the merge lands on notes that are then removed
+        label: 'a cut, merging onto the columns it overlaps',
+        run: async song => {
+            const clipboard = copied(song, [0, 1, 2])
+            const cut = song.cutSource([0, 1, 2], 'all')
+            song.selected = 1
+            await song.pasteColumns(clipboard, true, song.clipboardTracks(), cut)
+        },
+    },
+    {
+        name: 'pasteColumns',
+        //the cut follows its notes, not their columns: a column inserted in front of it between
+        //the cut and the paste (in setup, so before the history) moves them, and they still leave
+        label: 'a cut whose columns moved before the paste',
+        setup: song => {
+            const cut = song.cutSource([2, 4], 'all')
+            cutMadeInSetup.set(song, {clipboard: copied(song, [2, 4]), cut})
+            song.addColumns(2, 0)
+        },
+        run: async song => {
+            const {clipboard, cut} = cutMadeInSetup.get(song)!
+            song.selected = 20
+            await song.pasteColumns(clipboard, true, song.clipboardTracks(), cut)
+        },
+    },
+    {
         name: 'pasteLayer',
         //every note of the clipboard lands on ONE layer, restated at that layer's Basepoint
         run: song => {
             const clipboard = copied(song, [0, 4])
             song.selected = 10
             song.pasteLayer(clipboard, false, 1, song.clipboardTracks())
+        },
+    },
+    {
+        name: 'pasteLayer',
+        //the one-layer cut: only that layer's notes leave, and the paste hands the cut on to the
+        //pasteColumns it nests, inside the one Step
+        label: 'a cut of one layer',
+        run: song => {
+            const clipboard = song.copyColumns([0, 4], 1)
+            const cut = song.cutSource([0, 4], 1)
+            song.selected = 10
+            song.pasteLayer(clipboard, true, 1, song.clipboardTracks(), cut)
         },
     },
     {name: 'moveNotesBy', label: 'all layers', run: song => song.moveNotesBy([0, 2], -1, 'all')},
@@ -501,6 +561,9 @@ const READ_ONLY: string[] = [
     'clone',
     'copyColumns',
     'clipboardTracks',
+    //a CUT is read, not made: its notes leave in the paste it is handed to (CONTEXT.md: Cut), whose
+    //rows below carry it
+    'cutSource',
     'toOtherGame',
     'countStrandedNotes',
     'getSpanCovering',

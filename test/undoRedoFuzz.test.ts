@@ -10,6 +10,7 @@ import {
     TEMPO_CHANGERS,
     UNDO_HISTORY_CAP,
 } from './imports'
+import type {CutSource} from '$core/Songs/ComposedSong.svelte'
 
 /**
  * RANDOMIZED HISTORY WALKS over the delta undo recorded inside ComposedSong (ADR-0013, design
@@ -206,6 +207,12 @@ interface Run {
     history: ReturnType<ComposedSong['attachHistory']>
     /** What a copy left behind - the composer's clipboard, outliving the paste that used it. */
     clipboard: NoteColumn[]
+    /**
+     * The cut the next paste MOVES (CONTEXT.md: Cut), or null when it copies. Spent by that paste,
+     * as the composer spends it, and replaced by a copy - with any number of ops and history walks
+     * between the cut and the paste, which is the "follows its notes" rule under fire.
+     */
+    cut: CutSource | null
     /** Fingerprint at every history position; [0] is the bottom, where the song was installed. */
     positions: string[]
     /** Cursor memo of the Step that LEADS to each position (null at the bottom - no Step made it). */
@@ -278,6 +285,7 @@ function startRun(seed: number): Run {
         song,
         history: song.attachHistory(),
         clipboard: [],
+        cut: null,
         positions: [fingerprint(song)],
         memos: [null],
         at: 0,
@@ -437,27 +445,74 @@ const OPS: Op[] = [
                 run.rng.indexes(run.song.columns.length, run.rng.int(1, 5)),
                 randomLayer(run.song, run.rng)
             )
+            //a copy replaces a cut, as Copy does in the composer
+            run.cut = null
+        },
+    },
+    {
+        name: 'cutSource',
+        //a READ too: a cut takes nothing out until the paste it is handed to
+        weight: 2,
+        recordsNothing: true,
+        run: run => {
+            const columns = run.rng.indexes(run.song.columns.length, run.rng.int(1, 5))
+            const layer = randomLayer(run.song, run.rng)
+            run.clipboard = run.song.copyColumns(columns, layer)
+            run.cut = run.song.cutSource(columns, layer)
         },
     },
     {
         name: 'pasteColumns',
         weight: 3,
         when: ({clipboard, song}) => clipboard.length > 0 && song.columns.length < MAX_COLUMNS,
-        run: ({song, rng, clipboard}) => {
+        run: run => {
+            const {song, rng, clipboard} = run
             song.selected = rng.int(0, song.columns.length - 1)
             //both branches: `insert` false SPLICES the clipboard in as new columns, true merges it
             //into the columns already there. And both source-terms forms - a paste inside one
-            //song carries clipboardTracks(), a paste from nowhere carries none.
-            return song.pasteColumns(clipboard, rng.chance(0.5), rng.chance(0.5) ? song.clipboardTracks() : [])
+            //song carries clipboardTracks(), a paste from nowhere carries none. A pending cut is
+            //spent here, moving instead of copying.
+            const cut = run.cut ?? undefined
+            run.cut = null
+            return song.pasteColumns(clipboard, rng.chance(0.5), rng.chance(0.5) ? song.clipboardTracks() : [], cut)
         },
     },
     {
         name: 'pasteLayer',
         weight: 2,
         when: ({clipboard, song}) => clipboard.length > 0 && song.columns.length < MAX_COLUMNS,
-        run: ({song, rng, clipboard}) => {
+        run: run => {
+            const {song, rng, clipboard} = run
             song.selected = rng.int(0, song.columns.length - 1)
-            song.pasteLayer(clipboard, rng.chance(0.5), randomTrack(song, rng), rng.chance(0.5) ? song.clipboardTracks() : [])
+            const cut = run.cut ?? undefined
+            run.cut = null
+            song.pasteLayer(clipboard, rng.chance(0.5), randomTrack(song, rng), rng.chance(0.5) ? song.clipboardTracks() : [], cut)
+        },
+    },
+    // The two pastes above spend a pending cut when they happen to come first; these run ONLY
+    // then, under their own names, so the reach check below fails if no seed ever moves a cut.
+    {
+        name: 'pasteColumns (moves a cut)',
+        weight: 2,
+        when: ({cut, song}) => cut !== null && song.columns.length < MAX_COLUMNS,
+        run: run => {
+            const {song, rng, clipboard} = run
+            const cut = run.cut!
+            run.cut = null
+            song.selected = rng.int(0, song.columns.length - 1)
+            return song.pasteColumns(clipboard, rng.chance(0.5), song.clipboardTracks(), cut)
+        },
+    },
+    {
+        name: 'pasteLayer (moves a cut)',
+        weight: 1,
+        when: ({cut, song}) => cut !== null && song.columns.length < MAX_COLUMNS,
+        run: run => {
+            const {song, rng, clipboard} = run
+            const cut = run.cut!
+            run.cut = null
+            song.selected = rng.int(0, song.columns.length - 1)
+            song.pasteLayer(clipboard, rng.chance(0.5), randomTrack(song, rng), song.clipboardTracks(), cut)
         },
     },
     // ---- layers and roster -----------------------------------------------------------------

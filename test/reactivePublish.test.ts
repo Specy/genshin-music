@@ -281,6 +281,23 @@ const CASES: PublishCase[] = [
     },
     {
         name: 'pasteColumns',
+        //the cut's notes leave in the paste, and that is all it adds: the structure bump and the
+        //touch-all are the paste's own, which normalizeSpans publishes after the taking-out too
+        label: 'a cut moves its notes',
+        publishes: ['structure'],
+        touches: 'all',
+        //the cursor is the paste's input, not its output: set before the publishes are counted
+        setup: song => {
+            song.selected = 4
+        },
+        run: song => {
+            const columns = snapshotColumns(song, 2)
+            const cut = song.cutSource([0, 1], 'all')
+            return song.pasteColumns(columns, true, [], cut)
+        },
+    },
+    {
+        name: 'pasteColumns',
         label: 'pasted notes need new layers',
         publishes: ['structure', 'instruments'],
         touches: 'all',
@@ -768,6 +785,9 @@ const READERS: PublishCase[] = [
     {name: 'copyColumns', publishes: [], touches: 'none', run: song => void song.copyColumns([0, 1], 'all')},
     //the other half of a copy (the instruments and Basepoints its numbers were written in) — a read of the roster
     {name: 'clipboardTracks', publishes: [], touches: 'none', run: song => void song.clipboardTracks()},
+    //a cut is READ here and made by the paste it is handed to (CONTEXT.md: Cut) - see the pasteColumns
+    //case that carries one
+    {name: 'cutSource', publishes: [], touches: 'none', run: song => void song.cutSource([0, 1], 'all')},
     {
         name: 'toOtherGame',
         //genuinely worth pinning: it swaps the instrument roster, but only on the clone it

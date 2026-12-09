@@ -40,8 +40,12 @@ export const COMPOSER_EVENTS = [
   'composer.proview.toggled',
   /** Selected columns are copied with the tools; detail = all (every layer) or layer (the current one), value = how many columns. */
   'composer.columns.copied',
+  /** Selected columns are cut with the tools (marked to move, nothing leaves yet); detail = all (every layer) or layer (the current one), value = how many columns. */
+  'composer.columns.cut',
   /** The copied columns are pasted with the tools; detail = insert or replace, value = how many columns. */
   'composer.columns.pasted',
+  /** Cut columns are pasted, which moves their notes (sent instead of composer.columns.pasted); detail = insert or replace, value = how many columns. */
+  'composer.columns.moved',
   /** An export begins once its format is known: an audio render starts, or a MIDI download is picked (before its warning); detail = wav, mp3 or midi. */
   'composer.export.started',
   /** An export's file is handed to the browser; detail = wav, mp3, midi or json (the sheet file). */

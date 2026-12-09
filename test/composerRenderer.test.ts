@@ -1041,6 +1041,12 @@ interface Props {
     beatMarks: number
     selectedColumns: number[]
     /**
+     * CONTEXT.md: Cut - the band's columns. One array per context, replaced and never edited, for
+     * the reason the hoisted `selectedColumns` arrays below give: the renderer compares it by
+     * identity, so a fresh literal per update would repaint on every push.
+     */
+    cutColumns: number[]
+    /**
      * WHICH OF THE TWO PLAYBACK SCROLLS the renderer is in, and with it whether the playhead line
      * or the selected-column overlay marks the position. It is an AXIS the parts below choose a
      * value on rather than a section boundary:
@@ -1099,11 +1105,15 @@ function makeContext(): Context {
             currentLayer: 0,
             beatMarks: 3,
             selectedColumns: [],
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: false,
             bpm: BPM,
         },
     }
 }
+
+/** The cut band while no cut pends: ONE array, as Composer.svelte hands over (see Props.cutColumns). */
+const NO_CUT_COLUMNS: number[] = []
 
 /** What one update() repainted. See this file's header for what observes each of these. */
 interface Repainted {
@@ -1465,6 +1475,7 @@ function textureSlots(cache: ComposerCache): Map<unknown, string> {
         ['columnsLarger', cache.cache.columnsLarger],
         ['standardLarger', cache.cache.standardLarger],
         ['breakpoints', cache.cache.breakpoints],
+        ['cut', cache.cache.cut],
     ]
     for (const [name, list] of lists) list.forEach((texture, i) => slots.set(texture, `${name}[${i}]`))
     for (const [key, texture] of Object.entries(cache.cache.notes)) slots.set(texture, `notes[${key}]`)
@@ -1572,6 +1583,7 @@ async function mount(context: Context = makeContext()): Promise<Harness> {
         columnsPerCanvas: COLUMNS_PER_CANVAS,
         breakpoints: context.song.breakpoints,
         selectedColumns: context.props.selectedColumns,
+        cutColumns: context.props.cutColumns,
         smoothScroll: context.props.smoothScroll,
         bpm: context.props.bpm,
     })
@@ -2157,6 +2169,11 @@ function expectedWindow(
         const isSelected = !props.smoothScroll && index === song.selected
         const isToolsSelected = props.selectedColumns.includes(index)
         const toolsOnly = isToolsSelected && !isSelected
+        //CONTEXT.md: Cut. The band's texture is the run edges the column carries, restated here as
+        //a bitmask (1 = no cut column to its left, 2 = none to its right) rather than imported
+        const isCut = props.cutColumns.includes(index)
+        const cutEdges =
+            (props.cutColumns.includes(index - 1) ? 0 : 1) | (props.cutColumns.includes(index + 1) ? 0 : 2)
         const stranded = computeGridStrandedMarks(column.notes, song.instruments, song.pitch)
         const notes: PaintedSpriteData[] = []
         for (const [row, status] of computeGridRowLayerStatuses(
@@ -2189,7 +2206,9 @@ function expectedWindow(
                           y: 0,
                           alpha: toolsOnly ? 0.4 : 0.8,
                       }
-                    : null,
+                    : isCut
+                      ? {texture: `cut[${cutEdges}]`, x: 0, y: 0, alpha: 1}
+                      : null,
             breakpoint: breakpoints.includes(index)
                 ? {texture: 'breakpoints[1]', x: 0, y: 0, alpha: 1}
                 : null,
@@ -2335,6 +2354,37 @@ function expectedTimeline(context: Context, geometry: Geometry): PaintedScene['t
                     color: ThemeProvider.get('composer_accent').negate().rgb().rgbNumber(),
                     alpha: 0.6,
                 }],
+            ])
+        )
+    }
+    //CONTEXT.md: Cut - each run of adjacent cut columns a faint band with dashes along its top and
+    //bottom, inset 5px to clear the window outline, one Graphics for all of them. Restated here:
+    //fill alpha 0.22, 2px lines, 3px dashes every 6px, never narrower than 3px
+    const cutRuns: [number, number][] = []
+    for (const index of props.cutColumns) {
+        const run = cutRuns[cutRuns.length - 1]
+        if (run !== undefined && index === run[1] + 1) run[1] = index
+        else cutRuns.push([index, index])
+    }
+    if (cutRuns.length) {
+        const color = ThemeProvider.get('composer_accent').negate().rgb().rgbNumber()
+        const bands = cutRuns.map(([first, last]) => {
+            const width = Math.max(3, (last + 1 - first) * timelineColumnWidth)
+            return {x: Math.min(first * timelineColumnWidth, stripWidth - width), width}
+        })
+        const dashes: unknown[] = []
+        for (const {x, width} of bands) {
+            for (let dash = x; dash < x + width; dash += 6) {
+                const length = Math.min(3, x + width - dash)
+                dashes.push(['rect', dash, 5, length, 2], ['rect', dash, timelineHeight - 7, length, 2])
+            }
+        }
+        content.push(
+            expectedGraphicsChild(0, 0, [
+                ...bands.map(({x, width}) => ['rect', x, 0, width, timelineHeight]),
+                ['fill', {color, alpha: 0.22}],
+                ...dashes,
+                ['fill', {color, alpha: 1}],
             ])
         )
     }
@@ -2791,6 +2841,15 @@ const REPAINTS: RepaintCase[] = [
         ...FULL,
     },
     {
+        //CONTEXT.md: Cut. The band is the third state of the same overlay, handed over as an array
+        //replaced on every change, so it repaints the window as the tools selection does
+        what: 'the cut band changes',
+        change: context => {
+            context.props.cutColumns = [38, 39, 40, 41]
+        },
+        ...FULL,
+    },
+    {
         //the bar-group grouping. It reached the draw path only through the settings OBJECT before
         //this phase, whose identity never changes on a settings edit - so a diffing update() could
         //not have seen it, and the canvas's $effect would have stopped depending on it entirely
@@ -3085,6 +3144,20 @@ const WINDOWS: WindowCase[] = [
             harness.push()
         },
     },
+    {
+        //CONTEXT.md: Cut. Split by a column inserted since the cut (39), so it is two runs with an
+        //outline end on either side of the gap, and running under the selected column, which wins
+        what: 'with a cut band in two runs, under the selected column',
+        drive: harness => {
+            const selected = harness.context.song.selected
+            harness.context.props.cutColumns = [selected - 4, selected - 3, selected - 2, selected, selected + 1]
+            harness.push()
+        },
+    },
+    parkedAcross('the cut band', harness => {
+        const selected = harness.context.song.selected
+        harness.context.props.cutColumns = [selected - 1, selected, selected + 1]
+    }),
     {
         what: 'with the second layer current',
         drive: harness => {
@@ -7694,6 +7767,7 @@ describe('the Pro View pointer', () => {
             noteNameType: 'Note name',
             breakpoints: song.breakpoints,
             selectedColumns: [],
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: options.smoothScroll ?? false,
             bpm: BPM,
         })
@@ -9082,6 +9156,7 @@ describe('the Column Ruler', () => {
             noteNameType: 'Note name',
             breakpoints: song.breakpoints,
             selectedColumns,
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: options.smoothScroll ?? false,
             bpm,
         })
@@ -9803,6 +9878,7 @@ describe('the Ruler Scrub', () => {
             noteNameType: 'Note name',
             breakpoints: song.breakpoints,
             selectedColumns,
+            cutColumns: NO_CUT_COLUMNS,
             smoothScroll: options.smoothScroll ?? false,
             bpm: BPM,
         })

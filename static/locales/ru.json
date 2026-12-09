@@ -122,6 +122,7 @@
         "stop": "Остановить",
         "erase": "Стереть",
         "copy": "Копировать",
+        "cut": "Вырезать",
         "paste": "Вставить",
         "pause": "Пауза",
         "settings": "Настройки",
@@ -809,7 +810,10 @@
             "erase_all_selected_notes": "Erase all selected notes",
             "insert_copied_notes": "Insert copied notes",
             "paste_copied_notes": "Paste copied notes",
-            "copy_notes": "Copy all notes"
+            "copy_notes": "Copy all notes",
+            "cut_notes": "Вырезать ноты: они переместятся туда, куда вы их вставите",
+            "paste_cut_notes": "Переместить вырезанные ноты сюда, в новые столбцы",
+            "insert_cut_notes": "Переместить вырезанные ноты в эти столбцы"
         },
         "midi_parser": {
             "import_settings": "Настройки импорта",
