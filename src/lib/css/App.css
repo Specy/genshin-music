@@ -1028,11 +1028,20 @@ html:has(.default-page-scroll) {
    straight runs as bands, each blended over `--menu-tab-aa` either side of its edge. The tiles
    are laid so that any tile's own edge falls where the colour on both sides is the same: the joins
    are anchored on the rail's edge (the box's right) and run a pixel into the tab, the corners
-   reach out to the box's edges. */
+   reach out to the box's edges, and the closed side runs a pixel under each corner and the tab a
+   pixel under the corners and the closed side: two tiles that only met at a fraction of a device
+   pixel each half-covered it, and the rail showed through as a hairline (125% display).
+   THE TILES ARE WHOLE PIXELS: the browser rounds a tile's size and its place to whole pixels
+   separately. With the joins 0.4rem (6.4px), a corner's tile of 14.4px came out 14 while the
+   closed side was placed at 14.4, rounded to 15, and a join's of 8.4 came out 8, a pixel short of
+   the rail's edge: a line of the rail across the closed side under the top corner, and the rail's
+   edge standing beside each join (user, 2026-12-09). In whole pixels a tile's size is not rounded
+   and its place is rounded as the box's edges are, so the tiles meet each other and the rail's edge
+   where they are laid. */
 .menu {
   --menu-tab-reach: calc((var(--menu-size) - 4px - 2.8rem) / 2 + 2px);
-  --menu-tab-join: 0.4rem;
-  --menu-tab-radius: 0.5rem;
+  --menu-tab-join: 6px;
+  --menu-tab-radius: 8px;
   /* The rail's edge line (`.menu`'s inset shadow and the portrait bar's), drawn round the tab. */
   --menu-tab-edge: 2px;
   --menu-tab-aa: 0.25px;
@@ -1122,10 +1131,11 @@ html:has(.default-page-scroll) {
       var(--menu-tab-corner-tile) no-repeat,
     radial-gradient(circle at 100% 0, var(--menu-tab-corner)) left bottom / var(--menu-tab-radius)
       var(--menu-tab-corner-tile) no-repeat,
-    linear-gradient(to right, var(--menu-tab-side)) left 0 top var(--menu-tab-corner-tile) /
-      var(--menu-tab-radius) calc(100% - 2 * var(--menu-tab-corner-tile)) no-repeat,
-    linear-gradient(to bottom, var(--menu-tab-across)) left var(--menu-tab-radius) top 0 /
-      calc(100% - var(--menu-tab-radius)) 100% no-repeat;
+    linear-gradient(to right, var(--menu-tab-side)) left 0 top
+      calc(var(--menu-tab-corner-tile) - 1px) / var(--menu-tab-radius)
+      calc(100% - 2 * var(--menu-tab-corner-tile) + 2px) no-repeat,
+    linear-gradient(to bottom, var(--menu-tab-across)) left calc(var(--menu-tab-radius) - 1px)
+      top 0 / calc(100% - var(--menu-tab-radius) + 1px) 100% no-repeat;
 }
 
 .menu-item-active {
@@ -1484,10 +1494,11 @@ html:has(.default-page-scroll) {
         var(--menu-tab-corner-tile) var(--menu-tab-radius) no-repeat,
       radial-gradient(circle at 0 0, var(--menu-tab-corner)) right bottom /
         var(--menu-tab-corner-tile) var(--menu-tab-radius) no-repeat,
-      linear-gradient(to top, var(--menu-tab-side)) left var(--menu-tab-corner-tile) bottom 0 /
-        calc(100% - 2 * var(--menu-tab-corner-tile)) var(--menu-tab-radius) no-repeat,
+      linear-gradient(to top, var(--menu-tab-side)) left calc(var(--menu-tab-corner-tile) - 1px)
+        bottom 0 / calc(100% - 2 * var(--menu-tab-corner-tile) + 2px) var(--menu-tab-radius)
+        no-repeat,
       linear-gradient(to right, var(--menu-tab-across)) left top / 100%
-        calc(100% - var(--menu-tab-radius)) no-repeat;
+        calc(100% - var(--menu-tab-radius) + 1px) no-repeat;
   }
 
   /* THE PANEL BECOMES A BOTTOM SHEET, the landscape panel turned through 90 degrees: landscape
