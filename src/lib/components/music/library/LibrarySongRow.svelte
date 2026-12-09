@@ -64,7 +64,7 @@
    * the average of the Reviews, the Downloads, the length and the Complexity, its word before its
    * diamonds. A song with no average keeps its column empty, and the diamonds end the strip, so
    * that every fact stands at the same place on every row. A new song with too few Reviews
-   * (isNewSong) wears the "New" tag on its corner. Where the row is given
+   * (isNewSong) wears the "New" tag across its top edge. Where the row is given
    * `onPlay` its button plays the song where the row is, without a listen, and `onTitle` makes the
    * title play it too, marked with a note; otherwise they are Listen and a link to the song's page.
    * A song the person already has from it shows a check in the place of Download, which opens
@@ -313,7 +313,7 @@
     </span>
   </div>
   {#if fresh}
-    <!-- Over the corner, the strip's average left out: too few Reviews yet on a new song. -->
+    <!-- Over the top edge, the strip's average left out: too few Reviews yet on a new song. -->
     <span
       class={['library-row-average', 'library-row-new']}
       role="note"
@@ -683,12 +683,14 @@
     white-space: nowrap;
   }
 
-  /* "New": the song card's small gold tag, turned on the row's top right corner, over its edge. */
+  /* "New": the song card's small gold tag, lying flat across the row's top edge by its right
+     corner, as the home page's "New!" tag does. It stays inside the row's width, so a list as wide
+     as its panel, which clips its sides, need keep no room for it. */
   .library-row-new {
     position: absolute;
     z-index: 1;
-    top: -1px;
-    right: -0.625rem;
+    top: -0.40625rem;
+    right: 0.5rem;
     padding: 0 0.4375rem;
     border-radius: 999px;
     background-color: var(--icon-color);
@@ -699,7 +701,6 @@
     letter-spacing: 0.08em;
     line-height: 0.8125rem;
     text-transform: uppercase;
-    transform: rotate(45deg);
     pointer-events: none;
   }
 

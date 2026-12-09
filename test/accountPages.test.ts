@@ -309,9 +309,28 @@ describe('the account row in Settings', () => {
         harness = await startHarness()
         const {music} = await import('../src/lib/music/switch.svelte')
         music.ready = false
+        music.sessionRead = false
         show(AccountRow)
         expect(buttons()).toEqual([])
-        expect(text()).toBe('')
+        expect(text()).toBe('Loading…')
+    })
+
+    it('shows a person the device knows is signed in before the start is over, but not "Not signed in"', async () => {
+        harness = await startHarness()
+        const {music} = await import('../src/lib/music/switch.svelte')
+        music.ready = false
+        show(AccountRow)
+        expect(text()).toContain('Ana')
+        expect(text()).toContain('@ana_plays')
+        expect(button('Account')).toBeDefined()
+        if (mounted !== null) unmount(mounted)
+        mounted = null
+
+        harness = await startHarness({signedIn: false})
+        music.ready = false
+        show(AccountRow)
+        expect(buttons()).toEqual([])
+        expect(text()).not.toContain('Not signed in')
     })
 
     it('offers to sign in when signed out, and says so when the sign-in ended', async () => {

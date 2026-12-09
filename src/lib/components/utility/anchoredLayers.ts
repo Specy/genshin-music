@@ -1,8 +1,9 @@
 /**
  * WHAT OPENS OVER THE PAGE FROM A CONTROL: FloatingDropdown's menus and AppSelect's lists. Both are
  * drawn in the browser's top layer and placed in the window's pixels, inside the room the App's
- * rail leaves (freeRoom), and at most one of them is open at a time, but for the menu a list was
- * opened from (openOver).
+ * rail leaves (freeRoom), tied to their control as the page scrolls (anchorPin), and at most one
+ * of them is open at a time, but for the menu a list was opened from (openOver). One of the App's
+ * dialogs opened over them hides them until it closes (coverWith).
  */
 
 /** The part of the window a menu or a list may cover, in pixels. */
@@ -55,46 +56,188 @@ export interface AnchoredLayer {
   holds(node: Node): boolean;
   /** The element it is drawn as (the popover), marked while it is the one on top. */
   element(): Element | undefined;
+  /**
+   * Hidden while one of the App's dialogs opened after it is open (coverWith), and shown again, where
+   * it was, once none is: in the top layer it would be drawn over the dialog and its backdrop.
+   */
+  setCovered(covered: boolean): void;
 }
 
-/** Class on the page's root while a menu or a list is open. */
+/**
+ * One of the App's dialogs (DialogFrame) while it is open, as the one-open rule sees it: a menu or
+ * a list opened from inside it is drawn over it, and one opened before it is hidden under it. The
+ * rule never closes it.
+ */
+export interface Cover {
+  holds(node: Node): boolean;
+  element(): Element | undefined;
+}
+
+/** Class on the page's root while a menu, a list or a dialog is open. */
 const LAYER_OPEN = 'anchored-layer-open';
 /** Attribute on the one open on top: Tooltip.svelte shows only the tooltips inside it, as any
  *  other belongs to something under it and would be drawn under it (or, for a select in a row with
  *  a tooltip, show while the pointer is on the select's own list). */
 const TOP_LAYER = 'data-top-anchored-layer';
 
-// A plain module array, not `$state`: nothing renders from it, it only routes close calls. Only a
-// click or a key ever writes it, so it stays empty through prerendering.
-let open: AnchoredLayer[] = [];
+type Entry = { readonly layer: AnchoredLayer } | { readonly cover: Cover };
 
-/** Moves the marks above onto what is open now. */
+// What is open, in the order it opened: the last is on top. A plain module array, not `$state`:
+// nothing renders from it, it only routes close calls. Only a click, a key or a dialog opening ever
+// writes it, so it stays empty through prerendering.
+let open: Entry[] = [];
+/** The layers hidden under a dialog now, so that each hears only of a change. */
+const covered = new Set<AnchoredLayer>();
+
+function shownBy(entry: Entry): AnchoredLayer | Cover {
+  return 'layer' in entry ? entry.layer : entry.cover;
+}
+
+/** Moves the marks above onto what is open now, and hides what a dialog is open over. */
 function mark(): void {
   for (const marked of document.querySelectorAll(`[${TOP_LAYER}]`)) {
     marked.removeAttribute(TOP_LAYER);
   }
-  open.at(-1)?.element()?.setAttribute(TOP_LAYER, '');
+  const top = open.at(-1);
+  if (top !== undefined) shownBy(top).element()?.setAttribute(TOP_LAYER, '');
   document.documentElement.classList.toggle(LAYER_OPEN, open.length > 0);
+  let underCover = false;
+  for (let index = open.length - 1; index >= 0; index--) {
+    const entry = open[index];
+    if (!('layer' in entry)) {
+      underCover = true;
+      continue;
+    }
+    if (covered.has(entry.layer) === underCover) continue;
+    if (underCover) covered.add(entry.layer);
+    else covered.delete(entry.layer);
+    entry.layer.setCovered(underCover);
+  }
 }
 
 /**
  * Notes `layer` as open, from the control `anchor`, and closes what else is open, but for what
- * holds the anchor: the menu a select was opened from stays open under its list. Without this,
- * the 3-dots menus of several song rows stayed open together (another row's toggle is a button,
- * which FloatingDropdown's click-outside deliberately passes over).
+ * holds the anchor and what is under that: the menu a select was opened from stays open under its
+ * list, and a dialog a select was opened in stays with what it hides. Without this, the 3-dots
+ * menus of several song rows stayed open together (another row's toggle is a button, which
+ * FloatingDropdown's click-outside deliberately passes over). A dialog is never closed here.
  */
 export function openOver(layer: AnchoredLayer, anchor: Node): void {
-  const others = open.filter((other) => other !== layer);
-  const kept = others.filter((other) => other.holds(anchor));
+  const others = open.filter((other) => !('layer' in other) || other.layer !== layer);
+  let holder = -1;
+  for (let index = others.length - 1; index >= 0 && holder < 0; index--) {
+    if (shownBy(others[index]).holds(anchor)) holder = index;
+  }
+  const kept = others.filter((other, index) => index <= holder || !('layer' in other));
   // Noted BEFORE the others close: their close() calls released() on themselves.
-  open = [...kept, layer];
-  for (const other of others) if (!kept.includes(other)) other.close();
+  open = [...kept, { layer }];
+  for (const other of others) {
+    if (kept.includes(other) || !('layer' in other)) continue;
+    covered.delete(other.layer);
+    other.layer.close();
+  }
   mark();
 }
 
 /** Notes `layer` as closed (or gone with its component). */
 export function released(layer: AnchoredLayer): void {
-  if (!open.includes(layer)) return;
-  open = open.filter((other) => other !== layer);
+  covered.delete(layer);
+  if (!open.some((entry) => 'layer' in entry && entry.layer === layer)) return;
+  open = open.filter((entry) => !('layer' in entry) || entry.layer !== layer);
   mark();
+}
+
+/**
+ * Notes one of the App's dialogs as open over what is open now, which it hides until the function
+ * returned is called, as it closes.
+ */
+export function coverWith(cover: Cover): () => void {
+  const entry: Entry = { cover };
+  open = [...open, entry];
+  mark();
+  return () => {
+    if (!open.includes(entry)) return;
+    open = open.filter((other) => other !== entry);
+    mark();
+  };
+}
+
+/** Where a menu or a list goes, in the window's pixels: its left edge, and its top edge where it
+ *  opens down or its bottom edge's distance from the window's bottom where it opens up. */
+export interface Spot {
+  left: number;
+  top: number | null;
+  bottom: number | null;
+}
+
+/** Whether the browser ties an element's place to another's (CSS anchor positioning). */
+const anchoring = typeof CSS !== 'undefined' && CSS.supports('top', 'anchor(bottom, 0px)');
+/** Less than this apart, in pixels, where a layer is drawn is where it was wanted: the browser
+ *  draws on its own fractions of a pixel, never quite on a device pixel's. */
+const SAME_PLACE = 0.05;
+
+/**
+ * Puts a menu or a list where its place() wants it, its edges written as offsets from its
+ * control's (anchor()) where the browser has CSS anchor positioning. As a scroller under the
+ * control scrolls, the browser then moves the layer with the control on the same frame, on the
+ * compositor, which scrolls without waiting for the page's thread: placed in plain pixels from the
+ * page's thread on each frame, a menu trailed a frame or two behind its button and smeared while
+ * the side panel scrolled. Each call corrects the offsets from where the layer is drawn, so that
+ * what anchor() leaves out (a transform on the control's panel as it slides) still puts it where
+ * it is wanted, a frame late as before. `name` is the anchor's, unique to the control.
+ */
+export function anchorPin(name: string) {
+  let tied: { layer: HTMLElement; control: HTMLElement } | null = null;
+  let last: { x: number; y: number; up: boolean } | null = null;
+  /** Names the two for each other, again where a write of the control's whole style took it. */
+  function renew(): void {
+    if (tied === null) return;
+    if (tied.control.style.getPropertyValue('anchor-name') !== name) {
+      tied.control.style.setProperty('anchor-name', name);
+    }
+    if (tied.layer.style.getPropertyValue('position-anchor') !== name) {
+      tied.layer.style.setProperty('position-anchor', name);
+    }
+  }
+  return {
+    /** Ties `layer` to `control`, as it opens. */
+    tie(layer: HTMLElement, control: HTMLElement): void {
+      if (!anchoring) return;
+      tied = { layer, control };
+      renew();
+    },
+    /** Puts `layer` at `spot`; `control` is its control's box, measured on this frame. */
+    put(layer: HTMLElement, control: DOMRect, spot: Spot): void {
+      const up = spot.top === null;
+      const wantedY = spot.top ?? spot.bottom ?? 0;
+      let x = spot.left;
+      let y = wantedY;
+      if (anchoring && last !== null && last.up === up) {
+        renew();
+        const drawn = layer.getBoundingClientRect();
+        const offX = spot.left - drawn.left;
+        const offY = wantedY - (up ? window.innerHeight - drawn.bottom : drawn.top);
+        x = Math.abs(offX) < SAME_PLACE ? last.x : last.x + offX;
+        y = Math.abs(offY) < SAME_PLACE ? last.y : last.y + offY;
+      } else if (anchoring) {
+        renew();
+        x = spot.left - control.left;
+        y = wantedY - (up ? window.innerHeight - control.top : control.bottom);
+      }
+      if (last?.x === x && last.y === y && last.up === up) return;
+      const at = (side: string, pixels: number) =>
+        anchoring ? `calc(anchor(${side}, 0px) + ${pixels}px)` : `${pixels}px`;
+      // Placed by its bottom edge, its top is let go of; placed by its top, its bottom is left to
+      // the layer's own `inset: auto`.
+      layer.style.left = at('left', x);
+      layer.style.top = up ? 'auto' : at('bottom', y);
+      layer.style.bottom = up ? at('top', y) : '';
+      last = { x, y, up };
+    },
+    /** Forgets where it was put, as it closes or comes back from under a dialog: it is placed
+     *  afresh. */
+    reset(): void {
+      last = null;
+    },
+  };
 }

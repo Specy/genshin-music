@@ -60,6 +60,7 @@
   import IconUnchecked from '~icons/lucide/square';
   import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
   import {
+    anchorPin,
     freeRoom,
     glassBlurs,
     openOver,
@@ -200,6 +201,8 @@
   const optionId = (index: number) => `${uid}-option-${index}`;
 
   let open = $state(false);
+  /** Hidden under one of the App's dialogs opened over it (anchoredLayers.ts), still open. */
+  let covered = $state(false);
   /** The option the keys or the mouse are on, -1 for none. */
   let active = $state(-1);
   let glass = $state(false);
@@ -241,16 +244,17 @@
     close: () => close(),
     holds: (node) => pop?.contains(node) ?? false,
     element: () => pop,
+    // Shown again by the per-frame placing below, once the dialog's closing has been drawn.
+    setCovered: (hidden) => {
+      covered = hidden;
+      if (hidden) hidePop();
+    },
   };
 
-  /** Where the list was last put, so that a frame that moves nothing writes nothing (place()). */
-  let placed: {
-    left: number;
-    top: number | null;
-    bottom: number | null;
-    width: number;
-    bound: number | null;
-  } | null = null;
+  /** Where the list was last put, so that a frame that moves nothing writes nothing (place()); its
+   *  place in the window is the pin's, which follows a scroll under its select on its own. */
+  let placed: { width: number; bound: number | null } | null = null;
+  const pin = anchorPin(`--app-select-${uid}`);
   /** The width the options need, measured as the list opens (fitContent). */
   let naturalWidth = 0;
   /** The neck joining the open list to its select (fitNeck()), and its last shape, so that a frame
@@ -291,18 +295,26 @@
   function show(at?: number) {
     if (open || disabled || !trigger || !pop || !list) return;
     openOver(layer, trigger);
+    pin.tie(pop, variant === 'row' ? (trigger.parentElement ?? trigger) : trigger);
     glass = glassBlurs(trigger);
     prepared = true;
     open = true;
     // The options are drawn now, to be measured.
     flushSync();
-    try {
-      if (!pop.matches(':popover-open')) pop.showPopover();
-    } catch {
-      // No popovers in this browser: the list is drawn in the page, fixed above it.
-    }
+    revealPop();
     measure();
     place();
+    // Measured again once the fonts its options are drawn in have loaded: the first time a list is
+    // drawn, a font it needs (the words of another script) may only start loading then, and the
+    // options grow wider when it is in.
+    if (fitContent || variant === 'round') {
+      document.fonts?.ready.then(() => {
+        if (!open || covered) return;
+        measure();
+        placed = null;
+        place();
+      });
+    }
     flushSync();
     // Opened with the picked option in view, in the middle of a list shortened to fit.
     const pickedRow = pickedIndex >= 0 ? document.getElementById(optionId(pickedIndex)) : null;
@@ -316,15 +328,30 @@
     unroll();
   }
 
-  function close() {
-    if (!open) return;
-    open = false;
-    active = -1;
+  function hidePop() {
     try {
       if (pop?.matches(':popover-open')) pop.hidePopover();
     } catch {
       // Already closed.
     }
+  }
+
+  /** In the top layer, on top of what is there now, and placed afresh. */
+  function revealPop() {
+    try {
+      if (pop !== undefined && !pop.matches(':popover-open')) pop.showPopover();
+    } catch {
+      // No popovers in this browser: the list is drawn in the page, fixed above it.
+    }
+    pin.reset();
+  }
+
+  function close() {
+    if (!open) return;
+    open = false;
+    covered = false;
+    active = -1;
+    hidePop();
     placed = null;
     fitNeck(null);
     released(layer);
@@ -629,10 +656,12 @@
     ringWidth = variant === 'round' ? lengthPx(triggerStyle.borderTopWidth) || 1 : 0;
     floatingRadius = lengthPx('0.5rem');
     joinedRadius = lengthPx(triggerStyle.getPropertyValue('--control-radius-small')) || 7;
-    // A round select is far narrower than any list: its list always takes its options' width.
+    // A round select is far narrower than any list: its list always takes its options' width,
+    // to the fraction of a pixel (offsetWidth rounds it down, and an option a fraction wider than
+    // its list wraps: "中文（香港）" on two lines).
     if (fitContent || variant === 'round') {
       pop.style.width = 'max-content';
-      naturalWidth = pop.offsetWidth;
+      naturalWidth = pop.getBoundingClientRect().width;
     }
   }
 
@@ -695,14 +724,12 @@
     const bottom = opensDown ? null : snap(window.innerHeight - box.top + gap);
     // Written only when it moved: this runs on every frame while the list is open, and a write
     // that changes nothing would still have the glass's blur drawn again.
-    if (placed?.left !== left) pop.style.left = `${left}px`;
-    if (placed?.top !== top) pop.style.top = top === null ? 'auto' : `${top}px`;
-    if (placed?.bottom !== bottom) pop.style.bottom = bottom === null ? 'auto' : `${bottom}px`;
+    pin.put(pop, box, { left, top, bottom });
     if (placed?.bound !== bound) {
       list.style.maxHeight = bound === null ? '' : `${bound}px`;
       updateFade();
     }
-    placed = { left, top, bottom, width, bound };
+    placed = { width, bound };
     side = opensDown ? 'down' : 'up';
     joined = isJoined;
     fitNeck(
@@ -817,17 +844,27 @@
   // Follows its select while open: the page scrolls under it, a panel slides, the window turns.
   $effect(() => {
     if (!open) return;
+    let hidden = false;
     let frame = requestAnimationFrame(function follow() {
+      frame = requestAnimationFrame(follow);
+      // Not while a dialog is over it: it is hidden, and its select under the dialog stays put.
+      if (covered) {
+        hidden = true;
+        return;
+      }
       // Not while it opens: nothing moves in those few frames, and reading where things are would
       // only make the page lay itself out again in the middle of the opening.
-      if (opening?.playState !== 'running') {
-        if (gone()) {
-          close();
-          return;
-        }
-        place();
+      if (opening?.playState === 'running') return;
+      if (gone()) {
+        cancelAnimationFrame(frame);
+        close();
+        return;
       }
-      frame = requestAnimationFrame(follow);
+      if (hidden) {
+        hidden = false;
+        revealPop();
+      }
+      place();
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -976,7 +1013,7 @@
     'app-select-pop',
     'ignore_click_outside',
     `app-select-pop-${variant}`,
-    open && 'shown',
+    open && !covered && 'shown',
     side,
     joined ? 'joined' : 'floating',
     neck !== null && 'necked',
@@ -1302,6 +1339,9 @@
     --r-bl: var(--control-radius-small);
     display: none;
     position: fixed;
+    /* Tied to its select (anchorPin), it stays drawn where the select has scrolled out of sight,
+       as it was before the tie: place() closes it once the select leaves the window. */
+    position-visibility: always;
     inset: auto;
     left: 0;
     top: 0;

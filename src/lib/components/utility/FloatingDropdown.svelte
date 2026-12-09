@@ -25,7 +25,14 @@
   import { provideFloatingDropdown } from './floatingDropdown';
   import { t } from '$i18n/binding.svelte';
   import { closesOnBack, type SurfaceName } from '$cmp/shell/closesOnBack.svelte';
-  import { freeRoom, glassBlurs, openOver, released, type AnchoredLayer } from './anchoredLayers';
+  import {
+    anchorPin,
+    freeRoom,
+    glassBlurs,
+    openOver,
+    released,
+    type AnchoredLayer,
+  } from './anchoredLayers';
   import { lengthPx, shapeNeck, type Neck } from './neck';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
@@ -75,15 +82,19 @@
   } = $props();
 
   let isActive = $state(false);
+  /** Hidden under one of the App's dialogs opened over it (anchoredLayers.ts), still open. */
+  let covered = $state(false);
   // The open menu is drawn in the browser's top layer (a manual popover), over everything else on
   // the page: the rail and the panels too, whatever stacking context its button is inside (a glass
-  // card's blur makes one). It is placed in the window's pixels (at): below its button, its right
+  // card's blur makes one). It is placed in the window's pixels (pin): below its button, its right
   // edge `offset` past the button's start, and moved sideways to keep inside the room the rail
   // leaves (freeRoom); above its button (up) where it does not fit below and fits above; and where
   // it fits on neither side, on the side with more room, as tall as that room (bound), scrolling
   // inside. Measured as it opens and on every frame while open, so that it follows its button as
-  // the page scrolls or a panel moves; it closes once its button has left the room.
-  let at: { left: number; top: number | null; bottom: number | null } | null = $state(null);
+  // a panel moves (a scroll the browser follows itself: anchorPin); it closes once its button has
+  // left the room.
+  const uid = $props.id();
+  const pin = anchorPin(`--floating-dropdown-${uid}`);
   let up = $state(false);
   let bound: number | null = $state(null);
   // The panel is the popover, placed in the window's pixels, with the arrow on its edge facing the
@@ -135,6 +146,11 @@
     close,
     holds: (node) => panel?.contains(node) ?? false,
     element: () => panel,
+    // Shown again by the per-frame placing below, once the dialog's closing has been drawn.
+    setCovered: (hidden) => {
+      covered = hidden;
+      if (hidden) hide();
+    },
   };
   // A row inside may close the menu (./floatingDropdown.ts); none of the App's own rows does.
   provideFloatingDropdown({ close });
@@ -142,9 +158,10 @@
   function close() {
     if (!isActive) return;
     isActive = false;
+    covered = false;
     hide();
     // Measured anew as it opens again.
-    at = null;
+    pin.reset();
     arrowX = null;
     neck = null;
     neckKey = '';
@@ -233,7 +250,7 @@
     const top = up ? null : snap(button.bottom + gap);
     const bottom = up ? snap(window.innerHeight - button.top + gap) : null;
     // Written only when it moved: this runs on every frame while the menu is open.
-    if (at?.left !== left || at.top !== top || at.bottom !== bottom) at = { left, top, bottom };
+    pin.put(panel, button, { left, top, bottom });
     // On a whole pixel too, so that its two sides are drawn alike.
     const middle = snap(
       Math.max(ARROW_INSET, Math.min(button.left + button.width / 2 - left, width - ARROW_INSET))
@@ -282,20 +299,40 @@
     }
   }
 
+  /** Back in the top layer, on top of what is there now, and placed afresh. */
+  function reveal() {
+    try {
+      if (panel !== undefined && !panel.matches(':popover-open')) panel.showPopover();
+    } catch {
+      // No popovers in this browser: the menu is drawn in the page (hide()).
+    }
+    pin.reset();
+  }
+
   // Follows its button while open: the page scrolls under it, a panel slides, the window turns.
   $effect(() => {
     if (!isActive) return;
+    let hidden = false;
     let frame = requestAnimationFrame(function follow() {
+      frame = requestAnimationFrame(follow);
+      // Not while a dialog is over it: it is hidden, and its button under the dialog stays put.
+      if (covered) {
+        hidden = true;
+        return;
+      }
       // Not while it opens (unroll()): nothing moves in those few frames, and reading where things
       // are would only make the page lay itself out again in the middle of the opening.
-      if (opening?.playState !== 'running') {
-        if (buttonGone()) {
-          close();
-          return;
-        }
-        place();
+      if (opening?.playState === 'running') return;
+      if (buttonGone()) {
+        cancelAnimationFrame(frame);
+        close();
+        return;
       }
-      frame = requestAnimationFrame(follow);
+      if (hidden) {
+        hidden = false;
+        reveal();
+      }
+      place();
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -308,6 +345,7 @@
     isActive = true;
     if (panel?.parentElement) {
       openOver(instance, panel.parentElement);
+      pin.tie(panel, panel.parentElement);
       glass = glassBlurs(panel.parentElement);
       const toggleButton = panel.parentElement.querySelector(':scope > button');
       if (toggleButton) {
@@ -321,11 +359,7 @@
     }
     // Shown at once, so that it is measured before it is first drawn.
     flushSync();
-    try {
-      if (panel !== undefined && !panel.matches(':popover-open')) panel.showPopover();
-    } catch {
-      // No popovers in this browser: the menu is drawn in the page (hide()).
-    }
+    reveal();
     place();
     flushSync();
     unroll();
@@ -412,13 +446,11 @@
     popover="manual"
     class={[
       'floating-dropdown-panel',
+      covered && 'floating-dropdown-panel-covered',
       up && 'floating-dropdown-panel-up',
       glass && 'floating-dropdown-panel-glass',
       neck !== null && 'floating-dropdown-panel-necked',
     ]}
-    style:left={at === null ? undefined : `${at.left}px`}
-    style:top={at === null ? undefined : at.top === null ? 'auto' : `${at.top}px`}
-    style:bottom={at?.bottom == null ? undefined : `${at.bottom}px`}
     style:--arrow-x={arrowX === null ? undefined : `${arrowX}px`}
     style:--r-tl={neck !== null && !neck.up ? `${neck.cornerLeft}px` : undefined}
     style:--r-tr={neck !== null && !neck.up ? `${neck.cornerRight}px` : undefined}
@@ -477,8 +509,11 @@
     display: none;
     /* In the top layer, placed in the window's pixels (place()); its own width whatever its
        place, so that it is measured the same wherever it goes. The popover's own inset, margin,
-       padding and overflow are taken back: the arrow and a row's tooltip reach out of it. */
+       padding and overflow are taken back: the arrow and a row's tooltip reach out of it. Tied to
+       its button (anchorPin), it stays drawn where its button has scrolled out of sight, as it was
+       before the tie: place() closes it once the button leaves the window. */
     position: fixed;
+    position-visibility: always;
     inset: auto;
     left: 0;
     top: 0;
@@ -670,5 +705,11 @@
   /* Its opening is unroll()'s, run as it opens. */
   .floating-dropdown-active .floating-dropdown-panel {
     display: block;
+  }
+
+  /* Out of the top layer while one of the App's dialogs is open over it (setCovered), and not
+     drawn in the page either. */
+  .floating-dropdown-active .floating-dropdown-panel-covered {
+    display: none;
   }
 </style>

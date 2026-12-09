@@ -597,14 +597,14 @@
     }
   }
 
-  /* One card under the other, the panel's width. The list clips nothing: a card's "New" tag
-     stands over its corner. */
+  /* One card under the other, the panel's width, so that a card's right edge lines up with the
+     search field's. A card's "New" tag lies across its top edge, within its width. */
   .library-tab-rows {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     margin: 0;
-    padding: 0 0.375rem 0 0;
+    padding: 0;
     list-style: none;
   }
 

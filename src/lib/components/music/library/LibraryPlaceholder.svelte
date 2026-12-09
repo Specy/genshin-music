@@ -154,7 +154,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding-right: 0.375rem;
   }
 
   .library-placeholder-list .library-placeholder-row {

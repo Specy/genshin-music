@@ -123,10 +123,11 @@
 />
 
 <style>
-  /* Wide enough for the longest name, "中文（香港）", on one line; the list grows past it where an
-     option needs more (fitContent). */
+  /* As wide as the language picked, its flag and its chevron, and no wider: it stood at the width
+     of the longest name, "中文（香港）", which took a lot of the home page's last row for
+     "English". Its list grows past it to the longest name, joined to it by the neck (fitContent). */
   :global(.app-select.i18n-selector) {
-    width: 10.5rem;
+    width: auto;
     max-width: 100%;
     min-width: unset;
     font-size: 0.8rem;

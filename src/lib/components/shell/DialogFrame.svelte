@@ -60,6 +60,7 @@
   import { t } from '$i18n/binding.svelte';
   import DecoratedCard from '../layout/DecoratedCard.svelte';
   import IconButton from '../inputs/IconButton.svelte';
+  import { coverWith } from '../utility/anchoredLayers';
   import { giveFocusBack, keepTabInside } from '../utility/focus';
   import { closesOnBack, type SurfaceName } from './closesOnBack.svelte';
   import type {
@@ -171,6 +172,17 @@
     const entry: OpenFrame = { frame: me, question };
     untrack(() => open(entry));
     return () => untrack(() => shut(entry));
+  });
+
+  // A menu or a select's list open as it opens (in the browser's top layer, over every z-index) is
+  // hidden until it closes, so that it is not drawn over the dialog and its backdrop; one opened
+  // from inside the dialog is drawn over it (anchoredLayers.ts).
+  $effect(() => {
+    const at = overlay;
+    if (at === undefined || !isOpen) return;
+    return untrack(() =>
+      coverWith({ holds: (node) => at.contains(node), element: () => at })
+    );
   });
 
   // Focus goes into a dialog of the caller's own as it is shown, when it is the topmost, and back to

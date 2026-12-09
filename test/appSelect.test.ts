@@ -1,7 +1,12 @@
 import {flushSync, mount, unmount} from 'svelte'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import AppSelect, {type AppSelectItem} from '../src/lib/components/inputs/AppSelect.svelte'
-import {openOver, released, type AnchoredLayer} from '../src/lib/components/utility/anchoredLayers'
+import {
+    coverWith,
+    openOver,
+    released,
+    type AnchoredLayer,
+} from '../src/lib/components/utility/anchoredLayers'
 import {appSelects, optionValues, pick, shownValue} from './appSelect'
 
 // THE APP'S SELECT (AppSelect), driven as a person drives it: a press, the keys. jsdom draws no
@@ -236,14 +241,18 @@ describe('AppSelect, its list', () => {
 })
 
 describe('one menu or list open at a time (anchoredLayers)', () => {
+    function fakeLayer(holds: (node: Node) => boolean = () => false): AnchoredLayer {
+        return {close: vi.fn(), holds, element: () => undefined, setCovered: vi.fn()}
+    }
+
     it('closes what was open, but for what holds the control the new one opens from', () => {
         const menuElement = document.createElement('div')
         const row = document.createElement('button')
         menuElement.append(row)
         const elsewhere = document.createElement('button')
-        const menu: AnchoredLayer = {close: vi.fn(), holds: node => menuElement.contains(node)}
-        const list: AnchoredLayer = {close: vi.fn(), holds: () => false}
-        const other: AnchoredLayer = {close: vi.fn(), holds: () => false}
+        const menu = fakeLayer(node => menuElement.contains(node))
+        const list = fakeLayer()
+        const other = fakeLayer()
         openOver(menu, document.body)
         openOver(list, row)
         expect(menu.close).not.toHaveBeenCalled()
@@ -251,5 +260,29 @@ describe('one menu or list open at a time (anchoredLayers)', () => {
         expect(menu.close).toHaveBeenCalledTimes(1)
         expect(list.close).toHaveBeenCalledTimes(1)
         for (const layer of [menu, list, other]) released(layer)
+    })
+
+    it('hides what a dialog opens over until it closes, and keeps it open under a list opened in the dialog', () => {
+        const overlay = document.createElement('div')
+        const select = document.createElement('button')
+        overlay.append(select)
+        document.body.append(overlay)
+        const menu = fakeLayer()
+        const list = fakeLayer()
+        openOver(menu, document.body)
+        const uncover = coverWith({holds: node => overlay.contains(node), element: () => overlay})
+        expect(menu.setCovered).toHaveBeenLastCalledWith(true)
+        expect(overlay.hasAttribute('data-top-anchored-layer')).toBe(true)
+        openOver(list, select)
+        expect(menu.close).not.toHaveBeenCalled()
+        expect(list.setCovered).not.toHaveBeenCalled()
+        released(list)
+        uncover()
+        expect(menu.setCovered).toHaveBeenLastCalledWith(false)
+        expect(menu.setCovered).toHaveBeenCalledTimes(2)
+        expect(overlay.hasAttribute('data-top-anchored-layer')).toBe(false)
+        released(menu)
+        expect(document.documentElement.classList.contains('anchored-layer-open')).toBe(false)
+        overlay.remove()
     })
 })

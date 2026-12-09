@@ -7,6 +7,11 @@
    * the right, "Account", or "Sign in" when signed out (the interface study, 3.2). It keeps the
    * panel's colours and takes the Song Library's sizes (HANDOFF.md): the picture and the button a
    * finger's height, the details in the quiet meta line.
+   * A person the device knows is signed in shows as soon as sync has read that from the device
+   * (music.sessionRead), not once the whole start is over (music.ready): that waits for the service
+   * to confirm the sign-in and for a pass of sync, which on a phone with many songs or a slow
+   * network took long enough that the panel looked as if it had no account at all. "Not signed in"
+   * still waits for the start, as the service may yet say otherwise.
    */
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -31,6 +36,9 @@
       ? own.handle
       : null
   );
+  const loading = $derived(
+    !music.sessionRead || (account.kind === 'signed-out' && !music.ready)
+  );
   const detail = $derived.by(() => {
     if (account.kind === 'signed-out')
       return account.ended ? musicText({ key: 'signed_out' }) : t('account:keep_songs_everywhere');
@@ -38,7 +46,8 @@
       const message = messageOf({ code: 'ACCOUNT_REFUSED', reason: account.reason });
       return message === null ? '' : musicText(message);
     }
-    if (allowance === null) return t('account:allowance_unknown');
+    // Not counted yet while the start may still count it: nothing rather than a guess.
+    if (allowance === null) return music.ready ? t('account:allowance_unknown') : '';
     return t('account:allowance_songs', {
       used: numbers.format(allowance.used),
       allowed: numbers.format(allowance.allowed),
@@ -46,7 +55,7 @@
   });
 </script>
 
-<div class={['account-row', { 'account-row-loading': !music.ready }]}>
+<div class={['account-row', { 'account-row-loading': loading }]}>
   {#if music.failed}
     <span class="account-row-icon" aria-hidden="true"><IconUser /></span>
     <div class="account-row-text">
@@ -55,9 +64,11 @@
     <AppButton class="account-row-button" onclick={() => void startMusic()}>
       {t('account:try_again')}
     </AppButton>
-  {:else if !music.ready}
+  {:else if loading}
     <span class="account-row-icon" aria-hidden="true"><IconUser /></span>
-    <div class="account-row-text"></div>
+    <div class="account-row-text">
+      <div class="account-row-detail">{t('common:loading')}…</div>
+    </div>
   {:else if account.kind === 'signed-out'}
     <span class="account-row-icon" aria-hidden="true"><IconUser /></span>
     <div class="account-row-text">
@@ -81,7 +92,9 @@
           <span class="account-row-handle">@{handle}</span>
         {/if}
       </div>
-      <div class="account-row-detail">{detail}</div>
+      {#if detail !== ''}
+        <div class="account-row-detail">{detail}</div>
+      {/if}
     </div>
     <AppButton
       class="account-row-button"

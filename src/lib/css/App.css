@@ -672,10 +672,12 @@ a {
   display: inline-block;
 }
 
+/* The buttons and the language select under the settings: a wrapped row stands clear of the one
+   above it, as the settings' own rows do. */
 .settings-row-wrap {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem;
+  gap: 0.6rem 0.4rem;
   justify-content: space-between;
   margin: 0.4rem 0;
   margin-bottom: 0.7rem;
