@@ -343,6 +343,47 @@ describe('a skipped song, and deleting the song of its id', () => {
     })
 })
 
+describe('a skipped song that shared its id', () => {
+    // The move skipped the song with the lowest key of two sharing an id: the other must not take
+    // the id, which sync's record is of the skipped song's content.
+    it('keeps its id: the other song gets a new one, the edit waiting is held, and restored under its own id it is sent', async () => {
+        const [keeper, other] = v4.special.sharedId
+        const id = keeper.id as string
+        const w = world()
+        const memory = inMemorySyncMemory()
+        const edited = {...songOf(keeper), bpm: 77}
+        const stored = await beforeUpdate(w, memory, keeper, 'synced, edit not sent', edited)
+        const held = w.standIn.song(id)!
+        const {library, browserDevice, restore} = await updateSkipping(keeper)
+        const db = await library.db.opened()
+        const otherId = (await db.songDetails.toArray()).find(record => sameKey(record.stored.fromV4, other._id))!.id
+        expect(otherId).not.toBe(id)
+        // As the old build left it (the build before phase 1 wrote the edit over both records).
+        const otherStored = songOf((await db.songs.get(other._id)) as V4Record)
+        expect(await library.songs.get(otherId)).toMatchObject({...otherStored, id: otherId})
+
+        const engine = engineOver(w, memory, browserDevice())
+        const first = await callsOf(w, async () => {
+            await engine.start()
+            await engine.syncNow()
+        })
+        expect(writes(first)).toEqual([])
+        expect(engine.state.songs.get(id)?.status).toBe('waiting')
+        expect(await memory.song(otherId)).toBeUndefined()
+
+        expect(await restore(engine)).toEqual({restored: true, id, what: 'song'})
+        expect(await library.songs.get(id)).toEqual(contentUnder(stored, id))
+        w.later(10 * 60_000)
+        expect(writes(await callsOf(w, () => engine.syncNow()))).toEqual(['songs.put'])
+        expect(w.standIn.song(id)).toMatchObject({state: 'synced', version: held.version + 1})
+        expect(w.standIn.song(id)!.song).toEqual(songAsSent(edited))
+        expect(w.standIn.song(otherId)).toBeNull()
+        expect(await library.songs.get(otherId)).toMatchObject({...otherStored, id: otherId})
+        engine.stop()
+        await library.purged()
+    })
+})
+
 describe('a skipped Synced Song with something waiting, the Account reachable', () => {
     it('with an edit not sent before the update: held, nothing fetched or sent; restored under its own id, the edit is sent once', async () => {
         const song = v4.versions.composedV4

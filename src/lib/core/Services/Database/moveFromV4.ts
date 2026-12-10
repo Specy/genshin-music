@@ -147,19 +147,22 @@ export function v4SongParts(record: V4StoredRecord, id: string): ReturnType<type
  * answers its id. Call it inside a read-write transaction over both stores: it awaits only Dexie
  * calls (R3), and reads `songDetails` to tell a taken id. Task 2.6's restore of a skipped song
  * uses it with the place saved with that song.
- * - The id: the song's own when it is a non-empty string no stored song has; otherwise a new one.
+ * - The id: the song's own when it is a non-empty string no stored song has, and not one of
+ *   `reserved` (the ids the songs skipped before it carry: a skipped song keeps its id for its
+ *   restore, and sync's record under it is of that song); otherwise a new one.
  * - The song: v4SongParts.
  * - `game`: the song's `data.appName` when it is a known game, otherwise `game`.
  */
 export async function copyV4Song(
     db: AppDatabase,
     record: V4StoredRecord,
-    place: {order: number, game: string, knownGames: readonly string[]}
+    place: {order: number, game: string, knownGames: readonly string[]},
+    reserved: ReadonlySet<string> = new Set()
 ): Promise<CopiedSong> {
     if (!Number.isFinite(place.order)) throw new TypeError("copyV4Song: the order must be a finite number")
     const own = usableId(record.id)
     let id = own
-    if (id === null || await db.songDetails.get(id) !== undefined) id = await freeSongId(db)
+    if (id === null || reserved.has(id) || await db.songDetails.get(id) !== undefined) id = await freeSongId(db)
     const parts = v4SongParts(record, id)
     await db.songDetails.put({
         id,
@@ -279,7 +282,13 @@ function stepB(db: AppDatabase, options: MoveOptions, seen: Seen): Promise<Stepp
             return {record, finished: true}
         }
         seen.key = next._id
-        const copied = await copyV4Song(db, next, {order: record.position + 1, game: options.game, knownGames: options.knownGames})
+        // The ids the songs skipped so far carry are kept for them (copyV4Song).
+        const reserved = new Set<string>()
+        for (const each of record.skipped) {
+            const id = usableId((await db.songs.get(each.key))?.id)
+            if (id !== null) reserved.add(id)
+        }
+        const copied = await copyV4Song(db, next, {order: record.position + 1, game: options.game, knownGames: options.knownGames}, reserved)
         record.cursor = next._id
         record.position++
         record.copied++

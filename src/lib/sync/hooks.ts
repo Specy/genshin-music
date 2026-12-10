@@ -2,7 +2,7 @@
  * What the app tells sync when a person changes a song or a folder. Inert until sync starts:
  * with no service configured, nothing listens and every song stays as it is.
  */
-import type { AddedPlace, AddedSong, SongSeen } from './engine';
+import type { AddedPlace, AddedSong, HealAnswer, SongSeen } from './engine';
 import type { SongPlace } from './memory';
 
 export interface SyncListener {
@@ -37,8 +37,8 @@ export interface SyncListener {
   ): Promise<'removed' | 'changed'>;
   /** Runs `clear`, which deletes every song on the device, and records it. */
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
-  /** Takes the Account's version of a damaged Synced Song now: true once it is whole again. */
-  healFromAccount(id: string): Promise<boolean>;
+  /** Takes the Account's version of a damaged Synced Song now (SyncEngine.healFromAccount). */
+  healFromAccount(id: string): Promise<HealAnswer>;
   /** A song the update skipped was restored under `id`. */
   songRestored(id: string): Promise<void>;
   folderSaved(id: string): Promise<void>;
@@ -188,17 +188,19 @@ export const syncHooks = {
   },
   /**
    * Gives the damaged song `id` (its notes gone) the Account's version of it, the newest there is,
-   * as a person restoring it asks: true once it is whole again. False, with nothing written, when
-   * nothing listens, nobody is signed in, the song is not a Synced Song the Account holds, or the
-   * Account cannot be reached: the restore then takes it from the songs from before the update.
+   * as a person restoring it asks (HealAnswer): `healed` once it is whole again; `not-in-account`
+   * when nothing listens (no sync, so no Account) or the Account holds no version of it for this
+   * device, and only then may the restore take it from the songs from before the update;
+   * `unreachable` when the Account holds it and cannot be reached now, or sync failed, and nothing
+   * is restored: a pass heals it by itself once the Account answers.
    */
-  fromAccount: async (id: string): Promise<boolean> => {
-    if (listener === null) return false;
+  fromAccount: async (id: string): Promise<HealAnswer> => {
+    if (listener === null) return 'not-in-account';
     try {
       return await listener.healFromAccount(id);
     } catch (error) {
       console.error('sync', error);
-      return false;
+      return 'unreachable';
     }
   },
   /**

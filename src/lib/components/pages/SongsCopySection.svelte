@@ -10,14 +10,19 @@
    *   "Download my songs" (storageMessages.ts).
    * - The songs the update could not move, and the damaged songs (their notes gone), by name, with
    *   "Restore them": one song at a time, then how many were restored and how many could not be.
-   *   A damaged song in the person's account is restored from there first, as the account holds
-   *   its newest version (syncHooks.fromAccount); otherwise from the copy, written as an edit made
-   *   on this device (syncHooks.written), so that sync sends it as it sends any edit. A damaged song
+   *   A damaged song in the person's account is restored from there, as the account holds its
+   *   newest version (syncHooks.fromAccount); when the account cannot be reached now, nothing is
+   *   restored and the page says it needs a connection (the copy, older, must never go over it);
+   *   only a song the account does not hold is restored from the copy, written as an edit made on
+   *   this device (syncHooks.written), so that sync sends it as it sends any edit. A damaged song
    *   restored whole from the copy is said to be as it was before the update. A skipped song whose
    *   id a song with the same content has taken (it came back from the account) adds nothing, and
    *   is said to be in the person's songs already; a skipped song restored is told to sync
    *   (syncHooks.restored), which sends what of it waited. The lists of songs and this section are
    *   read again afterwards.
+   * - The damaged songs and "Restore them" are shown whenever there are damaged songs, also when
+   *   the copy holds no song: the account may still give them back. The copy's own part (its date,
+   *   "Download the copy", the skipped songs) is shown while the copy holds songs.
    * - The notes found without their song (the integrity check's count), as a file, as they are.
    *   They are in the songs' new stores, not in the copy: offered whenever there are any, even when
    *   the copy holds no song and the rest of the section is not shown.
@@ -80,6 +85,8 @@
     readonly fromAccount: string[];
     /** The skipped songs already in the person's songs, by name: nothing was added for them. */
     readonly alreadyThere: string[];
+    /** The damaged songs in the person's account, which could not be reached: none restored. */
+    readonly needsConnection: string[];
   };
 
   const uid = $props.id();
@@ -97,11 +104,19 @@
   const numbers = $derived(new Intl.NumberFormat(language()));
   /** The copy's part: while the copy holds songs. */
   const shown = $derived(summary !== null && summary.songs > 0);
-  /** The section: the copy's part, the notes without their song, or both. */
-  const sectionShown = $derived(shown || orphans > 0);
-  const title = $derived(shown ? t('backup:copy_title') : t('backup:orphan_notes_title'));
   const skipped = $derived(summary?.skipped ?? []);
   const damaged = $derived(summary?.damaged ?? []);
+  /** The damaged songs and what a restore did: whenever there are any, copy or not. */
+  const restoreShown = $derived(shown || damaged.length > 0 || outcome !== null);
+  /** The section: the copy's part, the damaged songs, the notes without their song, or all. */
+  const sectionShown = $derived(restoreShown || orphans > 0);
+  const title = $derived(
+    shown
+      ? t('backup:copy_title')
+      : restoreShown
+        ? t('backup:copy_damaged_title')
+        : t('backup:orphan_notes_title')
+  );
   /** Read raw (the songs could not be opened), nothing can be restored. */
   const canRestore = $derived(summary?.read === 'dexie' && skipped.length + damaged.length > 0);
   const movedOn = $derived(
@@ -194,6 +209,7 @@
     const whole: string[] = [];
     const fromAccount: string[] = [];
     const alreadyThere: string[] = [];
+    const needsConnection: string[] = [];
     try {
       for (const song of summary.skipped) {
         try {
@@ -210,10 +226,16 @@
       }
       for (const song of summary.damaged ?? []) {
         try {
-          // The account's version first: it is newer than the copy from before the update.
-          if (await sync.fromAccount(song.id)) {
+          // The account's version first: it is newer than the copy from before the update, which
+          // must never go over it. Out of reach now, the song waits for the account.
+          const fromTheAccount = await sync.fromAccount(song.id);
+          if (fromTheAccount === 'healed') {
             restored++;
             fromAccount.push(unnamed(song.name));
+            continue;
+          }
+          if (fromTheAccount === 'unreachable') {
+            needsConnection.push(unnamed(song.name));
             continue;
           }
           const answer = await restoreFromCopy(song.id);
@@ -232,7 +254,7 @@
       restoring = false;
     }
     if (!alive) return;
-    outcome = { restored, failed, whole, fromAccount, alreadyThere };
+    outcome = { restored, failed, whole, fromAccount, alreadyThere, needsConnection };
     if (restored > 0 || alreadyThere.length > 0) refresh();
     await load();
   }
@@ -242,6 +264,9 @@
   <div class="songs-copy">
     {#if shown}
       {@render copyPart()}
+    {/if}
+    {#if restoreShown}
+      {@render restorePart()}
     {/if}
     {#if orphans > 0}
       <p class="songs-copy-text">
@@ -278,6 +303,9 @@
       </ul>
     </div>
   {/if}
+{/snippet}
+
+{#snippet restorePart()}
   {#if damaged.length > 0}
     <div class="songs-copy-list">
       <h3 class="songs-copy-list-title">{t('backup:copy_damaged_title')}</h3>
@@ -316,6 +344,9 @@
       {/each}
       {#each outcome.alreadyThere as name, i (i)}
         <div>{t('backup:copy_already_there', { song_name: name })}</div>
+      {/each}
+      {#each outcome.needsConnection as name, i (i)}
+        <div>{t('backup:copy_needs_connection', { song_name: name })}</div>
       {/each}
       {#if outcome.failed > 0}
         <div>

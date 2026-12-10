@@ -237,18 +237,18 @@ describe('a damaged Synced Song', () => {
         await a.add('local', 'Local')
         a.library.damage('sa')
         a.library.damage('local')
-        // Not a Synced Song: nothing to take.
-        expect(await a.engine.healFromAccount('local')).toBe(false)
-        // No answer: false, and not said as sync being offline.
+        // Not a Synced Song: nothing to take, and the Account does not hold it.
+        expect(await a.engine.healFromAccount('local')).toBe('not-in-account')
+        // No answer: the Account holds it and cannot be reached; not said as sync being offline.
         w.standIn.setOffline(true)
-        expect(await a.engine.healFromAccount('sa')).toBe(false)
+        expect(await a.engine.healFromAccount('sa')).toBe('unreachable')
         expect(a.engine.state.activity.offline).toBe(false)
         expect(a.library.damaged.has('sa')).toBe(true)
         w.standIn.setOffline(false)
-        expect(await a.engine.healFromAccount('sa')).toBe(true)
+        expect(await a.engine.healFromAccount('sa')).toBe('healed')
         expect(await a.whole('sa')).toEqual(w.standIn.song('sa')!.song)
-        // Whole now: nothing to heal.
-        expect(await a.engine.healFromAccount('sa')).toBe(false)
+        // Whole now: nothing to heal, it is whole.
+        expect(await a.engine.healFromAccount('sa')).toBe('healed')
     })
 
     it('is on the device for an editor, which cannot open it, and whose save writes it whole', async () => {
@@ -296,7 +296,7 @@ describe('over the App\'s own library', () => {
         device = null
     })
 
-    it('a song whose notes record was deleted by hand: the pass goes on, heals it, and a restore from the copy is sent', async () => {
+    it('a song whose notes record was deleted by hand: the pass goes on and heals it; unreachable, nothing is restored and the pass heals it later; a song the Account never had is restored from the copy and sent', async () => {
         device = newDevice()
         const v4 = await buildV4Database(storageNameOf(APP_NAME))
         const {library} = await device.load(() => import('$core/Services/library'))
@@ -332,19 +332,35 @@ describe('over the App\'s own library', () => {
         expect(engine.state.songs.get(songA)?.status).toBe('up-to-date')
         expect(standIn.song(songA)?.state).toBe('synced')
 
-        // Damaged again while the Account cannot be reached: the restore takes the copy, as an edit.
+        // Damaged again while the Account cannot be reached: the Account holds it, so nothing is
+        // restored from the copy (older than the Account's), and the pass heals it once it answers.
         await library.db.call(db => db.songNotes.delete(songA))
         standIn.setOffline(true)
-        expect(await syncHooks.fromAccount(songA)).toBe(false)
-        let answer: unknown = null
-        await syncHooks.written(songA, async () => { answer = await library.copy.restoreDamaged(songA) }, 'content')
-        expect(answer).toEqual({restored: true, id: songA, what: 'song'})
-        expect(engine.state.songs.get(songA)?.status).toBe('waiting')
+        expect(await syncHooks.fromAccount(songA)).toBe('unreachable')
+        await expect(library.songs.get(songA)).rejects.toBeInstanceOf(SongDamaged)
         standIn.setOffline(false)
         now += 60_000
         await engine.syncNow()
-        expect(standIn.song(songA)?.song).toEqual(songAsSent((await library.songs.get(songA))!))
+        expect(await library.songs.get(songA)).toEqual({...heldA, id: songA})
         expect(engine.state.songs.get(songA)?.status).toBe('up-to-date')
+
+        // A song on its way to the Account that never reached it, damaged: the Account does not
+        // hold it, so the restore takes the copy, as an edit, and it is sent.
+        const songC = v4.versions.recordedV4.id as string
+        standIn.setOffline(true)
+        expect((await engine.moveToAccount([songC])).kind).toBe('moved')
+        expect(standIn.song(songC)).toBeNull()
+        await library.db.call(db => db.songNotes.delete(songC))
+        expect(await syncHooks.fromAccount(songC)).toBe('not-in-account')
+        let answer: unknown = null
+        await syncHooks.written(songC, async () => { answer = await library.copy.restoreDamaged(songC) }, 'content')
+        expect(answer).toEqual({restored: true, id: songC, what: 'notes'})
+        expect(engine.state.songs.get(songC)?.status).toBe('waiting')
+        standIn.setOffline(false)
+        now += 60 * 60_000
+        await engine.syncNow()
+        expect(standIn.song(songC)?.song).toEqual(songAsSent((await library.songs.get(songC))!))
+        expect(engine.state.songs.get(songC)?.status).toBe('up-to-date')
         stopListening()
         engine.stop()
         await library.purged()

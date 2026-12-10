@@ -1031,6 +1031,9 @@ export const i18n_en = {
     // A song the update skipped that is already in the person's songs (back from their account):
     // nothing was added for it.
     copy_already_there: '{{song_name}} is already in your songs',
+    // A damaged song in the person's account, which could not be reached: nothing was restored.
+    copy_needs_connection:
+      '{{song_name}} is in your account. Connect to the internet to restore it.',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
     // Notes of songs found on the device without the song's name and the rest of it.
