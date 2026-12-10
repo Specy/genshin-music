@@ -31,8 +31,9 @@ only copy. The refactor makes three things true:
 1. **No change loses a song or part of one.** That covers the move to the new storage, every save, two tabs open at
    once, and an old build still running in a tab.
 2. **A save costs the same whatever the size of the library.** Today one save of a 41 KB song costs about 7 ms with
-   one song stored, and about 515 ms of CPU and 45 MB of allocation with 77 songs stored (measured 2026-12-09 on a
-   production build).
+   one song stored, and about 110 ms of CPU and 56 MB of allocation with 100 songs stored (measured 2026-12-10 on a
+   production build with `scripts/bench/saveCost.mjs`; the 515 ms first written here was measured on 2026-12-09
+   while the machine was busy, and did not come back).
 3. **The storage code is small and has one job.** Callers say what they want ("write this song", "rename this song")
    and the storage layer makes each one a single, complete step.
 

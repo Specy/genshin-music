@@ -26,6 +26,7 @@
   import { fileService } from '$core/Services/FileService';
   import { checkIfneedsUpdate } from '$core/needsUpdate';
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
+  import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
@@ -316,6 +317,9 @@
   // Before the first afterNavigate below runs, so that the first screen's view has somewhere to go.
   onMount(startTelemetry);
 
+  // Once per device, in idle time well after start: what the library holds, read only, as counts.
+  onMount(scheduleStorageSurvey);
+
   // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
   // otherwise, and then nothing of them starts or is fetched.
   onMount(() => {
@@ -441,6 +445,8 @@
   .rotate-screen {
     width: 100%;
     height: 100%;
+    /* Two things are drawn over it on purpose and count from this number: a foremost dialog
+       (DialogFrame's FOREMOST_LAYER) and StorageGate's notice. */
     z-index: 1000;
     position: fixed;
     display: none;

@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** planned, not started **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11), phase 2 not started **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -14,6 +14,8 @@ App for every game, on a single host name with a picker, **in which songs and fo
 and themes and settings stay per game. "Ready for one App for every game" says what this plan does about it.
 And what sync removes from the device, and what "Delete all" removes, is removed from the v4 copy too, **but a
 failure to remove it from the copy must never stop the deletion itself** (D2).
+
+**Answered by the owner 2026-12-10:** zangodb gets no kept connection in phase 1 (D3), so task 1.10 is not done.
 
 ## Goal
 
@@ -31,31 +33,36 @@ Done, for the whole plan, means:
 ## What was tested
 
 Run on 2026-12-09 with Dexie 4.4.7, `@insertish/zangodb@1.0.12-nomemo` and `fake-indexeddb` in node, and in headless
-Chromium where marked. Nothing was run in Firefox or Safari. Task 0.1 turns these into committed tests.
+Chromium where marked. Nothing was run in Firefox or Safari.
 
-| #   | Fact                                                                                                                                                                                                                                                                                                                                                  | What it means for the plan                                                                                                                              |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1  | **Dexie deletes every object store its schema does not name.** A v4 database opened with only the new stores declared lost `songs`, `folders`, `themes` and `translation`.                                                                                                                                                                            | The schema names the four v4 stores (`'++_id'`), in every version, for good (see F13).                                                                  |
-| F2  | With the v4 stores declared as `'++_id'`, Dexie opens the zangodb database, raises native version 4 to 10 (`db.version(1)`), and leaves the old records untouched.                                                                                                                                                                                    | The version change needs no change to the old stores.                                                                                                   |
-| F3  | An upgrade function that throws leaves the database at native version 4 with every store as it was.                                                                                                                                                                                                                                                   | The plan has no upgrade function in version 1.                                                                                                          |
-| F4  | A zangodb build opening the upgraded database fails with "An attempt was made to open a database using a lower version". zangodb's wrapper drops the error's name.                                                                                                                                                                                    | Old zangodb builds cannot read or write. They detect it by reading the installed version, not by the error (task 1.8).                                  |
-| F5  | **An old Dexie build opens a database a newer build upgraded, and writes to it.** Dexie 4 adapts to the installed version.                                                                                                                                                                                                                            | Every build must refuse a database newer than itself (task 2.1).                                                                                        |
-| F6  | **Awaiting anything that is not a Dexie call inside a transaction commits half of it.** `put`, `await setTimeout`, `put` failed with `TransactionInactiveError` and the first `put` stayed written.                                                                                                                                                   | Transaction bodies contain Dexie calls only. `patch`'s `change` must be synchronous, and the storage rejects one that returns a promise before writing. |
-| F7  | (Chromium) Copying 100 songs of 306 KB in one upgrade transaction took **7.9 s**, and 500 songs **28.8 s**.                                                                                                                                                                                                                                           | The copy is done after the version change, one song per transaction, and resumes (task 2.3).                                                            |
-| F8  | `Collection.each()` does not wait for an async callback.                                                                                                                                                                                                                                                                                              | Loops read the keys first, then `get` and `put` one record at a time with `await`.                                                                      |
-| F9  | A transaction over both stores that throws leaves both unchanged. Fields whose value is `undefined` come back as own keys.                                                                                                                                                                                                                            | `join(split(song))` can be exact.                                                                                                                       |
-| F10 | (Chromium) After the split, with 100 songs of 306 KB: listing details 12–16 ms, reading one song 40–47 ms, writing one 26–55 ms.                                                                                                                                                                                                                      | The speed goal holds.                                                                                                                                   |
-| F11 | An old tab on zangodb blocks the version change: Dexie's `blocked` fires and `open()` stays pending until that tab's connections close.                                                                                                                                                                                                               | See F12.                                                                                                                                                |
-| F12 | (Chromium) **While that open is pending, every new connection the old tab opens waits behind it.** zangodb opens one per operation, so the old tab's saves hang with no error, and closing the tab loses them. A write through a connection that was already open still works. Terminating a worker that issued the pending open does not release it. | The open that would upgrade is not issued while other tabs of the App are open (task 2.1).                                                              |
-| F13 | **A stale Dexie build changes a newer database's shape before `open()` returns.** When a store or index its schema names is missing, Dexie re-creates it and raises the native version by 1 (20 became 21). The newest build then saw a version above its own. A newer version that only added things did not trigger this.                           | Check the installed version **before** Dexie opens. Later versions only ever add (R13). Compare `Math.floor(native / 10)`.                              |
-| F14 | Dexie reopens on its own after a connection is closed under a transaction, without passing through any wrapper. A sticky `db.on('ready')` subscriber that throws stops that open, and nothing is written. The subscriber's own state is not set unless it sets it.                                                                                    | The version check also lives in a `ready` subscriber, which sets the `newer` state itself before it throws.                                             |
-| F15 | Dexie closes the database on `pagehide` (back/forward cache) and on the connection's `close` event (a suspended iOS tab). With `autoOpen: false` it stays closed until `open()` is called.                                                                                                                                                            | `opened()` reopens on the next call. The move treats it as an interruption.                                                                             |
-| F16 | `orderBy(index)` **leaves out** records whose index key is not valid (`NaN`, `undefined`, `null`): `count()` 6, `orderBy` 3. `Table.get(null)` throws. `where(':id').above(undefined)` throws.                                                                                                                                                        | Lists use `toArray()` and sort in memory. `order` is checked on every write. Missing ids are answered before Dexie is called.                           |
-| F17 | zangodb today: an `update` of an id that is not stored writes nothing; `$set` of `undefined` leaves an own key and `$unset` removes it; and `ensureMigration` **hangs forever** when two id-less songs share a name, because its update carries `_id`.                                                                                                | Design hazard 1 is a hang, not shared ids. Task 0.3 asserts it as it is.                                                                                |
-| F18 | Dexie creates one extra database, `__dbnames`, in a browser without `indexedDB.databases()`.                                                                                                                                                                                                                                                          | Expected. Tests that list databases allow it.                                                                                                           |
-| F19 | **A full disk at commit time arrives as `AbortError`**, with `QuotaExceededError` only in `error.inner`.                                                                                                                                                                                                                                              | The move looks at `inner` too, and looks for the quota error first (task 2.3).                                                                          |
-| F20 | Two equal IndexedDB keys that are dates or arrays are not `===`. `indexedDB.cmp(a, b) === 0` is the test.                                                                                                                                                                                                                                             | Cursors are compared with `indexedDB.cmp`.                                                                                                              |
-| F21 | (Chromium) A page that was hard-reloaded has no `navigator.serviceWorker.controller`, though its registration has an active worker. On the single-domain Beta the home page's address has no trailing slash, so it is outside the worker's scope.                                                                                                     | `noOtherTabs()` asks the registration's active worker when there is no controller, and task 1.8 fixes the scope test.                                   |
+Since 2026-12-10 `test/storageFacts.test.ts` asserts F1 to F6, F8, F9, F11, F13 to F16, F19 and F20 in node, and
+`test/storageHazards.test.ts` asserts F17. Three of them are simulated there, and each test says how: F14 (the raw
+connection closed with no event), F15 (a dispatched `pagehide`, and fake-indexeddb's forced close) and F19 (the
+transaction aborted with a quota error).
+
+| #   | Fact                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | What it means for the plan                                                                                                                              |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | **Dexie deletes every object store its schema does not name.** A v4 database opened with only the new stores declared lost `songs`, `folders`, `themes` and `translation`.                                                                                                                                                                                                                                                                                                                                 | The schema names the four v4 stores (`'++_id'`), in every version, for good (see F13).                                                                  |
+| F2  | With the v4 stores declared as `'++_id'`, Dexie opens the zangodb database, raises native version 4 to 10 (`db.version(1)`), and leaves the old records untouched.                                                                                                                                                                                                                                                                                                                                         | The version change needs no change to the old stores.                                                                                                   |
+| F3  | An upgrade function that throws leaves the database at native version 4 with every store as it was.                                                                                                                                                                                                                                                                                                                                                                                                        | The plan has no upgrade function in version 1.                                                                                                          |
+| F4  | A zangodb build opening the upgraded database fails with "An attempt was made to open a database using a lower version". zangodb's wrapper drops the error's name.                                                                                                                                                                                                                                                                                                                                         | Old zangodb builds cannot read or write. They detect it by reading the installed version, not by the error (task 1.8).                                  |
+| F5  | **An old Dexie build opens a database a newer build upgraded, and writes to it.** Dexie 4 adapts to the installed version. `db.verno` still answers the build's own version, so the installed one is read from `backendDB().version` or with raw IndexedDB.                                                                                                                                                                                                                                                | Every build must refuse a database newer than itself (task 2.1).                                                                                        |
+| F6  | **Awaiting anything that is not a Dexie call inside a transaction commits half of it.** `put`, `await setTimeout`, `put` failed with `TransactionInactiveError` and the first `put` stayed written.                                                                                                                                                                                                                                                                                                        | Transaction bodies contain Dexie calls only. `patch`'s `change` must be synchronous, and the storage rejects one that returns a promise before writing. |
+| F7  | (Chromium) Copying 100 songs of 306 KB in one upgrade transaction took **7.9 s**, and 500 songs **28.8 s**.                                                                                                                                                                                                                                                                                                                                                                                                | The copy is done after the version change, one song per transaction, and resumes (task 2.3).                                                            |
+| F8  | `Collection.each()` does not wait for an async callback.                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Loops read the keys first, then `get` and `put` one record at a time with `await`.                                                                      |
+| F9  | A transaction over both stores that throws leaves both unchanged. Fields whose value is `undefined` come back as own keys.                                                                                                                                                                                                                                                                                                                                                                                 | `join(split(song))` can be exact.                                                                                                                       |
+| F10 | (Chromium) After the split, with 100 songs of 306 KB: listing details 12–16 ms, reading one song 40–47 ms, writing one 26–55 ms.                                                                                                                                                                                                                                                                                                                                                                           | The speed goal holds.                                                                                                                                   |
+| F11 | An old tab on zangodb blocks the version change: Dexie's `blocked` fires and `open()` stays pending until that tab's connections close.                                                                                                                                                                                                                                                                                                                                                                    | See F12.                                                                                                                                                |
+| F12 | (Chromium) **While that open is pending, every new connection the old tab opens waits behind it.** zangodb opens one per operation, so the old tab's saves hang with no error, and closing the tab loses them. A write through a connection that was already open still works. Terminating a worker that issued the pending open does not release it.                                                                                                                                                      | The open that would upgrade is not issued while other tabs of the App are open (task 2.1).                                                              |
+| F13 | **A stale Dexie build changes a newer database's shape before `open()` returns.** When a store or index its schema names is missing, Dexie re-creates it and raises the native version by 1 (20 became 21). The newest build then saw a version above its own. A newer version that only added things did not trigger this.                                                                                                                                                                                | Check the installed version **before** Dexie opens. Later versions only ever add (R13). Compare `Math.floor(native / 10)`.                              |
+| F14 | Dexie reopens on its own after a connection is closed under a transaction, without passing through any wrapper. A sticky `db.on('ready')` subscriber that throws stops that open, and nothing is written. The call that caused the reopen is rejected with the subscriber's own error, not wrapped. The subscriber's own state is not set unless it sets it.                                                                                                                                               | The version check also lives in a `ready` subscriber, which sets the `newer` state itself before it throws.                                             |
+| F15 | Dexie closes the database on `pagehide` (back/forward cache) and on the connection's `close` event (a suspended iOS tab). With `autoOpen: false` it stays closed until `open()` is called.                                                                                                                                                                                                                                                                                                                 | `opened()` reopens on the next call. The move treats it as an interruption.                                                                             |
+| F16 | `orderBy(index)` **leaves out** records whose index key is not valid (`NaN`, `undefined`, `null`): `count()` 6, `orderBy` 3. `Table.get(null)` and `where(':id').above(undefined)` are refused: each returns a promise rejected with Dexie's own `TypeError`. It is not a synchronous throw and not IndexedDB's `DataError`.                                                                                                                                                                               | Lists use `toArray()` and sort in memory. `order` is checked on every write. Missing ids are answered before Dexie is called.                           |
+| F17 | zangodb today: an `update` of an id that is not stored writes nothing; `$set` of `undefined` leaves an own key and `$unset` removes it; and `ensureMigration` **hangs forever** when two id-less songs share a name, because its update carries `_id`: each update sets its own `_id` on the other song's record too, `IDBCursor.update` throws `DataError`, the transaction aborts, and zangodb listens for `error` but never for `abort`, so its promise never settles. Both records stay without an id. | Design hazard 1 is a hang, not shared ids. Task 0.3 asserts it as it is.                                                                                |
+| F18 | Dexie creates one extra database, `__dbnames`, in a browser without `indexedDB.databases()`.                                                                                                                                                                                                                                                                                                                                                                                                               | Expected. Tests that list databases allow it.                                                                                                           |
+| F19 | **A full disk at commit time arrives as `AbortError`**, with `QuotaExceededError` only in `error.inner`. The outer error's message repeats the inner error's name, but its `name` does not.                                                                                                                                                                                                                                                                                                                | The move looks at `inner` too, and looks for the quota error first (task 2.3).                                                                          |
+| F20 | Two equal IndexedDB keys that are dates or arrays are not `===`. `indexedDB.cmp(a, b) === 0` is the test.                                                                                                                                                                                                                                                                                                                                                                                                  | Cursors are compared with `indexedDB.cmp`.                                                                                                              |
+| F21 | (Chromium) A page that was hard-reloaded has no `navigator.serviceWorker.controller`, though its registration has an active worker. On the single-domain Beta the home page's address has no trailing slash, so it is outside the worker's scope.                                                                                                                                                                                                                                                          | `noOtherTabs()` asks the registration's active worker when there is no controller, and task 1.8 fixes the scope test.                                   |
 
 ## What changed from the design, and why
 
@@ -185,13 +192,13 @@ Assumed, to be corrected if wrong: the one App is on a new host name.
 
 ## Decisions the owner must make
 
-| #   | Decision                                                                                                                                                                                             | Recommendation                                                                                                                                                                                                                                                                                                                                                                                      |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | ~~Do Beta and production ever share a host name?~~                                                                                                                                                   | **Answered 2026-12-09: never.** (`game.json` lists `genshin-music.specy.app` and `beta.genshin-music.specy.app`, and the same for Sky.)                                                                                                                                                                                                                                                             |
-| D2  | ~~What the v4 copy keeps of what is removed on purpose.~~                                                                                                                                            | **Answered 2026-12-09: yes, and it must not block.** What sync removes from the device (at sign-out, or because it was deleted on another device) and what "Delete all" removes is removed from the copy too. Removing it from the copy is a separate, later step: if it fails, the deletion has still happened. A song deleted by hand on this device stays in the copy until the copy is emptied. |
-| D3  | **Give zangodb one kept connection in phase 1** (task 1.10), so that a phase-1 tab keeps saving even when a new tab's open is pending. It changes the live storage path of the last zangodb release. | Skip it. Task 2.1's wait covers the common case. The case left over is described under "Risks that remain".                                                                                                                                                                                                                                                                                         |
-| D4  | The wording of the messages in task 2.7.                                                                                                                                                             | Drafts are there to choose from.                                                                                                                                                                                                                                                                                                                                                                    |
-| D5  | The waiting times between releases.                                                                                                                                                                  | In the release table.                                                                                                                                                                                                                                                                                                                                                                               |
+| #   | Decision                                                     | Recommendation                                                                                                                                                                                                                                                                                                                                                                                      |
+| --- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | ~~Do Beta and production ever share a host name?~~           | **Answered 2026-12-09: never.** (`game.json` lists `genshin-music.specy.app` and `beta.genshin-music.specy.app`, and the same for Sky.)                                                                                                                                                                                                                                                             |
+| D2  | ~~What the v4 copy keeps of what is removed on purpose.~~    | **Answered 2026-12-09: yes, and it must not block.** What sync removes from the device (at sign-out, or because it was deleted on another device) and what "Delete all" removes is removed from the copy too. Removing it from the copy is a separate, later step: if it fails, the deletion has still happened. A song deleted by hand on this device stays in the copy until the copy is emptied. |
+| D3  | ~~Give zangodb one kept connection in phase 1 (task 1.10).~~ | **Answered 2026-12-10: no.** Task 1.10 is skipped. Task 2.1's wait covers the common case, and the case left over is described under "Risks that remain".                                                                                                                                                                                                                                           |
+| D4  | The wording of the messages in task 2.7.                     | Drafts are there to choose from.                                                                                                                                                                                                                                                                                                                                                                    |
+| D5  | The waiting times between releases.                          | In the release table.                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## Rules for every task (read before touching anything)
 
@@ -211,8 +218,9 @@ Assumed, to be corrected if wrong: the one App is on a new host name.
 - **R7.** Config-driven: no branch on the game's id anywhere in this work. And nothing under `Database/` imports
   `$game`, `$core/legacyConfig` or `demoChoice`: the database's name and the game are passed in. Phase 1's
   `zangoStorage.ts` is the one exception, because it wraps the existing `Database.ts` and is deleted in phase 5.
-- **R8.** Tests import App code through `test/imports.ts` only (`test/README.md`). Run `pnpm run test:genshin`, then
-  `pnpm run test:sky`, never both at once and not beside a dev server.
+- **R8.** Tests import App code through `test/imports.ts` where it exports what they need, and straight from
+  `$core` or `$lib` otherwise, as the neighbouring tests do. Run `pnpm run test:genshin`, then `pnpm run test:sky`,
+  never both at once and not beside a dev server.
 - **R9.** After each task: `pnpm run check`, `pnpm run lint`, `pnpm exec vp fmt --check <changed files>`, and the
   storage tests. Full suites at the end of each phase.
 - **R10.** Svelte files go through the Svelte MCP `svelte-autofixer` until it reports nothing (`AGENTS.md`).
@@ -435,6 +443,11 @@ highest `order`. Lists never read through them (F16).
 
 Nothing the App does changes in this phase.
 
+**Built 2026-12-10:** `dexie@^4.4.7` in `dependencies`, `test/storageV4Fixture.ts` with its own test,
+`test/storageFacts.test.ts` (23 tests), `test/storageHazards.test.ts` (5 tests) and `scripts/bench/saveCost.mjs`.
+What it found is written into the facts table (F5, F14, F16, F17, F19), task 0.2's list (recorded v1 and VSRG v1 and
+v2 can be stored too) and task 0.4 (the save cost).
+
 ### 0.1 Dexie's behaviour as tests
 
 - Add `dexie@^4.4.7` to `dependencies`. No App code imports it yet.
@@ -449,9 +462,9 @@ Nothing the App does changes in this phase.
 - `test/storageV4Fixture.ts`: `buildV4Database(name, options)` creates the database **with zangodb itself**, as
   `Database.ts` does (version 4, four stores, no indexes), fills it, closes every connection (R6), and returns what
   it inserted, in order. It holds:
-  - one song of every type and format version that can be stored: composed v1 to v5, recorded v2 to v4, VSRG, and
-    the oldest format with `songNotes` and `composedSong`. Take them from `test/fixtures/<Game>` and `test-songs/`,
-    or build them with `test/builders.ts`;
+  - one song of every type and format version that can be stored: composed v1 to v5, recorded v1 to v4, VSRG v1 to
+    v3, and the oldest format with `songNotes` and `composedSong`. Take them from `test/fixtures/<Game>` and
+    `test-songs/`, or build them with `test/builders.ts`;
   - one legacy song with no `id`, no `type` and no `folderId`;
   - a song with no `data.appName`, one whose `appName` is not a known game, and one whose `appName` is the other
     game's;
@@ -476,8 +489,9 @@ Nothing the App does changes in this phase.
   a comment naming the task that flips it. Do not use `it.fails`: it would also pass on a timeout.
   - With two id-less songs of the same name, `getSongs()` has not resolved after 2 s (flips in 2.11: both are
     listed, under different ids).
-  - A rename that reads, then a save, then the rename's write: the old notes come back (flips in 2.11).
-  - A save leaves the fields the song no longer has (flips in 1.2).
+  - A rename that reads, then a save, then the rename's write: the old notes come back (changes in 1.3: `patch`
+    never writes notes, so the saved notes stay, and only the save's light fields are lost until 2.11).
+  - A save leaves the fields the song no longer has (flips in 1.3, when `updateSong` moves onto `put`).
   - Reading the songs of a library with one id-less song writes to the database (flips in 2.11).
   - `updateSong` of an id that is not stored writes nothing. **This one never flips:** the sync engine relies on
     it.
@@ -489,6 +503,12 @@ Nothing the App does changes in this phase.
   build of one game, Save clicked 20 times, with 1 song and with 100 songs stored. Record today's numbers in the
   header (7 ms and 515 ms of CPU for a 41 KB song with 1 and 77 songs stored).
 - **Done when** it runs from a clean checkout following its header.
+- **Measured 2026-12-10, and the number to compare later phases with:** about 7 ms of CPU per save with 1 song
+  stored and about 110 ms with 100 (56 MB allocated per save, 180 ms from click to saved, no task over 50 ms). Sky:
+  8 ms and 130 ms. **The 515 ms of 2026-12-09 did not come back:** the same throwaway script, rerun unchanged, gave
+  89 ms with 91 songs, and its 2026-12-09 trace shows a machine that was busy (the page's idle time alone cost three
+  times as much). The script's header has the details, and prints thread time beside CPU time so a busy machine
+  shows.
 
 ## Phase 1: one storage interface, zangodb underneath
 
@@ -541,8 +561,19 @@ song** instead of merging into it, so fields the song no longer has are removed.
     and (from phase 2) a song saved again with no `appName` keeps the `game` it had;
   - folders and themes: add, put, **rename keeps its place**, remove, clear, order, `get('')`.
 - `test/storageZango.test.ts` runs it against `zangoStorage`.
-- Flip the leftover-fields test of 0.3.
+- The hazard tests of 0.3 do not change here: they test `songService`, which moves in 1.3.
 - **Done when** the contract suite passes on zangodb.
+- **As built (2026-12-10), where the plan left room:**
+  - `put` and `patch` pick the stored record by its `_id` and change that record only. When two records share an
+    `id`, the second is left as it is. (Today's update by `id` overwrites both with the same song.) `remove` still
+    removes every record with that `id`.
+  - `patch` answers `true` when `change` answers `undefined`: the song is there and was left as asked.
+  - A field whose value is `undefined` is written as an own key; only a field that is absent is removed.
+  - A stray stored `_light` is not handed out, and the next `put` or `patch` removes it from the record.
+  - `put` and `patch` refuse a field name that zangodb would read as a path (one holding a `.`, starting with `$`,
+    or `__proto__`).
+  - `add` does not change the object it is given. The services set the id on it, as they always did.
+  - Folders and themes share one `ValueStorage<T>` interface. Its `put` replaces, and adds one that is not stored.
 
 ### 1.3 The services move onto the interface
 
@@ -582,6 +613,19 @@ song** instead of merging into it, so fields the song no longer has are removed.
   `_DANGEROUS_CLEAR_ALL_FOLDERS`, the theme store's) pass `copyToo`. A song, folder or theme deleted by hand
   (`SongsStore.removeAsked` and the like) does not pass `fromCopyToo`.
 - **Done when** `Database.ts` is imported only by `zangoStorage.ts` and `i18nCache.ts`, and both suites pass.
+- **As built (2026-12-10):**
+  - A null or empty id means "no such item" for every read, write and removal. Before, zangodb's `{ id: null }`
+    matched every record with no id, so removing a folder with a null id removed every folder that had none. A song
+    stored under the id `''` is listed but cannot be opened, renamed or removed until the move of phase 2 gives it
+    an id. No data is lost in either case.
+  - `updateFolder` and `updateTheme` write `{ ...stored, ...data }` and write nothing when nothing is stored under
+    that id. That includes a theme in the legacy shape, whose id is only under `other.id`: its changes are dropped,
+    as before. The move of phase 2 fixes it by giving every theme its own `id`.
+  - A library note that becomes empty is stored as an own `library: undefined`, the shape every earlier build wrote.
+  - `SongsStore.updateSong` of a song with no id adds it and sets the id on the song, so its next save writes over
+    it. Before, that branch merged the save into every stored song that had no id.
+  - `browserDevice.removeFolder` takes a song out of the folder only if it is still in it when the patch runs.
+  - Pinned by `test/storageServices.test.ts`, with every case of the reminder to back up.
 
 ### 1.4 Lists stop asking for whole songs
 
@@ -595,10 +639,26 @@ song** instead of merging into it, so fields the song no longer has are removed.
   it to `eachSong`, which gives it one song at a time.
 - The import matcher's `DeviceItems.songs` becomes an `each`-style visitor, so it hashes one song at a time.
 - `playerSongFiles.ts` (backup download), `appProtocol.ts` and `routes/backup/+page.svelte` keep reading whole
-  songs, through `eachSong`. The backup download tells the person when `each` left damaged songs out.
+  songs, through `eachSong`. The backup download tells the person when `each` left damaged songs out. (In phase 1
+  nothing can be damaged, so the list only reaches the caller's code. The message is written with the others of
+  task 2.7.)
 - With zangodb underneath this changes no speed yet. It is the change that phase 2 makes fast.
 - **Done when** a test with a counting fake storage shows that showing the song list, and each of the six
   lookups, calls `allInfo` and never `get` or `each`, and the publish picker still shows each song's facts.
+- **As built (2026-12-10):**
+  - `getSongs()` has no caller left under `src/`. `SongsStore.sync` already read through `getStorableSongs()`,
+    which is built on `allInfo`.
+  - The song list reads inside a debouncer. Its failure, and the folder list's, now reach
+    `storageStore.readFailed` with the list's own read, which **Try again** runs. The theme list's other failures
+    are not told to the store: the `failed` message speaks of songs.
+  - Six `getSongById` callers read only a name or "is it there" (`FoldersStore`, `Composer` at its rename,
+    `share.svelte.ts`, `VsrgGenerateDialog`, `editorGone`, `sharedSong`). They were left on the whole read on
+    purpose: in phase 2 `get` refuses a damaged song where `info` does not, and that difference should be chosen
+    for each, not fallen into.
+  - The import matcher keeps one old oddity: a stored song that cannot be hashed fails the whole matching, while a
+    read that fails matches nothing.
+  - The backup page hands the stored song itself to `parseSong`, which writes on it, and that object goes into the
+    backup (against R5). Unchanged, because a copy would change what the backup holds. To be decided.
 
 ### 1.5 The editors' save path
 
@@ -624,6 +684,10 @@ song** instead of merging into it, so fields the song no longer has are removed.
   `writeNoted` is not changed.
 - **Done when** `test/sync*.test.ts`, `test/versionChoice.test.ts`, `test/musicDemo.test.ts` and
   `test/musicSwitch.test.ts` pass, and `songs()` has no caller left in the engine.
+- **As built (2026-12-10):** none of the ten sites needed whole songs. `songs()` is gone from `DeviceLibrary` and
+  `browserDevice`, and stays on the in-memory device for the tests to look at it. The folder-leave patch no longer
+  brings back a song deleted meanwhile, and leaves a song that moved to another folder where it is.
+  `test/syncLightReads.test.ts` counts the engine's reads, so a slide back to whole reads fails.
 
 ### 1.7 The import boundary, as a test
 
@@ -642,17 +706,25 @@ After phase 2 ships, a tab still on this build fails to open the database (F4). 
   browser has it. Otherwise a raw `indexedDB.open(name)` with no version: when `onupgradeneeded` fires the database
   did not exist, so abort that transaction and answer `undefined`. It never deletes anything (R2). An empty shell
   left behind by a browser that does not clean up after the abort is harmless: the next open creates the stores.
+  **As built:** it answers `undefined` only when it knows the database is missing. When IndexedDB fails or does not
+  answer within 3 s (a raw open can queue behind another tab's pending version change, F12), it rejects with
+  `InstalledVersionUnknown`. A caller decides what "could not tell" means: it is never read as "newer".
 - `zangoStorage`: when any call fails, read `installedVersion`. Above 4 means a newer build changed the database:
   set `StorageStore` to `newer`. Do not match on the error's text.
-- `src/lib/appUpdate.ts`, `updateApp()`. A plain reload would keep serving this build, because a waiting worker only
-  takes over when told to (`serviceWorkerRegistration.ts`). In order:
+- `src/lib/appUpdate.ts`, `updateApp()`. A plain reload is not enough: a waiting worker only takes over when told
+  to (`serviceWorkerRegistration.ts`). (Online, the pages are fetched network-first, so a plain reload usually does
+  reach the new build; offline, or when the network fails, the old worker goes on serving the old one.) In order:
   1. No service worker support, or no registration: reload.
   2. `registration.update()`. If it fails (no connection), say so and stop: "Connect to the internet, then try
-     again."
+     again." **As built:** unless a worker from an earlier visit is already waiting, which then takes over with no
+     network (step 4).
   3. If a worker is `installing`, wait until it is `installed`.
   4. If a worker is `waiting`: listen for `controllerchange` **first**, then post `SKIP_WAITING`, and reload when
      the controller changes, or after 5 s whichever comes first.
   5. If none is waiting or installing, the newest worker already controls the page: reload.
+  - **As built:** `updateApp()` shows nothing. It answers `'reloading'` or `'offline'` and the caller says it.
+    Every wait has a limit (30 s for the check, 60 s for an install, 5 s for the takeover), and calls made while
+    one runs share it. It does not set the `_repeat_update_notice` flag the old update prompt sets.
 - `service-worker.ts`, `reportUpdateStatus`, which task 2.1 will ask about other tabs (F21):
   - count a window at the scope's address **without its trailing slash** too (the single-domain Beta's home page);
   - when it cannot tell which window asked, answer `hasOtherClients: false`, so that a tab is never made to wait
@@ -662,6 +734,31 @@ After phase 2 ships, a tab still on this build fails to open the database (F4). 
   older version of the App. Your songs are safe. Update to see them."
 - **Done when** a test that raises the database's version first shows the message; in a browser the button
   reaches a newer build in each of the cases 3, 4 and 5; and no list shows empty without the message.
+- **As built (2026-12-10):**
+  - `Library` has a `status` (`state`, `watch`), typed with every state of task 2.1. This build only makes `ready`
+    and `newer`. `StorageStore` follows it and adds `failed` for a list that could not be read (`readFailed`,
+    `retry`).
+  - `newer` covers the App with a dialog that cannot be closed: every save would fail, so the one useful thing is
+    **Update**. `failed` is a notice across the top that stays until a try reads the lists; playing, settings and
+    help keep working under it.
+  - Seen in headless Chromium on a production build: with the database raised to 10, the cover appears and the
+    records are untouched.
+  - Both are drawn over the "rotate your device" screen (owner, 2026-12-10). The cover is a foremost dialog
+    (`DialogModal.foremost`, new in `DialogFrame`): over that screen and over every other frame, and it keeps the
+    focus when a question opens under it. The notice is lifted over that screen only while that screen is up.
+  - **Still open (R11):** the eight strings are wired in English only, in the wording recommended below, and the
+    eleven other languages fall back to English until the owner has chosen.
+    - Heading: "This version is out of date" / "Update to see your songs" / "Update needed".
+    - Text: "A newer version of the App has been opened on this device. Your songs are safe. Update to see them."
+      / "This is an older version of the App. Your songs are safe. Update to see them." / "Your songs are safe, but
+      this page is too old to read them. Update to see them."
+    - Button: "Update", and "Updating…" while it runs.
+    - When the update cannot be fetched: "The update could not be downloaded. Check your connection, then try
+      again." / "Connect to the internet, then try again."
+    - `failed`: "Couldn't load your songs" with "They have not been deleted. Try again to load them." and the
+      button "Try again".
+  - **Still to do in a browser, by a person:** the Update button reaching a newer build in cases 3, 4 and 5 (two
+    deploys are needed), the offline line, a phone in both orientations, a screen reader.
 
 ### 1.9 A read-only survey of real libraries
 
@@ -679,8 +776,29 @@ The move in phase 2 cannot be undone. This task measures, on real devices, the t
 - It writes nothing to the database. It sends the counts, and nothing else, as `app.storage.survey.*` events, under
   the player's telemetry choice. A flag in `localStorage` stops it from running twice.
 - **Done when** it runs on the fixture of 0.2 and reports each count correctly.
+- **As built (2026-12-10):**
+  - It reads through `Database/rawReader.ts`: the database opened with no version, read-only, one record per
+    transaction, closed on `versionchange`. Phase 2's `legacyCopy.ts` can read the v4 copy with it.
+  - It starts 20 s after the shell mounts. Each song is two steps, its checks and its `parseSong`, and each step
+    waits for an idle period with at least 20 ms of room, so a page that is animating (a song playing) is left
+    alone. A step is let through after 2 s at the latest. A browser with no idle callback gets one step every
+    250 ms.
+  - Every count is sent as a band word (`none`, `one`, `few`, `many`; `upto10` … `over500`; sizes `upto1k` …
+    `over100m`) with the exact count beside it as the event's value. Sizes are bands only. Two more events:
+    `app.storage.survey.took` (the time it cost) and `app.storage.survey.failed`.
+  - The flag is `<database>_storage_survey` in `localStorage`. A try is counted before anything is read, and after
+    three tries it stops for good, so a library that breaks the survey cannot rerun it forever.
+  - Usage events have no off switch in the App: they carry the visit, not the person, and the person's choice only
+    decides whether a device ID goes with them. The survey sends through the same `emit`, so it follows that rule.
+    A build with no Collector reads nothing and sends nothing.
+  - The Collector keeps these events as it is: it has no list of names (`collector/src/features/events/rules.ts`).
+  - "Leftover note fields" means a note field the song's own format does not read: `columns` on a composed v4 or
+    v5, `notes` on a recorded v3 or v4, and so on. The oldest format is left out of the three `appName` counts,
+    because it is Sky's by definition.
 
-### 1.10 (Only if D3 is yes) One kept connection for zangodb
+### 1.10 (Skipped: D3 was answered no) One kept connection for zangodb
+
+Not done. Kept here so the task numbers stay as the reviews cite them.
 
 - Give the `ZangoDb.Db` instance a `_getConn` that opens once and hands the same connection to every operation, and
   reopens when the connection's `close` event fires.
@@ -690,6 +808,20 @@ The move in phase 2 cannot be undone. This task measures, on real devices, the t
 
 - Both suites, `check`, lint, format check.
 - The benchmark of 0.4 gives the same numbers as before, within noise.
+- **Results (2026-12-10):**
+  - `check` 0 errors, lint clean, the changed files formatted. Both suites pass except tests of three files that
+    other sessions were changing at the time (`profilePages`, `songSheet`, and the slow
+    `composerInstrumentPanel` audition test on Sky, which passes alone).
+  - The benchmark is faster, not the same: about 7.8 ms with 1 song stored and **75 ms with 100** (it was 110),
+    38 MB allocated per save (56), 119 ms from click to saved (182). A save now scans the library twice instead of
+    three times, and writes by the record's key. One run, on a quiet machine.
+  - In headless Chromium, on a production build of Genshin: 100 songs imported on the backup page, opened and
+    saved in the Composer; an old-format song saved once is stored in the current format with the old fields gone,
+    under the same key; a song with no id gets one when the lists are read; the cover of task 1.8.
+  - **Not done, and the owner's:** the same in Sky; rename, folder, delete, backup download and the publish picker
+    through the interface; everything signed in with sync on; Firefox and Safari.
+  - **Not committed.** R12 asks for one commit per task, but other sessions' unfinished work shares the checkout
+    and three of these files (`Composer.svelte`, the English locale, `static/locales/en.json`).
 - In a browser, in both games: make, save, rename, move to a folder, delete, import a backup, download a backup,
   publish a song with the picker. Signed in with sync on: save, rename, delete on another device, sign out.
 
@@ -722,7 +854,9 @@ phase that touches players' data.
   `revision` by two; nothing reads it as a count. `each` repeats the one read that failed, never the whole visit.
 - `otherTabs.ts`, `noOtherTabs()`:
   - On every ask, take `navigator.serviceWorker.controller`, or with none the registration's `active` worker
-    (F21). Send it the existing `GET_UPDATE_STATUS` message, which answers `hasOtherClients`.
+    (F21). Ask for the registration **by the App's base address with its trailing slash**: on the single-domain
+    Beta's home page (`…/genshinMusic`, outside the worker's scope) `getRegistration()` with no address answers
+    nothing. Send it the existing `GET_UPDATE_STATUS` message, which answers `hasOtherClients`.
   - While it answers true, set the state to `waiting` and ask again every 2 s and when the page gets focus.
   - With no service worker, no active worker, or no answer within 1 s, go on.
   - It does not tell old tabs from new ones. Two new tabs each wait for the other to close. That costs one
@@ -1083,7 +1217,7 @@ A fault found after release is fixed by a newer build. The v4 stores and `legacy
 - **An old tab with unsaved work, and no service worker to ask.** `noOtherTabs()` needs a service worker that
   answers. Without one, or with one older than task 1.8's fix on the single-domain Beta, the new tab issues its
   open. If a tab on a build from before phase 1 is open then, its saves hang until it is closed (F12), and what was
-  not yet saved in it is lost. D3 would close this for phase-1 tabs only.
+  not yet saved in it is lost. D3 would have closed this for phase-1 tabs only, and was answered no.
 - **Storage doubles** on the device for two releases. A device too full to hold both shows the no-space message
   and can download its songs; it cannot update until space is freed.
 - **An old build served from the service worker's cache while offline** shows the `newer` message and cannot
