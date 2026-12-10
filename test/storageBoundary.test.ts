@@ -23,12 +23,10 @@ const DATABASE_PACKAGES = ['dexie', '@insertish/zangodb']
 
 /**
  * Database modules a file outside the folder may still import, by name, each with the task that ends it.
- * The locale cache keeps its store in the App's database until task 2.2 gives it a database of its
- * own; Collection.ts is only the type of that store.
+ * None since task 2.2 gave the locale cache a database of its own (it reaches it through
+ * src/lib/core/Services/locales.ts).
  */
-const ALLOWED_OUTSIDE: Record<string, readonly string[]> = {
-    'src/lib/i18n/i18nCache.ts': [`${DATABASE}/Database`, `${DATABASE}/Collection`],
-}
+const ALLOWED_OUTSIDE: Record<string, readonly string[]> = {}
 /** The files of the folder that may know the game: the zangodb wrapping, deleted in phase 5. */
 const KNOWS_THE_GAME = ['Database.ts', 'Collection.ts', 'zangoStorage.ts'].map(name => `${DATABASE}/${name}`)
 
@@ -201,11 +199,12 @@ describe('the storage boundary', () => {
         for (const specifier of allowed) expect(boundaryBreak(file, specifier), specifier).toBeNull()
     })
 
-    it('lets the locale cache keep Database.ts and Collection.ts until task 2.2, and nothing else', () => {
+    it('no longer lets the locale cache reach the database: it goes through the build\'s locale database', () => {
         const cache = 'src/lib/i18n/i18nCache.ts'
-        expect(boundaryBreak(cache, '$core/Services/Database/Database')).toBeNull()
-        expect(boundaryBreak(cache, '$core/Services/Database/Collection')).toBeNull()
+        expect(boundaryBreak(cache, '$core/Services/Database/Database')).not.toBeNull()
+        expect(boundaryBreak(cache, '$core/Services/Database/Collection')).not.toBeNull()
         expect(boundaryBreak(cache, 'dexie')).not.toBeNull()
+        expect(boundaryBreak(cache, '$core/Services/locales')).toBeNull()
         expect(boundaryBreak('src/lib/i18n/i18n.ts', '$core/Services/Database/Database')).not.toBeNull()
     })
 

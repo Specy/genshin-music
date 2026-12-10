@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.3 and the first half of 2.2 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.2 and 2.3 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -981,8 +981,8 @@ phase that touches players' data.
     game the test run is for): a write to one is not in the other, and each moves from its own v4 fixture.
   - The locale cache answers while the library is `waiting`, `moving` and `failed`.
 - **Done when** all of them pass in both games.
-- **As built (2026-12-10), first half:** the storage itself. **Removal from the v4 copy and the locale database
-  are still to come**, with their tests (the "never blocks" list above, and the locale cache's).
+- **As built (2026-12-10), first half:** the storage itself. Removal from the v4 copy and the locale database
+  came in the second half, below.
   - `dexieStorage.ts` exports `openDexieLibrary(name, options): DexieLibrary`. `DexieLibrary` is `Library` plus
     `db` (the `AppDatabase`), `move` (the `MoveFromV4`), `start()`, `retry(): boolean` (`db.retry() ||
     move.retry()`) and `close()`. The options are `LibraryOptions`, what `AppDatabase` takes but `appBase`, the
@@ -1015,6 +1015,50 @@ phase that touches players' data.
   - Tests: `test/storageDexie.test.ts` (81 in each game: the contract with `gameKeptOnResave`, and 19 of its own,
     among them the v4 fixture read through both builds), `test/storageDifferential.test.ts` (200 sequences of 24
     steps, about 18 s; `DIFFERENTIAL_SEED=n` runs one), and the three `it.todo` of `test/storageMove.test.ts`.
+- **As built (2026-12-10), second half:** removal from the v4 copy, a fix to `patch`, and the locale database.
+  - `copyRemoval.ts` holds the steps, and is the one file that ever writes to a v4 store (R1's exception).
+    `meta` keeps `copyToRemove` (`{songs, folders, themes}`, each a list of v4 keys) and `copyToClear` (`{songs,
+    folders, themes}`, each a flag). Every change to them is in a transaction that reads them first.
+  - `Core.deleting(fromCopy, deletion)` in `dexieStorage.ts` runs them. `deletion` reads the `fromV4` of what
+    it deletes inside its own transaction and answers it, so step 4 removes what was really deleted. Step 1's
+    read is a read of its own before it, for step 2. A failure of step 1 or 2 is logged and told, and the
+    deletion goes on. The deletion's own failure is the caller's, as before. Step 4 is not awaited.
+  - **Step 4 does not look for the key in the new store.** The deletion has committed, the move gives each v4
+    key to one record only, and nothing else writes a `fromV4`, so the check would only cost a read of every
+    details record per deletion (sign-out removes songs one by one). Step 4 removes the v4 record even when step 2
+    could not list its key. Emptying a v4 store (`copyToo`) also drops that store's listed keys, and empties the
+    whole store, **the songs the move skipped included**: task 2.6's restore of a skipped song then finds no v4
+    record and must say so.
+  - Step 5 (`retryRemoval`) runs once per page load in the library's **start's pass**, which waits for
+    `moved()` and is started by `start()` or by the first call. One transaction per list, over `meta`, the v4
+    store and the new store, and only for a list with something listed (the pass first reads both records, so a
+    start with nothing listed only reads `meta`). It reads every record of the new store to know the `fromV4`
+    keys still held. Then the pass copies the v4 locales, when the library was given `locales`.
+  - `LibraryEvent` gained `copyFailed` (`{step: 'note' | 'remove' | 'retry', list, name}`, for each failure;
+    `list` is null when the pass could not read `meta`) and `copyUnremoved` (`{records, stores}`, told once
+    after the start's step 5 when either is above zero: listed keys, and stores still flagged). When what is left
+    cannot be read, nothing is told; it is logged. `StorageNewer` is never told as a failure of the copy.
+  - `DexieLibrary` gained `purged()` (never rejects; waits for every step 4 and for the start's pass, so also for
+    the move once the pass was started). `DexieLibraryOptions` gained `locales` and, for tests,
+    `beforeCopyRemoval` (awaited before each step 4, outside any transaction). `close()` leaves the steps not yet
+    begun until a later call.
+  - **`patch` now writes `derived: { version: 0 }`, as `put` does.** It kept the record's `derived`; but
+    `derived` is a cache of facts about the song at one revision, and some will come from light fields a patch
+    changes (the name, the format). A `patch` whose `change` answers undefined writes nothing, so keeps it.
+  - `localeDatabase.ts`: `LocaleDatabase<R>` over `<name>_locales` (one store, `locales: 'id'`), with `get(id)`
+    (null when missing), `put(record)` and `putIfMissing(record)` (one transaction), and `close()`. Dexie opens
+    it on the first call; it waits for nothing and deletes nothing. `copyV4Locales(appDatabase, locales)` does
+    nothing and answers null before the move's record says `done`, or once `meta` has `localesCopiedFromV4`;
+    otherwise it copies every v4 `translation` record with a usable id, without `_id`, never over one the
+    locale database has, in key order, then writes that key. A failure before the key is written leaves it to
+    the next start, which keeps only what is missing.
+  - `src/lib/core/Services/locales.ts` binds the build's locale database (`storageNameOf(APP_NAME)`, made on the
+    first ask). `I18nCache` keeps in it through `get` and `put` (it called `findOne`, `insert` and `update`).
+    `test/storageBoundary.test.ts` no longer lets i18n import `Database.ts`.
+  - **Until 2.11 a player's kept locales are not carried over:** the App still runs on zangodb, and only the
+    Dexie library's pass copies them. Nothing of this branch ships before 2.11 (R15).
+  - Tests: `test/storageDexie.test.ts` (99 in each game: 17 for the removal from the copy, and the `patch`
+    one), `test/storageLocales.test.ts` (12), `test/i18nCache.test.ts` (3).
 
 ### 2.3 The move from the v4 stores
 

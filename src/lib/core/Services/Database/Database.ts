@@ -8,13 +8,10 @@ import type {SerializedTheme} from "../../theme/ThemeProvider.svelte"
 import type {SerializedFolder} from "../../Folder"
 import type {AppLanguage, AppI18N} from "$i18n/i18n"
 
-// $i18n/i18nCache's own SerializedLocale (same field shape) isn't imported here directly: it
-// would import DbInstance from this file for I18nCacheInstance, and this file importing
-// i18nCache.ts's type back would round-trip the module graph through it. Importing AppLanguage/
-// AppI18N straight from $i18n/i18n (which has no dependency on Database.ts) avoids that - and
-// since this is a type-only import, verbatimModuleSyntax erases it at emit time regardless, so
-// there's no runtime cycle either way. The core -> lib/i18n type dependency this creates is
-// acceptable (types only, erased at build time; core stays runtime-independent of lib/i18n).
+// The locales the zangodb build kept (the shape of $i18n/i18nCache's SerializedLocale). The locale
+// cache no longer reads them here: since task 2.2 it keeps its own database (localeDatabase.ts),
+// and the Dexie library copies these once after the move (copyV4Locales). The store stays declared
+// so that zangodb keeps it. AppLanguage/AppI18N come straight from $i18n/i18n, type-only.
 type SerializedLocale = {
     id: AppLanguage,
     version: number,

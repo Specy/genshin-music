@@ -1,6 +1,5 @@
 import type { AppI18N, AppLanguage } from '$i18n/i18n';
-import { DbInstance } from '$core/Services/Database/Database';
-import type { Collection } from '$core/Services/Database/Collection';
+import { localeDatabase } from '$core/Services/locales';
 import { asset } from '$app/paths';
 
 export type SerializedLocale = {
@@ -24,21 +23,28 @@ export const I18N_VERSIONS = {
   ko: 35,
 } satisfies Record<AppLanguage, number>;
 
-/** Where the locales are kept on the device: the App's database. */
-type LocaleStore = Pick<Collection<SerializedLocale>, 'findOne' | 'insert' | 'update'>;
+/**
+ * Where the locales are kept on the device: the locale cache's own database (`<name>_locales`,
+ * $core/Services/locales.ts), which waits for nothing the songs' storage waits for.
+ */
+export type LocaleStore = {
+  get(id: AppLanguage): Promise<SerializedLocale | null>;
+  /** Keeps the locale under its id, replacing what was kept. */
+  put(locale: SerializedLocale): Promise<void>;
+};
 
 /**
- * The locales of the App's languages other than English, kept in the App's database and read again
- * from static/locales when their version changed. Keeping is never in the way: with the database
- * failing (a private window, a browser that refuses IndexedDB) the locale fetched is still the
- * answer, and with no fetch the one kept, even of an older version, is better than none.
+ * The locales of the App's languages other than English, kept in a database of their own and read
+ * again from static/locales when their version changed. Keeping is never in the way: with the
+ * database failing (a private window, a browser that refuses IndexedDB) the locale fetched is still
+ * the answer, and with no fetch the one kept, even of an older version, is better than none.
  */
 export class I18nCache {
   readonly #store: () => LocaleStore;
   readonly #fetch: (address: string) => Promise<Response>;
 
   constructor(
-    store: () => LocaleStore = () => DbInstance.collections.translation,
+    store: () => LocaleStore = localeDatabase,
     fetcher: (address: string) => Promise<Response> = (address) => fetch(address)
   ) {
     this.#store = store;
@@ -50,23 +56,22 @@ export class I18nCache {
     if (kept !== null && kept.version === I18N_VERSIONS[id]) return kept.locale;
     const fetched = await this.fetchLocale(id);
     if (fetched === null) return kept?.locale ?? null;
-    await this.#keep({ id, version: I18N_VERSIONS[id], locale: fetched }, kept !== null);
+    await this.#keep({ id, version: I18N_VERSIONS[id], locale: fetched });
     return fetched;
   }
 
   async #kept(id: AppLanguage): Promise<SerializedLocale | null> {
     try {
-      return (await this.#store().findOne({ id })) ?? null;
+      return (await this.#store().get(id)) ?? null;
     } catch (error) {
       console.error('i18n: the locale kept was not read', error);
       return null;
     }
   }
 
-  async #keep(locale: SerializedLocale, replacing: boolean): Promise<void> {
+  async #keep(locale: SerializedLocale): Promise<void> {
     try {
-      if (replacing) await this.#store().update({ id: locale.id }, locale);
-      else await this.#store().insert(locale);
+      await this.#store().put(locale);
     } catch (error) {
       console.error('i18n: the locale was not kept', error);
     }

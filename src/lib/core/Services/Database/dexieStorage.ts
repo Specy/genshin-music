@@ -22,7 +22,12 @@
 //
 // DELETION (R18). `remove` and `clear` delete in one transaction that touches the song stores (or
 // the one folder or theme store) and nothing else. Removing what was deleted from the v4 copy
-// (`fromCopyToo`, `copyToo`, D2) is the next task's: see `#deleting` below, the one place it hooks in.
+// (`fromCopyToo`, `copyToo`, D2) is done around it by `Core.deleting`, with the steps of
+// copyRemoval.ts: the intent is noted before (a failure there does not stop the deletion), the
+// copy is dealt with after, not awaited by the caller, and a failure of either is logged and told
+// (`copyFailed`), never reported as a failed deletion. At every start, once the move is done, what
+// is still listed is gone through again (`startPass`), and `purged()` answers once all of it has
+// settled.
 //
 // R4: only files of this folder import dexie. R7: the game and the known games are passed in;
 // nothing here knows the build, and nothing branches on a game's id.
@@ -42,7 +47,21 @@ import {
     type ThemeRecord,
     type WholeSong,
 } from "./songRecords"
-import {SongDamaged} from "./songStorage"
+import {SongDamaged, StorageNewer} from "./songStorage"
+import {
+    copyLeft,
+    emptyCopy,
+    hasWork,
+    keysOf,
+    LISTS,
+    noteClearing,
+    noteRemoval,
+    readCopyLists,
+    removeFromCopy,
+    retryRemoval,
+    type ListName,
+} from "./copyRemoval"
+import {copyV4Locales, type LocaleDatabase, type LocaleRecord} from "./localeDatabase"
 import type {
     ClearOptions,
     Id,
@@ -61,7 +80,10 @@ import {readSongLibrary, sameSongLibrary} from "../../Songs/songLibrary"
 import {storedSongType} from "../../Songs/songType"
 
 /** The three lists a library keeps. */
-export type ListName = "songs" | "folders" | "themes"
+export type {ListName}
+
+/** A step of the removal from the v4 copy (copyRemoval.ts): 2, 4, or the start's 5. */
+export type CopyStep = "note" | "remove" | "retry"
 
 /**
  * What a library tells, for telemetry (task 2.8 wires it; nothing here imports telemetry):
@@ -69,30 +91,55 @@ export type ListName = "songs" | "folders" | "themes"
  * - `invalidOrder`: a list was read with `records` records whose `order` is not a finite number.
  *   They are listed all the same, last (F16). Told when such records are first seen in this page
  *   load, and again only if their count changes.
+ * - `copyFailed`: a step of the removal from the v4 copy failed for `list` (null when the start's
+ *   pass could not read what is listed), with the error's name. The deletion itself is not
+ *   concerned: it happened, or failed on its own. Told for each failure.
+ * - `copyUnremoved`: after this start's step 5, `records` v4 keys are still listed to be removed
+ *   from the copy, and `stores` v4 stores still flagged to be emptied (telemetry's
+ *   `app.storage.copy.unremoved`). Told once per page load, only when either is above zero, and
+ *   not at all when what is left cannot be read.
  */
 export type LibraryEvent =
     | MoveEvent
     | {type: "invalidOrder", list: ListName, records: number}
+    | {type: "copyFailed", step: CopyStep, list: ListName | null, name: string}
+    | {type: "copyUnremoved", records: number, stores: number}
 
 /**
  * LibraryOptions, and for tests: what AppDatabase takes (the IndexedDB to open, the installed
  * version's reader, the wait for other tabs) and the move's `beforeStep`, passed through as they
- * are; and `onEvent`, the one listener for everything telemetry wants.
+ * are; `onEvent`, the one listener for everything telemetry wants; `locales`, the locale database
+ * the start's pass copies the v4 locales into (copyV4Locales; none, no copy); and
+ * `beforeCopyRemoval`, awaited before each step 4 outside any transaction (a test stops a page
+ * load there by never resolving it).
  */
 export type DexieLibraryOptions = LibraryOptions
     & Omit<AppDatabaseOptions, "appBase">
     & Pick<MoveOptions, "beforeStep">
-    & {onEvent?: (event: LibraryEvent) => void}
+    & {
+        onEvent?: (event: LibraryEvent) => void
+        locales?: LocaleDatabase<LocaleRecord>
+        beforeCopyRemoval?: () => void | Promise<void>
+    }
 
 /** A library over Dexie, with what the App's start (task 2.11), later tasks and tests need. */
 export type DexieLibrary = Library & {
     readonly db: AppDatabase
     readonly move: MoveFromV4
-    /** Opens the database and starts the move, without waiting for a storage call. */
+    /**
+     * Opens the database and starts the move, without waiting for a storage call; once the move is
+     * done, the start's pass (step 5 of the removal from the copy, then the copy of the v4 locales).
+     */
     start(): void
     /** Try again: true when the open or the move had failed and runs again. */
     retry(): boolean
-    /** Closes the database (for tests). A later call opens it again. */
+    /**
+     * Resolves once every step after a deletion (removal from the copy), and the start's pass once
+     * it was started, have settled: so it waits for the move too. Never rejects. For tests, and for
+     * sign-out's own "done".
+     */
+    purged(): Promise<void>
+    /** Closes the database (for tests). A later call opens it again; steps not yet begun are left. */
     close(): void
 }
 
@@ -202,33 +249,59 @@ function noteFieldOf(value: object): string | undefined {
 // --- The library's shared parts -------------------------------------------------------------------
 
 /**
- * What a deletion asks of the v4 copy: null for nothing; otherwise the v4 store and the `fromV4`
- * keys of what is deleted, read before the deletion, or "all" for a store emptied with `copyToo`.
+ * What a deletion asks of the v4 copy: null for nothing; otherwise the list, and either `keys`,
+ * which reads the `fromV4` keys of what will be deleted (step 1), or `all`, for a store emptied
+ * with `copyToo`.
  */
-type FromCopy = {store: ListName, keys: readonly IDBValidKey[] | "all"} | null
+type FromCopy =
+    | {list: ListName, keys: () => Promise<IDBValidKey[]>}
+    | {list: ListName, all: true}
+    | null
+
+/** What the library does around its deletions, apart from them. */
+type CopyOptions = Pick<DexieLibraryOptions, "locales" | "beforeCopyRemoval">
+
+function nameOf(error: unknown): string {
+    const name = typeof error === "object" && error !== null ? (error as {name?: unknown}).name : undefined
+    return typeof name === "string" ? name : "unknown"
+}
 
 class Core {
     readonly #told = new Map<ListName, number>()
+    /** The steps after deletions, and the start's pass, not settled yet: what `purged()` waits for. */
+    readonly #pending = new Set<Promise<void>>()
+    #passStarted = false
+    #closed = false
 
     constructor(
         readonly db: AppDatabase,
         readonly move: MoveFromV4,
         readonly game: string,
         readonly knownGames: ReadonlySet<string>,
-        readonly emit: (event: LibraryEvent) => void
+        readonly emit: (event: LibraryEvent) => void,
+        readonly copy: CopyOptions = {}
     ) {
     }
 
     /** Runs `work` once the songs have been moved (R17). */
     async songs<T>(work: (db: AppDatabase) => Promise<T>): Promise<T> {
+        this.#closed = false
+        this.startPass()
         await this.move.moved()
         return this.db.call(work)
     }
 
     /** Runs `work` once the folders and themes have been moved (step A). */
     async values<T>(work: (db: AppDatabase) => Promise<T>): Promise<T> {
+        this.#closed = false
+        this.startPass()
         await this.move.foldersAndThemesMoved()
         return this.db.call(work)
+    }
+
+    /** Runs `work` once the list's own part of the move is done. */
+    #forList<T>(list: ListName, work: (db: AppDatabase) => Promise<T>): Promise<T> {
+        return list === "songs" ? this.songs(work) : this.values(work)
     }
 
     /** The song's `data.appName` when it is a known game, otherwise null. */
@@ -251,15 +324,116 @@ class Core {
     }
 
     /**
-     * Runs a deletion. THE ONE PLACE WHERE REMOVAL FROM THE V4 COPY HOOKS IN (the next task: plan
-     * task 2.2, "Removing from the v4 copy", steps 2 to 5; D2, R18). `fromCopy` is what the
-     * deletion asks of the copy, read before it. The next task notes the intent before `deletion`
-     * (a failure there must not stop it), and removes from the copy after it has committed, without
-     * holding the caller. `deletion` itself must stay one transaction over the library's own stores.
-     * Today the copy is left as it is: only the deletion runs.
+     * Runs a deletion, and removes from the v4 copy what it asks (plan task 2.2, "Removing from the
+     * v4 copy", steps 1 to 4; D2, R18). `deletion` is one transaction over the library's own stores
+     * and nothing else; it answers the `fromV4` keys of the records it deleted (read inside it, so
+     * that step 4 removes what was really deleted), or none when nothing is asked of the copy.
+     * - Step 2, the intent, in a transaction of its own: if it (or step 1's read) fails, it is
+     *   logged and told, and the deletion goes on.
+     * - Step 3, the deletion: its failure is the caller's, as without the option. Once it has
+     *   committed, this resolves.
+     * - Step 4, after it, not awaited: `purged()` waits for it. Its failure is logged and told; the
+     *   start's pass tries again what is still listed.
      */
-    async deleting(_fromCopy: FromCopy, deletion: () => Promise<void>): Promise<void> {
-        await deletion()
+    async deleting(fromCopy: FromCopy, deletion: () => Promise<readonly IDBValidKey[]>): Promise<void> {
+        if (fromCopy === null) {
+            await deletion()
+            return
+        }
+        const {list} = fromCopy
+        try {
+            if ("all" in fromCopy) {
+                await this.#forList(list, db => noteClearing(db, list))
+            } else {
+                const keys = await fromCopy.keys()
+                // a song made after the move: nothing in the copy, nothing written to `meta`
+                if (keys.length > 0) await this.#forList(list, db => noteRemoval(db, list, keys))
+            }
+        } catch (error) {
+            this.#copyFailed("note", list, error)
+        }
+        const deleted = await deletion()
+        if ("all" in fromCopy) this.#track(this.#removeFromCopy(list, db => emptyCopy(db, list)))
+        else if (deleted.length > 0) this.#track(this.#removeFromCopy(list, db => removeFromCopy(db, list, deleted)))
+    }
+
+    /** Step 4: one transaction, after `beforeCopyRemoval`. Never rejects. */
+    async #removeFromCopy(list: ListName, work: (db: AppDatabase) => Promise<void>): Promise<void> {
+        try {
+            await this.copy.beforeCopyRemoval?.()
+            if (this.#closed) return
+            await this.db.call(work)
+        } catch (error) {
+            this.#copyFailed("remove", list, error)
+        }
+    }
+
+    #copyFailed(step: CopyStep, list: ListName | null, error: unknown) {
+        // a newer build has the database: nothing more is written, and that is no failure of the copy
+        if (error instanceof StorageNewer) return
+        console.error(`Removing from the v4 copy (${list}, step ${step}) failed; the deletion is not concerned`, error)
+        this.emit({type: "copyFailed", step, list, name: nameOf(error)})
+    }
+
+    /** Keeps `work` for `purged()`. */
+    #track(work: Promise<void>) {
+        const settled = work.then(() => {}, error => console.error(error))
+        this.#pending.add(settled)
+        void settled.then(() => this.#pending.delete(settled))
+    }
+
+    /** Resolves once nothing tracked is pending any more, what was tracked meanwhile included. */
+    async purged(): Promise<void> {
+        while (this.#pending.size > 0) await Promise.all([...this.#pending])
+    }
+
+    /**
+     * The start's pass, once per page load, after the move is done (never before: the move reads the
+     * v4 stores, and step 5 would remove a v4 record whose song is not copied yet): step 5 for each
+     * list, `copyUnremoved` when something is left, then the copy of the v4 locales.
+     */
+    startPass() {
+        if (this.#passStarted) return
+        this.#passStarted = true
+        this.#track(this.move.moved().then(() => this.#pass(), error => {
+            if (!(error instanceof StorageNewer)) console.error(error)
+        }))
+    }
+
+    async #pass(): Promise<void> {
+        if (this.#closed) return
+        const lists = await this.db.call(readCopyLists).catch(error => {
+            this.#copyFailed("retry", null, error)
+            return null
+        })
+        if (lists !== null && LISTS.some(list => hasWork(lists, list))) {
+            for (const list of LISTS) {
+                if (!hasWork(lists, list) || this.#closed) continue
+                try {
+                    await this.db.call(db => retryRemoval(db, list))
+                } catch (error) {
+                    this.#copyFailed("retry", list, error)
+                }
+            }
+            try {
+                const left = await this.db.call(copyLeft)
+                if (left.records > 0 || left.stores > 0) this.emit({type: "copyUnremoved", ...left})
+            } catch (error) {
+                console.error("What is left to remove from the v4 copy could not be read", error)
+            }
+        }
+        const locales = this.copy.locales
+        if (locales === undefined || this.#closed) return
+        try {
+            await copyV4Locales(this.db, locales)
+        } catch (error) {
+            console.error("The v4 locales were not copied; the next start tries again", error)
+        }
+    }
+
+    /** The library was closed: steps not yet begun are left, until a later call opens it again. */
+    close() {
+        this.#closed = true
     }
 }
 
@@ -381,6 +555,10 @@ class DexieSongStorage implements SongStorage {
                 ...stored,
                 song: next as SongDetailsRecord["song"],
                 stored: rewritten(stored, Date.now()),
+                // `derived` is a cache of facts about the song at one revision, and some will come
+                // from the light fields a patch changes (the name, the format): every write resets
+                // it, as `put` does, and the refresher (phase 5) works it out again.
+                derived: {version: 0},
             })
             return true
         }))
@@ -388,25 +566,26 @@ class DexieSongStorage implements SongStorage {
 
     async remove(id: Id, options: RemoveOptions = {}): Promise<void> {
         if (!usableId(id)) return
-        let fromCopy: FromCopy = null
-        if (options.fromCopyToo) {
-            const details = await this.core.songs(db => db.songDetails.get(id))
-            const key = details?.stored?.fromV4
-            fromCopy = {store: "songs", keys: key === null || key === undefined ? [] : [key]}
-        }
+        const fromCopyToo = options.fromCopyToo === true
+        const fromCopy: FromCopy = fromCopyToo
+            ? {list: "songs", keys: async () => keysOf((await this.core.songs(db => db.songDetails.get(id)))?.stored?.fromV4)}
+            : null
         await this.core.deleting(fromCopy, () => this.core.songs(db =>
             db.transaction("rw", db.songDetails, db.songNotes, async () => {
+                const details = fromCopyToo ? await db.songDetails.get(id) : undefined
                 await db.songDetails.delete(id)
                 await db.songNotes.delete(id)
+                return keysOf(details?.stored?.fromV4)
             })))
     }
 
     async clear(options: ClearOptions = {}): Promise<void> {
-        const fromCopy: FromCopy = options.copyToo ? {store: "songs", keys: "all"} : null
+        const fromCopy: FromCopy = options.copyToo ? {list: "songs", all: true} : null
         await this.core.deleting(fromCopy, () => this.core.songs(db =>
             db.transaction("rw", db.songDetails, db.songNotes, async () => {
                 await db.songDetails.clear()
                 await db.songNotes.clear()
+                return []
             })))
     }
 
@@ -503,23 +682,28 @@ class DexieValueStorage<T extends {id: string | null}, R extends Envelope> imple
 
     async remove(id: Id, options: RemoveOptions = {}): Promise<void> {
         if (!usableId(id)) return
-        let fromCopy: FromCopy = null
-        if (options.fromCopyToo) {
-            const stored = await this.core.values(db => this.table(db).get(id))
-            const key = stored?.fromV4
-            fromCopy = {store: this.list, keys: key === null || key === undefined ? [] : [key]}
-        }
+        const fromCopyToo = options.fromCopyToo === true
+        const fromCopy: FromCopy = fromCopyToo
+            ? {list: this.list, keys: async () => keysOf((await this.core.values(db => this.table(db).get(id)))?.fromV4)}
+            : null
         await this.core.deleting(fromCopy, () => this.core.values(db => {
             const table = this.table(db)
-            return db.transaction("rw", table, () => table.delete(id))
+            return db.transaction("rw", table, async () => {
+                const stored = fromCopyToo ? await table.get(id) : undefined
+                await table.delete(id)
+                return keysOf(stored?.fromV4)
+            })
         }))
     }
 
     async clear(options: ClearOptions = {}): Promise<void> {
-        const fromCopy: FromCopy = options.copyToo ? {store: this.list, keys: "all"} : null
+        const fromCopy: FromCopy = options.copyToo ? {list: this.list, all: true} : null
         await this.core.deleting(fromCopy, () => this.core.values(db => {
             const table = this.table(db)
-            return db.transaction("rw", table, () => table.clear())
+            return db.transaction("rw", table, async () => {
+                await table.clear()
+                return []
+            })
         }))
     }
 }
@@ -531,7 +715,7 @@ class DexieValueStorage<T extends {id: string | null}, R extends Envelope> imple
  * opened until `start()` or the first call. Two libraries of two names can be open at once.
  */
 export function openDexieLibrary(databaseName: string, options: DexieLibraryOptions): DexieLibrary {
-    const {game, knownGames, appBase, onEvent, beforeStep, indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs} = options
+    const {game, knownGames, appBase, onEvent, beforeStep, indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs, locales, beforeCopyRemoval} = options
     const db = new AppDatabase(databaseName, {indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs, appBase})
     const emit = (event: LibraryEvent) => {
         try {
@@ -542,7 +726,7 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
         }
     }
     const move = new MoveFromV4(db, {game, knownGames, onEvent: emit, beforeStep})
-    const core = new Core(db, move, game, new Set(knownGames), emit)
+    const core = new Core(db, move, game, new Set(knownGames), emit, {locales, beforeCopyRemoval})
     return {
         name: databaseName,
         game,
@@ -552,8 +736,15 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
         status: db.status,
         db,
         move,
-        start: () => move.start(),
+        start: () => {
+            move.start()
+            core.startPass()
+        },
         retry: () => db.retry() || move.retry(),
-        close: () => db.close(),
+        purged: () => core.purged(),
+        close: () => {
+            core.close()
+            db.close()
+        },
     }
 }
