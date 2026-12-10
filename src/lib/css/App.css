@@ -55,7 +55,9 @@
                        borders (one that scrolls, whose content would cover an inset shadow)
        --bevel-accent  a primary button (on the accent), its top line brighter
        --bevel-sunken  the switch's track: the same lines turned over, so it reads as a groove the
-                       knob slides in (a text field is NOT sunken: it wears --bevel like a button)
+                       knob slides in
+     A text field takes a button's fill but none of these lines: it is drawn sunk in, with an edge
+     (TEXT FIELDS, further down this file).
      The two radii: a button or a card drawn as one, and a smaller control (a chip, a select, a
      stepper, a field). */
   --bevel-light: rgb(255 255 255 / 0.06);
@@ -426,16 +428,16 @@ p {
   color: var(--primary-text);
 }
 
-/* HOVER IS FOR POINTERS ONLY, AND THIS IS THE FIRST OF THE FOUR RULES IN THIS FILE THAT SAY SO -
-   `.menu-item`, `.tool`/`.tool-slim` and `.tools-button` are the others, each guarded where it
-   lives so it stays next to the rest of its own area; the component stylesheets that paint their
-   own hovers carry the same guard and a line back here. A touch screen does not simply lack hover,
-   it LATCHES it: the tapped element goes on matching `:hover` until a finger lands somewhere else,
-   so an unguarded hover rule paints a highlight that outlives the tap and reads as a button stuck
-   ON. `@media (hover: hover)` is the fix for a device whose pointer is a finger: it never matches
-   there, a mouse keeps every affordance it had, and the press below, which is `:active` and so
-   ends on release, is left as the one thing a tap paints. Same query the tooltips use
-   (Tooltip.svelte).
+/* HOVER IS FOR POINTERS ONLY, AND THIS IS WHERE THAT IS EXPLAINED: a control's hover rule goes in
+   this same `@media (hover: hover)` guard (`.app-input`, `.menu-item`, `.tool`/`.tool-slim` and
+   `.tools-button` among others), each where it lives so it stays next to the rest of its own area;
+   the component stylesheets that paint their own hovers carry the same guard and a line back here.
+   A touch screen does not simply lack hover, it LATCHES it: the tapped element goes on matching
+   `:hover` until a finger lands somewhere else, so an unguarded hover rule paints a highlight that
+   outlives the tap and reads as a button stuck ON. `@media (hover: hover)` is the fix for a device
+   whose pointer is a finger: it never matches there, a mouse keeps every affordance it had, and
+   the press below, which is `:active` and so ends on release, is left as the one thing a tap
+   paints. Same query the tooltips use (Tooltip.svelte).
 
    SCOPED TO THAT DEVICE AND KNOWINGLY SO: the query answers for the PRIMARY pointer, not for the
    one that drove this gesture, so a touchscreen laptop or a tablet on a trackpad keyboard matches
@@ -450,7 +452,7 @@ p {
    selector. HomeContent's `.page-redirect-wrapper` is the one that does, and so carries its own
    copy of the guard - guarding here would not have reached it.
 
-   STATED ONCE, HERE, like the press it sits above: the other three carry a line back to this one.
+   STATED ONCE, HERE, like the press it sits above: the others carry a line back to this one.
 
    No `:not(:disabled)` here, unlike the press below: a disabled AppButton has brightened under the
    mouse for as long as this rule has existed, and guarding hover is not the moment to change it. */
@@ -592,29 +594,44 @@ p {
   }
 }
 
-/* TEXT FIELDS, the controls that stand beside the buttons: the same primary surface, a smaller
-   radius (they are smaller), and the controls' sans for the value they hold. They carry the
-   button's bevel: a field drawn sunk in read as a hole in the surface beside the buttons. The
-   selects beside them wear the same look, drawn by AppSelect.svelte itself. A caller sizes the
-   control (width) and may add room (min-height); nothing else should need restating. */
+/* TEXT FIELDS: the buttons' own dark fill and text, drawn SUNK IN where a button stands out (user,
+   2026-12-10: a field wearing the button's bevel too read as one more button, the BPM value between
+   its - and + most of all). Two things tell it from the buttons beside it, which have neither: a
+   thin edge in the text's colour, and a shadow falling INTO it from its top edge, where a button's
+   bevel lights its top. Hovered, the edge grows stronger; focused, it turns to the accent with a
+   soft ring, which is where the caret is. The selects stay in the button's look (AppSelect.svelte):
+   a select is pressed to open a list, a field is typed into.
+   A caller sizes the control (width) and may add room (min-height, padding); a field on a surface
+   whose buttons wear another fill takes that fill too (AsyncPrompt's). Nothing else should need
+   restating. */
 .app-input {
+  /* the edge inside the size, so a field stands as tall as the 1.625rem steppers and selects */
+  box-sizing: border-box;
   min-height: 1.625rem;
-  border: none;
+  padding: 0 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--primary-text) 32%, transparent);
   border-radius: var(--control-radius-small);
   background-color: var(--primary);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.4);
   color: var(--primary-text);
   font-family: var(--font-controls);
   font-weight: 500;
+  transition:
+    border-color 0.15s,
+    outline-color 0.15s;
 }
 
-.app-input {
-  padding: 0 0.5rem;
-  box-shadow: var(--bevel);
+/* Pointer-only, as `.app-button:hover` explains. */
+@media (hover: hover) {
+  .app-input:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--primary-text) 55%, transparent);
+  }
 }
 
 .app-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: 0;
 }
 
 .app-input:disabled {

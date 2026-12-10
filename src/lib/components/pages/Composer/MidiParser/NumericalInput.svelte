@@ -92,6 +92,7 @@
     onclick={() => (elementValue = `${Number(elementValue) - step}`)}
   />
   <input
+    class="app-input"
     type="text"
     {placeholder}
     value={elementValue}
@@ -111,27 +112,18 @@
     gap: 0.15rem;
   }
 
-  /* The settings screen's number input, which SettingsRow paints on its children rather than
-     declaring in SettingsInput - repeated here because this one is not inside a settings row. */
+  /* The App's text field (App.css's `.app-input`), set as the settings screen's numbers are: bold
+     and tabular, centred between its - and +. A text input, so App.css's number rule misses it. */
   .numerical-input input {
     width: 4rem;
     min-width: 0;
-    padding: 0.2rem;
-    border: none;
-    outline: none;
-    /* the App's text field (App.css's tokens): the buttons' bevel */
-    border-radius: var(--control-radius-small);
-    box-shadow: var(--bevel);
-    background-color: var(--primary);
-    color: var(--primary-text);
+    padding: 0 0.2rem;
     text-align: center;
-    font-family: var(--font-controls);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   .numerical-input input::placeholder {
     font-size: 0.7rem;
-    color: var(--primary-text);
   }
 </style>

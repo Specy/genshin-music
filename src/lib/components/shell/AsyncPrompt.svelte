@@ -41,7 +41,8 @@
   // The answers' colours, all the theme's, by one rule for every question: the answer a question
   // emphasises in the accent, every other one plain, a layer off the dialog's background with the
   // text that reads on it. A confirm emphasises Yes, or No where it is asked with a safe answer.
-  const layer = $derived(ThemeProvider.layer('primary', 0.1));
+  // A 20% layer: at 10% the plain answers all but vanished into the dialog (user, 2026-12-10).
+  const layer = $derived(ThemeProvider.layer('primary', 0.2));
   const plain = $derived(
     `background-color:${layer.toString()};color:${ThemeProvider.getTextColorFromBackground(layer).toString()}`
   );
@@ -239,7 +240,7 @@
 >
   <input
     bind:this={inputEl}
-    class="prompt-input"
+    class="app-input prompt-input"
     aria-labelledby={promptQuestionId}
     placeholder={promptState.placeholder ?? t('question:prompt_placeholder')}
     bind:value
@@ -319,19 +320,14 @@
     cursor: pointer;
   }
 
-  /* In the theme's colours, as the report's note has them. */
+  /* The App's text field (App.css's `.app-input`), the dialog's full width, in the fill its answers
+     wear (`plain` above, a layer off the dialog's own primary, which a primary field would vanish
+     into). */
   .prompt-input {
-    box-sizing: border-box;
     width: 100%;
     margin-top: 0.5rem;
-    /* the App's text field (App.css's tokens): the buttons' bevel */
-    border-radius: var(--control-radius-small);
-    box-shadow: var(--bevel);
-    border: none;
-    cursor: text;
-    padding: 0.3rem;
-    background-color: var(--primary-layer-10);
-    color: var(--primary-text);
+    padding: 0.3rem 0.5rem;
+    background-color: var(--primary-layer-20);
   }
 
   /* What the empty field is for (the prompt's placeholder), in its own text colour faded, as the

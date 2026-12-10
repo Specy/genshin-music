@@ -31,7 +31,7 @@
     {name}
   </div>
   <input
-    class="theme-input"
+    class="app-input theme-input"
     placeholder="Write here"
     {disabled}
     {value}
@@ -58,27 +58,11 @@
     color: var(--primary-text);
   }
 
+  /* The App's text field (App.css's `.app-input`, its disabled look included), the tile's width. */
   .theme-input {
-    background-color: var(--primary);
-    color: var(--primary-text);
-    /* the App's text field (App.css's tokens): the buttons' bevel */
-    border-radius: var(--control-radius-small);
-    box-shadow: var(--bevel);
     padding: 0.5rem 0.75rem;
-    border: none;
-    cursor: text;
-    box-sizing: border-box;
     width: 100%;
     min-width: 0;
-  }
-
-  .theme-input:disabled {
-    filter: brightness(0.8);
-    cursor: not-allowed;
-  }
-
-  .theme-input::placeholder {
-    color: var(--primary-text);
   }
 
   /* PORTRAIT: a thumb-height field. */

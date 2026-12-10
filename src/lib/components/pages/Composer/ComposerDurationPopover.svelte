@@ -188,7 +188,7 @@
   <input
     type="number"
     {disabled}
-    class="duration-popover-value"
+    class="app-input duration-popover-value"
     min="0"
     max={maxHoldAmount}
     value={holdAmount}
@@ -242,13 +242,7 @@
     width: 3rem;
     flex-shrink: 0;
     padding: 0.15rem 0.2rem;
-    border: none;
-    //the App's text field (App.css's tokens): the buttons' bevel
-    border-radius: var(--control-radius-small);
-    box-shadow: var(--bevel);
-    background-color: var(--primary);
-    color: var(--primary-text);
-    font-family: var(--font-controls);
+    //the App's text field (App.css's `.app-input`), at the popover's own size
     font-size: 1rem;
     text-align: center;
     font-weight: bold;

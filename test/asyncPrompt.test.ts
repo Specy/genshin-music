@@ -313,7 +313,7 @@ describe('every question, in the App\'s dialog frame', () => {
     })
 
     it('takes every colour from the theme: no fixed white, red or teal; a confirm\'s Yes in the accent and No plain', async () => {
-        const layer = ThemeProvider.layer('primary', 0.1)
+        const layer = ThemeProvider.layer('primary', 0.2)
         const onLayer = ThemeProvider.getTextColorFromBackground(layer).toString()
         const written = document.createElement('div')
         written.style.backgroundColor = layer.toString()
