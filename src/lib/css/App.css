@@ -2256,8 +2256,6 @@ select {
 }
 
 .song-info-content {
-  position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: inherit;
   align-items: inherit;
@@ -2268,17 +2266,21 @@ select {
   max-width: 23vw;
 }
 
-/* Paint behind the whole readout so the title's ellipsis can clip its own content. */
-.song-info-pro .song-info-content::before,
-.has-background-image .song-info-content::before {
-  content: '';
-  position: absolute;
-  inset: -0.0625rem -0.25rem;
-  z-index: -1;
-  border-radius: 0.25rem;
-  background-color: var(--background-caption-fill);
-  box-shadow: 0 0 0.375rem 0.1875rem var(--background-caption-fill);
-  pointer-events: none;
+/* Over the Pro View's grid or a background image only the name, the time and the place mark take a
+   halo of the theme's background colour, not a fill under the whole row (user, 2026-12-10). The
+   padding, given back by the margin, is room for the halo inside the title's ellipsis clip. */
+.song-info-pro .song-info-content > div,
+.has-background-image .song-info-content > div {
+  padding: 0.15em 0.3em;
+  margin: -0.15em -0.3em;
+  text-shadow:
+    0 0 0.15em var(--background-caption-fill),
+    0 0 0.35em var(--background-caption-fill);
+}
+
+.song-info-pro .song-info-content svg,
+.has-background-image .song-info-content svg {
+  filter: drop-shadow(0 0 0.15em var(--background-caption-fill));
 }
 
 .top-panel-composer {

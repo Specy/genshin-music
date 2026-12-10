@@ -72,6 +72,7 @@ import {
   type Game,
   type LengthRange,
   type LibraryOrder,
+  type LibraryQuery,
   type LibrarySong,
   type MusicError,
   type Notice,
@@ -718,6 +719,51 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
   const shownSong = (id: string) => {
     const song = songs.get(id);
     return song !== undefined && shown(song) ? song : null;
+  };
+  /**
+   * Whether `song` is one that a list's filters keep (reading/rules.ts, filterOf, and
+   * queries.ts, filtered): of `game` unless it is null for every game, every word of `words`
+   * somewhere in its text, and any of each list asked for.
+   */
+  const keptBy = (
+    song: HeldSong,
+    game: Game | null,
+    words: readonly string[],
+    query: Pick<
+      LibraryQuery,
+      'kinds' | 'complexity' | 'lengths' | 'instruments' | 'categories' | 'fitsOneKeyboard'
+    >
+  ) => {
+    const any = <T>(wanted: readonly T[] | undefined, has: (value: T) => boolean) =>
+      wanted === undefined || wanted.length === 0 || wanted.some(has);
+    if (game !== null && song.facts.game !== game) return false;
+    const author = publicAuthorOf(song.owner);
+    const text = [song.title, song.artist ?? '', author.displayName ?? '', author.handle]
+      .map(searchable)
+      .join('\n');
+    return (
+      words.every((word) => text.includes(word)) &&
+      any(query.kinds, (kind) => song.facts.kind === kind) &&
+      any(query.complexity, (level) => song.facts.complexity === level) &&
+      any(
+        query.lengths,
+        (range) =>
+          song.facts.lengthMs >= LENGTH_RANGE_MS[range].from &&
+          song.facts.lengthMs < LENGTH_RANGE_MS[range].to
+      ) &&
+      any(query.instruments, (name) => song.facts.instruments.includes(name)) &&
+      any(query.categories, (category) => song.categories.includes(category)) &&
+      (query.fitsOneKeyboard !== true || song.facts.keyboardFit >= FITS_ONE_KEYBOARD_FROM)
+    );
+  };
+  /** Whether a list's filters are within the Contract's limits (LibraryQuery's schema). */
+  const filtersFit = (query: Pick<LibraryQuery, 'search' | 'instruments'>) => {
+    const instruments = query.instruments ?? [];
+    return !(
+      (query.search !== undefined && oneLineFault(query.search, LIBRARY_SEARCH_MAX) !== null) ||
+      instruments.length > LIBRARY_INSTRUMENTS_MAX ||
+      instruments.some((name) => name.length < 1 || name.length > INSTRUMENT_NAME_MAX)
+    );
   };
   /** One of `owner`'s Published Songs, as the library holds it now. */
   const ownSong = (owner: string, id: string) => {
@@ -1554,43 +1600,16 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         async list(query) {
           const stop = gate('public.songs.list');
           if (stop !== null) return { ok: false, error: stop };
-          const instruments = query.instruments ?? [];
-          if (
-            !GAMES.includes(query.game) ||
-            (query.search !== undefined &&
-              oneLineFault(query.search, LIBRARY_SEARCH_MAX) !== null) ||
-            instruments.length > LIBRARY_INSTRUMENTS_MAX ||
-            instruments.some((name) => name.length < 1 || name.length > INSTRUMENT_NAME_MAX)
-          )
-            return INPUT_REFUSED;
+          if (!GAMES.includes(query.game) || !filtersFit(query)) return INPUT_REFUSED;
           const search = query.search?.trim() ?? null;
           const words = search === null ? [] : searchWords(search);
-          const any = <T>(wanted: readonly T[] | undefined, has: (value: T) => boolean) =>
-            wanted === undefined || wanted.length === 0 || wanted.some(has);
-          const matching = [...songs.values()].filter((song) => {
-            if (!shown(song)) return false;
-            if (query.otherGames !== true && song.facts.game !== query.game) return false;
-            const author = publicAuthorOf(song.owner);
-            const text = [song.title, song.artist ?? '', author.displayName ?? '', author.handle]
-              .map(searchable)
-              .join('\n');
-            return (
-              words.every((word) => text.includes(word)) &&
-              any(query.kinds, (kind) => song.facts.kind === kind) &&
-              any(query.complexity, (level) => song.facts.complexity === level) &&
-              any(
-                query.lengths,
-                (range) =>
-                  song.facts.lengthMs >= LENGTH_RANGE_MS[range].from &&
-                  song.facts.lengthMs < LENGTH_RANGE_MS[range].to
-              ) &&
-              any(query.instruments, (name) => song.facts.instruments.includes(name)) &&
-              any(query.categories, (category) => song.categories.includes(category)) &&
-              (query.fitsOneKeyboard !== true ||
-                song.facts.keyboardFit >= FITS_ONE_KEYBOARD_FROM) &&
+          const game = query.otherGames === true ? null : query.game;
+          const matching = [...songs.values()].filter(
+            (song) =>
+              shown(song) &&
+              keptBy(song, game, words, query) &&
               (query.madeFrom === undefined || song.remixOf === query.madeFrom)
-            );
-          });
+          );
           const page = pageOf(matching, query);
           if (!page.ok) return page;
           return { ok: true, value: { songs: page.songs, next: page.next } };
@@ -1734,9 +1753,15 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         async get(input) {
           const stop = gate('public.authors.get');
           if (stop !== null) return { ok: false, error: stop };
+          if ((input.game !== undefined && !GAMES.includes(input.game)) || !filtersFit(input))
+            return INPUT_REFUSED;
           if (!authorShown(input.id)) return { ok: false, error: { code: 'AUTHOR_NOT_FOUND' } };
+          // As the service: of every game when the page names none (reading/rules.ts, authorFilterOf),
+          // and the totals of the songs the filters keep.
+          const words = input.search === undefined ? [] : searchWords(input.search.trim());
+          const game = input.otherGames === true ? null : (input.game ?? null);
           const theirs = [...songs.values()].filter(
-            (song) => song.owner === input.id && shown(song)
+            (song) => song.owner === input.id && shown(song) && keptBy(song, game, words, input)
           );
           const page = pageOf(theirs, input);
           if (!page.ok) return page;

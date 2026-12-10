@@ -877,18 +877,18 @@
         {/if}
       </button>
     </div>
-    {#if open}
-      <LibraryFilters
-        id="library-filters"
-        {view}
-        game={appGame ?? 'genshin'}
-        onChange={changeFilters}
-        onClose={() => (open = false)}
-        button={filtersButton}
-        {matching}
-        top={view.madeFrom !== '' ? madeFromLine : undefined}
-      />
-    {/if}
+    <!-- In the page closed too: it goes back into Filters as it closes. -->
+    <LibraryFilters
+      {open}
+      id="library-filters"
+      {view}
+      game={appGame ?? 'genshin'}
+      onChange={changeFilters}
+      onClose={() => (open = false)}
+      button={filtersButton}
+      {matching}
+      top={view.madeFrom !== '' ? madeFromLine : undefined}
+    />
   </div>
 
   <!-- Words too short are not searched (searchTooShort): the search waits for more of them. Always

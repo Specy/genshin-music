@@ -112,7 +112,8 @@
     {...readsFileMark}
   >
     {@render icon()}
-    <Tooltip style="left:0;white-space:nowrap"
+    <!-- Centred on the circle, its arrow at the circle's middle. -->
+    <Tooltip style="left:50%;translate:-50% 0;white-space:nowrap"
       >{phase === 'playing' ? t('common:pause') : t('listen:listen')}</Tooltip
     >
   </button>

@@ -95,18 +95,38 @@
    * held sideways each line of chips scrolls sideways rather than wrap, and shows its first chip
    * chosen as the panel opens.
    *
-   * It opens and closes in a short movement with a fade, and blurs what is under it all the while
-   * it is shown; while it leaves, it takes no press and no focus.
+   * Above a phone, open, the Filters button and the panel are ONE SHAPE (../../utility/joinedShape.ts),
+   * as the App's dropdowns and the Songs panel's Filters (SongFilterMenu) are with their button: the
+   * button's sides carry on down and curve out into the panel's top across the gap between them,
+   * one glass in one outline. The button is not drawn while it is (it still takes its presses); a
+   * copy of its face is drawn on the shape, in the accent. The panel grows out of the button as it
+   * opens and goes back into it as it closes. Where no shape can be drawn (a phone's sheet), it
+   * opens and closes in a short movement with a fade, and blurs what is under it all the while it
+   * is shown. While it leaves, it takes no press and no focus.
    *
-   * A page places it, while `open`, inside a positioned element that ends under the button that
-   * opens it (`button`): "Done", Escape and a press outside the panel and the button ask it closed
-   * (`onClose`), and the focus goes back to the button. `sort` false leaves the order out, for a
-   * page whose list has one order; `top` is the page's own line over the groups.
+   * A page places it, open or not (`open`), inside a positioned element that ends under the button
+   * that opens it (`button`): the panel is in the page while open and while it goes back into its
+   * button, which a page's own `{#if}` would cut short. "Done", Escape and a press outside the
+   * panel and the button ask it closed (`onClose`), and the focus goes back to the button. `sort`
+   * false leaves the order out, for a page whose list has one order; `top` is the page's own line
+   * over the groups.
    */
-  import { tick, type Snippet } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import type { TransitionConfig } from 'svelte/transition';
+  import IconFilter from '~icons/lucide/funnel';
   import Chip from '../../inputs/Chip.svelte';
+  import JoinedShape from '../../utility/JoinedShape.svelte';
+  import {
+    joinShape,
+    lengthPx,
+    rowsSeen,
+    runShape,
+    shapeCloses,
+    shapeOpens,
+    type JoinedShape as Shape,
+    type JoinedShapeInput,
+  } from '../../utility/joinedShape';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
   import {
@@ -135,14 +155,20 @@
 
   /** The window where the panel is a sheet along the bottom: the style's own phone query. */
   const SHEET = 'only screen and (max-width: 920px)';
-  /** How long the panel takes to open, and to close. */
+  /** How long the panel takes to open, and to close, as a sheet. */
   const MOVE_MS = 200;
+  /** How long it takes to grow out of its button, and to go back into it: a little longer than a
+   *  dropdown's (SHAPE_OPENING_MS, SHAPE_CLOSING_MS), the panel being so much bigger (user,
+   *  2026-12-10). */
+  const GROW_MS = 240;
+  const SHRINK_MS = 200;
   /** How long it fades with less motion asked for, where it does not move. */
   const FADE_MS = 120;
   /** Its easing, quick to start and slow to settle; played backwards as it leaves. */
   const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
   let {
+    open,
     view,
     game,
     onChange,
@@ -153,6 +179,8 @@
     id,
     top,
   }: {
+    /** Whether the panel is open. */
+    open: boolean;
     view: LibraryView;
     /** The App's own game. */
     game: Game;
@@ -192,7 +220,31 @@
   const hidden = $derived(own.length + (view.allGames ? others.length : 0) - INSTRUMENTS_FOLDED);
   /** Whether "Clear all" has anything to clear: a chip, the game or the order. */
   const clearable = $derived(filtersChosen(view) > 0 || (sort && view.order !== EMPTY_VIEW.order));
+  /** The panel in the page: open, or going back into its button as it closes. */
+  let drawn = $state(false);
+  /** What stops the shape growing or shrinking while it does (runShape()). */
+  let morph: (() => void) | null = null;
   let panel = $state<HTMLDivElement | null>(null);
+  /** What the panel holds, inside its padding: clipped to as much of it as is open. */
+  let body = $state<HTMLDivElement | null>(null);
+  /**
+   * The button and the panel as one shape (joinedShape.ts): what it is drawn from (fit()), how far
+   * open it is drawn (0 to 1), the shape so drawn and its last key, so that a measure that changes
+   * nothing draws nothing again; where the body sits inside the panel's box, which its clip is
+   * worked out from; and the panel's two corners beside the neck.
+   */
+  let shapeAt: JoinedShapeInput | null = null;
+  let progress = 0;
+  let shape = $state<Shape | null>(null);
+  let shapeKey = '';
+  let bodyAt = { top: 0, right: 0, bottom: 0, left: 0 };
+  let corners = $state({ left: 14, right: 14 });
+  const shaped = $derived(shape !== null);
+  /** The colour of the button's face before it opened: the shape's copy of it fades from it. */
+  let faceFrom = $state('');
+  /** How many filters are on, as the button counts them. */
+  const chosen = $derived(filtersChosen(view));
+  const counts = $derived(new Intl.NumberFormat(language()));
 
   /**
    * Scrolls a line of chips that scrolls sideways to show its first chip chosen, once, as the panel
@@ -220,26 +272,185 @@
   }
 
   /**
-   * The panel's coming and going: out of the Filters button (the panel's top right) on a desktop,
-   * up from the bottom as a sheet, with a fade either way; only the fade with less motion asked
-   * for, and at once where the page cannot animate (the test DOM has no Web Animations). One
-   * transition both ways, so that Filters pressed while the panel leaves turns it back from where
-   * it is. The blur behind it is not part of the movement: it stays as it is.
+   * What the shape is drawn from, measured afresh: as the panel opens and closes, and as the panel
+   * or the button change size. None on a phone, where the panel is a sheet along the bottom, nor
+   * where the panel does not span the button.
+   */
+  function fit() {
+    const sheet = globalThis.matchMedia?.(SHEET).matches ?? false;
+    if (button === null || panel === null || body === null || sheet) {
+      shapeAt = null;
+      draw(progress);
+      return;
+    }
+    const at = button.getBoundingClientRect();
+    const box = panel.getBoundingClientRect();
+    const inner = body.getBoundingClientRect();
+    const buttonStyle = getComputedStyle(button);
+    const panelStyle = getComputedStyle(panel);
+    const input: JoinedShapeInput = {
+      button: { left: at.left, top: at.top, right: at.right, bottom: at.bottom },
+      buttonRadius: {
+        left: lengthPx(buttonStyle.borderTopLeftRadius, at.height),
+        right: lengthPx(buttonStyle.borderTopRightRadius, at.height),
+      },
+      panel: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+      up: false,
+      border: parseFloat(panelStyle.borderTopWidth) || 0,
+      radius: lengthPx(panelStyle.borderBottomLeftRadius, box.height),
+      // The neck curves out only across the gap, keeping off the row the button is in.
+      flare: Math.max(0, box.top - at.bottom),
+    };
+    bodyAt = {
+      top: inner.top - box.top,
+      right: box.right - inner.right,
+      bottom: box.bottom - inner.bottom,
+      left: inner.left - box.left,
+    };
+    const full = joinShape(input, 1);
+    shapeAt = full === null ? null : input;
+    if (full !== null && (full.cornerLeft !== corners.left || full.cornerRight !== corners.right))
+      corners = { left: full.cornerLeft, right: full.cornerRight };
+    draw(progress);
+  }
+
+  /** The shape drawn `to` open (0 to 1), what the panel holds clipped to it and coming in as it
+   *  grows. */
+  function draw(to: number) {
+    progress = to;
+    const next = shapeAt === null ? null : joinShape(shapeAt, to);
+    const key = next === null ? '' : JSON.stringify(next);
+    if (key !== shapeKey) {
+      shapeKey = key;
+      shape = next;
+    }
+    if (body === null) return;
+    if (next === null || to >= 1) {
+      body.style.removeProperty('clip-path');
+      body.style.removeProperty('opacity');
+      return;
+    }
+    // From the body's box, inside the panel's edge and padding.
+    const { hidden } = next;
+    const inset = [
+      hidden.top - bodyAt.top,
+      hidden.right - bodyAt.right,
+      hidden.bottom - bodyAt.bottom,
+      hidden.left - bodyAt.left,
+    ]
+      .map((side) => `${Math.max(0, side)}px`)
+      .join(' ');
+    body.style.clipPath = `inset(${inset})`;
+    body.style.opacity = String(rowsSeen(to));
+  }
+
+  /** Whether the shape grows and shrinks: where the page can animate (the test DOM has no Web
+   *  Animations) and motion is welcome. Otherwise it comes and goes at once. */
+  function moves(): boolean {
+    return (
+      typeof panel?.animate === 'function' &&
+      !(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
+    );
+  }
+
+  /**
+   * Opens the panel. Joined to its button, it grows out of it, drawn afresh on each frame (draw()):
+   * its outline is one path, which a transform would squash. Opened again while it closes, it grows
+   * from as far open as it still is.
+   */
+  async function show() {
+    morph?.();
+    morph = null;
+    if (!drawn) {
+      progress = 0;
+      allInstruments = false;
+      faceFrom = button === null ? '' : getComputedStyle(button).color;
+    }
+    drawn = true;
+    await tick();
+    if (!open) return;
+    fit();
+    if (shapeAt === null || !moves()) {
+      draw(1);
+      return;
+    }
+    morph = runShape(progress, 1, GROW_MS * (1 - progress), shapeOpens, draw, () => {
+      morph = null;
+      draw(1);
+    });
+  }
+
+  /**
+   * Closes the panel. Joined to its button, it goes back into it, the shape and what it holds
+   * together, and leaves the page once it has; as a sheet it leaves at once, its transition (move)
+   * taking it away.
+   */
+  function hide() {
+    morph?.();
+    morph = null;
+    if (!drawn) return;
+    if (shapeAt === null || !moves()) {
+      putAway();
+      return;
+    }
+    morph = runShape(progress, 0, SHRINK_MS * progress, shapeCloses, draw, () => {
+      morph = null;
+      if (!open) putAway();
+    });
+  }
+
+  function putAway() {
+    shapeAt = null;
+    shape = null;
+    shapeKey = '';
+    drawn = false;
+  }
+
+  // Opened and closed as the page says.
+  $effect(() => {
+    const wanted = open;
+    untrack(() => (wanted ? void show() : hide()));
+  });
+
+  $effect(() => () => morph?.());
+
+  /**
+   * The sheet's coming and going, on a phone: up from the bottom with a fade; only the fade with
+   * less motion asked for; at once where the page cannot animate. One transition both ways, so that
+   * Filters pressed while the sheet leaves turns it back from where it is. The blur behind it is
+   * not part of the movement: it stays as it is. Above a phone the panel comes and goes as one
+   * shape with its button (show(), hide()), and this does nothing.
    */
   function move(node: HTMLElement): TransitionConfig {
-    if (typeof node.animate !== 'function') return { duration: 0 };
+    const sheet = globalThis.matchMedia?.(SHEET).matches ?? false;
+    if (!sheet || typeof node.animate !== 'function') return { duration: 0 };
     if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       return { duration: FADE_MS, css: (t) => `opacity:${t}` };
-    const sheet = globalThis.matchMedia?.(SHEET).matches ?? false;
     return {
       duration: MOVE_MS,
       easing: easeOut,
-      css: (t, u) =>
-        sheet
-          ? `opacity:${t};transform:translateY(${2 * u}rem)`
-          : `opacity:${t};transform:translateY(${-0.5 * u}rem) scale(${0.96 + 0.04 * t})`,
+      css: (t, u) => `opacity:${t};transform:translateY(${2 * u}rem)`,
     };
   }
+
+  // Drawn afresh as the panel or the button change size: a filter chosen (the count comes, "Clear
+  // all" comes), the window turned or made narrow enough for the sheet.
+  $effect(() => {
+    if (panel === null || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(panel);
+    if (button !== null) observer.observe(button);
+    return () => observer.disconnect();
+  });
+
+  // The button is not drawn while the shape is, which draws its face instead; it still takes its
+  // presses, which reach it through the shape.
+  $effect(() => {
+    const hidden = button;
+    if (!shaped || hidden === null) return;
+    hidden.style.opacity = '0';
+    return () => hidden.style.removeProperty('opacity');
+  });
 
   /** Closes the panel and gives the focus back to the button that opened it. */
   function close() {
@@ -247,14 +458,12 @@
     button?.focus();
   }
 
-  // Back and Escape close the panel, which the page draws only while it is open, as "Done" does;
-  // a panel on its way out (inert while it leaves) is closed already, and leaves Escape to what is
-  // under it.
+  // Back and Escape close the panel while it is open, as "Done" does; a panel on its way out is
+  // closed already, and leaves Escape to what is under it.
   const surface = closesOnBack(
     'library.filters',
-    () => true,
-    () => close(),
-    { hidden: () => panel?.inert === true }
+    () => open,
+    () => close()
   );
 
   /** Clears every chip, the game and the order; the search stays. Its button goes with them. */
@@ -266,10 +475,10 @@
 
   function pressedOutside(event: MouseEvent) {
     const path = event.composedPath();
-    // A panel on its way out (inert while it leaves) is closed already.
+    // A panel on its way out is closed already.
     if (
+      !open ||
       panel === null ||
-      panel.inert ||
       path.includes(panel) ||
       (button !== null && path.includes(button))
     )
@@ -301,159 +510,182 @@
   {/each}
 {/snippet}
 
-<div
-  class="library-filters"
-  {id}
-  role="group"
-  aria-label={t('library:filters_label')}
-  bind:this={panel}
-  transition:move
->
-  {@render top?.()}
-  <div class="library-filter-line">
-    {#if sort}
-      <div class={['library-filter-short', 'library-filter-first']}>
-        <span class="library-filter-name">{t('library:sort_by')}</span>
-        <MultipleOptionSlider
-          label={t('library:sort_label')}
-          style={SEGMENTED}
-          options={[
-            { value: 'best', text: t('library:sort_best'), color: accent },
-            { value: 'newest', text: t('library:sort_newest'), color: accent },
-          ]}
-          selected={view.order}
-          onChange={(order) => onChange({ ...view, order })}
-        />
-      </div>
+<!-- The button's face as it is while open, copied onto the shape where the button is. -->
+{#snippet face()}
+  <span class="library-filters-face">
+    <IconFilter aria-hidden="true" />
+    <span>{t('library:filters')}</span>
+    {#if chosen > 0}
+      <span class="library-filters-face-count">{counts.format(chosen)}</span>
     {/if}
-    <div class={['library-filter-short', { 'library-filter-first': !sort }]}>
-      <span class="library-filter-name">{t('library:game')}</span>
-      <MultipleOptionSlider
-        label={t('library:game')}
-        style={SEGMENTED}
-        options={[
-          { value: 'this', text: APP_NAMES[game], color: accent },
-          { value: 'all', text: t('library:all_games'), color: accent },
-        ]}
-        selected={view.allGames ? 'all' : 'this'}
-        onChange={(value) => onChange({ ...view, allGames: value === 'all' })}
-      />
-    </div>
-    <div class="library-filter-short">
-      <span class="library-filter-name">{t('library:kind')}</span>
-      <div class="library-chips" {@attach showFirstChosen}>
-        {#each PUBLISHED_KINDS as kind (kind)}
+  </span>
+{/snippet}
+
+{#if drawn}
+  <!-- While it closes, it takes no press and no focus. -->
+  <div
+    class={['library-filters', shaped && 'library-filters-shaped']}
+    {id}
+    role="group"
+    aria-label={t('library:filters_label')}
+    inert={!open}
+    bind:this={panel}
+    style:--library-filters-r-left="{corners.left}px"
+    style:--library-filters-r-right="{corners.right}px"
+    transition:move
+  >
+    {#if shape}
+      <JoinedShape {shape} {face} {faceFrom} />
+    {/if}
+    <div class="library-filters-body" bind:this={body}>
+      {@render top?.()}
+      <div class="library-filter-line">
+        {#if sort}
+          <div class={['library-filter-short', 'library-filter-first']}>
+            <span class="library-filter-name">{t('library:sort_by')}</span>
+            <MultipleOptionSlider
+              label={t('library:sort_label')}
+              style={SEGMENTED}
+              options={[
+                { value: 'best', text: t('library:sort_best'), color: accent },
+                { value: 'newest', text: t('library:sort_newest'), color: accent },
+              ]}
+              selected={view.order}
+              onChange={(order) => onChange({ ...view, order })}
+            />
+          </div>
+        {/if}
+        <div class={['library-filter-short', { 'library-filter-first': !sort }]}>
+          <span class="library-filter-name">{t('library:game')}</span>
+          <MultipleOptionSlider
+            label={t('library:game')}
+            style={SEGMENTED}
+            options={[
+              { value: 'this', text: APP_NAMES[game], color: accent },
+              { value: 'all', text: t('library:all_games'), color: accent },
+            ]}
+            selected={view.allGames ? 'all' : 'this'}
+            onChange={(value) => onChange({ ...view, allGames: value === 'all' })}
+          />
+        </div>
+        <div class="library-filter-short">
+          <span class="library-filter-name">{t('library:kind')}</span>
+          <div class="library-chips" {@attach showFirstChosen}>
+            {#each PUBLISHED_KINDS as kind (kind)}
+              <Chip
+                on={view.kinds.includes(kind)}
+                onclick={() =>
+                  onChange({ ...view, kinds: toggled(view.kinds, kind, PUBLISHED_KINDS) })}
+              >
+                {t(`library:kind_${kind}`)}
+              </Chip>
+            {/each}
+          </div>
+        </div>
+        <div class="library-filter-short">
           <Chip
-            on={view.kinds.includes(kind)}
-            onclick={() => onChange({ ...view, kinds: toggled(view.kinds, kind, PUBLISHED_KINDS) })}
+            on={view.playable}
+            title={t('library:playable_hint')}
+            onclick={() => onChange({ ...view, playable: !view.playable })}
           >
-            {t(`library:kind_${kind}`)}
+            {t('library:playable')}
           </Chip>
-        {/each}
+        </div>
+      </div>
+      <div class="library-filter">
+        <span class="library-filter-name">{t('library:complexity')}</span>
+        <div class="library-chips" {@attach showFirstChosen}>
+          {#each COMPLEXITY_LEVELS as level (level)}
+            <Chip
+              on={view.complexity.includes(level)}
+              onclick={() =>
+                onChange({
+                  ...view,
+                  complexity: toggled(view.complexity, level, COMPLEXITY_LEVELS),
+                })}
+            >
+              <ComplexityMark {level} tooltip={false} />
+              {t(`library:complexity_level.${COMPLEXITY_WORDS[level]}`)}
+            </Chip>
+          {/each}
+        </div>
+      </div>
+      <div class="library-filter">
+        <span class="library-filter-name">{t('library:length')}</span>
+        <div class="library-chips" {@attach showFirstChosen}>
+          {#each LENGTH_RANGES as range (range)}
+            <Chip
+              on={view.lengths.includes(range)}
+              onclick={() =>
+                onChange({ ...view, lengths: toggled(view.lengths, range, LENGTH_RANGES) })}
+            >
+              {t(`library:length_range.${range}`)}
+            </Chip>
+          {/each}
+        </div>
+      </div>
+      <div class="library-filter">
+        <span class="library-filter-name">{t('library:instruments')}</span>
+        <div class="library-chips" {@attach showFirstChosen}>
+          {@render instrumentChips(offered(own, 0))}
+          {#if othersShown.length > 0}
+            <span class="library-filter-game">{APP_NAMES[other]}</span>
+            {@render instrumentChips(othersShown)}
+          {/if}
+          {@render instrumentChips(unknownChosen)}
+          {#if hidden > 0}
+            <button
+              type="button"
+              class="library-filter-more"
+              aria-expanded={allInstruments}
+              onclick={() => (allInstruments = !allInstruments)}
+            >
+              {allInstruments
+                ? t('library:instruments_fewer')
+                : t('library:instruments_all', {
+                    number: new Intl.NumberFormat(language()).format(
+                      own.length + (view.allGames ? others.length : 0)
+                    ),
+                  })}
+            </button>
+          {/if}
+        </div>
+      </div>
+      <div class="library-filter">
+        <span class="library-filter-name">{t('library:categories')}</span>
+        <div class="library-chips" {@attach showFirstChosen}>
+          {#each SONG_CATEGORIES as category (category)}
+            <Chip
+              on={view.categories.includes(category)}
+              onclick={() =>
+                onChange({
+                  ...view,
+                  categories: toggled(view.categories, category, SONG_CATEGORIES),
+                })}
+            >
+              {t(`library:category.${category}`)}
+            </Chip>
+          {/each}
+        </div>
+      </div>
+      <div class="library-filters-foot">
+        {#if matching !== undefined}
+          <span class="library-tray-matching">{matching}</span>
+        {/if}
+        <div class="library-tray-buttons">
+          {#if clearable}
+            <button type="button" class="library-clear" onclick={() => void clearAll()}>
+              {t('library:clear_all')}
+            </button>
+          {/if}
+          <button type="button" class="library-tray-done" onclick={close}>
+            {t('common:done')}
+          </button>
+        </div>
       </div>
     </div>
-    <div class="library-filter-short">
-      <Chip
-        on={view.playable}
-        title={t('library:playable_hint')}
-        onclick={() => onChange({ ...view, playable: !view.playable })}
-      >
-        {t('library:playable')}
-      </Chip>
-    </div>
   </div>
-  <div class="library-filter">
-    <span class="library-filter-name">{t('library:complexity')}</span>
-    <div class="library-chips" {@attach showFirstChosen}>
-      {#each COMPLEXITY_LEVELS as level (level)}
-        <Chip
-          on={view.complexity.includes(level)}
-          onclick={() =>
-            onChange({
-              ...view,
-              complexity: toggled(view.complexity, level, COMPLEXITY_LEVELS),
-            })}
-        >
-          <ComplexityMark {level} tooltip={false} />
-          {t(`library:complexity_level.${COMPLEXITY_WORDS[level]}`)}
-        </Chip>
-      {/each}
-    </div>
-  </div>
-  <div class="library-filter">
-    <span class="library-filter-name">{t('library:length')}</span>
-    <div class="library-chips" {@attach showFirstChosen}>
-      {#each LENGTH_RANGES as range (range)}
-        <Chip
-          on={view.lengths.includes(range)}
-          onclick={() =>
-            onChange({ ...view, lengths: toggled(view.lengths, range, LENGTH_RANGES) })}
-        >
-          {t(`library:length_range.${range}`)}
-        </Chip>
-      {/each}
-    </div>
-  </div>
-  <div class="library-filter">
-    <span class="library-filter-name">{t('library:instruments')}</span>
-    <div class="library-chips" {@attach showFirstChosen}>
-      {@render instrumentChips(offered(own, 0))}
-      {#if othersShown.length > 0}
-        <span class="library-filter-game">{APP_NAMES[other]}</span>
-        {@render instrumentChips(othersShown)}
-      {/if}
-      {@render instrumentChips(unknownChosen)}
-      {#if hidden > 0}
-        <button
-          type="button"
-          class="library-filter-more"
-          aria-expanded={allInstruments}
-          onclick={() => (allInstruments = !allInstruments)}
-        >
-          {allInstruments
-            ? t('library:instruments_fewer')
-            : t('library:instruments_all', {
-                number: new Intl.NumberFormat(language()).format(
-                  own.length + (view.allGames ? others.length : 0)
-                ),
-              })}
-        </button>
-      {/if}
-    </div>
-  </div>
-  <div class="library-filter">
-    <span class="library-filter-name">{t('library:categories')}</span>
-    <div class="library-chips" {@attach showFirstChosen}>
-      {#each SONG_CATEGORIES as category (category)}
-        <Chip
-          on={view.categories.includes(category)}
-          onclick={() =>
-            onChange({
-              ...view,
-              categories: toggled(view.categories, category, SONG_CATEGORIES),
-            })}
-        >
-          {t(`library:category.${category}`)}
-        </Chip>
-      {/each}
-    </div>
-  </div>
-  <div class="library-filters-foot">
-    {#if matching !== undefined}
-      <span class="library-tray-matching">{matching}</span>
-    {/if}
-    <div class="library-tray-buttons">
-      {#if clearable}
-        <button type="button" class="library-clear" onclick={() => void clearAll()}>
-          {t('library:clear_all')}
-        </button>
-      {/if}
-      <button type="button" class="library-tray-done" onclick={close}>
-        {t('common:done')}
-      </button>
-    </div>
-  </div>
-</div>
+{/if}
 
 <style>
   /* Floats under the positioned element the page places it in, over what follows. It grows out
@@ -461,33 +693,91 @@
      colour only (--primary-rgb carries no alpha: a theme whose primary is see-through would
      otherwise multiply into the fill), a step darker, and is see-through by this panel's own
      measure. The two knobs: how much of that colour the fill is, and how much what is under it is
-     blurred, from the first frame of the opening to the last of the closing, never animated. */
+     blurred, from the first frame of the opening to the last of the closing, never animated.
+     Open, it is one shape with its button (fit(), JoinedShape), which draws its fill, blur, edge
+     and shadow round both: its own are for where no shape is drawn. Its two corners beside the
+     neck are the shape's. */
   .library-filters {
     --library-filters-fill: 88%;
     --library-filters-blur: 6px;
+    --library-filters-bg: color-mix(
+      in srgb,
+      color-mix(in srgb, rgb(var(--primary-rgb)) 90%, black) var(--library-filters-fill),
+      transparent
+    );
+    --library-filters-shadow: 0 1.625rem 3.375rem -1rem rgba(0, 0, 0, 0.85);
     position: absolute;
     z-index: 2;
     top: 100%;
     left: 0;
     right: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
     box-sizing: border-box;
     margin-top: 0.5rem;
     padding: 1rem 1.125rem 0.875rem;
     border: 1px solid var(--secondary);
     border-radius: 0.875rem;
-    background-color: color-mix(
-      in srgb,
-      color-mix(in srgb, rgb(var(--primary-rgb)) 90%, black) var(--library-filters-fill),
-      transparent
-    );
+    background-color: var(--library-filters-bg);
     color: var(--primary-text);
-    box-shadow: 0 1.625rem 3.375rem -1rem rgba(0, 0, 0, 0.85);
+    box-shadow: var(--library-filters-shadow);
     transform-origin: top right;
     -webkit-backdrop-filter: blur(var(--library-filters-blur));
     backdrop-filter: blur(var(--library-filters-blur));
+  }
+
+  .library-filters-shaped {
+    --shape-bg: var(--library-filters-bg);
+    --shape-blur: blur(var(--library-filters-blur));
+    --shape-edge: var(--secondary);
+    --shape-shadow: var(--library-filters-shadow);
+    border-color: transparent;
+    border-top-left-radius: var(--library-filters-r-left);
+    border-top-right-radius: var(--library-filters-r-right);
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* What it holds, over the shape. */
+  .library-filters-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* The copy of the button's face on the shape: its icon, word and count where the button's are
+     (both centred in the same box), as LibraryPage's and SongSearchBar's Filters buttons draw them,
+     in the accent, as an open dropdown's button is. */
+  .library-filters-face {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    width: 100%;
+    height: 100%;
+    color: var(--accent);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .library-filters-face :global(svg) {
+    flex-shrink: 0;
+    font-size: 1.25rem;
+  }
+
+  .library-filters-face-count {
+    min-width: 1.375rem;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.8125rem;
+    font-weight: 800;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1.375rem;
+    text-align: center;
   }
 
   /* The order, the game and the kind share the first line where they fit; each other group is a
@@ -690,7 +980,7 @@
      sideways: under a finger with no bar, the chip cut at the edge says there is more; under a
      mouse in the accent's thin bar, which it drags. */
   @media screen and (max-height: 500px) {
-    .library-filters {
+    .library-filters-body {
       gap: 0.375rem;
     }
 

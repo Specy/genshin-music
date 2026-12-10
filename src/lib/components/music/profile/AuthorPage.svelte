@@ -6,8 +6,11 @@
    * header card with the banner art, holding the picture, the name with the @handle beside it, the
    * links, the description cut after four lines and the "⋯" menu (Share, which copies the address
    * of this page, and Report); then the author's totals beside
-   * the order (Best or Newest), and their songs of every game as the library's cards, two to a row
-   * (one on a phone held upright), paged with "Show more". One's own profile has "Edit"; before it
+   * the order (Best or Newest), the Song Library's search and Filters (SongSearchBar, LibraryFilters
+   * without its order), and their songs as the library's cards, two to a row (one on a phone held
+   * upright), paged with "Show more": the App's own game's first, every game's when the Filters ask,
+   * and the totals of the songs the search and filters keep. What is chosen lasts while the page is
+   * open. One's own profile has "Edit"; before it
    * is public, the line that says so and "Set up my profile". The way back to the Song Library is
    * the route's. Loaded only while the music switch is on (MusicOnly, in
    * src/routes/[library=library]/author/[id]/[[slug]]).
@@ -36,6 +39,9 @@
   import ProfilePicture from '../ProfilePicture.svelte';
   import SongMenuRow from '../library/SongMenuRow.svelte';
   import SongCard from '../library/SongCard.svelte';
+  import LibraryFilters from '../library/LibraryFilters.svelte';
+  import SongSearchBar from '../library/SongSearchBar.svelte';
+  import ChosenFilters from '../library/ChosenFilters.svelte';
   import ReaderCheck from '../library/ReaderCheck.svelte';
   import { authorName, listenKeyOf, shownCount } from '../library/LibrarySongRow.svelte';
   import BannerArt from '../../theme/BannerArt.svelte';
@@ -50,7 +56,6 @@
   import {
     LIBRARY_PAGE_DEFAULT,
     type AuthorPage,
-    type LibraryOrder,
     type LibrarySong,
     type MusicError,
     type ProfileLink,
@@ -69,6 +74,15 @@
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import { authorLd, shortDescription } from '$lib/music/library/structuredData';
   import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
+  import {
+    authorQueryOf,
+    EMPTY_VIEW,
+    filtersChosen,
+    readSearch,
+    viewKey,
+    withoutFilters,
+    type LibraryView,
+  } from '$lib/music/library/view';
   import { language, t } from '$i18n/binding.svelte';
   import { tabChosen } from '$lib/telemetry/surfaces';
   import { emit } from '$lib/telemetry';
@@ -102,25 +116,35 @@
     short: new Intl.NumberFormat(language(), { notation: 'compact', maximumFractionDigits: 1 }),
   });
 
+  /** How long the search waits after the last key before it reads. */
+  const SEARCH_WAIT_MS = 400;
+
   /** The profile the address names; null for an address that names none the service could know. */
   const id = $derived(readProfileIdParam(page.params.id));
-  let order = $state<LibraryOrder>('best');
+  /** The order, the search and the Song Library's filters: the App's own game first. */
+  let view = $state<LibraryView>(EMPTY_VIEW);
+  const order = $derived(view.order);
+  /** What is typed in the search, read after a pause in typing (each read is a search). */
+  let typed = $state('');
+  let filtersOpen = $state(false);
+  let filtersButton = $state<HTMLButtonElement | null>(null);
+  const chosen = $derived(filtersChosen(view));
+  /** Whether the page asks for its first view, the one the route's load read for the server. */
+  const first = $derived(viewKey(view) === viewKey(EMPTY_VIEW));
   /** Raised to read the first page again: "Try again", back online, a cursor no longer valid. */
   let reads = $state(0);
   let requests = 0;
   /** The number of the newest request of a first page: an answer to an older one is never shown. */
   const request = $derived.by(() => {
     void id;
-    void order;
+    void viewKey(view);
     void reads;
     void music.service;
     return ++requests;
   });
   let answer = $state.raw<{ readonly request: number; readonly listed: Listed } | null>(null);
   const fromServer = $derived(
-    initial !== null && initial.author.id === id && order === 'best' && answer === null
-      ? initial
-      : null
+    initial !== null && initial.author.id === id && first && answer === null ? initial : null
   );
   const shown: Shown = $derived(
     id === null
@@ -176,11 +200,31 @@
     const asked = {
       request,
       id: untrack(() => id),
-      order: untrack(() => order),
+      view: untrack(() => view),
       service: untrack(() => music.service),
     };
     untrack(() => void readFirst(asked));
   });
+
+  // What is typed is searched once typing pauses, or at once with Enter (search).
+  $effect(() => {
+    const now = typed;
+    const timer = setTimeout(() => search(now), SEARCH_WAIT_MS);
+    return () => clearTimeout(timer);
+  });
+
+  /** Searches `text`, as the library reads a search (readSearch), unless it is searched already. */
+  function search(text: string) {
+    const next = readSearch(text);
+    if (next !== untrack(() => view.search)) view = { ...untrack(() => view), search: next };
+  }
+
+  /** Changes the filters from a control that the change takes away: the focus goes to Filters. */
+  async function showFromGone(next: LibraryView) {
+    view = next;
+    await tick();
+    filtersButton?.focus();
+  }
 
   // The author shown, counted once as their profile first shows (library.author.viewed).
   let viewed: string | null = null;
@@ -199,7 +243,7 @@
   async function readFirst(asked: {
     request: number;
     id: string | null;
-    order: LibraryOrder;
+    view: LibraryView;
     service: typeof music.service;
   }) {
     if (asked.service === null || asked.id === null) return;
@@ -207,7 +251,7 @@
       !initialTaken &&
       initial !== null &&
       initial.author.id === asked.id &&
-      asked.order === 'best'
+      viewKey(asked.view) === viewKey(EMPTY_VIEW)
     ) {
       initialTaken = true;
       remember(initial.songs);
@@ -220,11 +264,9 @@
     }
     let listed: Listed;
     try {
-      const got = await asked.service.public.authors.get({
-        id: asked.id,
-        order: asked.order,
-        limit: LIBRARY_PAGE_DEFAULT,
-      });
+      const got = await asked.service.public.authors.get(
+        authorQueryOf(asked.id, asked.view, appGame)
+      );
       listed = got.ok
         ? {
             kind: 'ready',
@@ -249,7 +291,7 @@
     if (service === null || id === null || shown.kind !== 'ready' || moreLoading) return;
     if (shown.next === null) return;
     const asked = { request, listed: shown };
-    const input = { id, order, cursor: shown.next, limit: LIBRARY_PAGE_DEFAULT };
+    const input = authorQueryOf(id, view, appGame, shown.next);
     more = { request: asked.request, failed: false };
     // It belongs to the first page it continues: dropped once another is asked or the page is left.
     const still = () => alive && asked.request === request && answer?.listed === asked.listed;
@@ -527,8 +569,8 @@
       </div>
     {/if}
 
-    <!-- The author's totals, of every game; the order stands where the design draws Filters, which
-         an author's page does not have (AuthorPageInput takes paging only). -->
+    <!-- The author's totals, of the songs the search and filters keep, and the order; under them the
+         Song Library's search and Filters, whose panel floats over the songs. -->
     <div class="author-songs-head">
       <div class="author-totals">
         <h3 class="author-songs-title">
@@ -550,16 +592,67 @@
           { value: 'newest', text: t('library:sort_newest'), color: accent },
         ]}
         selected={order}
-        onChange={(chosen) => {
-          order = chosen;
-          tabChosen('author', chosen);
+        onChange={(picked) => {
+          view = { ...view, order: picked };
+          tabChosen('author', picked);
         }}
       />
     </div>
+    <div class="author-search">
+      <SongSearchBar
+        bind:typed
+        bind:open={filtersOpen}
+        bind:button={filtersButton}
+        {chosen}
+        busy={shown.kind === 'loading'}
+        controls="author-filters"
+        onEnter={() => search(typed)}
+      >
+        {#snippet panel()}
+          <LibraryFilters
+            open={filtersOpen}
+            id="author-filters"
+            {view}
+            game={appGame ?? 'genshin'}
+            sort={false}
+            onChange={(next) => (view = next)}
+            onClose={() => (filtersOpen = false)}
+            button={filtersButton}
+            matching={shown.kind === 'ready'
+              ? t('library:matching', { number: numbers.whole.format(shown.author.songs) })
+              : undefined}
+          />
+        {/snippet}
+      </SongSearchBar>
+      {#if !filtersOpen}
+        <ChosenFilters {view} onChange={(next) => (view = next)} fallback={filtersButton} />
+      {/if}
+    </div>
     <div class="author-list" aria-busy={shown.kind === 'loading'} bind:this={list}>
       {#if shown.kind === 'ready'}
-        {#if shown.songs.length === 0}
+        {#if shown.songs.length === 0 && view.allGames && chosen === 1 && view.search === ''}
           <div class="author-muted glass-plain">{t('profile:no_songs')}</div>
+        {:else if shown.songs.length === 0}
+          <!-- Nothing of this game, or nothing the search and filters keep. -->
+          <div class="author-none glass-plain">
+            <span>
+              {view.search !== ''
+                ? `${t('library:no_results')} ${t('library:try_another_search')}`
+                : t('library:no_results')}
+            </span>
+            <div class="author-none-buttons">
+              {#if chosen > (view.allGames ? 1 : 0)}
+                <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
+                  {t('library:clear_filters')}
+                </AppButton>
+              {/if}
+              {#if !view.allGames}
+                <AppButton onclick={() => void showFromGone({ ...view, allGames: true })}>
+                  {t('library:show_all_games')}
+                </AppButton>
+              {/if}
+            </div>
+          </div>
         {:else}
           <ul class="author-rows" aria-label={t('library:songs_label')}>
             {#each shown.songs as song (song.id)}
@@ -957,6 +1050,32 @@
     border-radius: var(--radius-card);
     color: var(--text-quiet);
     font-weight: 500;
+  }
+
+  /* The search and Filters, closer to the totals than the page's gap, with the chosen filters. */
+  .author-search {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: -0.25rem;
+  }
+
+  /* No song kept: why, and what widens the songs again. */
+  .author-none {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-card);
+    font-weight: 500;
+  }
+
+  .author-none-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   /* The mini player's own buttons, given to it by this page: Open and Download. */

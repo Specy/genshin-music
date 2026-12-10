@@ -3,9 +3,10 @@
 <script lang="ts">
   /**
    * Your published songs while they load: the page's own header, as it will stand, and pale shapes
-   * of the line under it, the card of totals and three songs' cards, laid out and sized as the page
-   * lays them out, so that nothing jumps when the songs come. Shown by the route until the start
-   * ends and by OwnSongsPage until the songs are read, so the two show one shape.
+   * of the search and Filters (SongSearchBar), the line under them, the card of totals and three
+   * songs' cards, laid out and sized as the page lays them out, so that nothing jumps when the
+   * songs come. Shown by the route until the start ends and by OwnSongsPage until the songs are
+   * read, so the two show one shape.
    */
   import { t } from '$i18n/binding.svelte';
   import PageHeader from './PageHeader.svelte';
@@ -17,6 +18,10 @@
     title={t('own_songs:page_title')}
   />
   <div class="placeholder-shapes" aria-hidden="true">
+    <div class="placeholder-search-row">
+      <div class={['placeholder-search', 'glass-plain']}></div>
+      <div class={['placeholder-filters', 'glass-plain']}></div>
+    </div>
     <div class="placeholder-block placeholder-period"></div>
     <div class={['placeholder-card', 'glass-plain']}>
       <div class="placeholder-chart">
@@ -57,6 +62,31 @@
   .placeholder-block {
     border-radius: 0.5rem;
     background-color: var(--inner-tile);
+  }
+
+  /* The search and Filters, empty, sized and edged as SongSearchBar draws them: Filters its icon
+     and word, about as wide as in English. */
+  .placeholder-search-row {
+    display: flex;
+    gap: 0.75rem;
+  }
+
+  .placeholder-search,
+  .placeholder-filters {
+    box-sizing: border-box;
+    height: 3.25rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 16%, transparent);
+    border-radius: 0.75rem;
+    box-shadow: none;
+  }
+
+  .placeholder-search {
+    flex: 1 1 13.75rem;
+    min-width: 0;
+  }
+
+  .placeholder-filters {
+    flex: 0 0 7.75rem;
   }
 
   /* "Charts show the last 30 days", a pill. */
@@ -148,6 +178,15 @@
     .own-figures-placeholder,
     .placeholder-shapes {
       gap: 0.75rem;
+    }
+
+    /* Filters is its icon alone, a square. */
+    .placeholder-search-row {
+      gap: 0.625rem;
+    }
+
+    .placeholder-filters {
+      flex-basis: 3.25rem;
     }
 
     /* The facts take two lines on a phone. */

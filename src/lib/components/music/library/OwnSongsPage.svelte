@@ -39,15 +39,10 @@
   import IconRemix from '~icons/lucide/git-fork';
   import IconTriangleAlert from '~icons/lucide/triangle-alert';
   import IconWifi from '~icons/fa6-solid/wifi';
-  import IconSearch from '~icons/lucide/search';
-  import IconXmark from '~icons/lucide/x';
-  import IconFilter from '~icons/lucide/funnel';
-  import IconSpinner from '~icons/fa6-solid/spinner';
   import { game } from '$game';
   import Card from '../../layout/Card.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
-  import Chip from '../../inputs/Chip.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
@@ -55,7 +50,9 @@
   import DownloadsChart from './DownloadsChart.svelte';
   import PageHeader from './PageHeader.svelte';
   import OwnSongMenu from './OwnSongMenu.svelte';
-  import LibraryFilters, { chosenChipsOf } from './LibraryFilters.svelte';
+  import LibraryFilters from './LibraryFilters.svelte';
+  import SongSearchBar from './SongSearchBar.svelte';
+  import ChosenFilters from './ChosenFilters.svelte';
   import { GAME_MARKS } from './LibrarySongRow.svelte';
   import { songPageOf } from '$lib/music/library/addresses';
   import { musicGameOf } from '$lib/music/accountView';
@@ -63,7 +60,7 @@
   import { accountStore } from '$stores/AccountStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { music, startMusic } from '$lib/music/switch.svelte';
-  import { FIGURES_DAYS, LIBRARY_SEARCH_MAX, OWN_PUBLISHED_LIST_MAX } from '$lib/music/contract';
+  import { FIGURES_DAYS, OWN_PUBLISHED_LIST_MAX } from '$lib/music/contract';
   import {
     EMPTY_VIEW,
     filtersChosen,
@@ -129,7 +126,6 @@
   let view = $state<LibraryView>(EMPTY_VIEW);
   let filtersOpen = $state(false);
   let filtersButton = $state<HTMLButtonElement | null>(null);
-  let chosenLine = $state<HTMLDivElement | null>(null);
   /** What the filters read of each song that its figures do not carry. */
   const facts = new OwnFacts();
   const changes = $derived(account === null ? 0 : changesOf(account));
@@ -139,7 +135,6 @@
     songs.filter((song) => ownSongShown(song, view, appGame, words, facts.byId))
   );
   const chosen = $derived(filtersChosen(view));
-  const chosenChips = $derived(chosenChipsOf(view));
   /**
    * The facts a chosen filter needs, while none were read: 'loading' while they are read (the list
    * waits), 'failed' when they did not come; null when nothing waits for them.
@@ -192,14 +187,6 @@
     view = next;
     await tick();
     filtersButton?.focus();
-  }
-
-  /** Takes away the chosen chip at `index`: the focus goes to the chip after it, or before it. */
-  async function removeChip(index: number, next: LibraryView) {
-    view = next;
-    await tick();
-    const chips = chosenLine?.querySelectorAll<HTMLElement>('.own-figures-chosen-chips .chip');
-    (chips?.item(index) ?? chips?.item(index - 1) ?? filtersButton)?.focus();
   }
 
   /** What the panel's foot says of the songs that match. */
@@ -362,61 +349,17 @@
   <div class="own-figures">
     {@render heading()}
     <!-- The Song Library's search and Filters; the filters' panel floats under them, over the cards. -->
-    <div class="own-figures-top">
-      <div class="own-figures-search-row">
-        <div
-          class={['own-figures-search', 'glass', { 'own-figures-search-on': typed !== '' }]}
-          role="search"
-        >
-          <span class="own-figures-search-glass" aria-hidden="true">
-            {#if factsMissing === 'loading'}
-              <IconSpinner class="own-figures-spinner" />
-            {:else}
-              <IconSearch />
-            {/if}
-          </span>
-          <input
-            type="search"
-            enterkeyhint="search"
-            maxlength={LIBRARY_SEARCH_MAX}
-            placeholder={t('library:search_placeholder_short')}
-            aria-label={t('library:search_placeholder_short')}
-            value={typed}
-            oninput={(event) => (typed = event.currentTarget.value)}
-          />
-          {#if typed !== ''}
-            <button
-              type="button"
-              class={['own-figures-search-clear', hasTooltip(true)]}
-              aria-label={t('library:clear_search')}
-              onclick={() => (typed = '')}
-            >
-              <IconXmark />
-              <Tooltip style="right:0;white-space:nowrap">{t('library:clear_search')}</Tooltip>
-            </button>
-          {/if}
-        </div>
-        <button
-          type="button"
-          bind:this={filtersButton}
-          class={[
-            'own-figures-filters-button',
-            'glass',
-            { 'own-figures-filters-button-open': filtersOpen },
-          ]}
-          aria-expanded={filtersOpen}
-          aria-controls="{id}-filters"
-          onclick={() => (filtersOpen = !filtersOpen)}
-        >
-          <IconFilter aria-hidden="true" />
-          <span class="own-figures-filters-word">{t('library:filters')}</span>
-          {#if chosen > 0}
-            <span class="own-figures-filters-count">{numbers.whole.format(chosen)}</span>
-          {/if}
-        </button>
-      </div>
-      {#if filtersOpen}
+    <SongSearchBar
+      bind:typed
+      bind:open={filtersOpen}
+      bind:button={filtersButton}
+      {chosen}
+      busy={factsMissing === 'loading'}
+      controls="{id}-filters"
+    >
+      {#snippet panel()}
         <LibraryFilters
+          open={filtersOpen}
           id="{id}-filters"
           {view}
           game={appGame ?? 'genshin'}
@@ -426,29 +369,10 @@
           button={filtersButton}
           {matching}
         />
-      {/if}
-    </div>
-    {#if !filtersOpen && chosen > 0}
-      <div class="own-figures-chosen" bind:this={chosenLine}>
-        <div class="own-figures-chosen-chips">
-          {#each chosenChips as chip, index (chip.id)}
-            <Chip
-              removable
-              ariaLabel={t('library:remove_filter', { filter: chip.text })}
-              onclick={() => void removeChip(index, chip.next)}
-            >
-              {chip.text}
-            </Chip>
-          {/each}
-        </div>
-        <button
-          type="button"
-          class="own-figures-clear"
-          onclick={() => void showFromGone(withoutFilters(view))}
-        >
-          {t('library:clear')}
-        </button>
-      </div>
+      {/snippet}
+    </SongSearchBar>
+    {#if !filtersOpen}
+      <ChosenFilters {view} onChange={(next) => (view = next)} fallback={filtersButton} />
     {/if}
     <div class="own-figures-toolbar">
       {@render period()}
@@ -881,6 +805,7 @@
 
 <style>
   .own-figures {
+    --chosen-filters-pull: -0.25rem;
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -978,213 +903,9 @@
     font-weight: 600;
   }
 
-  /* The Song Library's search and Filters, drawn as its own (LibraryPage.svelte, which keeps its
-     copy: on a phone held sideways its header's parts and these share one line). Positioned and
-     over the cards, for the filters' panel that floats under them. */
-  .own-figures-top {
-    position: relative;
-    z-index: 6;
-  }
-
-  .own-figures-search-row {
-    display: flex;
-    gap: 0.75rem;
-    min-width: 0;
-  }
-
-  .own-figures-search,
-  .own-figures-filters-button {
-    box-sizing: border-box;
-    height: 3.25rem;
-    border: 1px solid color-mix(in srgb, var(--primary-text) 16%, transparent);
-    border-radius: 0.75rem;
-  }
-
-  .own-figures-search {
-    display: flex;
-    flex: 1 1 13.75rem;
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-    padding: 0 0.375rem 0 1rem;
-  }
-
-  .own-figures-search-on {
-    border-color: var(--icon-color);
-  }
-
-  .own-figures-search:focus-within {
-    outline: 2px solid var(--icon-color);
-    outline-offset: 2px;
-  }
-
-  .own-figures-search-glass {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 1.375rem;
-    height: 1.375rem;
-    color: var(--icon-color);
-    font-size: 1.375rem;
-  }
-
-  .own-figures-search-glass :global(.own-figures-spinner) {
-    animation: own-figures-spin 1.2s linear infinite;
-  }
-
-  @keyframes own-figures-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .own-figures-search input {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    padding: 0;
-    border: none;
-    outline: none;
-    background-color: transparent;
-    color: inherit;
-    font-size: 1.125rem;
-    font-weight: 600;
-    text-overflow: ellipsis;
-  }
-
-  .own-figures-search input::placeholder {
-    color: inherit;
-    opacity: 0.8;
-  }
-
-  .own-figures-search input::-webkit-search-cancel-button {
-    display: none;
-  }
-
-  .own-figures-search-clear {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    padding: 0;
-    border: none;
-    border-radius: 0.5rem;
-    background-color: transparent;
-    color: inherit;
-    font-size: 1.25rem;
-    cursor: pointer;
-  }
-
-  .own-figures-filters-button {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0 1.125rem;
-    color: inherit;
-    font-size: 1.0625rem;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .own-figures-filters-button :global(svg) {
-    flex-shrink: 0;
-    font-size: 1.25rem;
-  }
-
-  .own-figures-filters-button-open {
-    border-color: var(--icon-color);
-  }
-
-  .own-figures-filters-count {
-    min-width: 1.375rem;
-    padding: 0 0.375rem;
-    border-radius: 999px;
-    background-color: var(--icon-color);
-    color: var(--icon-color-text);
-    font-size: 0.8125rem;
-    font-weight: 800;
-    font-variant-numeric: lining-nums tabular-nums;
-    line-height: 1.375rem;
-    text-align: center;
-  }
-
-  .own-figures-filters-button:focus-visible,
-  .own-figures-search-clear:focus-visible,
-  .own-figures-clear:focus-visible {
-    outline: 2px solid var(--icon-color);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) {
-    .own-figures-search-clear:hover,
-    .own-figures-clear:hover {
-      filter: brightness(1.1);
-    }
-
-    .own-figures-filters-button:hover {
-      background-color: var(--glass-hover);
-    }
-  }
-
-  /* The chosen filters while the panel is closed, on one line: it scrolls sideways rather than
-     grow. Upright, height is not what runs out: they wrap rather than scroll. */
-  .own-figures-chosen {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    margin-top: -0.25rem;
-  }
-
-  .own-figures-chosen-chips {
-    display: flex;
-    flex: 1;
-    gap: 0.5rem;
-    min-width: 0;
-    padding: 0.125rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .own-figures-chosen-chips :global(.chip) {
-    max-width: 16rem;
-  }
-
-  .own-figures-clear {
-    flex-shrink: 0;
-    min-height: 2.75rem;
-    padding: 0 0.625rem;
-    border: none;
-    border-radius: 0.5rem;
-    background-color: transparent;
-    color: var(--background-text);
-    font-size: 0.96875rem;
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
-    cursor: pointer;
-  }
-
-  @media screen and (orientation: portrait) {
-    .own-figures-chosen-chips {
-      flex-wrap: wrap;
-      overflow-x: visible;
-    }
-  }
-
   /* As tall as the card of totals, while the facts a filter needs are read. */
   .own-figures-waiting {
     min-height: 12.6875rem;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .own-figures-search-glass :global(.own-figures-spinner) {
-      animation: none;
-    }
   }
 
   /* A card as the Song Library's (SongCard.svelte) and the account page's: the glass with the App's
@@ -1707,46 +1428,6 @@
   @media only screen and (max-width: 920px) {
     .own-figures {
       gap: 0.75rem;
-    }
-
-    /* Filters is its icon, its word kept for screen readers, as in the Song Library. */
-    .own-figures-search-row {
-      gap: 0.625rem;
-    }
-
-    .own-figures-search input {
-      font-size: 1rem;
-    }
-
-    .own-figures-filters-button {
-      position: relative;
-      justify-content: center;
-      width: 3.25rem;
-      padding: 0;
-    }
-
-    .own-figures-filters-button :global(svg) {
-      font-size: 1.375rem;
-    }
-
-    .own-figures-filters-word {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    .own-figures-filters-count {
-      position: absolute;
-      top: -0.375rem;
-      right: -0.375rem;
-    }
-
-    .own-figures :global(.app-button:not(:where(.floating-dropdown-children *))) {
-      padding: 0.375rem 0.875rem;
-      font-size: 0.9375rem;
     }
 
     .own-figures-songs {

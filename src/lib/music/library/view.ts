@@ -19,6 +19,7 @@ import {
   PUBLISHED_KINDS,
   SONG_CATEGORIES,
   type Complexity,
+  type AuthorPageInput,
   type Game,
   type LengthRange,
   type LibraryOrder,
@@ -221,6 +222,36 @@ export function queryOf(view: LibraryView, game: Game, cursor?: string): Library
     order: view.order,
     limit: LIBRARY_PAGE_DEFAULT,
     ...(cursor !== undefined && { cursor }),
+    ...filtersOf(view),
+    ...(view.madeFrom !== '' && { madeFrom: view.madeFrom }),
+  };
+}
+
+/**
+ * What an author's page asks for under `view` (AuthorPageInput): the author `id`'s songs, filtered
+ * as a page of the library's; of the App's `game` unless the view asks for every game (every game
+ * in an App with no game of the Song Library's, `game` null). The route's load asks for the first
+ * page under EMPTY_VIEW, as the page first does, so that the page takes the server's as its answer.
+ */
+export function authorQueryOf(
+  id: string,
+  view: LibraryView,
+  game: Game | null,
+  cursor?: string
+): AuthorPageInput {
+  return {
+    id,
+    ...(game !== null && { game }),
+    order: view.order,
+    limit: LIBRARY_PAGE_DEFAULT,
+    ...(cursor !== undefined && { cursor }),
+    ...filtersOf(view),
+  };
+}
+
+/** The filters `view` chooses as a query asks for them: one with none chosen left out. */
+function filtersOf(view: LibraryView) {
+  return {
     ...(view.allGames && { otherGames: true }),
     ...(view.search !== '' && { search: view.search }),
     ...(view.kinds.length > 0 && { kinds: view.kinds }),
@@ -229,7 +260,6 @@ export function queryOf(view: LibraryView, game: Game, cursor?: string): Library
     ...(view.instruments.length > 0 && { instruments: view.instruments }),
     ...(view.categories.length > 0 && { categories: view.categories }),
     ...(view.playable && { fitsOneKeyboard: true }),
-    ...(view.madeFrom !== '' && { madeFrom: view.madeFrom }),
   };
 }
 

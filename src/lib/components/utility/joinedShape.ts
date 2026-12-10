@@ -3,8 +3,9 @@
  * surface, with one outline round the lot: the button's far half, its sides carried on to the
  * panel's edge and curving out into it (the neck), and the panel. AppSelect's round selects and
  * its lists wider than their select (the Player's and the Sheet Visualizer's speed), the menus of
- * FloatingDropdown that span their button, and the Songs panel's Filters (SongFilterMenu) draw it
- * (JoinedShape.svelte), over the button.
+ * FloatingDropdown that span their button, the Songs panel's Filters (SongFilterMenu) and the Song
+ * Library's Filters (LibraryFilters: the library, one's own Published Songs, an author's page)
+ * draw it (JoinedShape.svelte), over the button.
  *
  * Drawn as two parts, its button was hidden under its neck: the neck covered the panel's border
  * and whatever the button sat in (a song row's lower edge), and could only be opaque, in the

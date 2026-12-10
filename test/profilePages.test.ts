@@ -69,6 +69,8 @@ import {buildComposedSong} from './builders'
 import {optionValues, pick, pickedValue} from './appSelect'
 
 const OTHER_APP_NAME = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
+/** The App's own game, as the Contract names it. */
+const APP_GAME = APP_NAME === 'Sky' ? 'sky' : 'genshin'
 const MIRA = {id: 'profile-mira-0000001', displayName: 'Mira Lune'}
 const NEW = {id: 'profile-new-00000001', displayName: 'Newcomer'}
 
@@ -156,14 +158,22 @@ afterEach(async () => {
 })
 
 describe('another author\'s profile', () => {
-    it('shows the picture, the name with the handle beside it, the totals, the links, the description and the songs of both games', async () => {
+    it('shows the picture, the name with the handle beside it, the totals, the links, the description and the songs of the App\'s game, both games when asked', async () => {
         harness = await startHarness({signedIn: false})
         await seedMira(harness)
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
         expect(text(field('.author-name'))).toBe('Mira Lune')
         expect(text(field('.author-handle'))).toBe('@miralune')
+        expect(text(field('.author-songs-title'))).toBe('Songs 1')
+        expect(text(field('.author-downloads'))).toBe('600 downloads')
+        expect(text(rows()[0].querySelector('.song-card-title'))).toBe('Moonlit Path')
+        // Every game, from the Filters: the totals follow the songs shown.
+        button('Filters').click()
+        flushSync()
+        button('All games').click()
+        await vi.waitFor(() => expect(rows()).toHaveLength(2))
         expect(text(field('.author-songs-title'))).toBe('Songs 2')
         expect(text(field('.author-downloads'))).toBe('1.8K downloads')
         expect([...target.querySelectorAll('.author-link')].map(link => link.getAttribute('aria-label'))).toEqual([
@@ -219,7 +229,7 @@ describe('another author\'s profile', () => {
         const open = vi.spyOn(window, 'open').mockReturnValue(null)
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
         button('miralune on YouTube').click()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
         expect(asyncPromptStore.confirmState.question).toBe('Leave the app to open YouTube?\nhttps://youtube.com/@miralune')
@@ -240,7 +250,7 @@ describe('another author\'s profile', () => {
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
-        expect(get.mock.calls[0][0]).toEqual({id: MIRA.id, order: 'best', limit: LIBRARY_PAGE_DEFAULT})
+        expect(get.mock.calls[0][0]).toEqual({id: MIRA.id, game: APP_GAME, order: 'best', limit: LIBRARY_PAGE_DEFAULT})
 
         button('Newest').click()
         flushSync()
@@ -249,9 +259,10 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT))
         expect(text(rows()[0].querySelector('.song-card-title'))).toBe('Song 1')
 
+        // The second song is the other game's: the App's own are one fewer.
         button('Show more').click()
-        await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT + 2))
-        expect(get.mock.calls.at(-1)?.[0]).toMatchObject({id: MIRA.id, order: 'newest', cursor: expect.any(String)})
+        await vi.waitFor(() => expect(rows()).toHaveLength(LIBRARY_PAGE_DEFAULT + 1))
+        expect(get.mock.calls.at(-1)?.[0]).toMatchObject({id: MIRA.id, game: APP_GAME, order: 'newest', cursor: expect.any(String)})
         expect(field('.author-more')).toBeNull()
     })
 
@@ -320,7 +331,7 @@ describe('another author\'s profile', () => {
         await seedMira(harness)
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
         const more = button('Show more')
         expect(field('.profile-description-cut')).not.toBeNull()
         expect(more.getAttribute('aria-expanded')).toBe('false')
@@ -343,7 +354,7 @@ describe('another author\'s profile', () => {
         try {
             openAt(`/library/author/${MIRA.id}`)
             show(AuthorPage)
-            await vi.waitFor(() => expect(rows()).toHaveLength(2))
+            await vi.waitFor(() => expect(rows()).toHaveLength(1))
             const menu = field('.author-actions .floating-dropdown')
             expect([...(menu?.querySelectorAll('.floating-dropdown-children button') ?? [])].map(row => text(row))).toEqual(['Share', 'Report'])
             button('Share').click()
@@ -369,7 +380,7 @@ describe('another author\'s profile', () => {
         await seedMira(harness)
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
         const menuRows = () => [...target.querySelectorAll<HTMLButtonElement>('.author-menu .floating-dropdown-children button')]
         const report = () => menuRows().find(one => text(one).startsWith('Report'))
         expect(report()?.disabled).toBe(false)
@@ -398,7 +409,7 @@ describe('another author\'s profile', () => {
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
         const note = mount(ReportNote, {target})
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
         const opener = field<HTMLButtonElement>('.author-menu .song-button')
         opener?.click()
         flushSync()
@@ -467,7 +478,7 @@ describe('another author\'s profile', () => {
         get.mockRestore()
         harness.standIn.limitFor(0)
         button('Try again').click()
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
     })
 
     it('drops an answer for a profile the address no longer names', async () => {
@@ -1003,7 +1014,7 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
         await seedMira(harness)
         openAt(`/library/author/${MIRA.id}`)
         show(AuthorPage)
-        await vi.waitFor(() => expect(rows()).toHaveLength(2))
+        await vi.waitFor(() => expect(rows()).toHaveLength(1))
         // The cards are a list, one item each.
         expect(rows().every(row => row.parentElement?.tagName === 'LI' && row.parentElement.parentElement?.tagName === 'UL')).toBe(true)
         for (const row of rows()) {
@@ -1015,8 +1026,8 @@ describe('the editor\'s cards and its foot, and an author\'s own rows', () => {
         expect(field('.author-links')?.tagName).toBe('UL')
         expect(field('.author-links')?.parentElement?.classList.contains('author-name-line')).toBe(true)
         expect(field('.author-name-line .author-name ~ .author-links')).not.toBeNull()
-        // How many songs, beside the list's heading.
-        expect(text(field('.author-songs-title'))).toBe('Songs 2')
+        // How many songs, beside the list's heading: those of the App's game the page shows.
+        expect(text(field('.author-songs-title'))).toBe('Songs 1')
     })
 })
 

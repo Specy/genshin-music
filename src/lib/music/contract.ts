@@ -198,7 +198,27 @@ export type LibrarySongInput = Of<typeof Contract.LibrarySongInput>;
  * no pass.
  */
 export type LibraryFileInput = Of<typeof Contract.LibraryFileInput>;
-export type AuthorPageInput = Of<typeof Contract.AuthorPageInput>;
+/**
+ * What an author's page asks for. Its game and filters (the library's, LibraryQuery's) came to the
+ * Contract after the client the App pins (specy-services, AuthorPageInput): written here until the
+ * App pins a client with them. The pinned client sends an input as it is given, and a service
+ * before them leaves them out, answering with every song of the author, as it did.
+ */
+export type AuthorPageInput = Of<typeof Contract.AuthorPageInput> &
+  Partial<
+    Pick<
+      LibraryQuery,
+      | 'game'
+      | 'otherGames'
+      | 'search'
+      | 'kinds'
+      | 'complexity'
+      | 'lengths'
+      | 'instruments'
+      | 'categories'
+      | 'fitsOneKeyboard'
+    >
+  >;
 export type SongVersionsInput = Of<typeof Contract.LibraryVersionsInput>;
 /** The versions of those of the songs asked about that are shown now. */
 export type SongVersions = OutputOf<PublicSongs['versions']>;

@@ -119,12 +119,12 @@ function shareLinkInput(json: unknown): ShareLinkInput | null {
 
 function authorInput(json: unknown): AuthorPageInput | null {
   if (!isRecord(json) || typeof json['id'] !== 'string') return null;
-  const order = LIBRARY_ORDERS.find((one) => one === json['order']);
+  const game = GAMES.find((one) => one === json['game']);
   return {
     id: json['id'],
-    ...(order !== undefined && { order }),
-    ...(typeof json['cursor'] === 'string' && { cursor: json['cursor'] }),
-    ...(typeof json['limit'] === 'number' && { limit: json['limit'] }),
+    ...(game !== undefined && { game }),
+    ...filtersOf(json),
+    ...pagingOf(json),
   };
 }
 
@@ -132,18 +132,32 @@ function listInput(json: unknown): LibraryQuery | null {
   if (!isRecord(json)) return null;
   const game = GAMES.find((one) => one === json['game']);
   if (game === undefined) return null;
+  return {
+    game,
+    ...pagingOf(json),
+    ...(typeof json['madeFrom'] === 'string' && { madeFrom: json['madeFrom'] }),
+    ...filtersOf(json),
+  };
+}
+
+/** The order, cursor and length a list's input asks for. */
+function pagingOf(json: Record<string, unknown>) {
   const order = LIBRARY_ORDERS.find((one) => one === json['order']);
+  return {
+    ...(order !== undefined && { order }),
+    ...(typeof json['cursor'] === 'string' && { cursor: json['cursor'] }),
+    ...(typeof json['limit'] === 'number' && { limit: json['limit'] }),
+  };
+}
+
+/** The filters a list's input asks for, the library's or an author's page's. */
+function filtersOf(json: Record<string, unknown>) {
   const instruments = Array.isArray(json['instruments'])
     ? json['instruments'].filter((one): one is string => typeof one === 'string')
     : undefined;
   return {
-    game,
-    ...(order !== undefined && { order }),
     ...(json['otherGames'] === true && { otherGames: true }),
     ...(typeof json['search'] === 'string' && { search: json['search'] }),
-    ...(typeof json['cursor'] === 'string' && { cursor: json['cursor'] }),
-    ...(typeof json['limit'] === 'number' && { limit: json['limit'] }),
-    ...(typeof json['madeFrom'] === 'string' && { madeFrom: json['madeFrom'] }),
     ...(json['fitsOneKeyboard'] === true && { fitsOneKeyboard: true }),
     kinds: known(PUBLISHED_KINDS, json['kinds']),
     complexity: known(COMPLEXITY_LEVELS, json['complexity']),

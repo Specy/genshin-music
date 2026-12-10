@@ -36,9 +36,7 @@
       ? own.handle
       : null
   );
-  const loading = $derived(
-    !music.sessionRead || (account.kind === 'signed-out' && !music.ready)
-  );
+  const loading = $derived(!music.sessionRead || (account.kind === 'signed-out' && !music.ready));
   const detail = $derived.by(() => {
     if (account.kind === 'signed-out')
       return account.ended ? musicText({ key: 'signed_out' }) : t('account:keep_songs_everywhere');
@@ -76,7 +74,7 @@
       <div class="account-row-detail">{detail}</div>
     </div>
     <AppButton
-      class="account-row-sign-in"
+      class="account-row-button"
       cssVar="accent"
       onclick={() => void signIn(undefined, { landOnAccount: true })}
     >
@@ -164,20 +162,10 @@
     overflow-wrap: anywhere;
   }
 
+  /* Account, Sign in and Try again are the App's button at its own size (padding, height,
+     radius), not a compact one (user, 2026-12-10), with the row's 1rem text; they keep their width
+     beside a long line. */
   .account-row :global(.account-row-button) {
-    flex-shrink: 0;
-    min-width: unset;
-    min-height: 1.75rem;
-    padding: 0 1.0625rem 0 0.625rem;
-    border-radius: var(--control-radius-small);
-    font-size: 1rem;
-    font-weight: 700;
-  }
-
-  /* Signed out, Sign in is the App's button at its own size (padding, height, radius), not the
-     compact one above (user, 2026-12-10), with the row's 1rem text; it keeps its width beside a
-     long line. */
-  .account-row :global(.account-row-sign-in) {
     flex-shrink: 0;
     font-size: 1rem;
   }

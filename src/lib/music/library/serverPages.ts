@@ -19,7 +19,6 @@ import { error, redirect } from '@sveltejs/kit';
 import type { LoadEvent } from '@sveltejs/kit';
 import { game } from '$game';
 import { musicGameOf } from '../accountView';
-import { LIBRARY_PAGE_DEFAULT } from '../contract';
 import {
   listInput,
   musicPublicContract,
@@ -39,7 +38,7 @@ import {
 } from './addresses';
 import { moreByInput, moreByOf, type MoreByRead } from './moreBy';
 import { NOT_RENDERED } from './pageLoads';
-import { narrowed, queryOf, readLibraryAddress, viewKey } from './view';
+import { authorQueryOf, EMPTY_VIEW, narrowed, queryOf, readLibraryAddress, viewKey } from './view';
 
 /** What a load does with a read that gave no value. */
 export function withoutValue(
@@ -96,12 +95,15 @@ export async function loadSongPage({ params, url, fetch, setHeaders }: PageEvent
   return { rendered: { Page, page: read.value, moreBy } };
 }
 
-/** An author's profile: with the first page of its songs in the page's first order, asked as the page asks it. */
+/**
+ * An author's profile: with the first page of its songs as the page first asks for it, the App's own
+ * game's in the first order (authorQueryOf).
+ */
 export async function loadAuthorPage({ params, url, fetch, setHeaders }: PageEvent) {
   const id = readProfileIdParam(params.id);
   if (id === null) error(404, 'Not Found');
   const read = await readPublic(
-    pagesReader(fetch).authors.get({ id, order: 'best', limit: LIBRARY_PAGE_DEFAULT }),
+    pagesReader(fetch).authors.get(authorQueryOf(id, EMPTY_VIEW, musicGameOf(game.id))),
     musicPublicContract.authors.get
   );
   if (read.kind !== 'found') return withoutValue(read);

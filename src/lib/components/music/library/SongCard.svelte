@@ -241,7 +241,8 @@
       {:else}
         <IconDownload />
       {/if}
-      <Tooltip style="right:0;white-space:nowrap">
+      <!-- Centred on the button (its arrow at the button's middle), a long reason wrapping. -->
+      <Tooltip style="left:50%;translate:-50% 0;width:max-content">
         {downloaded !== null ? t('library:in_your_songs') : (unavailable ?? t('common:download'))}
       </Tooltip>
     </button>

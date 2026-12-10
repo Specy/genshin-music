@@ -281,7 +281,7 @@ describe('an author\'s profile on the server', () => {
         const url = new URL(`http://app.example/library/author/${ANA.id}/ana-plays`)
         const got = await loadAuthorPage({params: {id: ANA.id, slug: 'ana-plays'}, url, fetch})
         expect(got.rendered?.page.author.handle).toBe('ana_plays')
-        expect(asked).toEqual([publicReadAddress('authors/get', {id: ANA.id, order: 'best', limit: LIBRARY_PAGE_DEFAULT})])
+        expect(asked).toEqual([publicReadAddress('authors/get', {id: ANA.id, game: APP_GAME, order: 'best', limit: LIBRARY_PAGE_DEFAULT})])
         const error = await thrown(() => loadAuthorPage({params: {id: ANA.id}, url: new URL(`http://app.example/library/author/${ANA.id}`), fetch}))
         if (!isRedirect(error)) throw new Error('no redirect')
         expect(error.location).toBe(`/library/author/${ANA.id}/ana-plays`)
