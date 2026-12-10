@@ -91,7 +91,7 @@ describe('joinShape: a button and its open panel as one shape', () => {
 
     it('rounds the corners beside the neck: the curve where there is room for it, the least corner past it', () => {
         const shape = joinShape(below)!
-        // 20px beside the button on the right: the 3.2px least corner, then the 10px curve, then
+        // 20px beside the button on the right: the 6.4px least corner, then the 10px curve, then
         // the rest of the room to the panel's own 8px radius.
         expect(shape.cornerRight).toBe(8)
         // 148px on the left: the same.
@@ -102,10 +102,10 @@ describe('joinShape: a button and its open panel as one shape', () => {
     })
 
     it('curves out no further than it is given: the gap under a field, keeping off the field', () => {
-        // 12px beside the button on the right: an 8.8px curve and the 3.2px least corner, or, the
+        // 12px beside the button on the right: a 5.6px curve and the 6.4px least corner, or, the
         // curve held to 4px, the panel's own 8px corner after it.
         const roomy = {...below, panel: {...below.panel, right: 344}}
-        expect(joinShape(roomy)!.cornerRight).toBeCloseTo(3.2)
+        expect(joinShape(roomy)!.cornerRight).toBeCloseTo(6.4)
         expect(joinShape({...roomy, flare: 4})!.cornerRight).toBe(8)
     })
 

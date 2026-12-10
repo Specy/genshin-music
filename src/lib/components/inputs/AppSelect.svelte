@@ -41,6 +41,8 @@
   const ALIGN = 2;
   /** The list's padding, in pixels (its CSS): the options' words start this much less inset. */
   const LIST_PAD = 4;
+  /** Between a menu's row's list and the menu's scroll thumb beside it (anchorBox()), in pixels. */
+  const THUMB_GAP = 3;
   /** How long the list takes to unroll, in ms. */
   const OPENING_MS = 110;
   /** How long a round select's list takes to fold back into it as it closes (fold()), in ms. */
@@ -239,6 +241,10 @@
   let shade = $state<ShapeShade | null>(null);
   let glassLayer = $state<HTMLDivElement>();
   let frameLayer = $state<HTMLDivElement>();
+  /** A menu's row's outline over the row, the list open (the collar, its CSS's). */
+  let collar = $state<HTMLDivElement>();
+  /** The collar's height, the row's and its outline's, in pixels; as written (`--row-h`). */
+  let collarHeight = 0;
   let joined = $state(true);
   let fadeTop = $state(false);
   let fadeBottom = $state(false);
@@ -429,7 +435,7 @@
     placed = null;
     fitShape(null);
     coverTop = null;
-    cutPlain(0, null);
+    cutPlain(-Infinity, null);
   }
 
   function stopFolding() {
@@ -687,7 +693,34 @@
   function anchorBox(): DOMRect | null {
     if (!trigger) return null;
     const from = variant === 'row' ? (trigger.parentElement ?? trigger) : trigger;
-    return from.getBoundingClientRect();
+    const box = from.getBoundingClientRect();
+    if (variant !== 'row') return box;
+    // Short of the thumb of the menu it scrolls in, where it has one over the rows' right edge:
+    // the list is drawn over the menu, and as wide as the row it covered the thumb (user,
+    // 2026-12-10).
+    const thumbLeft = thumbBeside(from);
+    if (thumbLeft === null || thumbLeft - THUMB_GAP >= box.right) return box;
+    return new DOMRect(
+      box.left,
+      box.top,
+      Math.max(0, thumbLeft - THUMB_GAP - box.left),
+      box.height
+    );
+  }
+
+  /**
+   * The left edge of the scroll thumb (ScrollThumb) over what `from` scrolls in, where it scrolls
+   * and has one: its rail is drawn beside the list it scrolls, in the box that holds both (a "…"
+   * menu's rows). Only the nearest thing that scrolls.
+   */
+  function thumbBeside(from: HTMLElement): number | null {
+    for (let at = from.parentElement; at !== null; at = at.parentElement) {
+      const overflow = getComputedStyle(at).overflowY;
+      if (overflow !== 'auto' && overflow !== 'scroll') continue;
+      const thumb = at.parentElement?.querySelector(':scope > .scroll-thumb-rail > .scroll-thumb');
+      return thumb ? thumb.getBoundingClientRect().left : null;
+    }
+    return null;
   }
 
   /** Measured once as the list opens: what does not change while it is open. */
@@ -784,6 +817,11 @@
     placed = { width, bound };
     side = opensDown ? 'down' : 'up';
     joined = isJoined;
+    // A menu's row's outline over the row (the collar): as tall as the row, and its line.
+    if (variant === 'row' && Math.abs(box.height + 1 - collarHeight) > 0.01) {
+      collarHeight = box.height + 1;
+      pop.style.setProperty('--row-h', `${box.height}px`);
+    }
     // Opening down, cut off where it goes under what covers its select (coverTop).
     const cover = opensDown && coverTop !== null ? coverTop() : null;
     // One shape with its select: a round select's list, and a joined one wider than its select (a
@@ -791,11 +829,11 @@
     const shaped = variant === 'round' || (isJoined && variant !== 'row' && width - drawnWidth > 1);
     if (!shaped) {
       fitShape(null);
-      // Its box inside the popover's border.
-      cutPlain(cover === null || top === null ? 0 : cover.top - (top + borders / 2), cover);
+      // Its box inside the popover's border; above it (less than 0), what covers the select.
+      cutPlain(cover === null || top === null ? -Infinity : cover.top - (top + borders / 2), cover);
       return;
     }
-    cutPlain(0, null);
+    cutPlain(-Infinity, null);
     const edgeY = top ?? window.innerHeight - (bottom ?? 0);
     // Its height as drawn, what it holds or the bound it is held to: the shape is drawn round it.
     const tall = pop.getBoundingClientRect().height;
@@ -827,12 +865,18 @@
    * A list not drawn as one shape, cut off `cut` pixels down from its box's top where it goes under
    * what covers its select (cover), or not at all (0 or less): each of its layers on its own, as a
    * clip round the glass would cut its blur off from the page; its corners there square. And the
-   * shade of what it goes under drawn over it there.
+   * shade of what it goes under drawn over it there. A menu's row's outline over the row (the
+   * collar), above the list's box, is cut where what covers the row starts, that far above it.
    */
   function cutPlain(cut: number, cover: TopCover | null) {
     const at = Math.max(0, cut);
     const next = at > 0 ? (cover?.shade ?? null) : null;
     if (JSON.stringify(next) !== JSON.stringify(shade)) shade = next;
+    if (collar) {
+      const into = Math.min(collarHeight, Math.max(0, cut + collarHeight));
+      const clip = into > 0 ? `inset(${Math.round(into * 100) / 100}px 0px 0px)` : '';
+      if (collar.style.clipPath !== clip) collar.style.clipPath = clip;
+    }
     if (at === plainCut) return;
     plainCut = at;
     const parts = [glassLayer, frameLayer, list, rail];
@@ -983,6 +1027,7 @@
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       list.animate(appear, { duration: 90 });
       rail.animate(appear, { duration: 90 });
+      collar?.animate(appear, { duration: 90 });
       return;
     }
     const timing = { duration: OPENING_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
@@ -990,6 +1035,7 @@
     opening = body.animate([{ transform: 'scaleY(0.9)' }, { transform: 'none' }], timing);
     list.animate(appear, timing);
     rail.animate(appear, timing);
+    collar?.animate(appear, timing);
   }
 
   /**
@@ -1250,6 +1296,11 @@
   onpointerdown={keepFocus}
   onmousedown={keepFocus}
 >
+  {#if variant === 'row'}
+    <!-- A menu's row's outline over the row, the list open: outside the list's box, which grows
+         as it opens, so that it stays where the row is. -->
+    <div bind:this={collar} class="app-select-collar" aria-hidden="true"></div>
+  {/if}
   {#if shape}
     <!-- The select and its list as one shape (fitShape()), under the options, reaching out of the
          list's box over the select, whose face it copies there. -->
@@ -1780,13 +1831,15 @@
     );
   }
 
-  /* --inset (measure()) starts the options' words where the select's start. */
+  /* --inset (measure()) starts the options' words where the select's start. Short rows, the Zen
+     Keyboard's instrument picker's, on every screen, a touch one's included (user, 2026-12-10): a
+     list of them was taller than a phone's short screen let it be, and read as spaced out. */
   .app-select-option {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    min-height: 2rem;
-    padding: 0.3rem 0.45rem 0.3rem var(--inset, 6px);
+    min-height: 1.75rem;
+    padding: 0.2rem 0.45rem 0.2rem var(--inset, 6px);
     border-radius: 0.3rem;
     cursor: pointer;
     user-select: none;
@@ -1800,11 +1853,58 @@
     font-size: 0.8rem;
   }
 
-  /* A round select's list of words (the Zen Keyboard's instruments): shorter rows (user,
-     2026-12-09), as many as can be on a phone's short screen. */
-  .app-select-pop-round .app-select-list:not(.grid) .app-select-option {
-    min-height: 1.75rem;
-    padding-block: 0.2rem;
+  /* OUTLINED, open, a menu's row and its list (user, 2026-12-10): one line round the two, so that
+     they read as one, apart from the menu's other rows. The list's frame draws its part, on its
+     three sides away from the row, 1px outside its box; the collar the row's, on the row's three
+     sides away from the list, from the popover, outside the list's box, which grows as it opens:
+     the row's part stays where the row is, and the two parts meet where the list's edge is. The
+     row's height is place()'s (`--row-h`). */
+  .app-select-collar {
+    display: none;
+  }
+
+  .app-select-pop-row.joined .app-select-collar {
+    display: block;
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    box-sizing: border-box;
+    height: calc(var(--row-h, 0px) + 1px);
+    border: 1px solid var(--secondary);
+    pointer-events: none;
+  }
+
+  .app-select-pop-row.joined.down .app-select-collar {
+    bottom: 100%;
+    border-bottom: none;
+    border-radius: calc(var(--control-radius-small) + 1px) calc(var(--control-radius-small) + 1px) 0
+      0;
+  }
+
+  .app-select-pop-row.joined.up .app-select-collar {
+    top: 100%;
+    border-top: none;
+    border-radius: 0 0 calc(var(--control-radius-small) + 1px)
+      calc(var(--control-radius-small) + 1px);
+  }
+
+  .app-select-pop-row.joined .app-select-frame {
+    inset: -1px;
+    border: 1px solid var(--secondary);
+    border-radius: calc(var(--r-tl) + 1px) calc(var(--r-tr) + 1px) calc(var(--r-br) + 1px)
+      calc(var(--r-bl) + 1px);
+  }
+
+  .app-select-pop-row.joined.down .app-select-frame {
+    top: 0;
+    border-top: none;
+    border-radius: 0 0 calc(var(--r-br) + 1px) calc(var(--r-bl) + 1px);
+  }
+
+  .app-select-pop-row.joined.up .app-select-frame {
+    bottom: 0;
+    border-bottom: none;
+    border-radius: calc(var(--r-tl) + 1px) calc(var(--r-tr) + 1px) 0 0;
   }
 
   /* Short rows (user, 2026-12-09): a speed is one short number, and the list of them was taller
@@ -1910,12 +2010,6 @@
   .app-select-option[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
-  }
-
-  @media (pointer: coarse) {
-    .app-select-option {
-      min-height: 2.75rem;
-    }
   }
 
   .app-select-icon {

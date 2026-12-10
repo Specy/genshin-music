@@ -27,8 +27,10 @@
 
 /** How far the neck curves out into the panel's edge on each side, at most, in pixels. */
 const FLARE = 10;
-/** The least the panel's corner beside the neck rounds, in rem, where there is room for it. */
-const MIN_CORNER_REM = 0.2;
+/** The least the panel's corner beside the neck rounds, in rem, where there is room for it: at
+ *  0.2rem, beside a button near the panel's side (a song row's "…"), it and the neck's curve were
+ *  two little steps (user, 2026-12-10). */
+const MIN_CORNER_REM = 0.4;
 /** How far the glass reaches past the shape each side, in pixels, clipped back to it: a blur reads
  *  only what is under its own box, and reaching past the shape its edges are blurred from what
  *  really lies around them. */
