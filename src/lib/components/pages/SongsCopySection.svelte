@@ -1,0 +1,323 @@
+<script lang="ts">
+  /**
+   * "Your songs from before the update", on the Backup page and on the error page (plan
+   * docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, tasks 2.5 to 2.7): the
+   * songs as the App kept them before it changed how it keeps them, still on the device (the v4
+   * copy, legacyCopy.ts). Shown while that copy holds songs.
+   *
+   * - When the change was made, when it is known, and what the copy is.
+   * - "Download the copy": the copy as a backup file, as it is (downloadCopy), with the toasts of
+   *   "Download my songs" (storageMessages.ts).
+   * - The songs the update could not move, and the damaged songs (their notes gone), by name, with
+   *   "Restore them": one song at a time, then how many were restored and how many could not be.
+   *   A damaged song restored whole is said to be as it was before the update. The lists of songs
+   *   and this section are read again afterwards.
+   * - The notes found without their song (the integrity check's count), as a file, as they are.
+   *
+   * When the songs could not be opened at all (storage `failed`), the copy is read without them
+   * (`read: 'raw'`): the damaged songs are not known and nothing can be restored, but the download
+   * still works. On the Backup page it is one of its panels (`look="panel"`); on the error page, a
+   * block of that page's own (`look="plain"`).
+   */
+  import { onMount } from 'svelte';
+  import IconClockRotateLeft from '~icons/fa6-solid/clock-rotate-left';
+  import IconFileArrowDown from '~icons/fa6-solid/file-arrow-down';
+  import { library, libraryReady } from '$core/Services/library';
+  import type { CopySummary, LegacyCopy } from '$core/Services/Database/legacyCopy';
+  import type { LibraryIntegrity } from '$core/Services/Database/dexieStorage';
+  import { StorageNewer } from '$core/Services/Database/songStorage';
+  import { downloadCopy, downloadOrphanNotes } from '$core/Services/legacyCopyDownload';
+  import { songsStore } from '$stores/SongsStore.svelte';
+  import { logger } from '$stores/LoggerStore.svelte';
+  import { downloadCopyAndSay } from '$stores/storageMessages';
+  import { language, t } from '$i18n/binding.svelte';
+  import AppButton from '$cmp/inputs/AppButton.svelte';
+  import PanelCard from '$cmp/layout/PanelCard.svelte';
+
+  let {
+    look,
+    copy = library.copy,
+    integrity = library.integrity,
+    refresh = () => songsStore.sync(),
+    ready = () => libraryReady(),
+  }: {
+    /** `panel` on the Backup page, among its panels; `plain` on the error page. */
+    look: 'panel' | 'plain';
+    /** The copy: the build's library's unless a test gives another. */
+    copy?: LegacyCopy;
+    /** The integrity check, for the notes found without their song. */
+    integrity?: Pick<LibraryIntegrity, 'last' | 'orphanNotes'>;
+    /** Reads the lists of songs again, after a restore. */
+    refresh?: () => unknown;
+    /** Resolves once the songs can be read: the library's first `ready`. */
+    ready?: () => Promise<void>;
+  } = $props();
+
+  type Outcome = { readonly restored: number; readonly failed: number; readonly whole: string[] };
+
+  const uid = $props.id();
+  const titleId = `${uid}-title`;
+
+  /** The copy as last read; null before, or when it could not be read. */
+  let summary = $state.raw<CopySummary | null>(null);
+  /** The notes records found without their song, by the last check. */
+  let orphans = $state(0);
+  let restoring = $state(false);
+  let outcome = $state.raw<Outcome | null>(null);
+  let alive = true;
+  let downloading = false;
+
+  const numbers = $derived(new Intl.NumberFormat(language()));
+  const shown = $derived(summary !== null && summary.songs > 0);
+  const skipped = $derived(summary?.skipped ?? []);
+  const damaged = $derived(summary?.damaged ?? []);
+  /** Read raw (the songs could not be opened), nothing can be restored. */
+  const canRestore = $derived(summary?.read === 'dexie' && skipped.length + damaged.length > 0);
+  const movedOn = $derived(
+    summary?.movedAt == null
+      ? null
+      : new Intl.DateTimeFormat(language(), { dateStyle: 'long' }).format(new Date(summary.movedAt))
+  );
+
+  const unnamed = (name: string | null) => name ?? t('backup:unnamed_item');
+
+  async function load(): Promise<void> {
+    try {
+      const read = await copy.summary();
+      if (!alive) return;
+      summary = read;
+      orphans = read.read === 'dexie' ? (integrity.last?.orphanNotes ?? 0) : 0;
+    } catch (error) {
+      // A newer version changed the songs: the gate says so, and the copy is not this tab's.
+      if (!(error instanceof StorageNewer))
+        console.error('backup: the songs from before the update were not read', error);
+      if (alive) summary = null;
+    }
+  }
+
+  onMount(() => {
+    void load().then(async () => {
+      // Read while the songs were still being updated (the page opened under the gate): the date
+      // and the damaged songs are known once the update is done, and read again then, once.
+      if (summary?.read !== 'dexie' || summary.movedAt !== null) return;
+      await ready();
+      if (alive) await load();
+    });
+    return () => {
+      alive = false;
+    };
+  });
+
+  async function download(): Promise<void> {
+    if (downloading) return;
+    downloading = true;
+    try {
+      await downloadCopyAndSay(() => downloadCopy(copy));
+    } finally {
+      downloading = false;
+    }
+  }
+
+  async function downloadNotes(): Promise<void> {
+    if (downloading) return;
+    downloading = true;
+    try {
+      const made = await downloadOrphanNotes(integrity.orphanNotes());
+      if (made.file !== null) logger.success(t('toast:notes_downloaded'));
+    } catch (error) {
+      console.error('backup: the notes found without their song were not downloaded', error);
+      logger.error(t('toast:notes_not_downloaded'));
+    } finally {
+      downloading = false;
+    }
+  }
+
+  /** "Restore them": every song listed, one at a time, then says how it went. */
+  async function restore(): Promise<void> {
+    if (restoring || summary === null || !canRestore) return;
+    restoring = true;
+    let restored = 0;
+    let failed = 0;
+    const whole: string[] = [];
+    try {
+      for (const song of summary.skipped) {
+        try {
+          const answer = await copy.restoreSkipped(song.key);
+          if (answer.restored) restored++;
+          else failed++;
+        } catch (error) {
+          console.error('backup: a song the update skipped was not restored', error);
+          failed++;
+        }
+      }
+      for (const song of summary.damaged ?? []) {
+        try {
+          const answer = await copy.restoreDamaged(song.id);
+          if (!answer.restored) {
+            failed++;
+            continue;
+          }
+          restored++;
+          if (answer.what === 'song') whole.push(unnamed(song.name));
+        } catch (error) {
+          console.error('backup: a damaged song was not restored', error);
+          failed++;
+        }
+      }
+    } finally {
+      restoring = false;
+    }
+    if (!alive) return;
+    outcome = { restored, failed, whole };
+    if (restored > 0) refresh();
+    await load();
+  }
+</script>
+
+{#snippet content()}
+  <div class="songs-copy">
+    <p class="songs-copy-text">
+      {movedOn === null ? t('backup:copy_text') : t('backup:copy_text_dated', { date: movedOn })}
+    </p>
+    <div class="songs-copy-actions">
+      <AppButton onclick={() => void download()}>
+        <IconFileArrowDown style="width:1em;height:1em;margin-right:0.4rem" />
+        {t('backup:download_copy')}
+      </AppButton>
+    </div>
+
+    {#if skipped.length > 0}
+      <div class="songs-copy-list">
+        <h3 class="songs-copy-list-title">{t('backup:copy_skipped_title')}</h3>
+        <ul>
+          {#each skipped as song, i (i)}
+            <li>{unnamed(song.name)}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+    {#if damaged.length > 0}
+      <div class="songs-copy-list">
+        <h3 class="songs-copy-list-title">{t('backup:copy_damaged_title')}</h3>
+        <ul>
+          {#each damaged as song (song.id)}
+            <li>{unnamed(song.name)}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+    {#if canRestore}
+      <div class="songs-copy-actions">
+        <!-- Never disabled, which would drop the focus: a press while it runs does nothing. -->
+        <AppButton cssVar="accent" onclick={() => void restore()}>
+          <IconClockRotateLeft style="width:1em;height:1em;margin-right:0.4rem" />
+          {restoring ? t('backup:restoring_copy') : t('backup:restore_copy')}
+        </AppButton>
+      </div>
+    {/if}
+    <!-- Always there, so that a screen reader hears what a restore did as it is said. -->
+    <div class="songs-copy-outcome" role="status">
+      {#if outcome !== null}
+        {#if outcome.restored > 0}
+          <div>
+            {t('backup:copy_restored', {
+              count: outcome.restored,
+              number: numbers.format(outcome.restored),
+            })}
+          </div>
+        {/if}
+        {#each outcome.whole as name, i (i)}
+          <div>{t('backup:copy_restored_whole', { song_name: name })}</div>
+        {/each}
+        {#if outcome.failed > 0}
+          <div>
+            {t('backup:copy_not_restored', {
+              count: outcome.failed,
+              number: numbers.format(outcome.failed),
+            })}
+          </div>
+        {/if}
+      {/if}
+    </div>
+
+    {#if orphans > 0}
+      <p class="songs-copy-text">
+        {t('backup:copy_orphan_notes', { count: orphans, number: numbers.format(orphans) })}
+      </p>
+      <div class="songs-copy-actions">
+        <AppButton onclick={() => void downloadNotes()}>
+          <IconFileArrowDown style="width:1em;height:1em;margin-right:0.4rem" />
+          {t('backup:download_orphan_notes')}
+        </AppButton>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#if shown}
+  {#if look === 'panel'}
+    <PanelCard title={t('backup:copy_title')}>
+      {@render content()}
+    </PanelCard>
+  {:else}
+    <section class="songs-copy-plain" aria-labelledby={titleId}>
+      <h2 id={titleId} class="songs-copy-plain-title">{t('backup:copy_title')}</h2>
+      {@render content()}
+    </section>
+  {/if}
+{/if}
+
+<style>
+  .songs-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .songs-copy-text {
+    margin: 0;
+  }
+
+  .songs-copy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .songs-copy-list-title {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+  }
+
+  .songs-copy-list ul {
+    margin: 0;
+    padding-left: 1.25rem;
+  }
+
+  .songs-copy-outcome:empty {
+    display: none;
+  }
+
+  /* On the error page: a block of the page's own, as its logs are, in the page's colours. */
+  .songs-copy-plain {
+    margin-top: 4vh;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    background-color: var(--primary);
+    color: var(--primary-text);
+  }
+
+  .songs-copy-plain-title {
+    margin: 0 0 0.75rem;
+    font-size: 1.5rem;
+  }
+
+  /* A phone held upright: one action per line, the whole width, as the Backup page's own buttons
+     are there. */
+  @media screen and (orientation: portrait) and (max-width: 920px) {
+    .songs-copy-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>

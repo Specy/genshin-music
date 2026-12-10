@@ -23,7 +23,8 @@ export async function keptIfGone(
   serialized: SerializedSong
 ): Promise<string | null> {
   const { id } = song;
-  if (id === null || (await songService.getSongById(id)) !== null) return null;
+  // Whether it is stored, notes unread: a damaged song (its notes gone) is stored too.
+  if (id === null || (await songService.songExists(id))) return null;
   const kept = serializedCopy({ ...serialized, id: null });
   const added = await songService.addSong(kept);
   // A song that arrives with no question: sync's rule for one puts it where it goes.

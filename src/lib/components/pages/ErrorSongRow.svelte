@@ -2,6 +2,7 @@
   import type { SerializedSong, SongStorable } from '$core/Songs/Song.svelte';
   import { songService } from '$core/Services/SongService';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { readStoredSong } from '$stores/storageMessages';
   import { t } from '$i18n/binding.svelte';
   import SongActionButton from '$cmp/inputs/SongActionButton.svelte';
 
@@ -18,8 +19,11 @@
   } = $props();
 
   async function handleDownload() {
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    const song = await readStoredSong(
+      () => songService.getOneSerializedFromStorable(data),
+      () => logger.error(t('logs:could_not_find_song'))
+    );
+    if (!song) return;
     download(song);
   }
 </script>

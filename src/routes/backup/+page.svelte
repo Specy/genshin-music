@@ -13,6 +13,7 @@
   import FilePicker, { type FileElement } from '$cmp/inputs/FilePicker.svelte';
   import MultipleOptionSlider from '$cmp/MultipleOptionSlider.svelte';
   import BackupPlaceLine from '$cmp/music/BackupPlaceLine.svelte';
+  import SongsCopySection from '$cmp/pages/SongsCopySection.svelte';
   import { music } from '$lib/music/switch.svelte';
   import { songService } from '$core/Services/SongService';
   import { _themeService } from '$core/Services/ThemeService';
@@ -60,9 +61,8 @@
 
   /**
    * Every song, each one read checked, or null when the person stops the download over one that
-   * failed. `damaged`: the ids of the songs that could not be read, so are not in `songs`. Phase 2
-   * of the storage plan (task 2.7) names them to the person, as the songs that failed are named
-   * below; until then only the console does.
+   * failed. `damaged`: the ids of the songs that could not be read, so are not in `songs`. The
+   * section of the songs from before the update (SongsCopySection) names them, with Restore them.
    */
   async function validateSongs(): Promise<{ songs: SerializedSong[]; damaged: string[] } | null> {
     logger.showPill(`${t('backup:validating_songs')}...`, { spinner: true });
@@ -412,6 +412,9 @@
           </AppButton>
         </Row>
       </PanelCard>
+
+      <!-- The songs as they were kept before the update, while that copy holds any. -->
+      <SongsCopySection look="panel" />
 
       <PanelCard title={t('backup:import_backup')}>
         <div>

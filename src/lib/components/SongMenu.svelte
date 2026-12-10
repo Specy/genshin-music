@@ -29,6 +29,7 @@
   import { Folder } from '$core/Folder';
   import type { SongType } from '$core/Songs/Song.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
+  import { songsStore } from '$stores/SongsStore.svelte';
   import { t } from '$i18n/binding.svelte';
   import Row from './layout/Row.svelte';
   import SongFolder from './SongFolder.svelte';
@@ -255,6 +256,17 @@
     )
   );
 
+  // Until the songs have been read once, an empty list is not known to be empty: the songs may be
+  // being updated, or could not be read (StorageGate says which). It says it is loading, over the
+  // folders, and no folder says "no songs here"; the same while the folders of the songs listed have
+  // not been read once.
+  const loading = $derived(
+    (!songsStore.loaded && songs.length === 0) ||
+      (!folderStore.loaded &&
+        folderStore.folders.length === 0 &&
+        songs.some((song) => song.folderId !== null))
+  );
+
   // The folders and the search field are the panel's wells, in tones ThemeVars.svelte derives
   // from the theme's menu_background (its PAPER'S TONES).
   const wellColor = 'var(--menu-well)';
@@ -415,6 +427,9 @@
     <SelectionStrip {selection} listed={listedIds} songs={tickedSongs} />
   {/if}
 
+  {#if loading}
+    <div class="song-menu-loading" role="status">{t('menu:songs_loading')}</div>
+  {/if}
   {#if !exclude?.includes('composed')}
     <SongFolder
       backgroundColor={wellColor}
@@ -430,7 +445,7 @@
         {#each noFolderComposed.songs as song (song.id)}
           {@render row(song)}
         {/each}
-        {#if noFolderComposed.songs.length === 0}
+        {#if noFolderComposed.songs.length === 0 && !loading}
           <div class="folder-hint">{t('menu:hint_no_recorded_songs')}</div>
         {/if}
       </SongFolderContent>
@@ -452,7 +467,7 @@
         {#each noFolderRecorded.songs as song (song.id)}
           {@render row(song)}
         {/each}
-        {#if noFolderRecorded.songs.length === 0}
+        {#if noFolderRecorded.songs.length === 0 && !loading}
           <div class="folder-hint">{t('menu:hint_no_recorded_songs')}</div>
         {/if}
       </SongFolderContent>
@@ -478,7 +493,7 @@
         {#each noFolderVsrg.songs as song (song.id)}
           {@render row(song)}
         {/each}
-        {#if noFolderVsrg.songs.length === 0}
+        {#if noFolderVsrg.songs.length === 0 && !loading}
           <div class="folder-hint">{t('menu:hint_no_songs_in_folder')}</div>
         {/if}
       </SongFolderContent>
@@ -556,6 +571,16 @@
 </div>
 
 <style>
+  /* Over the folders until the songs have been read once. */
+  .song-menu-loading {
+    padding: 0.7rem;
+    border-radius: 0.4rem;
+    background-color: var(--menu-well);
+    color: var(--menu-well-text);
+    font-size: 0.9rem;
+    opacity: 0.85;
+  }
+
   /* What an empty folder says in place of its rows. */
   .folder-hint {
     padding: 0.2rem;

@@ -11,6 +11,8 @@ class FolderStore {
   folders: Folder[] = $state([]);
   /** True while an IndexedDB sync of folders is actively in flight. */
   syncing = $state(false);
+  /** True once a read of the stored folders has finished: until then, an empty list is not known to be empty. */
+  loaded = $state(false);
   #syncsInFlight = 0;
 
   sync = async () => {
@@ -23,6 +25,7 @@ class FolderStore {
         this.folders.length,
         ...folders.map((folder) => Folder.deserialize(folder))
       );
+      this.loaded = true;
     } catch (error) {
       // Folders that were not read leave their songs looking unfiled: the shell says the library
       // could not be read, and the caller still gets the failure.
@@ -81,7 +84,8 @@ class FolderStore {
             );
       // Named as it is now, as the person will find it in the list: the list read above may hold
       // the name it had before it changed, or the new one, whichever was read last.
-      if (!done.written) changed.push((await songService.getSongById(songId))?.name ?? song.name);
+      if (!done.written)
+        changed.push((await songService.getSongInfo(songId))?.song.name ?? song.name);
     }
     songsStore.sync();
     if (changed.length > 0) {

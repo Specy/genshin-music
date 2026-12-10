@@ -18,6 +18,7 @@ import { songService } from '$core/Services/SongService';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import { music } from '$lib/music/switch.svelte';
+import { sayIfDamaged } from './storageMessages';
 
 /** What a navigation hands to the Player (app.d.ts, PageState). */
 export type HandedSong = NonNullable<App.PageState['handedSong']>;
@@ -103,7 +104,8 @@ export async function playHandedSong(handed: HandedSong, player: HandedPlayer): 
       const parsed = stored === null ? null : songService.parseSong(stored);
       if (parsed instanceof RecordedSong || parsed instanceof ComposedSong) song = parsed;
     } catch (error) {
-      console.error('player: the song handed over did not open', error);
+      // A damaged song (its notes gone) is said, with where to restore it; the Player stays empty.
+      if (!sayIfDamaged(error)) console.error('player: the song handed over did not open', error);
     }
   }
   await player.ready;

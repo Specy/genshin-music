@@ -20,6 +20,7 @@
   import { browserHistoryStore } from '$stores/BrowserHistoryStore';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayIfDamaged } from '$stores/storageMessages';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { linkServices } from '$core/Services/globalServices';
   import { settingsService } from '$core/Services/SettingsService';
@@ -120,6 +121,9 @@
       });
     };
     const rejectionInterceptor = (event: PromiseRejectionEvent) => {
+      // A damaged song (its notes gone) read by a press that does not catch it: said, with where to
+      // restore it, as every place that opens a song says it (storageMessages.ts).
+      sayIfDamaged(event.reason);
       logsStore.addLog({
         error: event.reason instanceof Error ? event.reason : undefined,
         message: `Unhandled rejection: ${formatError(event.reason)}`,

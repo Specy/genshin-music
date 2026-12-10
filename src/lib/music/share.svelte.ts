@@ -22,6 +22,7 @@ import { songService } from '$core/Services/SongService';
 import { readSongLibrary } from '$core/Songs/songLibrary';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
+import { sayIfDamaged } from '$stores/storageMessages';
 import { asyncConfirm, asyncSelect } from '$stores/AsyncPromptStore.svelte';
 import { t } from '$i18n/binding.svelte';
 import { emit } from '$lib/telemetry';
@@ -201,7 +202,8 @@ async function share(
     }
   } catch (error) {
     console.error('music: the song was not shared', error);
-    logger.error(t('library:no_answer'));
+    // A damaged song (its notes gone) is said as one, not as a service that did not answer.
+    if (!sayIfDamaged(error)) logger.error(t('library:no_answer'));
   } finally {
     underWay.delete(id);
   }

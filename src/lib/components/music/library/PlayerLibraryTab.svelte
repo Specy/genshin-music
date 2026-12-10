@@ -32,6 +32,7 @@
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayIfDamaged } from '$stores/storageMessages';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { LIBRARY_SEARCH_MAX, type LibrarySong, type MusicError } from '$lib/music/contract';
@@ -300,7 +301,7 @@
       const parsed = stored === null ? null : songService.parseSong(stored);
       return parsed instanceof RecordedSong || parsed instanceof ComposedSong ? parsed : null;
     } catch (error) {
-      console.error('library: the song Downloaded did not open', error);
+      if (!sayIfDamaged(error)) console.error('library: the song Downloaded did not open', error);
       return null;
     }
   }

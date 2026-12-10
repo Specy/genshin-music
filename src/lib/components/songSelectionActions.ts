@@ -18,6 +18,7 @@ import { APP_NAME } from '$core/legacyConfig';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
+import { sayIfDamaged } from '$stores/storageMessages';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { pickAllFirst } from '$lib/music/songGuard';
 import { moving, movedCount } from '$lib/music/places';
@@ -183,7 +184,9 @@ export async function downloadSongs(songs: readonly TickedSong[]): Promise<boole
     return true;
   } catch (error) {
     console.error(error);
-    logger.error(t('logs:error_downloading_songs'));
+    // One of them damaged (its notes gone): said, with where to restore it, in place of the
+    // generic error.
+    if (!sayIfDamaged(error)) logger.error(t('logs:error_downloading_songs'));
     return false;
   }
 }

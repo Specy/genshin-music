@@ -53,6 +53,7 @@
   import { homeStore } from '$stores/HomeStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayIfDamaged } from '$stores/storageMessages';
   import { emit } from '$lib/telemetry';
 
   // This whole file IS the page (state, lifecycle, every method, the render tree) - unlike
@@ -913,7 +914,20 @@
     selectedTrack = 0;
     forgetHitObjectsOfPreviousSong();
     syncInstruments();
-    const loadedAudioSong = await songsStore.getSongById(song.audioSongId);
+    let loadedAudioSong: SerializedSong | null;
+    try {
+      loadedAudioSong = await songsStore.getSongById(song.audioSongId);
+    } catch (error) {
+      if (!sayIfDamaged(error)) throw error;
+      // Its background song is damaged (its notes gone), and said: the chart opens without it, and
+      // keeps it, for when it is restored.
+      audioSong = null;
+      audioSongOriginal = null;
+      renderableNotes = [];
+      syncAudioSongInstruments();
+      calculateSnapPoints();
+      return;
+    }
     setAudioSong(loadedAudioSong, true);
     calculateSnapPoints();
   }

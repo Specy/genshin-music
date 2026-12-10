@@ -351,6 +351,8 @@ export const i18n_en = {
     hint_no_recorded_songs: 'No songs here, record one!',
     hint_no_songs_in_folder: 'No songs here, add one!',
     folder_empty: 'The folder is empty',
+    // In place of the song list until the songs have been read once (and while they cannot be).
+    songs_loading: 'Loading your songs…',
     midi_download_warning:
       'If you use MIDI, the song will lose some accuracy, if you want to share the song with others, use the other format (button above). Do you still want to download?',
     confirm_delete_folder: `Are you sure you want to delete the folder "{{folder_name}}"?
@@ -1006,6 +1008,32 @@ export const i18n_en = {
     delete_songs_and_folders_tooltip: 'Here you can delete all your songs and folders',
     delete_themes_tooltip: 'Here you can delete all your themes',
     delete_themes: 'Delete themes',
+    // THE COPY OF THE SONGS FROM BEFORE THE UPDATE, on this page and on the error page: the songs
+    // as they were kept before the App changed how it keeps them, still on the device. "Songs that
+    // could not be updated" are songs the update left in the copy; "damaged songs" lost their
+    // notes. Restoring brings them back from the copy. date is a date written in the page's
+    // language; number is a count, already written in it too.
+    copy_title: 'Your songs from before the update',
+    copy_text_dated:
+      'On {{date}} the App changed how it keeps your songs. A copy of them as they were is still on this device.',
+    copy_text:
+      'The App changed how it keeps your songs. A copy of them as they were is still on this device.',
+    download_copy: 'Download the copy',
+    copy_skipped_title: 'Songs that could not be updated',
+    copy_damaged_title: 'Damaged songs',
+    restore_copy: 'Restore them',
+    restoring_copy: 'Restoring…',
+    'copy_restored+one': 'Restored {{number}} song',
+    'copy_restored+other': 'Restored {{number}} songs',
+    copy_restored_whole: '{{song_name}} was restored as it was before the update',
+    'copy_not_restored+one': '{{number}} song could not be restored',
+    'copy_not_restored+other': '{{number}} songs could not be restored',
+    // Notes of songs found on the device without the song's name and the rest of it.
+    'copy_orphan_notes+one':
+      'Notes of {{number}} song were found without the rest of the song. You can download them as a file.',
+    'copy_orphan_notes+other':
+      'Notes of {{number}} songs were found without the rest of the song. You can download them as a file.',
+    download_orphan_notes: 'Download them',
   },
   composer: {
     // On the Save button's tooltip, while the song holds changes not saved on this device yet.
@@ -2614,6 +2642,8 @@ export const i18n_en = {
       'Your song "{{name}}" no longer links to that song in the Song Library. You can publish it as a new song.',
     // The address names a song that is not on this device.
     song_missing: "This song isn't on this device.",
+    // The address names a song whose notes are gone: it can be restored on the Backup page.
+    song_damaged: 'This song is damaged. You can restore it from the Backup page.',
     // A line at the top of the song's page just after publishing, with a Share button.
     now_in_library: 'Your song is in the Song Library. Share it?',
     // The same line just after publishing a song again.
@@ -3225,6 +3255,17 @@ export const i18n_en = {
     cant_share: "Can't share this song",
     sharing_stopped: 'Sharing stopped',
     sharing_not_stopped: 'Sharing not stopped',
+    // "Download my songs" and "Download the copy": the songs as they were kept before the update.
+    songs_downloaded: 'Downloaded your songs',
+    no_songs_to_download: 'There are no songs to download',
+    songs_not_downloaded: "Couldn't download your songs",
+    // The update of the songs left some of them as they were (storage:skipped_text says where).
+    songs_not_updated: 'Some songs could not be updated',
+    // A song opened whose notes are gone (storage:damaged_text says where to restore it).
+    song_damaged: 'This song is damaged',
+    // The notes found without their song (backup:copy_orphan_notes), as a file.
+    notes_downloaded: 'Notes downloaded',
+    notes_not_downloaded: 'Notes not downloaded',
   },
   // The message over the App when it cannot read the songs (StorageGate.svelte). `newer_*`: this
   // tab runs an older version of the App than the one that last opened the songs on this device,
@@ -3240,5 +3281,34 @@ export const i18n_en = {
     failed_title: "Couldn't load your songs",
     failed_text: 'They have not been deleted. Try again to load them.',
     try_again: 'Try again',
+    // THE UPDATE OF THE SONGS: once, after an update of the App, the songs are moved to a new way
+    // of keeping them. It can only start when no other tab or window of the App is open
+    // (`waiting_*`), or when the ones still open let go (`blocked_*`). Both go on by themselves.
+    waiting_title: "Close the App's other tabs",
+    waiting_text:
+      'Your songs are about to be updated, and that can only start when no other tab or window of the App is open. If you have unsaved work in one, save it first. This page continues by itself.',
+    blocked_title: "Close the App's other tabs",
+    blocked_text:
+      'The update of your songs is waiting for them. This page continues by itself once they are closed.',
+    moving_title: 'Updating your songs',
+    // position and total are numbers, already written in the language of the page.
+    moving_progress: 'Song {{position}} of {{total}}',
+    moving_text: 'This is done once. If you close the App, it continues the next time you open it.',
+    // The update of the songs stopped (`update_failed_*`), or stopped for lack of free space on
+    // the device (`no_space_*`). Try again goes on; "Download my songs" saves them as a file.
+    update_failed_title: 'The update of your songs could not finish',
+    update_failed_text:
+      'Your songs are safe on this device. Try again, or download them to keep a copy.',
+    no_space_title: 'Not enough free space to update your songs',
+    no_space_text: 'Free some space on this device, then try again. Your songs are safe.',
+    download_songs: 'Download my songs',
+    // Under toast:songs_not_updated, once per device. number is a count, already written in the
+    // language of the page. "the Backup page" is the page named home:backup_name.
+    'skipped_text+one':
+      '{{number}} song was kept as it was. You can restore it from the Backup page.',
+    'skipped_text+other':
+      '{{number}} songs were kept as they were. You can restore them from the Backup page.',
+    // Under toast:song_damaged: a song whose notes are gone, opened.
+    damaged_text: 'You can restore it from the Backup page.',
   },
 } as const;

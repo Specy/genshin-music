@@ -8,7 +8,9 @@ import {flushSync, mount, unmount} from 'svelte'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {EventWord} from '@specy/specy-client/events'
 import {StorageNewer, StorageStatusCell} from '$core/Services/Database/songStorage'
-import {StorageStore} from '$stores/StorageStore.svelte'
+import {StorageStore, type StorageState, type StorageStoreOptions} from '$stores/StorageStore.svelte'
+import {logger} from '$stores/LoggerStore.svelte'
+import {SKIPPED_TOLD_KEY, saySongsSkippedOnce} from '$stores/storageMessages'
 import type {AppUpdateOutcome} from '$lib/appUpdate'
 import StorageGate from '../src/lib/components/shell/StorageGate.svelte'
 import {APP_NAME} from './imports'
@@ -273,5 +275,254 @@ describe('the storage gate', () => {
         expect(target.querySelector('[role="alert"]')).not.toBeNull()
         expect(document.activeElement).toBe(field)
         field.remove()
+    })
+})
+
+// Task 2.7 (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md): what the gate
+// shows for each state of the library's table, with a store handed what the App's own reads from
+// the library (the progress, the failure, the songs the move skipped, "Download my songs").
+describe('the storage store, for the gate of task 2.7', () => {
+    it('follows the move’s progress live, and has none in any other state', () => {
+        const status = new StorageStatusCell('opening')
+        const store = new StorageStore(status, {send: vi.fn()})
+        expect(store.progress).toBeNull()
+        status.set('moving', {progress: {position: 0, total: 3}})
+        expect(store.progress).toEqual({position: 0, total: 3})
+        status.set('moving', {progress: {position: 2, total: 3}})
+        expect(store.progress).toEqual({position: 2, total: 3})
+        status.set('ready')
+        expect(store.progress).toBeNull()
+    })
+
+    it('tells the library’s own failure from a list’s, and a full disk however it came (F19)', () => {
+        const status = new StorageStatusCell('ready')
+        const store = new StorageStore(status, {send: vi.fn()})
+        store.readFailed(new Error('a list'))
+        expect([store.state, store.libraryFailed, store.noSpace]).toEqual(['failed', false, false])
+
+        const other = new StorageStore(new StorageStatusCell('failed'), {send: vi.fn()})
+        expect([other.libraryFailed, other.noSpace]).toEqual([true, false])
+
+        status.set('failed', {failure: new DOMException('full', 'QuotaExceededError')})
+        expect([store.libraryFailed, store.noSpace]).toEqual([true, true])
+        const abort = Object.assign(new Error('aborted'), {name: 'AbortError', inner: new DOMException('full', 'QuotaExceededError')})
+        status.set('failed', {failure: abort})
+        expect(store.noSpace).toBe(true)
+        status.set('failed', {failure: new DOMException('gone', 'UnknownError')})
+        expect(store.noSpace).toBe(false)
+        status.set('moving', {progress: {position: 1, total: 2}})
+        expect([store.libraryFailed, store.noSpace]).toEqual([false, false])
+    })
+
+    it('reads the skipped songs once, the first time it is `ready`, and tells them only when there are some', async () => {
+        const status = new StorageStatusCell('moving')
+        const skippedSongs = vi.fn(async () => 2)
+        const tellSkipped = vi.fn()
+        const store = new StorageStore(status, {send: vi.fn(), skippedSongs, tellSkipped})
+        expect(skippedSongs).not.toHaveBeenCalled()
+        status.set('ready')
+        await vi.waitFor(() => expect(store.skipped).toBe(2))
+        status.set('failed')
+        status.set('ready')
+        expect(skippedSongs).toHaveBeenCalledTimes(1)
+        expect(tellSkipped.mock.calls).toEqual([[2]])
+
+        const none = vi.fn()
+        const empty = new StorageStore(new StorageStatusCell('ready'), {send: vi.fn(), skippedSongs: async () => 0, tellSkipped: none})
+        await vi.waitFor(() => expect(empty.skipped).toBe(0))
+        expect(none).not.toHaveBeenCalled()
+    })
+
+    it('holds the damaged songs’ ids from the integrity check’s last answer and each later one', () => {
+        let listener: (report: {damaged: readonly string[]}) => void = () => {}
+        const store = new StorageStore(new StorageStatusCell('ready'), {
+            send: vi.fn(),
+            integrity: {last: {damaged: ['a']}, watch: next => ((listener = next), () => {})},
+        })
+        expect(store.damaged).toEqual(['a'])
+        listener({damaged: ['a', 'b']})
+        expect(store.damaged).toEqual(['a', 'b'])
+    })
+})
+
+describe('the songs the update skipped, said once per device', () => {
+    beforeEach(() => {
+        localStorage.removeItem(SKIPPED_TOLD_KEY)
+        logger.clearToasts()
+    })
+    afterEach(() => {
+        localStorage.removeItem(SKIPPED_TOLD_KEY)
+        logger.clearToasts()
+    })
+
+    it('says how many and where to restore them, once, through the App’s own store as the page loads again', async () => {
+        for (const load of [1, 2]) {
+            const status = new StorageStatusCell('moving')
+            const store = new StorageStore(status, {send: vi.fn(), skippedSongs: async () => 3, tellSkipped: saySongsSkippedOnce})
+            status.set('ready')
+            await vi.waitFor(() => expect(store.skipped).toBe(3))
+            const said = logger.toasts.map(toast => [toast.heading, toast.text])
+            if (load === 1) {
+                expect(said).toEqual([[
+                    'Some songs could not be updated',
+                    '3 songs were kept as they were. You can restore them from the Backup page.',
+                ]])
+            } else {
+                expect(said).toEqual([])
+            }
+            logger.clearToasts()
+        }
+    })
+
+    it('says one song in the singular', () => {
+        saySongsSkippedOnce(1)
+        expect(logger.toasts.map(toast => toast.text)).toEqual(['1 song was kept as it was. You can restore it from the Backup page.'])
+    })
+})
+
+describe('the storage gate, for each state of task 2.7', () => {
+    let target: HTMLDivElement
+    let mounted: ReturnType<typeof mount> | null = null
+
+    beforeEach(() => {
+        target = document.createElement('div')
+        document.body.append(target)
+        logger.clearToasts()
+    })
+
+    afterEach(() => {
+        if (mounted !== null) unmount(mounted)
+        mounted = null
+        target.remove()
+        logger.clearToasts()
+        ;(document.activeElement as HTMLElement | null)?.blur?.()
+    })
+
+    function gate(state: StorageState, options: StorageStoreOptions = {}) {
+        const status = new StorageStatusCell(state)
+        const retryLibrary = vi.fn()
+        const store = new StorageStore(status, {send: vi.fn(), reload: vi.fn(), retryLibrary, ...options})
+        mounted = mount(StorageGate, {target, props: {store, updateApp: vi.fn(async () => 'reloading' as const)}})
+        flushSync()
+        return {status, store, retryLibrary}
+    }
+
+    const text = () => target.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    const named = (element: Element, attribute: 'aria-labelledby' | 'aria-describedby') =>
+        document.getElementById(element.getAttribute(attribute) ?? '')?.textContent?.trim()
+    const buttons = () => [...target.querySelectorAll('button')].map(each => each.textContent?.trim())
+    const button = (label: string) => {
+        const found = [...target.querySelectorAll('button')].find(each => each.textContent?.trim() === label)
+        if (found === undefined) throw new Error(`no "${label}" in: ${text()}`)
+        return found
+    }
+    const toasts = () => logger.toasts.map(toast => toast.heading)
+
+    it('draws nothing while `opening`', () => {
+        gate('opening')
+        expect(target.children).toHaveLength(0)
+    })
+
+    const covers = [
+        ['waiting', "Close the App's other tabs", 'Your songs are about to be updated, and that can only start when no other tab or window of the App is open. If you have unsaved work in one, save it first. This page continues by itself.'],
+        ['blocked', "Close the App's other tabs", 'The update of your songs is waiting for them. This page continues by itself once they are closed.'],
+        ['moving', 'Updating your songs', 'This is done once. If you close the App, it continues the next time you open it.'],
+    ] as const
+
+    for (const [state, title, words] of covers) {
+        it(`covers the App for \`${state}\` with no button, over every frame, and goes away by itself`, () => {
+            const {status} = gate('opening')
+            status.set(state, state === 'moving' ? {progress: {position: 0, total: 4}} : {})
+            flushSync()
+            const dialog = target.querySelector('[role="dialog"]')!
+            expect(dialog).not.toBeNull()
+            expect(dialog.getAttribute('aria-modal')).toBe('true')
+            expect(named(dialog, 'aria-labelledby')).toBe(title)
+            expect(named(dialog, 'aria-describedby')).toBe(words)
+            expect(buttons()).toEqual([])
+            expect(dialog.querySelector('.prompt-head-icon svg')).not.toBeNull()
+            expect(Number(dialog.closest<HTMLElement>('.prompt-overlay')?.style.zIndex)).toBeGreaterThan(1000)
+
+            // Escape closes nothing: it goes on by itself.
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))
+            flushSync()
+            expect(target.querySelector('[role="dialog"]')).not.toBeNull()
+
+            status.set('ready')
+            flushSync()
+            expect(target.querySelector('[role="dialog"]')).toBeNull()
+            expect(text()).toBe('')
+        })
+    }
+
+    it('shows the move’s progress live while `moving`', () => {
+        const {status} = gate('moving')
+        status.set('moving', {progress: {position: 3, total: 1200}})
+        flushSync()
+        const bar = target.querySelector('[role="progressbar"]')!
+        expect(text()).toContain('Song 3 of 1,200')
+        expect(bar.getAttribute('aria-valuenow')).toBe('3')
+        expect(bar.getAttribute('aria-valuemax')).toBe('1200')
+        expect(bar.getAttribute('aria-valuetext')).toBe('Song 3 of 1,200')
+        status.set('moving', {progress: {position: 4, total: 1200}})
+        flushSync()
+        expect(text()).toContain('Song 4 of 1,200')
+        expect(text()).not.toContain('Song 3 of')
+        expect(bar.getAttribute('aria-valuenow')).toBe('4')
+    })
+
+    it('says the update could not finish, as the notice that stays, with Try again reaching the library’s retry', async () => {
+        const {status, store, retryLibrary} = gate('moving')
+        status.set('failed', {failure: new DOMException('gone', 'UnknownError')})
+        flushSync()
+        expect(target.querySelector('[role="dialog"]')).toBeNull()
+        const alert = target.querySelector('[role="alert"]')!
+        expect(named(alert, 'aria-labelledby')).toBe('The update of your songs could not finish')
+        expect(named(alert, 'aria-describedby')).toBe('Your songs are safe on this device. Try again, or download them to keep a copy.')
+        expect(buttons()).toEqual(['Download my songs', 'Try again'])
+        expect(document.activeElement).toBe(button('Try again'))
+
+        button('Try again').click()
+        await vi.waitFor(() => expect(retryLibrary).toHaveBeenCalledTimes(1))
+        status.set('moving', {progress: {position: 1, total: 2}})
+        flushSync()
+        expect(target.querySelector('[role="alert"]')).toBeNull()
+        expect(store.state).toBe('moving')
+    })
+
+    it('says there is not enough free space when the failure is a full disk, with the same two buttons', () => {
+        const {status} = gate('moving')
+        const abort = Object.assign(new Error('aborted'), {name: 'AbortError', inner: new DOMException('full', 'QuotaExceededError')})
+        status.set('failed', {failure: abort})
+        flushSync()
+        const alert = target.querySelector('[role="alert"]')!
+        expect(named(alert, 'aria-labelledby')).toBe('Not enough free space to update your songs')
+        expect(named(alert, 'aria-describedby')).toBe('Free some space on this device, then try again. Your songs are safe.')
+        expect(buttons()).toEqual(['Download my songs', 'Try again'])
+    })
+
+    it('keeps a list’s failed read as it was: no Download my songs', () => {
+        const {store} = gate('ready')
+        store.readFailed(new Error('read failed'))
+        flushSync()
+        expect(named(target.querySelector('[role="alert"]')!, 'aria-labelledby')).toBe("Couldn't load your songs")
+        expect(buttons()).toEqual(['Try again'])
+    })
+
+    it('downloads the songs on Download my songs and says what happened: downloaded, nothing, failed', async () => {
+        const file = (songs: number) => ({file: songs === 0 ? null : new Blob(['[]']), songs, folders: 0, leftOut: []})
+        const downloadCopy = vi.fn()
+            .mockResolvedValueOnce(file(4))
+            .mockResolvedValueOnce(file(0))
+            .mockRejectedValueOnce(new Error('the copy could not be read'))
+        gate('failed', {downloadCopy})
+
+        button('Download my songs').click()
+        await vi.waitFor(() => expect(toasts()).toEqual(['Downloaded your songs']))
+        button('Download my songs').click()
+        await vi.waitFor(() => expect(toasts()).toContain('There are no songs to download'))
+        button('Download my songs').click()
+        await vi.waitFor(() => expect(toasts()).toContain("Couldn't download your songs"))
+        expect(downloadCopy).toHaveBeenCalledTimes(3)
     })
 })

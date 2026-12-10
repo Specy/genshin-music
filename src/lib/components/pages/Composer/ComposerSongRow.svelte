@@ -5,6 +5,7 @@
   import { songService } from '$core/Services/SongService';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { readStoredSong } from '$stores/storageMessages';
   import { sayWithPlace } from '$lib/music/songPlaces.svelte';
   import { t } from '$i18n/binding.svelte';
   import SavedSongRow from '$cmp/SavedSongRow.svelte';
@@ -35,13 +36,23 @@
   const isCurrent = $derived(currentSongId !== null && data.id === currentSongId);
   const renameLocked = $derived(songLocked && isCurrent);
 
+  /**
+   * The row's song, read whole; null, said, when it is not stored or is damaged (its notes gone),
+   * which is never opened.
+   */
+  function read(): Promise<SerializedSong | null> {
+    return readStoredSong(
+      () => songService.getOneSerializedFromStorable(data),
+      () => logger.error(t('logs:could_not_find_song'))
+    );
+  }
+
   async function openInComposer(event: MouseEvent) {
     // The panel hides after opening the song, so release focus before the lookup.
     if (event.currentTarget instanceof HTMLElement) event.currentTarget.blur();
     logger.showPill(t('logs:loading_song'), { spinner: true });
-    const song = await songService.getOneSerializedFromStorable(data);
-    logger.hidePill();
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    const song = await read().finally(() => logger.hidePill());
+    if (!song) return;
     functions.loadSong(song);
     functions.toggleMenu(false);
   }
@@ -52,32 +63,33 @@
         t('toast:converted_to_composed'),
         t('logs:converting_recorded_to_composed_warning')
       );
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    const song = await read();
+    if (!song) return;
     functions.loadSong(song);
     functions.toggleMenu(false);
   }
 
   async function downloadSong() {
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    const song = await read();
+    if (!song) return;
     functions.downloadSong(song, 'song');
   }
 
   async function downloadMidi() {
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    const song = await read();
+    if (!song) return;
     functions.downloadSong(song, 'midi');
   }
 
   async function exportSongAudio() {
-    const song = await songService.getOneSerializedFromStorable(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    const song = await read();
+    if (!song) return;
     functions.exportSongAudio(song);
   }
 
   async function cloneSong() {
-    const parsed = await songService.fromStorableSong(data);
+    const parsed = await readStoredSong(() => songService.fromStorableSong(data));
+    if (!parsed) return;
     const clone = parsed.clone();
     clone.name = `${parsed.name} - (clone)`;
     // A copy is not the Published Song's source: it forgets what the original was published as.

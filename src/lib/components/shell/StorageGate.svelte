@@ -10,17 +10,32 @@
    *   could not be saved, so the one useful thing left is Update, which reaches the newer version.
    *   Escape is taken and does nothing, Back leaves the page under it as it is, and the dialog stays
    *   until the page reloads.
-   * - `failed`: the lists could not be read for another reason. A notice at the top that stays until
-   *   a try reads them: what needs no songs (playing, settings, help, the blog) keeps working.
+   * - `waiting`, `blocked`, `moving` (task 2.7): the songs are about to be updated, or are being
+   *   updated, once. Each covers the App as `newer` does, as a dialog that cannot be closed and has
+   *   no button: it goes on by itself, and the dialog goes when the state changes. `moving` shows
+   *   how far it has got, live.
+   * - `failed`: a notice at the top that stays until a try works: what needs no songs (playing,
+   *   settings, help, the blog, the Song Library, the error page) keeps working, and the lists of
+   *   songs show them loading. When the library's own work failed (the open, or the update of the
+   *   songs; its own words for a full disk), it also offers "Download my songs": the songs as they
+   *   were kept before the update, which needs nothing but those.
+   * - `opening` draws nothing: the lists show their songs loading (SongMenu).
+   * - Once the App is open (`ready`), the songs the update left as they were, if any, are said in
+   *   a toast, once per device: the store does that (StorageStore's `tellSkipped`).
    *
-   * Both take the theme's colours; the dialog is the App's own frame (DialogFrame).
+   * All take the theme's colours; the dialogs are the App's own frame (DialogFrame). The telemetry of
+   * the states is the store's: the gate sends none.
    */
+  import IconArrowsRotate from '~icons/fa6-solid/arrows-rotate';
   import IconCircleUp from '~icons/fa6-solid/circle-up';
+  import IconHardDrive from '~icons/fa6-solid/hard-drive';
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
+  import IconWindowRestore from '~icons/fa6-solid/window-restore';
   import { APP_NAME } from '$core/legacyConfig';
   import { updateApp as updateToNewest, type AppUpdateOutcome } from '$lib/appUpdate';
   import { storageStore, type StorageStore } from '$stores/StorageStore.svelte';
-  import { t } from '$i18n/binding.svelte';
+  import { downloadCopyAndSay } from '$stores/storageMessages';
+  import { language, t } from '$i18n/binding.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import DialogFrame from './DialogFrame.svelte';
 
@@ -49,6 +64,20 @@
   let updating = $state(false);
   /** Whether the last Update could not reach the newer version. */
   let offline = $state(false);
+  /** From a press of "Download my songs" until it has said what happened. */
+  let downloading = false;
+
+  const numbers = $derived(new Intl.NumberFormat(language()));
+  const progress = $derived(store.progress);
+
+  /** What the notice of `failed` says: the library's own failure, for lack of space, or a list's. */
+  const failedWords = $derived(
+    store.noSpace
+      ? { title: t('storage:no_space_title'), text: t('storage:no_space_text') }
+      : store.libraryFailed
+        ? { title: t('storage:update_failed_title'), text: t('storage:update_failed_text') }
+        : { title: t('storage:failed_title'), text: t('storage:failed_text') }
+  );
 
   function readNotice(): string | null {
     try {
@@ -64,6 +93,17 @@
       else localStorage.setItem(UPDATE_NOTICE_KEY, value);
     } catch {
       // Without storage the update still happens; only the toast after it is missed.
+    }
+  }
+
+  /** "Download my songs": one at a time, and says what happened. */
+  async function downloadSongs(): Promise<void> {
+    if (downloading) return;
+    downloading = true;
+    try {
+      await downloadCopyAndSay(() => store.downloadSongs());
+    } finally {
+      downloading = false;
     }
   }
 
@@ -86,10 +126,11 @@
     }
   }
 
-  /** Gives the notice's button the focus as it appears, unless the person is busy in something else. */
+  /** Gives the notice's Try again the focus as it appears, unless the person is busy in something else. */
   function focusWhenFree(node: HTMLElement): void {
     const active = document.activeElement;
-    if (active === null || active === document.body) node.querySelector('button')?.focus();
+    if (active === null || active === document.body)
+      node.querySelector<HTMLElement>('.storage-notice-retry')?.focus();
   }
 </script>
 
@@ -120,6 +161,67 @@
       </AppButton>
     {/snippet}
   </DialogFrame>
+{:else if store.state === 'waiting'}
+  <DialogFrame
+    surface="app.storage-waiting"
+    head={{ title: t('storage:waiting_title'), text: t('storage:waiting_text') }}
+    modal={{ returnFocus: null, foremost: true }}
+  >
+    {#snippet icon()}
+      <IconWindowRestore />
+    {/snippet}
+  </DialogFrame>
+{:else if store.state === 'blocked'}
+  <DialogFrame
+    surface="app.storage-blocked"
+    head={{ title: t('storage:blocked_title'), text: t('storage:blocked_text') }}
+    modal={{ returnFocus: null, foremost: true }}
+  >
+    {#snippet icon()}
+      <IconWindowRestore />
+    {/snippet}
+  </DialogFrame>
+{:else if store.state === 'moving'}
+  <DialogFrame
+    surface="app.storage-moving"
+    head={{ title: t('storage:moving_title'), text: t('storage:moving_text') }}
+    modal={{ returnFocus: null, foremost: true }}
+  >
+    {#snippet icon()}
+      <IconArrowsRotate />
+    {/snippet}
+    <!-- The bar and the count are one progress bar for a screen reader, named by the count. -->
+    <div
+      class="storage-progress"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={progress?.total ?? 0}
+      aria-valuenow={progress?.position ?? 0}
+      aria-valuetext={progress === null
+        ? undefined
+        : t('storage:moving_progress', {
+            position: numbers.format(progress.position),
+            total: numbers.format(progress.total),
+          })}
+    >
+      <div class="storage-progress-track" aria-hidden="true">
+        <div
+          class="storage-progress-fill"
+          style:width={progress === null || progress.total === 0
+            ? '0%'
+            : `${Math.min(100, (progress.position / progress.total) * 100)}%`}
+        ></div>
+      </div>
+      {#if progress !== null}
+        <div class="storage-progress-count" aria-hidden="true">
+          {t('storage:moving_progress', {
+            position: numbers.format(progress.position),
+            total: numbers.format(progress.total),
+          })}
+        </div>
+      {/if}
+    </div>
+  </DialogFrame>
 {:else if store.state === 'failed'}
   <div
     class="storage-notice"
@@ -128,12 +230,20 @@
     aria-describedby={failedTextId}
     {@attach focusWhenFree}
   >
-    <span class="storage-notice-icon" aria-hidden="true"><IconTriangleExclamation /></span>
-    <div id={failedTitleId} class="storage-notice-title">{t('storage:failed_title')}</div>
-    <div id={failedTextId} class="storage-notice-text">{t('storage:failed_text')}</div>
+    <span class="storage-notice-icon" aria-hidden="true">
+      {#if store.noSpace}<IconHardDrive />{:else}<IconTriangleExclamation />{/if}
+    </span>
+    <div id={failedTitleId} class="storage-notice-title">{failedWords.title}</div>
+    <div id={failedTextId} class="storage-notice-text">{failedWords.text}</div>
     <div class="storage-notice-actions">
+      {#if store.libraryFailed}
+        <!-- Never disabled either: a press while one runs does nothing. -->
+        <AppButton onclick={() => void downloadSongs()}>
+          {t('storage:download_songs')}
+        </AppButton>
+      {/if}
       <!-- Never disabled, which would drop the focus: a press while a try runs does nothing. -->
-      <AppButton cssVar="accent" onclick={() => void store.retry()}>
+      <AppButton class="storage-notice-retry" cssVar="accent" onclick={() => void store.retry()}>
         {t('storage:try_again')}
       </AppButton>
     </div>
@@ -202,9 +312,40 @@
 
   .storage-notice-actions {
     display: flex;
+    flex-wrap: wrap;
     grid-column: 1 / -1;
     justify-content: flex-end;
+    gap: 0.5rem;
     margin-top: 0.25rem;
+  }
+
+  /* The update's progress, under the dialog's words: a bar in the accent on the secondary colour,
+     and the count under it. */
+  .storage-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-top: 0.25rem;
+  }
+
+  .storage-progress-track {
+    height: 0.5rem;
+    overflow: hidden;
+    border-radius: 0.25rem;
+    background-color: var(--secondary);
+  }
+
+  .storage-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background-color: var(--accent);
+    transition: width 0.2s;
+  }
+
+  .storage-progress-count {
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
   }
 
   /* The App takes every outline away (App.css): the ring is given back, as the dialogs do. */

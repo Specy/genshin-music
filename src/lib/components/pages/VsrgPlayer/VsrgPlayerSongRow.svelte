@@ -10,7 +10,7 @@
   import SavedSongRow from '$cmp/SavedSongRow.svelte';
   import IconPlay from '~icons/fa6-solid/play';
   import { songService } from '$core/Services/SongService';
-  import { logger } from '$stores/LoggerStore.svelte';
+  import { readStoredSong } from '$stores/storageMessages';
   import { vsrgBestsStore, vsrgChartId, type VsrgBest } from '$stores/VsrgBestsStore.svelte';
   import { t } from '$i18n/binding.svelte';
   import {
@@ -81,8 +81,9 @@
       functions.onPickLevel(data);
       return;
     }
-    const song = await songService.fromStorableSong(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    // A damaged song (its notes gone) is said, and not opened.
+    const song = await readStoredSong(() => songService.fromStorableSong(data));
+    if (!song) return;
     functions.onSongSelect(song as VsrgSong, 'play');
     functions.setMenuVisible(false);
   }

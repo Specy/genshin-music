@@ -23,6 +23,7 @@
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { readStoredSong, sayIfDamaged } from '$stores/storageMessages';
   import { songsStore } from '$stores/SongsStore.svelte';
   import AppLink from './AppLink.svelte';
   import FaEllipsisH from './icons/FaEllipsisH.svelte';
@@ -133,15 +134,21 @@
     const { id, name } = song;
     if (id === null) return;
     if (mustPickFirst(id) && !(await pickFirst(id, name))) return;
-    const serialized = await songService.getOneSerializedFromStorable(song);
-    if (serialized === null) return logger.error(t('logs:could_not_find_song'));
+    const serialized = await readStoredSong(
+      () => songService.getOneSerializedFromStorable(song),
+      () => logger.error(t('logs:could_not_find_song'))
+    );
+    if (serialized === null) return;
     await songsStore.addSongToFolder(serialized, folderId === '_None' ? null : folderId);
   }
 
   async function downloadSheet() {
     try {
-      const serialized = await songService.getOneSerializedFromStorable(song);
-      if (serialized === null) return logger.error(t('logs:could_not_find_song'));
+      const serialized = await readStoredSong(
+        () => songService.getOneSerializedFromStorable(song),
+        () => logger.error(t('logs:could_not_find_song'))
+      );
+      if (serialized === null) return;
       const { file, droppedNotes } =
         serialized.type === 'vsrg'
           ? { file: serialized, droppedNotes: 0 }
@@ -155,7 +162,8 @@
       }
     } catch (error) {
       console.error(error);
-      logger.error(t('logs:error_downloading_songs'));
+      // A chart's background song damaged (its notes gone): said as such.
+      if (!sayIfDamaged(error)) logger.error(t('logs:error_downloading_songs'));
     }
   }
 

@@ -60,6 +60,7 @@
   import { midiImportUsage } from './MidiParser/midiImportUsage';
   import { homeStore } from '$stores/HomeStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayIfDamaged } from '$stores/storageMessages';
   import { clearPendingMidiImport, consumePendingMidiImport } from '$stores/PendingMidiImportStore';
   import { claimComposerImports } from '$stores/ComposerImportRoute';
   import {
@@ -641,6 +642,9 @@
       if (!loadedSong || song !== initialSong) return;
       loadSong(loadedSong);
     } catch (e) {
+      // A damaged song (its notes gone) is never opened: the Composer keeps the new song it had,
+      // and says why with where to restore it.
+      if (sayIfDamaged(e)) return;
       console.error('Error loading song');
       console.error(e);
     }

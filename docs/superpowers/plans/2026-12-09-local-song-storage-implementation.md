@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 to 2.5, the storage's part of 2.6, its callers, 2.8 and 2.11 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 to 2.8 and 2.11 done; 2.7's wording awaits the owner) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1336,6 +1336,93 @@ phase that touches players' data.
 - **Download my songs** is `legacyCopy.downloadCopy()`: it needs nothing but the v4 stores.
 - **Done when** each state is reachable in a test and shows what the table says, and the twelve locales have the
   strings.
+- **As built (2026-12-10):** the wording below is wired in English only. It **awaits the owner's choice (D4) and
+  then the translations**; until then the eleven other languages fall back to English, and
+  `check:translations` names the new keys as missing.
+  - **Wording as wired** (key: text):
+    - `storage:waiting_title` / `blocked_title`: "Close the App's other tabs"; `storage:waiting_text`: "Your songs
+      are about to be updated, and that can only start when no other tab or window of the App is open. If you
+      have unsaved work in one, save it first. This page continues by itself."; `storage:blocked_text`: "The
+      update of your songs is waiting for them. This page continues by itself once they are closed."
+    - `storage:moving_title`: "Updating your songs"; `storage:moving_progress`: "Song {{position}} of
+      {{total}}"; `storage:moving_text`: "This is done once. If you close the App, it continues the next time you
+      open it."
+    - `storage:update_failed_title`: "The update of your songs could not finish"; `storage:update_failed_text`:
+      "Your songs are safe on this device. Try again, or download them to keep a copy."; `storage:no_space_title`:
+      "Not enough free space to update your songs"; `storage:no_space_text`: "Free some space on this device, then
+      try again. Your songs are safe."; `storage:download_songs`: "Download my songs" (Try again is the existing
+      `storage:try_again`).
+    - `toast:songs_downloaded` "Downloaded your songs", `toast:no_songs_to_download` "There are no songs to
+      download", `toast:songs_not_downloaded` "Couldn't download your songs".
+    - `toast:songs_not_updated` "Some songs could not be updated"; `storage:skipped_text+one` "{{number}} song was
+      kept as it was. You can restore it from the Backup page.", `+other` "{{number}} songs were kept as they
+      were. You can restore them from the Backup page."
+    - `toast:song_damaged` "This song is damaged"; `storage:damaged_text` "You can restore it from the Backup
+      page."; `publish:song_damaged` (added) "This song is damaged. You can restore it from the Backup page."
+    - `backup:copy_title` "Your songs from before the update"; `backup:copy_text_dated` "On {{date}} the App
+      changed how it keeps your songs. A copy of them as they were is still on this device."; `backup:copy_text`
+      the same without the date; `backup:download_copy` "Download the copy"; `backup:copy_skipped_title` "Songs
+      that could not be updated"; `backup:copy_damaged_title` "Damaged songs"; `backup:restore_copy` "Restore
+      them"; `backup:restoring_copy` (added) "Restoring…"; `backup:copy_restored+one/+other` "Restored
+      {{number}} song(s)"; `backup:copy_restored_whole` "{{song_name}} was restored as it was before the update";
+      `backup:copy_not_restored+one/+other` "{{number}} song could not be restored" / "{{number}} songs could not
+      be restored"; `backup:copy_orphan_notes+one/+other` "Notes of {{number}} song(s) were found without the rest
+      of the song. You can download them as a file."; `backup:download_orphan_notes` "Download them".
+    - Added: `menu:songs_loading` "Loading your songs…"; `toast:notes_downloaded` "Notes downloaded",
+      `toast:notes_not_downloaded` "Notes not downloaded".
+  - **The store** (`StorageStore`) holds all the gate reads, so a test hands the gate a store: `progress`,
+    `libraryFailed`, `noSpace` (`failureWord(status.failure) === 'quotaexceedederror'`), `skipped` (read once, at
+    the first `ready`, from `library.move.record()`), `damaged` (the integrity check's `last` and `watch`) and
+    `downloadSongs()` (`downloadCopy(library.copy)`). It tells the skipped songs through `tellSkipped`, which the
+    App's store sets to `saySongsSkippedOnce` (`$stores/storageMessages.ts`, flag `<APP>_storage_skipped_told`).
+    The gate sends no telemetry.
+  - **The gate:** `opening` draws nothing. `waiting`, `blocked` and `moving` are foremost dialogs like `newer`
+    (DialogFrame's titled head, icons `window-restore` and `arrows-rotate`), with no button and no close, and go
+    when the state changes. `moving` has the explanation as the head's text and, under it, a progress bar
+    (`role="progressbar"`, its value text the count) with "Song {{position}} of {{total}}". `failed` stays the
+    notice: the library's own failure has its words and **Download my songs** beside **Try again** (the focus goes
+    to Try again); a full disk its own words and the `hard-drive` icon; a list's read is as before.
+  - **Lists show loading:** `SongMenu` (every "your songs" panel and the error page's list) shows "Loading your
+    songs…" over its folders, and no folder's "No songs here", while `songsStore.loaded` is false and the list is empty, or while the folders
+    were never read (`folderStore.loaded`, new) and a song listed names a folder. Under `failed` the songs are
+    never read, so it stays loading.
+  - **A damaged song opened:** `readStoredSong(read, missing)` and `sayIfDamaged(error)`
+    (`$stores/storageMessages.ts`) say toast "This song is damaged" / "You can restore it from the Backup page."
+    Used by the song rows of the Composer, Player, VSRG Player, VSRG Composer (and its background-song row), Sheet
+    Visualizer and error page; `SavedSongRow` (folder change, download); the Composer's start with `?id`; the
+    Player's hand-over (`PlayerSongRoute`); the Song Library tab's Downloaded song; Share; the selection's
+    download; the VSRG Player's made chart and background song; the VSRG Composer's background song (the chart
+    opens without it and keeps its id); the publish page (a state of its own, "This song is damaged. You can
+    restore it from the Backup page."). AppInit's catch of unhandled rejections says it for any other read
+    (Player and panel audio export, a folder's download). `editorGone`, `sharedSong` and a folder's removal now
+    ask `songExists` / `getSongInfo`, which read no notes, so a damaged song no longer throws there.
+  - **The section** (`src/lib/components/pages/SongsCopySection.svelte`), on the Backup page as a panel after
+    "Backup as" and on the error page as a block before the song list: shown while `copy.summary().songs > 0`;
+    the date (`movedAt`, long date in the page's language); **Download the copy** with the toasts of Download my
+    songs; the skipped and the damaged songs by name; **Restore them**, only when read through Dexie: every
+    skipped song, then every damaged one, one at a time, then a status line ("Restored N songs", "X was restored
+    as it was before the update" for each damaged song restored with `what: 'song'`, "N songs could not be
+    restored"), `songsStore.sync()` when one was restored, and the summary read again. The notes found without
+    their song (`integrity.last.orphanNotes`, through Dexie only) are offered as a file
+    (`downloadOrphanNotes`, `legacyCopyDownload.ts`: one Blob per record, `<APP>_Notes_<date>.json`). Raw (error
+    page with `failed`): the skipped names, no damaged list, no Restore, the download works. "Delete all" is
+    unchanged on both pages.
+  - **Found in the browser:** `copy.summary()` answers as soon as the database is open, so a Backup page opened
+    under the `moving` cover read the copy before the move was done (no date, no damaged list). The section reads
+    it again, once, at the library's first `ready`.
+  - **Seen in headless Chromium** (dev server, Genshin): `moving` on 600 v4 songs with the count going up and
+    going away by itself; `blocked` by a raw connection in another page, gone once it closed; a failed open (the
+    version change aborted): the notice, Download my songs handing `Genshin_Copy_<date>.genshinbackup`, and the
+    error page's section read raw; the skipped notice once; a damaged song opened from the Composer's list and by
+    `?songId=`; the Backup page's section restoring a skipped and a damaged song. Not seen: `waiting` (needs a
+    service worker with another client), a full disk, a phone, a screen reader.
+  - Where the plan was silent: the section is shown only while the copy holds songs, so orphan notes on a device
+    whose copy is empty are not offered; the restore outcomes are a status line in the section, not toasts; plural
+    strings follow the file's `+one`/`+other` with `{{number}}` (and `{{song_name}}` for a name).
+  - Tests: `test/storageGate.test.ts` (the store's new parts, each state of the table, the skipped notice once per
+    device, Download my songs' three outcomes) and `test/storagePages.test.ts` (loading before the first read and
+    under `failed`; a damaged song in the Composer's and the Player's lists; the section: hidden, the date, the
+    names, restores one at a time with their outcomes, the notes file, the raw case).
 
 ### 2.8 Telemetry
 

@@ -11,6 +11,7 @@
   import type { SongStorable } from '$core/Songs/Song.svelte';
   import { songService } from '$core/Services/SongService';
   import { playerStore } from '$stores/PlayerStore.svelte';
+  import { readStoredSong } from '$stores/storageMessages';
   import { t } from '$i18n/binding.svelte';
   import SavedSongRow from '$cmp/SavedSongRow.svelte';
   import SongActionButton from '$cmp/inputs/SongActionButton.svelte';
@@ -52,16 +53,29 @@
     return true;
   }
 
+  /**
+   * The row's song, read whole and parsed; null, said, when it is damaged (its notes gone), which is
+   * never opened.
+   */
+  async function parsedSong(): Promise<RecordedOrComposed | null> {
+    return (await readStoredSong(() =>
+      songService.fromStorableSong(data)
+    )) as RecordedOrComposed | null;
+  }
+
   async function playSong() {
     if (handOver('play')) return;
-    playerStore.play((await songService.fromStorableSong(data)) as RecordedOrComposed, 0);
+    const song = await parsedSong();
+    if (song === null) return;
+    playerStore.play(song, 0);
     emit('player.song.opened', { detail: 'own' });
     functions.toggleMenu?.(false);
   }
 
   async function practiceSong() {
     if (handOver('practice')) return;
-    const parsed = (await songService.fromStorableSong(data)) as RecordedOrComposed;
+    const parsed = await parsedSong();
+    if (parsed === null) return;
     //composed songs pass 0 (the pre-v4 vestigial `notes` field was always empty on them);
     //PlayerKeyboard falls back to the converted song's real length
     playerStore.practice(parsed, 0, parsed instanceof RecordedSong ? parsed.notes.length : 0);
@@ -71,19 +85,22 @@
 
   async function approachSong() {
     if (handOver('approaching')) return;
-    const parsed = (await songService.fromStorableSong(data)) as RecordedOrComposed;
+    const parsed = await parsedSong();
+    if (parsed === null) return;
     playerStore.approaching(parsed, 0, parsed instanceof RecordedSong ? parsed.notes.length : 0);
     emit('player.song.opened', { detail: 'own' });
     functions.toggleMenu?.(false);
   }
 
   async function downloadSheet() {
-    const song = (await songService.fromStorableSong(data)) as RecordedOrComposed;
+    const song = await parsedSong();
+    if (song === null) return;
     functions.downloadSong(song);
   }
 
   async function downloadMidi() {
-    const song = (await songService.fromStorableSong(data)) as RecordedOrComposed;
+    const song = await parsedSong();
+    if (song === null) return;
     functions.downloadSong(song.toMidi());
   }
 </script>

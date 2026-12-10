@@ -5,7 +5,7 @@
   import SavedSongRow from '$cmp/SavedSongRow.svelte';
   import IconPencil from '~icons/fa6-solid/pencil';
   import { songService } from '$core/Services/SongService';
-  import { logger } from '$stores/LoggerStore.svelte';
+  import { readStoredSong } from '$stores/storageMessages';
   import { t } from '$i18n/binding.svelte';
   import { mustPickFirst, pickFirst } from '$lib/music/songGuard';
 
@@ -27,8 +27,9 @@
   async function openSong() {
     if (data.id !== null && mustPickFirst(data.id) && !(await pickFirst(data.id, data.name)))
       return;
-    const song = await songService.fromStorableSong(data);
-    if (!song) return logger.error(t('logs:could_not_find_song'));
+    // A damaged song (its notes gone) is said, and not opened.
+    const song = await readStoredSong(() => songService.fromStorableSong(data));
+    if (!song) return;
     functions.onClick(song as VsrgSong);
     functions.toggleMenu(false);
   }

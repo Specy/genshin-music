@@ -6,6 +6,7 @@
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import SongMenu from '$cmp/SongMenu.svelte';
   import ErrorSongRow from '$cmp/pages/ErrorSongRow.svelte';
+  import SongsCopySection from '$cmp/pages/SongsCopySection.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logsStore } from '$stores/LogsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -104,6 +105,8 @@
     <AppButton onclick={resetSettings}>{t('error:reset_settings')}</AppButton>
     <AppButton onclick={deleteAllSongs}>{t('error:delete_all_songs')}</AppButton>
   </div>
+  <!-- The songs as they were kept before the update: read even when the songs cannot be opened. -->
+  <SongsCopySection look="plain" />
   <div class="error-songs-wrapper">
     <SongMenu
       SongComponent={ErrorSongRow}

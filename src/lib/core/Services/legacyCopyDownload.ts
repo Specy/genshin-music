@@ -11,9 +11,13 @@
 // It needs nothing but the v4 stores: the Dexie library's `copy` reads them raw once an open has
 // failed (legacyCopy.ts). Until the App's library is the Dexie one (task 2.11) the caller passes the
 // library's `copy`. The messages to the person are the page's (task 2.7); this only answers what it did.
+//
+// The notes found without their song (task 2.5, `integrity.orphanNotes()`) are made into a file of
+// their own the same way, one Blob per record (orphanNotesFile, downloadOrphanNotes).
 import {APP_NAME} from "$core/legacyConfig"
 import {FileDownloader} from "../utils/Utilities"
 import type {CopyList, LegacyCopy} from "./Database/legacyCopy"
+import type {SongNotesRecord} from "./Database/songRecords"
 
 /** What a download of the copy held. */
 export type CopyFile = {
@@ -59,5 +63,47 @@ export async function downloadCopy(
 ): Promise<CopyFile> {
     const made = await copyFile(copy)
     if (made.file !== null) hand(made.file, copyFileName())
+    return made
+}
+
+// --- The notes found without their song (task 2.5) ----------------------------------------------
+
+/** What a download of the notes found without their song held. */
+export type NotesFile = {
+    /** The file; null when there were none. */
+    readonly file: Blob | null
+    readonly records: number
+}
+
+/**
+ * The notes records found without their song (`integrity.orphanNotes()`), as they are stored, as one
+ * JSON array made of one Blob per record: never the whole of them as one string.
+ */
+export async function orphanNotesFile(records: AsyncIterable<SongNotesRecord>): Promise<NotesFile> {
+    const parts: Blob[] = []
+    for await (const record of records) {
+        parts.push(new Blob([parts.length === 0 ? "[" : ",", JSON.stringify(record)]))
+    }
+    if (parts.length === 0) return {file: null, records: 0}
+    const count = parts.length
+    parts.push(new Blob(["]"]))
+    return {file: new Blob(parts, {type: "application/json"}), records: count}
+}
+
+/** The notes file's name: `<APP_NAME>_Notes_<date>.json`. */
+export function orphanNotesFileName(date = new Date()): string {
+    return `${APP_NAME}_Notes_${date.toISOString().split("T")[0]}.json`
+}
+
+/**
+ * Hands the notes found without their song to the person as a file, as the App hands every file.
+ * Answers what it held; with none, nothing is handed. Rejects when they cannot be read.
+ */
+export async function downloadOrphanNotes(
+    records: AsyncIterable<SongNotesRecord>,
+    hand: (file: Blob, name: string) => void = (file, name) => FileDownloader.download(file, name)
+): Promise<NotesFile> {
+    const made = await orphanNotesFile(records)
+    if (made.file !== null) hand(made.file, orphanNotesFileName())
     return made
 }

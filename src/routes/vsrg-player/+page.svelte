@@ -42,6 +42,7 @@
   import { vsrgPlayerStore } from '$stores/VsrgPlayerStore.svelte';
   import { keyBinds, createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayIfDamaged } from '$stores/storageMessages';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { t } from '$i18n/binding.svelte';
   import { rateChart } from '$core/Songs/vsrgRating';
@@ -185,7 +186,13 @@
     clearResume();
     paused = false;
     runAudio.stop();
-    const serializedAudioSong = await songsStore.getSongById(newSong.audioSongId);
+    // A damaged background song (its notes gone) is said, and the chart plays without it.
+    const serializedAudioSong = await songsStore
+      .getSongById(newSong.audioSongId)
+      .catch((error: unknown) => {
+        if (sayIfDamaged(error)) return null;
+        throw error;
+      });
     logger.showPill(t('logs:loading_instruments'), { spinner: true });
     // planned as the Player plays it: its own Basepoint, and its tracks muted in the chart left out
     const audioSong = serializedAudioSong ? listenableSong(serializedAudioSong) : null;
@@ -280,7 +287,8 @@
     } catch (error) {
       console.error(error);
       logger.hidePill();
-      logger.error(t('toast:chart_not_generated'));
+      // The song to make it from is damaged (its notes gone): said, with where to restore it.
+      if (!sayIfDamaged(error)) logger.error(t('toast:chart_not_generated'));
     }
   }
 

@@ -278,7 +278,8 @@ export async function noteOf(
   if (note === null) return null;
   let here: boolean;
   try {
-    here = (await songService.getSongById(note.songId)) !== null;
+    // notes unread: a damaged song (its notes gone) is here too
+    here = await songService.songExists(note.songId);
   } catch (error) {
     console.warn('music: the song of a shared link was not looked for', error);
     return note;

@@ -49,6 +49,7 @@
   import { accountStore } from '$stores/AccountStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { isSongDamaged } from '$stores/storageMessages';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { registerLeaveHandler } from '$stores/navigationGuard.svelte';
   import {
@@ -113,6 +114,8 @@
     | { readonly kind: 'pick' }
     /** Not among the person's songs on this device. */
     | { readonly kind: 'missing' }
+    /** Damaged: its notes are gone (SongDamaged), and it can be restored from the Backup page. */
+    | { readonly kind: 'damaged' }
     /** A chart, or a song of a kind the library does not take. */
     | { readonly kind: 'chart' }
     /** Publishing again, signed out: the text in the library is read once signed in. */
@@ -338,7 +341,9 @@
       next = await prepare(service, forSong, asked.account, asked.asNew, asked.chosen);
     } catch (error) {
       console.error('library: the song to publish was not read', error);
-      next = { kind: 'failed', error: { code: 'NO_ANSWER' } };
+      next = isSongDamaged(error)
+        ? { kind: 'damaged' }
+        : { kind: 'failed', error: { code: 'NO_ANSWER' } };
     }
     if (!alive || asked.request !== request) return;
     // The form kept through a sign-in goes back into this read's form when it is of that song,
@@ -1053,7 +1058,7 @@
       <p class="publish-quiet publish-pick-first">{t('publish:pick_first')}</p>
     </PanelCard>
     {@render actionBar(null, null)}
-  {:else if shown.kind === 'missing' || shown.kind === 'chart'}
+  {:else if shown.kind === 'missing' || shown.kind === 'chart' || shown.kind === 'damaged'}
     <!-- Nothing to publish here: the way back, as a song's page that is not found has. -->
     {#snippet backToLibrary()}
       <AppButton onclick={() => void goto(resolve('/[library=library]', { library: 'library' }))}>
@@ -1063,7 +1068,9 @@
     {@render stateBox(
       shown.kind === 'missing'
         ? t('publish:song_missing')
-        : musicText({ key: 'chart_not_accepted' }),
+        : shown.kind === 'damaged'
+          ? t('publish:song_damaged')
+          : musicText({ key: 'chart_not_accepted' }),
       backToLibrary
     )}
   {:else if shown.kind === 'failed'}
