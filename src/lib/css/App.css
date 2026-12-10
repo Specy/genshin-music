@@ -955,12 +955,15 @@ html:has(.default-page-scroll) {
   transition: opacity 240ms cubic-bezier(0.3, 0.6, 0.3, 1);
 }
 
+/* The open panel's blur is the glass's, so it follows the theme as the glass does (GLASS TOKENS,
+   further down): with any theme but the default it has none. The closed panel keeps its
+   `blur(0px)`, which the default theme's blur grows from as the panel opens. */
 .side-menu-open {
   transform: none;
   opacity: 1;
   visibility: visible;
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: var(--glass-filter, blur(4px));
+  backdrop-filter: var(--glass-filter, blur(4px));
   /* Opening, the panel is there at once, with no blur yet, and the grow runs while its blur grows
      and its surface and what is in it fade in. */
   transition:

@@ -409,7 +409,10 @@
     /* above `.menu-wrapper` (App.css): the sidebar is closed when this opens, but it is still in
        the tree and still stacked, and a dialog behind it is a dialog that cannot be clicked. */
     z-index: 12;
-    --backdrop-amount: 4px;
+    /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+       delayBackdrop runs without `forwards` and so ends on it. */
+    -webkit-backdrop-filter: var(--glass-filter, blur(4px));
+    backdrop-filter: var(--glass-filter, blur(4px));
     /* THE OPENING MOTION IS A LOCAL KEYFRAME that repeats the centring translate in every frame,
        because this card is centred BY a transform: the global `fadeIn` writes `transform` too, so
        for as long as it ran the card had no translate at all - it was drawn from the page centre
@@ -422,7 +425,7 @@
        global keyframes in Utility.scss. */
     animation:
       generate-appear 0.4s,
-      delayBackdrop calc(0.4s * 1.2) forwards;
+      delayBackdrop calc(0.4s * 1.2);
   }
 
   @keyframes generate-appear {

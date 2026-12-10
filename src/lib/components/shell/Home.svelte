@@ -164,11 +164,15 @@
     will-change: opacity, transform, backdrop-filter;
   }
 
+  /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+     Neither animation is held at its end, so once both have run it is this rule's filter that
+     shows: `home-appear` keeps the blur off for its first 0.15s, then delayBackdrop brings it in. */
   .home-visible {
     opacity: 1;
-    --backdrop-amount: 4px;
+    -webkit-backdrop-filter: var(--glass-filter, blur(4px));
+    backdrop-filter: var(--glass-filter, blur(4px));
     animation:
-      forwards delayBackdrop calc(0.2s * 1.2),
+      delayBackdrop calc(0.2s * 1.2),
       0.15s home-appear ease-out;
     transform: scale(1);
   }

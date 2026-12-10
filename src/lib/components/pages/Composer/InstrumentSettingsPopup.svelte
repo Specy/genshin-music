@@ -580,8 +580,9 @@
        moves the footer, the body scrolls instead. Tall enough for every section open on a desktop
        window; min() keeps it inside a short one. */
     height: min(36rem, calc(100dvh - 4rem));
-    /* on the card and not the root, so the blur is rounded with the border rather than square */
-    animation: delayBackdrop 0.2s forwards;
+    /* on the card and not the root, so the blur is rounded with the border rather than square; no
+       `forwards`, so it ends on the floating blur above (Utility.scss) */
+    animation: delayBackdrop 0.2s;
   }
 
   .floating-instrument-settings :global(.settings-card-empty) {

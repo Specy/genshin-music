@@ -467,12 +467,15 @@
     border-radius: calc(0.5rem - 2px);
   }
 
+  /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+     delayBackdrop (Utility.scss) runs without `forwards` and so ends on it. */
   :global(.tools-visible) {
     bottom: 1.4rem;
     transform: scale(1);
     opacity: 1;
-    --backdrop-amount: 3px;
-    animation: delayBackdrop calc(0.4s * 1.2) forwards;
+    -webkit-backdrop-filter: var(--glass-filter, blur(3px));
+    backdrop-filter: var(--glass-filter, blur(3px));
+    animation: delayBackdrop calc(0.4s * 1.2);
   }
 
   /* PRO VIEW ONLY: there the canvas this panel floats over is the whole window rather than a card in
@@ -484,7 +487,8 @@
      values it overrides at equal specificity. */
   :global(.tools-visible-pro) {
     opacity: 0.8;
-    --backdrop-amount: 2px;
+    -webkit-backdrop-filter: var(--glass-filter, blur(2px));
+    backdrop-filter: var(--glass-filter, blur(2px));
   }
 
   /* THE COMPOSER'S MOBILE BREAKPOINT, the same query App.css states it with - the panel's own half

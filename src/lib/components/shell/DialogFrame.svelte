@@ -180,9 +180,7 @@
   $effect(() => {
     const at = overlay;
     if (at === undefined || !isOpen) return;
-    return untrack(() =>
-      coverWith({ holds: (node) => at.contains(node), element: () => at })
-    );
+    return untrack(() => coverWith({ holds: (node) => at.contains(node), element: () => at }));
   });
 
   // Focus goes into a dialog of the caller's own as it is shown, when it is the topmost, and back to
@@ -428,9 +426,10 @@
     transition: 0.3s all;
     opacity: 1;
     transform: translateY(0%);
+    /* no `forwards` on delayBackdrop: it ends on the floating blur above (Utility.scss) */
     animation:
       prompt-show 0.3s,
-      delayBackdrop 0.3s forwards;
+      delayBackdrop 0.3s;
   }
 
   :global(.floating-prompt-wide) {

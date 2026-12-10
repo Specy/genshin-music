@@ -596,10 +596,11 @@
     gap: 0.4rem;
   }
 
+  /* No `forwards` on delayBackdrop: it ends on `.pill`'s own floating blur (Utility.scss). */
   .pill-visible {
     opacity: 1;
     transform: translateY(0) translateX(-50%);
-    animation: delayBackdrop calc(0.2s * 1.2) forwards;
+    animation: delayBackdrop calc(0.2s * 1.2);
   }
 
   /* Sized in em so the spinner tracks the pill's font-size, and drawn in currentColor so it

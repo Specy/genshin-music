@@ -704,13 +704,16 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    --backdrop-amount: 4px;
+    /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+       delayBackdrop runs without `forwards` and so ends on it. */
+    -webkit-backdrop-filter: var(--glass-filter, blur(4px));
+    backdrop-filter: var(--glass-filter, blur(4px));
     /* fadeIn/delayBackdrop are global keyframes from Utility.scss. Svelte only rewrites animation
        names it also finds in @keyframes of THIS file, so declaring either name here would silently
        rebind these two to the local copy. */
     animation:
       fadeIn 0.4s,
-      delayBackdrop calc(0.4s * 1.2) forwards;
+      delayBackdrop calc(0.4s * 1.2);
   }
 
   /* Same reason as above: this one is handed to Column as a class prop. */
