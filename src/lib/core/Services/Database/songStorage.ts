@@ -1,6 +1,8 @@
 // The one way into a library's songs, folders and themes. Every caller goes through these
-// interfaces, so that what is underneath (zangodb's v4 stores now, Dexie's two song stores later)
-// can change behind a tested contract: test/storageContract.ts holds every implementation to it.
+// interfaces, so that what is underneath can change behind a tested contract:
+// test/storageContract.ts holds every implementation to it. Since task 2.11 the App's library is the
+// Dexie storage (dexieStorage.ts); phase 1's storage over zangodb's v4 stores lives on under test/
+// for the tests that compare the two, until phase 5.
 // Plan: docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, "The storage interface".
 //
 // Nothing here knows which game the build is for (R7): the database's name and the game are passed
@@ -9,7 +11,9 @@ import type {SerializedSong} from "../../Songs/Song.svelte"
 import type {SerializedFolder} from "../../Folder"
 import type {SerializedTheme} from "../../theme/ThemeProvider.svelte"
 import type {DerivedFields, LightSong, StoredFields, WholeSong} from "./songRecords"
-import {openZangoLibrary} from "./zangoStorage"
+// dexieStorage.ts imports this file too: what each takes from the other is only used inside calls,
+// never while either module is being evaluated, so the cycle is harmless.
+import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions} from "./dexieStorage"
 
 export type SongInfo = {
     /**
@@ -112,8 +116,7 @@ export type LibraryOptions = {
  * - `failed`: the open or the move failed; calls wait for a retry.
  * - `ready`: calls run.
  *
- * zangodb's storage is only ever `ready`, or `newer` once a call failed and the installed version
- * showed why.
+ * Who sets which is said in appDatabase.ts (the guard) and moveFromV4.ts (the move).
  */
 export type StorageState = "opening" | "waiting" | "moving" | "blocked" | "newer" | "failed" | "ready"
 
@@ -229,9 +232,10 @@ export class SongDamaged extends Error {
 }
 
 /**
- * The storages of the database `databaseName`. Until the Dexie storage replaces zangodb, only the
- * database Database.ts opened when it was imported can be answered for; any other name throws.
+ * The storages of the database `databaseName`, through Dexie (dexieStorage.ts), with what the App's
+ * start and its pages need beside them (`start()`, `purged()`, the move, the integrity check, the v4
+ * copy). Nothing is opened until `start()` or the first call.
  */
-export function openLibrary(databaseName: string, options: LibraryOptions): Library {
-    return openZangoLibrary(databaseName, options)
+export function openLibrary(databaseName: string, options: DexieLibraryOptions): DexieLibrary {
+    return openDexieLibrary(databaseName, options)
 }

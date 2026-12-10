@@ -49,8 +49,9 @@ export type InMemoryDevice = DeviceLibrary & {
   songs(): Promise<SerializedSong[]>;
 };
 
-// The in-memory device refuses what the App's storage refuses (zangoStorage.ts), so that a test
-// fails where the engine would write a light song back, or patch notes, on a real device.
+// The in-memory device refuses what the App's storage refuses (Services/Database/dexieStorage.ts),
+// so that a test fails where the engine would write a light song back, or patch notes, on a real
+// device.
 function refuseLight(song: object, method: string) {
   if ('_light' in song)
     throw new TypeError(

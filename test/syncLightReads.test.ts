@@ -4,13 +4,12 @@
 // The in-memory device refuses what the App's storage refuses, so a light song written back fails
 // here before it could on a player's device; the first block holds the two devices to that.
 //
-// Isolation for the App's device, as test/storageServices.test.ts: zangodb looks up `indexedDB`
-// on the global at every call, so each test gets a factory of its own.
+// Isolation for the App's device, as test/storageServices.test.ts: each of its tests runs on a
+// device of its own (test/appDevice.ts), an empty IndexedDB with the App's modules loaded anew.
 import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
-import {IDBFactory} from 'fake-indexeddb'
 import {SyncEngine, type ChosenPlace, type SyncClock} from '../src/lib/sync/engine'
 import {inMemoryDevice, type DeviceLibrary, type InMemoryDevice} from '../src/lib/sync/device'
-import {browserDevice} from '../src/lib/sync/browserDevice'
+import {newDevice, type Device} from './appDevice'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
@@ -20,15 +19,10 @@ import {buildComposedSong} from './builders'
 import {readFixture} from './golden'
 import {VsrgSong} from './imports'
 
-const sharedFactory = globalThis.indexedDB
-
-beforeEach(() => {
-    globalThis.indexedDB = new IDBFactory()
-})
-
-afterEach(() => {
-    globalThis.indexedDB = sharedFactory
-})
+/** The App's device of the test's own load of the App's modules (newDevice). */
+let browserDevice: () => DeviceLibrary = () => {
+    throw new Error('the App\'s modules are not loaded for this test')
+}
 
 const PROFILE = {id: 'profile-one-abcdef', displayName: 'One'}
 
@@ -59,7 +53,17 @@ function noteFieldsOf(song: object): Record<string, string> {
 describe.each([
     ['in memory', () => inMemoryDevice() as DeviceLibrary],
     ['the App\'s database', () => browserDevice()],
-])('the device sync reads and writes (%s)', (_, makeDevice) => {
+])('the device sync reads and writes (%s)', (label, makeDevice) => {
+    let device: Device | null = null
+    beforeEach(async () => {
+        if (label === 'in memory') return
+        device = newDevice()
+        ;({browserDevice} = await device.load(() => import('../src/lib/sync/browserDevice')))
+    })
+    afterEach(() => {
+        device?.leave()
+        device = null
+    })
     it('infos: every song without its notes, marked light, in the order they were added, as copies', async () => {
         const device = makeDevice()
         await device.writeSong(composed('one', 'One', 'f'))

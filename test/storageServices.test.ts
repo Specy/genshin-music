@@ -1,44 +1,70 @@
 // What the App's services and the sync engine's device do with the songs, folders and themes they
 // store, pinned as they stand on the storage interface (docs/superpowers/plans/
-// 2026-12-09-local-song-storage-implementation.md, task 1.3). Most of it is what the services did
-// before that task and must go on doing; where a test pins a change that task made on purpose, it
-// says so.
+// 2026-12-09-local-song-storage-implementation.md, tasks 1.3 and 2.11). Most of it is what the
+// services did before task 1.3 and must go on doing; where a test pins a change a task made on
+// purpose, it says so. Since task 2.11 the storage is the Dexie one: what is stored is read from its
+// records (a song's details and notes, a folder's or theme's envelope), in list order.
 //
-// Isolation, as test/storageHazards.test.ts: zangodb looks up `indexedDB` on the global at every
-// call, so each test gets a factory of its own and starts from an empty database.
+// Isolation: each test runs on a device of its own (test/appDevice.ts), an empty IndexedDB with the
+// App's modules loaded anew over it; a test that needs what the zangodb build left builds the v4
+// database first, and the App's library moves it at its first call.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
-import {IDBFactory} from 'fake-indexeddb'
-import {APP_NAME, DbInstance, songService} from './imports'
-import {settingsService} from '$core/Services/SettingsService'
-import {_folderService} from '$core/Services/FolderService'
-import {_themeService} from '$core/Services/ThemeService'
+import {APP_NAME} from './imports'
 import {NOTE_FIELDS} from '$core/Services/Database/songRecords'
 import {storageNameOf} from '$lib/music/demoChoice'
-import {songsStore} from '$lib/stores/SongsStore.svelte'
-import {browserDevice} from '$lib/sync/browserDevice'
 import {buildComposedSong} from './builders'
 import {readFixture} from './golden'
 import {buildV4Database} from './storageV4Fixture'
+import {newDevice, type Device} from './appDevice'
 import type {SerializedSong} from '$core/Songs/Song.svelte'
 
-const sharedFactory = globalThis.indexedDB
+let device: Device
+let songService: typeof import('$core/Services/SongService').songService
+let settingsService: typeof import('$core/Services/SettingsService').settingsService
+let _folderService: typeof import('$core/Services/FolderService')._folderService
+let _themeService: typeof import('$core/Services/ThemeService')._themeService
+let songsStore: typeof import('$lib/stores/SongsStore.svelte').songsStore
+let browserDevice: typeof import('$lib/sync/browserDevice').browserDevice
+let library: typeof import('$core/Services/library').library
 
-beforeEach(() => {
-    globalThis.indexedDB = new IDBFactory()
+/** Loads the App's modules on this test's device; a test that builds a v4 database first calls it after. */
+async function load() {
+    ;({songService} = await device.load(() => import('$core/Services/SongService')))
+    ;({settingsService} = await device.load(() => import('$core/Services/SettingsService')))
+    ;({_folderService} = await device.load(() => import('$core/Services/FolderService')))
+    ;({_themeService} = await device.load(() => import('$core/Services/ThemeService')))
+    ;({songsStore} = await device.load(() => import('$lib/stores/SongsStore.svelte')))
+    ;({browserDevice} = await device.load(() => import('$lib/sync/browserDevice')))
+    ;({library} = await device.load(() => import('$core/Services/library')))
+}
+
+beforeEach(async context => {
+    device = newDevice()
+    // A test that builds the v4 database first loads the modules itself, after it.
+    if (!context.task.name.includes('(v4)')) await load()
 })
 
 afterEach(() => {
     vi.restoreAllMocks()
-    globalThis.indexedDB = sharedFactory
+    device.leave()
 })
 
 type AnyRecord = Record<string, any>
 
-const collections = DbInstance.collections as unknown as Record<'songs' | 'folders' | 'themes', any>
-
-/** Every record of a store as it is stored, `_id` included, in key order. */
-function raw(store: 'songs' | 'folders' | 'themes' = 'songs'): Promise<AnyRecord[]> {
-    return collections[store].find({})
+/**
+ * What a store holds, as it is stored, in list order: each song whole (its details and its notes
+ * joined), each folder and theme as its envelope holds it.
+ */
+async function raw(store: 'songs' | 'folders' | 'themes' = 'songs'): Promise<AnyRecord[]> {
+    // Read once the library is open and its move is done, as the storage's own calls are.
+    await library.move.moved()
+    const db = await library.db.opened()
+    if (store === 'songs') {
+        const details = (await db.songDetails.toArray()).sort((a, b) => a.order - b.order)
+        return Promise.all(details.map(async record => ({...record.song, ...(await db.songNotes.get(record.id))?.fields})))
+    }
+    if (store === 'folders') return (await db.folderRecords.toArray()).sort((a, b) => a.order - b.order).map(record => record.folder)
+    return (await db.themeRecords.toArray()).sort((a, b) => a.order - b.order).map(record => record.theme)
 }
 
 function copy<T>(value: T): T {
@@ -191,7 +217,7 @@ describe('songService', () => {
         expect(typeof id).toBe('string')
         expect(song.id).toBe(id)
         const [record] = await raw()
-        expect(without(record, '_id')).toStrictEqual(song)
+        expect(record).toStrictEqual(song)
     })
 
     it('getSongById answers the stored song without its key, and null for one that is not stored', async () => {
@@ -256,15 +282,14 @@ describe('songService', () => {
         delete (saved as AnyRecord).library
         await songService.updateEditedSong(id, copy(saved))
         const [after] = await raw()
-        expect(without(after, '_id')).toStrictEqual({...saved, library: PUBLISHED})
+        expect(after).toStrictEqual({...saved, library: PUBLISHED})
     })
 
     it('updateSong of a stored song writes the song given', async () => {
         const id = await songService.addSong(currentSong('One'))
-        const [before] = await raw()
         const saved = otherNotes({...currentSong('One saved'), id})
         await songService.updateSong(id, copy(saved))
-        expect(await raw()).toStrictEqual([{...saved, _id: before._id}])
+        expect(await raw()).toStrictEqual([saved])
     })
 
     it('getSongs and getStorableSongs list every song in the order they were stored', async () => {
@@ -301,19 +326,27 @@ describe('songService', () => {
         expect(visited).toStrictEqual([first, second])
     })
 
-    // When two stored songs share one id, a write changes the first only; it used to write both
-    // over with the same song, and the second was lost. A removal still removes both.
-    it('a write of an id two stored songs share changes the first only', async () => {
-        await collections.songs.insert({...currentSong('First'), id: 'shared'})
-        await collections.songs.insert({...currentSong('Second'), id: 'shared'})
-        const [, second] = await raw()
-        await songService.updateSong('shared', {...currentSong('Saved'), id: 'shared'})
-        await songService.renameSong('shared', 'Renamed')
-        const [firstAfter, secondAfter] = await raw()
-        expect(firstAfter.name).toBe('Renamed')
-        expect(secondAfter).toStrictEqual(second)
-        await songService.removeSong('shared')
-        expect(await raw()).toEqual([])
+    // Two v4 songs that shared one id: phase 1 wrote the first only, and a removal removed both.
+    // Since task 2.11 the move gave the second an id of its own, so they are two songs: a write and
+    // a removal of the shared id reach the first only, and the second stays as it was moved.
+    it('two v4 songs that shared an id are two songs: a write and a removal of the id reach the first only (v4)', async () => {
+        const db = await buildV4Database(storageNameOf(APP_NAME))
+        await load()
+        const [first, second] = db.special.sharedId
+        const shared = first.id as string
+        const before = await raw()
+        const secondBefore = before.find(song => song.name === second.name && song.id !== shared)!
+        expect(secondBefore).toBeDefined()
+        await songService.updateSong(shared, {...currentSong('Saved'), id: shared})
+        await songService.renameSong(shared, 'Renamed')
+        const after = await raw()
+        expect(after.find(song => song.id === shared)?.name).toBe('Renamed')
+        expect(after.find(song => song.id === secondBefore.id)).toStrictEqual(secondBefore)
+        await songService.removeSong(shared)
+        const removed = await raw()
+        expect(removed.some(song => song.id === shared)).toBe(false)
+        expect(removed.find(song => song.id === secondBefore.id)).toStrictEqual(secondBefore)
+        expect(removed).toHaveLength(before.length - 1)
     })
 })
 
@@ -349,15 +382,25 @@ describe('songsStore', () => {
 })
 
 describe('folders', () => {
-    it('addFolder gives the folder it is handed its id; getFolders hands out every folder without its key', async () => {
+    it('addFolder gives the folder it is handed its id; getFolders hands out every folder', async () => {
         const first = folder('A')
         const id = await _folderService.addFolder(first)
         expect(first.id).toBe(id)
-        await collections.folders.insert({type: 'folder', name: 'No id', filterType: 'alphabetical'})
-        expect(await _folderService.getFolders()).toStrictEqual([
-            first,
-            {type: 'folder', name: 'No id', filterType: 'alphabetical'},
-        ])
+        const second = folder('B')
+        await _folderService.addFolder(second)
+        expect(await _folderService.getFolders()).toStrictEqual([first, second])
+    })
+
+    // Phase 1 handed out a v4 folder with no id as it was stored, with none. Since task 2.11 the
+    // move gave it an id of its own, so it can be renamed and removed like any other.
+    it('a v4 folder with no id is handed out with the id the move gave it, in its place (v4)', async () => {
+        const db = await buildV4Database(storageNameOf(APP_NAME))
+        await load()
+        const folders = await _folderService.getFolders()
+        expect(folders.map(each => each.name)).toEqual([db.special.folderA.name, db.special.folderB.name, db.special.folderNoId.name])
+        const {_id, ...noId} = db.special.folderNoId
+        expect(folders[2]).toStrictEqual({...noId, id: expect.any(String)})
+        expect(folders[2].id).not.toBe('')
     })
 
     it('updateFolder changes a stored folder, and writes nothing when no folder has the id', async () => {
@@ -371,10 +414,10 @@ describe('folders', () => {
 
     // A field of the stored folder that the folder written does not have stays, as it always did.
     it('updateFolder keeps a field the folder written does not have', async () => {
-        await collections.folders.insert({...folder('Old', 'old-folder'), kept: 'yes'})
+        await _folderService.putFolder({...folder('Old', 'old-folder'), kept: 'yes'})
         await _folderService.updateFolder('old-folder', folder('Renamed', 'old-folder'))
         const [record] = await raw('folders')
-        expect(without(record, '_id')).toStrictEqual({...folder('Renamed', 'old-folder'), kept: 'yes'})
+        expect(record).toStrictEqual({...folder('Renamed', 'old-folder'), kept: 'yes'})
     })
 
     it('putFolder adds a folder under the id it brings, and replaces one that is stored, in its place', async () => {
@@ -403,12 +446,14 @@ describe('themes', () => {
         const id = await _themeService.addTheme(added)
         expect(added.id).toBe(id)
         const [record] = await raw('themes')
-        expect(without(record, '_id')).toStrictEqual(added)
+        expect(record).toStrictEqual(added)
     })
 
-    // A theme stored with no `other` is handed out, not thrown on; the legacy one by its `other.id`.
-    it('getThemes and getTheme read every stored theme, the legacy shape and one with no `other` included', async () => {
+    // A theme stored with no `other` is handed out, not thrown on; the legacy one by its `other.id`,
+    // which the move made its own id (task 2.11).
+    it('getThemes and getTheme read every stored theme, the legacy shape and one with no `other` included (v4)', async () => {
         const db = await buildV4Database(storageNameOf(APP_NAME))
+        await load()
         const before = await raw('themes')
         const themes = await _themeService.getThemes()
         expect(themes).toHaveLength(3)
@@ -422,22 +467,29 @@ describe('themes', () => {
         const noOther = await _themeService.getTheme(db.special.themeNoOther.id)
         expect(noOther).toStrictEqual({...without(db.special.themeNoOther, '_id'), type: 'theme'})
         expect((await _themeService.getTheme(db.special.theme.id))?.id).toBe(db.special.theme.id)
-        // The legacy one is not found by its old id: only `getThemes` reads `other.id`.
-        expect(await _themeService.getTheme(db.special.legacyTheme.other.id)).toBeFalsy()
+        // Phase 1 did not find the legacy one by its old id: only `getThemes` read `other.id`. Since
+        // task 2.11 the move stored it under that id, so it is found by it.
+        expect((await _themeService.getTheme(db.special.legacyTheme.other.id))?.id).toBe(db.special.legacyTheme.other.id)
         expect(await _themeService.getTheme('not-stored')).toBeFalsy()
         // Reading writes nothing.
         expect(await raw('themes')).toStrictEqual(before)
     })
 
-    // A theme in the legacy shape keeps its id under `other.id` only, and updateTheme does not find
-    // it, so a change to it is not written: a known fault, which phase 2's move from the v4 stores
-    // ends by giving every theme its id. Writing nothing is kept rather than adding a second copy.
-    it('updateTheme changes a stored theme, and writes nothing for a theme not stored under that id', async () => {
+    // Phase 1: a theme in the legacy shape kept its id under `other.id` only, and updateTheme did
+    // not find it, so a change to it was not written. Since task 2.11 the move gave it that id, and
+    // a change to it is written, in its place. A theme not stored under the id still writes nothing.
+    it('updateTheme changes a stored theme, the legacy one included, and writes nothing for a theme not stored under that id (v4)', async () => {
         const db = await buildV4Database(storageNameOf(APP_NAME))
-        const before = await raw('themes')
+        await load()
+        const legacyId = db.special.legacyTheme.other.id
+        const first = await raw('themes')
         await _themeService.updateTheme('not-stored', theme('Ghost'))
-        await _themeService.updateTheme(db.special.legacyTheme.other.id, theme('Legacy changed'))
-        expect(await raw('themes')).toStrictEqual(before)
+        expect(await raw('themes')).toStrictEqual(first)
+        await _themeService.updateTheme(legacyId, theme('Legacy changed'))
+        const legacyIndex = first.findIndex(record => record.id === legacyId)
+        const before = await raw('themes')
+        expect(before[legacyIndex].other.name).toBe('Legacy changed')
+        expect(before.filter((_, at) => at !== legacyIndex)).toStrictEqual(first.filter((_, at) => at !== legacyIndex))
 
         const changed = theme('Changed')
         await _themeService.updateTheme(db.special.theme.id, changed)
@@ -464,9 +516,13 @@ describe('the device sync writes', () => {
         const id = await songService.addSong(composedV3('Stored as v3') as any)
         const [before] = await raw()
         expect(before).toHaveProperty('columns')
+        const [place] = await library.db.songDetails.toArray()
         const received = without({...currentSong('From the account'), id}, 'bpm') as SerializedSong
         await device.writeSong(copy(received))
-        expect(await raw()).toStrictEqual([{...received, _id: before._id}])
+        expect(await raw()).toStrictEqual([received])
+        // The same record: its place in the list, and when it was made, are kept.
+        const [after] = await library.db.songDetails.toArray()
+        expect([after.id, after.order, after.stored.createdAt]).toEqual([place.id, place.order, place.stored.createdAt])
     })
 
     it('writeSong of a song that is not stored adds exactly the song given, under its id', async () => {
@@ -476,7 +532,7 @@ describe('the device sync writes', () => {
         await device.writeSong(copy(received))
         const records = await raw()
         expect(records).toHaveLength(2)
-        expect(without(records[1], '_id')).toStrictEqual(received)
+        expect(records[1]).toStrictEqual(received)
     })
 
     it('writeSong of a song with no id writes nothing', async () => {

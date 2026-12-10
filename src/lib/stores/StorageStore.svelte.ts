@@ -10,6 +10,8 @@
  * that reads its list again (the list's own sync), and every one handed since the last try is run.
  * A failure that came with none leaves nothing to run in place, and Try again then loads the page
  * again, which reads every list at start. A try that reads them all leaves the state `ready`.
+ * When the library's own work has failed (its open, or the move out of the v4 stores), Try again
+ * runs that again (`library.retry()`): the reads waiting on it then go on by themselves.
  */
 import { library } from '$core/Services/library';
 import {
@@ -29,6 +31,8 @@ export type StorageStoreOptions = {
   send?: (name: EventName, extra?: EventExtra) => void;
   /** Loads the page again: Try again when no read said how to read again. */
   reload?: () => void;
+  /** Runs the library's own failed work again (Library.retry): Try again while its state is `failed`. */
+  retryLibrary?: () => void;
 };
 
 export class StorageStore {
@@ -44,6 +48,7 @@ export class StorageStore {
   readonly #sent = new Set<StorageState>();
   readonly #send: NonNullable<StorageStoreOptions['send']>;
   readonly #reload: NonNullable<StorageStoreOptions['reload']>;
+  readonly #retryLibrary: NonNullable<StorageStoreOptions['retryLibrary']>;
 
   /** Whether Try again is running the reads again. */
   retrying = $state(false);
@@ -51,6 +56,7 @@ export class StorageStore {
   constructor(status: StorageStatus, options: StorageStoreOptions = {}) {
     this.#send = options.send ?? emit;
     this.#reload = options.reload ?? (() => window.location.reload());
+    this.#retryLibrary = options.retryLibrary ?? (() => {});
     this.#library = status.state;
     // For as long as the page: the store is made once, for the library the page uses.
     status.watch((state) => {
@@ -83,13 +89,17 @@ export class StorageStore {
   }
 
   /**
-   * Try again: runs again every read handed with a failure since the last try, or, with none,
-   * loads the page again. With every read through and none failed meanwhile, the state is `ready`;
-   * a read that fails again leaves it `failed`, with that error. Nothing happens while a try runs,
-   * or when there is no failure of this store's to try again.
+   * Try again. When the library's own state is `failed`, its failed work runs again
+   * (`retryLibrary`), and the calls waiting on it go on by themselves. Then, as for any failed read:
+   * runs again every read handed with a failure since the last try, or, with none, loads the page
+   * again. With every read through and none failed meanwhile, the state is `ready`; a read that
+   * fails again leaves it `failed`, with that error. Nothing happens while a try runs, or when there
+   * is no failure to try again.
    */
   async retry(): Promise<void> {
-    if (this.retrying || this.#failure === null) return;
+    if (this.retrying) return;
+    if (this.#library === 'failed') this.#retryLibrary();
+    if (this.#failure === null) return;
     const again = [...this.#again];
     if (again.length === 0) {
       this.#reload();
@@ -132,4 +142,8 @@ export class StorageStore {
 }
 
 /** The storage state of the build's library. */
-export const storageStore = new StorageStore(library.status);
+export const storageStore = new StorageStore(library.status, {
+  retryLibrary: () => {
+    library.retry();
+  },
+});

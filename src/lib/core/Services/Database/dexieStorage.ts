@@ -3,8 +3,9 @@
 // (`songNotes`), and folders and themes are envelopes in `folderRecords` and `themeRecords` (plan:
 // docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, "Target shape" and task
 // 2.2). It holds players' songs: read the plan's task before changing anything here. It passes the
-// same contract as zangoStorage.ts (test/storageContract.ts), and behaves like it call for call
-// where the plan does not say otherwise (test/storageDifferential.test.ts).
+// same contract as phase 1's zangoStorage.ts, now under test/zango/ (test/storageContract.ts), and
+// behaves like it call for call where the plan does not say otherwise
+// (test/storageDifferential.test.ts).
 //
 // WAITING (R17). Every song method waits for the move from the v4 stores to be done
 // (MoveFromV4.moved()), every folder and theme method for its step A only; then it runs inside

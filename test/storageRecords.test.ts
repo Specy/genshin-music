@@ -11,7 +11,6 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {describe, expect, it} from 'vite-plus/test'
 import {isNoteField, join, newId, NOTE_FIELDS, split} from '$core/Services/Database/songRecords'
-import {DbInstance} from '$core/Services/Database/Database'
 import {buildV4Database, freshV4Name} from './storageV4Fixture'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -187,11 +186,12 @@ describe('split', () => {
 })
 
 describe('newId', () => {
-    it('makes ids in the shape every id the App made has, and DbInstance.generateId uses it', () => {
+    // DbInstance.generateId, which the zangodb build made its ids with, called it too; since task
+    // 2.11 that handle is under test/zango/ and no App code makes ids any other way.
+    it('makes ids in the shape every id the App made has', () => {
         const shape = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/
         const ids = new Set(Array.from({length: 1000}, () => newId()))
         expect(ids.size).toBe(1000)
         for (const id of ids) expect(id).toMatch(shape)
-        expect(DbInstance.generateId()).toMatch(shape)
     })
 })

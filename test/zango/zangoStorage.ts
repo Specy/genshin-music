@@ -1,20 +1,23 @@
-// The storage interfaces of songStorage.ts over the v4 stores zangodb keeps (Database.ts). Every
-// record stays in the shape and the place it has always had: this file changes how the App writes,
-// not what is on disk. Phase 2 replaces it with the Dexie storage, which passes the same contract
-// (test/storageContract.ts); it is deleted in phase 5.
+// The storage interfaces of songStorage.ts over the v4 stores zangodb keeps (Database.ts): phase 1's
+// storage, the App's until task 2.11 of the plan (docs/superpowers/plans/
+// 2026-12-09-local-song-storage-implementation.md) switched the App to the Dexie storage. Kept here,
+// under test/, only for the tests that compare the Dexie storage with what the zangodb build did
+// (test/storageDifferential.test.ts, test/storageZango.test.ts and the others that import it); no
+// file under src/ may import it (test/storageBoundary.test.ts). Deleted in phase 5.
+//
+// Every record stays in the shape and the place it has always had: this file changes how the App
+// wrote, not what is on disk.
 //
 // zangodb opens a connection and a transaction per call, so nothing here is one transaction: a
 // method that reads and then writes leaves a window between the two, said where it matters.
 import {DbInstance} from "./Database"
 import type {BaseObject, Collection, Query, UpdateSpec} from "./Collection"
-import {Song, type SerializedSong} from "../../Songs/Song.svelte"
-import {readSongLibrary, sameSongLibrary} from "../../Songs/songLibrary"
-import {isNoteField, NOTE_FIELDS, newId, split, type LightSong, type WholeSong} from "./songRecords"
-import {installedVersion} from "./installedVersion"
-// songStorage.ts imports this file too: what is taken from it here is only used inside calls,
-// never while either module is being evaluated, so the cycle is harmless.
-import {StorageNewer, StorageStatusCell} from "./songStorage"
-import type {Id, Library, LibraryOptions, PutOptions, SongInfo, SongStorage, ValueStorage} from "./songStorage"
+import {Song, type SerializedSong} from "$core/Songs/Song.svelte"
+import {readSongLibrary, sameSongLibrary} from "$core/Songs/songLibrary"
+import {isNoteField, NOTE_FIELDS, newId, split, type LightSong, type WholeSong} from "$core/Services/Database/songRecords"
+import {installedVersion} from "$core/Services/Database/installedVersion"
+import {StorageNewer, StorageStatusCell} from "$core/Services/Database/songStorage"
+import type {Id, Library, LibraryOptions, PutOptions, SongInfo, SongStorage, ValueStorage} from "$core/Services/Database/songStorage"
 
 /** A record as a v4 store holds it: the value, plus the key `_id` the store gave it. */
 type StoredRecord = Record<string, unknown> & {_id?: IDBValidKey}

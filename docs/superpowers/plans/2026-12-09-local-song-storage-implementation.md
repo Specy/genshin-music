@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.2, 2.3, 2.5 and the storage's part of 2.6 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.2, 2.3, 2.5, the storage's part of 2.6, its callers, and 2.11 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1272,6 +1272,22 @@ phase that touches players' data.
     summary through Dexie and raw, the file through Dexie (keys first, one `get` per record) and raw on a database
     Dexie could not open (version 4 and its four stores unchanged), an empty copy making no database, what was
     removed from the copy left out, and the v4 stores record for record after each.
+- **As built (2026-12-10), the callers of D2** (done with task 2.11, which made them reach the copy):
+  - Checked, not assumed: `browserDevice.removeSong` and `removeFolder` pass `fromCopyToo`; "Delete all songs and
+    folders" (`songService._clearAll`, `_folderService._deleteAllFolders`) and "Delete all themes"
+    (`_themeService._clearAll`) pass `copyToo`; `songService.removeSong` (under `removeAsked` and `removeManyAsked`),
+    `_folderService.removeFolder` and `_themeService.removeThemeById` pass nothing. All of it was wired in phase 1;
+    nothing changed here.
+  - The error page's "Delete all songs" calls the same `_DANGEROUS_CLEAR_ALL_SONGS` as the backup page, so it
+    empties the v4 `songs` store too. That follows D2 as written, but it is the page a person reaches when the App
+    is broken, where the copy may be what is left: **for the owner to confirm.**
+  - Sign-out's own "done" is `AccountStore.signOut` and `finishSignOut`: when the outcome is `signed-out`, each
+    awaits `library.purged()` before it answers. The engine is not changed: it knows the device, not the library.
+  - Tests: `test/storageCopyCallers.test.ts` (4 in each game), on the App's own library moved from the v4 fixture:
+    after sign-out the Synced Songs (Folder A's two) and Folder A are in neither the library nor the copy, and every
+    other song and folder is in both; songs, a folder and a theme deleted by hand are gone from the library and
+    still in the copy; "Delete all" leaves the library and the three v4 stores empty and `translation` as it was.
+    `test/storageAppLibrary.test.ts` holds sign-out's "done" back until `purged()` answers.
 
 ### 2.7 What the player sees
 
@@ -1357,6 +1373,58 @@ On one phone: put the App in the background halfway through the move and return;
   module.
 - Flip the three tests of 0.3 that this phase changes.
 - **Done when** both suites pass with Dexie as the App's storage.
+- **As built (2026-12-10):**
+  - **Order on the branch:** the switch was done before tasks 2.4, 2.7 and 2.8, so that they are built and tested
+    on the App as it will ship. R15 still holds: nothing of `storage-dexie` reaches `beta` before every task of
+    phase 2 is done.
+  - `openLibrary` answers the Dexie library (`DexieLibrary`, with its own options). `library.ts` exports it as
+    `DexieLibrary`, so the App has `start()`, `retry()`, `purged()`, `move`, `copy` and `integrity` with honest
+    types; `Library` stays the interface every storage implements, and is not widened. It is given `appBase`
+    (`appBase()` of `$lib/utils/appPathname`, SvelteKit's `resolve('/')`: this SvelteKit no longer exports
+    `base`), `locales: localeDatabase()` and an `onEvent` that forwards to the one listener set with
+    `hearLibraryEvents(listener)` (nothing by default; task 2.8 sets it). Making it opens nothing: a production
+    build renders its pages with no IndexedDB.
+  - `library.ts` also has `onceReady(run)` and `libraryReady()`: `run` once, at the first `ready`. `AppInit` calls
+    `library.start()` before the stores' first `sync()`, and through `onceReady` starts `startMusic()` (R16) and
+    schedules the survey; the "update available" question awaits `libraryReady()`. The other `startMusic()`
+    callers are the Try again buttons of the music pages, shown only after a start that ran once storage was ready.
+  - The survey: `rawReader.ts` closes its connection on `versionchange` and on the browser's `close`, so it never
+    holds up a version change. Started at `ready` only, its open never waits behind one either (F12).
+  - The reads `AppInit` starts (the three lists, `ThemeProvider.load()`, the protocol's answers) wait, and complete
+    at `ready` (R17); none needed a change. **A list shows empty, not loading, until then:** the song list has
+    `songsStore.loaded`, but only the publish picker reads it. While the state is `opening` that is a moment; while
+    `waiting`, `moving` or `blocked` it is the gate of task 2.7 that must cover the page (its table says so).
+    `failed` already shows the notice.
+  - `StorageStore.retry()` calls `library.retry()` (the option `retryLibrary`) when the library's own state is
+    `failed`, then does what it did for a list read that failed. Its `app.storage.failed` count reads the list's
+    error only, so a failed open or move is counted as `unknown`: task 2.8's to change.
+  - `Database.ts`, `Collection.ts` and `zangoStorage.ts` are in `test/zango/`, their imports rewritten to `$core`.
+    `test/storageBoundary.test.ts` refuses zangodb, those three (at either place) and anything under `test/` to
+    every file under `src/`, inside `Database/` too, and checks the three files are gone from it.
+  - **How a test gets a clean library:** within one test file the App's library is one object, as before (each file
+    has its own IndexedDB, and every test that imports the App statically shares it). A test that needs a library of
+    its own calls `newDevice()` (`test/appDevice.ts`): a new IndexedDB, made the global one and Dexie's
+    (`Dexie.dependencies.indexedDB`, which every App database is made from), then `vi.resetModules()` and the App's
+    modules imported anew from it. A v4 database built before the first import is moved by that library, as on a
+    player's first page load. `storageHazards`, `storageServices`, `storageCopyCallers`, `storageAppLibrary` and
+    the App half of `syncLightReads` use it.
+  - `test/setup.ts` closes every `AppDatabase` and locale database after each test. Dexie is one per test file
+    whatever the module loads (its import wrapper keeps it under `Symbol.for('Dexie')`), so `setup.ts` wraps
+    `Dexie.prototype.open` and lists each database of those two classes on the global. They are closed with
+    auto-open kept: closing an `AppDatabase` whose open runs would otherwise cancel it, which the guard reads as a
+    failed open; the next call opens again.
+  - The three flipped tests of `test/storageHazards.test.ts`: two id-less songs of one name are both listed, under
+    two ids, at once; a save started inside a rename's transaction waits for it and keeps its notes and its tempo
+    (the save, written last, is the stored song); reading writes nothing (the move gave the id once, the v4 record
+    keeps none). The other two are rewritten onto the new records, unchanged in what they assert.
+  - Behaviour that changed, in `test/storageServices.test.ts`: two v4 songs that shared an id are two songs, so a
+    write and a removal of the id reach the first only; a v4 folder with no id is listed with the id the move gave
+    it; the legacy theme is found by, and written under, its `other.id`. Each test says so.
+  - Tests changed outside the storage tests: `test/songPage.test.ts` ("Edit a copy" of a recorded song) added a
+    song through `songService` without telling `songsStore`, and relied on zangodb's slower read landing after the
+    write; it now syncs the store, as the App's own adds do. `test/storageListFailures.test.ts` starts the library
+    and waits for `ready` first: the Dexie library starts at `opening`, and a list read can only fail once it is
+    ready.
 
 ## Phase 3: other tabs see changes
 

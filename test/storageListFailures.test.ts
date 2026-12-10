@@ -3,8 +3,9 @@
 // docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, tasks 1.4 and 1.8).
 // The song list reads inside a debouncer, where no caller can catch: before this, its failure was
 // an unhandled rejection and nothing else.
-import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
+import {afterEach, beforeAll, describe, expect, it, vi} from 'vite-plus/test'
 import {songService} from './imports'
+import {library, libraryReady} from '$core/Services/library'
 import {_folderService} from '$core/Services/FolderService'
 import {StorageNewer} from '$core/Services/Database/songStorage'
 import {songsStore} from '$stores/SongsStore.svelte'
@@ -15,6 +16,14 @@ import {storageStore} from '$stores/StorageStore.svelte'
 function afterTheDebouncer() {
     return new Promise(resolve => setTimeout(resolve, 60))
 }
+
+// The library is ready first, as it is whenever a list's read can fail: until then the Dexie
+// library is `opening` (or waiting, or moving), the reads wait rather than fail (plan R17), and
+// the shell shows the library's own state.
+beforeAll(async () => {
+    library.start()
+    await libraryReady()
+})
 
 afterEach(async () => {
     vi.restoreAllMocks()

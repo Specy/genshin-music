@@ -1,15 +1,18 @@
 // zangoStorage.ts, phase 1's storage over the v4 stores (plan
-// docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 1.2): the contract of
+// docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 1.2), under
+// test/zango/ since task 2.11 made the Dexie storage the App's: the contract of
 // test/storageContract.ts, then what only zangodb has. The second half reads and writes the stores
-// through DbInstance.collections, as old builds left them, and checks the raw records.
+// through DbInstance.collections, as old builds left them, and checks the raw records. Kept until
+// phase 5, as the zangodb side of test/storageDifferential.test.ts.
 //
 // Isolation, as test/storageHazards.test.ts: zangodb looks up `indexedDB` on the global at every
 // call, so each test gets a factory of its own and starts from an empty database. An operation a
 // test leaves hanging stays in its own factory.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {IDBFactory} from 'fake-indexeddb'
-import {DbInstance} from '$core/Services/Database/Database'
-import {openLibrary, type Library} from '$core/Services/Database/songStorage'
+import {DbInstance} from './zango/Database'
+import type {Library} from '$core/Services/Database/songStorage'
+import {openZangoLibrary as openLibrary} from './zango/zangoStorage'
 import {NOTE_FIELDS} from '$core/Services/Database/songRecords'
 import {storageNameOf} from '$lib/music/demoChoice'
 import {gamesMeta} from '$lib/games/registry'
@@ -98,11 +101,7 @@ describe('openLibrary', () => {
         }
     })
 
-    it('library.ts binds the build\'s database and game', async () => {
-        const {library} = await import('$core/Services/library')
-        expect(library.name).toBe(NAME)
-        expect(library.game).toBe(APP_NAME)
-    })
+    // library.ts binds the Dexie library since task 2.11: test/storageAppLibrary.test.ts.
 })
 
 describe('the v4 fixture, read through the storage', () => {

@@ -25,6 +25,7 @@ import type {
 import type { MusicAppService } from '$lib/music/service';
 import { returnAddress } from '$lib/music/signInReturn';
 import { emit, eventWord } from '$lib/telemetry';
+import { library } from '$core/Services/library';
 import { syncStore } from './SyncStore.svelte';
 
 export type AccountState =
@@ -238,6 +239,10 @@ export class AccountStore {
    * Signs `account` out through the sync engine, which sends what waits first; another Account
    * signed in since stops it. When some songs could not be sent it stops and names them:
    * finishSignOut or cancelSignOut follows the person's answer.
+   *
+   * A sign-out is done once what it removed from this device is gone from the copy of the v4
+   * stores too (plan D2): it waits for `library.purged()`, which never rejects. A failure there is
+   * the library's to log and try again at the next start, never the sign-out's.
    */
   signOut = async (account?: ProfileId): Promise<SignOutOutcome> => {
     const engine = this.sync.engine;
@@ -246,6 +251,7 @@ export class AccountStore {
     if (outcome.kind === 'signed-out') {
       this.loaded = null;
       emit('account.signed-out', { detail: 'direct' });
+      await library.purged();
     }
     return outcome;
   };
@@ -261,6 +267,8 @@ export class AccountStore {
     if (outcome.kind === 'signed-out') {
       this.loaded = null;
       emit('account.signed-out', { detail: keepWaiting ? 'kept' : 'dropped' });
+      // Done once the copy of the v4 stores has let go of what left, as signOut.
+      await library.purged();
     }
     return outcome;
   };

@@ -13,7 +13,7 @@
 // before the library opens (`intercept`). Anything that could hang is raced against a timer.
 //
 // The comparison with the zangodb build needs the zangodb library, which can only open the build's
-// own database (zangoStorage.test.ts): it gets an IndexedDB of its own for that test.
+// own database (test/zango/zangoStorage.ts): it gets an IndexedDB of its own for that test.
 import {afterEach, describe, expect, it} from 'vite-plus/test'
 import Dexie from 'dexie'
 import {forceCloseDatabase, IDBFactory, IDBKeyRange as FakeIDBKeyRange} from 'fake-indexeddb'
@@ -23,7 +23,8 @@ import {storageNameOf} from '$lib/music/demoChoice'
 import {SCHEMA} from '$core/Services/Database/appDatabase'
 import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions, type LibraryEvent} from '$core/Services/Database/dexieStorage'
 import {join} from '$core/Services/Database/songRecords'
-import {openLibrary, SongDamaged, StorageNewer, type Library} from '$core/Services/Database/songStorage'
+import {SongDamaged, StorageNewer, type Library} from '$core/Services/Database/songStorage'
+import {openZangoLibrary} from './zango/zangoStorage'
 import {_themeService} from '$core/Services/ThemeService'
 import {InstalledVersionUnknown, installedVersion} from '$core/Services/Database/installedVersion'
 import {readFixture} from './golden'
@@ -657,7 +658,7 @@ describe('the v4 fixture, moved and read through the library, is what the zangod
         let zango: {built: V4Database, infos: AnyRecord[], songs: AnyRecord[], gets: AnyRecord[], folders: AnyRecord[], themes: AnyRecord[]}
         try {
             const built = await buildV4Database(name)
-            const zangoLibrary = openLibrary(name, {game: APP_NAME, knownGames: KNOWN_GAMES})
+            const zangoLibrary = openZangoLibrary(name, {game: APP_NAME, knownGames: KNOWN_GAMES})
             const infos = await zangoLibrary.songs.allInfo()
             const songs: AnyRecord[] = []
             await zangoLibrary.songs.each(song => {

@@ -27,6 +27,7 @@
   import { checkIfneedsUpdate } from '$core/needsUpdate';
   import { screenNavigated, startTelemetry } from '$lib/telemetry/start';
   import { scheduleStorageSurvey } from '$core/Services/storageSurvey';
+  import { library, libraryReady, onceReady } from '$core/Services/library';
   import { delay, setIfInTWA } from '$core/utils/Utilities';
   import { appPathname } from '$lib/utils/appPathname';
   import * as serviceWorker from '$lib/serviceWorkerRegistration';
@@ -156,6 +157,9 @@
         await serviceWorker.register({
           onUpdate: async (registration) => {
             await delay(3000);
+            // Not while storage is not ready: the question would open over the storage gate,
+            // which says what to do then (StorageGate.svelte). Asked once it is ready.
+            await libraryReady();
             // `i18n.t(...)`, not the reactive `t` from
             // $i18n/binding.svelte used elsewhere in this file:
             // this question is resolved once at call time, not
@@ -317,14 +321,33 @@
   // Before the first afterNavigate below runs, so that the first screen's view has somewhere to go.
   onMount(startTelemetry);
 
-  // Once per device, in idle time well after start: what the library holds, read only, as counts.
-  onMount(scheduleStorageSurvey);
+  // Once per device, in idle time well after start: what the v4 stores held, read only, as counts.
+  // Scheduled only once storage is ready: the survey opens the database raw, and an open of its own
+  // made before the move's version change would hold it up or wait behind it (F12). Its connection
+  // closes itself on another tab's version change (rawReader.ts).
+  onMount(() => {
+    let stopSurvey = () => {};
+    const stopWaiting = onceReady(() => {
+      stopSurvey = scheduleStorageSurvey();
+    });
+    return () => {
+      stopWaiting();
+      stopSurvey();
+    };
+  });
 
   // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
-  // otherwise, and then nothing of them starts or is fetched.
+  // otherwise, and then nothing of them starts or is fetched. Started only once storage is ready
+  // (plan R16): sync takes locks every tab of the App shares and then reads the songs, and a tab
+  // that held them while it waited for storage would hang another tab's saves, which need them.
   onMount(() => {
-    startMusic().catch(console.error);
-    return stopMusic;
+    const stopWaiting = onceReady(() => {
+      startMusic().catch(console.error);
+    });
+    return () => {
+      stopWaiting();
+      stopMusic();
+    };
   });
 
   // The screen's view fires on every navigation to another path (including the first; a shallow
@@ -376,6 +399,10 @@
     KeyboardProvider.create();
     MIDIProvider.init().catch(console.error);
     globalConfigStore.load(); //before songsStore
+    // Opens the songs' database and starts the move out of the v4 stores, if any, before anything
+    // asks for it. The reads below (the lists, the theme, the protocol) wait until storage is
+    // ready, and complete then; none fails for the wait (plan R17).
+    library.start();
     songsStore.sync().catch(console.error);
     folderStore.sync().catch(console.error);
     themeStore.sync().catch(console.error);

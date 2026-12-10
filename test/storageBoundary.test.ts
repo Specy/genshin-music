@@ -1,25 +1,28 @@
 import ts from 'typescript'
-import {readdirSync, readFileSync, statSync} from 'node:fs'
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs'
 import {join, posix} from 'node:path'
 import {describe, expect, it} from 'vite-plus/test'
 
 // The storage's boundary (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md,
-// rules R4 and R7, task 1.7), read off the sources: ESLint skips `.ts` files and Oxlint skips
-// src/lib/core/, so no lint rule would see a break of it.
-//  - Only src/lib/core/Services/Database/ reaches the database itself: dexie, zangodb, and the two
-//    modules that wrap zangodb (Database.ts, Collection.ts). Everything else goes through the
-//    storage interface, so that what is underneath can change behind it.
+// rules R4 and R7, tasks 1.7 and 2.11), read off the sources: ESLint skips `.ts` files and Oxlint
+// skips src/lib/core/, so no lint rule would see a break of it.
+//  - Only src/lib/core/Services/Database/ reaches the database itself, through dexie. Everything
+//    else goes through the storage interface, so that what is underneath can change behind it.
+//  - Nothing under src/ reaches zangodb any more (task 2.11): not the package, not the modules that
+//    wrapped it (Database.ts, Collection.ts, zangoStorage.ts), which moved to test/zango/ for the
+//    tests that compare with the zangodb build until phase 5 deletes them, and nothing under test/.
 //  - Nothing in that folder knows which game the build is for: the game and the database's name are
-//    passed in (library.ts). Database.ts and Collection.ts, the zangodb wrapping, and
-//    zangoStorage.ts, which wraps them, are the exceptions until phase 5 deletes them.
-// Direct imports only: songStorage.ts reaches Database.ts through zangoStorage.ts until phase 2, and
-// that is allowed. Every spelling of a module counts (a relative path, an alias, `import type`,
+//    passed in (library.ts).
+// Direct imports only. Every spelling of a module counts (a relative path, an alias, `import type`,
 // `import()`, a re-export); comments and strings do not.
 
 const root = join(__dirname, '..')
 const DATABASE = 'src/lib/core/Services/Database'
-const DATABASE_MODULES = [`${DATABASE}/Database`, `${DATABASE}/Collection`]
-const DATABASE_PACKAGES = ['dexie', '@insertish/zangodb']
+/** The zangodb wrapping, where it was in src/ and where it is now: refused to every file under src/. */
+const ZANGO_MODULES = ['Database', 'Collection', 'zangoStorage'].flatMap(name => [`${DATABASE}/${name}`, `test/zango/${name}`])
+const ZANGO_PACKAGE = '@insertish/zangodb'
+/** Reached only from the folder. */
+const DATABASE_PACKAGE = 'dexie'
 
 /**
  * Database modules a file outside the folder may still import, by name, each with the task that ends it.
@@ -27,8 +30,8 @@ const DATABASE_PACKAGES = ['dexie', '@insertish/zangodb']
  * src/lib/core/Services/locales.ts).
  */
 const ALLOWED_OUTSIDE: Record<string, readonly string[]> = {}
-/** The files of the folder that may know the game: the zangodb wrapping, deleted in phase 5. */
-const KNOWS_THE_GAME = ['Database.ts', 'Collection.ts', 'zangoStorage.ts'].map(name => `${DATABASE}/${name}`)
+/** The file names of the zangodb wrapping, which must not be in the folder any more. */
+const ZANGO_FILES = ['Database.ts', 'Collection.ts', 'zangoStorage.ts']
 
 /** vite.config.ts's aliases but `$game`, which follows the build's game and is matched by its name. */
 const ALIASES: Record<string, string> = {
@@ -68,13 +71,14 @@ const isPackage = (module: string, name: string) => module === name || module.st
 /** Why `file` may not import `specifier`, or null when it may. */
 function boundaryBreak(file: string, specifier: string): string | null {
     const module = moduleOf(specifier, file)
+    if (isPackage(module, ZANGO_PACKAGE) || ZANGO_MODULES.includes(module)) return 'the App no longer uses zangodb'
+    if (module === 'test' || module.startsWith('test/')) return 'the App does not import the tests\' files'
     const inside = file.startsWith(`${DATABASE}/`)
     if (!inside) {
-        const reaches = DATABASE_PACKAGES.some(name => isPackage(module, name)) || DATABASE_MODULES.includes(module)
+        const reaches = isPackage(module, DATABASE_PACKAGE)
         if (reaches && !(ALLOWED_OUTSIDE[file] ?? []).includes(module)) return 'the database is reached only from the storage'
         return null
     }
-    if (KNOWS_THE_GAME.includes(file)) return null
     const knowsTheGame = isPackage(module, '$game')
         || inGameFolder(module)
         || module === 'src/lib/core/legacyConfig'
@@ -136,15 +140,21 @@ describe('the storage boundary', () => {
             {file: `${DATABASE}/songRecords.ts`, source: "import {APP_NAME} from '../../legacyConfig'"},
             {file: `${DATABASE}/songStorage.ts`, source: "export {game} from '$game'"},
             {file: `${DATABASE}/installedVersion.ts`, source: "import {storageNameOf} from '$lib/music/demoChoice'"},
+            {file: `${DATABASE}/songStorage.ts`, source: "import {openZangoLibrary} from '../../../../../test/zango/zangoStorage'"},
+            {file: `${DATABASE}/dexieStorage.ts`, source: "import ZangoDb from '@insertish/zangodb'"},
+            {file: 'src/lib/core/Services/library.ts', source: "import {DbInstance} from '../../../../test/zango/Database'"},
         ]
         expect(breaksIn([...appSources(), ...strays])).toEqual([
-            "src/lib/stores/SongsStore.svelte.ts imports '$core/Services/Database/Database': the database is reached only from the storage",
+            "src/lib/stores/SongsStore.svelte.ts imports '$core/Services/Database/Database': the App no longer uses zangodb",
             "src/routes/backup/+page.svelte imports 'dexie': the database is reached only from the storage",
-            "src/lib/music/library/download.ts imports '../../core/Services/Database/Collection': the database is reached only from the storage",
-            "src/lib/sync/engine.ts imports '@insertish/zangodb': the database is reached only from the storage",
+            "src/lib/music/library/download.ts imports '../../core/Services/Database/Collection': the App no longer uses zangodb",
+            "src/lib/sync/engine.ts imports '@insertish/zangodb': the App no longer uses zangodb",
             `${DATABASE}/songRecords.ts imports '../../legacyConfig': the storage is told the game, it does not import it`,
             `${DATABASE}/songStorage.ts imports '$game': the storage is told the game, it does not import it`,
             `${DATABASE}/installedVersion.ts imports '$lib/music/demoChoice': the storage is told the game, it does not import it`,
+            `${DATABASE}/songStorage.ts imports '../../../../../test/zango/zangoStorage': the App no longer uses zangodb`,
+            `${DATABASE}/dexieStorage.ts imports '@insertish/zangodb': the App no longer uses zangodb`,
+            "src/lib/core/Services/library.ts imports '../../../../test/zango/Database': the App no longer uses zangodb",
         ])
     })
 
@@ -227,10 +237,24 @@ describe('the storage boundary', () => {
         for (const specifier of allowed) expect(boundaryBreak(file, specifier), specifier).toBeNull()
     })
 
-    it('lets the zangodb wrapping alone know the game', () => {
-        for (const name of ['Database.ts', 'Collection.ts', 'zangoStorage.ts'])
-            expect(boundaryBreak(`${DATABASE}/${name}`, '$core/legacyConfig')).toBeNull()
-        expect(boundaryBreak(`${DATABASE}/songStorage.ts`, '$core/legacyConfig')).not.toBeNull()
-        expect(boundaryBreak(`${DATABASE}/songStorage.ts`, './Database')).toBeNull()
+    // Task 2.11: the App's storage is Dexie, and nothing under src/ reaches zangodb, inside the
+    // folder or out of it. The zangodb wrapping, which alone could know the game, is gone from it.
+    it('refuses zangodb and its wrapping to every file under src/, inside the folder too, and the wrapping is gone from it', () => {
+        for (const file of [`${DATABASE}/songStorage.ts`, `${DATABASE}/dexieStorage.ts`, 'src/lib/core/Services/library.ts', 'src/routes/x.svelte']) {
+            for (const specifier of ['@insertish/zangodb', './Database', './Collection', './zangoStorage', '$core/Services/Database/zangoStorage', '$lib/../../test/zango/Database']) {
+                const module = moduleOf(specifier, file)
+                const reachesZango = module === '@insertish/zangodb' || ZANGO_MODULES.includes(module)
+                if (reachesZango) expect(boundaryBreak(file, specifier), `${file}: ${specifier}`).toBe('the App no longer uses zangodb')
+            }
+        }
+        expect(boundaryBreak(`${DATABASE}/songStorage.ts`, './Database')).not.toBeNull()
+        expect(boundaryBreak(`${DATABASE}/songStorage.ts`, './zangoStorage')).not.toBeNull()
+        expect(boundaryBreak('src/lib/music/example.ts', '../../../test/zango/zangoStorage')).not.toBeNull()
+        expect(boundaryBreak('src/lib/music/example.ts', '../../../test/builders')).not.toBeNull()
+        for (const name of ZANGO_FILES) expect(existsSync(join(root, DATABASE, name)), name).toBe(false)
+        for (const name of ZANGO_FILES) expect(existsSync(join(root, 'test/zango', name)), name).toBe(true)
+        // Nothing in the folder may know the game now, the files that once could included.
+        for (const file of ['songStorage.ts', 'dexieStorage.ts', 'appDatabase.ts'].map(name => `${DATABASE}/${name}`))
+            expect(boundaryBreak(file, '$core/legacyConfig')).not.toBeNull()
     })
 })

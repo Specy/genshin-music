@@ -1,3 +1,4 @@
+// zangodb's collections, as the zangodb build used them (see ./Database.ts). Deleted in phase 5.
 import ZangoDb from "@insertish/zangodb"
 
 export type BaseObject = Object & {

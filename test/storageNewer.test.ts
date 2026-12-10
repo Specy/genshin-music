@@ -7,8 +7,9 @@
 // Isolation, as test/storageZango.test.ts: each test gets an IndexedDB of its own.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {IDBFactory} from 'fake-indexeddb'
-import {DbInstance} from '$core/Services/Database/Database'
-import {openLibrary, StorageNewer, type Library} from '$core/Services/Database/songStorage'
+import {DbInstance} from './zango/Database'
+import {StorageNewer, type Library} from '$core/Services/Database/songStorage'
+import {openZangoLibrary} from './zango/zangoStorage'
 import {installedVersion, InstalledVersionUnknown} from '$core/Services/Database/installedVersion'
 import {storageNameOf} from '$lib/music/demoChoice'
 import {gamesMeta} from '$lib/games/registry'
@@ -42,7 +43,7 @@ type AnyRecord = Record<string, any>
 const collections = DbInstance.collections as unknown as Record<'songs' | 'folders' | 'themes', any>
 
 function openBuildLibrary(): Library {
-    return openLibrary(NAME, {game: APP_NAME, knownGames: KNOWN_GAMES})
+    return openZangoLibrary(NAME, {game: APP_NAME, knownGames: KNOWN_GAMES})
 }
 
 /** Spies on every zangodb call of the three collections. */

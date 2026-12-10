@@ -535,6 +535,9 @@ describe('the actions', () => {
         await songService._clearAll()
         songsStore.songs.splice(0, songsStore.songs.length)
         const mine = await songService.addSong({...recorded, name: 'Moonlit Path', library: {downloadedFrom: {id: songId, version: 1}}})
+        // Added around the store, so the store is told, as the App's own adds tell it: the page looks
+        // for the person's copy again when their list changes.
+        await songsStore.sync()
         openAt(`/library/song/${songId}`)
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         action('Edit a copy').click()

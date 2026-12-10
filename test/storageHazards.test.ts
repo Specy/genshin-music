@@ -1,29 +1,31 @@
-// What the App's song storage (zangodb, through songService) does today, faults included, written
-// down before the storage is replaced (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md,
-// task 0.3). Every test here asserts TODAY's behaviour on purpose. Three of them are flipped on purpose
-// by a later task of that plan, which is named on each; when one fails before its task, the storage
-// changed under it and the change is the thing to look at, not the assertion. The other two never
-// flip: one was flipped by task 1.3, and the last one must hold through every phase.
+// What the App's song storage did with zangodb, faults included, written down before the storage was
+// replaced (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 0.3), and
+// what each became. Three of these tests were flipped on purpose by task 2.11, when the App's
+// library became the Dexie storage; each says what changed. Of the other two, one was flipped by
+// task 1.3 and the last must hold through every phase.
 //
-// Isolation: zangodb looks up `indexedDB` on the global at every call (it opens one connection per
-// operation), so each test gets a database factory of its own and starts from an empty database. The
-// operation the first test leaves hanging stays in its own factory, which no other test sees.
+// Isolation: each test runs on a device of its own (test/appDevice.ts): an empty IndexedDB, the
+// v4 database the zangodb build would have left built in it first when the test needs one, then
+// the App's modules loaded anew over it, as the first page load of this build on that device.
 import {afterEach, beforeEach, expect, it, vi} from 'vite-plus/test'
-import {IDBFactory} from 'fake-indexeddb'
-import {DbInstance, songService} from './imports'
+import Dexie from 'dexie'
 import {buildComposedSong} from './builders'
 import {readFixture} from './golden'
+import {closingZangoConnections, openV4WithZango} from './storageV4Fixture'
+import {newDevice, type Device} from './appDevice'
+import {storageNameOf} from '$lib/music/demoChoice'
+import {APP_NAME} from '$core/legacyConfig'
 import type {SerializedSong} from '$core/Songs/Song.svelte'
 
-const sharedFactory = globalThis.indexedDB
+let device: Device
 
 beforeEach(() => {
-    globalThis.indexedDB = new IDBFactory()
+    device = newDevice()
 })
 
 afterEach(() => {
     vi.restoreAllMocks()
-    globalThis.indexedDB = sharedFactory
+    device.leave()
 })
 
 function copy<T>(value: T): T {
@@ -44,11 +46,6 @@ function idLessSong(name: string): SerializedSong {
     return song
 }
 
-/** Every record of the songs store as it is stored, `_id` included. */
-function storedRecords(): Promise<any[]> {
-    return DbInstance.collections.songs.find({})
-}
-
 /** Today's composed song (v5, `tracks`), named `name`, with no id yet. */
 function currentSong(name: string): SerializedSong {
     const song = buildComposedSong()
@@ -56,37 +53,78 @@ function currentSong(name: string): SerializedSong {
     return copy(song.serialize()) as SerializedSong
 }
 
-// TODAY: with two id-less songs of the same name stored, getSongs() never resolves. Asserted on
-// purpose. Flips in task 2.11 (both songs are listed, under different ids).
+/** Stores `songs` in the v4 `songs` store of the App's database, with zangodb, as the zangodb build did. */
+async function storedByTheZangodbBuild(songs: SerializedSong[]): Promise<void> {
+    await closingZangoConnections(async () => {
+        const db = openV4WithZango(storageNameOf(APP_NAME))
+        for (const song of songs) await db.collection('songs').insert(copy(song))
+    })
+}
+
+/** The App's services and library, loaded anew on this test's device. */
+async function app() {
+    const {songService} = await device.load(() => import('$core/Services/SongService'))
+    const {library} = await device.load(() => import('$core/Services/library'))
+    return {songService, library}
+}
+
+type App = Awaited<ReturnType<typeof app>>
+
+/** Every song as its two records hold it, in list order, with what the storage keeps beside it. */
+async function storedRecords({library}: App): Promise<{id: string, song: any, fields: any, stored: any}[]> {
+    await library.move.moved()
+    await library.db.opened()
+    const details = await library.db.songDetails.toArray()
+    details.sort((a, b) => a.order - b.order)
+    return Promise.all(details.map(async record => ({
+        id: record.id,
+        song: record.song,
+        fields: (await library.db.songNotes.get(record.id))?.fields,
+        stored: record.stored,
+    })))
+}
+
+/** The v4 `songs` store as it is, `_id` included, in key order (the copy, R1). */
+async function v4Songs({library}: App): Promise<any[]> {
+    await library.db.opened()
+    return library.db.songs.toArray()
+}
+
+// THEN (zangodb): with two id-less songs of the same name stored, getSongs() never resolved.
+// ensureMigration ran `update({name}, song)` for each, carrying the record's `_id`; each update set
+// its `_id` on the other song's record too, IDBCursor.update() threw a DataError, the transaction
+// aborted, and zangodb, which listens for `error` and never for `abort`, never settled (F17).
 //
-// Why it hangs: ensureMigration runs `update({name}, song)` for each id-less song, and `song` is the
-// raw record, `_id` included. zangodb's update `$set`s every field on every record the filter matches,
-// so each update sets ITS `_id` on the OTHER song's record too. IDBCursor.update() then throws a
-// DataError (the new value's in-line key differs from the cursor's key) inside the cursor's success
-// handler. The exception aborts the transaction, but zangodb listens for `error` and never for
-// `abort`, so the update's callback is never called and its promise never settles: getSongs waits
-// on Promise.all forever. The abort also rolls back the record that did match its own `_id`.
-it('getSongs() never resolves with two id-less songs of the same name', async () => {
-    await DbInstance.collections.songs.insert(idLessSong('Same name'))
-    await DbInstance.collections.songs.insert(idLessSong('Same name'))
+// FLIPPED in task 2.11: the move out of the v4 stores gives each song with no id an id of its own,
+// once, one song per transaction, and listing reads only. Both songs are listed, under two ids.
+it('getSongs() lists both id-less songs of the same name, each under an id of its own', async () => {
+    await storedByTheZangodbBuild([idLessSong('Same name'), idLessSong('Same name')])
+    const {songService} = await app()
 
     const listing = songService.getSongs()
-    // A rejection rejects the race and fails the test: only the timer winning counts as pending.
     const outcome = await Promise.race([
         listing.then(() => 'resolved'),
         new Promise<string>(resolve => setTimeout(() => resolve('pending'), 2000)),
     ])
-    expect(outcome).toBe('pending')
+    expect(outcome).toBe('resolved')
+    const songs = await listing
+    expect(songs.map(song => song.name)).toEqual(['Same name', 'Same name'])
+    const ids = songs.map(song => song.id)
+    for (const id of ids) expect(typeof id === 'string' && id !== '').toBe(true)
+    expect(new Set(ids).size).toBe(2)
 }, 10000)
 
-// TODAY (since task 1.3): a rename that reads the song, then an editor's save, then the rename's
-// write. The rename is a `patch`, which never writes the note fields, so the save's notes stay: the
-// old notes no longer come back (until task 1.3, the rename wrote the whole song it had read, and
-// they did). But zangodb's `patch` is still a read followed by a write, so the save's changes to
-// LIGHT fields (here its tempo) are lost to the rename's write of the light fields it read: that is
-// asserted on purpose. Flips in task 2.11 (the patch is one transaction, so the save's tempo stays
-// too, or the save waits for the rename).
-it('a save landing inside a rename keeps its notes, and loses its light fields to the rename', async () => {
+// THEN (zangodb, since task 1.3): a rename read the song, an editor's save landed, then the rename
+// wrote the light fields it had read. The save's notes stayed (a patch never writes notes), but its
+// LIGHT fields (its tempo) were lost to the rename's write.
+//
+// FLIPPED in task 2.11: a patch is one transaction over the song's details, and a save one over both
+// of its records. A save started while the rename's transaction runs (from inside its `change`, the
+// one place between its read and its write) waits for it, and then writes the whole song it was
+// given: nothing of what the rename read is written over it. The save's tempo and notes stay.
+it('a save started inside a rename waits for it, and keeps its notes and its light fields', async () => {
+    const appParts = await app()
+    const {songService, library} = appParts
     const original = currentSong('Before')
     const id = await songService.addSong(copy(original))
 
@@ -100,40 +138,38 @@ it('a save landing inside a rename keeps its notes, and loses its light fields t
     expect(edited.tracks).not.toEqual((original as any).tracks)
     expect(edited.bpm).not.toBe((original as any).bpm)
 
-    // The save runs right after the storage's read for the rename has returned and before the
-    // rename's write: deterministic, not timed. The rename's read is the first `findOne` of the songs
-    // store from here on; the save's own reads go to zangodb as they are.
-    const songs = DbInstance.collections.songs
-    const findOne = songs.findOne.bind(songs)
-    let savedBetween: any = null
-    vi.spyOn(songs, 'findOne').mockImplementationOnce(async query => {
-        const record = await findOne(query)
-        await songService.updateSong(id, copy(edited))
-        savedBetween = await songService.getSongById(id)
-        return record
-    })
+    // The save starts between the rename's read and its write: inside `change`, which the storage
+    // calls inside the rename's transaction. Started outside that transaction's zone, as a save from
+    // anywhere else in the App would be (a call made inside it would be taken for part of it).
+    const patch = library.songs.patch.bind(library.songs)
+    let saving: Promise<void> | null = null
+    vi.spyOn(library.songs, 'patch').mockImplementationOnce((patchedId, change) => patch(patchedId, song => {
+        saving = Dexie.ignoreTransaction(() => songService.updateSong(id, copy(edited)))
+        return change(song)
+    }))
 
     await songService.renameSong(id, 'After')
+    expect(saving).not.toBeNull()
+    await saving
 
-    expect(savedBetween.tracks).toEqual(edited.tracks)
-    expect(savedBetween.bpm).toBe(edited.bpm)
     const stored = await songService.getSongById(id) as any
-    expect(stored.name).toBe('After')
     expect(stored.tracks).toEqual(edited.tracks)
-    expect(stored.tracks).not.toEqual((original as any).tracks)
-    expect(stored.bpm).toBe((original as any).bpm)
-    expect(stored.bpm).not.toBe(edited.bpm)
+    expect(stored.bpm).toBe(edited.bpm)
+    // The save was the last write, and it wrote its own name.
+    expect(stored).toStrictEqual(edited)
+    const [record] = await storedRecords(appParts)
+    expect(record.stored.revision).toBe(3)
 })
 
-// TODAY (since task 1.3): a save replaces the stored song, so the fields the saved song no longer
-// has are removed. The realistic case: a song stored in the v3 format (`columns`, `instruments`)
-// opened and saved in today's format (`tracks`, `columnTempos`) keeps none of the old format's
-// fields. Asserted on purpose. Until task 1.3 a save merged into the stored song field by field
-// (zangodb's update `$set`s each field it is given) and the old fields stayed. Nothing later flips
-// it: every storage of the plan replaces (test/storageContract.ts).
+// SINCE task 1.3, and in every storage since: a save replaces the stored song, so the fields the
+// saved song no longer has are removed. The realistic case: a song stored in the v3 format
+// (`columns`, `instruments`) opened and saved in today's format (`tracks`, `columnTempos`) keeps
+// none of the old format's fields. Before task 1.3 a save merged into the stored song field by field
+// (zangodb's update `$set`s each field it is given) and the old fields stayed.
 it('a save leaves none of the fields the song no longer has', async () => {
-    const id = 'stored-as-v3'
-    await DbInstance.collections.songs.insert({...idLessSong('Old format'), id, type: 'composed', folderId: null})
+    const appParts = await app()
+    const {songService} = appParts
+    const id = await songService.addSong({...idLessSong('Old format'), id: null, type: 'composed', folderId: null} as any)
 
     // What the composer does with it: parse it (on a copy, parseSong writes on its input) and save it.
     const opened = songService.parseSong(copy(await songService.getSongById(id)))
@@ -149,45 +185,55 @@ it('a save leaves none of the fields the song no longer has', async () => {
     expect(stored.tracks).toEqual(saved.tracks)
     expect(stored).not.toHaveProperty('columns')
     expect(stored).not.toHaveProperty('instruments')
-    const [record] = await storedRecords()
-    expect(Object.keys(record).sort()).toEqual([...Object.keys(saved), '_id'].sort())
+    const [record] = await storedRecords(appParts)
+    expect(Object.keys({...record.song, ...record.fields}).sort()).toEqual(Object.keys(saved).sort())
 })
 
-// TODAY: listing the songs writes to the database: getSongs() gives an id-less song an `id`, a
-// `type` and a `folderId` and stores them (ensureMigration). Asserted on purpose. Flips in task 2.11
-// (reading writes nothing; ids are given once, by the move from the v4 stores).
-it('reading the songs of a library with one id-less song writes to the database', async () => {
-    await DbInstance.collections.songs.insert(idLessSong('Lonely'))
-    const [before] = await storedRecords()
-    expect(before).not.toHaveProperty('id')
-    expect(before).not.toHaveProperty('type')
-    expect(before).not.toHaveProperty('folderId')
+// THEN (zangodb): listing the songs wrote to the database: getSongs() gave an id-less song an `id`,
+// a `type` and a `folderId` and stored them in its v4 record (ensureMigration).
+//
+// FLIPPED in task 2.11: the ids are given once, by the move out of the v4 stores, into the song's new
+// records; the v4 record is left as it was (R1), and reading the songs, once or twice, writes
+// nothing.
+it('reading the songs of a library with one id-less song writes nothing; the move gave it its id once', async () => {
+    await storedByTheZangodbBuild([idLessSong('Lonely')])
+    const appParts = await app()
+    const {songService} = appParts
 
     const listed = await songService.getSongs()
 
-    const after = await storedRecords()
-    expect(after).toHaveLength(1)
-    expect(after[0]._id).toBe(before._id)
-    expect(typeof after[0].id).toBe('string')
-    expect(after[0].type).toBe('composed')
-    expect(after[0].folderId).toBeNull()
-    expect(listed.map(song => song.id)).toEqual([after[0].id])
+    expect(listed).toHaveLength(1)
+    expect(typeof listed[0].id).toBe('string')
+    expect(listed[0].type).toBe('composed')
+    expect(listed[0].folderId).toBeNull()
+    const records = await storedRecords(appParts)
+    // Written by the move, once: no write since.
+    expect(records.map(record => [record.id, record.stored.revision])).toEqual([[listed[0].id, 0]])
+    const [v4] = await v4Songs(appParts)
+    expect(v4).not.toHaveProperty('id')
+    expect(v4).not.toHaveProperty('type')
+    expect(v4).not.toHaveProperty('folderId')
+
+    expect((await songService.getSongs()).map(song => song.id)).toEqual([listed[0].id])
+    expect(await storedRecords(appParts)).toStrictEqual(records)
+    expect(await v4Songs(appParts)).toStrictEqual([v4])
 })
 
-// TODAY AND ALWAYS: updateSong of an id that is not stored writes nothing (zangodb's update matches
-// no record and inserts none). This one NEVER flips: the sync engine relies on it (`writeNoted` in
-// src/lib/sync/engine.ts writes a song that may have been deleted meanwhile and expects nothing to
-// come back). Keep this test as it is through every phase of the plan; phase 1 keeps it as
-// `put(..., {onlyIfStored: true})`.
+// ALWAYS: updateSong of an id that is not stored writes nothing. This one NEVER flips: the sync
+// engine relies on it (`writeNoted` in src/lib/sync/engine.ts writes a song that may have been
+// deleted meanwhile and expects nothing to come back). Phase 1 keeps it as
+// `put(..., {onlyIfStored: true})`, and so does the Dexie storage.
 it('updateSong of an id that is not stored writes nothing', async () => {
+    const appParts = await app()
+    const {songService} = appParts
     await songService.addSong(currentSong('One'))
     await songService.addSong(currentSong('Two'))
-    const before = await storedRecords()
+    const before = await storedRecords(appParts)
 
     const missing = 'an-id-that-is-not-stored'
     await songService.updateSong(missing, {...currentSong('Ghost'), id: missing})
 
-    const after = await storedRecords()
-    expect(after).toEqual(before)
+    const after = await storedRecords(appParts)
+    expect(after).toStrictEqual(before)
     expect(after.some(record => record.id === missing)).toBe(false)
 })

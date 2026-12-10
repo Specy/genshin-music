@@ -1,4 +1,4 @@
-// The Dexie library (dexieStorage.ts) against the zangodb one (zangoStorage.ts), on the same seeded
+// The Dexie library (dexieStorage.ts) against the zangodb one (test/zango/zangoStorage.ts), on the same seeded
 // random sequences of operations (plan docs/superpowers/plans/
 // 2026-12-09-local-song-storage-implementation.md, task 2.2): songs, folders and themes added, put
 // with each option, patched (and refused), removed, cleared, read. After every step, `get` and
@@ -28,7 +28,8 @@ import {APP_NAME} from './imports'
 import {gamesMeta} from '$lib/games/registry'
 import {storageNameOf} from '$lib/music/demoChoice'
 import {openDexieLibrary, type DexieLibrary} from '$core/Services/Database/dexieStorage'
-import {openLibrary, type Library, type SongInfo} from '$core/Services/Database/songStorage'
+import type {Library, SongInfo} from '$core/Services/Database/songStorage'
+import {openZangoLibrary} from './zango/zangoStorage'
 import {readFixture} from './golden'
 import {otherGameStorageId} from './storageV4Fixture'
 
@@ -367,7 +368,7 @@ function nextStep(random: Random, names: Names, count: number): Step {
 async function runSequence(seed: number) {
     const zangoFactory = new IDBFactory()
     globalThis.indexedDB = zangoFactory
-    const zango = side('zangodb', openLibrary(NAME, {game: APP_NAME, knownGames: KNOWN_GAMES}))
+    const zango = side('zangodb', openZangoLibrary(NAME, {game: APP_NAME, knownGames: KNOWN_GAMES}))
     const dexieLibrary = openDexieLibrary(NAME, {
         game: APP_NAME,
         knownGames: KNOWN_GAMES,
