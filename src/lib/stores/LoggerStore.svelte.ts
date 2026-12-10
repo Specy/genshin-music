@@ -19,8 +19,17 @@ export type ToastState = {
   /** The rest, under the heading, where there is more to say. */
   text?: string;
   type: ToastType;
-  /** False while it fades out, for the 300 ms before it is removed. */
+  /**
+   * False once it leaves: it fades out over the 300 ms before it is removed, or, if it keeps its
+   * place, fades and is removed when it gives the place up.
+   */
   visible: boolean;
+  /**
+   * It left while the pointer was on the stack, and its place stays there, empty, so that no card
+   * moves under the pointer (Logger.svelte): until the pointer leaves the stack, the last card
+   * leaves, or another toast comes, which would otherwise be pushed down past it.
+   */
+  keepsPlace: boolean;
   /** When it was shown, or last repeated: an Error Report sent soon after is its error's. */
   timestamp: number;
   /** Its whole display time, in ms: what its progress line drains over. */
@@ -92,6 +101,8 @@ class LoggerStore {
   pillState: PillState = $state({ visible: false, text: '', spinner: false, actions: [] });
   private lastId = 0;
   private pauses = new Set<ToastPause>();
+  /** Cards that have faded out but keep their place: removed once they give it up. */
+  private faded = new Set<number>();
   /**
    * Each toast's clock: the time it has `left`, and while it runs, its timer and when that started.
    * A paused toast keeps only `left`.
@@ -151,6 +162,7 @@ class LoggerStore {
       this.announce(same.id * 1000 + same.count, spoken, type);
       return;
     }
+    this.release();
     const id = ++this.lastId;
     this.toasts.push({
       id,
@@ -158,6 +170,7 @@ class LoggerStore {
       ...(text !== undefined && { text }),
       type,
       visible: true,
+      keepsPlace: false,
       timestamp: now,
       duration,
       count: 1,
@@ -223,6 +236,7 @@ class LoggerStore {
 
   resume = (reason: ToastPause) => {
     this.pauses.delete(reason);
+    if (reason === 'pointer') this.release();
     if (!this.paused || this.pauses.size > 0) return;
     this.paused = false;
     for (const toast of this.toasts) {
@@ -238,32 +252,49 @@ class LoggerStore {
     this.halt(id);
   };
 
-  /** Fades a toast out and removes it once the fade is over. */
+  /**
+   * Fades a toast out and removes it once the fade is over, or, with the pointer on the stack,
+   * once it gives up its place.
+   */
   dismiss = (id: number) => {
     const toast = this.toasts.find((one) => one.id === id);
     if (toast === undefined || !toast.visible) return;
     this.halt(id);
     this.clocks.delete(id);
     toast.visible = false;
+    toast.keepsPlace = this.pauses.has('pointer');
     setTimeout(() => this.remove(id), LEAVE_MS);
     this.settle();
   };
 
   /**
-   * With no card left to point at or focus, ends those pauses. A card removed from under the
-   * pointer or the focus sends no pointerleave or focusout, which would leave every later toast
-   * paused for good.
+   * Gives up the places kept for the cards that left while the pointer was on the stack: the cards
+   * under them move up, and those already faded are removed.
+   */
+  private release = () => {
+    for (const toast of this.toasts) if (toast.keepsPlace) toast.keepsPlace = false;
+    for (const id of this.faded) this.remove(id);
+    this.faded.clear();
+  };
+
+  /**
+   * With no card left to point at or focus, ends those pauses, and gives up the kept places, with
+   * no card left to hold still. A card removed from under the pointer or the focus sends no
+   * pointerleave or focusout, which would leave every later toast paused for good.
    */
   private settle = () => {
     if (this.toasts.some((one) => one.visible)) return;
     this.pauses.delete('pointer');
     this.pauses.delete('focus');
+    this.release();
     if (this.pauses.size === 0) this.paused = false;
   };
 
   private remove = (id: number) => {
     const index = this.toasts.findIndex((one) => one.id === id);
-    if (index !== -1) this.toasts.splice(index, 1);
+    if (index === -1) return;
+    if (this.toasts[index].keepsPlace) this.faded.add(id);
+    else this.toasts.splice(index, 1);
   };
 
   /** A button of a toast pressed: it runs, and the toast goes. */
@@ -304,6 +335,7 @@ class LoggerStore {
   clearToasts = () => {
     for (const { handle } of this.clocks.values()) if (handle !== null) clearTimeout(handle);
     this.clocks.clear();
+    this.faded.clear();
     this.toasts.splice(0, this.toasts.length);
     this.settle();
   };

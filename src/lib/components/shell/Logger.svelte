@@ -13,6 +13,7 @@
   import DecoratedCard from '../layout/DecoratedCard.svelte';
   import AppButton from '../inputs/AppButton.svelte';
   import { inkScale, type Ink } from '../utility/inkFit';
+  import { tapGuard, ToastSwipe } from './toastGestures.svelte';
 
   // Each toast type's colour (its icon and progress line) and icon. The icons are drawn by their
   // INK (inkFit.ts), so the triangle reads as the circles' size: measured, a circle fills its
@@ -62,6 +63,26 @@
     logger.act(id, action);
   }
 
+  /**
+   * A mouse or a pen is off the stack only once it has stayed off a moment: cards are of different
+   * widths, and going from one to the next can cross a corner of the page between them. A finger
+   * is off as soon as it is lifted, which is before its tap's click: a card it closes keeps no
+   * place, with no pointer left on the stack to hold still for.
+   */
+  const OFF_MS = 150;
+  let off: ReturnType<typeof setTimeout> | undefined;
+
+  function pointerEnter() {
+    clearTimeout(off);
+    logger.pause('pointer');
+  }
+
+  function pointerLeave(event: PointerEvent) {
+    clearTimeout(off);
+    if (event.pointerType === 'touch') logger.resume('pointer');
+    else off = setTimeout(() => logger.resume('pointer'), OFF_MS);
+  }
+
   function focusOut(event: FocusEvent) {
     const wrapper = event.currentTarget as HTMLElement;
     if (!wrapper.contains(event.relatedTarget as Node | null)) logger.resume('focus');
@@ -71,7 +92,9 @@
    * The cards are not laid out one under the other: each stands at the top of the stack, moved
    * down by the cards above it that are still up. A card that leaves takes no room from then on,
    * so the ones under it glide up as it goes instead of jumping once it is gone, and no card is
-   * ever resized or scaled for another to move. Each slot's height, the gap under it included.
+   * ever resized or scaled for another to move; one that keeps its place (the store's
+   * `keepsPlace`) holds it, empty, so that nothing moves under the pointer. Each slot's height,
+   * the gap under it included.
    */
   const heights = new SvelteMap<number, number>();
   /** The slots that glide to a new place: each from its second frame (`measured`). */
@@ -80,7 +103,7 @@
     let top = 0;
     return logger.toasts.map((toast) => {
       const at = top;
-      if (toast.visible) top += heights.get(toast.id) ?? 0;
+      if (toast.visible || toast.keepsPlace) top += heights.get(toast.id) ?? 0;
       return at;
     });
   });
@@ -106,6 +129,8 @@
       };
     };
   }
+
+  const swipe = new ToastSwipe(logger.dismiss);
 </script>
 
 <!-- What the toasts say, for screen readers: the stack itself is no live region (a card's buttons
@@ -124,36 +149,44 @@
 </div>
 
 <!-- Pointer and focus on the stack pause every toast, so they wait while the person reads one or
-     reaches its buttons. -->
+     reaches its buttons; and while the pointer is on it, nothing moves under the pointer (`tops`). -->
 <div
   class="logger-wrapper"
   role="presentation"
-  onpointerenter={() => logger.pause('pointer')}
-  onpointerleave={() => logger.resume('pointer')}
+  onpointerenter={pointerEnter}
+  onpointerleave={pointerLeave}
   onfocusin={() => logger.pause('focus')}
   onfocusout={focusOut}
 >
   {#each logger.toasts as toast, index (toast.id)}
     {@const Icon = ICONS[toast.type].icon}
-    <!-- `--stack` draws an older card over a newer one where cards come out from under the one
-         above them (the stack's style). A leaving card can no longer be reached, by the pointer or
-         the keyboard. -->
+    <!-- A card's place, which holds still while the card in it arrives, leaves or is swiped.
+         `--stack` draws an older card over a newer one where cards come out from under the one
+         above them (the stack's style). -->
     <div
       class={[
         'logger-slot',
         placed.has(toast.id) && 'logger-slot-placed',
         !toast.visible && 'logger-slot-leaving',
+        toast.keepsPlace && 'logger-slot-kept',
+        swipe.id === toast.id && 'logger-slot-swiping',
+        swipe.flung.has(toast.id) && 'logger-slot-flung',
       ]}
       style="translate:0 {tops[index]}px;--stack:{logger.toasts.length - index}"
-      inert={!toast.visible}
+      style:--swipe={swipe.id === toast.id ? `${swipe.dx}px` : undefined}
+      style:--swipe-opacity={swipe.id === toast.id ? swipe.opacity : undefined}
+      style:--fling={swipe.flung.get(toast.id)}
       {@attach measured(toast.id)}
+      {@attach tapGuard}
+      {@attach swipe.on(toast.id)}
     >
       <DecoratedCard class="logger-toast" style="--toast-color:{COLORS[toast.type]}">
         <!-- Tapping to close is for a pointer only: a toast leaves by itself, and the keyboard
            reaches its buttons. The card is no button (DecoratedCard's onclick would make it one),
-           since it holds buttons. -->
+           since it holds buttons. A leaving card can no longer be reached, by the pointer or the
+           keyboard. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="logger-body" onclick={(event) => tap(event, toast.id)}>
+        <div class="logger-body" inert={!toast.visible} onclick={(event) => tap(event, toast.id)}>
           <!-- The icon at the top left, the heading on one line beside it, and the text under the
              two, the card's whole width: the App's dialogs' titled head (DialogFrame). -->
           <div class="logger-head">
@@ -241,9 +274,10 @@
 
 <style>
   /* The stack: top right, newest at the bottom; on a phone held upright, top centre at the width
-     of the screen less a gutter (the portrait shell's query, App.css). It catches no clicks itself,
-     only its cards do, and never scrolls: the store keeps at most three cards up. As wide as the
-     widest card may be, so that each card is as wide as its own text, whichever others are up. */
+     of the screen less a gutter (the portrait shell's query, App.css). Only its places catch the
+     pointer, never the stack's own box, and it never scrolls: the store keeps at most three cards
+     up. As wide as the widest card may be, so that each card is as wide as its own text, whichever
+     others are up. */
   .logger-wrapper {
     position: fixed;
     top: 0.8rem;
@@ -254,31 +288,61 @@
   }
 
   /* A card's place in the stack, moved down by `translate` (Logger's `tops`), with the gap under
-     the card inside it, measured with it. It comes in from beyond the screen's edge and goes back
-     out to it, fading, while the cards under it glide to their places, drawn over it; its leave
-     ends within the store's LEAVE_MS (300 ms), when it is removed. It glides only once placed
-     (Logger's `measured`), and leaves on the glide's curve and time, so that on a phone it goes up
-     with the cards under it rather than be caught up by them. */
+     the card inside it, measured with it. It glides only once placed (Logger's `measured`). It
+     catches the pointer, gap included, so that moving from card to card never leaves the stack;
+     a leaving card's place no longer does, unless it is kept, empty, while the pointer is on it. */
   .logger-slot {
     position: absolute;
     top: 0;
     right: 0;
     padding-bottom: 0.5rem;
-    transition:
-      opacity 0.2s ease-out,
-      transform 0.3s cubic-bezier(0.25, 0.8, 0.3, 1),
-      translate 0s cubic-bezier(0.25, 0.8, 0.3, 1);
-    animation: toast-arrive 0.4s cubic-bezier(0.2, 0.9, 0.25, 1);
+    pointer-events: auto;
+    transition: translate 0s cubic-bezier(0.25, 0.8, 0.3, 1);
   }
 
   .logger-slot-placed {
-    transition-duration: 0.2s, 0.3s, 0.3s;
+    transition-duration: 0.3s;
   }
 
-  .logger-slot.logger-slot-leaving {
+  .logger-slot-leaving {
+    pointer-events: none;
+  }
+
+  .logger-slot-kept {
+    pointer-events: auto;
+  }
+
+  /* The card moves in its place: it comes in from beyond the screen's edge and goes back out to
+     it, fading, while the cards under it glide to their places, drawn over it; its leave ends
+     within the store's LEAVE_MS (300 ms), and on the glide's curve and time, so that on a phone it
+     goes up with the cards under it rather than be caught up by them. A swipe moves it by
+     `translate`, the arrival and the leave by `transform`, so neither stops the other. */
+  .logger-slot :global(.logger-toast) {
+    touch-action: pan-y;
+    transition:
+      opacity 0.2s ease-out,
+      transform 0.3s cubic-bezier(0.25, 0.8, 0.3, 1),
+      translate 0.3s cubic-bezier(0.25, 0.8, 0.3, 1);
+    animation: toast-arrive 0.4s cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+
+  /* Under the pointer, at once. */
+  .logger-slot.logger-slot-swiping :global(.logger-toast) {
+    translate: var(--swipe) 0;
+    opacity: var(--swipe-opacity);
+    transition-duration: 0s;
+  }
+
+  .logger-slot.logger-slot-leaving :global(.logger-toast) {
     opacity: 0;
     transform: translateX(calc(100% + 1.2rem));
     animation: none;
+    pointer-events: none;
+  }
+
+  /* Swiped away: out the way it was swiped, on a phone too. */
+  .logger-slot.logger-slot-leaving.logger-slot-flung :global(.logger-toast) {
+    transform: translateX(calc(var(--fling) * (100% + 1.2rem)));
   }
 
   @keyframes toast-arrive {
@@ -311,8 +375,9 @@
   }
 
   /* On a phone held upright, across the screen, every card as wide as the stack: a card comes down
-     from under the one above it (the first from above the screen) and goes back up under it, so
-     the older card is drawn over the newer. After the rules above, which these override. */
+     from under the one above it (the first from above the screen) and goes back up under it, by
+     its place's height, as the cards under it do, so the older card is drawn over the newer. After
+     the rules above, which these override. */
   @media screen and (max-width: 920px) and (orientation: portrait) {
     .logger-wrapper {
       left: 0.8rem;
@@ -322,11 +387,14 @@
     .logger-slot {
       left: 0;
       z-index: var(--stack);
+    }
+
+    .logger-slot :global(.logger-toast) {
       animation-name: toast-drop;
     }
 
-    .logger-slot.logger-slot-leaving {
-      transform: translateY(-100%);
+    .logger-slot.logger-slot-leaving :global(.logger-toast) {
+      transform: translateY(calc(-100% - 0.5rem));
     }
 
     .logger-wrapper :global(.logger-toast) {
@@ -337,21 +405,23 @@
   @keyframes toast-drop {
     from {
       opacity: 0;
-      transform: translateY(-100%);
+      transform: translateY(calc(-100% - 0.5rem));
     }
   }
 
-  /* Without motion, cards only fade in and out, and the others take their places at once. */
+  /* Without motion, cards only fade in and out, and the others take their places at once; a swiped
+     card still follows the pointer, and is gone, or back, as soon as it is let go. */
   @media (prefers-reduced-motion: reduce) {
-    .logger-slot {
-      animation-name: toast-fade;
+    .logger-slot-placed {
+      transition-duration: 0s;
     }
 
-    .logger-slot-placed {
+    .logger-slot :global(.logger-toast) {
+      animation-name: toast-fade;
       transition-duration: 0.2s, 0s, 0s;
     }
 
-    .logger-slot.logger-slot-leaving {
+    .logger-slot.logger-slot-leaving :global(.logger-toast) {
       transform: none;
     }
   }
@@ -363,12 +433,14 @@
   }
 
   /* The padding is the body's, not the card's, so a tap anywhere inside the border reaches it. The
-     bottom padding holds the progress line, which adds no height of its own. */
+     bottom padding holds the progress line, which adds no height of its own. Its text is not
+     selected by a drag, which swipes the card (a tap closed it anyway); its error code still is. */
   .logger-body {
     padding: 0.4rem 0.6rem 0.55rem 0.5rem;
     font-size: 0.9rem;
     line-height: 1.35;
     cursor: pointer;
+    user-select: none;
   }
 
   .logger-head {
