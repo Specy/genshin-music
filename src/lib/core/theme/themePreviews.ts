@@ -1,4 +1,4 @@
-// The theme page's previews of the default backgrounds: 640x360 crops, a fraction of the full
+// The theme page's previews of the default backgrounds: 640 wide, a fraction of the full
 // image's bytes, for cards a few hundred pixels wide. Apart from ./themeImages.ts, which the theme
 // code loads at startup, so that the previews load with the page that draws them. Encoding: see
 // ./defaultThemes.ts.

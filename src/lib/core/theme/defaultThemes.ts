@@ -14,8 +14,8 @@ import {BASE_THEME_CONFIG} from "$core/legacyConfig"
 //   Desert_Theme.webp      Desert_Theme.jpg, q80
 //   Legacy_Bg_Theme.webp   Legacy_Bg_Theme.png (a palette image), converted to RGB, q80
 //   Snow_Theme_Still.webp  Snow_Theme.gif's first frame, converted to RGB, q80
-//   previews/<Stem>.webp   ImageOps.fit(<the original; Snow's first frame>, (640, 360), LANCZOS,
-//                          centering=(0.5, 0.5)), q72
+//   previews/<Stem>.webp   <the original; Snow's first frame> resized to 640 wide, aspect kept,
+//                          LANCZOS, q72 (uncropped, so a card crops it as it cropped the original)
 // Snow_Theme.gif is the original, kept animated. To regenerate, run the same calls on the originals
 // and compare each result with its original side by side at full size; raise q for an image whose
 // gradients band.

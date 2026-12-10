@@ -136,7 +136,8 @@
     height: 100%;
     z-index: 1;
     object-fit: cover;
-    object-position: center;
+    /* top left, where the card's old `background-size: cover` with no position put the image */
+    object-position: left top;
   }
 
   /* Pointer-only (see App.css's `.app-button:hover`): applying a theme leaves its card mounted, so
