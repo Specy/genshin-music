@@ -120,11 +120,10 @@
 
 /* The blur comes in once the surface has (mostly) appeared. NO 100% STEP, deliberately: an
    animation with no end keyframe ends on the element's own `backdrop-filter`, which is where the
-   theme decides the blur (`--glass-filter: none` off the default theme, a `--floating-*-blur` of
-   `none` on an opaque surface: App.css's GLASS TOKENS, ThemeVars' FLOATING SURFACES). A fixed blur
-   here, held by `forwards`, overrode that and blurred under every theme. So an element that runs
-   this declares its own filter and runs it without `forwards`; test/backdropAndMotionCss.test.ts
-   checks the users it finds. */
+   blur is decided (the glass's switch, `--glass-filter`, and a `--floating-*-blur` of `none` on an
+   opaque surface: App.css's GLASS TOKENS, ThemeVars' FLOATING SURFACES). A fixed blur here, held
+   by `forwards`, overrode that. So an element that runs this declares its own filter and runs it
+   without `forwards`; test/backdropAndMotionCss.test.ts checks the users it finds. */
 @keyframes delayBackdrop {
   0% {
     backdrop-filter: unset;

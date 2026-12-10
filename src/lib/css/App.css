@@ -955,9 +955,8 @@ html:has(.default-page-scroll) {
   transition: opacity 240ms cubic-bezier(0.3, 0.6, 0.3, 1);
 }
 
-/* The open panel's blur is the glass's, so it follows the theme as the glass does (GLASS TOKENS,
-   further down): with any theme but the default it has none. The closed panel keeps its
-   `blur(0px)`, which the default theme's blur grows from as the panel opens. */
+/* The open panel's blur is the glass's, so it follows the glass's switch (GLASS TOKENS, further
+   down). The closed panel keeps its `blur(0px)`, which the blur grows from as the panel opens. */
 .side-menu-open {
   transform: none;
   opacity: 1;
@@ -3127,14 +3126,13 @@ select {
    `.glass-plain` drops the blur for long lists of cards, where one backdrop-filter per card
    costs more than the 2px of blur is worth.
 
-   THE BLUR IS THE DEFAULT THEME'S ONLY (the owner's call). Over a theme's background image it
-   lags, and over any other theme's flat colour it adds nothing; so with any theme but the App's
-   own default ThemeVars publishes `--glass-filter: none` and nothing of the glass carries a
-   backdrop-filter. A component that draws the glass itself writes its filter as
-   `var(--glass-filter, blur(...))` to follow the same rule. What floats over the page (the lists,
-   menus, toasts, dialogs, popovers and tooltips) is the exception: ThemeVars' FLOATING SURFACES
-   draw it at no less than 92% opaque and blur under it whatever the theme, where it is still
-   see-through.
+   THE GLASS BLURS UNDER EVERY THEME (the owner's call, 2026-12-10, reversing an earlier one that
+   kept the blur to the App's own default theme). `--glass-filter` is its one switch: unset, as
+   ThemeVars leaves it, the glass blurs; `none` would take every glass blur off at once. A
+   component that draws the glass itself writes its filter as `var(--glass-filter, blur(...))` to
+   follow the same switch. What floats over the page (the lists, menus, toasts, dialogs, popovers
+   and tooltips) is drawn by ThemeVars' FLOATING SURFACES at no less than 92% opaque, and blurs
+   under it where it is still see-through.
    ================================================================================== */
 .theme-vars-root {
   --glass-opacity: 0.7;

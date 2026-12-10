@@ -250,6 +250,11 @@ time recalculating style (1.66 s) as running script (1.59 s).
   fill and gates its blur the same way.
 - **After:** under the Classic theme, the Composer's tools, the side menu and Home compute
   `backdrop-filter: none`. Under the default theme they keep 3–4 px.
+- **Later the same day (owner's call):** the glass now blurs under every theme. ThemeVars no longer
+  sets `--glass-filter: none` off the default theme, so these surfaces blur under Classic too. The
+  fix above still stands: the dialogs, the instrument popup and the status pill follow their own
+  floating blur, `none` where their surface is opaque. The glass blur's cost over a theme's
+  background image is back, most of all over the animated Snow GIF, which it re-blurs on every frame.
 
 ### 8. First-visit layout shift on Home: CLS 0.19 — measured, medium
 

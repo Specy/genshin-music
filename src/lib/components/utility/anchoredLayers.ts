@@ -114,9 +114,9 @@ export function topCover(control: HTMLElement): () => TopCover {
 }
 
 /**
- * Whether the App's glass blurs where `element` is: under its own default theme only (App.css's
- * GLASS TOKENS; ThemeVars publishes `--glass-filter: none` under any other). A menu or a list
- * drawn as glass asks as it opens, and is solid where this says no.
+ * Whether the App's glass blurs where `element` is: unless its switch, `--glass-filter`, is
+ * `none` there (App.css's GLASS TOKENS). A menu or a list drawn as glass asks as it opens, and is
+ * solid where this says no.
  */
 export function glassBlurs(element: Element): boolean {
   return getComputedStyle(element).getPropertyValue('--glass-filter').trim() !== 'none';

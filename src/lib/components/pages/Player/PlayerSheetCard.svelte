@@ -1010,7 +1010,7 @@
     z-index: 40;
   }
 
-  /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+  /* The blur is the glass's, so it follows the glass's switch (App.css's GLASS TOKENS).
      delayBackdrop (Utility.scss) runs without `forwards` and so ends on it. */
   .player-sheet-card-expanded .player-sheet-surface {
     background-color: color-mix(in srgb, var(--background-layer-15) 80%, transparent);

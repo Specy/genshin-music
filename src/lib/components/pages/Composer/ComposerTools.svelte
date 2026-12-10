@@ -467,7 +467,7 @@
     border-radius: calc(0.5rem - 2px);
   }
 
-  /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+  /* The blur is the glass's, so it follows the glass's switch (App.css's GLASS TOKENS).
      delayBackdrop (Utility.scss) runs without `forwards` and so ends on it. */
   :global(.tools-visible) {
     bottom: 1.4rem;

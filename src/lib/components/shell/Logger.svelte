@@ -549,8 +549,7 @@
     border: 0;
   }
 
-  /* The status pill, in the App's glass where the glass blurs, as the select lists and menus are,
-     and elsewhere on the floored primary, blurred where that is still see-through (ThemeVars'
+  /* The status pill, in the App's glass, as the select lists and menus are (ThemeVars'
      `--floating-glass`), with the buttons' bevel and radius: a floating bar like the mini player,
      not a coloured lozenge. */
   .pill {

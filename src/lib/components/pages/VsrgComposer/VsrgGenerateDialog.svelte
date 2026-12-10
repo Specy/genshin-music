@@ -409,7 +409,7 @@
     /* above `.menu-wrapper` (App.css): the sidebar is closed when this opens, but it is still in
        the tree and still stacked, and a dialog behind it is a dialog that cannot be clicked. */
     z-index: 12;
-    /* The blur is the glass's, so off the default theme there is none (App.css's GLASS TOKENS).
+    /* The blur is the glass's, so it follows the glass's switch (App.css's GLASS TOKENS).
        delayBackdrop runs without `forwards` and so ends on it. */
     -webkit-backdrop-filter: var(--glass-filter, blur(4px));
     backdrop-filter: var(--glass-filter, blur(4px));
