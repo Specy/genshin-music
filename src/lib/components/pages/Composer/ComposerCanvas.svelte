@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { MediaQuery } from 'svelte/reactivity';
   import { t } from '$i18n/binding.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import { colorToRGB } from '$core/utils/Utilities';
@@ -9,7 +8,6 @@
   import type { Pitch } from '$core/legacyConfig';
   import type { ComposerSettingsDataType } from '$core/BaseSettings';
   import { isFixedBreakpoint } from '$core/Songs/breakpoints';
-  import { REDUCED_MOTION_QUERY } from '$lib/utils/reducedMotion';
   import type { ComposerRenderer, ComposerRightPressCallbacks } from './ComposerRenderer';
   //a pure-rules module with no pixi in it (see its header), so unlike the renderer it is imported
   //statically - `import type` here besides, which is erased outright
@@ -285,13 +283,6 @@
   // footprint stays `right: 0`, which is what the Ruler Scrub's right creep band is measured from.
   // Whether or not the axis overflows right now - an icon that jumped with every zoom would be worse.
   const scrollbarInset = $derived(proView ? PRO_SCROLLBAR_WIDTH : 0);
-  // The OS's reduce-motion setting turns the composer's smooth scroll off whatever the composer's
-  // own setting says: the canvas then steps from column to column instead of gliding and easing,
-  // and the selected column's overlay marks the place instead of the playhead, as with the setting
-  // off. Applied to the value handed to the renderer, which keys everything the setting decides on
-  // that one flag (ComposerRendererState's `smoothScroll`). A MediaQuery, so a change of the OS
-  // setting reaches the renderer through the update effect below like any other read there.
-  const reducedMotion = new MediaQuery(REDUCED_MOTION_QUERY);
 
   onMount(() => {
     let cancelled = false;
@@ -331,7 +322,7 @@
           viewLocked,
           keyboardRaised,
           bpm: Number(settings.bpm.value),
-          smoothScroll: Boolean(settings.smoothScroll.value) && !reducedMotion.current,
+          smoothScroll: Boolean(settings.smoothScroll.value),
         },
         {
           selectColumn,
@@ -500,7 +491,7 @@
       // draws depends on it.
       keyboardRaised,
       bpm: Number(settings.bpm.value),
-      smoothScroll: Boolean(settings.smoothScroll.value) && !reducedMotion.current,
+      smoothScroll: Boolean(settings.smoothScroll.value),
     });
   });
 
