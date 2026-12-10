@@ -86,12 +86,15 @@
     languages = AVAILABLE_LANGUAGES,
     currentLanguage,
     onChange = defaultOnChange,
+    align = 'center',
     style = '',
     class: cls = '',
   }: {
     languages?: readonly AppLanguage[];
     currentLanguage?: string;
     onChange?: (language: AppLanguage) => void;
+    /** Which of the select's sides its list, wider than it, lines up with (AppSelect's align). */
+    align?: 'center' | 'start' | 'end';
     style?: string;
     class?: ClassValue;
   } = $props();
@@ -119,6 +122,7 @@
   surface="app.language"
   class={['i18n-selector', cls]}
   {style}
+  {align}
   fitContent
 />
 

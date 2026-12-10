@@ -29,6 +29,7 @@
   import { songSelection } from './songSelection.svelte';
   import { folderTick } from './songSelection';
   import { language } from '$i18n/binding.svelte';
+  import { aboveKeyboard } from './shell/aboveKeyboard';
 
   // CSS (.folder/.folder-header/.folder-header-button/.folder-name) lives in
   // this file's own style block at the bottom. The sort select in the folder's
@@ -226,6 +227,8 @@
           value={folderName}
           oninput={(e) => (folderName = e.currentTarget.value)}
           class="folder-name"
+          {@attach (element) => element.focus()}
+          {@attach aboveKeyboard('.folder-header')}
         />
       {:else}
         <div class="folder-name text-ellipsis">{data.name}</div>

@@ -49,6 +49,7 @@
     type ShapeShade,
   } from './joinedShape';
   import ScrollThumb from './ScrollThumb.svelte';
+  import { edgeFades } from './edgeFade';
 
   // `.floating-dropdown*` CSS lives in this file's own style block at the
   // bottom. A select some callers put inside a dropdown row is AppSelect's
@@ -419,11 +420,10 @@
   /** A bounded menu's edges fade where it has more rows past them, as AppSelect's list does. */
   function updateFade() {
     if (!ref) return;
-    const view = ref.clientHeight;
-    const total = ref.scrollHeight;
-    const scrolls = bound !== null && total > view + 1;
-    fadeTop = scrolls && ref.scrollTop > 1;
-    fadeBottom = scrolls && ref.scrollTop + view < total - 1;
+    const bounded = bound !== null;
+    const fades = edgeFades(ref, { top: bounded, bottom: bounded });
+    fadeTop = fades.top;
+    fadeBottom = fades.bottom;
     thumb?.update();
   }
 
@@ -561,8 +561,11 @@
     flushSync();
     reveal();
     place();
-    updateFade();
     flushSync();
+    // From its first row each time it opens, not scrolled where it was left (user, 2026-12-10):
+    // once its rows scroll (the bound's class, just drawn), or the browser puts them back there.
+    if (ref) ref.scrollTop = 0;
+    updateFade();
     if (shape !== null) growShape();
     else unroll();
   }
@@ -890,31 +893,37 @@
   }
 
   /* Where more rows are hidden past its edge, the edge fades, as AppSelect's list does (user,
-     2026-12-09). */
+     2026-12-09): as strongly as there is more of it past that edge (edgeFades(), --fade-top and
+     --fade-bottom, 0 to 1; user, 2026-12-10). */
+  .floating-dropdown-children {
+    --fade-top-alpha: rgb(0 0 0 / calc(1 - var(--fade-top, 1)));
+    --fade-bottom-alpha: rgb(0 0 0 / calc(1 - var(--fade-bottom, 1)));
+  }
+
   .floating-dropdown-children.fade-top {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
+    -webkit-mask-image: linear-gradient(to bottom, var(--fade-top-alpha) 0, #000 2.25rem);
+    mask-image: linear-gradient(to bottom, var(--fade-top-alpha) 0, #000 2.25rem);
   }
 
   .floating-dropdown-children.fade-bottom {
-    -webkit-mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
-    mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
+    -webkit-mask-image: linear-gradient(to top, var(--fade-bottom-alpha) 0, #000 2.25rem);
+    mask-image: linear-gradient(to top, var(--fade-bottom-alpha) 0, #000 2.25rem);
   }
 
   .floating-dropdown-children.fade-top.fade-bottom {
     -webkit-mask-image: linear-gradient(
       to bottom,
-      transparent 0,
+      var(--fade-top-alpha) 0,
       #000 2.25rem,
       #000 calc(100% - 2.25rem),
-      transparent 100%
+      var(--fade-bottom-alpha) 100%
     );
     mask-image: linear-gradient(
       to bottom,
-      transparent 0,
+      var(--fade-top-alpha) 0,
       #000 2.25rem,
       #000 calc(100% - 2.25rem),
-      transparent 100%
+      var(--fade-bottom-alpha) 100%
     );
   }
 

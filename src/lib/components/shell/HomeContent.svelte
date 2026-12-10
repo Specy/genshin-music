@@ -208,7 +208,7 @@
       'bevel',
       'row',
       !visited && 'non-visited',
-      isCurrent && 'current-page'
+      isCurrent && 'current-page',
     ]}
     style={visited ? undefined : `--new-text:"${t('common:new')}!"`}
   >
@@ -623,7 +623,7 @@
         {t('common:privacy')}
       </AppLink>
     {/if}
-    <LanguageSelector />
+    <LanguageSelector align="end" />
   </Row>
 </div>
 {#if IS_BETA}

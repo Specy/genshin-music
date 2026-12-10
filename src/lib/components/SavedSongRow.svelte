@@ -42,6 +42,7 @@
   import FloatingDropdownIcon from './utility/FloatingDropdownIcon.svelte';
   import Tooltip from './utility/Tooltip.svelte';
   import { hasTooltip } from './utility/tooltip';
+  import { aboveKeyboard } from './shell/aboveKeyboard';
 
   let {
     song,
@@ -204,6 +205,7 @@
         bind:value={draftName}
         disabled={renameLocked}
         {@attach (element) => element.focus()}
+        {@attach aboveKeyboard('.song-row')}
       />
     </div>
   {:else}

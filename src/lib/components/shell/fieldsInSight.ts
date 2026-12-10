@@ -24,12 +24,12 @@ type VirtualKeyboard = EventTarget & {
   readonly boundingRect: DOMRect;
 };
 
-function virtualKeyboard(): VirtualKeyboard | undefined {
+export function virtualKeyboard(): VirtualKeyboard | undefined {
   return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard;
 }
 
 /** How tall the on-screen keyboard is now, in pixels: 0 while it is down. */
-function keyboardHeight(): number {
+export function keyboardHeight(): number {
   const keyboard = virtualKeyboard();
   if (keyboard?.overlaysContent) return Math.round(keyboard.boundingRect.height);
   const view = window.visualViewport;

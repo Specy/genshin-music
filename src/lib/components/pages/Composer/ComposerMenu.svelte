@@ -423,7 +423,7 @@
               {t('menu:change_app_theme')}
             </AppButton>
           </AppLink>
-          <LanguageSelector />
+          <LanguageSelector align="start" />
         </div>
         <DonateButton />
       </MenuPanel>

@@ -72,6 +72,7 @@
   } from '$cmp/utility/anchoredLayers';
   import JoinedShape from '$cmp/utility/JoinedShape.svelte';
   import ScrollThumb from '$cmp/utility/ScrollThumb.svelte';
+  import { edgeFades } from '$cmp/utility/edgeFade';
   import {
     joinShape,
     lengthPx,
@@ -125,6 +126,7 @@
     columns = 4,
     previewInTrigger = false,
     fitContent = false,
+    align = 'center',
     placeholder = '',
     style = '',
     class: cls = '',
@@ -163,6 +165,12 @@
     previewInTrigger?: boolean;
     /** Lets the list grow wider than its select where its options need it; it floats then. */
     fitContent?: boolean;
+    /**
+     * Where a list wider than its select lines up with it: centred on it (`center`), or its side
+     * at the select's start (`start`, its left in a left-to-right page) or end (`end`) running
+     * straight on from the select's (user, 2026-12-10), the room's edge allowing.
+     */
+    align?: 'center' | 'start' | 'end';
     /** Shown on the select while its value is none of the options. */
     placeholder?: string;
     style?: string;
@@ -678,11 +686,10 @@
   /** The faded edges and the scroll thumb, for where the list is scrolled to (and whether it can be). */
   function updateFade() {
     if (!list) return;
-    const view = list.clientHeight;
-    const total = list.scrollHeight;
     // A list of groups shows its pinned heading at the top instead of a fade there.
-    fadeTop = !grouped && list.scrollTop > 1;
-    fadeBottom = list.scrollTop + view < total - 1;
+    const fades = edgeFades(list, { top: !grouped, bottom: true });
+    fadeTop = fades.top;
+    fadeBottom = fades.bottom;
     thumb?.update();
   }
 
@@ -769,9 +776,17 @@
       Math.max(drawnWidth, Math.ceil(naturalWidth * scale) / scale),
       roomWidth
     );
-    // Centred on the select where it is wider, and moved back inside the room where that would
-    // pass its edge; a side that move leaves within ALIGN of the select's own lined up with it.
-    const centred = (drawnLeft + drawnRight - width) / 2;
+    // Centred on the select where it is wider, or lined up with its start or end (align), and moved
+    // back inside the room where that would pass its edge; a side that move leaves within ALIGN of
+    // the select's own lined up with it.
+    const rtl = align !== 'center' && getComputedStyle(trigger ?? pop).direction === 'rtl';
+    const leftSide = align === (rtl ? 'end' : 'start');
+    const rightSide = align === (rtl ? 'start' : 'end');
+    const centred = leftSide
+      ? drawnLeft
+      : rightSide
+        ? drawnRight - width
+        : (drawnLeft + drawnRight - width) / 2;
     let wanted = Math.max(room.left + MARGIN, Math.min(centred, room.right - MARGIN - width));
     if (wanted !== centred) {
       if (Math.abs(wanted - drawnLeft) < ALIGN) wanted = drawnLeft;
@@ -1233,6 +1248,7 @@
     'app-select',
     `app-select-${variant}`,
     open && joined && variant !== 'row' && `joined-${side}`,
+    open && joined && variant === 'row' && `row-open-${side}`,
     // Held in its open look while its list folds away (fold()), its value read out as closed.
     (open || closing) && variant === 'round' && 'app-select-round-open',
     // Drawn by its shape with its list while that is (fitShape()): not seen, still pressed.
@@ -1803,31 +1819,37 @@
     border-color: transparent;
   }
 
-  /* Where more options are hidden by a list shortened to fit, its edge fades. */
+  /* Where more options are hidden by a list shortened to fit, its edge fades: as strongly as there
+     is more of it past that edge (edgeFades(), --fade-top and --fade-bottom, 0 to 1). */
+  .app-select-list {
+    --fade-top-alpha: rgb(0 0 0 / calc(1 - var(--fade-top, 1)));
+    --fade-bottom-alpha: rgb(0 0 0 / calc(1 - var(--fade-bottom, 1)));
+  }
+
   .app-select-list.fade-top {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 2.25rem);
+    -webkit-mask-image: linear-gradient(to bottom, var(--fade-top-alpha) 0, #000 2.25rem);
+    mask-image: linear-gradient(to bottom, var(--fade-top-alpha) 0, #000 2.25rem);
   }
 
   .app-select-list.fade-bottom {
-    -webkit-mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
-    mask-image: linear-gradient(to top, transparent 0, #000 2.25rem);
+    -webkit-mask-image: linear-gradient(to top, var(--fade-bottom-alpha) 0, #000 2.25rem);
+    mask-image: linear-gradient(to top, var(--fade-bottom-alpha) 0, #000 2.25rem);
   }
 
   .app-select-list.fade-top.fade-bottom {
     -webkit-mask-image: linear-gradient(
       to bottom,
-      transparent 0,
+      var(--fade-top-alpha) 0,
       #000 2.25rem,
       #000 calc(100% - 2.25rem),
-      transparent 100%
+      var(--fade-bottom-alpha) 100%
     );
     mask-image: linear-gradient(
       to bottom,
-      transparent 0,
+      var(--fade-top-alpha) 0,
       #000 2.25rem,
       #000 calc(100% - 2.25rem),
-      transparent 100%
+      var(--fade-bottom-alpha) 100%
     );
   }
 
@@ -1886,6 +1908,27 @@
     border-top: none;
     border-radius: 0 0 calc(var(--control-radius-small) + 1px)
       calc(var(--control-radius-small) + 1px);
+  }
+
+  /* No line between the row and its list, and the row square where the list goes on from it
+     (user, 2026-12-10): the two one piece. The row is the menu's (FloatingDropdownRow), around the
+     select. */
+  .app-select-pop-row.joined.down .app-select-list {
+    border-top: none;
+  }
+
+  .app-select-pop-row.joined.up .app-select-list {
+    border-bottom: none;
+  }
+
+  :global(:has(> .app-select-row.row-open-down)) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :global(:has(> .app-select-row.row-open-up)) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
   }
 
   .app-select-pop-row.joined .app-select-frame {
