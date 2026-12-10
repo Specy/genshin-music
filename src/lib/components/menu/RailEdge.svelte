@@ -11,7 +11,16 @@
   import { railEdge, type RailEdgeDrawing } from './railEdge';
 
   const menu = getMenuContext();
-  let drawing: RailEdgeDrawing | null = $state.raw(null);
+  // Typed through $state.raw, not on the name: a `null` start narrows the name to null in `along`.
+  let drawing = $state.raw<RailEdgeDrawing | null>(null);
+  /** Whether the rail's items run past its box, so it scrolls and the drawing runs with them. */
+  let scrolls = $state(false);
+  /** The drawing's length along the rail: the rail's own box exactly while its items fit in it. The
+   *  measured length is a whole pixel (clientHeight) or a sum of fractions: a drawing that long was
+   *  up to half a pixel longer than a rail a fraction of a pixel long (at a 1.25x or 1.5x display),
+   *  so the rail scrolled by that sliver, its scrollbar's thumb standing the whole length beside the
+   *  edge as a second, brighter line (user, 2026-12-10). */
+  const along = $derived(drawing === null ? null : scrolls ? `${drawing.length}px` : '100%');
 
   /** Measures the rail (the drawing's parent) and draws again when anything that places the edge or
    *  an item changes: the rail's or an item's size, the items themselves, the rail sliding in or out
@@ -37,6 +46,12 @@
         );
       }
       const padding = Number.parseFloat(row ? style.paddingRight : style.paddingBottom);
+      const content = end + (Number.isFinite(padding) ? padding : 0);
+      const client = row ? rail.clientWidth : rail.clientHeight;
+      // A whole pixel past the rounded box is past the box itself (`along`, above).
+      scrolls = content > client + 1;
+      // The space between the items, along the rail: a tab reaches into half of it (railEdge).
+      const gap = Number.parseFloat(row ? style.columnGap : style.rowGap);
       const tabs: { id: string; box: DOMRect }[] = [];
       for (const item of rail.querySelectorAll<HTMLElement>('[data-menu-tab]')) {
         const id = item.dataset.menuTab;
@@ -44,12 +59,10 @@
       }
       drawing = railEdge({
         frame: svg.getBoundingClientRect(),
-        length: Math.max(
-          row ? rail.clientWidth : rail.clientHeight,
-          end + (Number.isFinite(padding) ? padding : 0)
-        ),
+        length: Math.max(client, content),
         row,
         ratio: window.devicePixelRatio,
+        gap: Number.isFinite(gap) ? gap : 0,
         tabs,
       });
     };
@@ -90,8 +103,8 @@
 
 <svg
   class={['rail-edge', { 'rail-edge-row': drawing?.row, 'rail-edge-drawn': drawing !== null }]}
-  style:width={drawing?.row ? `${drawing.length}px` : null}
-  style:height={drawing !== null && !drawing.row ? `${drawing.length}px` : null}
+  style:width={drawing?.row ? along : null}
+  style:height={drawing !== null && !drawing.row ? along : null}
   aria-hidden="true"
   focusable="false"
   {@attach follow}

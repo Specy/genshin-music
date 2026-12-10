@@ -76,7 +76,7 @@
       <div class="account-row-detail">{detail}</div>
     </div>
     <AppButton
-      class="account-row-button"
+      class="account-row-sign-in"
       cssVar="accent"
       onclick={() => void signIn(undefined, { landOnAccount: true })}
     >
@@ -172,6 +172,14 @@
     border-radius: var(--control-radius-small);
     font-size: 1rem;
     font-weight: 700;
+  }
+
+  /* Signed out, Sign in is the App's button at its own size (padding, height, radius), not the
+     compact one above (user, 2026-12-10), with the row's 1rem text; it keeps its width beside a
+     long line. */
+  .account-row :global(.account-row-sign-in) {
+    flex-shrink: 0;
+    font-size: 1rem;
   }
 
   .account-row-loading .account-row-icon {

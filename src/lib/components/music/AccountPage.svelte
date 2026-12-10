@@ -3,7 +3,7 @@
 <script lang="ts">
   import AppLink from '$cmp/AppLink.svelte';
   import IconSignIn from '~icons/fa6-solid/right-to-bracket';
-  import { LEGAL_TERMS } from '$lib/legal';
+  import { LEGAL_TERMS, onHub } from '$lib/legal';
   /**
    * The account page (the interface study, 3.2 and 3.14). Signed out: one card that says what an
    * account adds, a line each, under a notice when the sign-in ended on its own. Signed in: a header card of who the person is, over the banner art, with their
@@ -206,7 +206,7 @@
         <p>
           {#if statement.ground.kind === 'terms'}
             <AppLink href={`${LEGAL_TERMS}#moderation`}>{t('common:terms_of_service')}</AppLink>
-            {#if statement.ground.reference !== `${LEGAL_TERMS}#moderation`}
+            {#if onHub(statement.ground.reference) !== `${LEGAL_TERMS}#moderation`}
               {statement.ground.reference}
             {/if}
           {:else}
@@ -215,7 +215,7 @@
           {/if}
         </p>
         <p>{t(statement.automated ? 'account:notice_automated' : 'account:notice_manual')}</p>
-        <AppLink href={statement.contestUrl} target="_blank" rel="noreferrer">
+        <AppLink href={onHub(statement.contestUrl)} target="_blank" rel="noreferrer">
           {t(statement.automated ? 'music:ask_human_review' : 'account:notice_contest')}
         </AppLink>
       {/if}

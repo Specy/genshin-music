@@ -1225,7 +1225,9 @@ html:has(.default-page-scroll) {
    block, which is the only component that renders that overlay. */
 :root {
   --menu-size: 4rem;
-  --panel-size: 40vw;
+  /* Never under 34rem on desktop, so the panels' rows keep their room on a narrow window (user,
+     2026-12-10); the phone breakpoint sets its own on `.side-menu`. */
+  --panel-size: max(40vw, 34rem);
   /* THE PRO VIEW'S BOTTOM BAND, and it is ONE row (CONTEXT.md: Pro View; user revision
      2026-08-22): `--pro-sliver-height` is how much of the lowered keyboard sheet stays on screen,
      it stands at the window's own bottom edge, and it is the whole of what the canvas stops above

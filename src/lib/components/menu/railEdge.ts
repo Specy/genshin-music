@@ -28,6 +28,10 @@ export interface RailEdgeInput {
   row: boolean;
   /** CSS pixels to device pixels (devicePixelRatio). */
   ratio: number;
+  /** The space between the rail's items along it (its CSS gap). A tab runs half of it past its item
+   *  at each end, to the middle of the gaps either side, and half of it past the item's far side
+   *  (user, 2026-12-10). */
+  gap: number;
   /** The rail's items that open a panel. An item not laid out (an empty box) gets no tab. */
   tabs: readonly { id: string; box: Box }[];
 }
@@ -55,8 +59,9 @@ const PAST = 2;
 /** A number as path data: four decimals are well under a device pixel. */
 const n = (value: number) => Math.round(value * 1e4) / 1e4;
 
-export function railEdge({ frame, length, row, ratio, tabs }: RailEdgeInput): RailEdgeDrawing {
+export function railEdge({ frame, length, row, ratio, gap, tabs }: RailEdgeInput): RailEdgeDrawing {
   const snap = (value: number) => Math.round(value * ratio) / ratio;
+  const reach = gap / 2;
   // Rounded down as a border's width is, so the line matches the rail's other border.
   const line = Math.max(1, Math.floor(LINE * ratio)) / ratio;
   // The edge in the drawing's units, on the device pixel the rail's own edge is drawn on.
@@ -66,10 +71,13 @@ export function railEdge({ frame, length, row, ratio, tabs }: RailEdgeInput): Ra
     row ? `${n(along)} ${n(edge + depth)}` : `${n(edge - depth)} ${n(along)}`;
   const drawn = tabs.flatMap(({ id, box }) => {
     if (box.right <= box.left || box.bottom <= box.top) return [];
-    const start = row ? snap(box.left) - frame.left : snap(box.top) - frame.top;
-    const end = row ? snap(box.right) - frame.left : snap(box.bottom) - frame.top;
-    // In from the edge to the item's far side: the tab's closed side.
-    const depth = row ? snap(box.bottom) - frame.top - edge : edge - (snap(box.left) - frame.left);
+    // Along the rail, from the middle of the gap before the item to the middle of the one after.
+    const start = row ? snap(box.left - reach) - frame.left : snap(box.top - reach) - frame.top;
+    const end = row ? snap(box.right + reach) - frame.left : snap(box.bottom + reach) - frame.top;
+    // In from the edge to half a gap past the item's far side: the tab's closed side.
+    const depth = row
+      ? snap(box.bottom + reach) - frame.top - edge
+      : edge - (snap(box.left - reach) - frame.left);
     // The line's two sides: the joins' curves and the corners' share their centres, so the line
     // keeps its width round them.
     const outline = [

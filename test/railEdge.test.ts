@@ -22,7 +22,7 @@ function points(path: string): number[][] {
 describe('the rail edge drawing', () => {
     it('puts the line on the rail edge device pixel, a whole number of device pixels wide', () => {
         for (const ratio of [1, 1.25, 1.5, 2.25, 2.625]) {
-            const {edge} = railEdge({frame: column, length: 360, row: false, ratio, tabs: []})
+            const {edge} = railEdge({frame: column, length: 360, row: false, ratio, gap: 0, tabs: []})
             // The rail's edge, rounded to the device grid, in the drawing's units.
             const at = Math.round(column.right * ratio) / ratio - column.left
             const width = Math.floor(2 * ratio) / ratio
@@ -39,6 +39,7 @@ describe('the rail edge drawing', () => {
             length: 360,
             row: false,
             ratio: 1,
+            gap: 0,
             tabs: [item, {id: 'hidden', box: box(0, 0, 0, 0)}],
         })
         expect(drawing.tabs.map((tab) => tab.id)).toEqual(['library'])
@@ -61,6 +62,7 @@ describe('the rail edge drawing', () => {
             length: 390,
             row: true,
             ratio: 2,
+            gap: 0,
             tabs: [{id: 'songs', box: box(185.25, 709.796875, 230.046875, 754.59375)}],
         })
         const edgeY = Math.round(bar.top * 2) / 2 - bar.top
