@@ -60,7 +60,9 @@
   $effect(() => {
     const service = music.service;
     void music.session;
-    if (!prepare || !music.ready || service === null) return;
+    // Once the start is done, or while sync waits for the songs' storage (music.syncWaits), when
+    // the page is read as for nobody signed in until it starts.
+    if (!prepare || !(music.ready || music.syncWaits) || service === null) return;
     if (!onIntent) {
       untrack(() => readerPasses.prepare(service));
       return;

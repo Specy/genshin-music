@@ -65,7 +65,8 @@
   // start of the App in every tab, for a page most never open.
   let errorPagesAsked = false;
   $effect(() => {
-    if (!music.ready || errorPagesAsked) return;
+    // Also while sync waits for the songs' storage: the Song Library works meanwhile.
+    if (!(music.ready || music.syncWaits) || errorPagesAsked) return;
     errorPagesAsked = true;
     untrack(() => {
       for (const address of [

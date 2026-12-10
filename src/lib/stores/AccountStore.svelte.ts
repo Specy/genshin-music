@@ -40,9 +40,10 @@ export interface SyncHandle {
   readonly engine: SyncEngine | null;
   /**
    * The engine once sync has started (SyncStore's): sync waits for the songs' storage, and a
-   * sign-in asked before waits for it. Without it, a sign-in goes on with no engine.
+   * sign-in asked before waits for it. Null when sync cannot start (stopped, or storage failed or
+   * newer): the sign-in is refused. Without it, a sign-in goes on with no engine.
    */
-  readonly whenStarted?: () => Promise<SyncEngine>;
+  readonly whenStarted?: () => Promise<SyncEngine | null>;
 }
 
 /** What a change of the person's profile answers. */
@@ -202,7 +203,8 @@ export class AccountStore {
   /**
    * Leaves for the accounts site, to come back to `returnTo`, marked with `mark` when one is given;
    * or says why it cannot. The end of a sign-out the service was not told of yet is told first:
-   * told after, it would end this sign-in. Before sync has started it waits for sync.
+   * told after, it would end this sign-in. Before sync has started it waits for sync, and is refused
+   * as unanswered (NO_ANSWER) when sync cannot start: never left to go on later by itself.
    */
   signIn = async (
     returnTo: string = window.location.href,
@@ -222,8 +224,14 @@ export class AccountStore {
     if (service === null) return { code: 'NO_ANSWER' };
     try {
       // Sync starts only once the songs' storage is ready (music/start.ts): a sign-in asked before
-      // waits for it, so that the end of a sign-out is still told first.
-      const engine = this.sync.engine ?? (await this.sync.whenStarted?.()) ?? null;
+      // waits for it, so that the end of a sign-out is still told first. While it cannot start
+      // (storage failed or newer, or the start stopped) the sign-in is refused at once: the session
+      // it would bring back could not be read here.
+      let engine = this.sync.engine;
+      if (engine === null && this.sync.whenStarted !== undefined) {
+        engine = await this.sync.whenStarted();
+        if (engine === null) return { code: 'NO_ANSWER' };
+      }
       if (service !== this.service) return { code: 'NO_ANSWER' };
       if (engine !== null && !(await engine.settleSignOut())) return { code: 'NO_ANSWER' };
       const answer = await service.signIn.start({ returnTo: returnAddress(returnTo, mark) });

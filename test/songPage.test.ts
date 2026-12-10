@@ -1641,6 +1641,25 @@ describe('the reads a page opens with', () => {
         expect(harness.standIn.fileReads).toHaveLength(1)
     })
 
+    // Sync waits for the songs' storage, which may never be ready (src/lib/music/start.ts says so
+    // with music.syncWaits for these states, test/appStart.test.ts): the page reads its sheet as for
+    // nobody signed in, and never waits for a session that sync has not read.
+    it.each(['failed', 'moving'])('reads the sheet and its complexity while sync waits for storage that is %s', async () => {
+        harness = await startHarness({signedIn: false})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        music.sessionRead = false
+        music.ready = false
+        music.syncWaits = true
+        try {
+            await openSong(ids['Moonlit Path'])
+            await vi.waitFor(() => expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull())
+            await vi.waitFor(() => expect(target.querySelector('.complexity-breakdown:not(.complexity-waiting)')).not.toBeNull())
+            expect(harness.standIn.fileReads).toHaveLength(1)
+        } finally {
+            music.syncWaits = false
+        }
+    })
+
     it('opens another song from a song\'s page with the song its route read, asking the service for it no more', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}, {title: 'Starlit Road'}])

@@ -94,7 +94,7 @@ import {songsStore} from '$stores/SongsStore.svelte'
 import {folderStore} from '$stores/FoldersStore.svelte'
 import {themeStore} from '$stores/ThemeStore.svelte'
 import {syncStore} from '$stores/SyncStore.svelte'
-import {AccountStore} from '$stores/AccountStore.svelte'
+import {AccountStore, accountStore} from '$stores/AccountStore.svelte'
 import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
 import {music, startMusic, stopMusic, type SwitchInputs} from '$lib/music/switch.svelte'
 import {SIGNED_OUT_STATE, type SyncEngine} from '../src/lib/sync/engine'
@@ -102,6 +102,18 @@ import AppInit from '../src/lib/components/shell/AppInit.svelte'
 
 const status = () => held.status as StorageStatusCell
 const settle = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms))
+/** What `promise` answers within `ms`, or 'pending' when it has not answered by then. */
+const answerWithin = <T>(promise: Promise<T>, ms = 100): Promise<T | 'pending'> =>
+    Promise.race([promise, new Promise<'pending'>(resolve => setTimeout(() => resolve('pending'), ms))])
+
+/** The demo, chosen, opened at the Song Library. */
+const demo: SwitchInputs = {
+    origin: '',
+    development: true,
+    demo: () => true,
+    address: () => new URL('http://localhost/library'),
+    replaceAddress: () => {},
+}
 
 let target: HTMLDivElement
 let mounted: ReturnType<typeof mount> | null = null
@@ -211,15 +223,6 @@ describe('AppInit, with the library\'s open or move held', () => {
 })
 
 describe('the switch\'s start (start.ts), with the library\'s open or move held', () => {
-    /** The demo, chosen, opened at the Song Library. */
-    const demo: SwitchInputs = {
-        origin: '',
-        development: true,
-        demo: () => true,
-        address: () => new URL('http://localhost/library'),
-        replaceAddress: () => {},
-    }
-
     function syncStarts() {
         return vi.spyOn(syncStore, 'start').mockImplementation(async () => {
             held.order.push(`sync while ${status().state}`)
@@ -262,6 +265,47 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
         expect(music.ready).toBe(false)
     })
 
+    it('says sync waits while storage is more than opening, refuses a sign-in while it failed, and catches up once it is ready', async () => {
+        status().set('opening')
+        const sync = vi.spyOn(syncStore, 'start').mockImplementation(async () => {
+            held.order.push(`sync while ${status().state}`)
+            // the device's memory says someone is signed in, as sync would read it
+            syncStore.state = {...SIGNED_OUT_STATE, session: {kind: 'signed-in', profile: {id: 'profile-ana-00000001', displayName: 'Ana'}}}
+            music.signedIn = true
+            music.sessionRead = true
+        })
+        const starting = startMusic(demo)
+        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        expect(music.syncWaits).toBe(false)
+        for (const state of ['waiting', 'blocked', 'moving', 'failed'] as const) {
+            status().set(state, state === 'moving' ? {progress: {position: 1, total: 3}} : {failure: new Error('the move failed')})
+            expect(music.syncWaits, state).toBe(true)
+        }
+        // nobody reads as signed in, and nothing that needs the session runs
+        expect(accountStore.state.kind).toBe('signed-out')
+        expect(music.sessionRead).toBe(false)
+        expect(music.ready).toBe(false)
+
+        // a sign-in while storage has failed is refused at once, and never goes on by itself
+        const begin = vi.spyOn(music.service!.signIn, 'start')
+        expect(await answerWithin(accountStore.signIn('http://localhost/library'))).toEqual({code: 'NO_ANSWER'})
+
+        // Try again: the open runs again, then storage is ready
+        status().set('opening')
+        expect(music.syncWaits).toBe(false)
+        status().set('ready')
+        expect(await starting).toBe(true)
+        expect(sync).toHaveBeenCalledTimes(1)
+        expect(held.order).toEqual(['library.start', 'sync while ready'])
+        expect(music.syncWaits).toBe(false)
+        expect(music.ready).toBe(true)
+        expect(music.signedIn).toBe(true)
+        expect(accountStore.state.kind).toBe('signed-in')
+        await settle()
+        // the sign-in refused never asked the service: it cannot leave for the accounts site later
+        expect(begin).not.toHaveBeenCalled()
+    })
+
     it('never starts sync for a start stopped while it waited', async () => {
         const sync = syncStarts()
         const starting = startMusic(demo)
@@ -271,6 +315,80 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
         expect(await starting).toBe(false)
         await settle()
         expect(sync).not.toHaveBeenCalled()
+    })
+})
+
+describe('a wait for sync to start, with the App\'s own sync store', () => {
+    const service = () => {
+        const begin = vi.fn(async () => ({ok: true as const, value: {authorizeUrl: 'https://accounts.example/sign-in'}}))
+        return {begin, service: {signIn: {start: begin}} as never}
+    }
+
+    it.each(['failed', 'newer'] as const)('refuses a sign-in at once while storage is %s, and never goes on with it later', async state => {
+        status().set(state, {failure: new Error('the open failed')})
+        syncStore.expect()
+        const visited: string[] = []
+        const store = new AccountStore(syncStore, url => {
+            visited.push(url)
+        })
+        const {begin, service: one} = service()
+        store.start(one, null)
+        expect(await answerWithin(store.signIn('http://localhost/library'))).toEqual({code: 'NO_ANSWER'})
+        expect(await answerWithin(syncStore.whenStarted())).toBeNull()
+        status().set('ready')
+        await settle()
+        expect(begin).not.toHaveBeenCalled()
+        expect(visited).toEqual([])
+    })
+
+    it('refuses a sign-in waiting for sync when storage fails meanwhile, and never goes on with it later', async () => {
+        syncStore.expect()
+        const visited: string[] = []
+        const store = new AccountStore(syncStore, url => {
+            visited.push(url)
+        })
+        const {begin, service: one} = service()
+        store.start(one, null)
+        const signingIn = store.signIn('http://localhost/library')
+        expect(await answerWithin(signingIn)).toBe('pending')
+        status().set('failed', {failure: new Error('the move failed')})
+        expect(await answerWithin(signingIn)).toEqual({code: 'NO_ANSWER'})
+        status().set('ready')
+        await settle()
+        expect(begin).not.toHaveBeenCalled()
+        expect(visited).toEqual([])
+    })
+
+    it('answers a wait asked before a stop, and refuses a sign-in asked after it at once', async () => {
+        syncStore.expect()
+        const waiting = syncStore.whenStarted()
+        expect(await answerWithin(waiting)).toBe('pending')
+        syncStore.stop()
+        expect(await answerWithin(waiting)).toBeNull()
+        // asked again from scratch: no run expects sync now
+        expect(await answerWithin(syncStore.whenStarted())).toBeNull()
+
+        const visited: string[] = []
+        const store = new AccountStore(syncStore, url => {
+            visited.push(url)
+        })
+        const {begin, service: one} = service()
+        store.start(one, null)
+        expect(await answerWithin(store.signIn('http://localhost/library'))).toEqual({code: 'NO_ANSWER'})
+        status().set('ready')
+        await settle()
+        expect(begin).not.toHaveBeenCalled()
+        expect(visited).toEqual([])
+    })
+
+    it('answers a wait asked through stopMusic while storage is updating', async () => {
+        vi.spyOn(syncStore, 'start').mockImplementation(async () => {})
+        void startMusic(demo)
+        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        const waiting = syncStore.whenStarted()
+        expect(await answerWithin(waiting)).toBe('pending')
+        stopMusic()
+        expect(await answerWithin(waiting)).toBeNull()
     })
 })
 

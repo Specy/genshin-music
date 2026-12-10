@@ -918,6 +918,33 @@ describe('what the move shows and tells', () => {
         // it resumed where the first stopped: three songs were copied before
         expect(second.heard.find(heard => heard.state === 'moving')?.progress).toEqual({position: 3, total: built.songs.length})
     })
+
+    it('tells `failed` with the songs copied before when step A fails on a page load that resumes', async () => {
+        const built = await buildV4Database(freshV4Name('move-resumed-failed'))
+        const stopped = gate()
+        const first = pageLoad(built.name, {
+            beforeStep: tried => {
+                if (tried < 4) return
+                stopped.open()
+                return never()
+            },
+        })
+        first.move.start()
+        await within(stopped.promise, 'the first page load, stopped')
+        first.db.close()
+        const copied = (await moveRecord(built.name))?.copied
+        expect(copied).toBeGreaterThan(0)
+
+        // step A of the second page load writes the record's visit to `meta`, and the disk is full
+        const second = pageLoad(built.name, {
+            intercept: (table, request, next) => table === 'meta'
+                ? Promise.reject(new DOMException('The disk is full', 'QuotaExceededError'))
+                : next(),
+        })
+        second.move.start()
+        await within(until(() => second.db.status.state === 'failed', 'the state failed'), 'failed')
+        expect(second.events).toEqual([{type: 'failed', name: 'QuotaExceededError', copied}])
+    })
 })
 
 describe('the two promises the storage waits on (R17)', () => {

@@ -98,6 +98,14 @@ class MusicSwitch {
    */
   sessionRead = $state(false);
   /**
+   * Whether this run's sync waits for the songs' storage, which is updating, waiting for the App's
+   * other tabs, failed or newer: more than the moment of its open (./start.ts, plan R16). Until
+   * sync starts the person reads as signed out, and sessionRead and ready stay false, so that
+   * nothing that needs the device's songs or the session runs; the public Song Library reads as
+   * for nobody signed in meanwhile, rather than wait for a session that may not come.
+   */
+  syncWaits = $state(false);
+  /**
    * Counts the changes of who is signed in on this device, by any way and heard from any tab, as
    * sync last said (heardSession): an answer asked for in one session is dropped in another, and a
    * question about a person's songs closes when it ends.
@@ -167,6 +175,9 @@ export async function startMusic(inputs: SwitchInputs = BROWSER): Promise<boolea
         music.service = service;
         stopRunning = stop;
       },
+      waiting(waits) {
+        if (!stopped()) music.syncWaits = waits;
+      },
     });
     if (stopped()) return false;
     music.ready = started;
@@ -180,6 +191,7 @@ export async function startMusic(inputs: SwitchInputs = BROWSER): Promise<boolea
       if (music.on && !music.ready) {
         stopRunning?.();
         stopRunning = null;
+        music.syncWaits = false;
         music.failed = true;
       }
     }
@@ -195,6 +207,7 @@ export function stopMusic(): void {
   music.failed = false;
   music.signedIn = false;
   music.sessionRead = false;
+  music.syncWaits = false;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed in place
   music.changedElsewhere = new Set();
 }

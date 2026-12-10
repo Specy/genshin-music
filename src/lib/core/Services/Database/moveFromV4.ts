@@ -528,6 +528,8 @@ export class MoveFromV4 {
 
     async #runMove() {
         const found = await this.#attempt(db => readRecord(db), false)
+        // Kept at once: a step A that fails on a page load that resumes tells the songs copied before.
+        if (found !== undefined) this.#record = found
         if (found?.done) {
             this.#finish(found, false)
             return

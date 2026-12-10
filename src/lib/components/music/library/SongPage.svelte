@@ -452,12 +452,15 @@
   // waits for the service here rather than answering that no file came. Nor before the device's
   // memory has said who is signed in (no call to the service): until then the copy of the file kept
   // for them, and the Reader Pass the tab kept, cannot be used, and the file would be read again.
+  // Unless sync waits for the songs' storage (music.syncWaits: updating, failed or newer), which may
+  // not end: the file is read then as for nobody signed in, and kept for no one.
   $effect(() => {
     const of = song;
     const service = music.service;
     void sheetReads;
     void owner;
-    if (of === null || service === null || !(music.sessionRead || music.failed)) return;
+    const known = music.sessionRead || music.failed || music.syncWaits;
+    if (of === null || service === null || !known) return;
     untrack(() => void readSheet(of));
   });
 

@@ -8,7 +8,9 @@
  * alone waits for storage to be ready (plan docs/superpowers/plans/
  * 2026-12-09-local-song-storage-implementation.md, R16): it takes locks every tab of the App
  * shares and then reads the songs, and a tab that held them while it waited for storage would hang
- * another tab's saves, which need them. Until sync starts, the person reads as signed out.
+ * another tab's saves, which need them. Until sync starts, the person reads as signed out: while
+ * storage is more than opening, the switch says so (music.syncWaits) for the public Song Library,
+ * and a sign-in asked while sync cannot start is refused (SyncStore.whenStarted).
  */
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
@@ -17,6 +19,7 @@ import { MUSIC_SERVICE_ORIGIN, MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { accountStore } from '$stores/AccountStore.svelte';
 import { library, libraryReady } from '$core/Services/library';
+import type { StorageState, StorageStatus } from '$core/Services/Database/songStorage';
 import type { MusicAppService } from './service';
 import type { MusicSource, SwitchInputs } from './switch.svelte';
 import { storageNameOf } from './demoChoice';
@@ -31,6 +34,36 @@ import {
 export interface Running {
   stopped(): boolean;
   started(service: MusicAppService, stop: () => void): void;
+  /** Whether sync waits for the songs' storage for more than its open (music.syncWaits). */
+  waiting(waits: boolean): void;
+}
+
+/** Whether sync waiting for storage in `state` waits for more than the moment of its open. */
+function waitsLong(state: StorageState): boolean {
+  return state !== 'opening' && state !== 'ready';
+}
+
+/**
+ * Says whether sync waits long for storage (Running.waiting) as the state changes, until it is
+ * ready or the run is stopped. Answers what stops that.
+ */
+function followWait(status: StorageStatus, running: Running): () => void {
+  let following = true;
+  const follow = (state: StorageState) => {
+    if (!following) return;
+    if (running.stopped()) {
+      stop();
+      return;
+    }
+    running.waiting(waitsLong(state));
+  };
+  const stop = status.watch(follow);
+  follow(status.state);
+  return () => {
+    following = false;
+    stop();
+    if (!running.stopped()) running.waiting(false);
+  };
 }
 
 async function openMusicService(source: MusicSource): Promise<MusicAppService | null> {
@@ -79,12 +112,19 @@ export async function startRunning(
     syncStore.stop();
     accountStore.stop();
   });
+  // A sign-in asked from now on waits for sync while it can still start (SyncStore.whenStarted).
+  syncStore.expect();
   accountStore.start(service, signInReturn, signInReturn === null ? null : readSignInMark(address));
   // R16: sync once storage is ready, and never for a run stopped meanwhile. The App's start has
   // started the library already; starting it again does nothing. A library that becomes `newer`
   // is never ready, and sync never starts in this tab.
   library.start();
-  await libraryReady();
+  const stopFollowing = followWait(library.status, running);
+  try {
+    await libraryReady();
+  } finally {
+    stopFollowing();
+  }
   if (running.stopped()) return false;
   await syncStore.start(service, storageNameOf(APP_NAME), signInReturn !== null);
   if (running.stopped()) return false;

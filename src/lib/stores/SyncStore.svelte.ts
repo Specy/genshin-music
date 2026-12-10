@@ -15,6 +15,8 @@ import { logger } from '$stores/LoggerStore.svelte';
 import { logsStore } from '$stores/LogsStore.svelte';
 import { refusalDetail, songRefusalText } from '$lib/music/refusals';
 import { t } from '$i18n/binding.svelte';
+import { library } from '$core/Services/library';
+import type { StorageState, StorageStatus } from '$core/Services/Database/songStorage';
 
 /**
  * Sync as the interface reads it: the engine's state, and the engine whose calls the interface
@@ -29,18 +31,47 @@ class SyncStore {
   private asking = false;
   /** The folders set aside that this tab has said, while they stay set aside. */
   private readonly saidFolders = new Set<string>();
-  /** Who waits for sync to start (whenStarted), told once an engine is made. */
-  private readonly starting: ((engine: SyncEngine) => void)[] = [];
+  /**
+   * Who waits for sync to start (whenStarted): told the engine once one is made, and null once sync
+   * can no longer start (stop, or storage `failed` or `newer`).
+   */
+  private readonly starting: ((engine: SyncEngine | null) => void)[] = [];
+  /** Whether a run of the switch will start sync once storage is ready (expect), until a stop. */
+  private expected = false;
+  /** The songs' storage, whose state says whether sync can still start. */
+  private readonly storage: StorageStatus;
+
+  constructor(storage: StorageStatus = library.status) {
+    this.storage = storage;
+    // For as long as the page, as the one store is.
+    storage.watch((state) => {
+      if (!canStartLater(state)) this.tell(null);
+    });
+  }
 
   /**
    * The engine, at once while sync runs, otherwise once it starts: sync starts only once the songs'
-   * storage is ready (src/lib/music/start.ts, plan R16), and the account is there before it.
+   * storage is ready (src/lib/music/start.ts, plan R16), and the account is there before it. Null,
+   * at once or as soon as it is so, when sync cannot start: no run of the switch expects it (none,
+   * or stopped), or storage has failed (until Try again) or a newer build changed it. Each wait is
+   * asked again from scratch: one answered null never answers again.
    */
-  whenStarted = (): Promise<SyncEngine> => {
+  whenStarted = (): Promise<SyncEngine | null> => {
     const engine = this.engine;
     if (engine !== null) return Promise.resolve(engine);
+    if (!this.expected || !canStartLater(this.storage.state)) return Promise.resolve(null);
     return new Promise((resolve) => this.starting.push(resolve));
   };
+
+  /** A run of the switch has started, which starts sync once storage is ready (whenStarted waits). */
+  expect = () => {
+    this.expected = true;
+  };
+
+  /** Answers every wait for sync to start with `engine`, once. */
+  private tell(engine: SyncEngine | null): void {
+    for (const waiting of this.starting.splice(0)) waiting(engine);
+  }
 
   /** Says once each folder the Account would not keep, which stays on this device. */
   private sayRefusedFolders(state: SyncState): void {
@@ -76,7 +107,8 @@ class SyncStore {
    */
   /** `signInReturned`: the App opened at the return of a sign-in, which the engine asks about. */
   start = async (service: MusicService, storageId: string, signInReturned = false) => {
-    this.stop();
+    this.halt();
+    this.expected = true;
     const tabs = broadcastTabs(`${storageId}-sync`);
     const engine: SyncEngine = new SyncEngine({
       service,
@@ -111,7 +143,7 @@ class SyncStore {
     const stopHearing = hearTabs(tabs?.published ?? null);
     const stopOnline = on(window, 'online', () => void engine.nudge());
     this.engine = engine;
-    for (const waiting of this.starting.splice(0)) waiting(engine);
+    this.tell(engine);
     this.stopAll = () => {
       unsubscribe();
       stopListening();
@@ -154,7 +186,15 @@ class SyncStore {
     this.engine?.sendNow(id).catch((error: unknown) => console.error('sync', error));
   };
 
+  /** Stops sync: what waits for it to start is answered null, and waits again only for a new run. */
   stop = () => {
+    this.expected = false;
+    this.halt();
+    this.tell(null);
+  };
+
+  /** Stops the engine that runs, if any, and says nobody is signed in. */
+  private halt(): void {
     this.stopAll?.();
     this.stopAll = null;
     this.engine = null;
@@ -163,7 +203,12 @@ class SyncStore {
     heardSession(SIGNED_OUT_STATE.session);
     music.sessionRead = false;
     music.changedElsewhere = new Set();
-  };
+  }
+}
+
+/** Whether sync can still start with storage in `state`: not once it has failed, or is newer. */
+function canStartLater(state: StorageState): boolean {
+  return state !== 'failed' && state !== 'newer';
 }
 
 export const syncStore = new SyncStore();
