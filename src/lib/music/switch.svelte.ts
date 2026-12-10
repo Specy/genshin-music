@@ -1,9 +1,10 @@
 /**
  * THE SWITCH for accounts, sync and the Song Library: whether any of it runs, as musicSourceOf and
  * startMusic below decide it. It is off when no music service is configured (MUSIC_SERVICE_ORIGIN
- * is '' in every build today) and the demo is not chosen in development: then nothing of it is
- * loaded, started or fetched, and the App behaves as it did before. A page or component that would
- * show any of it asks `music.on` first, and importing this file costs no more than the answer:
+ * is '' in a build whose deploy sets none) and the demo is not chosen in development: then nothing
+ * of it is loaded, started or fetched, and the App behaves as it did before. A page or component
+ * that would show any of it asks `music.on` first (or musicComing, while the switch starts), and
+ * importing this file costs no more than the answer:
  * what runs when it is on (./start.ts) is loaded behind a dynamic import.
  */
 import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
@@ -47,6 +48,19 @@ export function musicExpected(inputs: SwitchInputs = BROWSER): boolean {
  */
 export function musicStarting(inBrowser: boolean, inputs: SwitchInputs = BROWSER): boolean {
   return !music.on && !music.settled && (!inBrowser || musicExpected(inputs));
+}
+
+/**
+ * Whether a part that every build has, such as the Player's Library tab, draws the shape of what
+ * the switch will show rather than what the App showed before: until the start ends, in a build
+ * that can turn the switch on. Unlike musicStarting it answers the same on the server, where a
+ * build's music service is known from its address alone, so that a prerendered page has what the
+ * browser will draw. The demo, chosen in the browser, is the one case the server cannot know.
+ */
+export function musicComing(inputs: SwitchInputs = BROWSER): boolean {
+  if (music.on || music.settled) return false;
+  if (inputs.origin !== '') return true;
+  return musicExpected(inputs);
 }
 
 /** Where accounts, sync and the Song Library talk to, or null when they are off. */

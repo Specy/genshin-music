@@ -24,7 +24,8 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { composerImporter } from '$stores/ComposerImportRoute';
   import MusicPart from '$cmp/music/MusicPart.svelte';
-  import { music } from '$lib/music/switch.svelte';
+  import LibraryPlaceholder from '$cmp/music/library/LibraryPlaceholder.svelte';
+  import { music, musicComing } from '$lib/music/switch.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
   import IconFileLines from '~icons/fa6-solid/file-lines';
@@ -78,6 +79,10 @@
   function loadLibraryTab() {
     return import('$cmp/music/library/PlayerLibraryTab.svelte');
   }
+
+  // The Library tab is there from the first frame in a build that can turn the switch on, its rows'
+  // shapes until the switch is on, rather than coming into the rail once the start ends.
+  const libraryComing = $derived(musicComing());
 
   // One route for picked and dropped files alike (FileService.importFiles): a MIDI, audio or video
   // file that is not one of our own exports is offered to the composer's importer, asking first.
@@ -137,8 +142,8 @@
       <RailIcon glyph="back" />
     </MenuButton>
   {/if}
-  <!-- The Song Library, as the Player has it, while the music switch is on. -->
-  {#if music.on}
+  <!-- The Song Library, as the Player has it, while the music switch is on or starting. -->
+  {#if music.on || libraryComing}
     <MenuItem id="Library" ariaLabel={t('menu:open_library_menu')}>
       <RailIcon glyph="library" />
     </MenuItem>
@@ -203,6 +208,8 @@
               openedAs: 'sheet',
             }}
           />
+        {:else if libraryComing}
+          <LibraryPlaceholder rows={3} list />
         {/if}
       </MenuPanel>
     </MenuPanelWrapper>

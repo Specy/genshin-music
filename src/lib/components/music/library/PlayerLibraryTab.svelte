@@ -11,7 +11,8 @@
    * starts a listen, which the Player's page has no mini player to stop. Download takes it into the
    * person's songs. A song plays once loaded only if the person still wants it (playLoaded).
    * The library is read only once the tab is open. Placed behind the switch (MusicPart, in
-   * PlayerMenu.svelte), which shows the old tab while it is off. The Sheet Visualizer has the same
+   * PlayerMenu.svelte), which shows its rows' shapes while the switch starts and the old tab only
+   * in a build where it stays off (musicComing). The Sheet Visualizer has the same
    * tab, its songs' sheets shown in the place of playing them (`picked`, `openedAs`).
    */
   import { onMount, untrack, type Component } from 'svelte';
@@ -461,13 +462,15 @@
     outline-offset: 2px;
   }
 
-  /* The library page's search field, fitted to the panel: a magnifier before the words, the
-     accent outline while it holds a search, and a cross that clears it. */
+  /* The library page's search field, fitted to the panel: its edge, a magnifier before the words,
+     the accent outline while it holds a search, and a cross that clears it. */
   .library-tab-search {
     display: flex;
+    box-sizing: border-box;
     align-items: center;
     min-width: 0;
     height: 2.75rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 16%, transparent);
     border-radius: 0.75rem;
     outline: solid 2px transparent;
     outline-offset: -2px;
@@ -576,10 +579,11 @@
     justify-content: center;
     align-items: center;
     width: 2.75rem;
-    height: 2.75rem;
+    /* the field's height inside its edge */
+    height: 100%;
     padding: 0;
     border: none;
-    border-radius: 0.75rem;
+    border-radius: calc(0.75rem - 1px);
     background-color: transparent;
     color: inherit;
     font-size: 0.95rem;

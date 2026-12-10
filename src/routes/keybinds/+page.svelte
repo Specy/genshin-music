@@ -139,7 +139,7 @@
         </div>
       </PanelCard>
 
-      <PanelCard title={t('keybinds:composer_shortcuts')}>
+      <PanelCard title={t('keybinds:composer_shortcuts')} titleId="composer-shortcuts">
         <ShortcutEditor
           map={composerShortcuts}
           onChangeShortcut={(oldKey, newKey) => {
@@ -159,7 +159,7 @@
         </div>
       </PanelCard>
 
-      <PanelCard title={t('keybinds:player_shortcuts')}>
+      <PanelCard title={t('keybinds:player_shortcuts')} titleId="player-shortcuts">
         <ShortcutEditor
           map={playerShortcuts}
           onChangeShortcut={(oldKey, newKey) => {
@@ -240,6 +240,10 @@
 {/snippet}
 
 <style>
+  :global(.keybinds-page :is(#composer-shortcuts, #player-shortcuts)) {
+    scroll-margin-top: 1rem;
+  }
+
   /* THE SONG LIBRARY'S LOOK: each section a see-through panel with its title over a line
      (PanelCard), its rows the dark tiles on the glass (ShortcutElement), its buttons a finger's
      height. */

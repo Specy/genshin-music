@@ -913,7 +913,13 @@
       "change_keybinds": "Change keybinds",
       "composer_shortcuts": "Composer shortcuts",
       "vsrg_composer_shortcuts": "Vsrg composer shortcuts",
-      "player_shortcuts": "Play & Practice shortcuts"
+      "player_shortcuts": "Play & Practice shortcuts",
+      "community_and_support": "Community and support",
+      "player_guide": "Play & Practice guide",
+      "player_guide_description": "Play a song, practice a section, or record what you play.",
+      "composer_guide": "Composer guide",
+      "composer_guide_description": "Write and edit songs in the Composer.",
+      "edit_shortcuts": "Edit shortcuts"
     }
   },
   "shortcuts": {
