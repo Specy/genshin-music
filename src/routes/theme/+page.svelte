@@ -73,7 +73,9 @@
       // The picked colour is already on the theme as a preview, so compare with the opening one.
       if (Color(value).hexa() === Color(original).hexa()) return;
       const themeName = await asyncPrompt(
-        'Creating a new theme from this default theme, write the name:'
+        'Creating a new theme from this default theme, write the name:',
+        true,
+        { placeholder: t('question:theme_name_placeholder') }
       );
       if (themeName === null) {
         // No new theme: the default theme goes back to its own colour.
@@ -119,7 +121,9 @@
   }
 
   async function handleNewThemeClick() {
-    const name = await asyncPrompt(t('theme:choose_theme_name'));
+    const name = await asyncPrompt(t('theme:choose_theme_name'), true, {
+      placeholder: t('question:theme_name_placeholder'),
+    });
     if (name !== null && name !== undefined) {
       const newTheme = new BaseTheme(name);
       await addNewTheme(newTheme);

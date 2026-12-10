@@ -294,7 +294,8 @@ describe('the question of a new song\'s name', () => {
         })
 
         it(`from ${place.what}: signed out, and with the switch off, the question is as it was`, async () => {
-            const asked = asyncPromptStore.prompt(question())
+            //the App's prompt for a name, its field saying it is for the song's (askSongName's placeholder)
+            const asked = asyncPromptStore.prompt(question(), true, {placeholder: t('question:song_name_placeholder')})
             flushSync()
             const before = markup()
             asyncPromptStore.answerPrompt(null)

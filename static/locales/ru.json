@@ -75,7 +75,13 @@
         "enter_folder_name": "Введите название папки",
         "ask_song_name_cancellable": "Введите имя мелодии, нажмите \"Отмена\" чтобы проигнорировать",
         "ask_audio_recording_name_cancellable": "Введите имя файла, нажмите «Отмена», чтобы удалить запись",
-        "pick_audio_export_format": "В какой аудиоформат вы хотите экспортировать?"
+        "pick_audio_export_format": "В какой аудиоформат вы хотите экспортировать?",
+        "prompt_placeholder": "Введите текст",
+        "folder_name_placeholder": "Название папки",
+        "song_name_placeholder": "Название мелодии",
+        "theme_name_placeholder": "Название темы",
+        "preset_name_placeholder": "Название пресета",
+        "file_name_placeholder": "Имя файла"
     },
     "confirm": {
         "delete_song": "Вы уверены, что хотите удалить мелодию \"{{song_name}}\"?",

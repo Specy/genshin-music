@@ -66,7 +66,13 @@
         "enter_folder_name": "Tulis nama folder",
         "ask_song_name_cancellable": "Tulis nama lagu, tekan batal untuk mengabaikan",
         "ask_audio_recording_name_cancellable": "Tulis nama berkas, tekan batal untuk membuang rekaman",
-        "pick_audio_export_format": "Format audio mana yang ingin Anda ekspor?"
+        "pick_audio_export_format": "Format audio mana yang ingin Anda ekspor?",
+        "prompt_placeholder": "Tulis di sini",
+        "folder_name_placeholder": "Nama folder",
+        "song_name_placeholder": "Nama lagu",
+        "theme_name_placeholder": "Nama tema",
+        "preset_name_placeholder": "Nama preset",
+        "file_name_placeholder": "Nama berkas"
     },
     "confirm": {
         "delete_song": "Apakah Anda yakin ingin menghapus lagu \"{{song_name}}\"?",

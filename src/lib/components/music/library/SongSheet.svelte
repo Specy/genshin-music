@@ -105,7 +105,6 @@
     Object.entries(settings) as [SettingUpdateKey, SettingsPropriety][]
   );
 
-  const dotColor = $derived(ThemeProvider.layer('primary', 0.2).toString());
   //read by the frames only while multiColorRows is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
     const base = ThemeProvider.get('accent');
@@ -254,7 +253,7 @@
     () => playheadGrid
   );
   const gridStyle = $derived(
-    `--frames-per-row:${framesPerRow};--sheet-cols:${game.notes.perRow};--sheet-dot-color:${dotColor};` +
+    `--frames-per-row:${framesPerRow};--sheet-cols:${game.notes.perRow};` +
       `--sheet-row-color-0:${rowColors[0]};--sheet-row-color-1:${rowColors[1]};--sheet-row-color-2:${rowColors[2]}`
   );
   /** Followed in the first rows, their box keeps its title and the first rows' height. */
@@ -532,6 +531,8 @@
      here is short enough, and a fast scroll meets no blank frames. */
   .song-sheet-frames {
     --sheet-frame-fill: var(--inner-tile);
+    /* the dots worked out for a tile of this fill, to read off it on every theme (ThemeVars) */
+    --sheet-dot-color: var(--sheet-dot);
   }
 
   .song-sheet-waiting .song-sheet-frames {

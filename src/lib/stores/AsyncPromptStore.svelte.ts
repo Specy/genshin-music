@@ -13,6 +13,9 @@
  *                               right, as they always did
  *   emphasis: 'main' | 'safe'   prompt and promptSong: which answer wears the accent colour, the
  *                               main one (Ok) or the safe one (Cancel); left out, neither does
+ *   placeholder: '…'            prompt and promptSong: what the empty field says it is for
+ *                               ("Folder name"); the one part never off: left out, the field says
+ *                               "Write here", so that it reads as a field (user, 2026-12-10)
  * One rule for every question: the answer emphasised wears the accent, every other answer is plain,
  * a layer off the dialog's background. A confirm emphasises Yes, and No where it is asked with a safe
  * answer (`safe`), which also has the focus: its emphasis is not asked apart. A select has no
@@ -60,6 +63,8 @@ export type AsyncPromptState = {
    */
   place: SongPlace | null;
   look: AnswersLook;
+  /** What the empty field says it is for, or null for the prompt's own default. */
+  placeholder: string | null;
   deferred: ((value: string | null) => void) | null;
 };
 export type AsyncConfirmState = {
@@ -89,8 +94,14 @@ export interface ConfirmLabels {
   readonly yes: string;
   readonly no: string;
 }
-/** A prompt's options (prompt and promptSong): only how it looks. */
-export type AsyncPromptOptions = AnswersLook;
+/**
+ * A prompt's options (prompt and promptSong): how it looks, and what its empty field says it is
+ * for, already translated ("Folder name"); left out, it says a word of its own ("Write here"), so
+ * that every prompt's field can be told for one.
+ */
+export type AsyncPromptOptions = AnswersLook & {
+  placeholder?: string;
+};
 export type AsyncConfirmOptions = PlacedLook & {
   /** Also what a confirm emphasises: No where it is safe, and Yes otherwise. */
   safe?: boolean;
@@ -165,6 +176,7 @@ class AsyncPromptStore {
     cancellable: true,
     place: null,
     look: {},
+    placeholder: null,
     deferred: null,
   });
   confirmState: AsyncConfirmState = $state({
@@ -192,6 +204,7 @@ class AsyncPromptStore {
         cancellable,
         place: null,
         look: answersLook(options),
+        placeholder: options.placeholder ?? null,
         deferred: res,
       });
     });
@@ -211,6 +224,7 @@ class AsyncPromptStore {
         cancellable: true,
         place,
         look: answersLook(options),
+        placeholder: options.placeholder ?? null,
         // The place is read as the name is answered, so it is the one shown at that moment.
         deferred: (name: string | null) =>
           res(name === null ? null : { name, place: this.promptState.place }),

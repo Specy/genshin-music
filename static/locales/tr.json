@@ -69,7 +69,13 @@
         "enter_folder_name": "Klasör adını yazın",
         "ask_song_name_cancellable": "Şarkı adını yazın, Görmezden gelmek için iptale basın",
         "ask_audio_recording_name_cancellable": "Dosya adını yazın, kaydı silmek için iptale basın",
-        "pick_audio_export_format": "Hangi ses biçiminde dışa aktarmak istiyorsunuz?"
+        "pick_audio_export_format": "Hangi ses biçiminde dışa aktarmak istiyorsunuz?",
+        "prompt_placeholder": "Buraya yazın",
+        "folder_name_placeholder": "Klasör adı",
+        "song_name_placeholder": "Şarkı adı",
+        "theme_name_placeholder": "Tema adı",
+        "preset_name_placeholder": "Şablon adı",
+        "file_name_placeholder": "Dosya adı"
     },
     "confirm": {
         "delete_song": "\"{{song_name}}\" isimli müziği silmek istediğine emin misin?",

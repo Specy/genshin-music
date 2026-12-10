@@ -926,7 +926,9 @@
       emit('player.audio-recording.started');
     } else {
       const audioRecording = await AudioProvider.stopRecording();
-      const fileName = await asyncPrompt(t('question:ask_audio_recording_name_cancellable'));
+      const fileName = await asyncPrompt(t('question:ask_audio_recording_name_cancellable'), true, {
+        placeholder: t('question:file_name_placeholder'),
+      });
       if (!mounted || !audioRecording) return;
       try {
         if (fileName) {

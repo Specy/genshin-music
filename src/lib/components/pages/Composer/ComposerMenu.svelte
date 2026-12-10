@@ -204,7 +204,9 @@
   }
 
   async function createFolder() {
-    const name = await asyncPrompt(t('question:enter_folder_name'));
+    const name = await asyncPrompt(t('question:enter_folder_name'), true, {
+      placeholder: t('question:folder_name_placeholder'),
+    });
     if (!name) return;
     folderStore.createFolder(name);
   }

@@ -280,6 +280,24 @@ describe('every question, in the App\'s dialog frame', () => {
         expect(document.getElementById(input?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Name the folder')
     })
 
+    it('the empty text field says what it is for: the placeholder asked, or a word of its own', async () => {
+        void asyncPromptStore.prompt('Name the folder', true, {placeholder: 'Folder name'})
+        await settle()
+        expect(shown().querySelector<HTMLInputElement>('.prompt-input')?.placeholder).toBe('Folder name')
+        asyncPromptStore.answerPrompt(null)
+        // a prompt that asks none still shows its field for one
+        void asyncPromptStore.prompt('Name the folder')
+        await settle()
+        expect(shown().querySelector<HTMLInputElement>('.prompt-input')?.placeholder).toBe('Write here')
+        asyncPromptStore.answerPrompt(null)
+        // a song's name, as every page asks it
+        void asyncPromptStore.promptSong('Name the song', null, {placeholder: 'Song name'})
+        await settle()
+        expect(shown().querySelector<HTMLInputElement>('.prompt-input')?.placeholder).toBe('Song name')
+        // and how it looks is still only the look it asked
+        expect(asyncPromptStore.promptState.look).toEqual({})
+    })
+
     it('a press beside a question closes it only where it can be closed unanswered, as it always did', async () => {
         const closable = asyncPromptStore.confirm('Delete the folder?')
         await settle()

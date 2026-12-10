@@ -158,7 +158,6 @@
     return ref?.children[Math.floor(frame / room)]?.children[frame % room] ?? null;
   }
 
-  const dotColor = $derived(theme.layer('primary', 0.2).toString());
   //read by the frames only while multiColor is on; off, they colour their notes by layer
   const rowColors = $derived.by(() => {
     const base = theme.get('accent');
@@ -841,7 +840,7 @@
       <div
         class="visualizer-frame-wrapper"
         style="--frames-per-row:{framesPerRow};--sheet-columns:{columns};--sheet-cols:{game.notes
-          .perRow};--sheet-dot-color:{dotColor};--sheet-row-color-0:{rowColors[0]};--sheet-row-color-1:{rowColors[1]};--sheet-row-color-2:{rowColors[2]}"
+          .perRow};--sheet-row-color-0:{rowColors[0]};--sheet-row-color-1:{rowColors[1]};--sheet-row-color-2:{rowColors[2]}"
         bind:this={ref}
         bind:clientWidth={sheetWidth}
         {@attach frameClicks}
@@ -1092,6 +1091,8 @@
   .visualizer-frame-wrapper {
     --sheet-frame-ratio: 1.5;
     --sheet-frame-fill: var(--inner-tile);
+    /* the dots worked out for a tile of this fill, to read off it on every theme (ThemeVars) */
+    --sheet-dot-color: var(--sheet-dot);
     --sheet-row-gap: 0.2rem;
     position: relative;
     width: 100%;

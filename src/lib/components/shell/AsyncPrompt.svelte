@@ -241,6 +241,7 @@
     bind:this={inputEl}
     class="prompt-input"
     aria-labelledby={promptQuestionId}
+    placeholder={promptState.placeholder ?? t('question:prompt_placeholder')}
     bind:value
     onkeydown={handlePromptInputKeydown}
   />
@@ -331,6 +332,13 @@
     padding: 0.3rem;
     background-color: var(--primary-layer-10);
     color: var(--primary-text);
+  }
+
+  /* What the empty field is for (the prompt's placeholder), in its own text colour faded, as the
+     App's other fields say theirs, so it reads as a field to write in and not as an empty bar. */
+  .prompt-input::placeholder {
+    color: var(--primary-text);
+    opacity: 0.55;
   }
 
   .prompt-select-options {

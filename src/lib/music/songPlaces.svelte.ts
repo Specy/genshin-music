@@ -7,6 +7,7 @@ import type { SongPlace } from '$lib/sync/memory';
 import type { AddedSong, ChosenPlace } from '$lib/sync/engine';
 import { syncHooks } from '$lib/sync/hooks';
 import { asyncPromptStore } from '$stores/AsyncPromptStore.svelte';
+import { t } from '$i18n/binding.svelte';
 import { music, musicExpected } from './switch.svelte';
 
 /**
@@ -60,9 +61,10 @@ export interface NewSongName {
  * prompt as it always was, and nothing more is loaded.
  */
 export async function askSongName(question: string): Promise<NewSongName | null> {
+  const placeholder = t('question:song_name_placeholder');
   const places = music.on && music.signedIn ? await import('./places').catch(() => null) : null;
   if (!music.on || (music.signedIn && places === null)) {
-    const answer = await asyncPromptStore.promptSong(question, null);
+    const answer = await asyncPromptStore.promptSong(question, null, { placeholder });
     return answer === null ? null : { name: answer.name, place: undefined };
   }
   const account = places?.signedInAccount() ?? null;
@@ -71,7 +73,7 @@ export async function askSongName(question: string): Promise<NewSongName | null>
   const answer = await asyncPromptStore.promptSong(
     question,
     start?.place ?? null,
-    start === null ? {} : { actions: 'end', emphasis: 'main' }
+    start === null ? { placeholder } : { actions: 'end', emphasis: 'main', placeholder }
   );
   if (answer === null) return null;
   // What the choice shows as the name is answered: the device once the Allowance is full. Sync

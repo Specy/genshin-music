@@ -95,6 +95,14 @@ export const i18n_en = {
     ask_audio_recording_name_cancellable:
       'Write the file name, press cancel to discard the recording',
     pick_audio_export_format: 'Which audio format do you want to export?',
+    // The words shown in a question's empty text field, greyed out, until something is written:
+    // they say what to write there. prompt_placeholder is for a question that names none.
+    prompt_placeholder: 'Write here',
+    folder_name_placeholder: 'Folder name',
+    song_name_placeholder: 'Song name',
+    theme_name_placeholder: 'Theme name',
+    preset_name_placeholder: 'Preset name',
+    file_name_placeholder: 'File name',
   },
   confirm: {
     delete_song: `Are you sure you want to delete the song "{{song_name}}"?`,

@@ -230,7 +230,9 @@
 
   async function createPreset() {
     while (true) {
-      const name = await asyncPrompt(t('keybinds:ask_preset_name'));
+      const name = await asyncPrompt(t('keybinds:ask_preset_name'), true, {
+        placeholder: t('question:preset_name_placeholder'),
+      });
       if (!name) return;
       if (MIDIProvider.isPresetBuiltin(name) || presets.some((p) => p.name === name)) {
         logger.warn(t('toast:preset_name_taken'));

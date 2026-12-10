@@ -66,7 +66,13 @@
         "enter_folder_name": "フォルダ名を入力してください",
         "ask_song_name_cancellable": "曲名を入力するか、無視するにはキャンセルを押してください",
         "ask_audio_recording_name_cancellable": "ファイル名を入力してください。キャンセルを押すと録音は破棄されます",
-        "pick_audio_export_format": "どのオーディオ形式でエクスポートしますか？"
+        "pick_audio_export_format": "どのオーディオ形式でエクスポートしますか？",
+        "prompt_placeholder": "ここに入力",
+        "folder_name_placeholder": "フォルダ名",
+        "song_name_placeholder": "曲名",
+        "theme_name_placeholder": "テーマ名",
+        "preset_name_placeholder": "プリセット名",
+        "file_name_placeholder": "ファイル名"
     },
     "confirm": {
         "delete_song": "本当に曲 \"{{song_name}}\" を削除してもよろしいですか？",

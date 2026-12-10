@@ -892,9 +892,12 @@ html:has(.default-page-scroll) {
   color: var(--menu-background-text);
   /* No padding above or below: `--side-menu-pad-y` is the scroller's own (`.panel-content-wrapper`),
      so content scrolled past it fades out at the panel's edge instead of being cut a padding short
-     of it. At rest everything sits where the panel's padding put it. */
+     of it. At rest everything sits where the panel's padding put it. `--side-menu-pad-x` is the
+     padding at its sides, read by the scroller too (`.panel-content-wrapper`, which reaches past
+     the right one to stand its scrollbar between the rows and the panel's edge). */
   --side-menu-pad-y: 1rem;
-  padding: 0 1rem;
+  --side-menu-pad-x: 1rem;
+  padding: 0 var(--side-menu-pad-x);
   display: flex;
   /* PLACED BY LAYOUT, AGAINST THE RAIL, not moved there by a transform: the rail's edge is placed
      by layout, and an edge a transform places is not snapped as layout's are, so where the rail is
@@ -1139,16 +1142,23 @@ html:has(.default-page-scroll) {
    padding: scrolled past, it disappears above and below rather than being cut off. Scrolled to
    either end nothing is in the padding, so nothing is faded. The scrollbar's track is held out of
    the faded band (Chromium/Safari), so the thumb never fades; `scroll-padding` keeps focused
-   content clear of it too. */
+   content clear of it too.
+   THE SCROLLBAR STANDS IN THE MIDDLE of the room between the rows and the panel's edge, with as
+   much room on each side of it (user, 2026-12-10): the scroller reaches past the panel's right
+   padding (`--side-menu-pad-x`) to `--panel-scroll-gap` from its edge, and keeps that same gap
+   inside, between the rows and the bar. As two fixed lengths they had to be kept in step with the
+   panel's padding by hand, and on a phone, where it is narrower, the bar sat 3px from the rows
+   and 5px from the edge. */
 .panel-content-wrapper {
+  --panel-scroll-gap: 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 1rem;
   flex: 1;
   overflow-y: scroll;
   overflow-x: hidden;
-  margin-right: -0.5rem;
-  padding-right: 0.5rem;
+  margin-right: calc(var(--panel-scroll-gap) - var(--side-menu-pad-x, 1rem));
+  padding-right: var(--panel-scroll-gap);
   padding-block: var(--side-menu-pad-y, 0);
   scroll-padding-block: var(--side-menu-pad-y, 0);
   mask-image: linear-gradient(
@@ -1290,7 +1300,7 @@ html:has(.default-page-scroll) {
 
   .side-menu {
     --side-menu-pad-y: 0.5rem;
-    padding: 0 0.625rem;
+    --side-menu-pad-x: 0.625rem;
     --panel-size: 60vw;
   }
 
@@ -1307,9 +1317,8 @@ html:has(.default-page-scroll) {
   }
 
   .panel-content-wrapper {
+    --panel-scroll-gap: 0.25rem;
     gap: 0.8rem;
-    margin-right: -0.3rem;
-    padding-right: 0.2rem;
   }
 
   /* Player/menu.css's own mobile --menu-size override (see the pulled-forward comment above) */
@@ -1430,7 +1439,7 @@ html:has(.default-page-scroll) {
     max-height: 70vh;
     min-height: 60vh;
     --side-menu-pad-y: 1rem;
-    padding: 0 1rem;
+    --side-menu-pad-x: 1rem;
     border-radius: 0.5rem 0.5rem 0 0;
     /* Growing up out of the bar from 85% of its height (the landscape panel's opening, turned
        through 90 degrees). Open, it is the base rule's `none`. */
@@ -2916,6 +2925,23 @@ select {
 
   .composer-left-control {
     width: 5.4rem;
+  }
+
+  /* THE MENU BUTTON IN THE WINDOW'S CORNER, as far from the left and bottom edges as the column
+     above it is from the left one, the grid's 0.2rem padding (user, 2026-12-10): it stood 0.5rem
+     in. Not in /theme's preview, which has no `composer-menu-sidebar` and keeps its own. */
+  .composer-menu-sidebar .hamburger {
+    left: 0.2rem;
+    bottom: 0.2rem;
+  }
+
+  /* ...AND THE COLUMN GROWN DOWN TO IT, so the layer list has the room the button gave back: the
+     grid's 0.2rem padding above the column, the grid's 0.2rem gap between it and the button, and
+     the button's own size and 0.2rem from the bottom (`.hamburger`'s `min(2.5rem, 6vw)`), where the
+     base rule stops it 5rem short of the window's bottom. The preview's column is the card's
+     (`.composer-grid-in-preview .composer-left-control`), and keeps its own. */
+  .composer-grid:not(.composer-grid-in-preview) .composer-left-control {
+    height: calc(100vh - 0.6rem - min(2.5rem, 6vw));
   }
 
   /* THE PRO VIEW ON A PHONE. The bottom-sheet idiom needs nothing here - it is already what a

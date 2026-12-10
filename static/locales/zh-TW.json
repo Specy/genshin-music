@@ -66,7 +66,13 @@
         "enter_folder_name": "填寫資料夾名稱",
         "ask_song_name_cancellable": "請填寫歌曲名稱，點選取消可忽略。",
         "ask_audio_recording_name_cancellable": "請填寫檔名，點選取消將丟棄此錄音。",
-        "pick_audio_export_format": "您想匯出哪種音訊格式？"
+        "pick_audio_export_format": "您想匯出哪種音訊格式？",
+        "prompt_placeholder": "在此輸入",
+        "folder_name_placeholder": "資料夾名稱",
+        "song_name_placeholder": "歌曲名稱",
+        "theme_name_placeholder": "主題名稱",
+        "preset_name_placeholder": "預設名稱",
+        "file_name_placeholder": "檔名"
     },
     "confirm": {
         "delete_song": "你是否確定刪除歌曲“{{song_name}}”?",
