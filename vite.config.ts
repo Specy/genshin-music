@@ -1,8 +1,9 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, lazyPlugins } from 'vite-plus';
+import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus';
 import { visualizer } from 'rollup-plugin-visualizer';
 import Icons from 'unplugin-icons/vite';
 
@@ -22,6 +23,90 @@ function chosenGame(): string {
   const requested = process.env.PUBLIC_GAME;
   return requested !== undefined && discovered.includes(requested) ? requested : 'genshin';
 }
+
+/**
+ * The client modules by the step of Kit's start-up that evaluates them, read from the client
+ * build's module graph (startupPhases) by the code-splitting groups in `environments.client`.
+ */
+const startupModules = {
+  /** What Kit's start entry imports: evaluated before `kit.init` hands the client its payload. */
+  start: new Set<string>(),
+  /** Kit's client runtime, which the start entry imports only once the payload is set. */
+  client: new Set<string>(),
+  /** What the app entry (hooks, matchers) imports, evaluated after `kit.init`. */
+  app: new Set<string>(),
+  /** The App's modules and icons the root layout imports, evaluated as Kit loads it. */
+  rootLayout: new Set<string>(),
+};
+const APP_SOURCE = fileURLToPath(new URL('./src/', import.meta.url));
+
+// Every page loads the root layout (Kit's node 0) and all it imports, so those modules can be one
+// chunk instead of dozens of small ones without adding a byte to any page. A code-splitting group
+// takes its modules' dependencies along, and Kit's strict entry signatures keep that on, so Svelte
+// and Kit's runtime would follow into that chunk and run before Kit sets the client's payload. The
+// three groups ahead of it hold each step of Kit's start-up where it runs. The paths are Kit's
+// file layout: a Kit release that moves them fails the build here.
+const startupPhases: Plugin = {
+  name: 'startup-phases',
+  apply: 'build',
+  applyToEnvironment: (environment) => environment.name === 'client',
+  buildEnd() {
+    const ids = [...this.getModuleIds()];
+    const find = (pattern: RegExp): string => {
+      const id = ids.find((candidate) => pattern.test(candidate));
+      return id ?? this.error(`startup-phases: no client module matches ${pattern}`);
+    };
+    const startEntry = find(/[\\/]runtime[\\/]client[\\/]entry\.js$/);
+    const appEntry = find(/[\\/]generated[\\/]build[\\/]client-optimized[\\/]app\.js$/);
+    const rootLayout = find(/[\\/]generated[\\/]build[\\/]client-optimized[\\/]nodes[\\/]0\.js$/);
+    const clientRuntime = this.getModuleInfo(startEntry)?.dynamicallyImportedIds ?? [];
+    // Each step takes what its entries import that no earlier step took. The entries themselves
+    // stay out of the groups: Kit loads each as its own chunk.
+    const taken = new Set<string>();
+    const take = (entries: readonly string[], into: Set<string>) => {
+      into.clear();
+      const queue = entries.filter((id) => !taken.has(id));
+      for (const id of queue) taken.add(id);
+      for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+        if (!entries.includes(id)) into.add(id);
+        for (const next of this.getModuleInfo(id)?.importedIds ?? []) {
+          if (taken.has(next)) continue;
+          taken.add(next);
+          queue.push(next);
+        }
+      }
+    };
+    take([startEntry], startupModules.start);
+    take(clientRuntime, startupModules.client);
+    take([appEntry], startupModules.app);
+    take([rootLayout], startupModules.rootLayout);
+    // Only the App's own files and icons. The module graph also lists imports whose bindings no
+    // start-up code uses, and the bundler leaves those modules to the lazily loaded chunks that
+    // do use them, but a group takes them in. In packages' dist files that added the oRPC
+    // client's internals, 5 kB gzip, to every page.
+    for (const id of startupModules.rootLayout) {
+      const own = id.startsWith(APP_SOURCE) || id.startsWith('~icons/');
+      if (!own) startupModules.rootLayout.delete(id);
+    }
+    // Kit picks the stylesheets a prerendered page links by walking a chunk's imports, then its
+    // dynamic imports, and never visits a chunk twice. Pages reach the large chunk early, so a
+    // component that one of its dynamic imports also reaches would be filed under that import,
+    // and its CSS left out of the HTML of pages that render it: unstyled until the scripts run.
+    // The group takes no module that leads to a dynamic import, which keeps the chunk free of them.
+    const leadsToDynamicImport = new Set(
+      ids.filter((id) => (this.getModuleInfo(id)?.dynamicallyImportedIds.length ?? 0) > 0)
+    );
+    const queue = [...leadsToDynamicImport];
+    for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+      for (const importer of this.getModuleInfo(id)?.importers ?? []) {
+        if (leadsToDynamicImport.has(importer)) continue;
+        leadsToDynamicImport.add(importer);
+        queue.push(importer);
+      }
+    }
+    for (const id of leadsToDynamicImport) startupModules.rootLayout.delete(id);
+  },
+};
 
 // '' for production build:all; '/skyMusic' | '/genshinMusic' for *-no-root builds
 const basePath = (process.env.PUBLIC_BASE_PATH ?? '') as '' | `/${string}`;
@@ -45,6 +130,7 @@ const basePath = (process.env.PUBLIC_BASE_PATH ?? '') as '' | `/${string}`;
 // packages/song-format) read `fmt`/`lint` without booting SvelteKit's plugin.
 const plugins = lazyPlugins(() => {
   const list = [
+    startupPhases,
     Icons({ compiler: 'svelte' }),
     sveltekit({
       preprocess: vitePreprocess(),
@@ -309,6 +395,30 @@ export default defineConfig({
   // @insertish/zangodb) is then left as a bare `require`, and every page answers 500.
   environments: {
     ssr: { optimizeDeps: { rolldownOptions: { resolve: { mainFields: ['module', 'main'] } } } },
+    // The client only: the server and the service worker load no root layout. Vite appends Kit's
+    // own groups to these. A higher priority claims a module first; Kit's `sveltekit-manifest`
+    // group, at the default 0, stays ahead of them all. No `maxSize`: splitting the root layout's
+    // chunk made the pieces import each other in a cycle.
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [
+                { name: 'kit-start', priority: -1, test: (id) => startupModules.start.has(id) },
+                { name: 'kit-client', priority: -2, test: (id) => startupModules.client.has(id) },
+                { name: 'kit-app', priority: -3, test: (id) => startupModules.app.has(id) },
+                {
+                  name: 'root-layout',
+                  priority: -4,
+                  test: (id) => startupModules.rootLayout.has(id),
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
   },
   // Vite only exposes import.meta.env.* for vars matching envPrefix (default: just
   // 'VITE_'). Kit's own $env/static|dynamic/public modules read process.env directly
