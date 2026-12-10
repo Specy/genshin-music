@@ -389,10 +389,14 @@ export function runShape(
   step: (progress: number, time: number) => void,
   done: () => void
 ): () => void {
+  // Timed on the page's clock alone, on every frame too: a frame's own time is the browser's frame
+  // clock, which need not be the page's (jsdom's is not), and measured against it the shape never
+  // got to its end there. Nothing to run (0ms), it ends on the first frame.
   const start = performance.now();
   let frame = 0;
-  const tick = (now: number) => {
-    const time = Math.min(1, Math.max(0, (now - start) / duration));
+  const tick = () => {
+    const time =
+      duration > 0 ? Math.min(1, Math.max(0, (performance.now() - start) / duration)) : 1;
     step(from + (to - from) * ease(time), time);
     if (time >= 1) {
       frame = 0;

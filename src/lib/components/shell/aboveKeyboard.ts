@@ -61,7 +61,7 @@ export function aboveKeyboard(keep?: string): Attachment<HTMLElement> {
       }
       // To where it ends up, measured from where it is now: the keyboard comes up over several
       // frames, each one measured, and a scroll by so much more on each would go past it.
-      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       scroller.scrollTo({ top: scroller.scrollTop + below, behavior: smooth ? 'smooth' : 'auto' });
     }
 
@@ -69,7 +69,7 @@ export function aboveKeyboard(keep?: string): Attachment<HTMLElement> {
     const changed = () => requestAnimationFrame(bringUp);
 
     function focused() {
-      if (!window.matchMedia('(pointer: coarse)').matches) return;
+      if (!window.matchMedia?.('(pointer: coarse)').matches) return;
       keyboard?.addEventListener('geometrychange', changed);
       view?.addEventListener('resize', changed);
       // From one field to the next, the keyboard is already up.
