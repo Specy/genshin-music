@@ -1011,6 +1011,131 @@ describe('removal from the v4 copy never blocks a deletion (D2, R18)', () => {
         expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
     })
 
+    describe('a deletion of this page load in flight while the start\'s pass runs', () => {
+        /**
+         * A library whose start's pass waits for `pass`, and whose deletions wait after their step 2
+         * (telling `noted`) for `deletion`, and before their step 4 for `removal`.
+         */
+        async function held(label: string) {
+            const pass = gate()
+            const noted = gate()
+            const deletion = gate()
+            const removal = gate()
+            const parts = await moved(label, {
+                beforeCopyPass: () => pass.promise,
+                afterCopyNoted: () => {
+                    noted.open()
+                    return deletion.promise
+                },
+                beforeCopyRemoval: () => removal.promise,
+            })
+            return {...parts, pass, noted, deletion, removal}
+        }
+
+        /**
+         * The race of "Risks that remain": step 2 has noted the key, the deletion has not committed
+         * (its record still holds the key), and the start's pass runs. The key must stay listed.
+         */
+        async function passWhileNoted(label: string) {
+            const parts = await held(label)
+            const {built, target, pass, noted} = parts
+            const v4 = built.versions.composedV4
+            const info = await songFrom(target, v4)
+            const removing = target.songs.remove(info.song.id, {fromCopyToo: true})
+            await within(noted.promise, 'step 2')
+            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
+            expect(await target.songs.info(info.song.id)).not.toBeNull()
+
+            pass.open()
+            // the deletion is held before step 4 is tracked: purged() waits for the pass alone
+            await within(target.purged(), 'the start\'s pass')
+            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id]), 'listed through the pass').toBe(true)
+            await expectCopy(built)
+            return {...parts, v4, info, removing}
+        }
+
+        it('its key stays listed through the pass, and its own step 4 removes the v4 record and takes the key off', async () => {
+            const {built, target, deletion, removal, v4, info, removing, events} = await passWhileNoted('copy-race')
+            deletion.open()
+            await within(removing, 'remove')
+            expect(await target.songs.get(info.song.id)).toBeNull()
+            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
+            await expectCopy(built)
+
+            removal.open()
+            await within(target.purged(), 'step 4')
+            await expectCopy(built, {songs: [v4]})
+            expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
+            // nothing was left to tell after the pass: the key in flight is not counted
+            expect(events.filter(event => event.type.startsWith('copy'))).toEqual([])
+        })
+
+        it('with its step 4 failing, the key is still listed for the next start, which removes the v4 record', async () => {
+            const {built, target, failing, deletion, removal, v4, removing} = await passWhileNoted('copy-race-failing')
+            deletion.open()
+            await within(removing, 'remove')
+            failing.add('songs')
+            removal.open()
+            await within(target.purged(), 'step 4')
+            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
+            await expectCopy(built)
+
+            target.close()
+            await nextStart(built.name)
+            await expectCopy(built, {songs: [v4]})
+            expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
+        })
+
+        it('a store flagged to be emptied stays flagged through the pass; with its step 4 failing, the next start empties it', async () => {
+            const {built, target, failing, pass, noted, deletion, removal} = await held('copy-race-clear')
+            const clearing = target.songs.clear({copyToo: true})
+            await within(noted.promise, 'step 2')
+            expect((await metaOf(built.name)).copyToClear.songs).toBe(true)
+            pass.open()
+            await within(target.purged(), 'the start\'s pass')
+            expect((await metaOf(built.name)).copyToClear.songs, 'flagged through the pass').toBe(true)
+            await expectCopy(built)
+
+            deletion.open()
+            await within(clearing, 'clear')
+            failing.add('songs')
+            removal.open()
+            await within(target.purged(), 'step 4')
+            expect((await metaOf(built.name)).copyToClear.songs).toBe(true)
+            await expectCopy(built)
+
+            target.close()
+            await nextStart(built.name)
+            await expectCopy(built, {songs: 'all'})
+            expect((await metaOf(built.name)).copyToClear.songs).toBe(false)
+        })
+
+        it('a key noted by a deletion that failed is gone through by the pass as before: kept in the copy, taken off', async () => {
+            const {built, target, failing, pass, noted, deletion} = await held('copy-race-deletion-failed')
+            const info = await songFrom(target, built.versions.vsrgV3)
+            failing.add('songDetails')
+            const removing = rejectionOf(() => target.songs.remove(info.song.id, {fromCopyToo: true}))
+            await within(noted.promise, 'step 2')
+            deletion.open()
+            expect(((await removing) as Error).message).toContain('songDetails cannot be written')
+            pass.open()
+            await within(target.purged(), 'the start\'s pass')
+            expect((await target.songs.get(info.song.id))!.name).toBe(info.song.name)
+            expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
+            await expectCopy(built)
+        })
+
+        it('a deletion never waits for the start\'s pass (R18)', async () => {
+            const {built, target} = await moved('copy-race-no-wait', {beforeCopyPass: never})
+            const v4 = built.versions.recordedV2
+            const info = await songFrom(target, v4)
+            await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove, with the pass held')
+            expect(await target.songs.get(info.song.id)).toBeNull()
+            await within(target.folders.clear({copyToo: true}), 'clear, with the pass held')
+            expect((await after(target.purged(), 50)).state).toBe('pending')
+        })
+    })
+
     it('tells, after the start\'s retry, how many records are still waiting to be removed from the copy', async () => {
         const {built, target, failing} = await moved('copy-unremoved')
         const songs = [built.versions.composedV1, built.versions.recordedV2]

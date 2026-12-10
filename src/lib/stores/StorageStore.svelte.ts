@@ -1,7 +1,8 @@
 /**
  * The storage state the shell shows (StorageGate.svelte): the build's library's own state, which it
  * follows, and `failed` when a list could not be read for any other reason. Plan:
- * docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, tasks 1.8 and 2.7.
+ * docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, tasks 1.8, 2.7 and 2.8 (each
+ * state that needs a message is counted once a page load, #count).
  *
  * Its point is that a list never shows empty without saying why: a list whose read failed tells it
  * (`readFailed`), and the gate stays up until the state changes.
@@ -19,7 +20,8 @@ import {
   type StorageState,
   type StorageStatus,
 } from '$core/Services/Database/songStorage';
-import { emit, eventWord, type EventExtra, type EventName } from '$lib/telemetry';
+import { emit, type EventExtra, type EventName } from '$lib/telemetry';
+import { failureWord } from '$lib/telemetry/storageEvents';
 
 export type { StorageState } from '$core/Services/Database/songStorage';
 
@@ -35,7 +37,23 @@ export type StorageStoreOptions = {
   retryLibrary?: () => void;
 };
 
+/** The states counted the first time they are shown in a page load, each as its Usage Event. */
+const COUNTED = {
+  waiting: 'app.storage.waiting',
+  blocked: 'app.storage.blocked',
+  newer: 'app.storage.newer',
+  failed: 'app.storage.failed',
+} as const satisfies Partial<Record<StorageState, EventName>>;
+
+type CountedState = keyof typeof COUNTED;
+
+function isCounted(state: StorageState): state is CountedState {
+  return state in COUNTED;
+}
+
 export class StorageStore {
+  /** The library's status, followed. */
+  readonly #status: StorageStatus;
   /** The library's state, as it last said. */
   #library: StorageState = $state('ready');
   /** The last read that failed and was not tried again since, boxed: any value can be thrown. */
@@ -57,6 +75,7 @@ export class StorageStore {
     this.#send = options.send ?? emit;
     this.#reload = options.reload ?? (() => window.location.reload());
     this.#retryLibrary = options.retryLibrary ?? (() => {});
+    this.#status = status;
     this.#library = status.state;
     // For as long as the page: the store is made once, for the library the page uses.
     status.watch((state) => {
@@ -121,23 +140,23 @@ export class StorageStore {
     }
   }
 
-  /** Counts the state the first time it is `newer` or `failed` in this page load. */
+  /**
+   * Counts the state the first time it is `waiting`, `blocked`, `newer` or `failed` in this page
+   * load. `failed` carries the name of what failed as a word (failureWord): the library's own
+   * failure (its open or the move) when the library is `failed`, otherwise the list's read; a full
+   * disk is `quotaexceedederror` whichever way it arrived (plan F19).
+   */
   #count(): void {
     const state = this.state;
-    if ((state !== 'newer' && state !== 'failed') || this.#sent.has(state)) return;
+    if (!isCounted(state) || this.#sent.has(state)) return;
     this.#sent.add(state);
-    if (state === 'newer') {
-      this.#send('app.storage.newer');
+    if (state !== 'failed') {
+      this.#send(COUNTED[state]);
       return;
     }
-    const error = this.#failure?.error;
-    const name =
-      typeof error === 'object' &&
-      error !== null &&
-      typeof (error as { name?: unknown }).name === 'string'
-        ? eventWord((error as { name: string }).name)
-        : undefined;
-    this.#send('app.storage.failed', { detail: name ?? 'unknown' });
+    const failure =
+      this.#library === 'failed' ? this.#status.failure : (this.#failure?.error ?? null);
+    this.#send(COUNTED.failed, { detail: failureWord(failure) });
   }
 }
 

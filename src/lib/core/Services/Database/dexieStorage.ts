@@ -27,8 +27,9 @@
 // copyRemoval.ts: the intent is noted before (a failure there does not stop the deletion), the
 // copy is dealt with after, not awaited by the caller, and a failure of either is logged and told
 // (`copyFailed`), never reported as a failed deletion. At every start, once the move is done, what
-// is still listed is gone through again (`startPass`), and `purged()` answers once all of it has
-// settled.
+// is still listed is gone through again (`startPass`), but for what a deletion of this page load
+// noted and has not settled yet (`#inFlight`), and `purged()` answers once all of it has settled.
+// No deletion ever waits for that pass (R18).
 //
 // INTEGRITY AND THE V4 COPY (tasks 2.5 and 2.6). The start's pass runs the integrity check
 // (integrity.ts) after step 5. It only reports; the library keeps its last answer (`integrity.last`) and
@@ -67,6 +68,7 @@ import {
     readCopyLists,
     removeFromCopy,
     retryRemoval,
+    type InFlight,
     type ListName,
 } from "./copyRemoval"
 import {copyV4Locales, type LocaleDatabase, type LocaleRecord} from "./localeDatabase"
@@ -145,9 +147,10 @@ export type LibraryIntegrity = {
  * LibraryOptions, and for tests: what AppDatabase takes (the IndexedDB to open, the installed
  * version's reader, the wait for other tabs) and the move's `beforeStep`, passed through as they
  * are; `onEvent`, the one listener for everything telemetry wants; `locales`, the locale database
- * the start's pass copies the v4 locales into (copyV4Locales; none, no copy); and
- * `beforeCopyRemoval`, awaited before each step 4 outside any transaction (a test stops a page
- * load there by never resolving it).
+ * the start's pass copies the v4 locales into (copyV4Locales; none, no copy); and three seams for
+ * tests, each awaited outside any transaction (a test stops a page load there by never resolving
+ * it): `beforeCopyRemoval`, before each step 4; `afterCopyNoted`, after a deletion's step 2 and
+ * before the deletion itself (step 3); `beforeCopyPass`, before the start's pass reads anything.
  */
 export type DexieLibraryOptions = LibraryOptions
     & Omit<AppDatabaseOptions, "appBase">
@@ -156,6 +159,8 @@ export type DexieLibraryOptions = LibraryOptions
         onEvent?: (event: LibraryEvent) => void
         locales?: LocaleDatabase<LocaleRecord>
         beforeCopyRemoval?: () => void | Promise<void>
+        afterCopyNoted?: () => void | Promise<void>
+        beforeCopyPass?: () => void | Promise<void>
     }
 
 /** A library over Dexie, with what the App's start (task 2.11), later tasks and tests need. */
@@ -299,7 +304,7 @@ type FromCopy =
     | null
 
 /** What the library does around its deletions, apart from them. */
-type CopyOptions = Pick<DexieLibraryOptions, "locales" | "beforeCopyRemoval">
+type CopyOptions = Pick<DexieLibraryOptions, "locales" | "beforeCopyRemoval" | "afterCopyNoted" | "beforeCopyPass">
 
 function nameOf(error: unknown): string {
     const name = typeof error === "object" && error !== null ? (error as {name?: unknown}).name : undefined
@@ -312,6 +317,8 @@ class Core {
     readonly integrity = new IntegrityKeeper()
     /** The steps after deletions, and the start's pass, not settled yet: what `purged()` waits for. */
     readonly #pending = new Set<Promise<void>>()
+    /** Per list, what each deletion of this page load noted for the copy and has not settled (#inFlight). */
+    readonly #noted = new Map<ListName, Set<{keys: IDBValidKey[], clearing: boolean}>>()
     #passStarted = false
     #closed = false
 
@@ -383,20 +390,56 @@ class Core {
             return
         }
         const {list} = fromCopy
+        // What this deletion notes is in flight from before step 2 until its step 4 has settled (or
+        // the deletion failed): the start's step 5 leaves it listed meanwhile (InFlight).
+        let settle = () => {}
         try {
             if ("all" in fromCopy) {
+                settle = this.#inFlight(list, "all")
                 await this.#forList(list, db => noteClearing(db, list))
             } else {
                 const keys = await fromCopy.keys()
                 // a song made after the move: nothing in the copy, nothing written to `meta`
-                if (keys.length > 0) await this.#forList(list, db => noteRemoval(db, list, keys))
+                if (keys.length > 0) {
+                    settle = this.#inFlight(list, keys)
+                    await this.#forList(list, db => noteRemoval(db, list, keys))
+                }
             }
         } catch (error) {
             this.#copyFailed("note", list, error)
         }
-        const deleted = await deletion()
-        if ("all" in fromCopy) this.#track(this.#removeFromCopy(list, db => emptyCopy(db, list)))
-        else if (deleted.length > 0) this.#track(this.#removeFromCopy(list, db => removeFromCopy(db, list, deleted)))
+        let deleted: readonly IDBValidKey[]
+        try {
+            await this.copy.afterCopyNoted?.()
+            deleted = await deletion()
+        } catch (error) {
+            settle()
+            throw error
+        }
+        if ("all" in fromCopy) this.#track(this.#removeFromCopy(list, db => emptyCopy(db, list)).then(settle))
+        else if (deleted.length > 0) this.#track(this.#removeFromCopy(list, db => removeFromCopy(db, list, deleted)).then(settle))
+        else settle()
+    }
+
+    /**
+     * Marks `keys` of `list` (or, with "all", the flag to empty its v4 store) as noted by a deletion
+     * of this page load that has not settled; answers what unmarks them, once, however often called.
+     * A key noted by two deletions at once stays marked until both have settled.
+     */
+    #inFlight(list: ListName, keys: readonly IDBValidKey[] | "all"): () => void {
+        const entry = {keys: keys === "all" ? [] : [...keys], clearing: keys === "all"}
+        let marked = this.#noted.get(list)
+        if (marked === undefined) this.#noted.set(list, marked = new Set())
+        marked.add(entry)
+        return () => {
+            marked.delete(entry)
+        }
+    }
+
+    /** What deletions of this page load have noted for `list` and not settled (copyRemoval.ts InFlight). */
+    #inFlightOf(list: ListName): InFlight {
+        const entries = [...this.#noted.get(list) ?? []]
+        return {keys: entries.flatMap(entry => entry.keys), clearing: entries.some(entry => entry.clearing)}
     }
 
     /** Step 4: one transaction, after `beforeCopyRemoval`. Never rejects. */
@@ -445,6 +488,8 @@ class Core {
 
     async #pass(): Promise<void> {
         if (this.#closed) return
+        await this.copy.beforeCopyPass?.()
+        if (this.#closed) return
         const lists = await this.db.call(readCopyLists).catch(error => {
             this.#copyFailed("retry", null, error)
             return null
@@ -453,13 +498,13 @@ class Core {
             for (const list of LISTS) {
                 if (!hasWork(lists, list) || this.#closed) continue
                 try {
-                    await this.db.call(db => retryRemoval(db, list))
+                    await this.db.call(db => retryRemoval(db, list, () => this.#inFlightOf(list)))
                 } catch (error) {
                     this.#copyFailed("retry", list, error)
                 }
             }
             try {
-                const left = await this.db.call(copyLeft)
+                const left = await this.db.call(db => copyLeft(db, list => this.#inFlightOf(list)))
                 if (left.records > 0 || left.stores > 0) this.emit({type: "copyUnremoved", ...left})
             } catch (error) {
                 console.error("What is left to remove from the v4 copy could not be read", error)
@@ -782,7 +827,7 @@ class DexieValueStorage<T extends {id: string | null}, R extends Envelope> imple
  * opened until `start()` or the first call. Two libraries of two names can be open at once.
  */
 export function openDexieLibrary(databaseName: string, options: DexieLibraryOptions): DexieLibrary {
-    const {game, knownGames, appBase, onEvent, beforeStep, indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs, locales, beforeCopyRemoval} = options
+    const {game, knownGames, appBase, onEvent, beforeStep, indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs, locales, beforeCopyRemoval, afterCopyNoted, beforeCopyPass} = options
     const db = new AppDatabase(databaseName, {indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs, appBase})
     const emit = (event: LibraryEvent) => {
         try {
@@ -793,7 +838,7 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
         }
     }
     const move = new MoveFromV4(db, {game, knownGames, onEvent: emit, beforeStep})
-    const core = new Core(db, move, game, new Set(knownGames), emit, {locales, beforeCopyRemoval})
+    const core = new Core(db, move, game, new Set(knownGames), emit, {locales, beforeCopyRemoval, afterCopyNoted, beforeCopyPass})
     const restored = (answer: Restored, from: "damaged" | "skipped") => {
         if (answer.restored) emit({type: "restored", from})
         return answer

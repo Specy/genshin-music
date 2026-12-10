@@ -15,9 +15,11 @@
 // nor a restore.
 //
 // RESTORING is not an import: no new id, no conversion, nothing parsed.
-// - A damaged song (details with no notes, integrity.ts) gets ONLY its notes record back, under its
-//   own id, from the note fields of the v4 record its `stored.fromV4` names. Its details (its
-//   current name, folder, everything since the move) are not touched, and no song is added.
+// - A damaged song (details with no notes, integrity.ts) is restored in place, under its own id,
+//   from the v4 record its `stored.fromV4` names, and no song is added. Never written since the
+//   move (`stored.revision` 0), it gets ONLY its notes record back: its details are still the
+//   move's. Written since, its details may belong to notes that are gone, so it gets the whole
+//   song as it was in the copy, with its current name, folder and `library` (restoreDamaged).
 // - A song the move skipped (MoveRecord.skipped) is copied as the move's step B copies a song
 //   (copyV4Song), at the place saved with it, and taken off `skipped`.
 // Each is one transaction, which reads what it needs first: a song deleted since is not brought
@@ -26,12 +28,12 @@
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build; the game
 // and the known games are passed in.
 import {cmp} from "dexie"
-import type {AppDatabase, V4StoredRecord} from "./appDatabase"
+import type {AppDatabase} from "./appDatabase"
 import {isKey} from "./copyRemoval"
 import {checkIntegrity, type IntegrityReport} from "./integrity"
-import {copyV4Song, MOVE_KEY, type MoveRecord, type SkippedSong} from "./moveFromV4"
+import {copyV4Song, MOVE_KEY, v4SongParts, type MoveRecord, type SkippedSong} from "./moveFromV4"
 import {openRawReader, type RawReader} from "./rawReader"
-import {split, type WholeSong} from "./songRecords"
+import type {SongDetailsRecord, StoredFields} from "./songRecords"
 
 /** The v4 stores the copy's file and its counts are made of. Themes and locales are not songs. */
 export type CopyList = "folders" | "songs"
@@ -90,7 +92,17 @@ export type NotRestored =
     /** The key is not among the songs the move skipped (any more): restored already, or never skipped. */
     | "notSkipped"
 
-export type Restored = {readonly restored: true, readonly id: string} | {readonly restored: false, readonly reason: NotRestored}
+/**
+ * What a restore wrote, under `id`: `notes`, only the notes record (a damaged song never written
+ * since the move); `song`, the whole song as it was in the copy (a skipped song, or a damaged song
+ * written since the move, which keeps its current name, folder and `library`: the page says "as it
+ * was before the update").
+ */
+export type RestoredWhat = "notes" | "song"
+
+export type Restored =
+    | {readonly restored: true, readonly id: string, readonly what: RestoredWhat}
+    | {readonly restored: false, readonly reason: NotRestored}
 
 /** What the App calls on the copy; the Dexie library has it as `copy` (dexieStorage.ts). */
 export type LegacyCopy = {
@@ -102,7 +114,10 @@ export type LegacyCopy = {
      * (`downloadCopy`, src/lib/core/Services/legacyCopyDownload.ts).
      */
     pieces(): AsyncGenerator<CopyPiece>
-    /** Gives a damaged song its notes back from the copy, then checks the library again. Waits for the move. */
+    /**
+     * Gives a damaged song its notes back from the copy, or the whole song as it was there when it
+     * was written since the move (restoreDamaged), then checks the library again. Waits for the move.
+     */
     restoreDamaged(id: string): Promise<Restored>
     /** Copies a song the move skipped into its own place, by its v4 key. Waits for the move. */
     restoreSkipped(key: IDBValidKey): Promise<Restored>
@@ -254,15 +269,45 @@ export async function copySummary(db: AppDatabase, checked: (report: IntegrityRe
 
 // --- Restoring -----------------------------------------------------------------------------------
 
-/** The note fields of a v4 song, as the move's split takes them (`_id` and a stray `_light` are not song fields). */
-function noteFieldsOf(record: V4StoredRecord, id: string) {
-    const {_id, _light, ...song} = record
-    return split({...song, id} as unknown as WholeSong & {id: string}).fields
+/** The fields of the song a restore of a damaged song keeps from the details as they are now. */
+const KEPT_ON_RESTORE = ["name", "folderId", "library"] as const
+
+/**
+ * The details of a damaged song written since the move, restored as the song was in the copy:
+ * the v4 record's light fields, made as the move makes them (v4SongParts), with the current
+ * `id`, `name`, `folderId` and `library` (a field the current details lack is left out); the
+ * record's `id`, `order`, `game`, `createdAt` and `fromV4` kept, `revision` raised and `writtenAt`
+ * set as every write does (dexieStorage.ts), and `derived` reset.
+ */
+function restoredDetails(details: SongDetailsRecord, light: SongDetailsRecord["song"], now: number): SongDetailsRecord {
+    const current = details.song as Record<string, unknown>
+    const song = {...light} as Record<string, unknown>
+    for (const field of KEPT_ON_RESTORE) {
+        if (field in current) song[field] = current[field]
+        else delete song[field]
+    }
+    song.id = details.id
+    const stored: Partial<StoredFields> = details.stored ?? {}
+    const revision = typeof stored.revision === "number" && Number.isFinite(stored.revision) ? stored.revision : 0
+    return {
+        id: details.id,
+        order: details.order,
+        game: details.game,
+        song: song as SongDetailsRecord["song"],
+        stored: {createdAt: stored.createdAt ?? null, writtenAt: now, revision: revision + 1, fromV4: stored.fromV4 ?? null},
+        derived: {version: 0},
+    }
 }
 
 /**
  * LegacyCopy.restoreDamaged's one transaction: reads the details of `id`, whether it has notes, and
- * the v4 record under its `stored.fromV4`; writes ONLY the notes record, under `id`.
+ * the v4 record under its `stored.fromV4`. Then, under `id`, in place:
+ * - never written since the move (`stored.revision` 0): the details are still the ones the move
+ *   wrote from that v4 record, and ONLY the notes record is written, from it;
+ * - written since (a save, a rename, a folder change, a change of `library`): the details may
+ *   belong to notes that are gone (a newer format, other instruments), and old notes under them
+ *   could make a song that cannot be read, or reads wrong. The whole song is written as it was in
+ *   the copy, with the current name, folder and `library` (restoredDetails).
  */
 export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
     return db.transaction("rw", [db.songDetails, db.songNotes, db.songs], async (): Promise<Restored> => {
@@ -274,8 +319,14 @@ export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
         if (!isKey(key)) return notRestored("noFromV4")
         const record = await db.songs.get(key)
         if (record === undefined) return notRestored("notInCopy")
-        await db.songNotes.put({id, fields: noteFieldsOf(record, id)})
-        return {restored: true, id}
+        const parts = v4SongParts(record, id)
+        if (details.stored?.revision === 0) {
+            await db.songNotes.put({id, fields: parts.fields})
+            return {restored: true, id, what: "notes"}
+        }
+        await db.songDetails.put(restoredDetails(details, parts.song, Date.now()))
+        await db.songNotes.put({id, fields: parts.fields})
+        return {restored: true, id, what: "song"}
     })
 }
 
@@ -303,6 +354,6 @@ export function restoreSkipped(
         }
         const copied = await copyV4Song(db, record, {order: position, game: place.game, knownGames: place.knownGames})
         await db.meta.put(move)
-        return {restored: true, id: copied.id}
+        return {restored: true, id: copied.id, what: "song"}
     })
 }

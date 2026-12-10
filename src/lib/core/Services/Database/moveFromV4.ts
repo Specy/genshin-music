@@ -127,14 +127,28 @@ function gameOf(song: Record<string, unknown>, game: string, knownGames: readonl
 }
 
 /**
+ * The song of a v4 record as the move stores it, under `id`, split into its light fields and its
+ * notes. Pure: nothing is read or written, and the record is not changed.
+ * - As the zangodb build read it (`ensureMigration`): a missing `folderId` is null, and a missing
+ *   `type` is what Song.getSongType reads (null for the oldest format). `_id` and a stray `_light`
+ *   are dropped; every other field, odd or unreadable, is kept as it is.
+ * The move's copyV4Song and the restore of a damaged song (legacyCopy.ts) both make it here.
+ */
+export function v4SongParts(record: V4StoredRecord, id: string): ReturnType<typeof split> {
+    const {_id, _light, ...song} = record
+    if (song.folderId === undefined) song.folderId = null
+    if (!song.type) song.type = storedSongType(song)
+    song.id = id
+    return split(song as unknown as WholeSong & {id: string})
+}
+
+/**
  * Copies one v4 song record into `songDetails` and `songNotes` (steps 3 to 5 of step B), and
  * answers its id. Call it inside a read-write transaction over both stores: it awaits only Dexie
  * calls (R3), and reads `songDetails` to tell a taken id. Task 2.6's restore of a skipped song
  * uses it with the place saved with that song.
  * - The id: the song's own when it is a non-empty string no stored song has; otherwise a new one.
- * - As the zangodb build read it (`ensureMigration`): a missing `folderId` is null, and a missing
- *   `type` is what Song.getSongType reads (null for the oldest format). `_id` and a stray `_light`
- *   are dropped; every other field, odd or unreadable, is copied as it is.
+ * - The song: v4SongParts.
  * - `game`: the song's `data.appName` when it is a known game, otherwise `game`.
  */
 export async function copyV4Song(
@@ -143,20 +157,16 @@ export async function copyV4Song(
     place: {order: number, game: string, knownGames: readonly string[]}
 ): Promise<CopiedSong> {
     if (!Number.isFinite(place.order)) throw new TypeError("copyV4Song: the order must be a finite number")
-    const {_id: key, _light, ...song} = record
-    const own = usableId(song.id)
+    const own = usableId(record.id)
     let id = own
     if (id === null || await db.songDetails.get(id) !== undefined) id = await freeSongId(db)
-    if (song.folderId === undefined) song.folderId = null
-    if (!song.type) song.type = storedSongType(song)
-    song.id = id
-    const parts = split(song as unknown as WholeSong & {id: string})
+    const parts = v4SongParts(record, id)
     await db.songDetails.put({
         id,
         order: place.order,
-        game: gameOf(song, place.game, place.knownGames),
+        game: gameOf(parts.song as unknown as Record<string, unknown>, place.game, place.knownGames),
         song: parts.song,
-        stored: {createdAt: null, writtenAt: null, revision: 0, fromV4: key},
+        stored: {createdAt: null, writtenAt: null, revision: 0, fromV4: record._id},
         derived: {version: 0},
     })
     await db.songNotes.put({id, fields: parts.fields})

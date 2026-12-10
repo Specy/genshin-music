@@ -15,6 +15,8 @@ import { googleAnalytics } from './googleAnalytics';
 import { currentScreen, ScreenFollower, setCurrentScreen } from './screen';
 import { watchWebVitals } from './webVitals';
 import { appStartKind, followRestores } from '$lib/appStart';
+import { hearLibraryEvents } from '$core/Services/library';
+import { sendStorageEvent } from './storageEvents';
 
 const screens = new ScreenFollower(emit, undefined, setCurrentScreen);
 
@@ -66,6 +68,9 @@ export function startTelemetry(): () => void {
   if (import.meta.env.DEV) sinks.push(devSink());
   setSinks(sinks, report);
   emit('app.started', { detail: appStartKind() });
+  // What the songs' storage tells (the move, the integrity check, the restores, the old copy), as
+  // Usage Events (./storageEvents.ts). Set here, before the shell starts the library.
+  hearLibraryEvents((event) => sendStorageEvent(event));
   // A page the browser brings back from its back-forward cache starts again without the shell mounting.
   const stopRestores = followRestores();
 
@@ -78,6 +83,7 @@ export function startTelemetry(): () => void {
   document.addEventListener('visibilitychange', onShown);
 
   return () => {
+    hearLibraryEvents(() => {});
     stopRestores();
     document.removeEventListener('visibilitychange', onHidden);
     document.removeEventListener('visibilitychange', onShown);

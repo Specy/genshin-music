@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.2, 2.3, 2.5, the storage's part of 2.6, its callers, and 2.11 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 to 2.5, the storage's part of 2.6, its callers, 2.8 and 2.11 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1176,6 +1176,19 @@ phase that touches players' data.
   - the song that kept the id is still the Synced Song, unchanged;
   - the other is a song only on this device, and nothing was sent or deleted for it.
 - **Done when** the test passes. If it does not, stop and bring it to the owner before going on.
+- **As built (2026-12-10):** the test passed as written, with no change to the engine or the move.
+  - `test/storageSyncIds.test.ts` (1 in each game). Before the update, an engine over an in-memory device holding
+    the fixture's first shared-id song moves it to the Account (the stand-in), with an in-memory sync memory. Then
+    the App's own library on a new device (`newDevice()`) moves the v4 fixture, and a second engine with the same
+    memory and the same Account, over `browserDevice()`, starts and runs one `syncNow()`.
+  - It checks: the song that kept the id is `up-to-date`, its memory record and the Account's version are what
+    they were, and the library holds it equal to the v4 record; the other song of that id, and the legacy song
+    that had no id, have no memory record, no mark and nothing in the Account, and are stored as they were under
+    their new ids; the pass read the Account's changes (`changes.read`) and made no `songs.put`, `songs.delete`,
+    `songs.makeLocal`, `folders.put` or `folders.remove`; every v4 song is still listed.
+  - The Synced Song is the first of the two, the one the move keeps the id for, as the plan's test says. A device
+    whose sync had taken the second of two songs sharing an id is not tested: after the move the id is the first
+    song's.
 
 ### 2.5 Integrity check: report only
 
@@ -1203,7 +1216,8 @@ phase that touches players' data.
     `Database/` knows of it.
   - It runs in the start's pass **after step 5** of the removal from the copy, then the locales are copied. Run
     before step 5 it moved step 5's read of what is listed later, after a deletion made meanwhile (four tests of
-    2.2 failed on it); see "Risks that remain" for the race that is left.
+    2.2 failed on it); see "Risks that remain" for the race it found, since closed for the deletions of the
+    same page load.
   - `LibraryEvent` gained `{type: 'integrity', damaged, orphanNotes}` (the counts), told once per page load by the
     start's check only, when either is above zero. A check run again (a restore runs one) does not tell, so that
     telemetry counts starts, not clicks.
@@ -1214,9 +1228,15 @@ phase that touches players' data.
 
 - `legacyCopy.ts` reads the v4 stores one record at a time: through the Dexie tables when the database is open, and
   otherwise through a raw open with no version, used only after an open has failed.
-- `restoreDamaged(id)`, one transaction: read the details record and the v4 record under its `stored.fromV4`;
-  write **only the notes record**, under the same id, from that v4 record's note fields. The details are not
-  touched, and no new song is made. Then run the integrity check again.
+- `restoreDamaged(id)`, one transaction: read the details record and the v4 record under its `stored.fromV4`.
+  Under the same id, in place, and no new song is made. Then run the integrity check again.
+  - Never written since the move (`stored.revision` 0): write **only the notes record**, from that v4 record's
+    note fields. The details are not touched.
+  - Written since: write **the whole song as it was in the copy**: the v4 record's light fields made as the move
+    makes them, with the current `id`, `name`, `folderId` and `library`; the notes from the v4 record; the
+    record's `id`, `order`, `game`, `createdAt` and `fromV4` kept, `revision` raised, `writtenAt` set, `derived`
+    reset. Why: after a save the details belong to notes that are gone (format, instruments, tempo changes), and
+    old notes under them can make a song that cannot be read, or reads wrong and is then saved that way.
 - `restoreSkipped(key)`, one transaction: read the move's record; if `key` is no longer in `skipped`, stop. Copy the
   v4 record as step B does (steps 3 to 5), with `order` the `position` saved with it, and remove it from `skipped`.
 - Neither brings back a song the person deleted, nor adds an old version of a song edited since.
@@ -1231,8 +1251,10 @@ phase that touches players' data.
   the date of the move, **Download the copy**, and, when there are skipped or damaged songs, their names and
   **Restore them**.
 - Tests:
-  - a damaged song restored has its notes back under the same id, with its current name and folder, and the
-    library has no more songs than before;
+  - a damaged song never written since the move gets only its notes back, its details as they were; one renamed
+    and moved to a folder since, and one saved since in another format, come back whole and readable as the v4
+    song, with their current name, folder and `library`, under the same id and in the same place; the library
+    has no more songs than before;
   - a skipped song restored is the song the move would have made, in its own place; restoring it twice adds
     nothing;
   - a song deleted after the move is not restored; a song edited after the move is not touched;
@@ -1250,9 +1272,13 @@ phase that touches players' data.
     notes by counting its key, and runs the check again after every call, whatever it answered. `restoreSkipped`
     of a key whose v4 record is gone takes it off `skipped` and answers `notInCopy`; it leaves the move's
     `copied` as it was. `LibraryEvent` gained `{type: 'restored', from: 'damaged' | 'skipped'}`, one per song.
-  - **Where the plan was silent:** a damaged song that was written by a `put` since the move gets the v4 record's
-    notes back, the only ones there are. `stored.revision` counts puts and patches alike, so a rename cannot be
-    told from an edit; the page can say "as it was before the update" when `revision` is above 0.
+  - **Corrected 2026-12-10 (review):** a damaged song written since the move (`revision` above 0) first got only
+    the v4 record's notes, under details that may belong to other notes (a save in a newer format), which can make
+    a song that cannot be read. It now gets the whole song as it was in the copy, with its current name, folder
+    and `library`, as the task's text above now says. `stored.revision` counts puts and patches alike, so a
+    rename is restored the same way. The answer says which it did: `{restored: true, id, what}`, `what` being
+    `notes` or `song` (a skipped song is `song`); with `song` the page says "as it was before the update". The
+    light fields are made by `v4SongParts` (`moveFromV4.ts`), which `copyV4Song` uses too.
   - `summary()` answers in one call: `read` (`dexie` or `raw`), `songs` and `folders` in the copy now, `movedAt`
     (the move's `finishedAt`, null before `done`), `skipped` (`{key, position, name, inCopy}`, the name from the
     v4 record) and `damaged` (`{id, name}`, the name from the details, by a check run for it). `damaged` is null
@@ -1268,7 +1294,7 @@ phase that touches players' data.
     orphan notes as a file (`integrity.orphanNotes()` gives the records, nothing makes the file yet); the error
     page calls `downloadCopy(library.copy)`. **For 2.11:** `copy` and `integrity` are on `DexieLibrary`, not on
     `Library`, so the App's library must hand out the Dexie type, or the two must join `Library`.
-  - Tests: `test/storageLegacyCopy.test.ts` (13 in each game): the plan's list, the refusals writing nothing, the
+  - Tests: `test/storageLegacyCopy.test.ts` (15 in each game since the correction): the plan's list, the refusals writing nothing, the
     summary through Dexie and raw, the file through Dexie (keys first, one `get` per record) and raw on a database
     Dexie could not open (version 4 and its four stores unchanged), an empty copy making no database, what was
     removed from the copy left out, and the v4 stores record for record after each.
@@ -1332,6 +1358,28 @@ phase that touches players' data.
 - Test each event through the Collector's own check (`UsageEvent.safeParse`), not only by spying on `emit`:
   `QuotaExceededError` as a detail must arrive.
 - **Done when** each fires once in its test and passes the Collector's check.
+- **As built (2026-12-10):**
+  - `src/lib/telemetry/storageEvents.ts`: `storageUsageEvents(event)` gives the Usage Events of a `LibraryEvent`,
+    `sendStorageEvent(event, send = emit)` sends them, `errorWord(name)` is `eventWord(name) ?? 'unknown'`, and
+    `failureWord(failure)` is `quotaexceedederror` when the quota error is the failure, its `inner` (F19) or one of
+    a `BulkError`'s `failures`, and `errorWord` of its name otherwise. `telemetry/start.ts` calls
+    `hearLibraryEvents(event => sendStorageEvent(event))` in `startTelemetry()`, which the shell runs before it
+    starts the library, and puts back a listener that does nothing when telemetry stops.
+  - `StorageStore` counts `waiting`, `blocked`, `newer` and `failed`, each the first time it is shown in a page
+    load. `failed` takes `failureWord` of the library's `status.failure` when the library is `failed`, of the
+    list's error otherwise, so a full disk is `quotaexceedederror` either way.
+  - Where the plan was silent: `move.started` carries value = the songs to move; `move.finished`'s seconds are
+    rounded; `move.visits` is sent with `finished`, from its `visits`; `ids.repaired` is value = all songs given a
+    new id, value2 = those with none, value3 = those whose id was shared; `order.invalid` has detail = the list
+    (`songs`, `folders`, `themes`); `restore` is one event per song, value 1, detail `damaged` or `skipped`;
+    `copy.unremoved` has value2 = stores still flagged to be emptied, and leaves out what a deletion of this page
+    load is still removing. `copyFailed` sends nothing: it is logged, and what it leaves is `copy.unremoved`.
+  - Tests: `test/storageTelemetry.test.ts` (12 in each game): every event through `UsageEvent.safeParse`; from real
+    libraries on the v4 fixture a move that skips a song, a damaged song and a record with `order: NaN` at the next
+    start, the copy left after a start's retry, and a full disk aborting a song's commit (F19), each event once and
+    none told again by the next page load; the shell's states once each; a full disk from the library and from a
+    list's read; the events through `emit` and the Collector's client as a body `UsageEvents` takes, the quota
+    detail included; and the App's own `startTelemetry()` hearing the App's library move a v4 fixture.
 
 ### 2.9 Tests in real browsers
 
@@ -1495,12 +1543,17 @@ A fault found after release is fixed by a newer build. The v4 stores and `legacy
 - **An old build served from the service worker's cache while offline** shows the `newer` message and cannot
   update until it has a connection. The songs are safe.
 - **Nothing here was run in Firefox or Safari.** Tasks 2.9 and 2.10 are where that is found out.
-- **A deletion with `fromCopyToo` made while the start's step 5 runs** (found 2026-12-10, building 2.5; not
-  fixed). If step 5 reads the list after step 2 noted the key and before the deletion has committed, it finds the
-  details still holding the key, keeps the v4 record and takes the key off the list. Step 4 still removes the v4
-  record after the deletion; only if step 4 then fails, or the page closes before it, does the copy keep the
-  record for good (D2 not kept for that one record). It needs a sign-out or a sync removal in the first moments
-  of a page load. A fix: step 5 skips keys noted in this page load, or step 4 lists again what it could not remove.
+- **A deletion with `fromCopyToo` made while the start's step 5 runs** (found 2026-12-10, building 2.5). If step
+  5 read the list after step 2 noted the key and before the deletion had committed, it found the details still
+  holding the key, kept the v4 record and took the key off the list; if step 4 then failed, or the page closed
+  before it, the copy kept the record for good (D2 not kept for that one record).
+  - **Closed for this page load's deletions (2026-12-10):** what a deletion of this page load noted (keys, or the
+    flag to empty a store) is left out of step 5 and left listed, untouched, until its own step 4 has settled or
+    the deletion failed. Step 5 asks for it inside its own transaction, after reading the list. A deletion still
+    never waits for the pass (R18). Tested with the `afterCopyNoted` and `beforeCopyPass` seams in
+    `test/storageDexie.test.ts`.
+  - **Left:** a deletion in flight in **another tab** while this tab's step 5 runs. It needs two tabs, one of them
+    starting, and a sync removal or sign-out in the other in that moment.
 
 ## Known and left alone
 

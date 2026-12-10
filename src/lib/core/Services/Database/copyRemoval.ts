@@ -16,7 +16,10 @@
 // removed from the copy only when no record of the new store still has it as `fromV4`: when one
 // does, the deletion of step 3 never happened, the copy keeps the record, and the key is taken off
 // the list. A store flagged to be emptied is emptied only when no record of the new store has a
-// `fromV4` at all; otherwise the flag is dropped and the copy stays.
+// `fromV4` at all; otherwise the flag is dropped and the copy stays. Keys and flags noted by a
+// deletion of this page load that has not settled yet are left listed, untouched (InFlight): that
+// deletion's own step 4 removes them, and if it fails they are still listed for the next start.
+// A deletion in flight in ANOTHER tab is not known here (plan, "Risks that remain").
 //
 // R3: each step is one transaction whose body awaits Dexie calls only. Keys are compared with
 // Dexie's `cmp` (F20: equal dates or arrays are not ===).
@@ -163,20 +166,40 @@ export function hasWork(lists: {toRemove: CopyToRemove, toClear: CopyToClear}, l
 export type Retried = {removed: number, kept: number, emptied: boolean}
 
 /**
- * Step 5 for `list`, in one transaction over `meta`, its v4 store and its new store: goes through
- * what is listed by the rule of this file's header, and empties both the list and the flag.
+ * What deletions of this page load have noted for one list (step 2) and not yet settled (their
+ * step 4, or their own failure): their keys, and whether one flagged the store to be emptied.
+ * Step 5 leaves these as they are listed: the deletion that noted them deals with them itself.
  */
-export function retryRemoval(db: AppDatabase, list: ListName): Promise<Retried> {
+export type InFlight = {keys: readonly IDBValidKey[], clearing: boolean}
+
+const NOTHING_IN_FLIGHT: InFlight = {keys: [], clearing: false}
+
+/**
+ * Step 5 for `list`, in one transaction over `meta`, its v4 store and its new store: goes through
+ * what is listed by the rule of this file's header, and takes it off the list and the flag.
+ *
+ * What `inFlight` names is left out of the pass and left listed, untouched. It is asked inside
+ * the transaction, after the list is read: a deletion that noted a key before that read and has
+ * not settled cannot settle while this transaction runs (its step 4 writes `meta` too), so it is
+ * still named. Without this, a key noted while the deletion has not committed yet would be found
+ * still held by its record, kept in the copy and taken off the list; if that deletion's step 4
+ * then failed, the copy would keep the record for good.
+ */
+export function retryRemoval(db: AppDatabase, list: ListName, inFlight: () => InFlight = () => NOTHING_IN_FLIGHT): Promise<Retried> {
     const v4 = v4Table(db, list)
     const store = newStore(db, list)
     return db.transaction("rw", [db.meta, v4, store.table], async (): Promise<Retried> => {
         const toRemove = toRemoveOf(await db.meta.get(COPY_TO_REMOVE))
         const toClear = toClearOf(await db.meta.get(COPY_TO_CLEAR))
-        const keys = toRemove[list]
+        const busy = inFlight()
+        const listed = toRemove[list]
+        const left = listed.filter(key => includesKey(busy.keys, key))
+        const keys = listed.filter(key => !includesKey(busy.keys, key))
+        const clearing = toClear[list] && !busy.clearing
         const retried: Retried = {removed: 0, kept: 0, emptied: false}
-        if (keys.length === 0 && !toClear[list]) return retried
+        if (keys.length === 0 && !clearing) return retried
         const held = (await store.table.toArray()).map(store.fromV4).filter(isKey)
-        if (toClear[list]) {
+        if (clearing) {
             if (held.length === 0) {
                 await v4.clear()
                 retried.emptied = true
@@ -191,17 +214,24 @@ export function retryRemoval(db: AppDatabase, list: ListName): Promise<Retried> 
             retried.removed = gone.length
             await v4.bulkDelete(gone)
         }
-        toRemove[list] = []
+        toRemove[list] = left
         await db.meta.put(toRemove)
         return retried
     })
 }
 
-/** What is still listed after a start's step 5: the keys, and the stores still flagged. */
-export async function copyLeft(db: AppDatabase): Promise<CopyLeft> {
+/**
+ * What is still listed after a start's step 5: the keys, and the stores still flagged, but for
+ * what `inFlight` names for each list (a deletion of this page load deals with it itself).
+ */
+export async function copyLeft(db: AppDatabase, inFlight: (list: ListName) => InFlight = () => NOTHING_IN_FLIGHT): Promise<CopyLeft> {
     const {toRemove, toClear} = await readCopyLists(db)
-    return {
-        records: LISTS.reduce((sum, list) => sum + toRemove[list].length, 0),
-        stores: LISTS.filter(list => toClear[list]).length,
+    let records = 0
+    let stores = 0
+    for (const list of LISTS) {
+        const busy = inFlight(list)
+        records += toRemove[list].filter(key => !includesKey(busy.keys, key)).length
+        if (toClear[list] && !busy.clearing) stores++
     }
+    return {records, stores}
 }

@@ -68,10 +68,44 @@ export const APP_EVENTS = [
   'app.storage.survey.failed',
   /*
    * What the shell's storage message shows ($stores/StorageStore.svelte.ts, StorageGate.svelte;
-   * plan task 1.8), each sent at most once a page load, as the state first becomes it:
+   * plan tasks 1.8 and 2.8), each sent at most once a page load, as the state first becomes it:
    */
+  /** The update of the songs' database waits for the App's other tabs to close. No detail. */
+  'app.storage.waiting',
+  /** Another tab holds the songs' database open, which blocks its update. No detail. */
+  'app.storage.blocked',
   /** A newer version of the App has changed the songs' database, so this tab can neither read nor write it and asks the person to update. No detail. */
   'app.storage.newer',
-  /** The songs, folders or themes could not be read for another reason; detail = the error's name as a word (unknown without one). */
+  /**
+   * The songs, folders or themes could not be read: the database did not open, the move below
+   * stopped, or a list's read failed; detail = the error's name as a word (unknown without one),
+   * quotaexceedederror for a full disk also when it came inside another error (plan F19).
+   */
   'app.storage.failed',
+  /*
+   * The move of the songs, folders and themes into the new storage, once per device (plan task
+   * 2.3), and what the new storage finds afterwards, from the library's own events
+   * ($core/Services/library.ts hearLibraryEvents, ../storageEvents.ts). Counts only: never a
+   * song's name, id or notes. Nothing is sent for a move of no song.
+   */
+  /** The move starts, sent by the page load that begins it; value = the songs to move. */
+  'app.storage.move.started',
+  /** The move is done; value = the songs copied, value2 = seconds from its start to its end, over every page load it took. */
+  'app.storage.move.finished',
+  /** Sent with move.finished; value = the page loads the move took. */
+  'app.storage.move.visits',
+  /** The move stopped and waits for Try again; detail = the error's name as a word (quotaexceedederror for a full disk), value = the songs copied so far. */
+  'app.storage.move.failed',
+  /** Sent with move.finished when the move left songs behind in the old storage, each failing three times; value = how many. */
+  'app.storage.move.skipped',
+  /** Sent with move.finished when songs got a new id in the move; value = how many, value2 = those that had none, value3 = those whose id an earlier song had. */
+  'app.storage.ids.repaired',
+  /** At a start, the songs' two stores do not agree; value = songs whose notes are missing, value2 = notes with no song. */
+  'app.storage.integrity',
+  /** A list was read with records whose place in it is not a number, once per count a page load; detail = songs, folders or themes, value = how many. */
+  'app.storage.order.invalid',
+  /** One song is restored from the old storage's copy; detail = damaged or skipped, value = 1. */
+  'app.storage.restore',
+  /** After a start's retry, what is still waiting to be removed from the old storage's copy; value = records, value2 = stores to empty. */
+  'app.storage.copy.unremoved',
 ] as const;

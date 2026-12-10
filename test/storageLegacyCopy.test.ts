@@ -12,11 +12,11 @@
 // raw IndexedDB, never through the storage. A song is made to be skipped by the move with a Dexie
 // middleware that fails its copy until the test lets it through.
 import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
-import {APP_NAME} from './imports'
+import {APP_NAME, songService} from './imports'
 import {gamesMeta} from '$lib/games/registry'
 import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions, type LibraryEvent} from '$core/Services/Database/dexieStorage'
 import type {CopyPiece} from '$core/Services/Database/legacyCopy'
-import {MOVE_KEY} from '$core/Services/Database/moveFromV4'
+import {MOVE_KEY, v4SongParts} from '$core/Services/Database/moveFromV4'
 import {join, split} from '$core/Services/Database/songRecords'
 import {installedVersion} from '$core/Services/Database/installedVersion'
 import {copyFile, copyFileName, downloadCopy} from '$core/Services/legacyCopyDownload'
@@ -256,33 +256,118 @@ async function failedLibrary(name: string): Promise<DexieLibrary> {
 // =================================================================================================
 
 describe('restoring a damaged song', () => {
-    it('gives it its notes back under the same id, with its current name and folder, and adds no song', async () => {
+    /** Damages the song `id` (its notes record deleted), and answers what is there before the restore. */
+    async function damage(built: V4Database, target: DexieLibrary, id: string) {
+        await rawDelete(built.name, 'songNotes', id)
+        expect((await target.integrity.check()).damaged).toEqual([id])
+        const {songDetails} = await rawRead(built.name, ['songDetails'])
+        const infos = await target.songs.allInfo()
+        return {
+            details: songDetails.find(record => record.id === id)!,
+            count: infos.length,
+            place: infos.findIndex(info => info.song.id === id),
+        }
+    }
+
+    /** The song the move made of `v4` under `id`, whole. */
+    function movedSong(v4: V4Record, id: string): AnyRecord {
+        const parts = v4SongParts(structuredClone(v4), id)
+        return join(parts.song, parts.fields)
+    }
+
+    /** The details of a song written since the move, restored: the record's own fields kept, `stored` as a write leaves it. */
+    function expectRestoredRecord(details: AnyRecord, before: AnyRecord) {
+        expect(details).toMatchObject({id: before.id, order: before.order, game: before.game, derived: {version: 0}})
+        expect(details.stored).toStrictEqual({
+            createdAt: before.stored.createdAt,
+            writtenAt: expect.any(Number),
+            revision: before.stored.revision + 1,
+            fromV4: before.stored.fromV4,
+        })
+    }
+
+    it('never written since the move: gets only its notes back, and its details record is byte for byte what it was', async () => {
         const {built, target, events, counted} = await moved('restore-damaged')
         const v4 = built.versions.composedV5
         const id = await idOf(target, v4)
-        await target.songs.patch(id, song => ({...song, name: 'Renamed after the move'}))
-        await rawDelete(built.name, 'songNotes', id)
-        expect((await target.integrity.check()).damaged).toEqual([id])
-        const {songDetails: detailsBefore} = await rawRead(built.name, ['songDetails'])
-        const count = (await target.songs.allInfo()).length
+        const before = await damage(built, target, id)
+        expect(before.details.stored.revision).toBe(0)
         counted.reset()
 
-        expect(await within(target.copy.restoreDamaged(id), 'the restore')).toEqual({restored: true, id})
+        expect(await within(target.copy.restoreDamaged(id), 'the restore')).toEqual({restored: true, id, what: 'notes'})
         // only the notes record is written
         for (const table of [...NEW_STORES, ...V4_STORES]) expect(counted.writes(table), table).toBe(table === 'songNotes' ? 1 : 0)
 
         const {songDetails, songNotes} = await rawRead(built.name, ['songDetails', 'songNotes'])
         // the details are not touched; the notes are the v4 record's
-        expect(songDetails).toStrictEqual(detailsBefore)
+        expect(songDetails.find(record => record.id === id)).toStrictEqual(before.details)
         expect(songNotes.find(record => record.id === id)).toStrictEqual({id, fields: noteFieldsOf(v4)})
-        const details = songDetails.find(record => record.id === id)!
         const song = await target.songs.get(id) as AnyRecord
-        expect(song).toStrictEqual(join(details.song, noteFieldsOf(v4)))
-        expect(song.name).toBe('Renamed after the move')
+        expect(song).toStrictEqual(join(before.details.song, noteFieldsOf(v4)))
+        expect(song).toStrictEqual(movedSong(v4, id))
         expect(song.folderId).toBe(built.special.folderA.id)
-        expect((await target.songs.allInfo()).length).toBe(count)
+        expect((await target.songs.allInfo()).length).toBe(before.count)
         expect(target.integrity.last).toMatchObject({damaged: [], orphanNotes: 0})
         expect(events.filter(event => event.type === 'restored')).toEqual([{type: 'restored', from: 'damaged'}])
+        await expectCopy(built)
+    })
+
+    it('renamed and moved to a folder since the move: comes back whole and readable, with its current name and folder, in its place', async () => {
+        const {built, target, events, counted} = await moved('restore-damaged-renamed')
+        const v4 = built.versions.composedV5
+        const id = await idOf(target, v4)
+        const folderB = built.special.folderB.id as string
+        await target.songs.patch(id, song => ({...song, name: 'Renamed after the move', folderId: folderB}))
+        const before = await damage(built, target, id)
+        expect(before.details.stored.revision).toBe(1)
+        counted.reset()
+
+        expect(await within(target.copy.restoreDamaged(id), 'the restore')).toEqual({restored: true, id, what: 'song'})
+        // one song's two records, nothing else
+        for (const table of [...NEW_STORES, ...V4_STORES]) {
+            expect(counted.writes(table), table).toBe(table === 'songNotes' || table === 'songDetails' ? 1 : 0)
+        }
+
+        const {songDetails} = await rawRead(built.name, ['songDetails'])
+        expectRestoredRecord(songDetails.find(record => record.id === id)!, before.details)
+        const song = await target.songs.get(id) as AnyRecord
+        expect(song).toStrictEqual({...movedSong(v4, id), name: 'Renamed after the move', folderId: folderB})
+        expect(songService.parseSong({...song}).name).toBe('Renamed after the move')
+        const infos = await target.songs.allInfo()
+        expect(infos.length).toBe(before.count)
+        expect(infos.findIndex(info => info.song.id === id)).toBe(before.place)
+        expect(target.integrity.last).toMatchObject({damaged: [], orphanNotes: 0})
+        expect(events.filter(event => event.type === 'restored')).toEqual([{type: 'restored', from: 'damaged'}])
+        await expectCopy(built)
+    })
+
+    it('saved since the move in a newer format: comes back as the v4 song, readable, under its id and in its place, with its current name, folder and library', async () => {
+        const {built, target} = await moved('restore-damaged-saved')
+        const v4 = built.versions.composedV3
+        const id = await idOf(target, v4)
+        const folderB = built.special.folderB.id as string
+        const library = {downloadedFrom: {id: 'downloadedFromSong01', version: 2}}
+        // the person opened it in the composer and saved it: the current format, other notes
+        const saved = {...structuredClone(readFixture('composed-song-v5').serialized), id, name: 'Saved after the move', folderId: folderB, library}
+        expect(await target.songs.put(saved)).toBe(true)
+        const before = await damage(built, target, id)
+        expect(before.details.song.version).not.toBe(movedSong(v4, id).version)
+        const v4Notes = Object.keys(noteFieldsOf(v4)).sort()
+        expect(Object.keys(split({...saved} as any).fields).sort()).not.toEqual(v4Notes)
+
+        expect(await within(target.copy.restoreDamaged(id), 'the restore')).toEqual({restored: true, id, what: 'song'})
+
+        const {songDetails} = await rawRead(built.name, ['songDetails'])
+        expectRestoredRecord(songDetails.find(record => record.id === id)!, before.details)
+        const song = await target.songs.get(id) as AnyRecord
+        expect(song).toStrictEqual({...movedSong(v4, id), name: 'Saved after the move', folderId: folderB, library})
+        // readable, as the App reads it (R5: on a copy)
+        const parsed = songService.parseSong({...song})
+        expect(parsed.name).toBe('Saved after the move')
+        expect(parsed.id).toBe(id)
+        const infos = await target.songs.allInfo()
+        expect(infos.length).toBe(before.count)
+        expect(infos.findIndex(info => info.song.id === id)).toBe(before.place)
         await expectCopy(built)
     })
 
@@ -334,7 +419,7 @@ describe('restoring a skipped song', () => {
         const count = (await target.songs.allInfo()).length
         letThrough()
 
-        expect(await within(target.copy.restoreSkipped(key), 'the restore')).toEqual({restored: true, id: skippedV4(built).id})
+        expect(await within(target.copy.restoreSkipped(key), 'the restore')).toEqual({restored: true, id: skippedV4(built).id, what: 'song'})
         expect((await target.move.record())!.skipped).toEqual([])
         expect((await target.songs.allInfo()).length).toBe(count + 1)
 
