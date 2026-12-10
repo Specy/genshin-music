@@ -1,3 +1,12 @@
+<script lang="ts" module>
+  /**
+   * The next approach circle's id, which keys its row's `{#each}`. A counter rather than a random
+   * number, so no two circles can ever share a key; kept at module level so a remounted keyboard
+   * does not hand the same ids out again.
+   */
+  let nextCircleId = 0;
+</script>
+
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { game } from '$game';
@@ -12,6 +21,7 @@
   import ShapeKeyboard from '$lib/games/shapes/ShapeKeyboard.svelte';
   import { playerStore } from '$stores/PlayerStore.svelte';
   import { playerControlsStore } from '$stores/PlayerControlsStore.svelte';
+  import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { Array2d, clamp, groupArrayEvery, type Timer } from '$core/utils/Utilities';
   import { emit } from '$lib/telemetry';
   import { ApproachingNote, type RecordedNote } from '$core/Songs/SongClasses';
@@ -117,6 +127,14 @@
     });
   }
   let approachingNotesList: ApproachingNote[] = [];
+  /**
+   * The approach run's clock, the ms its ticks have counted so far: a queued note is due once its
+   * `time` is less than `approachRate` ahead of it. The queued notes keep the times they were built with, so
+   * a tick reads only the head of the queue instead of rewriting every note still waiting. Only
+   * `tick` moves it, so a pause, which stops the tick, holds it; it starts again from 0 wherever
+   * the queue is built or cleared. A speed change restarts the run, which rebuilds the queue.
+   */
+  let approachElapsed = 0;
   // QUIRK: written but never read - dead field, preserved rather than removed.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let nextChunkDelay = 0;
@@ -150,7 +168,12 @@
   let activeRunKey: number | undefined;
   let songToPractice: Chunk[] = [];
   let sustainingTracks: boolean[] = [];
-  let approachingNotes: ApproachingNote[][] = $state(Array2d.from(game.notes.perColumn));
+  /**
+   * The circles on each key, one row per Button. Raw, and replaced row by row: a tick hands a new
+   * array only to the rows it changed, so every other key's `{#each}` of circles has nothing to
+   * redo. A push or a splice on a row would notify nothing.
+   */
+  let approachingNotes: ApproachingNote[][] = $state.raw(Array2d.from(game.notes.perColumn));
   // QUIRK: written once, never read again - dead field, preserved rather than removed.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let playTimestamp = Date.now();
@@ -331,6 +354,7 @@
     //playerControlsStore.setSong(song)
     approachingNotes = Array2d.from(game.notes.perColumn);
     approachingNotesList = notes;
+    approachElapsed = 0;
     //published only now, beside the ticker: a stale approach that lost the surface during the
     //preparation delay must not install its pages over the newer run's
     playerControlsStore.setPages(groupArrayEvery(pageChunks, data.visualSheetSize));
@@ -341,38 +365,44 @@
 
   function tick(runKey: number) {
     if (!data.hasSong || !isCurrentRun(runKey, 'approaching')) return;
-    const stateNotes = approachingNotes;
+    const rows = approachingNotes;
     const notes = approachingNotesList;
     const { speedChanger } = data;
-    notes.forEach((note) => {
-      note.time -= tickTime;
-    });
+    approachElapsed += tickTime;
+    //the rows as they leave this tick: the same arrays until a change, then that row's own copy,
+    //made once, so a row left alone reaches its key with its identity intact
+    const nextRows = rows.slice();
+    const changeRow = (index: number) => {
+      if (nextRows[index] === rows[index]) nextRows[index] = rows[index].slice();
+      return nextRows[index];
+    };
     let hasChanges = false;
-    for (let i = 0; i < notes.length; i++) {
-      if (notes[i].time < approachRate) {
-        const newNote = new ApproachingNote({
+    //the queue is in time order, so the notes due are a run at its head
+    let due = 0;
+    while (due < notes.length && notes[due].time - approachElapsed < approachRate) due++;
+    for (const queued of notes.splice(0, due)) {
+      changeRow(queued.index).push(
+        new ApproachingNote({
           time: approachRate,
-          index: notes[i].index,
-          id: Math.floor(Math.random() * 10000),
-          duration: notes[i].duration,
+          index: queued.index,
+          id: nextCircleId++,
+          duration: queued.duration,
           //the grid's circle is a NEW object, and it is the one that gets clicked or expires —
           //without carrying this the cursor would never learn which note resolved
-          absoluteIndex: notes[i].absoluteIndex,
-        });
-        stateNotes[notes[i].index].push(newNote);
-        notes.splice(i, 1);
-        i--;
-        hasChanges = true;
-      } else {
-        break;
-      }
+          absoluteIndex: queued.absoluteIndex,
+        })
+      );
+      hasChanges = true;
     }
     //the furthest note this tick resolved, in absolute positions — the sheet cursor follows the
     //circles that LEFT the grid, so a row that clears out of order cannot pull it back
     let resolvedThrough = -1;
-    stateNotes.forEach((approachingNotesRow) => {
+    for (let rowIndex = 0; rowIndex < nextRows.length; rowIndex++) {
+      let approachingNotesRow = nextRows[rowIndex];
       for (let i = 0; i < approachingNotesRow.length; i++) {
         const note = approachingNotesRow[i];
+        //a circle's own countdown, read by a press and by this loop only: its scale on screen is
+        //a CSS animation started when it was drawn, so nothing is drawn from this number
         note.time -= tickTime;
         if (note.clicked) {
           if (note.time < approachRate / 3) {
@@ -386,13 +416,15 @@
           if (!note.clicked) {
             playerControlsStore.increaseScore(false);
           }
+          //the copy holds what the row held, so `i` points at the same circle in it
+          approachingNotesRow = changeRow(rowIndex);
           approachingNotesRow.splice(i, 1);
           i--;
           hasChanges = true;
           resolvedThrough = Math.max(resolvedThrough, note.absoluteIndex);
         }
       }
-    });
+    }
     if (!hasChanges) return;
     // Finished when the approach queue is EMPTY, asked of the queue directly rather than inferred
     // from note indices. The previous test was `current + removed === size`: `removed` counts only
@@ -401,7 +433,7 @@
     // only when every note of the song reaches the grid, so anything that drops a note stalls the
     // test one short forever: a user-selected `end` below the song's length, and now also a note
     // the out-of-grid filter above skips because a wider track put it on a row this grid lacks.
-    if (notes.length === 0 && stateNotes.every((row) => row.length === 0)) {
+    if (notes.length === 0 && nextRows.every((row) => row.length === 0)) {
       setTicker(false);
       functions.onSongFinished();
       //the run is over, so the cursor belongs on its exclusive end - every circle it owned has
@@ -411,7 +443,7 @@
     } else if (resolvedThrough >= 0) {
       playerControlsStore.advanceCurrentTo(resolvedThrough + 1);
     }
-    approachingNotes = stateNotes.map((arr) => arr.slice());
+    approachingNotes = nextRows;
   }
 
   // Mutates in place BY DESIGN: callers only ever pass notes of `lostReference`, the
@@ -823,6 +855,7 @@
     heldInputNotes.releaseAll();
     playerStore.resetKeyboardLayout();
     approachingNotesList = [];
+    approachElapsed = 0;
     songToPractice = [];
     sustainingTracks = [];
     approachingNotes = Array2d.from(game.notes.perColumn);
@@ -1277,6 +1310,10 @@
   // wrapping the expression in an arrow function (like keyboardClass above) forces a fresh,
   // unnarrowed read of mode's declared type.
   const hideNotes = $derived.by(() => data.hideNotesInPracticeMode && mode === 'practice');
+  //asked once per theme change for the whole keyboard, rather than by every key and every circle:
+  //each answer parses colours, and a key used to ask again on each change of its own state
+  const accentIsDefault = $derived(theme.isDefault('accent'));
+  const oppositeAccent = $derived(theme.get('accent').rotate(180).hex());
   const wrapperStyle = $derived(
     `${size !== 1 ? `transform:scale(${size});` : ''}z-index:2;margin-bottom:${size * 6 + data.keyboardYPosition / 10}vh`
   );
@@ -1298,6 +1335,8 @@
         data={{
           approachRate,
           instrument: displayInstrument.name,
+          accentIsDefault,
+          oppositeAccent,
         }}
         hideNote={hideNotes}
         approachingNotes={approachingNotes[buttonIndex] ?? []}

@@ -3,6 +3,7 @@ import {playerControlsStore} from '../src/lib/stores/PlayerControlsStore.svelte'
 import {clamp} from '../src/lib/core/utils/Utilities'
 import {Chunk, RecordedNote} from './imports'
 import {buildRecordedSong} from './builders'
+import {flushEffects, observeSignal} from './signals.svelte'
 
 // playerControlsStore is a module-level singleton (matches the old mobx store's own singleton
 // export) - reset every sub-state it owns before each test so execution order never matters.
@@ -187,6 +188,70 @@ describe('derived chunk/page cursor', () => {
         // ...and the run's own end still resolves to the last frame it played
         playerControlsStore.setCurrent(5)
         expect(playerControlsStore.currentGlobalChunkIndex).toBe(2)
+    })
+
+    it('splits the global index over pages of different lengths, empty ones included', () => {
+        playerControlsStore.setPages([
+            [spannedChunk(0, 0), spannedChunk(1, 1), spannedChunk(2, 2)],
+            [],
+            [spannedChunk(3, 3)],
+            [spannedChunk(4, 4), spannedChunk(5, 5)],
+        ])
+        const expected = [[0, 0], [0, 1], [0, 2], [2, 0], [3, 0], [3, 1]]
+        expected.forEach(([page, chunk], current) => {
+            playerControlsStore.setCurrent(current)
+            expect(playerControlsStore.currentGlobalChunkIndex).toBe(current)
+            expect(playerControlsStore.currentPageIndex).toBe(page)
+            expect(playerControlsStore.currentChunkIndex).toBe(chunk)
+            expect(playerControlsStore.cursor).toEqual({pageIndex: page, chunkIndex: chunk, globalChunkIndex: current})
+            expect(playerControlsStore.currentChunk?.firstNoteIndex).toBe(current)
+        })
+    })
+
+    // Every mounted Sheet Frame and the slider read the frames: a list rebuilt per note would wake
+    // all of them on every note the run moves through.
+    it('keeps `frames` the same array while only the cursor moves', () => {
+        playerControlsStore.setPages([wholeSong()])
+        const frames = playerControlsStore.frames
+        expect(frames.map(frame => frame.firstNoteIndex)).toEqual([0, 1, 4])
+        for (const current of [1, 2, 4, 5]) {
+            playerControlsStore.setCurrent(current)
+            expect(playerControlsStore.frames).toBe(frames)
+        }
+        playerControlsStore.advanceSoundedTo(3)
+        playerControlsStore.setState({runEnd: 5})
+        expect(playerControlsStore.frames).toBe(frames)
+        // ...and a new sheet is a new list
+        playerControlsStore.setPages([wholeSong()])
+        expect(playerControlsStore.frames).not.toBe(frames)
+        expect(playerControlsStore.frames).toEqual(frames)
+    })
+
+    // A frame's `selected` compares its index against this number: it must only change when the
+    // highlight moves to another frame, never on a note inside the same one.
+    it('leaves the global chunk index unchanged while `current` moves inside one chunk', async () => {
+        playerControlsStore.setPages([wholeSong()])
+        const observer = observeSignal(() => playerControlsStore.currentGlobalChunkIndex)
+        try {
+            await flushEffects()
+            expect(observer.runs()).toBe(1)
+            playerControlsStore.setCurrent(1)
+            await flushEffects()
+            expect(observer.runs()).toBe(2)
+            // notes 2 and 3 are inside chunk 1 too: the number stays 1, so nothing reading it wakes
+            for (const current of [2, 3]) {
+                playerControlsStore.setCurrent(current)
+                await flushEffects()
+                expect(playerControlsStore.currentGlobalChunkIndex).toBe(1)
+                expect(observer.runs()).toBe(2)
+            }
+            playerControlsStore.setCurrent(4)
+            await flushEffects()
+            expect(playerControlsStore.currentGlobalChunkIndex).toBe(2)
+            expect(observer.runs()).toBe(3)
+        } finally {
+            observer.dispose()
+        }
     })
 
     it('answers safely with no pages at all', () => {

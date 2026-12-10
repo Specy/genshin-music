@@ -92,7 +92,8 @@
    * animationend hands the card back to the inline layout.
    */
   let fullscreenPhase: 'closed' | 'open' | 'closing' = $state('closed');
-  let popover = $state<OpenPopover | null>(null);
+  //raw: it holds the store's raw pages array and compares it by identity; a proxy would never match
+  let popover = $state.raw<OpenPopover | null>(null);
 
   function clearAnimationFallback() {
     if (animationFallback === undefined) return;

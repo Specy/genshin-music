@@ -33,6 +33,10 @@
     data: {
       approachRate: number;
       instrument: InstrumentName;
+      /** Whether the theme's accent is the game's own: only then do instrument colours apply. */
+      accentIsDefault: boolean;
+      /** The accent with its hue turned half way round, the second row's circle colour. */
+      oppositeAccent: string;
     };
     approachingNotes: ApproachingNote[];
     noteText: NoteLabelValue;
@@ -63,7 +67,7 @@
   function getApproachCircleColor(index: number) {
     const row = Math.floor(index / shape.columns);
     if (row === 0) return 'var(--accent)';
-    if (row === 1) return theme.get('accent').rotate(180).hex();
+    if (row === 1) return data.oppositeAccent;
     if (row === 2) return 'var(--accent)';
     return 'var(--accent)';
   }
@@ -132,19 +136,22 @@
   //a press lights at once; `delay` is how the key fades back out of it, or into the to-click
   //colour a practice repaint left underneath
   const backgroundDelay = $derived(showsPress ? 0 : note.data.delay);
+  //a framed key draws no CSS border (its class sets `border: none`; the frame is
+  //GenshinNoteBorder), so a border-color transition there only kept the property listed
+  const borderColorTransition = game.features.hasNoteFrame ? '' : ', border-color 100ms';
   const transitionStyle = $derived(
-    `background-color ${backgroundDelay}ms  ${backgroundDelay === game.notes.animationDelayMs ? 'ease' : 'linear'} , transform 0.15s, border-color 100ms`
+    `background-color ${backgroundDelay}ms  ${backgroundDelay === game.notes.animationDelayMs ? 'ease' : 'linear'} , transform 0.15s${borderColorTransition}`
   );
   const noteClassName = $derived(
     `${game.notes.cssClasses.note} ${parseClass(status, hideNote, otherLayer)}`
   );
   const noteBackgroundColor = $derived(
-    clickColor && status === 'clicked' && theme.isDefault('accent') ? clickColor : undefined
+    clickColor && status === 'clicked' && data.accentIsDefault ? clickColor : undefined
   );
   const borderFill = $derived(parseBorderFill(status, hideNote));
   const svgBackground = $derived(
     status === 'clicked'
-      ? clickColor && theme.isDefault('accent')
+      ? clickColor && data.accentIsDefault
         ? clickColor
         : otherLayer
           ? 'var(--layer-other)'
@@ -152,11 +159,7 @@
       : 'var(--note-background)'
   );
   const animationBorderColor = $derived(
-    clickColor && theme.isDefault('accent')
-      ? clickColor
-      : otherLayer
-        ? 'var(--layer-other)'
-        : undefined
+    clickColor && data.accentIsDefault ? clickColor : otherLayer ? 'var(--layer-other)' : undefined
   );
   //the hold ring traces the silhouette of the layout being played, so it never reads as a
   //foreign shape laid over the keyboard - taken from the Shape this button is drawn in, the
@@ -253,7 +256,7 @@
     {/if}
     <SvgNote
       name={note.noteImage}
-      color={theme.isDefault('accent') ? game.instruments.data[data.instrument]?.fill : undefined}
+      color={data.accentIsDefault ? game.instruments.data[data.instrument]?.fill : undefined}
       background={svgBackground}
     />
     {#if note.data.holdMs > 0 && !hideNote}

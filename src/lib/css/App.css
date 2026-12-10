@@ -1748,7 +1748,9 @@ html:has(.default-page-scroll) {
   cursor: pointer;
   z-index: 10;
   touch-action: none;
-  will-change: background-color, border-color, transform;
+  /* transform only: it is the one property here the compositor can animate on its own, while a
+     colour change repaints whatever the hint says */
+  will-change: transform;
 }
 
 .note-sky,
