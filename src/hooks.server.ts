@@ -20,6 +20,15 @@ renderLanguageFrom(() => getRequestEvent().locals.lang);
 /** The key app.html's first-paint script reads the theme's copy under: the App's own. */
 const THEME_KEY = themeCopyKey(APP_NAME);
 
+/**
+ * The fonts a page preloads: the latin subsets of Vollkorn and Source Sans 3, which the first screen
+ * is set in, so the browser fetches them alongside the stylesheet instead of after it. The other
+ * subsets load only for text in their ranges, and XVACLE only for jianpu labels, so a preload of
+ * them would fetch fonts a page may never draw. Matched on the source file's name, which the
+ * build's hashing leaves alone.
+ */
+const FIRST_SCREEN_FONT = /\/(Vollkorn|SourceSans3)-latin\.woff2$/;
+
 // The language a page is rendered in ($i18n/languageChoice.ts): its strings read before the page
 // is rendered, and the page's <html lang> set to it. A prerendered page is rendered at build time
 // with no cookie and no Accept-Language, in English, as it always was. Every page, prerendered too,
@@ -39,6 +48,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     // (src/lib/music/publicReads.ts), which reads an answer by these headers: on the server, and
     // in the browser from the answer the server read and kept in the page.
     filterSerializedResponseHeaders: clientReadsHeader,
+    // JavaScript and stylesheets as Kit preloads them by default, and the first screen's fonts.
+    preload: (file) =>
+      file.type === 'js' ||
+      file.type === 'css' ||
+      (file.type === 'font' && FIRST_SCREEN_FONT.test(file.filename)),
     // The library's shell marks itself, so that a page the App draws in it with no connection reads
     // nothing for the server's page (src/lib/music/library/pageLoads.ts).
     transformPageChunk: ({ html }) => {
