@@ -3,10 +3,78 @@
 <script module lang="ts">
   import type { Game } from '$lib/music/contract';
   import { gamesMeta } from '$lib/games/registry';
+  import type { LibraryView } from '$lib/music/library/view';
+  import { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
+  import { language, t, tInstrument } from '$i18n/binding.svelte';
 
   /** The instruments a game's songs are made with, in its menu's order. */
   export function instrumentsOf(game: Game): readonly string[] {
     return gamesMeta[game].gameJson.instruments.list;
+  }
+
+  /** A chip of the filters chosen, shown while the panel is closed: pressed, it takes them away. */
+  export interface ChosenChip {
+    readonly id: string;
+    readonly text: string;
+    /** The view without this chip's filters. */
+    readonly next: LibraryView;
+  }
+
+  /**
+   * The filters chosen in `view`, a chip for each group that has any, each taking its group away,
+   * as the Song Library and the page of one's own Published Songs show them under their search.
+   */
+  export function chosenChipsOf(view: LibraryView): ChosenChip[] {
+    const list = new Intl.ListFormat(language(), { type: 'disjunction' });
+    const chips: ChosenChip[] = [];
+    // Set by a song's "Show all" of the songs made from it (the study, 3.8), never by the filters.
+    if (view.madeFrom !== '')
+      chips.push({
+        id: 'made-from',
+        text: t('library_song:made_from_filter'),
+        next: { ...view, madeFrom: '' },
+      });
+    if (view.allGames)
+      chips.push({ id: 'games', text: t('library:all_games'), next: { ...view, allGames: false } });
+    if (view.kinds.length > 0)
+      chips.push({
+        id: 'kinds',
+        text: list.format(view.kinds.map((kind) => t(`library:kind_${kind}`))),
+        next: { ...view, kinds: [] },
+      });
+    if (view.playable)
+      chips.push({
+        id: 'playable',
+        text: t('library:playable_on_one'),
+        next: { ...view, playable: false },
+      });
+    if (view.complexity.length > 0)
+      chips.push({
+        id: 'complexity',
+        text: list.format(
+          view.complexity.map((level) => t(`library:complexity_level.${COMPLEXITY_WORDS[level]}`))
+        ),
+        next: { ...view, complexity: [] },
+      });
+    if (view.lengths.length > 0)
+      chips.push({
+        id: 'lengths',
+        text: list.format(view.lengths.map((range) => t(`library:length_range.${range}`))),
+        next: { ...view, lengths: [] },
+      });
+    if (view.instruments.length > 0)
+      chips.push({
+        id: 'instruments',
+        text: list.format(view.instruments.map(tInstrument)),
+        next: { ...view, instruments: [] },
+      });
+    if (view.categories.length > 0)
+      chips.push({
+        id: 'categories',
+        text: list.format(view.categories.map((category) => t(`library:category.${category}`))),
+        next: { ...view, categories: [] },
+      });
+    return chips;
   }
 </script>
 
@@ -40,7 +108,7 @@
   import type { TransitionConfig } from 'svelte/transition';
   import Chip from '../../inputs/Chip.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
-  import ComplexityMark, { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
+  import ComplexityMark from './ComplexityMark.svelte';
   import {
     COMPLEXITY_LEVELS,
     GAMES,
@@ -56,9 +124,7 @@
     toggled,
     toggledInstrument,
     withoutFilters,
-    type LibraryView,
   } from '$lib/music/library/view';
-  import { language, t, tInstrument } from '$i18n/binding.svelte';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
 
   /** How many instruments show before "All instruments": a game has dozens. */

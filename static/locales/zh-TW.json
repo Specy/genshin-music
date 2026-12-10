@@ -2081,6 +2081,7 @@
     "review_label+other": "平均：{{average}} 星（滿分 5 星），共 {{number}} 則評價",
     "see_figures": "查看數據",
     "none": "你還沒有發布過歌曲。要發布歌曲，請在「演奏與練習」或編曲器中開啟你的一首歌曲的「⋯」選單，然後選擇「{{action}}」。",
+    "none_this_game": "你還沒有發布過 {{app}} 的歌曲。",
     "open_library": "開啟曲庫",
     "offline": "您目前離線。查看歌曲數據需要網路連線。",
     "not_on_device": "不在這台裝置上的歌曲中",

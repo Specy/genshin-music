@@ -2104,6 +2104,7 @@
     "review_label+other": "Average: {{average}} out of 5 stars, from {{number}} reviews",
     "see_figures": "View stats",
     "none": "You haven't published a song yet. In Play & Practice or the Composer, open a song's \"⋯\" menu and choose \"{{action}}\".",
+    "none_this_game": "You haven't published a song for {{app}} yet.",
     "open_library": "Open the Song Library",
     "offline": "You're offline. Reconnect to see your song stats.",
     "not_on_device": "Song not on this device",

@@ -2081,6 +2081,7 @@
     "review_label+other": "Rata-rata: {{average}} dari 5 bintang, dari {{number}} ulasan",
     "see_figures": "Lihat angka",
     "none": "Anda belum menerbitkan lagu. Untuk menerbitkannya, buka menu \"⋯\" salah satu lagu Anda di Bermain & Berlatih atau komposer, lalu pilih \"{{action}}\".",
+    "none_this_game": "Anda belum menerbitkan lagu untuk {{app}}.",
     "open_library": "Buka Perpustakaan Lagu",
     "offline": "Anda sedang offline. Angka lagu Anda memerlukan koneksi.",
     "not_on_device": "Tidak ada di antara lagu Anda di perangkat ini",

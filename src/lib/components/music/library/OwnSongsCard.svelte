@@ -10,12 +10,15 @@
    * Downloads and its Remixes, with a Public or Hidden pill at its end. A hidden song is outlined in
    * orange, with a strip under it that says why and, while the person's song it was published from
    * is on this device,
-   * "Publish again" (the "⋯"'s own). With none, how a song is published. MusicPart places it only
-   * while the music switch is on and someone is signed in.
+   * "Publish again" (the "⋯"'s own). Only the songs of the App's own game are listed and counted, as
+   * the Song Library shows them first; the page of their figures offers the other game's in its
+   * Filters. With none, how a song is published, or, with songs of the other game only, that none is
+   * of this one. MusicPart places it only while the music switch is on and someone is signed in.
    */
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { game } from '$game';
   import IconChart from '~icons/lucide/chart-no-axes-column';
   import IconDownload from '~icons/lucide/arrow-down-to-line';
   import IconRemix from '~icons/lucide/git-fork';
@@ -29,6 +32,8 @@
   import OwnSongMenu, { copyNameOf, copyOf } from './OwnSongMenu.svelte';
   import { shownCount } from './LibrarySongRow.svelte';
   import { songPageOf } from '$lib/music/library/addresses';
+  import { musicGameOf } from '$lib/music/accountView';
+  import { APP_NAMES } from '$lib/music/messages';
   import { guarded } from '$lib/music/songGuard';
   import { music } from '$lib/music/switch.svelte';
   import { openPublishPage } from '$lib/music/library/publish.svelte';
@@ -44,6 +49,16 @@
   const figures = new OwnFigures(() => online);
   const account = $derived(signedInAccount());
   const shown = $derived(figures.shown);
+  /** The App's own game: only its songs are listed (null for a game with no Song Library: all). */
+  const appGame = musicGameOf(game.id);
+  /** The songs listed: those of the App's own game (one with no game, from an older service, too). */
+  const songs = $derived(
+    shown.kind === 'ready'
+      ? shown.songs.filter(
+          (song) => appGame === null || song.game === undefined || song.game === appGame
+        )
+      : []
+  );
   /** Raised to read again: "Try again", back online. */
   let reads = $state(0);
 
@@ -107,9 +122,7 @@
 {#if shown.kind !== 'signed-out'}
   <PanelCard
     title={t('own_songs:page_title')}
-    count={shown.kind === 'ready' && shown.songs.length > 0
-      ? numbers.whole.format(shown.songs.length)
-      : undefined}
+    count={songs.length > 0 ? numbers.whole.format(songs.length) : undefined}
     divided={false}
     class="own-songs-card"
   >
@@ -143,13 +156,15 @@
           <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
         {/if}
       </div>
-    {:else if shown.songs.length === 0}
+    {:else if songs.length === 0}
       <div class="own-songs-muted">
-        {t('own_songs:none', { action: t('publish:publish_to_library') })}
+        {shown.songs.length > 0 && appGame !== null
+          ? t('own_songs:none_this_game', { app: APP_NAMES[appGame] })
+          : t('own_songs:none', { action: t('publish:publish_to_library') })}
       </div>
     {:else}
       <ul class="own-songs-list" aria-label={t('own_songs:page_title')}>
-        {#each shown.songs.slice(0, SHOWN) as song (song.id)}
+        {#each songs.slice(0, SHOWN) as song (song.id)}
           {@const downloads = downloadsOf(song)}
           {@const average = song.reviews.count > 0 ? song.reviews.overall : null}
           {@const hidden = song.state === 'hidden'}
@@ -253,11 +268,11 @@
           </li>
         {/each}
       </ul>
-      {#if shown.songs.length > SHOWN}
+      {#if songs.length > SHOWN}
         <div class="own-songs-muted">
           {t('own_songs:more_songs', {
-            count: shown.songs.length - SHOWN,
-            number: numbers.whole.format(shown.songs.length - SHOWN),
+            count: songs.length - SHOWN,
+            number: numbers.whole.format(songs.length - SHOWN),
           })}
         </div>
       {/if}

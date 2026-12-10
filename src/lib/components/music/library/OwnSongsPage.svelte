@@ -19,6 +19,13 @@
    * Nothing of it is kept on the device: with no answer the page says it is offline, or that the
    * service did not answer, with "Try again". Loaded only while the music switch is on (MusicOnly,
    * in src/routes/[account=account]/songs).
+   *
+   * Under the title, the Song Library's search and Filters (LibraryFilters, without its order: the
+   * page has its own): the songs of the App's own game first, every game when the person asks, and
+   * the filters by kind, Complexity, length, instruments, categories and "Playable", read from the
+   * person's list of their Published Songs once the panel opens (ownFilter.svelte.ts). The search
+   * looks in the titles and original artists as it is typed. The chart and totals are of the songs
+   * that match. What is chosen lasts while the page is open.
    */
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -32,10 +39,15 @@
   import IconRemix from '~icons/lucide/git-fork';
   import IconTriangleAlert from '~icons/lucide/triangle-alert';
   import IconWifi from '~icons/fa6-solid/wifi';
+  import IconSearch from '~icons/lucide/search';
+  import IconXmark from '~icons/lucide/x';
+  import IconFilter from '~icons/lucide/funnel';
+  import IconSpinner from '~icons/fa6-solid/spinner';
   import { game } from '$game';
   import Card from '../../layout/Card.svelte';
   import AppButton from '../../inputs/AppButton.svelte';
   import AppLink from '../../AppLink.svelte';
+  import Chip from '../../inputs/Chip.svelte';
   import MultipleOptionSlider from '../../MultipleOptionSlider.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
@@ -43,6 +55,7 @@
   import DownloadsChart from './DownloadsChart.svelte';
   import PageHeader from './PageHeader.svelte';
   import OwnSongMenu from './OwnSongMenu.svelte';
+  import LibraryFilters, { chosenChipsOf } from './LibraryFilters.svelte';
   import { GAME_MARKS } from './LibrarySongRow.svelte';
   import { songPageOf } from '$lib/music/library/addresses';
   import { musicGameOf } from '$lib/music/accountView';
@@ -50,7 +63,19 @@
   import { accountStore } from '$stores/AccountStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
   import { music, startMusic } from '$lib/music/switch.svelte';
-  import { FIGURES_DAYS, OWN_PUBLISHED_LIST_MAX } from '$lib/music/contract';
+  import { FIGURES_DAYS, LIBRARY_SEARCH_MAX, OWN_PUBLISHED_LIST_MAX } from '$lib/music/contract';
+  import {
+    EMPTY_VIEW,
+    filtersChosen,
+    withoutFilters,
+    type LibraryView,
+  } from '$lib/music/library/view';
+  import {
+    needsFacts,
+    OwnFacts,
+    ownSearchWords,
+    ownSongShown,
+  } from '$lib/music/library/ownFilter.svelte';
   import { changesOf } from '$lib/music/library/publishedChanges.svelte';
   import {
     averageOf,
@@ -98,13 +123,41 @@
     date: new Intl.DateTimeFormat(language(), { dateStyle: 'medium' }),
   });
   const songs = $derived(shown.kind === 'ready' ? shown.songs : []);
-  const totals = $derived(shown.kind === 'ready' ? totalsOf(shown.songs) : null);
-  const allDays = $derived(combinedDays(songs));
+  /** What is typed in the search: the songs are searched here, as it is typed. */
+  let typed = $state('');
+  /** The Song Library's filters, the App's own game first; its order is not the page's. */
+  let view = $state<LibraryView>(EMPTY_VIEW);
+  let filtersOpen = $state(false);
+  let filtersButton = $state<HTMLButtonElement | null>(null);
+  let chosenLine = $state<HTMLDivElement | null>(null);
+  /** What the filters read of each song that its figures do not carry. */
+  const facts = new OwnFacts();
+  const changes = $derived(account === null ? 0 : changesOf(account));
+  const words = $derived(ownSearchWords(typed));
+  /** The songs that match the search and the filters: the chart, the totals and the cards are theirs. */
+  const matched = $derived(
+    songs.filter((song) => ownSongShown(song, view, appGame, words, facts.byId))
+  );
+  const chosen = $derived(filtersChosen(view));
+  const chosenChips = $derived(chosenChipsOf(view));
+  /**
+   * The facts a chosen filter needs, while none were read: 'loading' while they are read (the list
+   * waits), 'failed' when they did not come; null when nothing waits for them.
+   */
+  const factsMissing = $derived(
+    needsFacts(view) && facts.byId === null ? (facts.stateFor(changes) ?? 'loading') : null
+  );
+  /** Whether any song is of the other game: "Show songs from all games" is offered then. */
+  const otherGames = $derived(
+    appGame !== null && songs.some((song) => song.game !== undefined && song.game !== appGame)
+  );
+  const totals = $derived(shown.kind === 'ready' ? totalsOf(matched) : null);
+  const allDays = $derived(combinedDays(matched));
   const allDaysTotal = $derived(daysTotalOf(allDays));
-  const average = $derived(averageOf(songs));
+  const average = $derived(averageOf(matched));
   let order = $state<FiguresOrder>('newest');
   const orderable = $derived(songs.length >= ORDER_FROM);
-  const ordered = $derived(orderedSongs(songs, orderable ? order : 'newest'));
+  const ordered = $derived(orderedSongs(matched, orderable ? order : 'newest'));
   /** How many cards are drawn: a page at a time, as each draws a chart; a page again in another session. */
   let pages = $state({ session: music.session, limit: PAGE_SIZE });
   const limit = $derived(pages.session === music.session ? pages.limit : PAGE_SIZE);
@@ -117,8 +170,51 @@
 
   onMount(() => {
     setPageVisited('ownSongs');
-    return () => figures.stop();
+    return () => {
+      figures.stop();
+      facts.stop();
+    };
   });
+
+  // The facts are read once the Filters open or a chosen filter needs them, and again after the
+  // Published Songs changed while they still do: never for a visit that does not filter.
+  $effect(() => {
+    const wanted = filtersOpen || needsFacts(view);
+    const now = changes;
+    const service = music.service;
+    if (!wanted || !music.ready || account === null || service === null) return;
+    if (facts.stateFor(now) !== null) return;
+    untrack(() => void facts.read(service, now));
+  });
+
+  /** Changes the filters from a control that the change takes away: the focus goes to Filters. */
+  async function showFromGone(next: LibraryView) {
+    view = next;
+    await tick();
+    filtersButton?.focus();
+  }
+
+  /** Takes away the chosen chip at `index`: the focus goes to the chip after it, or before it. */
+  async function removeChip(index: number, next: LibraryView) {
+    view = next;
+    await tick();
+    const chips = chosenLine?.querySelectorAll<HTMLElement>('.own-figures-chosen-chips .chip');
+    (chips?.item(index) ?? chips?.item(index - 1) ?? filtersButton)?.focus();
+  }
+
+  /** What the panel's foot says of the songs that match. */
+  const matching = $derived(
+    t('library:matching', { number: numbers.whole.format(matched.length) })
+  );
+
+  /** Why no song is listed: none of this game, or none matching the search and the filters. */
+  const noneText = $derived(
+    words.length === 0 && chosen === 0 && appGame !== null
+      ? t('own_songs:none_this_game', { app: APP_NAMES[appGame] })
+      : words.length > 0
+        ? `${t('library:no_results')} ${t('library:try_another_search')}`
+        : t('library:no_results')
+  );
 
   // Signed out, or no longer allowed, here or as the service answers, the page is the account
   // page's: it says why.
@@ -265,6 +361,95 @@
 {:else}
   <div class="own-figures">
     {@render heading()}
+    <!-- The Song Library's search and Filters; the filters' panel floats under them, over the cards. -->
+    <div class="own-figures-top">
+      <div class="own-figures-search-row">
+        <div
+          class={['own-figures-search', 'glass', { 'own-figures-search-on': typed !== '' }]}
+          role="search"
+        >
+          <span class="own-figures-search-glass" aria-hidden="true">
+            {#if factsMissing === 'loading'}
+              <IconSpinner class="own-figures-spinner" />
+            {:else}
+              <IconSearch />
+            {/if}
+          </span>
+          <input
+            type="search"
+            enterkeyhint="search"
+            maxlength={LIBRARY_SEARCH_MAX}
+            placeholder={t('library:search_placeholder_short')}
+            aria-label={t('library:search_placeholder_short')}
+            value={typed}
+            oninput={(event) => (typed = event.currentTarget.value)}
+          />
+          {#if typed !== ''}
+            <button
+              type="button"
+              class={['own-figures-search-clear', hasTooltip(true)]}
+              aria-label={t('library:clear_search')}
+              onclick={() => (typed = '')}
+            >
+              <IconXmark />
+              <Tooltip style="right:0;white-space:nowrap">{t('library:clear_search')}</Tooltip>
+            </button>
+          {/if}
+        </div>
+        <button
+          type="button"
+          bind:this={filtersButton}
+          class={[
+            'own-figures-filters-button',
+            'glass',
+            { 'own-figures-filters-button-open': filtersOpen },
+          ]}
+          aria-expanded={filtersOpen}
+          aria-controls="{id}-filters"
+          onclick={() => (filtersOpen = !filtersOpen)}
+        >
+          <IconFilter aria-hidden="true" />
+          <span class="own-figures-filters-word">{t('library:filters')}</span>
+          {#if chosen > 0}
+            <span class="own-figures-filters-count">{numbers.whole.format(chosen)}</span>
+          {/if}
+        </button>
+      </div>
+      {#if filtersOpen}
+        <LibraryFilters
+          id="{id}-filters"
+          {view}
+          game={appGame ?? 'genshin'}
+          sort={false}
+          onChange={(next) => (view = next)}
+          onClose={() => (filtersOpen = false)}
+          button={filtersButton}
+          {matching}
+        />
+      {/if}
+    </div>
+    {#if !filtersOpen && chosen > 0}
+      <div class="own-figures-chosen" bind:this={chosenLine}>
+        <div class="own-figures-chosen-chips">
+          {#each chosenChips as chip, index (chip.id)}
+            <Chip
+              removable
+              ariaLabel={t('library:remove_filter', { filter: chip.text })}
+              onclick={() => void removeChip(index, chip.next)}
+            >
+              {chip.text}
+            </Chip>
+          {/each}
+        </div>
+        <button
+          type="button"
+          class="own-figures-clear"
+          onclick={() => void showFromGone(withoutFilters(view))}
+        >
+          {t('library:clear')}
+        </button>
+      </div>
+    {/if}
     <div class="own-figures-toolbar">
       {@render period()}
       {#if orderable}
@@ -287,374 +472,409 @@
     {#if away !== null}
       <div class="own-figures-offline" role="status"><IconWifi /> {away}</div>
     {/if}
-    {#if totals !== null}
-      <section
-        class={['own-figures-card', 'own-figures-summary', 'glass-plain']}
-        aria-label={t('own_songs:totals_title')}
-      >
-        <div class="own-figures-summary-chart">
-          {#snippet allHead()}
-            {@render daysTotal(allDaysTotal)}
-          {/snippet}
-          <DownloadsChart
-            days={allDays}
-            title={t('own_songs:totals_title')}
-            head={allDaysTotal > 0 ? allHead : undefined}
-          />
+    {#if factsMissing === 'failed'}
+      <Card class="own-figures-alone" glass gap="0.8rem" padding="1.25rem 1.375rem">
+        <div class="own-figures-line">
+          <div class="own-figures-state" role="status">{t('publish:facts_unknown')}</div>
+          <AppButton
+            onclick={() => {
+              const service = music.service;
+              if (service !== null) void facts.read(service, changes);
+            }}
+          >
+            {t('library:try_again')}
+          </AppButton>
         </div>
-        <div class="own-figures-strip">
-          <span class="own-figures-fact">
-            <IconMusic aria-hidden="true" />
-            {t('own_songs:songs_count', {
-              count: totals.songs,
-              number: numbers.whole.format(totals.songs),
-            })}
-          </span>
-          {#if average === null}
-            <span class={['own-figures-fact', 'own-figures-muted']}>
-              <IconStar aria-hidden="true" />
-              {t('own_songs:no_reviews')}
-            </span>
-          {:else}
-            <span
-              class="own-figures-fact"
-              role="img"
-              aria-label={t('own_songs:review_label', {
-                count: totals.reviews,
-                number: numbers.whole.format(totals.reviews),
-                average: numbers.average.format(average),
-              })}
-            >
-              <IconStar class="own-figures-star" />
-              {numbers.average.format(average)}
-              <span class="own-figures-muted">
-                {t('library_song:reviews_count', {
-                  count: totals.reviews,
-                  number: numbers.whole.format(totals.reviews),
-                })}
-              </span>
-            </span>
+      </Card>
+    {:else if factsMissing === 'loading'}
+      <!-- The facts a chosen filter needs are on their way: the search's spinner says so. -->
+      <div class="own-figures-waiting" aria-busy="true"></div>
+    {:else if matched.length === 0}
+      <Card class="own-figures-alone" glass gap="0.8rem" padding="1.25rem 1.375rem">
+        <div role="status">{noneText}</div>
+        <div class="own-figures-buttons">
+          {#if chosen > 0}
+            <AppButton onclick={() => void showFromGone(withoutFilters(view))}>
+              {t('library:clear_filters')}
+            </AppButton>
           {/if}
-          <span class={['own-figures-fact', { 'own-figures-muted': totals.remixes === 0 }]}>
-            <IconRemix aria-hidden="true" />
-            {totals.remixes === 0
-              ? t('own_songs:no_remixes')
-              : t('own_songs:remixes_count', {
-                  count: totals.remixes,
-                  number: numbers.whole.format(totals.remixes),
-                })}
-          </span>
-          <span class="own-figures-fact">
-            <IconDownload aria-hidden="true" />
-            {t('own_songs:downloads_in_all', {
-              count: totals.downloads,
-              number: numbers.whole.format(totals.downloads),
-            })}
-          </span>
+          {#if !view.allGames && otherGames}
+            <AppButton onclick={() => void showFromGone({ ...view, allGames: true })}>
+              {t('library:show_all_games')}
+            </AppButton>
+          {/if}
         </div>
-      </section>
-      <!-- The service gives at most so many songs, the newest: the totals are of those. -->
-      {#if shown.songs.length >= OWN_PUBLISHED_LIST_MAX}
-        <div class="own-figures-muted own-figures-newest">
-          {t('own_songs:totals_newest', {
-            count: OWN_PUBLISHED_LIST_MAX,
-            number: numbers.whole.format(OWN_PUBLISHED_LIST_MAX),
-          })}
-        </div>
-      {/if}
-    {/if}
-    <ul class="own-figures-songs" aria-label={t('own_songs:page_title')} bind:this={list}>
-      {#each listed as song (song.id)}
-        {@const downloads = downloadsOf(song)}
-        {@const lately = daysTotalOf(song.downloadsByDay)}
-        {@const reviews = song.reviews}
-        {@const hidden = song.state === 'hidden'}
-        {@const otherGame =
-          song.game !== undefined && appGame !== null && song.game !== appGame ? song.game : null}
-        {@const artist = song.artist ?? null}
-        {@const open = opened.has(song.id)}
-        {@const trend = barsOf(chartOf(song.downloadsByDay).days, TREND_WIDTH, TREND_HEIGHT)}
-        <li
-          class={[
-            'own-figures-card',
-            'own-figures-song',
-            'glass-plain',
-            { 'own-figures-song-hidden': hidden },
-          ]}
-          data-own-song={song.id}
+      </Card>
+    {:else}
+      {#if totals !== null}
+        <section
+          class={['own-figures-card', 'own-figures-summary', 'glass-plain']}
+          aria-label={t('own_songs:totals_title')}
         >
-          <div class="own-figures-head">
-            <div class="own-figures-title-block">
-              <div class="own-figures-title-line">
-                <h2 class="own-figures-title" tabindex="-1">
-                  {#if song.state === 'public'}
-                    <AppLink class="own-figures-title-link" href={songPageOf(song)}>
-                      {song.title}
-                    </AppLink>
-                  {:else}
-                    {song.title}
-                  {/if}
-                </h2>
-                {#if hidden}
-                  <span class="own-figures-pill">
-                    <IconTriangleAlert aria-hidden="true" />
-                    {t('own_songs:state_hidden')}
-                  </span>
-                {/if}
-              </div>
-              {#if otherGame !== null || artist !== null || song.publishedAt !== undefined}
-                <div class="own-figures-sub">
-                  {#if otherGame !== null}
-                    <span
-                      class={['own-figures-game', hasTooltip(true)]}
-                      role="note"
-                      aria-label={t('library:other_game', { app: APP_NAMES[otherGame] })}
-                    >
-                      {GAME_MARKS[otherGame]}
-                      <Tooltip style="left:0;width:max-content;max-width:14rem">
-                        {t('library:other_game', { app: APP_NAMES[otherGame] })}
-                      </Tooltip>
-                    </span>
-                  {/if}
-                  {#if artist !== null}
-                    <span class="own-figures-artist">{artist}</span>
-                  {/if}
-                  {#if song.publishedAt !== undefined}
-                    <span class="own-figures-published">
-                      {t('own_songs:published_on', {
-                        date: numbers.date.format(song.publishedAt),
-                      })}
-                    </span>
-                  {/if}
-                </div>
-              {/if}
-            </div>
-            <div class="own-figures-more">
-              <OwnSongMenu {song} unavailable={away} onGone={() => figures.remove(song.id)} />
-            </div>
+          <div class="own-figures-summary-chart">
+            {#snippet allHead()}
+              {@render daysTotal(allDaysTotal)}
+            {/snippet}
+            <DownloadsChart
+              days={allDays}
+              title={t('own_songs:totals_title')}
+              head={allDaysTotal > 0 ? allHead : undefined}
+            />
           </div>
-          {#if hidden}
-            <p class="own-figures-hidden">
-              {#if song.hiddenFor !== null}
-                {t(`account:song_hidden_reason.${song.hiddenFor}`)}
-              {/if}
-              {t('own_songs:hidden_until')}
-            </p>
-          {/if}
-          <!-- Its totals since it was published, then its Downloads of the days the charts show as
-               a small chart, which opens the details. -->
-          <div class="own-figures-row">
-            <div class="own-figures-facts">
+          <div class="own-figures-strip">
+            <span class="own-figures-fact">
+              <IconMusic aria-hidden="true" />
+              {t('own_songs:songs_count', {
+                count: totals.songs,
+                number: numbers.whole.format(totals.songs),
+              })}
+            </span>
+            {#if average === null}
+              <span class={['own-figures-fact', 'own-figures-muted']}>
+                <IconStar aria-hidden="true" />
+                {t('own_songs:no_reviews')}
+              </span>
+            {:else}
               <span
                 class="own-figures-fact"
                 role="img"
-                aria-label={t('library:downloads', {
-                  count: downloads,
-                  number: numbers.whole.format(downloads),
+                aria-label={t('own_songs:review_label', {
+                  count: totals.reviews,
+                  number: numbers.whole.format(totals.reviews),
+                  average: numbers.average.format(average),
                 })}
               >
-                <IconDownload />
-                <span class="own-figures-value">{numbers.whole.format(downloads)}</span>
-              </span>
-              {#if reviews.count === 0 || reviews.overall === null}
-                <span class={['own-figures-fact', 'own-figures-muted']}>
-                  <IconStar aria-hidden="true" />
-                  {t('own_songs:no_reviews')}
+                <IconStar class="own-figures-star" />
+                {numbers.average.format(average)}
+                <span class="own-figures-muted">
+                  {t('library_song:reviews_count', {
+                    count: totals.reviews,
+                    number: numbers.whole.format(totals.reviews),
+                  })}
                 </span>
-              {:else}
+              </span>
+            {/if}
+            <span class={['own-figures-fact', { 'own-figures-muted': totals.remixes === 0 }]}>
+              <IconRemix aria-hidden="true" />
+              {totals.remixes === 0
+                ? t('own_songs:no_remixes')
+                : t('own_songs:remixes_count', {
+                    count: totals.remixes,
+                    number: numbers.whole.format(totals.remixes),
+                  })}
+            </span>
+            <span class="own-figures-fact">
+              <IconDownload aria-hidden="true" />
+              {t('own_songs:downloads_in_all', {
+                count: totals.downloads,
+                number: numbers.whole.format(totals.downloads),
+              })}
+            </span>
+          </div>
+        </section>
+        <!-- The service gives at most so many songs, the newest: the totals are of those. -->
+        {#if shown.songs.length >= OWN_PUBLISHED_LIST_MAX}
+          <div class="own-figures-muted own-figures-newest">
+            {t('own_songs:totals_newest', {
+              count: OWN_PUBLISHED_LIST_MAX,
+              number: numbers.whole.format(OWN_PUBLISHED_LIST_MAX),
+            })}
+          </div>
+        {/if}
+      {/if}
+      <ul class="own-figures-songs" aria-label={t('own_songs:page_title')} bind:this={list}>
+        {#each listed as song (song.id)}
+          {@const downloads = downloadsOf(song)}
+          {@const lately = daysTotalOf(song.downloadsByDay)}
+          {@const reviews = song.reviews}
+          {@const hidden = song.state === 'hidden'}
+          {@const otherGame =
+            song.game !== undefined && appGame !== null && song.game !== appGame ? song.game : null}
+          {@const artist = song.artist ?? null}
+          {@const open = opened.has(song.id)}
+          {@const trend = barsOf(chartOf(song.downloadsByDay).days, TREND_WIDTH, TREND_HEIGHT)}
+          <li
+            class={[
+              'own-figures-card',
+              'own-figures-song',
+              'glass-plain',
+              { 'own-figures-song-hidden': hidden },
+            ]}
+            data-own-song={song.id}
+          >
+            <div class="own-figures-head">
+              <div class="own-figures-title-block">
+                <div class="own-figures-title-line">
+                  <h2 class="own-figures-title" tabindex="-1">
+                    {#if song.state === 'public'}
+                      <AppLink class="own-figures-title-link" href={songPageOf(song)}>
+                        {song.title}
+                      </AppLink>
+                    {:else}
+                      {song.title}
+                    {/if}
+                  </h2>
+                  {#if hidden}
+                    <span class="own-figures-pill">
+                      <IconTriangleAlert aria-hidden="true" />
+                      {t('own_songs:state_hidden')}
+                    </span>
+                  {/if}
+                </div>
+                {#if otherGame !== null || artist !== null || song.publishedAt !== undefined}
+                  <div class="own-figures-sub">
+                    {#if otherGame !== null}
+                      <span
+                        class={['own-figures-game', hasTooltip(true)]}
+                        role="note"
+                        aria-label={t('library:other_game', { app: APP_NAMES[otherGame] })}
+                      >
+                        {GAME_MARKS[otherGame]}
+                        <Tooltip style="left:0;width:max-content;max-width:14rem">
+                          {t('library:other_game', { app: APP_NAMES[otherGame] })}
+                        </Tooltip>
+                      </span>
+                    {/if}
+                    {#if artist !== null}
+                      <span class="own-figures-artist">{artist}</span>
+                    {/if}
+                    {#if song.publishedAt !== undefined}
+                      <span class="own-figures-published">
+                        {t('own_songs:published_on', {
+                          date: numbers.date.format(song.publishedAt),
+                        })}
+                      </span>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+              <div class="own-figures-more">
+                <OwnSongMenu {song} unavailable={away} onGone={() => figures.remove(song.id)} />
+              </div>
+            </div>
+            {#if hidden}
+              <p class="own-figures-hidden">
+                {#if song.hiddenFor !== null}
+                  {t(`account:song_hidden_reason.${song.hiddenFor}`)}
+                {/if}
+                {t('own_songs:hidden_until')}
+              </p>
+            {/if}
+            <!-- Its totals since it was published, then its Downloads of the days the charts show as
+               a small chart, which opens the details. -->
+            <div class="own-figures-row">
+              <div class="own-figures-facts">
                 <span
                   class="own-figures-fact"
                   role="img"
-                  aria-label={t('own_songs:review_label', {
-                    count: reviews.count,
-                    number: numbers.whole.format(reviews.count),
-                    average: numbers.average.format(reviews.overall),
+                  aria-label={t('library:downloads', {
+                    count: downloads,
+                    number: numbers.whole.format(downloads),
                   })}
                 >
-                  <IconStar class="own-figures-star" />
-                  <span class="own-figures-value">{numbers.average.format(reviews.overall)}</span>
-                  <span class="own-figures-muted">
-                    {t('own_songs:reviews_short', {
+                  <IconDownload />
+                  <span class="own-figures-value">{numbers.whole.format(downloads)}</span>
+                </span>
+                {#if reviews.count === 0 || reviews.overall === null}
+                  <span class={['own-figures-fact', 'own-figures-muted']}>
+                    <IconStar aria-hidden="true" />
+                    {t('own_songs:no_reviews')}
+                  </span>
+                {:else}
+                  <span
+                    class="own-figures-fact"
+                    role="img"
+                    aria-label={t('own_songs:review_label', {
                       count: reviews.count,
                       number: numbers.whole.format(reviews.count),
+                      average: numbers.average.format(reviews.overall),
                     })}
-                  </span>
-                </span>
-              {/if}
-              {#if song.remixes === 0}
-                <span
-                  class={['own-figures-fact', 'own-figures-muted']}
-                  role="img"
-                  aria-label={t('own_songs:remixes_count', {
-                    count: 0,
-                    number: numbers.whole.format(0),
-                  })}
-                >
-                  <IconRemix />
-                  <span class="own-figures-value">{numbers.whole.format(0)}</span>
-                </span>
-              {:else}
-                <AppLink
-                  class="own-figures-fact own-figures-remixes"
-                  href={remixesOf(song.id)}
-                  aria-label={t('own_songs:show_remixes_of', { title: song.title })}
-                >
-                  <IconRemix aria-hidden="true" />
-                  <span class="own-figures-value">{numbers.whole.format(song.remixes)}</span>
-                </AppLink>
-              {/if}
-            </div>
-            <button
-              type="button"
-              class={['own-figures-trend', { 'own-figures-trend-open': open }]}
-              aria-expanded={open}
-              aria-controls="{id}-{song.id}"
-              aria-label={t('own_songs:details_of', { title: song.title })}
-              onclick={() => (open ? opened.delete(song.id) : opened.add(song.id))}
-            >
-              <svg
-                aria-hidden="true"
-                class="own-figures-trend-svg"
-                width={TREND_WIDTH}
-                height={TREND_HEIGHT}
-                viewBox="0 0 {TREND_WIDTH} {TREND_HEIGHT}"
-                preserveAspectRatio="none"
-              >
-                {#each trend as bar, index (index)}
-                  {#if bar.height > 0}
-                    <path class="own-figures-trend-bar" d={barPath(bar)} />
-                  {/if}
-                {/each}
-                <line
-                  class="own-figures-trend-base"
-                  x1="0"
-                  x2={TREND_WIDTH}
-                  y1={TREND_HEIGHT - 0.5}
-                  y2={TREND_HEIGHT - 0.5}
-                />
-              </svg>
-              <IconChevronDown aria-hidden="true" class="own-figures-chevron" />
-            </button>
-          </div>
-          {#if open}
-            <div class="own-figures-details" id="{id}-{song.id}">
-              <section class="own-figures-part own-figures-downloads">
-                <h3 class="own-figures-part-title">{t('own_songs:downloads')}</h3>
-                {#snippet songHead()}
-                  {@render daysTotal(lately)}
-                {/snippet}
-                <DownloadsChart
-                  days={song.downloadsByDay}
-                  title={song.title}
-                  head={lately > 0 ? songHead : undefined}
-                />
-                {#if downloads > 0}
-                  <!-- Who downloaded it since it was published, each part a small pill. -->
-                  <span class="own-figures-split">
-                    <span class="own-figures-split-part">
-                      {t('own_songs:signed_in_count', {
-                        count: song.downloads.signedIn,
-                        number: numbers.whole.format(song.downloads.signedIn),
-                      })}
-                    </span>
-                    <span class="own-figures-split-part">
-                      {t('own_songs:not_signed_in_count', {
-                        count: song.downloads.signedOut,
-                        number: numbers.whole.format(song.downloads.signedOut),
+                  >
+                    <IconStar class="own-figures-star" />
+                    <span class="own-figures-value">{numbers.average.format(reviews.overall)}</span>
+                    <span class="own-figures-muted">
+                      {t('own_songs:reviews_short', {
+                        count: reviews.count,
+                        number: numbers.whole.format(reviews.count),
                       })}
                     </span>
                   </span>
                 {/if}
-              </section>
-              <section class="own-figures-part own-figures-reviews">
-                <h3 class="own-figures-part-title">{t('library_song:reviews')}</h3>
-                {#if reviews.count === 0 || reviews.overall === null}
-                  <div class="own-figures-muted">{t('own_songs:no_reviews')}</div>
+                {#if song.remixes === 0}
+                  <span
+                    class={['own-figures-fact', 'own-figures-muted']}
+                    role="img"
+                    aria-label={t('own_songs:remixes_count', {
+                      count: 0,
+                      number: numbers.whole.format(0),
+                    })}
+                  >
+                    <IconRemix />
+                    <span class="own-figures-value">{numbers.whole.format(0)}</span>
+                  </span>
                 {:else}
-                  <div class="own-figures-review-head">
-                    <div class="own-figures-average">
-                      <span
-                        class="own-figures-average-number"
-                        role="img"
-                        aria-label={t('library_song:average_stars', {
-                          average: numbers.average.format(reviews.overall),
+                  <AppLink
+                    class="own-figures-fact own-figures-remixes"
+                    href={remixesOf(song.id)}
+                    aria-label={t('own_songs:show_remixes_of', { title: song.title })}
+                  >
+                    <IconRemix aria-hidden="true" />
+                    <span class="own-figures-value">{numbers.whole.format(song.remixes)}</span>
+                  </AppLink>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class={['own-figures-trend', { 'own-figures-trend-open': open }]}
+                aria-expanded={open}
+                aria-controls="{id}-{song.id}"
+                aria-label={t('own_songs:details_of', { title: song.title })}
+                onclick={() => (open ? opened.delete(song.id) : opened.add(song.id))}
+              >
+                <svg
+                  aria-hidden="true"
+                  class="own-figures-trend-svg"
+                  width={TREND_WIDTH}
+                  height={TREND_HEIGHT}
+                  viewBox="0 0 {TREND_WIDTH} {TREND_HEIGHT}"
+                  preserveAspectRatio="none"
+                >
+                  {#each trend as bar, index (index)}
+                    {#if bar.height > 0}
+                      <path class="own-figures-trend-bar" d={barPath(bar)} />
+                    {/if}
+                  {/each}
+                  <line
+                    class="own-figures-trend-base"
+                    x1="0"
+                    x2={TREND_WIDTH}
+                    y1={TREND_HEIGHT - 0.5}
+                    y2={TREND_HEIGHT - 0.5}
+                  />
+                </svg>
+                <IconChevronDown aria-hidden="true" class="own-figures-chevron" />
+              </button>
+            </div>
+            {#if open}
+              <div class="own-figures-details" id="{id}-{song.id}">
+                <section class="own-figures-part own-figures-downloads">
+                  <h3 class="own-figures-part-title">{t('own_songs:downloads')}</h3>
+                  {#snippet songHead()}
+                    {@render daysTotal(lately)}
+                  {/snippet}
+                  <DownloadsChart
+                    days={song.downloadsByDay}
+                    title={song.title}
+                    head={lately > 0 ? songHead : undefined}
+                  />
+                  {#if downloads > 0}
+                    <!-- Who downloaded it since it was published, each part a small pill. -->
+                    <span class="own-figures-split">
+                      <span class="own-figures-split-part">
+                        {t('own_songs:signed_in_count', {
+                          count: song.downloads.signedIn,
+                          number: numbers.whole.format(song.downloads.signedIn),
                         })}
-                      >
-                        <IconStar />
-                        {numbers.average.format(reviews.overall)}
                       </span>
-                      <span class="own-figures-muted own-figures-count">
-                        {t('library_song:reviews_count', {
-                          count: reviews.count,
-                          number: numbers.whole.format(reviews.count),
+                      <span class="own-figures-split-part">
+                        {t('own_songs:not_signed_in_count', {
+                          count: song.downloads.signedOut,
+                          number: numbers.whole.format(song.downloads.signedOut),
                         })}
                       </span>
-                    </div>
-                    <ul class="own-figures-spread" aria-label={t('library_song:spread_label')}>
-                      {#each spreadBars(song.reviewSpread) as bar (bar.stars)}
-                        <li
-                          class="own-figures-spread-row"
-                          aria-label={t('library_song:spread_row', {
-                            stars: numbers.whole.format(bar.stars),
-                            number: numbers.whole.format(bar.given),
+                    </span>
+                  {/if}
+                </section>
+                <section class="own-figures-part own-figures-reviews">
+                  <h3 class="own-figures-part-title">{t('library_song:reviews')}</h3>
+                  {#if reviews.count === 0 || reviews.overall === null}
+                    <div class="own-figures-muted">{t('own_songs:no_reviews')}</div>
+                  {:else}
+                    <div class="own-figures-review-head">
+                      <div class="own-figures-average">
+                        <span
+                          class="own-figures-average-number"
+                          role="img"
+                          aria-label={t('library_song:average_stars', {
+                            average: numbers.average.format(reviews.overall),
                           })}
                         >
-                          <span class="own-figures-spread-stars" aria-hidden="true">
-                            {numbers.whole.format(bar.stars)}
-                            <IconStar />
-                          </span>
-                          <span class="own-figures-bar" aria-hidden="true">
-                            <span class="own-figures-bar-fill" style="width:{bar.share * 100}%"
-                            ></span>
-                          </span>
-                          <span class="own-figures-spread-given" aria-hidden="true">
-                            {numbers.whole.format(bar.given)}
-                          </span>
-                        </li>
-                      {/each}
-                    </ul>
-                  </div>
-                  <div class="own-figures-scores">
-                    {#each [{ id: 'accuracy', name: t('library_song:accuracy'), value: reviews.accuracy }, { id: 'playability', name: t('library_song:playability'), value: reviews.playability }] as score (score.id)}
-                      <div class="own-figures-score">
-                        <span class="own-figures-score-name">{score.name}</span>
-                        {#if score.value === null}
-                          <span class="own-figures-muted">{t('own_songs:not_rated')}</span>
-                        {:else}
-                          <span class="own-figures-bar" aria-hidden="true">
-                            <span
-                              class="own-figures-bar-fill"
-                              style="width:{(score.value / 5) * 100}%"
-                            ></span>
-                          </span>
-                          <span class="own-figures-score-value">
-                            {numbers.average.format(score.value)}
-                          </span>
-                        {/if}
+                          <IconStar />
+                          {numbers.average.format(reviews.overall)}
+                        </span>
+                        <span class="own-figures-muted own-figures-count">
+                          {t('library_song:reviews_count', {
+                            count: reviews.count,
+                            number: numbers.whole.format(reviews.count),
+                          })}
+                        </span>
                       </div>
-                    {/each}
-                  </div>
-                {/if}
-              </section>
-            </div>
+                      <ul class="own-figures-spread" aria-label={t('library_song:spread_label')}>
+                        {#each spreadBars(song.reviewSpread) as bar (bar.stars)}
+                          <li
+                            class="own-figures-spread-row"
+                            aria-label={t('library_song:spread_row', {
+                              stars: numbers.whole.format(bar.stars),
+                              number: numbers.whole.format(bar.given),
+                            })}
+                          >
+                            <span class="own-figures-spread-stars" aria-hidden="true">
+                              {numbers.whole.format(bar.stars)}
+                              <IconStar />
+                            </span>
+                            <span class="own-figures-bar" aria-hidden="true">
+                              <span class="own-figures-bar-fill" style="width:{bar.share * 100}%"
+                              ></span>
+                            </span>
+                            <span class="own-figures-spread-given" aria-hidden="true">
+                              {numbers.whole.format(bar.given)}
+                            </span>
+                          </li>
+                        {/each}
+                      </ul>
+                    </div>
+                    <div class="own-figures-scores">
+                      {#each [{ id: 'accuracy', name: t('library_song:accuracy'), value: reviews.accuracy }, { id: 'playability', name: t('library_song:playability'), value: reviews.playability }] as score (score.id)}
+                        <div class="own-figures-score">
+                          <span class="own-figures-score-name">{score.name}</span>
+                          {#if score.value === null}
+                            <span class="own-figures-muted">{t('own_songs:not_rated')}</span>
+                          {:else}
+                            <span class="own-figures-bar" aria-hidden="true">
+                              <span
+                                class="own-figures-bar-fill"
+                                style="width:{(score.value / 5) * 100}%"
+                              ></span>
+                            </span>
+                            <span class="own-figures-score-value">
+                              {numbers.average.format(score.value)}
+                            </span>
+                          {/if}
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                </section>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+      <!-- Stays once all are shown, so that it can say so. -->
+      {#if matched.length > PAGE_SIZE}
+        <div class="own-figures-line own-figures-more-songs">
+          <span class="own-figures-muted" role="status">
+            {t('own_songs:shown_of', {
+              count: matched.length,
+              shown: numbers.whole.format(listed.length),
+              number: numbers.whole.format(matched.length),
+            })}
+          </span>
+          {#if listed.length < matched.length}
+            <AppButton onclick={() => void showMore()}>{t('own_songs:show_more')}</AppButton>
           {/if}
-        </li>
-      {/each}
-    </ul>
-    <!-- Stays once all are shown, so that it can say so. -->
-    {#if shown.songs.length > PAGE_SIZE}
-      <div class="own-figures-line own-figures-more-songs">
-        <span class="own-figures-muted" role="status">
-          {t('own_songs:shown_of', {
-            count: shown.songs.length,
-            shown: numbers.whole.format(listed.length),
-            number: numbers.whole.format(shown.songs.length),
-          })}
-        </span>
-        {#if listed.length < shown.songs.length}
-          <AppButton onclick={() => void showMore()}>{t('own_songs:show_more')}</AppButton>
-        {/if}
-      </div>
+        </div>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -756,6 +976,215 @@
     gap: 0.375rem 0.625rem;
     font-size: 0.875rem;
     font-weight: 600;
+  }
+
+  /* The Song Library's search and Filters, drawn as its own (LibraryPage.svelte, which keeps its
+     copy: on a phone held sideways its header's parts and these share one line). Positioned and
+     over the cards, for the filters' panel that floats under them. */
+  .own-figures-top {
+    position: relative;
+    z-index: 6;
+  }
+
+  .own-figures-search-row {
+    display: flex;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .own-figures-search,
+  .own-figures-filters-button {
+    box-sizing: border-box;
+    height: 3.25rem;
+    border: 1px solid color-mix(in srgb, var(--primary-text) 16%, transparent);
+    border-radius: 0.75rem;
+  }
+
+  .own-figures-search {
+    display: flex;
+    flex: 1 1 13.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0 0.375rem 0 1rem;
+  }
+
+  .own-figures-search-on {
+    border-color: var(--icon-color);
+  }
+
+  .own-figures-search:focus-within {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  .own-figures-search-glass {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    color: var(--icon-color);
+    font-size: 1.375rem;
+  }
+
+  .own-figures-search-glass :global(.own-figures-spinner) {
+    animation: own-figures-spin 1.2s linear infinite;
+  }
+
+  @keyframes own-figures-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .own-figures-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: none;
+    outline: none;
+    background-color: transparent;
+    color: inherit;
+    font-size: 1.125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  .own-figures-search input::placeholder {
+    color: inherit;
+    opacity: 0.8;
+  }
+
+  .own-figures-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .own-figures-search-clear {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: none;
+    border-radius: 0.5rem;
+    background-color: transparent;
+    color: inherit;
+    font-size: 1.25rem;
+    cursor: pointer;
+  }
+
+  .own-figures-filters-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0 1.125rem;
+    color: inherit;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .own-figures-filters-button :global(svg) {
+    flex-shrink: 0;
+    font-size: 1.25rem;
+  }
+
+  .own-figures-filters-button-open {
+    border-color: var(--icon-color);
+  }
+
+  .own-figures-filters-count {
+    min-width: 1.375rem;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background-color: var(--icon-color);
+    color: var(--icon-color-text);
+    font-size: 0.8125rem;
+    font-weight: 800;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1.375rem;
+    text-align: center;
+  }
+
+  .own-figures-filters-button:focus-visible,
+  .own-figures-search-clear:focus-visible,
+  .own-figures-clear:focus-visible {
+    outline: 2px solid var(--icon-color);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .own-figures-search-clear:hover,
+    .own-figures-clear:hover {
+      filter: brightness(1.1);
+    }
+
+    .own-figures-filters-button:hover {
+      background-color: var(--glass-hover);
+    }
+  }
+
+  /* The chosen filters while the panel is closed, on one line: it scrolls sideways rather than
+     grow. Upright, height is not what runs out: they wrap rather than scroll. */
+  .own-figures-chosen {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    margin-top: -0.25rem;
+  }
+
+  .own-figures-chosen-chips {
+    display: flex;
+    flex: 1;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.125rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .own-figures-chosen-chips :global(.chip) {
+    max-width: 16rem;
+  }
+
+  .own-figures-clear {
+    flex-shrink: 0;
+    min-height: 2.75rem;
+    padding: 0 0.625rem;
+    border: none;
+    border-radius: 0.5rem;
+    background-color: transparent;
+    color: var(--background-text);
+    font-size: 0.96875rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+  }
+
+  @media screen and (orientation: portrait) {
+    .own-figures-chosen-chips {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+  }
+
+  /* As tall as the card of totals, while the facts a filter needs are read. */
+  .own-figures-waiting {
+    min-height: 12.6875rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .own-figures-search-glass :global(.own-figures-spinner) {
+      animation: none;
+    }
   }
 
   /* A card as the Song Library's (SongCard.svelte) and the account page's: the glass with the App's
@@ -1278,6 +1707,41 @@
   @media only screen and (max-width: 920px) {
     .own-figures {
       gap: 0.75rem;
+    }
+
+    /* Filters is its icon, its word kept for screen readers, as in the Song Library. */
+    .own-figures-search-row {
+      gap: 0.625rem;
+    }
+
+    .own-figures-search input {
+      font-size: 1rem;
+    }
+
+    .own-figures-filters-button {
+      position: relative;
+      justify-content: center;
+      width: 3.25rem;
+      padding: 0;
+    }
+
+    .own-figures-filters-button :global(svg) {
+      font-size: 1.375rem;
+    }
+
+    .own-figures-filters-word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .own-figures-filters-count {
+      position: absolute;
+      top: -0.375rem;
+      right: -0.375rem;
     }
 
     .own-figures :global(.app-button:not(:where(.floating-dropdown-children *))) {

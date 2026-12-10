@@ -2115,6 +2115,7 @@
     "review_label+other": "Média: {{average}} de 5 estrelas, de {{number}} avaliações",
     "see_figures": "Ver números",
     "none": "Você ainda não publicou nenhuma música. Para publicar uma, abra o menu \"⋯\" de uma das suas músicas em Tocar e praticar ou no compositor e escolha \"{{action}}\".",
+    "none_this_game": "Você ainda não publicou nenhuma música para o {{app}}.",
     "open_library": "Abrir a Biblioteca de músicas",
     "offline": "Você está offline. Os números das suas músicas precisam de conexão.",
     "not_on_device": "Não está entre suas músicas neste dispositivo",

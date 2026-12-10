@@ -2098,6 +2098,7 @@
     "review_label+other": "Ortalama: 5 yıldız üzerinden {{average}}, {{number}} değerlendirmeden",
     "see_figures": "Rakamları gör",
     "none": "Henüz bir şarkı yayınlamadınız. Yayınlamak için Çal ve Pratik Yap sayfasında ya da besteleyicide şarkılarınızdan birinin \"⋯\" menüsünü açın ve \"{{action}}\" seçeneğini seçin.",
+    "none_this_game": "Henüz {{app}} için bir şarkı yayınlamadınız.",
     "open_library": "Şarkı Kütüphanesini aç",
     "offline": "Çevrimdışısınız. Şarkılarınızın rakamları için bağlantı gerekir.",
     "not_on_device": "Bu cihazdaki şarkılarınız arasında yok",

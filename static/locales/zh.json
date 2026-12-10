@@ -2081,6 +2081,7 @@
     "review_label+other": "平均：{{average}} 星（满分 5 星），共 {{number}} 条评价",
     "see_figures": "查看数据",
     "none": "你还没有发布过歌曲。要发布歌曲，请在“演奏与练习”或编曲器中打开你的一首歌曲的“⋯”菜单，然后选择“{{action}}”。",
+    "none_this_game": "你还没有发布过 {{app}} 的歌曲。",
     "open_library": "打开曲库",
     "offline": "您处于离线状态。查看歌曲数据需要网络连接。",
     "not_on_device": "不在这台设备上的歌曲中",

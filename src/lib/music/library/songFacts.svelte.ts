@@ -12,6 +12,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { songService } from '$core/Services/SongService';
 import type { SongStorable } from '$core/Songs/Song.svelte';
 import { FITS_ONE_KEYBOARD_FROM, type Complexity, type LengthRange } from '../contract';
+import { lengthRangeOf } from './view';
 
 /** What the filters read of a song. */
 export interface SongFactsKnown {
@@ -19,22 +20,6 @@ export interface SongFactsKnown {
   readonly length: LengthRange;
   /** Whether one person can play it whole on one instrument, as the Song Library's filter reads it. */
   readonly playable: boolean;
-}
-
-/**
- * The ranges of length, from (inclusive) to (exclusive), as the service reads the Contract's
- * LENGTH_RANGES (the stand-in restates them as standIn.ts, LENGTH_RANGE_MS), so that a song of the
- * person's falls in the range the Song Library would put it in.
- */
-const LENGTH_FROM_MS: readonly (readonly [LengthRange, number])[] = [
-  ['over-5-min', 300_000],
-  ['3-to-5-min', 180_000],
-  ['1-to-3-min', 60_000],
-  ['under-1-min', 0],
-];
-
-function lengthOf(ms: number): LengthRange {
-  return LENGTH_FROM_MS.find(([, from]) => ms >= from)?.[0] ?? 'under-1-min';
 }
 
 /**
@@ -101,7 +86,7 @@ export function workOut(
                     ? null
                     : {
                         complexity: worked.complexity,
-                        length: lengthOf(worked.lengthMs),
+                        length: lengthRangeOf(worked.lengthMs),
                         playable: worked.keyboardFit >= FITS_ONE_KEYBOARD_FROM,
                       },
               });

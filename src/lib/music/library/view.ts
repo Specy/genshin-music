@@ -72,6 +72,23 @@ export const ADDRESS_NAMES = {
   madeFrom: 'madeFrom',
 } as const;
 
+/**
+ * The ranges of length, from (inclusive) to (exclusive), as the service reads the Contract's
+ * LENGTH_RANGES (the stand-in restates them as standIn.ts, LENGTH_RANGE_MS), so that a song read
+ * in the App falls in the range the Song Library would put it in.
+ */
+const LENGTH_FROM_MS: readonly (readonly [LengthRange, number])[] = [
+  ['over-5-min', 300_000],
+  ['3-to-5-min', 180_000],
+  ['1-to-3-min', 60_000],
+  ['under-1-min', 0],
+];
+
+/** The Contract's range of length that a song `ms` long falls in. */
+export function lengthRangeOf(ms: number): LengthRange {
+  return LENGTH_FROM_MS.find(([, from]) => ms >= from)?.[0] ?? 'under-1-min';
+}
+
 /** The filters a person chooses values of, each a list in which none chosen means all. */
 export type ListFilter = 'kinds' | 'complexity' | 'lengths' | 'instruments' | 'categories';
 

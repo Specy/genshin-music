@@ -2115,6 +2115,7 @@
     "review_label+other": "Media: {{average}} stelle su 5, da {{number}} recensioni",
     "see_figures": "Vedi i dati",
     "none": "Non hai ancora pubblicato nessun brano. Per pubblicarne uno, apri il menu \"⋯\" di un tuo brano in Suona ed esercitati o nel compositore e scegli \"{{action}}\".",
+    "none_this_game": "Non hai ancora pubblicato nessun brano per {{app}}.",
     "open_library": "Apri la Libreria dei brani",
     "offline": "Sei offline. I dati dei tuoi brani hanno bisogno di una connessione.",
     "not_on_device": "Non è tra i tuoi brani su questo dispositivo",

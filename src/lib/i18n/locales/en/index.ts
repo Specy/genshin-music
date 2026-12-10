@@ -2922,6 +2922,9 @@ export const i18n_en = {
     // When the person has published no song. action is the name of the menu item, "Publish to the
     // Song Library", already translated.
     none: 'You haven\'t published a song yet. In Play & Practice or the Composer, open a song\'s "⋯" menu and choose "{{action}}".',
+    // On the account card, when every song the person published is for the other game: app is this
+    // app's name, such as "Sky Music".
+    none_this_game: "You haven't published a song for {{app}} yet.",
     open_library: 'Open the Song Library',
     offline: "You're offline. Reconnect to see your song stats.",
     // Beside "Publish again" in the menu of a published song, when the person's own song that was

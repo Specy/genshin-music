@@ -41,14 +41,13 @@
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
   import { MINI_PLAYER_TOOLTIP, miniPlayerParts } from '../miniPlayerParts.svelte';
-  import LibraryFilters from './LibraryFilters.svelte';
+  import LibraryFilters, { chosenChipsOf } from './LibraryFilters.svelte';
   import LibraryPlaceholder from './LibraryPlaceholder.svelte';
   import LibraryEarlier from './LibraryEarlier.svelte';
   import SongCard from './SongCard.svelte';
   import ReaderCheck from './ReaderCheck.svelte';
   import SectionHeading from './SectionHeading.svelte';
   import { listenKeyOf } from './LibrarySongRow.svelte';
-  import { COMPLEXITY_WORDS } from './ComplexityMark.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { setPageVisited } from '$stores/PageVisitStore.svelte';
@@ -83,7 +82,7 @@
     withoutFilters,
     type LibraryView,
   } from '$lib/music/library/view';
-  import { language, t, tInstrument } from '$i18n/binding.svelte';
+  import { language, t } from '$i18n/binding.svelte';
   import { tabChosen } from '$lib/telemetry/surfaces';
   import { countFilterChange, SearchCount } from '$lib/music/library/libraryEvents';
 
@@ -666,58 +665,7 @@
   }
 
   /** The chosen filters, a chip for each group that has any, each taking its group away. */
-  const chosenChips = $derived.by(() => {
-    const list = new Intl.ListFormat(language(), { type: 'disjunction' });
-    const chips: { readonly id: string; readonly text: string; readonly next: LibraryView }[] = [];
-    // Set by a song's "Show all" of the songs made from it (the study, 3.8), never by the filters.
-    if (view.madeFrom !== '')
-      chips.push({
-        id: 'made-from',
-        text: t('library_song:made_from_filter'),
-        next: { ...view, madeFrom: '' },
-      });
-    if (view.allGames)
-      chips.push({ id: 'games', text: t('library:all_games'), next: { ...view, allGames: false } });
-    if (view.kinds.length > 0)
-      chips.push({
-        id: 'kinds',
-        text: list.format(view.kinds.map((kind) => t(`library:kind_${kind}`))),
-        next: { ...view, kinds: [] },
-      });
-    if (view.playable)
-      chips.push({
-        id: 'playable',
-        text: t('library:playable_on_one'),
-        next: { ...view, playable: false },
-      });
-    if (view.complexity.length > 0)
-      chips.push({
-        id: 'complexity',
-        text: list.format(
-          view.complexity.map((level) => t(`library:complexity_level.${COMPLEXITY_WORDS[level]}`))
-        ),
-        next: { ...view, complexity: [] },
-      });
-    if (view.lengths.length > 0)
-      chips.push({
-        id: 'lengths',
-        text: list.format(view.lengths.map((range) => t(`library:length_range.${range}`))),
-        next: { ...view, lengths: [] },
-      });
-    if (view.instruments.length > 0)
-      chips.push({
-        id: 'instruments',
-        text: list.format(view.instruments.map(tInstrument)),
-        next: { ...view, instruments: [] },
-      });
-    if (view.categories.length > 0)
-      chips.push({
-        id: 'categories',
-        text: list.format(view.categories.map((category) => t(`library:category.${category}`))),
-        next: { ...view, categories: [] },
-      });
-    return chips;
-  });
+  const chosenChips = $derived(chosenChipsOf(view));
 
   // The library layout's mini player shows this page's buttons for the song while it is open.
   miniPlayerParts.offerActions(() => miniActions);
