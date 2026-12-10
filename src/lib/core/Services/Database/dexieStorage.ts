@@ -1,0 +1,559 @@
+// The storage interfaces of songStorage.ts over the App's database through Dexie (appDatabase.ts):
+// each song is two records, its details (`songDetails`, what lists read) and its notes
+// (`songNotes`), and folders and themes are envelopes in `folderRecords` and `themeRecords` (plan:
+// docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, "Target shape" and task
+// 2.2). It holds players' songs: read the plan's task before changing anything here. It passes the
+// same contract as zangoStorage.ts (test/storageContract.ts), and behaves like it call for call
+// where the plan does not say otherwise (test/storageDifferential.test.ts).
+//
+// WAITING (R17). Every song method waits for the move from the v4 stores to be done
+// (MoveFromV4.moved()), every folder and theme method for its step A only; then it runs inside
+// `db.call()`, which opens the database and reopens it when it was closed under the call (F15).
+// Neither ever rejects for a failure of the open or of the move: they wait for Try again
+// (`retry()`). A call rejects only for an error of its own, or with StorageNewer. A missing or empty
+// id is answered at once, before anything is waited for or read (F16: Dexie refuses one).
+//
+// WHO SETS THE STATE: never this file. The guard of appDatabase.ts and the move set `status`.
+//
+// TRANSACTIONS (R3, F6). Each read or write is one Dexie transaction, and its body awaits Dexie
+// calls only. What is worked out from the song (`split`, the game) is worked out before it; what
+// needs the stored record (the order, `keepLibrary`) is worked out inside it, synchronously.
+// `each` is not one transaction: it reads the ids first, then each song in a call of its own.
+//
+// DELETION (R18). `remove` and `clear` delete in one transaction that touches the song stores (or
+// the one folder or theme store) and nothing else. Removing what was deleted from the v4 copy
+// (`fromCopyToo`, `copyToo`, D2) is the next task's: see `#deleting` below, the one place it hooks in.
+//
+// R4: only files of this folder import dexie. R7: the game and the known games are passed in;
+// nothing here knows the build, and nothing branches on a game's id.
+import type {Table} from "dexie"
+import {AppDatabase, type AppDatabaseOptions} from "./appDatabase"
+import {MoveFromV4, type MoveEvent, type MoveOptions} from "./moveFromV4"
+import {
+    join,
+    newId,
+    NOTE_FIELDS,
+    split,
+    type DerivedFields,
+    type FolderRecord,
+    type LightSong,
+    type SongDetailsRecord,
+    type StoredFields,
+    type ThemeRecord,
+    type WholeSong,
+} from "./songRecords"
+import {SongDamaged} from "./songStorage"
+import type {
+    ClearOptions,
+    Id,
+    Library,
+    LibraryOptions,
+    PutOptions,
+    RemoveOptions,
+    SongInfo,
+    SongStorage,
+    ValueStorage,
+} from "./songStorage"
+import type {SerializedSong} from "../../Songs/Song.svelte"
+import type {SerializedFolder} from "../../Folder"
+import type {SerializedTheme} from "../../theme/ThemeProvider.svelte"
+import {readSongLibrary, sameSongLibrary} from "../../Songs/songLibrary"
+import {storedSongType} from "../../Songs/songType"
+
+/** The three lists a library keeps. */
+export type ListName = "songs" | "folders" | "themes"
+
+/**
+ * What a library tells, for telemetry (task 2.8 wires it; nothing here imports telemetry):
+ * - the move's own events (MoveEvent), as the move tells them;
+ * - `invalidOrder`: a list was read with `records` records whose `order` is not a finite number.
+ *   They are listed all the same, last (F16). Told when such records are first seen in this page
+ *   load, and again only if their count changes.
+ */
+export type LibraryEvent =
+    | MoveEvent
+    | {type: "invalidOrder", list: ListName, records: number}
+
+/**
+ * LibraryOptions, and for tests: what AppDatabase takes (the IndexedDB to open, the installed
+ * version's reader, the wait for other tabs) and the move's `beforeStep`, passed through as they
+ * are; and `onEvent`, the one listener for everything telemetry wants.
+ */
+export type DexieLibraryOptions = LibraryOptions
+    & Omit<AppDatabaseOptions, "appBase">
+    & Pick<MoveOptions, "beforeStep">
+    & {onEvent?: (event: LibraryEvent) => void}
+
+/** A library over Dexie, with what the App's start (task 2.11), later tasks and tests need. */
+export type DexieLibrary = Library & {
+    readonly db: AppDatabase
+    readonly move: MoveFromV4
+    /** Opens the database and starts the move, without waiting for a storage call. */
+    start(): void
+    /** Try again: true when the open or the move had failed and runs again. */
+    retry(): boolean
+    /** Closes the database (for tests). A later call opens it again. */
+    close(): void
+}
+
+// --- Small rules ---------------------------------------------------------------------------------
+
+/** An id a record can be stored and found under. Anything else is "no such item" (F16). */
+function usableId(id: unknown): id is string {
+    return typeof id === "string" && id !== ""
+}
+
+function refuseLight(song: unknown, method: string) {
+    if (typeof song !== "object" || song === null) throw new TypeError(`${method}: not a song`)
+    if ("_light" in song) {
+        throw new TypeError(`${method}: a light song has no notes; change its light fields with patch`)
+    }
+}
+
+function isThenable(value: unknown): boolean {
+    return (typeof value === "object" || typeof value === "function")
+        && value !== null
+        && typeof (value as {then?: unknown}).then === "function"
+}
+
+/** The value without `_id`: zangodb's key, never part of a song, folder or theme (as zangoStorage.ts). */
+function withoutKey<T>(value: T): T {
+    const {_id, ...rest} = value as Record<string, unknown>
+    return rest as T
+}
+
+function compareIds(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0
+}
+
+/**
+ * The records in list order: by `order`, then by id. A record whose `order` is not a finite number
+ * is still listed, after every other, by id (F16: the index would leave it out), and counted.
+ */
+function inListOrder<R extends {id: string, order: number}>(records: R[]): {sorted: R[], invalid: number} {
+    let invalid = 0
+    for (const record of records) if (!Number.isFinite(record.order)) invalid++
+    const sorted = [...records].sort((a, b) => {
+        const aValid = Number.isFinite(a.order)
+        const bValid = Number.isFinite(b.order)
+        if (aValid !== bValid) return aValid ? -1 : 1
+        if (aValid && a.order !== b.order) return a.order - b.order
+        return compareIds(a.id, b.id)
+    })
+    return {sorted, invalid}
+}
+
+/**
+ * The place of a record that is not stored yet: `max(Date.now(), highest + 1)`, the highest read
+ * through the index inside the caller's transaction. Only a finite order counts as the highest: an
+ * `order` of Infinity is a valid index key, and must not make every later one Infinity too.
+ */
+async function nextOrder(table: Table<{order: number}, string>): Promise<number> {
+    const highest = await table.where("order").below(Infinity).lastKey() as number | undefined
+    const order = Math.max(Date.now(), (highest ?? 0) + 1)
+    if (!Number.isFinite(order)) throw new Error("The next place in the list is not a finite number")
+    return order
+}
+
+/** The place a stored record keeps: its own, unless it has none that is valid. */
+async function keptOrder(table: Table<{order: number}, string>, stored: {order: number} | undefined): Promise<number> {
+    return stored !== undefined && Number.isFinite(stored.order) ? stored.order : nextOrder(table)
+}
+
+/** `stored` as handed out: a copy, with each field a record written by hand may lack. */
+function storedOf(record: SongDetailsRecord): StoredFields {
+    const stored: Partial<StoredFields> = record.stored ?? {}
+    return {createdAt: null, writtenAt: null, revision: 0, fromV4: null, ...stored}
+}
+
+function derivedOf(record: SongDetailsRecord): DerivedFields {
+    const derived: Partial<DerivedFields> = record.derived ?? {}
+    return {version: 0, ...derived}
+}
+
+/** `stored` after a write of a stored song: `createdAt` and `fromV4` kept, `revision` raised. */
+function rewritten(record: SongDetailsRecord, now: number): StoredFields {
+    const stored = storedOf(record)
+    const revision = Number.isFinite(stored.revision) ? stored.revision : 0
+    return {createdAt: stored.createdAt, writtenAt: now, revision: revision + 1, fromV4: stored.fromV4}
+}
+
+function created(now: number): StoredFields {
+    return {createdAt: now, writtenAt: now, revision: 1, fromV4: null}
+}
+
+/**
+ * A song as zangoStorage.ts lists it (allInfo, each): a missing `folderId` is null and a missing
+ * `type` is what Song.getSongType reads, in memory only. The move wrote both on every moved song;
+ * this keeps a song written without them listed as the zangodb build listed it.
+ */
+function asListed<T extends Record<string, unknown>>(song: T): T {
+    const listed: Record<string, unknown> = {...song}
+    if (listed.folderId === undefined) listed.folderId = null
+    if (!listed.type) listed.type = storedSongType(listed)
+    return listed as T
+}
+
+/** A note field the answer of `patch`'s `change` has, or undefined. */
+function noteFieldOf(value: object): string | undefined {
+    return NOTE_FIELDS.find(field => field in value)
+}
+
+// --- The library's shared parts -------------------------------------------------------------------
+
+/**
+ * What a deletion asks of the v4 copy: null for nothing; otherwise the v4 store and the `fromV4`
+ * keys of what is deleted, read before the deletion, or "all" for a store emptied with `copyToo`.
+ */
+type FromCopy = {store: ListName, keys: readonly IDBValidKey[] | "all"} | null
+
+class Core {
+    readonly #told = new Map<ListName, number>()
+
+    constructor(
+        readonly db: AppDatabase,
+        readonly move: MoveFromV4,
+        readonly game: string,
+        readonly knownGames: ReadonlySet<string>,
+        readonly emit: (event: LibraryEvent) => void
+    ) {
+    }
+
+    /** Runs `work` once the songs have been moved (R17). */
+    async songs<T>(work: (db: AppDatabase) => Promise<T>): Promise<T> {
+        await this.move.moved()
+        return this.db.call(work)
+    }
+
+    /** Runs `work` once the folders and themes have been moved (step A). */
+    async values<T>(work: (db: AppDatabase) => Promise<T>): Promise<T> {
+        await this.move.foldersAndThemesMoved()
+        return this.db.call(work)
+    }
+
+    /** The song's `data.appName` when it is a known game, otherwise null. */
+    appGameOf(song: Record<string, unknown>): string | null {
+        const data = song.data
+        const appName = typeof data === "object" && data !== null ? (data as {appName?: unknown}).appName : undefined
+        return typeof appName === "string" && this.knownGames.has(appName) ? appName : null
+    }
+
+    /** A record's `game`; null for no record, or one written by hand with none. */
+    gameOf(record: {game?: unknown} | undefined): string | null {
+        return typeof record?.game === "string" ? record.game : null
+    }
+
+    /** Tells of records listed with an invalid order, once per count per page load. */
+    countInvalid(list: ListName, records: number) {
+        if (records === 0 || this.#told.get(list) === records) return
+        this.#told.set(list, records)
+        this.emit({type: "invalidOrder", list, records})
+    }
+
+    /**
+     * Runs a deletion. THE ONE PLACE WHERE REMOVAL FROM THE V4 COPY HOOKS IN (the next task: plan
+     * task 2.2, "Removing from the v4 copy", steps 2 to 5; D2, R18). `fromCopy` is what the
+     * deletion asks of the copy, read before it. The next task notes the intent before `deletion`
+     * (a failure there must not stop it), and removes from the copy after it has committed, without
+     * holding the caller. `deletion` itself must stay one transaction over the library's own stores.
+     * Today the copy is left as it is: only the deletion runs.
+     */
+    async deleting(_fromCopy: FromCopy, deletion: () => Promise<void>): Promise<void> {
+        await deletion()
+    }
+}
+
+// --- Songs ---------------------------------------------------------------------------------------
+
+class DexieSongStorage implements SongStorage {
+    constructor(private readonly core: Core) {
+    }
+
+    #infoOf(record: SongDetailsRecord, listed: boolean): SongInfo {
+        // A stray `_light` on a stored record is never handed out (put and patch never store one).
+        const {_light, ...song} = record.song as Record<string, unknown>
+        return {
+            game: this.core.gameOf(record) ?? this.core.game,
+            song: {...(listed ? asListed(song) : song), _light: true} as unknown as LightSong,
+            stored: storedOf(record),
+            derived: derivedOf(record),
+        }
+    }
+
+    /** Both records of `id`, read in one transaction: the song, null, or SongDamaged. */
+    async #whole(db: AppDatabase, id: string): Promise<SerializedSong | null> {
+        const [details, notes] = await db.transaction("r", db.songDetails, db.songNotes, async () => {
+            const found = await db.songDetails.get(id)
+            if (found === undefined) return [undefined, undefined] as const
+            return [found, await db.songNotes.get(id)] as const
+        })
+        if (details === undefined) return null
+        if (notes === undefined) throw new SongDamaged(id)
+        const {_light, ...song} = details.song as Record<string, unknown>
+        return join(song as SongDetailsRecord["song"], notes.fields)
+    }
+
+    async get(id: Id): Promise<SerializedSong | null> {
+        if (!usableId(id)) return null
+        return this.core.songs(db => this.#whole(db, id))
+    }
+
+    async info(id: Id): Promise<SongInfo | null> {
+        if (!usableId(id)) return null
+        const record = await this.core.songs(db => db.songDetails.get(id))
+        return record === undefined ? null : this.#infoOf(record, false)
+    }
+
+    async allInfo(): Promise<SongInfo[]> {
+        const records = await this.core.songs(db => db.songDetails.toArray())
+        const {sorted, invalid} = inListOrder(records)
+        this.core.countInvalid("songs", invalid)
+        return sorted.map(record => this.#infoOf(record, true))
+    }
+
+    async add(song: WholeSong): Promise<string> {
+        refuseLight(song, "add")
+        // Made before the transaction, so that a repeat of it (db.call after a close) writes the same song.
+        const id = newId()
+        const parts = split({...withoutKey(song), id} as WholeSong & {id: string})
+        const game = this.core.appGameOf(parts.song) ?? this.core.game
+        await this.core.songs(db => db.transaction("rw", db.songDetails, db.songNotes, async () => {
+            if (await db.songDetails.get(id) !== undefined) throw new Error("add: the new id is taken")
+            const order = await nextOrder(db.songDetails)
+            const now = Date.now()
+            await db.songDetails.put({id, order, game, song: parts.song, stored: created(now), derived: {version: 0}})
+            await db.songNotes.put({id, fields: parts.fields})
+        }))
+        return id
+    }
+
+    async put(song: WholeSong & {id: string}, options: PutOptions = {}): Promise<boolean> {
+        refuseLight(song, "put")
+        if (!usableId(song.id)) throw new TypeError("put: a song with no id; add it instead")
+        const id = song.id
+        const parts = split(withoutKey(song))
+        const appGame = this.core.appGameOf(parts.song)
+        return this.core.songs(db => db.transaction("rw", db.songDetails, db.songNotes, async () => {
+            const stored = await db.songDetails.get(id)
+            if (stored === undefined && options.onlyIfStored) return false
+            let light = parts.song
+            if (stored !== undefined && options.keepLibrary) {
+                // As an editor's save always did (SongService.updateEditedSong, zangoStorage.ts): a
+                // save that remembers the same of the Song Library is written as it is; otherwise the
+                // stored song's memory, read as the App reads it, replaces the save's, maybe with none.
+                const library = readSongLibrary(stored.song.library)
+                if (!sameSongLibrary(readSongLibrary(light.library), library)) light = {...light, library}
+            }
+            const order = await keptOrder(db.songDetails, stored)
+            const now = Date.now()
+            await db.songDetails.put({
+                id,
+                order,
+                game: appGame ?? this.core.gameOf(stored) ?? this.core.game,
+                song: light,
+                stored: stored === undefined ? created(now) : rewritten(stored, now),
+                derived: {version: 0},
+            })
+            await db.songNotes.put({id, fields: parts.fields})
+            return true
+        }))
+    }
+
+    // `change` runs inside the transaction, between the read and the write: it must be synchronous
+    // (F6), and is checked before anything is written. Run again if db.call repeats the transaction.
+    async patch(id: Id, change: (song: LightSong) => LightSong | undefined): Promise<boolean> {
+        if (!usableId(id)) return false
+        return this.core.songs(db => db.transaction("rw", db.songDetails, async () => {
+            const stored = await db.songDetails.get(id)
+            if (stored === undefined) return false
+            const {_light: _stray, ...light} = stored.song as Record<string, unknown>
+            const answer: unknown = change({...light, _light: true} as unknown as LightSong)
+            if (answer === undefined) return true
+            if (isThenable(answer)) throw new TypeError("patch: change must answer synchronously")
+            if (typeof answer !== "object" || answer === null) throw new TypeError("patch: change must answer a song")
+            const changed = answer as Record<string, unknown>
+            if (changed.id !== id) throw new TypeError("patch: change must not change the song's id")
+            const noteField = noteFieldOf(changed)
+            if (noteField !== undefined) throw new TypeError(`patch: change must not write the notes (${noteField})`)
+            if ("_id" in changed) throw new TypeError("patch: change must not write the record's key")
+            const {_light, ...next} = changed
+            await db.songDetails.put({
+                ...stored,
+                song: next as SongDetailsRecord["song"],
+                stored: rewritten(stored, Date.now()),
+            })
+            return true
+        }))
+    }
+
+    async remove(id: Id, options: RemoveOptions = {}): Promise<void> {
+        if (!usableId(id)) return
+        let fromCopy: FromCopy = null
+        if (options.fromCopyToo) {
+            const details = await this.core.songs(db => db.songDetails.get(id))
+            const key = details?.stored?.fromV4
+            fromCopy = {store: "songs", keys: key === null || key === undefined ? [] : [key]}
+        }
+        await this.core.deleting(fromCopy, () => this.core.songs(db =>
+            db.transaction("rw", db.songDetails, db.songNotes, async () => {
+                await db.songDetails.delete(id)
+                await db.songNotes.delete(id)
+            })))
+    }
+
+    async clear(options: ClearOptions = {}): Promise<void> {
+        const fromCopy: FromCopy = options.copyToo ? {store: "songs", keys: "all"} : null
+        await this.core.deleting(fromCopy, () => this.core.songs(db =>
+            db.transaction("rw", db.songDetails, db.songNotes, async () => {
+                await db.songDetails.clear()
+                await db.songNotes.clear()
+            })))
+    }
+
+    async each(visit: (song: SerializedSong) => void | Promise<void>): Promise<{damaged: string[]}> {
+        const records = await this.core.songs(db => db.songDetails.toArray())
+        const ids = inListOrder(records).sorted.map(record => record.id)
+        const damaged: string[] = []
+        for (const id of ids) {
+            let song: SerializedSong | null
+            try {
+                // one call per song: a close under it repeats this read, never the visit
+                song = await this.core.songs(db => this.#whole(db, id))
+            } catch (error) {
+                if (!(error instanceof SongDamaged)) throw error
+                damaged.push(id)
+                continue
+            }
+            // removed since the ids were read
+            if (song === null) continue
+            await visit(asListed(song as unknown as Record<string, unknown>) as unknown as SerializedSong)
+        }
+        return {damaged}
+    }
+}
+
+// --- Folders and themes --------------------------------------------------------------------------
+
+type Envelope = {id: string, order: number, game: string, fromV4: IDBValidKey | null}
+
+/**
+ * Folders and themes in their envelopes. The value is handed in and out as it is, without `_id`;
+ * inside the envelope its own `id` is always the envelope's.
+ */
+class DexieValueStorage<T extends {id: string | null}, R extends Envelope> implements ValueStorage<T> {
+    constructor(
+        private readonly core: Core,
+        private readonly list: "folders" | "themes",
+        private readonly table: (db: AppDatabase) => Table<R, string>,
+        private readonly field: "folder" | "theme"
+    ) {
+    }
+
+    #valueOf(record: R): T {
+        const value = (record as unknown as Record<string, unknown>)[this.field]
+        return {...withoutKey(value as T), id: record.id}
+    }
+
+    #envelope(id: string, order: number, game: string, fromV4: IDBValidKey | null, value: T): R {
+        return {id, order, game, fromV4, [this.field]: {...withoutKey(value), id}} as unknown as R
+    }
+
+    async all(): Promise<T[]> {
+        const records = await this.core.values(db => this.table(db).toArray())
+        const {sorted, invalid} = inListOrder(records)
+        this.core.countInvalid(this.list, invalid)
+        return sorted.map(record => this.#valueOf(record))
+    }
+
+    async get(id: Id): Promise<T | null> {
+        if (!usableId(id)) return null
+        const record = await this.core.values(db => this.table(db).get(id))
+        return record === undefined ? null : this.#valueOf(record)
+    }
+
+    async add(value: T): Promise<string> {
+        if (typeof value !== "object" || value === null) throw new TypeError("add: not a value")
+        const id = newId()
+        await this.core.values(db => {
+            const table = this.table(db)
+            return db.transaction("rw", table, async () => {
+                if (await table.get(id) !== undefined) throw new Error("add: the new id is taken")
+                const order = await nextOrder(table as unknown as Table<{order: number}, string>)
+                await table.put(this.#envelope(id, order, this.core.game, null, value))
+            })
+        })
+        return id
+    }
+
+    async put(value: T): Promise<void> {
+        if (typeof value !== "object" || value === null || !usableId(value.id)) {
+            throw new TypeError("put: a value with no id; add it instead")
+        }
+        const id = value.id
+        await this.core.values(db => {
+            const table = this.table(db)
+            return db.transaction("rw", table, async () => {
+                const stored = await table.get(id)
+                const order = await keptOrder(table as unknown as Table<{order: number}, string>, stored)
+                const game = this.core.gameOf(stored) ?? this.core.game
+                await table.put(this.#envelope(id, order, game, stored?.fromV4 ?? null, value))
+            })
+        })
+    }
+
+    async remove(id: Id, options: RemoveOptions = {}): Promise<void> {
+        if (!usableId(id)) return
+        let fromCopy: FromCopy = null
+        if (options.fromCopyToo) {
+            const stored = await this.core.values(db => this.table(db).get(id))
+            const key = stored?.fromV4
+            fromCopy = {store: this.list, keys: key === null || key === undefined ? [] : [key]}
+        }
+        await this.core.deleting(fromCopy, () => this.core.values(db => {
+            const table = this.table(db)
+            return db.transaction("rw", table, () => table.delete(id))
+        }))
+    }
+
+    async clear(options: ClearOptions = {}): Promise<void> {
+        const fromCopy: FromCopy = options.copyToo ? {store: this.list, keys: "all"} : null
+        await this.core.deleting(fromCopy, () => this.core.values(db => {
+            const table = this.table(db)
+            return db.transaction("rw", table, () => table.clear())
+        }))
+    }
+}
+
+// --- The library ---------------------------------------------------------------------------------
+
+/**
+ * The library of the database `databaseName`, over one AppDatabase and one MoveFromV4. Nothing is
+ * opened until `start()` or the first call. Two libraries of two names can be open at once.
+ */
+export function openDexieLibrary(databaseName: string, options: DexieLibraryOptions): DexieLibrary {
+    const {game, knownGames, appBase, onEvent, beforeStep, indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs} = options
+    const db = new AppDatabase(databaseName, {indexedDB, IDBKeyRange, installedVersion, waitForOtherTabs, appBase})
+    const emit = (event: LibraryEvent) => {
+        try {
+            onEvent?.(event)
+        } catch (error) {
+            // telemetry must never stop a storage call
+            console.error(error)
+        }
+    }
+    const move = new MoveFromV4(db, {game, knownGames, onEvent: emit, beforeStep})
+    const core = new Core(db, move, game, new Set(knownGames), emit)
+    return {
+        name: databaseName,
+        game,
+        songs: new DexieSongStorage(core),
+        folders: new DexieValueStorage<SerializedFolder, FolderRecord>(core, "folders", database => database.folderRecords, "folder"),
+        themes: new DexieValueStorage<SerializedTheme, ThemeRecord>(core, "themes", database => database.themeRecords, "theme"),
+        status: db.status,
+        db,
+        move,
+        start: () => move.start(),
+        retry: () => db.retry() || move.retry(),
+        close: () => db.close(),
+    }
+}

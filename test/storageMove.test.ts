@@ -10,7 +10,9 @@
 // `beforeStep` option, which holds a page load before a step or stops it there for good (a page
 // closed halfway). Anything that could hang is raced against a timer.
 //
-// Three tests of the plan's list need the Dexie storage of task 2.2 and wait for it (it.todo).
+// Three tests of the plan's list go through the Dexie storage of task 2.2 (dexieStorage.ts): a
+// rename keeps a folder's place, an import matches a moved theme, and no song call answers before
+// the move is done.
 import {afterEach, describe, expect, it} from 'vite-plus/test'
 import Dexie from 'dexie'
 import {forceCloseDatabase} from 'fake-indexeddb'
@@ -30,6 +32,11 @@ import {
 import {join} from '$core/Services/Database/songRecords'
 import {StorageNewer, type StorageProgress, type StorageState} from '$core/Services/Database/songStorage'
 import {storedSongType} from '$core/Songs/songType'
+import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions} from '$core/Services/Database/dexieStorage'
+import type {ThemeStorage} from '$core/Services/Database/songStorage'
+import {ImportMatcher} from '$core/Services/importMatcher'
+import {_themeService} from '$core/Services/ThemeService'
+import {ThemeProvider} from '$core/theme/ThemeProvider.svelte'
 import {
     buildLargeV4Database,
     buildV4Database,
@@ -93,6 +100,25 @@ function pageLoad(name: string, options: {intercept?: Intercept, beforeStep?: Mo
         beforeStep: options.beforeStep,
     })
     return {db, move, events, heard}
+}
+
+/** The Dexie library of task 2.2 on `name`, closed after the test. */
+function dexieLibrary(name: string, options: Partial<DexieLibraryOptions> = {}): DexieLibrary {
+    const library = openDexieLibrary(name, {game: APP_NAME, knownGames: KNOWN_GAMES, waitForOtherTabs: noWait, ...options})
+    made.push(library.db)
+    return library
+}
+
+/** The themes as ThemeService.getThemes hands them out (legacy ids read, sanitized), over `themes`. */
+async function themesThrough(themes: Pick<ThemeStorage, 'all'>) {
+    const service = _themeService as unknown as {storage: Pick<ThemeStorage, 'all'>}
+    const kept = service.storage
+    service.storage = themes
+    try {
+        return await _themeService.getThemes()
+    } finally {
+        service.storage = kept
+    }
 }
 
 /** The v4 key a details record being written was moved from, if it is one. */
@@ -419,8 +445,52 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         expect(themes[2].theme).toStrictEqual(withoutKey(special.themeNoOther))
     })
 
-    it.todo('a rename after the move keeps the folder\'s place (needs the Dexie storage of task 2.2)')
-    it.todo('an import still matches a theme that was moved (needs the Dexie storage of task 2.2)')
+    it('a rename after the move keeps the folder\'s place', async () => {
+        const built = await buildV4Database(freshV4Name('move-rename'), {sameNameLegacy})
+        const target = dexieLibrary(built.name)
+        const before = await within(target.folders.all(), 'the folders')
+        expect(before.map(folder => folder.name)).toEqual(inKeyOrder(built.folders).map(folder => folder.name))
+        // as FolderService.updateFolder renames: the stored folder, with the new name over it
+        for (const [index, folder] of before.entries()) {
+            const stored = (await target.folders.get(folder.id))!
+            await target.folders.put({...stored, name: `Renamed ${index}`, id: folder.id!})
+        }
+        const after = await target.folders.all()
+        expect(after.map(folder => folder.id)).toEqual(before.map(folder => folder.id))
+        expect(after.map(folder => folder.name)).toEqual(before.map((_, index) => `Renamed ${index}`))
+        const {folderRecords} = await rawRead(built.name, ['folderRecords'])
+        for (const record of folderRecords) {
+            const index = before.findIndex(folder => folder.id === record.id)
+            expect(record).toMatchObject({order: index + 1, game: APP_NAME, fromV4: inKeyOrder(built.folders)[index]._id})
+        }
+        // a folder added after the move goes after them
+        await target.folders.add({type: 'folder', id: null, name: 'New', filterType: 'date-created'})
+        expect((await target.folders.all()).map(folder => folder.name).at(-1)).toBe('New')
+        await expectV4RecordsUntouched(built)
+    })
+
+    it('an import still matches a theme that was moved', async () => {
+        const built = await buildV4Database(freshV4Name('move-theme-import'), {sameNameLegacy})
+        // What a backup made by the zangodb build holds: its theme service's reading of the v4
+        // records (zangoStorage's all() hands them out without `_id`).
+        const exported = await themesThrough({all: async () => built.themes.map(({_id, ...theme}) => theme)})
+        expect(exported).toHaveLength(built.themes.length)
+        const target = dexieLibrary(built.name)
+        const matcher = new ImportMatcher({
+            eachSong: async () => ({damaged: []}),
+            folders: async () => [],
+            themes: () => themesThrough(target.themes),
+        })
+        const movedIds = (await within(target.themes.all(), 'the themes')).map(theme => theme.id)
+        expect(movedIds).toEqual([built.special.theme.id, built.special.legacyTheme.other.id, built.special.themeNoOther.id])
+        for (const [index, theme] of exported.entries()) {
+            // as FileService imports a theme: no id, sanitized
+            const imported = ThemeProvider.sanitize({...structuredClone(theme), id: null})
+            expect(await matcher.theme(imported), theme.other.name).toBe(movedIds[index])
+        }
+        const changed = ThemeProvider.sanitize({...structuredClone(exported[0]), id: null, other: {...exported[0].other, name: 'Not here'}})
+        expect(await matcher.theme(changed)).toBeNull()
+    })
 
     it('leaves the v4 stores record for record as they were', async () => {
         const {built} = await movedOnce('move-v4', sameNameLegacy)
@@ -844,7 +914,52 @@ describe('the two promises the storage waits on (R17)', () => {
         expect(failing.move.retry()).toBe(false)
     })
 
-    it.todo('no song call returns before `done` (needs the Dexie storage of task 2.2; the promises it waits on are tested above)')
+    it('no song call returns before `done`', async () => {
+        const built = await buildV4Database(freshV4Name('move-no-call-before-done'))
+        const held = gate()
+        const reached = gate()
+        const events: string[] = []
+        const target = dexieLibrary(built.name, {
+            onEvent: event => events.push(event.type),
+            beforeStep: tried => {
+                if (tried !== 3) return
+                reached.open()
+                return held.promise
+            },
+        })
+        const {composedV5} = built.versions
+        const answered: string[] = []
+        /** Each call, and whether the move was done when it answered. */
+        const watched = <T>(what: string, call: Promise<T>) => call.then(value => {
+            answered.push(what)
+            expect(target.status.state, what).toBe('ready')
+            expect(events, what).toContain('finished')
+            return value
+        })
+        const calls = [
+            watched('get', target.songs.get(composedV5.id)),
+            watched('info', target.songs.info(composedV5.id)),
+            watched('allInfo', target.songs.allInfo()),
+            watched('each', target.songs.each(() => {})),
+            watched('add', target.songs.add({...structuredClone(composedV5), _id: undefined, id: null} as any)),
+            watched('put', target.songs.put({...expectedSong(composedV5, composedV5.id), name: 'Saved'} as any)),
+            watched('patch', target.songs.patch(composedV5.id, light => ({...light, name: 'Patched'}))),
+            watched('remove', target.songs.remove('not-stored')),
+        ]
+        await within(reached.promise, 'the third song reached')
+        // folders and themes answer already: step A is done
+        expect(await within(target.folders.all(), 'the folders')).toHaveLength(built.folders.length)
+        expect((await after(Promise.all(calls), 100)).state).toBe('pending')
+        expect(answered).toEqual([])
+        expect((await rawRead(built.name, ['songDetails'])).songDetails).toHaveLength(2)
+        expect(target.status.state).toBe('moving')
+
+        held.open()
+        await within(Promise.all(calls), 'the calls after the move')
+        expect(answered.sort()).toEqual(['add', 'allInfo', 'each', 'get', 'info', 'patch', 'put', 'remove'])
+        expect((await target.songs.get(composedV5.id))!.name).toBe('Patched')
+        expect(await target.songs.allInfo()).toHaveLength(built.songs.length + 1)
+    })
 })
 
 describe('copyV4Song, as task 2.6 restores a skipped song with it', () => {

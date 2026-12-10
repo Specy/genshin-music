@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 and 2.3 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.3 and the first half of 2.2 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -981,6 +981,40 @@ phase that touches players' data.
     game the test run is for): a write to one is not in the other, and each moves from its own v4 fixture.
   - The locale cache answers while the library is `waiting`, `moving` and `failed`.
 - **Done when** all of them pass in both games.
+- **As built (2026-12-10), first half:** the storage itself. **Removal from the v4 copy and the locale database
+  are still to come**, with their tests (the "never blocks" list above, and the locale cache's).
+  - `dexieStorage.ts` exports `openDexieLibrary(name, options): DexieLibrary`. `DexieLibrary` is `Library` plus
+    `db` (the `AppDatabase`), `move` (the `MoveFromV4`), `start()`, `retry(): boolean` (`db.retry() ||
+    move.retry()`) and `close()`. The options are `LibraryOptions`, what `AppDatabase` takes but `appBase`, the
+    move's `beforeStep`, and `onEvent(event: LibraryEvent)`: the move's events as they are, and
+    `{type: 'invalidOrder', list: 'songs' | 'folders' | 'themes', records}`, told the first time a list is read
+    with such records in a page load, and again only when their count changes. Nothing is opened before
+    `start()` or the first call, so a test can add a Dexie middleware first.
+  - Song methods wait for `moved()`, then run in `db.call()`; folder and theme methods wait for step A. A
+    missing or empty id, or one that is not a string, is answered before anything is waited for: `put` refuses
+    one, `get` answers null. (zangodb could find the number id `4242`; the move gives that song a new id.)
+  - Where the plan was silent:
+    - A record whose `order` is not finite is listed last, by id. Its next `put` gives it a place at the end; a
+      `patch` keeps it. The highest order is the highest finite one: `Infinity` is a valid index key and would
+      otherwise make every later order `Infinity`.
+    - `add` refuses, rather than overwrites, when its new id is taken. A new song's `revision` is 1.
+    - `_id` is removed from what `add` and `put` write, and `patch` refuses it, as zangodb does. A stray
+      `_light` stored by hand is never handed out.
+    - `allInfo` and `each` fill a missing `folderId` (null) and `type` in memory, as zangodb's list read does;
+      `get` and `info` do not, as in zangodb.
+    - `patch` calls `change` inside its transaction, so a repeat after `DatabaseClosedError` calls it again.
+    - `each` reads every details record to know the order, then each song in a `call` of its own.
+    - `remove` and `clear` go through `Core.deleting(fromCopy, deletion)`, the one place the next task hooks in.
+      With `fromCopyToo` the `fromV4` key is read first, in a read of its own; nothing writes to `meta` or the
+      v4 stores yet.
+  - Where it differs from zangodb on purpose: `stored` and `derived`; `game` kept on a save with no known
+    `appName`, and kept through a `patch` that changes `appName`; field names zangodb reads as paths (`a.b`,
+    `$x`, `__proto__`) are stored instead of refused. `test/storageDifferential.test.ts` leaves exactly these out.
+  - **Where the plan was wrong:** the two-libraries test cannot use `openLibrary('Genshin', …)`, which stays on
+    zangodb until 2.11; it opens two Dexie libraries under fresh names, with two games.
+  - Tests: `test/storageDexie.test.ts` (81 in each game: the contract with `gameKeptOnResave`, and 19 of its own,
+    among them the v4 fixture read through both builds), `test/storageDifferential.test.ts` (200 sequences of 24
+    steps, about 18 s; `DIFFERENTIAL_SEED=n` runs one), and the three `it.todo` of `test/storageMove.test.ts`.
 
 ### 2.3 The move from the v4 stores
 
