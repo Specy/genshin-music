@@ -97,7 +97,9 @@ describe('a part that could not be loaded', () => {
             const load = vi.fn<() => Promise<{default: Component}>>().mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'))
             mounted = mount(MusicOnly, {target, props: {load, whole: true}})
             flushSync()
-            await vi.waitFor(() => expect(text()).toBe('You\'re offline. This page will load when you reconnect. Go back Try again'))
+            await vi.waitFor(() => expect(text()).toContain('You\'re offline. This page will load when you reconnect.'))
+            expect(text()).toContain('Try again')
+            expect(text()).toContain('Go back')
             unmount(mounted)
 
             const reload = vi.fn()
@@ -123,7 +125,9 @@ describe('a part that could not be loaded', () => {
             window.dispatchEvent(new Event('online'))
             flushSync()
             expect(reload).toHaveBeenCalledTimes(1)
-            expect(text()).toBe('Couldn\'t load this page. Go back Try again')
+            expect(target.querySelector('h1')?.textContent?.trim()).toBe('Couldn\'t load this page.')
+            expect(text()).toContain('Try again')
+            expect(text()).toContain('Go back')
             // With a connection, "Try again" loads the page again at once.
             tryAgain().click()
             expect(reload).toHaveBeenCalledTimes(2)
@@ -166,7 +170,8 @@ describe('a part that could not be loaded', () => {
             mounted = mount(MusicPageError, {target})
             flushSync()
             expect(target.querySelector('.default-page')).not.toBeNull()
-            expect(text()).toContain('You\'re offline. This page will load when you reconnect. Go back Try again')
+            expect(text()).toContain('You\'re offline. This page will load when you reconnect.')
+            expect(text()).toContain('Try again')
             expect(text()).not.toContain('Internal Error')
         } finally {
             onLine.mockRestore()

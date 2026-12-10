@@ -64,6 +64,8 @@
   import { report } from '$lib/music/report.svelte';
   import { linkAddress, serviceName } from '$lib/music/profile';
   import { documentTitle, jsonLdScriptTag, SHARE_IMAGES } from '$lib/seo';
+  import IconWifiOff from '~icons/lucide/wifi-off';
+  import StatusCard from '../../shell/StatusCard.svelte';
   import PageMetadata from '../../shell/PageMetadata.svelte';
   import { authorLd, shortDescription } from '$lib/music/library/structuredData';
   import { authorPageOf, readProfileIdParam } from '$lib/music/library/addresses';
@@ -598,42 +600,64 @@
   {:else if shown.kind === 'loading'}
     <AuthorPlaceholder />
   {:else if shown.kind === 'not-found'}
-    <div class="author-state glass-plain">
-      {#if mine && own !== null && own.hiddenFor !== null}
-        <div>
+    {#if mine && own !== null && own.hiddenFor !== null}
+      <StatusCard level={2} title={t('profile:hidden_title')}>
+        <p>
           {t('account:notice_profile_hidden', {
             reason: t(`account:profile_hidden_reason.${own.hiddenFor}`),
           })}
-        </div>
-      {:else if mine && own !== null && !own.public}
-        <div>{t('profile:not_public')}</div>
-        <div class="author-state-buttons">
+        </p>
+      </StatusCard>
+    {:else if mine && own !== null && !own.public}
+      <StatusCard level={2} title={t('profile:not_public_title')}>
+        <p>{t('profile:not_public')}</p>
+        {#snippet actions()}
           <AppButton cssVar="accent" onclick={editProfile}>{t('profile:set_up')}</AppButton>
-        </div>
-      {:else}
-        <div>{musicText({ key: 'author_not_found' })}</div>
-        <div class="author-state-buttons">
+        {/snippet}
+      </StatusCard>
+    {:else}
+      <StatusCard level={2} title={t('profile:not_found_title')} tag="404">
+        <p>{musicText({ key: 'author_not_found' })}</p>
+        {#snippet actions()}
           <AppButton
+            cssVar="accent"
             onclick={() => void goto(resolve('/[library=library]', { library: 'library' }))}
           >
             {t('library_song:back_to_library')}
           </AppButton>
-        </div>
-      {/if}
-    </div>
+        {/snippet}
+      </StatusCard>
+    {/if}
   {:else}
-    <div class="author-state glass-plain">
-      <div>
+    <StatusCard
+      level={2}
+      title={shown.kind === 'offline' ? t('account:offline_title') : t('profile:load_failed_title')}
+      tag={shown.kind === 'offline'
+        ? t('account:offline_tag')
+        : shown.kind === 'limited'
+          ? '429'
+          : undefined}
+      tagTone={shown.kind === 'offline' ? 'neutral' : 'danger'}
+    >
+      {#snippet tagIcon()}
+        {#if shown.kind === 'offline'}
+          <IconWifiOff aria-hidden="true" />
+        {/if}
+      {/snippet}
+      <p>
         {shown.kind === 'offline'
           ? t('profile:author_offline')
           : shown.kind === 'limited'
             ? errorText(shown.error)
             : t('library:no_answer')}
-      </div>
-      <div class="author-state-buttons">
-        <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
-      </div>
-    </div>
+      </p>
+      {#snippet actions()}
+        <AppButton cssVar="accent" onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+        <AppButton onclick={() => void goto(resolve('/[library=library]', { library: 'library' }))}>
+          {t('library_song:back_to_library')}
+        </AppButton>
+      {/snippet}
+    </StatusCard>
   {/if}
 </div>
 
@@ -935,26 +959,6 @@
     font-weight: 500;
   }
 
-  .author-state {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1rem;
-    padding: 1.25rem 1.5rem;
-    border-radius: var(--radius-panel);
-    font-size: 1.0625rem;
-    font-weight: 500;
-  }
-
-  .author-state-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
   /* The mini player's own buttons, given to it by this page: Open and Download. */
   :global(.author-mini-button) {
     display: flex;
@@ -1070,11 +1074,6 @@
     .author-rows {
       grid-template-columns: minmax(0, 1fr);
       gap: 0.5rem;
-    }
-
-    .author-state {
-      padding: 1rem;
-      font-size: 1rem;
     }
   }
 

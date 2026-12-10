@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>%sveltekit.status% - %sveltekit.error.message%</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background: #151b2b;
+        color: #ede5d8;
+        font-family: Georgia, 'Times New Roman', serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 38rem;
+        border-radius: 1rem;
+        background: rgba(34, 43, 64, 0.85);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.05),
+          0 0.625rem 1.375rem -1rem rgba(0, 0, 0, 0.7);
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.5rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.45rem;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.22rem 0.62rem;
+        border-radius: 999px;
+        background: #1b2233;
+        border: 1px solid rgba(142, 124, 88, 0.4);
+        color: #d3bd8e;
+        font-family: system-ui, sans-serif;
+        font-size: 0.8125rem;
+        font-weight: 700;
+      }
+      .dot {
+        width: 0.45rem;
+        height: 0.45rem;
+        border-radius: 50%;
+        background: #f24b5b;
+      }
+      .body {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 1.4rem;
+        border-top: 1px solid rgba(142, 124, 88, 0.8);
+      }
+      p {
+        margin: 0;
+        line-height: 1.5;
+      }
+      .detail {
+        padding: 0.55rem 0.8rem;
+        border-radius: 0.65rem;
+        background: #1b2233;
+        color: rgba(237, 229, 216, 0.78);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.8125rem;
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+      }
+      a,
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.65rem;
+        padding: 0.45rem 1.15rem;
+        border: none;
+        border-radius: 0.5rem;
+        background: #1b2233;
+        color: #ede5d8;
+        font: inherit;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .primary {
+        background: #d9b26a;
+        color: #151414;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="alert">
+      <div class="head">
+        <h1>Something went wrong</h1>
+        <span class="tag"><span class="dot" aria-hidden="true"></span>%sveltekit.status%</span>
+      </div>
+      <div class="body">
+        <p>This page ran into an unexpected error. Your saved songs on this device are safe.</p>
+        <div class="actions">
+          <button type="button" class="primary" onclick="location.reload()">Reload page</button>
+          <a href="/">Home</a>
+          <a href="/error">Error logs</a>
+        </div>
+        <div class="detail">%sveltekit.status%: %sveltekit.error.message%</div>
+      </div>
+    </main>
+  </body>
+</html>

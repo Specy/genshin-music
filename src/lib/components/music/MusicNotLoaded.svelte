@@ -12,6 +12,11 @@
   export function heardNavigation(from: unknown): void {
     if (from !== null) moved = true;
   }
+
+  /** Whether there is an earlier page of the App in history to go back to. */
+  export function hasPageBefore(): boolean {
+    return moved;
+  }
 </script>
 
 <script lang="ts">
@@ -19,18 +24,20 @@
    * What MusicOnly and MusicPart show in the place of a part of accounts, sync or the Song Library
    * that could not be loaded, as with no connection on a first visit: the App's line for it, and
    * "Try again". Imported by both, so it imports nothing of those features. In the place of a whole
-   * page (`whole`, and the error page of these pages' routes): the line says the page could not be
-   * loaded, and when the reason is no connection, with a way back, and the page loads again by
-   * itself once the connection is back. A part keeps the look of whatever it sits in; a whole page
-   * is a see-through card in the column, as the Song Library's pages are (HANDOFF.md), with "Try
-   * again" its main action.
+   * page (`whole`, and the error page of these pages' routes): a single StatusCard saying what
+   * happened, with "Try again", the way back, local-tool shortcuts, and automatic reload once the
+   * connection returns.
    */
   import { onMount } from 'svelte';
-  import IconTriangleAlert from '~icons/lucide/triangle-alert';
   import IconWifiOff from '~icons/lucide/wifi-off';
+  import IconCompactDisc from '~icons/fa6-solid/compact-disc';
+  import IconMusicPlayer from '~icons/bi/music-player-fill';
+  import IconPianoFilled from '~icons/tabler/piano-filled';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import AppButton from '../inputs/AppButton.svelte';
+  import AppLink from '../AppLink.svelte';
+  import StatusCard from '../shell/StatusCard.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let {
@@ -40,6 +47,9 @@
     whole = false,
     home = false,
     failedOffline = false,
+    status,
+    musicRoute = false,
+    backLink,
   }: {
     /** Loads the part again. */
     retry: () => void;
@@ -59,6 +69,12 @@
      * between is a change from offline that this page could not see.
      */
     failedOffline?: boolean;
+    /** Optional HTTP status code when rendered from an error route (for example 503 or 429). */
+    status?: number;
+    /** True when rendered for a Song Library, Share Link, or Account route. */
+    musicRoute?: boolean;
+    /** Optional breadcrumb above the card (for example back to the Song Library). */
+    backLink?: { href: string; label: string };
   } = $props();
 
   /** Whether there is a page of the App's own before this one, as it opened. */
@@ -90,6 +106,28 @@
     if (moved) window.history.back();
     else void goto(resolve('/'));
   }
+
+  function tryAgain() {
+    // Chromium keeps an import that failed as failed for as long as the page is open, without
+    // asking the network again: once a try failed with a connection, only loading the page
+    // again loads the part. Without one, trying in place is all there is.
+    if ((retried || whole) && navigator.onLine) reload();
+    else retry();
+  }
+
+  const showStatusTag = $derived(online && status !== undefined && status >= 400 && status !== 404);
+
+  const cardTitle = $derived(online ? t('account:page_not_loaded') : t('account:offline_title'));
+
+  const cardCopy = $derived(
+    !online
+      ? t('account:page_offline')
+      : status === 429
+        ? t('account:page_rate_limited')
+        : musicRoute
+          ? t('account:page_service_unavailable')
+          : t('account:page_load_failed')
+  );
 </script>
 
 <svelte:window
@@ -105,46 +143,65 @@
   }}
 />
 
-<div class={['music-not-loaded', { 'music-not-loaded-page glass': whole }]} role="status">
-  {#if whole}
-    <!-- A div, so that the line stays the status's first span. -->
-    <div class="music-not-loaded-icon" aria-hidden="true">
-      {#if online}<IconTriangleAlert />{:else}<IconWifiOff />{/if}
-    </div>
-  {/if}
-  <span class="music-not-loaded-line">
-    {whole
-      ? online
-        ? t('account:page_not_loaded')
-        : t('account:page_offline')
-      : t('account:not_loaded')}
-  </span>
-  <div class="music-not-loaded-buttons">
-    {#if whole}
+{#if whole}
+  <StatusCard
+    centered
+    level={1}
+    title={cardTitle}
+    tag={!online ? t('account:offline_tag') : showStatusTag ? String(status) : undefined}
+    tagTone={online ? 'danger' : 'neutral'}
+    back={backLink}
+    shortcutsLabel={!online ? t('account:works_offline') : t('account:local_tools')}
+  >
+    {#snippet tagIcon()}
+      {#if !online}
+        <IconWifiOff aria-hidden="true" />
+      {/if}
+    {/snippet}
+
+    <p>{cardCopy}</p>
+
+    {#snippet actions()}
+      <AppButton cssVar="accent" onclick={tryAgain}>
+        {t('account:try_again')}
+      </AppButton>
       {#if !home || pageBefore}
-        <AppButton class="music-not-loaded-button" onclick={back}>{t('account:go_back')}</AppButton>
+        <AppButton onclick={back}>{t('account:go_back')}</AppButton>
       {/if}
       {#if home}
-        <AppButton class="music-not-loaded-button" onclick={() => void goto(resolve('/'))}>
+        <AppButton onclick={() => void goto(resolve('/'))}>
           {t('account:go_home')}
         </AppButton>
       {/if}
-    {/if}
-    <AppButton
-      class={{ 'music-not-loaded-button music-not-loaded-main': whole }}
-      cssVar={whole ? 'accent' : undefined}
-      onclick={() => {
-        // Chromium keeps an import that failed as failed for as long as the page is open, without
-        // asking the network again: once a try failed with a connection, only loading the page
-        // again loads the part. Without one, trying in place is all there is.
-        if ((retried || whole) && navigator.onLine) reload();
-        else retry();
-      }}
-    >
-      {t('account:try_again')}
-    </AppButton>
+    {/snippet}
+
+    {#snippet shortcuts()}
+      <AppLink class="status-chip" href="/player">
+        <IconMusicPlayer aria-hidden="true" />
+        <span>{t('home:player_name')}</span>
+      </AppLink>
+      <AppLink class="status-chip" href="/composer">
+        <IconCompactDisc aria-hidden="true" />
+        <span>{t('home:composer_name')}</span>
+      </AppLink>
+      {#if !online}
+        <AppLink class="status-chip" href="/zen-keyboard">
+          <IconPianoFilled aria-hidden="true" />
+          <span>{t('home:zen_keyboard_name')}</span>
+        </AppLink>
+      {/if}
+    {/snippet}
+  </StatusCard>
+{:else}
+  <div class="music-not-loaded" role="status">
+    <span class="music-not-loaded-line">{t('account:not_loaded')}</span>
+    <div class="music-not-loaded-buttons">
+      <AppButton onclick={tryAgain}>
+        {t('account:try_again')}
+      </AppButton>
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .music-not-loaded {
@@ -160,86 +217,5 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     margin-left: auto;
-  }
-
-  /* In the place of a page: one see-through card in the middle of the column, its sign in a round
-     inner tile, the line in a panel title's size, and the buttons under it, "Try again" last and in
-     the main action's colour. */
-  .music-not-loaded-page {
-    flex-direction: column;
-    justify-content: center;
-    gap: 1rem;
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 38rem;
-    margin: 2rem auto 0;
-    padding: 2rem 2rem 1.75rem;
-    border-radius: var(--radius-panel);
-    text-align: center;
-  }
-
-  .music-not-loaded-icon {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 3.5rem;
-    height: 3.5rem;
-    border-radius: 50%;
-    background-color: var(--inner-tile);
-    color: var(--icon-color);
-    font-size: 1.5rem;
-  }
-
-  .music-not-loaded-page .music-not-loaded-line {
-    max-width: 30rem;
-    font-size: 1.25rem;
-    font-weight: 700;
-    line-height: 1.35;
-  }
-
-  .music-not-loaded-page .music-not-loaded-buttons {
-    justify-content: center;
-    gap: 0.625rem;
-    margin: 0.25rem 0 0;
-  }
-
-  .music-not-loaded-page :global(.music-not-loaded-button) {
-    min-height: 2.75rem;
-    padding: 0 1.25rem;
-    border-radius: 0.625rem;
-    background-color: var(--inner-tile);
-    color: var(--primary-text);
-    font-size: 1rem;
-    font-weight: 700;
-  }
-
-  .music-not-loaded-page :global(.music-not-loaded-main) {
-    font-weight: 800;
-  }
-
-  .music-not-loaded-page :global(.music-not-loaded-button:focus-visible) {
-    outline: 2px solid var(--icon-color);
-    outline-offset: 2px;
-  }
-
-  /* A phone: the card a little tighter, and its buttons sharing its width. */
-  @media only screen and (max-width: 920px) {
-    .music-not-loaded-page {
-      margin-top: 0.5rem;
-      padding: 1.5rem 1rem 1rem;
-      border-radius: 0.875rem;
-    }
-
-    .music-not-loaded-page .music-not-loaded-line {
-      font-size: 1.125rem;
-    }
-
-    .music-not-loaded-page .music-not-loaded-buttons {
-      align-self: stretch;
-    }
-
-    .music-not-loaded-page :global(.music-not-loaded-button) {
-      flex: 1 1 auto;
-    }
   }
 </style>

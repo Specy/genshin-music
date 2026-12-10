@@ -220,6 +220,7 @@ describe('the page a Share Link opens', () => {
         await vi.waitFor(() => expect(text()).toContain('This link no longer works'))
         const links = [...target.querySelectorAll('a')].map(link => [link.textContent?.trim(), link.getAttribute('href')])
         expect(links).toEqual([
+            ['Song Library', '/library'],
             ['Search the Song Library for "starfall overture"', '/library?q=starfall+overture'],
             ['Open the Song Library', '/library'],
         ])
@@ -229,7 +230,7 @@ describe('the page a Share Link opens', () => {
         mounted = mount(SharedLinkGone, {target, props: {}})
         flushSync()
         const links = [...target.querySelectorAll('a')].map(link => link.textContent?.trim())
-        expect(links).toEqual(['Open the Song Library'])
+        expect(links).toEqual(['Song Library', 'Open the Song Library'])
     })
 
     it('reports a link by its own kind, with the song\'s reasons but the one about a Remix', async () => {

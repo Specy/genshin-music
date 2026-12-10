@@ -63,6 +63,9 @@
   import type { ListenRequest } from '$stores/ListenStore.svelte';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
   import { t, tInstrument } from '$i18n/binding.svelte';
+  import IconWifiOff from '~icons/lucide/wifi-off';
+  import { LIBRARY_PATH } from '$lib/music/library/addresses';
+  import StatusCard from '../shell/StatusCard.svelte';
   import PageMetadata from '../shell/PageMetadata.svelte';
   import PageHeading from '../shell/PageHeading.svelte';
   import AppButton from '../inputs/AppButton.svelte';
@@ -592,21 +595,45 @@
   {:else if shown.kind === 'loading'}
     <div aria-busy="true"><SharedSongPlaceholder /></div>
   {:else}
-    <div class={['shared-state', 'glass']} role="status">
-      <div class="shared-state-text">
+    <StatusCard
+      centered
+      level={2}
+      title={shown.kind === 'offline'
+        ? t('account:offline_title')
+        : t('shared_song:load_failed_title')}
+      tag={shown.kind === 'offline'
+        ? t('account:offline_tag')
+        : shown.kind === 'limited'
+          ? '429'
+          : undefined}
+      tagTone={shown.kind === 'offline' ? 'neutral' : 'danger'}
+      back={{ href: LIBRARY_PATH, label: t('library:title') }}
+    >
+      {#snippet tagIcon()}
         {#if shown.kind === 'offline'}
-          <IconWifi aria-hidden="true" />
+          <IconWifiOff aria-hidden="true" />
+        {/if}
+      {/snippet}
+      <p>
+        {#if shown.kind === 'offline'}
           {t('library:offline')}
         {:else if shown.kind === 'limited'}
           {errorText(shown.error)}
         {:else}
           {t('library:no_answer')}
         {/if}
-      </div>
-      {#if shown.kind !== 'offline'}
-        <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
-      {/if}
-    </div>
+      </p>
+      {#snippet actions()}
+        {#if shown.kind !== 'offline'}
+          <AppButton cssVar="accent" onclick={() => (reads += 1)}>
+            {t('library:try_again')}
+          </AppButton>
+        {/if}
+        <AppLink class="status-action-link" href={LIBRARY_PATH}>
+          {t('shared_song:open_library')}
+        </AppLink>
+      {/snippet}
+    </StatusCard>
   {/if}
 {/if}
 
@@ -730,8 +757,7 @@
     background-color: var(--inner-tile);
   }
 
-  .shared-line,
-  .shared-state {
+  .shared-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -767,18 +793,6 @@
     background-color: color-mix(in srgb, var(--banner-tone) 18%, transparent);
     color: var(--banner-tone);
     font-size: 1rem;
-  }
-
-  .shared-state {
-    margin-top: 0.5rem;
-    padding: 1rem 1.25rem;
-    border-radius: var(--radius-panel);
-  }
-
-  .shared-state-text {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
   }
 
   /* Two equal buttons under a line, as a song's page has them: Listen in the accent, and the

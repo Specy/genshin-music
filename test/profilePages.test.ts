@@ -276,7 +276,7 @@ describe('another author\'s profile', () => {
         // does for any page of a hidden profile, and the page empties.
         harness.standIn.hideProfile(MIRA.id, 'spam-links')
         button('Show more').click()
-        await vi.waitFor(() => expect(text()).toBe('This profile is missing or isn\'t public. Back to the Song Library'))
+        await vi.waitFor(() => expect(text()).toBe('Author not found 404 This profile is missing or isn\'t public. Back to the Song Library'))
         expect(rows()).toHaveLength(0)
     })
 
@@ -425,7 +425,7 @@ describe('another author\'s profile', () => {
         openAt('/library/author/profile-nobody-00001')
         show(AuthorPage)
         // With the same way back as a song that is not found.
-        await vi.waitFor(() => expect(text()).toBe('This profile is missing or isn\'t public. Back to the Song Library'))
+        await vi.waitFor(() => expect(text()).toBe('Author not found 404 This profile is missing or isn\'t public. Back to the Song Library'))
         button('Back to the Song Library').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/library'))
         unmount(mounted ?? {})
@@ -433,7 +433,7 @@ describe('another author\'s profile', () => {
         const get = vi.spyOn(harness.standIn.service.public.authors, 'get')
         openAt('/library/author/..%2Faccount')
         show(AuthorPage)
-        expect(text()).toBe('This profile is missing or isn\'t public. Back to the Song Library')
+        expect(text()).toBe('Author not found 404 This profile is missing or isn\'t public. Back to the Song Library')
         expect(get).not.toHaveBeenCalled()
     })
 
@@ -526,7 +526,7 @@ describe('one\'s own profile', () => {
         show(AuthorPage)
         // The server answers that there is no such page, as it does for anyone's hidden profile:
         // the person is told why, from their own profile, and not that it does not exist.
-        await vi.waitFor(() => expect(text()).toBe('Your profile was hidden from the Song Library. It pretends to be someone else.'))
+        await vi.waitFor(() => expect(text()).toBe('Profile hidden Your profile was hidden from the Song Library. It pretends to be someone else.'))
         expect(rows()).toHaveLength(0)
         expect(field('.author-links')).toBeNull()
         expect(field('.profile-description')).toBeNull()

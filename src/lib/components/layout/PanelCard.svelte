@@ -24,7 +24,7 @@
     children,
   }: {
     title: string;
-    level?: 2 | 3;
+    level?: 1 | 2 | 3;
     titleId?: string;
     /** The number of the step the panel is, as on Publish. */
     badge?: number;

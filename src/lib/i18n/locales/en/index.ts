@@ -902,6 +902,12 @@ export const i18n_en = {
     error_code: 'Error code: {{code}}',
     report_instructions:
       'If something went wrong, download the logs and send them to us on Discord.',
+    unexpected_title: 'Something went wrong',
+    unexpected_description:
+      'This page ran into an unexpected error. Your saved songs on this device are safe.',
+    reload_page: 'Reload page',
+    details_copied: 'Copied',
+    need_help: 'Need help?',
   },
   donate: {
     title: 'Support {{APP_NAME}} Music',
@@ -939,7 +945,9 @@ export const i18n_en = {
     view_error_logs: 'View Error logs',
   },
   page404: {
-    page_not_found: 'The page was not found, click here to go back to the home page',
+    title: 'Page not found',
+    page_not_found: 'This page could not be found. The link may be outdated or mistyped.',
+    jump_to: 'Jump to:',
   },
   backup: {
     unnamed_item: 'Unnamed', //shown in place of a missing name when listing the items that failed to validate
@@ -1782,6 +1790,14 @@ export const i18n_en = {
     // Beside it on a page of the app's own that could not be loaded: opens the app's Home page.
     go_home: 'Home',
     try_again: 'Try again',
+    offline_title: "You're offline",
+    offline_tag: 'Offline',
+    page_service_unavailable:
+      'The service did not respond right now. Try again in a moment. Your local songs still work on this device.',
+    page_rate_limited: 'Too many requests right now. Wait a moment and try again.',
+    page_load_failed: 'Something prevented this page from loading. Try again in a moment.',
+    works_offline: 'Works offline:',
+    local_tools: 'Local tools:',
     offline: "You're offline. Showing account info from your last connection.",
     notices_title: 'Notices',
     // A quiet line under the newest notices that shows the earlier ones in place; number is how many.
@@ -2041,6 +2057,10 @@ export const i18n_en = {
     offline: "You're offline. Reconnect to save your profile.",
     // An author's profile that could not be read with no connection.
     author_offline: "You're offline. Reconnect to view this profile.",
+    not_found_title: 'Author not found',
+    not_public_title: 'Profile not public',
+    hidden_title: 'Profile hidden',
+    load_failed_title: "Couldn't load this profile",
     // Asked before leaving for a link on a profile: service is the site's name, such as "YouTube",
     // and address the whole address the link goes to, shown on its own line.
     leave_for_link: 'Leave the app to open {{service}}?\n{{address}}',
@@ -2416,6 +2436,8 @@ export const i18n_en = {
     // Shown on a playability pillar that contributes effectively zero demand (0 filled diamonds).
     complexity_pillar_none: 'None',
     // The page's states.
+    not_found_title: 'Song not found',
+    load_failed_title: "Couldn't load this song",
     not_found: 'This song is no longer in the Song Library.',
     copy_still_yours: 'You still have your downloaded copy.',
     back_to_library: 'Back to the Song Library',
@@ -3098,6 +3120,7 @@ export const i18n_en = {
     search_library: 'Search the Song Library for "{{words}}"',
     // A link to the Song Library's page.
     open_library: 'Open the Song Library',
+    load_failed_title: "Couldn't load this shared song",
   },
   // A toast's heading, on one line beside its icon: what happened, in a few words, with no full
   // stop. The toast's text under it, where there is one, says the rest. Keep them short: a heading

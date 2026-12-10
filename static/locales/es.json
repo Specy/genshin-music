@@ -680,7 +680,12 @@
     "logs_copy_failed": "No se pudieron copiar los registros. Prueba a descargarlos.",
     "no_logs": "No hay errores registrados",
     "error_code": "Código de error: {{code}}",
-    "report_instructions": "Si algo salió mal, descarga los registros y envíanoslos por Discord."
+    "report_instructions": "Si algo salió mal, descarga los registros y envíanoslos por Discord.",
+    "unexpected_title": "Algo salió mal",
+    "unexpected_description": "Esta página tuvo un error inesperado. Tus canciones guardadas en este dispositivo están a salvo.",
+    "reload_page": "Recargar página",
+    "details_copied": "Copiado",
+    "need_help": "¿Necesitas ayuda?"
   },
   "donate": {
     "title": "Apoya {{APP_NAME}} Music",
@@ -715,7 +720,9 @@
     "view_error_logs": "Ver registros de errores"
   },
   "page404": {
-    "page_not_found": "No se encontró la página. Haz clic aquí para volver a la página de inicio"
+    "page_not_found": "No se encontró esta página. Puede que el enlace esté desactualizado o mal escrito.",
+    "title": "Página no encontrada",
+    "jump_to": "Ir a:"
   },
   "backup": {
     "unnamed_item": "Sin nombre",
@@ -1489,7 +1496,14 @@
       "reviewed": "Se ha vuelto a revisar y cumple las normas.",
       "changed": "Se ha cambiado y ahora cumple las normas.",
       "mistake": "Se ocultó por error."
-    }
+    },
+    "offline_title": "Sin conexión",
+    "offline_tag": "Sin conexión",
+    "page_service_unavailable": "El servicio no respondió ahora mismo. Inténtalo de nuevo en un momento. Tus canciones locales siguen funcionando en este dispositivo.",
+    "page_rate_limited": "Demasiadas solicitudes ahora mismo. Espera un momento e inténtalo de nuevo.",
+    "page_load_failed": "Algo impidió cargar esta página. Inténtalo de nuevo en un momento.",
+    "works_offline": "Funciona sin conexión:",
+    "local_tools": "Herramientas locales:"
   },
   "listen": {
     "listen": "Escuchar",
@@ -1614,7 +1628,11 @@
     "author_offline": "No tienes conexión. Podrás ver este perfil cuando vuelvas a tenerla.",
     "leave_for_link": "Estás a punto de salir de la aplicación para ir a {{service}}, a esta dirección:\n{{address}}\n¿Quieres continuar?",
     "leave_unsaved": "Tu perfil tiene cambios sin guardar. ¿Quieres salir de esta página sin guardarlos?",
-    "saving": "Guardando tu perfil. Podrás volver a cambiar los campos cuando se haya guardado."
+    "saving": "Guardando tu perfil. Podrás volver a cambiar los campos cuando se haya guardado.",
+    "not_found_title": "Autor no encontrado",
+    "not_public_title": "Perfil no público",
+    "hidden_title": "Perfil oculto",
+    "load_failed_title": "No se pudo cargar este perfil"
   },
   "library_reading": {
     "full_library": "Toda la biblioteca",
@@ -1887,7 +1905,9 @@
     "new_version_already": "La nueva versión de \"{{song_name}}\" ya está en tus canciones.",
     "filter_origin": "Origen",
     "filters_in_use": "Filtros, {{number}} activos",
-    "filters_working_out": "Calculando la Complejidad y la duración de tus canciones. Canciones restantes: {{number}}"
+    "filters_working_out": "Calculando la Complejidad y la duración de tus canciones. Canciones restantes: {{number}}",
+    "not_found_title": "Canción no encontrada",
+    "load_failed_title": "No se pudo cargar esta canción"
   },
   "publish": {
     "rights_confirmation": "Tengo derecho a publicar esta canción y concedo la licencia descrita en los Términos del servicio.",
@@ -2213,7 +2233,8 @@
     "gone_title": "Este enlace ya no funciona",
     "gone_text": "Quien compartió esta canción dejó de compartirla, o ya no está en su cuenta.",
     "search_library": "Buscar \"{{words}}\" en la Biblioteca de canciones",
-    "open_library": "Abrir la Biblioteca de canciones"
+    "open_library": "Abrir la Biblioteca de canciones",
+    "load_failed_title": "No se pudo cargar esta canción compartida"
   },
   "toast": {
     "audio_not_exported": "Audio no exportado",

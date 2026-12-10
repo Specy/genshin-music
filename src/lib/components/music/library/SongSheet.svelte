@@ -16,7 +16,10 @@
    * mask on it, and every frame is drawn at its own size, not only near the screen, so a fast
    * scroll neither meets blank frames nor moves rows as their sizes become known.
    *
-   * While this song is the one listened to (`listenKey`), the sheet follows it as the Player's
+   * A ▶ on the heading, left of the cog, listens to the song (the page's own Listen, the same
+   * listen), and pauses and resumes it as that button does.
+   *
+   * While this song is the one listened to (`listen.key`), the sheet follows it as the Player's
    * sheet card follows a run (ADR-0010, SheetFollow): the frame being heard is marked, a rest's
    * too (with the person's Playhead setting on, only a frame with notes: through a rest, the last one
    * heard), and the row the listen is in is centred inside the panel, never by scrolling the page.
@@ -43,7 +46,8 @@
   } from '../../pages/SheetVisualizer/sheetFollow.svelte';
   import SheetPlayhead from '../../pages/SheetVisualizer/SheetPlayhead.svelte';
   import { RowScroll } from '../../pages/SheetVisualizer/rowScroll';
-  import { listenStore } from '$stores/ListenStore.svelte';
+  import { listenStore, type ListenRequest } from '$stores/ListenStore.svelte';
+  import ListenButton from '../ListenButton.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { RecordedSong } from '$core/Songs/RecordedSong';
   import SheetFrame2 from '../../pages/SheetVisualizer/SheetFrame2.svelte';
@@ -74,13 +78,17 @@
 
   let {
     song,
-    listenKey,
+    listen: listenRequest,
+    listenDisabled = false,
   }: {
     /** Null while the song's file is being read: the panel holds its place, unseen. */
     song: RecordedSong | ComposedSong | null;
-    /** The key the page's Listen gives this song (ListenRequest.key): its listen is followed. */
-    listenKey: string;
+    /** What the page's Listen plays: the heading's ▶ plays it too, and its listen is followed. */
+    listen: ListenRequest;
+    /** The song cannot come (offline, its file not here): ▶ is off, a listen already on still pauses. */
+    listenDisabled?: boolean;
   } = $props();
+  const listenKey = $derived(listenRequest.key);
 
   // The person's own settings live in the browser; the server draws the placeholder with the
   // defaults. They are the Sheet Visualizer's, changed here from the cog on the sheet's heading
@@ -341,6 +349,8 @@
       class="song-sheet-heading"
     >
       {#snippet aside()}
+        <!-- Listen, the square button as the cog beside it is. -->
+        <ListenButton song={listenRequest} disabled={listenDisabled} />
         <!-- The Sheet Visualizer's settings, in a dropdown drawn as a Settings panel is. -->
         <FloatingDropdown
           surface="library.sheet-settings"

@@ -10,21 +10,32 @@
   import { page } from '$app/state';
   import { documentTitle } from '$lib/seo';
   import DefaultPage from './DefaultPage.svelte';
-  import PageHeading from './PageHeading.svelte';
   import PageMetadata from './PageMetadata.svelte';
   import MusicNotLoaded from '../music/MusicNotLoaded.svelte';
   import { t } from '$i18n/binding.svelte';
 
-  let { home = false }: { /** Whether it offers Home too (MusicNotLoaded). */ home?: boolean } =
-    $props();
+  let {
+    home = false,
+    musicRoute = false,
+    backLink,
+  }: {
+    /** Whether it offers Home too (MusicNotLoaded). */
+    home?: boolean;
+    /** Whether this page is under the Song Library, Share Links, or Account routes. */
+    musicRoute?: boolean;
+    /** Optional breadcrumb link above the card. */
+    backLink?: { href: string; label: string };
+  } = $props();
 </script>
 
 <DefaultPage>
   <PageMetadata text={documentTitle(t('account:page_not_loaded'))} />
-  <PageHeading text={t('account:page_not_loaded')} />
   <MusicNotLoaded
     whole
     {home}
+    {musicRoute}
+    {backLink}
+    status={page.status}
     failedOffline={page.error?.notLoaded === true}
     retried={false}
     retry={() => {

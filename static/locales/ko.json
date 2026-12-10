@@ -672,7 +672,12 @@
     "logs_copy_failed": "로그를 복사할 수 없습니다. 대신 다운로드해 보세요.",
     "no_logs": "기록된 오류가 없습니다",
     "error_code": "오류 코드: {{code}}",
-    "report_instructions": "문제가 발생했다면 로그를 다운로드하여 Discord로 보내 주세요."
+    "report_instructions": "문제가 발생했다면 로그를 다운로드하여 Discord로 보내 주세요.",
+    "unexpected_title": "문제가 발생했습니다",
+    "unexpected_description": "이 페이지에서 예기치 않은 오류가 발생했습니다. 이 기기에 저장된 노래는 안전합니다.",
+    "reload_page": "페이지 새로고침",
+    "details_copied": "복사됨",
+    "need_help": "도움이 필요하신가요?"
   },
   "donate": {
     "title": "{{APP_NAME}} Music 후원하기",
@@ -707,7 +712,9 @@
     "view_error_logs": "에러 로그 보기"
   },
   "page404": {
-    "page_not_found": "페이지가 존재하지 않습니다. 메인화면으로 돌아가기 위해 여기를 클릭해주세요"
+    "page_not_found": "이 페이지를 찾을 수 없습니다. 링크가 오래되었거나 주소가 잘못되었을 수 있습니다.",
+    "title": "페이지를 찾을 수 없습니다",
+    "jump_to": "바로 가기:"
   },
   "backup": {
     "unnamed_item": "이름 없음",
@@ -1481,7 +1488,14 @@
       "reviewed": "다시 검토한 결과 규칙에 맞습니다.",
       "changed": "수정되어 이제 규칙에 맞습니다.",
       "mistake": "실수로 숨겨졌습니다."
-    }
+    },
+    "offline_title": "오프라인 상태입니다",
+    "offline_tag": "오프라인",
+    "page_service_unavailable": "지금 서비스가 응답하지 않습니다. 잠시 후 다시 시도해 주세요. 이 기기의 로컬 노래는 계속 사용할 수 있습니다.",
+    "page_rate_limited": "지금 요청이 너무 많습니다. 잠시 기다린 뒤 다시 시도해 주세요.",
+    "page_load_failed": "이 페이지를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    "works_offline": "오프라인 사용 가능:",
+    "local_tools": "로컬 도구:"
   },
   "listen": {
     "listen": "듣기",
@@ -1602,7 +1616,11 @@
     "author_offline": "오프라인 상태입니다. 다시 온라인이 되면 이 프로필을 볼 수 있습니다.",
     "leave_for_link": "앱을 떠나 {{service}}의 다음 주소로 이동하려고 합니다:\n{{address}}\n계속하시겠습니까?",
     "leave_unsaved": "프로필에 저장하지 않은 변경 사항이 있습니다. 저장하지 않고 이 페이지를 떠나시겠습니까?",
-    "saving": "프로필을 저장하는 중입니다. 저장이 끝나면 입력란을 다시 바꿀 수 있습니다."
+    "saving": "프로필을 저장하는 중입니다. 저장이 끝나면 입력란을 다시 바꿀 수 있습니다.",
+    "not_found_title": "작성자를 찾을 수 없습니다",
+    "not_public_title": "비공개 프로필",
+    "hidden_title": "숨겨진 프로필",
+    "load_failed_title": "이 프로필을 불러올 수 없습니다"
   },
   "library_reading": {
     "full_library": "전체 라이브러리",
@@ -1865,7 +1883,9 @@
     "new_version_already": "\"{{song_name}}\"의 새 버전이 이미 내 노래에 있습니다.",
     "filter_origin": "출처",
     "filters_in_use": "필터, {{number}}개 사용 중",
-    "filters_working_out": "노래의 복잡도와 길이를 계산하는 중입니다. 남은 노래: {{number}}"
+    "filters_working_out": "노래의 복잡도와 길이를 계산하는 중입니다. 남은 노래: {{number}}",
+    "not_found_title": "노래를 찾을 수 없습니다",
+    "load_failed_title": "이 노래를 불러올 수 없습니다"
   },
   "publish": {
     "rights_confirmation": "이 곡을 게시할 권리가 있으며 서비스 이용약관에 명시된 라이선스를 부여합니다.",
@@ -2151,7 +2171,8 @@
     "gone_title": "이 링크는 더 이상 작동하지 않습니다",
     "gone_text": "노래를 공유한 사람이 공유를 멈췄거나, 노래가 더 이상 그 사람의 계정에 없습니다.",
     "search_library": "노래 라이브러리에서 \"{{words}}\" 검색",
-    "open_library": "노래 라이브러리 열기"
+    "open_library": "노래 라이브러리 열기",
+    "load_failed_title": "이 공유 노래를 불러올 수 없습니다"
   },
   "toast": {
     "audio_not_exported": "오디오를 내보내지 못했습니다",

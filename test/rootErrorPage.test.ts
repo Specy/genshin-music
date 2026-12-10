@@ -106,13 +106,14 @@ afterEach(() => {
 })
 
 describe('the root error page', () => {
-    it('draws any other error as it did: its status and its message, and nothing of the new page', () => {
+    it('draws an unexpected error inside DefaultPage with its status, message, and recovery actions', () => {
         show(500, {message: 'Internal Error'})
-        const main = target.querySelector('main')
-        expect(main?.querySelector('h1')?.textContent).toBe('500')
-        expect(main?.querySelector('p')?.textContent).toBe('Internal Error')
-        expect(text()).toBe('500 Internal Error')
-        expect(target.querySelector('.default-page')).toBeNull()
+        expect(target.querySelector('.default-page')).not.toBeNull()
+        expect(target.querySelector('h1')?.textContent?.trim()).toBe('Something went wrong')
+        expect(text()).toContain('500')
+        expect(text()).toContain('500 /composer: Internal Error')
+        expect(buttons()).toContain('Reload page')
+        expect(buttons()).toContain('Copy')
     })
 
     it("shows the App's 404 for an address that is no page", () => {
@@ -128,9 +129,9 @@ describe('the root error page', () => {
         network = false
         show(500, {message: 'Internal Error', notLoaded: true})
         expect(target.querySelector('.default-page')).not.toBeNull()
-        expect(target.querySelector('h1')?.textContent).toBe('Couldn\'t load this page.')
+        expect(target.querySelector('h1')?.textContent?.trim()).toBe('You\'re offline')
         expect(target.querySelector('[role="status"]')?.textContent).toContain('You\'re offline. This page will load when you reconnect.')
-        expect(buttons().slice(-2)).toEqual(['Home', 'Try again'])
+        expect(buttons().slice(-2)).toEqual(['Try again', 'Home'])
         press('Home')
         expect(goto).toHaveBeenLastCalledWith('/')
         // With no connection, "Try again" asks for the page's code again in place.
@@ -144,7 +145,7 @@ describe('the root error page', () => {
         show(500, {message: 'Internal Error', notLoaded: true})
         connection(true)
         expect(reloads).toBe(1)
-        expect(target.querySelector('[role="status"] > span')?.textContent?.trim()).toBe('Couldn\'t load this page.')
+        expect(target.querySelector('h1')?.textContent?.trim()).toBe('Couldn\'t load this page.')
         // Online, "Try again" loads the whole page again: the browser keeps a failed import failed.
         press('Try again')
         expect(reloads).toBe(2)
@@ -157,7 +158,7 @@ describe('the root error page', () => {
         window.dispatchEvent(new Event('online'))
         flushSync()
         expect(reloads).toBe(0)
-        expect(target.querySelector('[role="status"] > span')?.textContent?.trim()).toBe('You\'re offline. This page will load when you reconnect.')
+        expect(target.querySelector('[role="status"] p')?.textContent?.trim()).toBe('You\'re offline. This page will load when you reconnect.')
     })
 
     it('loads again once when the connection came back after the error was marked offline and before the page mounted', () => {
@@ -178,7 +179,7 @@ describe('the root error page', () => {
         navigated('/')
         network = false
         show(500, {message: 'Internal Error', notLoaded: true})
-        expect(buttons().slice(-3)).toEqual(['Go back', 'Home', 'Try again'])
+        expect(buttons().slice(-3)).toEqual(['Try again', 'Go back', 'Home'])
         const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
         press('Go back')
         expect(back).toHaveBeenCalledTimes(1)

@@ -52,6 +52,9 @@
   import type { ComplexityBreakdown as ComplexityBreakdownData } from '@specy/song-format/complexity';
   import BannerArt from '../../theme/BannerArt.svelte';
   import ComplexityBreakdown from './ComplexityBreakdown.svelte';
+  import IconWifiOff from '~icons/lucide/wifi-off';
+  import IconMagnifyingGlass from '~icons/fa6-solid/magnifying-glass';
+  import StatusCard from '../../shell/StatusCard.svelte';
   import ComplexityMark from './ComplexityMark.svelte';
   import OpenSongTiles, { type OpenWay } from './OpenSongTiles.svelte';
   import PlayableMark from './PlayableMark.svelte';
@@ -121,7 +124,7 @@
     songOfFile,
   } from '$lib/music/library/songActions';
   import { songTime } from '$lib/music/listen/time';
-  import { EMPTY_VIEW, libraryAddress } from '$lib/music/library/view';
+  import { EMPTY_VIEW, libraryAddress, readSearch } from '$lib/music/library/view';
   import { moreByInput, moreByOf, type MoreByRead } from '$lib/music/library/moreBy';
   import { language, t, tInstrument } from '$i18n/binding.svelte';
 
@@ -1129,7 +1132,11 @@
 
       <div class="song-sheet-place">
         {#if sheetShown === null}
-          <SongSheet song={null} listenKey={listenKeyOf(song)} />
+          <SongSheet
+            song={null}
+            listen={requestOf(song)}
+            listenDisabled={away !== null && !fileHere}
+          />
         {:else if sheetShown.song === null}
           <div class={['song-sheet-none', 'glass-plain']}>
             <span>{t('library_song:sheet_not_shown')}</span>
@@ -1142,7 +1149,11 @@
           {#if sheetShown.seen !== null && shown.seen === undefined}
             <div class="song-sheet-seen">{seenWords(sheetShown.seen.at)}</div>
           {/if}
-          <SongSheet song={sheetShown.song.song} listenKey={listenKeyOf(song)} />
+          <SongSheet
+            song={sheetShown.song.song}
+            listen={requestOf(song)}
+            listenDisabled={away !== null && !fileHere}
+          />
         {/if}
       </div>
       {#if view.editedFrom !== null}
@@ -1190,36 +1201,67 @@
     {#if shown.kind === 'loading'}
       <div aria-busy="true"><SongPlaceholder /></div>
     {:else}
-      <div class={['song-state', 'glass']} role="status">
-        <div class="song-state-text">
-          {#if shown.kind === 'not-found'}
-            <div>{t('library_song:not_found')}</div>
-            {#if haveAfterGone !== null}
-              <div>{t('library_song:copy_still_yours')}</div>
-            {/if}
-          {:else if shown.kind === 'offline'}
-            {t('library:offline')}
-          {:else if shown.kind === 'limited'}
-            {errorText(shown.error)}
-          {:else}
-            {t('library:no_answer')}
+      {@const slugWords = readSearch((page.params.slug ?? '').replace(/-+/g, ' '))}
+      {@const slugSearch =
+        slugWords === ''
+          ? null
+          : `${libraryPath}?${libraryAddress({ ...EMPTY_VIEW, search: slugWords })}`}
+      <StatusCard
+        level={2}
+        title={shown.kind === 'not-found'
+          ? t('library_song:not_found_title')
+          : shown.kind === 'offline'
+            ? t('account:offline_title')
+            : t('library_song:load_failed_title')}
+        tag={shown.kind === 'not-found'
+          ? '404'
+          : shown.kind === 'offline'
+            ? t('account:offline_tag')
+            : shown.kind === 'limited'
+              ? '429'
+              : undefined}
+        tagTone={shown.kind === 'limited' || shown.kind === 'failed' ? 'danger' : 'neutral'}
+      >
+        {#snippet tagIcon()}
+          {#if shown.kind === 'offline'}
+            <IconWifiOff aria-hidden="true" />
           {/if}
-        </div>
-        <div class="song-state-buttons">
+        {/snippet}
+
+        {#if shown.kind === 'not-found'}
+          <p>{t('library_song:not_found')}</p>
+          {#if haveAfterGone !== null}
+            <p>{t('library_song:copy_still_yours')}</p>
+          {/if}
+        {:else if shown.kind === 'offline'}
+          <p>{t('library:offline')}</p>
+        {:else if shown.kind === 'limited'}
+          <p>{errorText(shown.error)}</p>
+        {:else}
+          <p>{t('library:no_answer')}</p>
+        {/if}
+
+        {#snippet actions()}
           {#if shown.kind === 'not-found' && haveAfterGone !== null}
             {@const copy = haveAfterGone}
             <AppButton cssVar="accent" onclick={() => void openInPlayer(copy)}>
               {t('common:open')}
             </AppButton>
-          {/if}
-          {#if shown.kind === 'limited' || shown.kind === 'failed'}
-            <AppButton onclick={() => (reads += 1)}>{t('library:try_again')}</AppButton>
+          {:else if shown.kind === 'not-found' && slugSearch !== null}
+            <AppLink class="status-action-link app-button-accent" href={slugSearch}>
+              <IconMagnifyingGlass aria-hidden="true" />
+              <span>{t('shared_song:search_library', { words: slugWords })}</span>
+            </AppLink>
+          {:else if shown.kind === 'limited' || shown.kind === 'failed'}
+            <AppButton cssVar="accent" onclick={() => (reads += 1)}>
+              {t('library:try_again')}
+            </AppButton>
           {/if}
           <AppButton onclick={() => void goto(libraryPath)}>
             {t('library_song:back_to_library')}
           </AppButton>
-        </div>
-      </div>
+        {/snippet}
+      </StatusCard>
     {/if}
   {/if}
 </div>
@@ -1615,31 +1657,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .song-state {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1rem;
-    padding: 1.25rem 1.375rem;
-    border-radius: var(--radius-panel);
-    font-weight: 600;
-  }
-
-  .song-state-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .song-state-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
   /* A desktop: the hero with its Reviews beside it, and the rest across both. */
   @media only screen and (min-width: 921px) {
     .song-layout {
@@ -1747,11 +1764,6 @@
     }
 
     .song-sheet-none,
-    .song-state {
-      padding: 0.75rem 1rem;
-      border-radius: 0.875rem;
-    }
-
     .song-section {
       gap: 0.5rem;
       margin-top: 0.25rem;

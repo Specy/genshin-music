@@ -119,6 +119,7 @@
 {:else}
   <SongActionButton
     class={['listen-button', cls]}
+    disabled={disabled && phase === null}
     ariaLabel={name}
     tooltip={phase === 'playing' ? t('common:pause') : t('listen:listen')}
     onclick={press}

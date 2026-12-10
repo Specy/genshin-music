@@ -90,7 +90,7 @@ const frameGoesBy = () => new Promise(resolve => setTimeout(resolve, 60))
 
 /** Draws the panel; `start` is where its rows begin in the box, under its title (0: jsdom's own). */
 function showSheet(start?: number) {
-    mounted = mount(SongSheet, {target, props: {song: songOf(), listenKey: KEY}})
+    mounted = mount(SongSheet, {target, props: {song: songOf(), listen: requestOf(KEY)}})
     flushSync()
     const view = target.querySelector<HTMLElement>('.song-sheet-view')
     if (view === null) throw new Error('no sheet drawn')
