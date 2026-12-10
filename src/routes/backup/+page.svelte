@@ -24,6 +24,7 @@
   import { Folder, type SerializedFolder } from '$core/Folder';
   import { asyncConfirm, asyncPrompt } from '$stores/AsyncPromptStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
+  import { sayDamagedLeftOut } from '$stores/storageMessages';
   import { folderStore } from '$stores/FoldersStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { themeStore } from '$stores/ThemeStore.svelte';
@@ -62,7 +63,8 @@
   /**
    * Every song, each one read checked, or null when the person stops the download over one that
    * failed. `damaged`: the ids of the songs that could not be read, so are not in `songs`. The
-   * section of the songs from before the update (SongsCopySection) names them, with Restore them.
+   * download buttons say how many were left out (sayDamagedLeftOut); the section of the songs from
+   * before the update (SongsCopySection) names them, with Restore them.
    */
   async function validateSongs(): Promise<{ songs: SerializedSong[]; damaged: string[] } | null> {
     logger.showPill(`${t('backup:validating_songs')}...`, { spinner: true });
@@ -336,19 +338,24 @@
             onclick={async () => {
               const read = await validateSongs();
               if (!read) return;
-              const { songs } = read;
+              const { songs, damaged } = read;
               const folders = await validateFolders();
               if (!folders) return;
               const themes = await validateThemes();
               if (!themes) return;
               const files = [...songs, ...folders, ...themes];
-              if (files.length === 0) return logger.warn(t('backup:no_items_to_backup'));
+              if (files.length === 0) {
+                logger.warn(t('backup:no_items_to_backup'));
+                sayDamagedLeftOut(damaged.length);
+                return;
+              }
               try {
                 await downloadFiles(
                   files,
                   `${getDateString()}-all.${APP_NAME.toLowerCase()}backup`
                 );
                 logger.success(t('backup:backup_downloaded'));
+                sayDamagedLeftOut(damaged.length);
                 settingsService.setLastBackupWarningTime(Date.now());
               } catch {
                 // QUIRK: unlike the songs-only/themes-only buttons' catches below, this one
@@ -367,17 +374,22 @@
             onclick={async () => {
               const read = await validateSongs();
               if (!read) return;
-              const { songs } = read;
+              const { songs, damaged } = read;
               const folders = await validateFolders();
               if (!folders) return;
               const files = [...songs, ...folders];
-              if (files.length === 0) return logger.warn(t('logs:no_songs_to_backup'));
+              if (files.length === 0) {
+                logger.warn(t('logs:no_songs_to_backup'));
+                sayDamagedLeftOut(damaged.length);
+                return;
+              }
               try {
                 await downloadFiles(
                   files,
                   `${getDateString()}-songs.${APP_NAME.toLowerCase()}backup`
                 );
                 logger.success(t('backup:downloaded_songs_notice'));
+                sayDamagedLeftOut(damaged.length);
                 settingsService.setLastBackupWarningTime(Date.now());
               } catch (e) {
                 logger.error(t('backup:backup_download_error'));

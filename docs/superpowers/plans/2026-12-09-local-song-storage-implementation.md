@@ -1561,6 +1561,40 @@ On one phone: put the App in the background halfway through the move and return;
     and waits for `ready` first: the Dexie library starts at `opening`, and a list read can only fail once it is
     ready.
 
+### What the review of the build found (2026-12-10)
+
+An outside review of phase 2 as built. Each finding below was reproduced first, and each fix has a test that
+fails without it.
+
+1. **The move could skip a healthy song.** A try of a song step after an interruption kept what the try before
+   it had read, so a failure before it read the song was held against that song (rule 3), and after three such
+   rounds the song was skipped; a failure of the step that sets `done` could raise the last song's `tries`. Every
+   try now starts with nothing seen (`moveFromV4.ts`); both sequences are in `test/storageMove.test.ts`.
+2. **Try again could wedge.** With a list's read waiting on an open that failed again, `retrying` stayed true
+   and every later press did nothing. Every press now retries the library while it is `failed`, and the reads
+   are still started once (`StorageStore.retry`, `test/storageAppLibrary.test.ts`).
+3. **A backup that left damaged songs out said nothing.** The Player's Songs panel's backup and the Backup page's
+   two song downloads still hand the file over, and now say in a warning how many damaged songs were left out
+   and that they can be restored from the Backup page: `toast:songs_left_out`, `storage:damaged_left_out_text`
+   (English only, awaiting the owner's wording with D4). `test/storageBackupLeftOut.test.ts`.
+4. **The public Song Library was unusable while storage had failed.** `AppInit` started all of `startMusic()`
+   only at `ready`. The music service and the account now start at once; only `syncStore.start` waits for
+   `libraryReady()` (`music/start.ts`), and never runs for a start stopped meanwhile or a library that became
+   `newer`, so R16 holds. A sign-in asked before sync has started waits for it (`SyncStore.whenStarted`), so
+   that the end of a sign-out is still told first. Until sync starts the person reads as signed out, and the
+   account's pages show loading.
+5. **A custom folder said "The folder is empty" while its songs were loading.** It now hides the hint while
+   loading, as the default folders do (`SongMenu.svelte`, `test/songMenuLoading.test.ts`).
+6. **A newer build racing the open showed `failed`.** When Dexie's open rejects with `VersionError` and the
+   installed version then reads newer than this build, the state is `newer` (`appDatabase.ts`); a version that
+   cannot be read keeps it a failed open. `test/storageAppDatabase.test.ts`.
+7. **Nothing tested the App's start.** `test/appStart.test.ts` mounts `AppInit` with the library held: the
+   library starts before the lists are read, the music service starts before storage is ready, and the survey,
+   the update question and sync start once at `ready` and never when it becomes `newer`.
+
+The review's findings about sync and the v4 copy's section (a damaged Synced Song, and the section's reload and
+orphan notes) are recorded by the change that fixes them.
+
 ## Phase 3: other tabs see changes
 
 - Subscribe to Dexie's `storagemutated` in `SongsStore` and `FoldersStore`: a write from another tab refreshes the

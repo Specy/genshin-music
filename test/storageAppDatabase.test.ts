@@ -641,6 +641,52 @@ describe('a database a newer build changed (F5, F13, F14)', () => {
         expect(db.status.state).toBe('newer')
     })
 
+    it('is `newer`, not `failed`, when its open meets a VersionError because a newer build upgraded after the version was read', async () => {
+        // The race: this tab read v4's version (4), then another tab's newer build raised it to 20
+        // before this tab's open; the open asked for 10 and IndexedDB refused it (VersionError).
+        const name = freshV4Name('app-version-race')
+        await raiseByAdding(name)
+        let reads = 0
+        const reader = vi.fn(async (database: string) => (reads++ === 0 ? V4_NATIVE_VERSION : installedVersion(database)))
+        const db = appDatabase(name, {installedVersion: reader})
+        const refused = new DOMException('The requested version (10) is less than the existing version (20).', 'VersionError')
+        vi.spyOn(db, 'open').mockImplementationOnce(() => Promise.reject(refused) as any)
+        const heard = heardStates(db)
+        const call = db.call(database => database.meta.toArray())
+        expect(await rejectionOf(() => call)).toBeInstanceOf(StorageNewer)
+        expect(db.status.state).toBe('newer')
+        expect(heard).not.toContain('failed')
+        expect(reader).toHaveBeenCalledTimes(2)
+        expect(await nativeVersion(name)).toBe(20)
+    })
+
+    it('stays a failed open on a VersionError when the installed version then cannot be read, or is not newer', async () => {
+        const refused = () => new DOMException('The requested version is less than the existing version.', 'VersionError')
+        // cannot be read
+        const unreadable = freshV4Name('app-version-unreadable')
+        let reads = 0
+        const failing = vi.fn(async (database: string) => {
+            if (reads++ === 0) return installedVersion(database)
+            throw new InstalledVersionUnknown(database, new Error('made to fail'))
+        })
+        const first = appDatabase(unreadable, {installedVersion: failing})
+        const firstError = refused()
+        vi.spyOn(first, 'open').mockImplementationOnce(() => Promise.reject(firstError) as any)
+        void first.opened().catch(() => {})
+        await until(() => first.status.state === 'failed', 'the state failed')
+        expect(first.status.failure).toBe(firstError)
+        expect(failing).toHaveBeenCalledTimes(2)
+
+        // not newer: the database is still this build's
+        const same = freshV4Name('app-version-same')
+        const second = appDatabase(same)
+        const secondError = refused()
+        vi.spyOn(second, 'open').mockImplementationOnce(() => Promise.reject(secondError) as any)
+        void second.opened().catch(() => {})
+        await until(() => second.status.state === 'failed', 'the state failed')
+        expect(second.status.failure).toBe(secondError)
+    })
+
     it('closes and stays out on a version change within its own major, which is no newer build, and reopens on the next call', async () => {
         const name = freshV4Name('app-same-major')
         const db = appDatabase(name)

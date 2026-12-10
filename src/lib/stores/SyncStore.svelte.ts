@@ -29,6 +29,18 @@ class SyncStore {
   private asking = false;
   /** The folders set aside that this tab has said, while they stay set aside. */
   private readonly saidFolders = new Set<string>();
+  /** Who waits for sync to start (whenStarted), told once an engine is made. */
+  private readonly starting: ((engine: SyncEngine) => void)[] = [];
+
+  /**
+   * The engine, at once while sync runs, otherwise once it starts: sync starts only once the songs'
+   * storage is ready (src/lib/music/start.ts, plan R16), and the account is there before it.
+   */
+  whenStarted = (): Promise<SyncEngine> => {
+    const engine = this.engine;
+    if (engine !== null) return Promise.resolve(engine);
+    return new Promise((resolve) => this.starting.push(resolve));
+  };
 
   /** Says once each folder the Account would not keep, which stays on this device. */
   private sayRefusedFolders(state: SyncState): void {
@@ -99,6 +111,7 @@ class SyncStore {
     const stopHearing = hearTabs(tabs?.published ?? null);
     const stopOnline = on(window, 'online', () => void engine.nudge());
     this.engine = engine;
+    for (const waiting of this.starting.splice(0)) waiting(engine);
     this.stopAll = () => {
       unsubscribe();
       stopListening();

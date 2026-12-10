@@ -2326,6 +2326,7 @@
     "songs_not_downloaded": "Couldn't download your songs",
     "songs_not_updated": "Some songs could not be updated",
     "song_damaged": "This song is damaged",
+    "songs_left_out": "Some songs were left out",
     "notes_downloaded": "Notes downloaded",
     "notes_not_downloaded": "Notes not downloaded"
   },
@@ -2352,6 +2353,8 @@
     "download_songs": "Download my songs",
     "skipped_text+one": "{{number}} song was kept as it was. You can restore it from the Backup page.",
     "skipped_text+other": "{{number}} songs were kept as they were. You can restore them from the Backup page.",
-    "damaged_text": "You can restore it from the Backup page."
+    "damaged_text": "You can restore it from the Backup page.",
+    "damaged_left_out_text+one": "{{number}} damaged song is not in the backup. You can restore it from the Backup page.",
+    "damaged_left_out_text+other": "{{number}} damaged songs are not in the backup. You can restore them from the Backup page."
   }
 }

@@ -538,7 +538,7 @@
                  individually excluded above. A folder containing only an
                  excluded type shows neither the type's content nor this empty
                  message, leaving a blank body. Reproduced exactly. -->
-      {#if composed.length === 0 && recorded.length === 0 && vsrg.length === 0}
+      {#if composed.length === 0 && recorded.length === 0 && vsrg.length === 0 && !loading}
         <div class="folder-hint folder-hint-own">{t('menu:folder_empty')}</div>
       {/if}
     </SongFolder>

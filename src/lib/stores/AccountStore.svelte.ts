@@ -38,6 +38,11 @@ export type AccountState =
 export interface SyncHandle {
   readonly state: SyncState;
   readonly engine: SyncEngine | null;
+  /**
+   * The engine once sync has started (SyncStore's): sync waits for the songs' storage, and a
+   * sign-in asked before waits for it. Without it, a sign-in goes on with no engine.
+   */
+  readonly whenStarted?: () => Promise<SyncEngine>;
 }
 
 /** What a change of the person's profile answers. */
@@ -197,7 +202,7 @@ export class AccountStore {
   /**
    * Leaves for the accounts site, to come back to `returnTo`, marked with `mark` when one is given;
    * or says why it cannot. The end of a sign-out the service was not told of yet is told first:
-   * told after, it would end this sign-in.
+   * told after, it would end this sign-in. Before sync has started it waits for sync.
    */
   signIn = async (
     returnTo: string = window.location.href,
@@ -216,8 +221,11 @@ export class AccountStore {
     const { service } = this;
     if (service === null) return { code: 'NO_ANSWER' };
     try {
-      if (this.sync.engine !== null && !(await this.sync.engine.settleSignOut()))
-        return { code: 'NO_ANSWER' };
+      // Sync starts only once the songs' storage is ready (music/start.ts): a sign-in asked before
+      // waits for it, so that the end of a sign-out is still told first.
+      const engine = this.sync.engine ?? (await this.sync.whenStarted?.()) ?? null;
+      if (service !== this.service) return { code: 'NO_ANSWER' };
+      if (engine !== null && !(await engine.settleSignOut())) return { code: 'NO_ANSWER' };
       const answer = await service.signIn.start({ returnTo: returnAddress(returnTo, mark) });
       if (!answer.ok) return answer.error;
       // Only a web page's address, as the Contract's package goes to, so that an answer cannot run

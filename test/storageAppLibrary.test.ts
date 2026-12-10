@@ -181,6 +181,41 @@ describe('Try again', () => {
         expect(await read).toEqual([])
         expect(storageStore.state).toBe('ready')
     })
+    it('on the App\'s library: reaches the library on every press while it is failed, though an earlier press\'s reads still wait for it', async () => {
+        // A list read failed; the connection then closed (F15), and its reopen fails twice. The first
+        // press runs the read again, which waits for the open; the second and the third must still
+        // retry the library, and once it opens, the read completes and the state is ready.
+        const here = onDevice()
+        const {library, libraryReady} = await here.load(() => import('$core/Services/library'))
+        const {storageStore} = await here.load(() => import('$stores/StorageStore.svelte'))
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        library.start()
+        await libraryReady()
+        const again = vi.fn(() => library.songs.allInfo())
+        storageStore.readFailed(new Error('the list could not be read'), again)
+        expect(storageStore.state).toBe('failed')
+        library.db.close({disableAutoOpen: false})
+        const gone = new DOMException('The disk is gone', 'UnknownError')
+        const open = vi.spyOn(library.db, 'open').mockRejectedValueOnce(gone).mockRejectedValueOnce(gone)
+
+        const first = storageStore.retry()
+        await vi.waitFor(() => expect(library.status.state).toBe('failed'))
+        expect(storageStore.retrying).toBe(true)
+        expect(storageStore.libraryFailed).toBe(true)
+
+        const second = storageStore.retry()
+        await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))
+        await vi.waitFor(() => expect(library.status.state).toBe('failed'))
+        expect(storageStore.retrying).toBe(true)
+
+        const third = storageStore.retry()
+        await Promise.all([first, second, third])
+        expect(open).toHaveBeenCalledTimes(3)
+        expect(again).toHaveBeenCalledTimes(1)
+        expect(library.status.state).toBe('ready')
+        expect(storageStore.retrying).toBe(false)
+        expect(storageStore.state).toBe('ready')
+    })
 })
 
 describe('sign-out', () => {

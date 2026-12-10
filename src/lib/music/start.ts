@@ -2,6 +2,13 @@
  * What runs when the switch (./switch.svelte.ts) is on: the service opened, the return from the
  * accounts site read from the address, and the stores of sync and of who is signed in started.
  * The switch imports this file only when it is on, so that a build with it off loads none of it.
+ *
+ * The service and the account start at once, whatever the state of the songs' storage: the pages
+ * that need no songs (the public Song Library) work while storage is updating or has failed. Sync
+ * alone waits for storage to be ready (plan docs/superpowers/plans/
+ * 2026-12-09-local-song-storage-implementation.md, R16): it takes locks every tab of the App
+ * shares and then reads the songs, and a tab that held them while it waited for storage would hang
+ * another tab's saves, which need them. Until sync starts, the person reads as signed out.
  */
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
@@ -9,6 +16,7 @@ import { APP_NAME } from '$core/legacyConfig';
 import { MUSIC_SERVICE_ORIGIN, MUSIC_SIGN_IN_HERE } from '$lib/sync/config';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { accountStore } from '$stores/AccountStore.svelte';
+import { library, libraryReady } from '$core/Services/library';
 import type { MusicAppService } from './service';
 import type { MusicSource, SwitchInputs } from './switch.svelte';
 import { storageNameOf } from './demoChoice';
@@ -72,6 +80,12 @@ export async function startRunning(
     accountStore.stop();
   });
   accountStore.start(service, signInReturn, signInReturn === null ? null : readSignInMark(address));
+  // R16: sync once storage is ready, and never for a run stopped meanwhile. The App's start has
+  // started the library already; starting it again does nothing. A library that becomes `newer`
+  // is never ready, and sync never starts in this tab.
+  library.start();
+  await libraryReady();
+  if (running.stopped()) return false;
   await syncStore.start(service, storageNameOf(APP_NAME), signInReturn !== null);
   if (running.stopped()) return false;
   await accountStore.load();

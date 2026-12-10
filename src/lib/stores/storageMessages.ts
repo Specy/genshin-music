@@ -1,9 +1,9 @@
 /**
  * What the App says about the songs' storage outside the gate's own frames (plan
  * docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 2.7): a damaged
- * song opened, the songs the update left as they were, and the download of the songs as they were
- * kept before the update ("Download my songs", "Download the copy"), with the same toasts wherever
- * it is pressed.
+ * song opened, the songs the update left as they were, the damaged songs a backup left out, and
+ * the download of the songs as they were kept before the update ("Download my songs", "Download
+ * the copy"), with the same toasts wherever it is pressed.
  *
  * A DAMAGED SONG is one whose notes are gone (task 2.5): reading it whole rejects with SongDamaged,
  * so that it is never opened as an empty song and saved over. Every place that opens a song by its
@@ -83,6 +83,16 @@ export async function downloadCopyAndSay(
 export function saySongsSkipped(count: number): void {
   const number = new Intl.NumberFormat(language()).format(count);
   logger.warn(t('toast:songs_not_updated'), t('storage:skipped_text', { count, number }));
+}
+
+/**
+ * Says that a backup just downloaded left out `count` damaged songs (the ids `eachSong` answered),
+ * and where to restore them. Says nothing for none.
+ */
+export function sayDamagedLeftOut(count: number): void {
+  if (count <= 0) return;
+  const number = new Intl.NumberFormat(language()).format(count);
+  logger.warn(t('toast:songs_left_out'), t('storage:damaged_left_out_text', { count, number }));
 }
 
 /** Set once the songs the update left as they were have been said on this device. */

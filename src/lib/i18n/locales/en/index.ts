@@ -3263,6 +3263,8 @@ export const i18n_en = {
     songs_not_updated: 'Some songs could not be updated',
     // A song opened whose notes are gone (storage:damaged_text says where to restore it).
     song_damaged: 'This song is damaged',
+    // A backup was downloaded without the damaged songs (storage:damaged_left_out_text says how many).
+    songs_left_out: 'Some songs were left out',
     // The notes found without their song (backup:copy_orphan_notes), as a file.
     notes_downloaded: 'Notes downloaded',
     notes_not_downloaded: 'Notes not downloaded',
@@ -3310,5 +3312,12 @@ export const i18n_en = {
       '{{number}} songs were kept as they were. You can restore them from the Backup page.',
     // Under toast:song_damaged: a song whose notes are gone, opened.
     damaged_text: 'You can restore it from the Backup page.',
+    // Under toast:songs_left_out, after a backup of the songs was downloaded: the damaged songs
+    // (their notes are gone) could not be put in it. number is a count, already written in the
+    // language of the page. "the Backup page" is the page named home:backup_name.
+    'damaged_left_out_text+one':
+      '{{number}} damaged song is not in the backup. You can restore it from the Backup page.',
+    'damaged_left_out_text+other':
+      '{{number}} damaged songs are not in the backup. You can restore them from the Backup page.',
   },
 } as const;

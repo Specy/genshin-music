@@ -15,6 +15,7 @@ import { serializeForDownload } from '$core/Songs/legacySheetExport';
 import { t } from '$i18n/binding.svelte';
 import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
+import { sayDamagedLeftOut } from '$stores/storageMessages';
 
 /**
  * Downloads `song` as a sheet, or as MIDI once the person agrees to what MIDI leaves out; answers
@@ -44,9 +45,9 @@ export async function downloadSongFile(
 
 /**
  * Downloads every song and folder of the person's as one backup file. Answers the ids of the songs
- * that could not be read and so are not in it (none when nothing was downloaded). Phase 2 of the
- * storage plan (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 2.7)
- * tells the person which songs the backup left out; until then only the console says so.
+ * that could not be read and so are not in it (none when nothing was downloaded). The damaged songs
+ * (their notes are gone) are left out, and the person is told how many, and where to restore them
+ * (storage plan docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 1.4).
  */
 export async function downloadSongsBackup(): Promise<readonly string[]> {
   try {
@@ -65,10 +66,12 @@ export async function downloadSongsBackup(): Promise<readonly string[]> {
     const files = [...folders, ...toDownload];
     if (files.length === 0) {
       logger.warn(t('logs:no_songs_to_backup'));
+      sayDamagedLeftOut(damaged.length);
       return damaged;
     }
     fileService.downloadFiles(files, `${APP_NAME}_Backup_${date}.${APP_NAME.toLowerCase()}backup`);
     logger.success(t('logs:song_backup_downloaded'));
+    sayDamagedLeftOut(damaged.length);
     if (droppedNotes > 0)
       logger.warn(
         t('toast:notes_left_out'),

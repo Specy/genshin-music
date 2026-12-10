@@ -250,9 +250,21 @@ type Stepped = {record: MoveRecord, finished: boolean}
 /** What a step of step B had read when it failed: the cursor it started from, and the song's key. */
 type Seen = {cursor?: IDBValidKey | null, key?: IDBValidKey}
 
-/** Step B: copies the v4 song after the cursor, or sets `done` when there is none. */
+function forget(seen: Seen) {
+    seen.cursor = undefined
+    seen.key = undefined
+}
+
+/**
+ * Step B: copies the v4 song after the cursor, or sets `done` when there is none. `seen` is what
+ * this try has read: a try after an interruption starts with nothing seen, or a failure before it
+ * reads the song would be held against the song of the try before it. It is cleared before the
+ * transaction (whose body may never run) and again at the top of its body.
+ */
 function stepB(db: AppDatabase, options: MoveOptions, seen: Seen): Promise<Stepped> {
+    forget(seen)
     return db.transaction("rw", [db.meta, db.songs, db.songDetails, db.songNotes], async () => {
+        forget(seen)
         const record = await readRecord(db)
         if (record === undefined || !record.small) throw new Error("moveFromV4: a song step before step A")
         seen.cursor = record.cursor

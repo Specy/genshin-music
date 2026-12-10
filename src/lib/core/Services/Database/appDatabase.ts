@@ -94,6 +94,14 @@ function isDatabaseClosed(error: unknown): boolean {
     return typeof error === 'object' && error !== null && (error as {name?: unknown}).name === 'DatabaseClosedError'
 }
 
+/** IndexedDB's refusal to open at a version below the installed one, as Dexie passes it on. */
+function isVersionError(error: unknown): boolean {
+    if (typeof error !== 'object' || error === null) return false
+    const {name, inner} = error as {name?: unknown, inner?: unknown}
+    return name === 'VersionError'
+        || (typeof inner === 'object' && inner !== null && (inner as {name?: unknown}).name === 'VersionError')
+}
+
 function isNewerThanThisBuild(native: number): boolean {
     return Math.floor(native / 10) > VERSION
 }
@@ -174,7 +182,9 @@ export class AppDatabase extends Dexie {
      * 4. A database that exists at a lower version would have its version changed by the open: waits
      *    for no other tab of the App to be open first (F12), then reads the version again.
      * 5. Dexie's open. A failure for any reason but StorageNewer (the installed version unknown
-     *    included) is `failed`, and every caller waits for `retry()` (R17).
+     *    included) is `failed`, and every caller waits for `retry()` (R17). A VersionError after
+     *    which the installed version reads newer than this build is `newer`: a newer build's
+     *    upgrade came between step 4 and the open.
      */
     opened(): Promise<this> {
         if (this.#isNewer()) return Promise.reject(new StorageNewer())
@@ -288,6 +298,27 @@ export class AppDatabase extends Dexie {
             // Another tab may have changed the database while this one waited.
         }
         if (this.#isNewer()) throw new StorageNewer()
-        await this.open()
+        try {
+            await this.open()
+        } catch (error) {
+            // A newer build raised the version after the read above (another tab's upgrade in that
+            // moment): the open asked for a lower version than the one now installed.
+            if (isVersionError(error) && await this.#installedIsNewer()) {
+                this.#becomeNewer()
+                throw new StorageNewer(undefined, {cause: error})
+            }
+            throw error
+        }
+    }
+
+    /** Whether the installed version is now newer than this build; false when it cannot be read. */
+    async #installedIsNewer(): Promise<boolean> {
+        try {
+            const installed = await this.#installedVersion(this.name)
+            return installed !== undefined && isNewerThanThisBuild(installed)
+        } catch {
+            // unknown: the open stays a failed one, with its own error
+            return false
+        }
     }
 }

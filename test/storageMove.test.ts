@@ -72,11 +72,14 @@ type PageLoad = {
     heard: {state: StorageState, progress: StorageProgress | null, failure: unknown}[]
 }
 
-function pageLoad(name: string, options: {intercept?: Intercept, beforeStep?: MoveOptions['beforeStep']} = {}): PageLoad {
+function pageLoad(
+    name: string,
+    options: {intercept?: Intercept, interceptGet?: Intercept, beforeStep?: MoveOptions['beforeStep']} = {},
+): PageLoad {
     const db = new AppDatabase(name, {waitForOtherTabs: noWait})
     made.push(db)
-    const intercept = options.intercept
-    if (intercept) {
+    const {intercept, interceptGet} = options
+    if (intercept || interceptGet) {
         // registered before the open, as Dexie asks
         db.use({
             stack: 'dbcore',
@@ -85,7 +88,15 @@ function pageLoad(name: string, options: {intercept?: Intercept, beforeStep?: Mo
                 ...down,
                 table(tableName: string) {
                     const table = down.table(tableName)
-                    return {...table, mutate: (request: any) => intercept(tableName, request, () => table.mutate(request))}
+                    return {
+                        ...table,
+                        mutate: (request: any) => intercept
+                            ? intercept(tableName, request, () => table.mutate(request))
+                            : table.mutate(request),
+                        get: (request: any) => interceptGet
+                            ? interceptGet(tableName, request, () => table.get(request))
+                            : table.get(request),
+                    }
                 },
             }),
         })
@@ -719,6 +730,115 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         for (const tab of tabs) expect(tab.db.status.state).toBe('ready')
         expect((await moveRecord(two.name))!.visits).toBe(2)
         await expectV4RecordsUntouched(two)
+    })
+})
+
+describe('a try of a song step after an interruption starts with nothing seen (rule 3)', () => {
+    /** An interruption as a suspended tab gives it. */
+    function interruption(): Error {
+        const error = new Error('the tab was suspended')
+        error.name = 'AbortError'
+        return error
+    }
+
+    /** Waits until the move has stopped at `failed` `times` times in all, or is `ready`. */
+    async function stopped(page: PageLoad, times: number): Promise<void> {
+        await within(until(
+            () => page.heard.filter(heard => heard.state === 'failed').length >= times || page.db.status.state === 'ready',
+            `failed ${times} times, or ready`,
+        ), 'the move to stop')
+    }
+
+    it('stops at failed, and skips no song, when the try after an interrupted one fails before it reads the song', async () => {
+        // Each round: the step of `song` is interrupted after it read the song; the try after it
+        // fails reading the move's record, before it reads any song. Three such rounds once skipped
+        // `song`, a healthy one, as the failures of the song's own.
+        const built = await buildV4Database(freshV4Name('move-stale-seen-read'))
+        const v4 = inKeyOrder(built.songs)
+        const song = v4[2]
+        let rounds = 0
+        let failRead = false
+        const page = pageLoad(built.name, {
+            intercept: (table, request, next) => {
+                if (rounds < TRIES_BEFORE_SKIP && !failRead && table === 'songDetails' && sameKey(fromV4Of(request), song._id)) {
+                    rounds++
+                    failRead = true
+                    return Promise.reject(interruption())
+                }
+                return next()
+            },
+            interceptGet: (table, request, next) => {
+                if (failRead && table === 'meta' && request.key === MOVE_KEY) {
+                    failRead = false
+                    return Promise.reject(new DOMException('The record could not be read', 'DataError'))
+                }
+                return next()
+            },
+        })
+        const moved = page.move.moved()
+        for (let round = 1; round <= TRIES_BEFORE_SKIP; round++) {
+            await stopped(page, round)
+            expect(page.db.status.state, `round ${round}`).toBe('failed')
+            expect((page.db.status.failure as any)?.name).toBe('DataError')
+            expect(await moveRecord(built.name)).toMatchObject({cursor: v4[1]._id, position: 2, tries: 0, skipped: [], done: false})
+            expect(page.move.retry()).toBe(true)
+        }
+        await within(moved, 'the move after the third Try again')
+        expect(rounds).toBe(TRIES_BEFORE_SKIP)
+        expect(await moveRecord(built.name)).toMatchObject({done: true, skipped: [], tries: 0, copied: v4.length, position: v4.length})
+        const read = await rawRead(built.name, ['songDetails'])
+        expect(read.songDetails.filter(details => sameKey(details.stored.fromV4, song._id))).toHaveLength(1)
+        expect(page.events.some(event => event.type === 'skipped')).toBe(false)
+    })
+
+    it('stops at failed, and raises no song\'s tries, when the step that sets `done` fails after a try that had read the last song', async () => {
+        const built = await buildV4Database(freshV4Name('move-stale-seen-done'))
+        const v4 = inKeyOrder(built.songs)
+        const last = v4.at(-1)!
+        // An earlier page load moved every song but the last, and was closed.
+        const earlier = pageLoad(built.name, {beforeStep: tried => (tried === v4.length ? never() : undefined)})
+        void earlier.move.moved()
+        await within(until(() => earlier.db.status.progress?.position === v4.length - 1, 'all but the last moved'), 'the earlier page load')
+        earlier.db.close()
+
+        // This tab reads the last song and is interrupted; before its next try another tab copies
+        // the last song (and stops before the step that sets `done`); then this tab's step that
+        // sets `done` fails once, for a reason that is no song's.
+        let phase: 'interrupt' | 'failDone' | 'through' = 'interrupt'
+        let otherTab: PageLoad | null = null
+        const page = pageLoad(built.name, {
+            intercept: (table, request, next) => {
+                if (phase === 'interrupt' && table === 'songDetails' && sameKey(fromV4Of(request), last._id)) {
+                    phase = 'failDone'
+                    return Promise.reject(interruption())
+                }
+                if (phase === 'failDone' && table === 'meta' && request.type === 'put' && request.values?.[0]?.done === true) {
+                    phase = 'through'
+                    return Promise.reject(new DOMException('The record could not be written', 'DataError'))
+                }
+                return next()
+            },
+            beforeStep: async () => {
+                if (phase !== 'failDone' || otherTab !== null) return
+                const other = pageLoad(built.name, {beforeStep: tried => (tried === 2 ? never() : undefined)})
+                otherTab = other
+                void other.move.moved()
+                await within(until(() => other.db.status.progress?.position === v4.length, 'the other tab copied the last song'), 'the other tab')
+                other.db.close()
+            },
+        })
+        const moved = page.move.moved()
+        await stopped(page, 1)
+        expect(otherTab).not.toBeNull()
+        expect(page.db.status.state).toBe('failed')
+        expect((page.db.status.failure as any)?.name).toBe('DataError')
+        expect(await moveRecord(built.name)).toMatchObject({cursor: last._id, position: v4.length, tries: 0, skipped: [], done: false})
+
+        expect(page.move.retry()).toBe(true)
+        await within(moved, 'the move after Try again')
+        expect(await moveRecord(built.name)).toMatchObject({done: true, tries: 0, skipped: [], copied: v4.length, position: v4.length})
+        const read = await rawRead(built.name, ['songDetails'])
+        expect(read.songDetails).toHaveLength(v4.length)
     })
 })
 

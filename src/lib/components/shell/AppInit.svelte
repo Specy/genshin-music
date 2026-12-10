@@ -341,17 +341,13 @@
   });
 
   // Accounts, sync and the Song Library: off unless the switch in music/switch.svelte.ts says
-  // otherwise, and then nothing of them starts or is fetched. Started only once storage is ready
-  // (plan R16): sync takes locks every tab of the App shares and then reads the songs, and a tab
-  // that held them while it waited for storage would hang another tab's saves, which need them.
+  // otherwise, and then nothing of them starts or is fetched. Started at once, so that the public
+  // Song Library works while storage is updating or has failed; sync itself waits for storage to
+  // be ready (plan R16, music/start.ts): it takes locks every tab of the App shares and then reads
+  // the songs, and a tab that held them while it waited would hang another tab's saves.
   onMount(() => {
-    const stopWaiting = onceReady(() => {
-      startMusic().catch(console.error);
-    });
-    return () => {
-      stopWaiting();
-      stopMusic();
-    };
+    startMusic().catch(console.error);
+    return stopMusic;
   });
 
   // The screen's view fires on every navigation to another path (including the first; a shallow
