@@ -101,7 +101,7 @@ export {
 } from '@specy/specy-client/sign-in';
 
 /** A schema's value as the App holds it. */
-type Of<S extends z.ZodType> = View<z.input<S>>;
+type Of<S extends z.core.$ZodType> = View<z.input<S>>;
 /** What a procedure of the client is given, and what it answers, as the App holds them. */
 type InputOf<F> = F extends (input: infer I, ...rest: never[]) => unknown
   ? View<Exclude<I, undefined>>

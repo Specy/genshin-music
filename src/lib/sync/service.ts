@@ -46,7 +46,7 @@ export type View<T> = T extends z.core.$brand
       : T;
 
 /** A schema's value as the App holds it. */
-type Of<S extends z.ZodType> = View<z.input<S>>;
+type Of<S extends z.core.$ZodType> = View<z.input<S>>;
 
 /**
  * Whether an ID is one the service takes for a song or a folder that a device made: the
