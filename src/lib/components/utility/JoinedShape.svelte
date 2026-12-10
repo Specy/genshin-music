@@ -138,11 +138,11 @@
     stroke: var(--shape-edge);
   }
 
-  /* Above the panel's rows (which are positioned, and later in it). */
+  /* Above the panel's rows (which are positioned, and later in it), and a list's held headings. */
   .joined-shape-shade {
     position: absolute;
     inset: -24px;
-    z-index: 1;
+    z-index: 2;
     background-repeat: no-repeat;
     pointer-events: none;
   }

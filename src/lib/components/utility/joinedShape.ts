@@ -65,8 +65,10 @@ export interface JoinedShapeInput {
   cut?: number;
 }
 
-/** What a sticky header draws below its bottom edge (a background image `height` px tall, at
- *  `opacity`), drawn over the shape too at its cut, where the shape goes under the header. */
+/** What a sticky header draws below its bottom edge (its `::after`: a song folder's header fades
+ *  the songs going under it into its colour): a background image `height` px tall, at `opacity`.
+ *  A menu or a list going under the header draws it over itself too (at the shape's cut), being in
+ *  the top layer, over the header and its fade, which would otherwise not fall on it. */
 export interface ShapeShade {
   image: string;
   height: number;

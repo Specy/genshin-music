@@ -1,3 +1,5 @@
+import type { ShapeShade } from './joinedShape';
+
 /**
  * WHAT OPENS OVER THE PAGE FROM A CONTROL: FloatingDropdown's menus and AppSelect's lists. Both are
  * drawn in the browser's top layer and placed in the window's pixels, inside the room the App's
@@ -41,12 +43,24 @@ export function freeRoom(): Room {
 }
 
 /** What covers the top of a control (topCover()): where it ends, a window y above which the control
- *  is not seen, or -Infinity; the sticky element that ends there, if one does; and the right edge
- *  of what clips the control inside its scroller (a song folder), or Infinity. */
+ *  is not seen, or -Infinity; the sticky element that ends there, if one does, and what it draws
+ *  under its edge (ShapeShade), if anything; and the right edge of what clips the control inside
+ *  its scroller (a song folder), or Infinity. */
 export interface TopCover {
   top: number;
   by: HTMLElement | null;
+  shade: ShapeShade | null;
   right: number;
+}
+
+/** What `sticky` draws under its bottom edge, as it is drawn now, or null. */
+function shadeUnder(sticky: HTMLElement): ShapeShade | null {
+  const under = getComputedStyle(sticky, '::after');
+  const opacity = parseFloat(under.opacity);
+  const height = parseFloat(under.height);
+  if (under.content === 'none' || under.backgroundImage === 'none') return null;
+  if (!(opacity > 0) || !(height > 0)) return null;
+  return { image: under.backgroundImage, height, opacity };
 }
 
 /**
@@ -76,7 +90,7 @@ export function topCover(control: HTMLElement): () => TopCover {
   }
   return () => {
     const box = control.getBoundingClientRect();
-    const cover: TopCover = { top: -Infinity, by: null, right: Infinity };
+    const cover: TopCover = { top: -Infinity, by: null, shade: null, right: Infinity };
     for (const clip of clips) {
       const edges = clip.getBoundingClientRect();
       cover.top = Math.max(cover.top, edges.top + clip.clientTop);
@@ -94,6 +108,7 @@ export function topCover(control: HTMLElement): () => TopCover {
         cover.by = sticky;
       }
     }
+    if (cover.by !== null) cover.shade = shadeUnder(cover.by);
     return cover;
   };
 }

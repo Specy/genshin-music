@@ -64,7 +64,9 @@
     glassBlurs,
     openOver,
     released,
+    topCover,
     type AnchoredLayer,
+    type TopCover,
   } from '$cmp/utility/anchoredLayers';
   import JoinedShape from '$cmp/utility/JoinedShape.svelte';
   import ScrollThumb from '$cmp/utility/ScrollThumb.svelte';
@@ -79,6 +81,7 @@
     shapeOpens,
     type JoinedShape as Shape,
     type JoinedShapeInput,
+    type ShapeShade,
   } from '$cmp/utility/joinedShape';
 
   // THE APP'S SELECT, in place of the browser's <select>: the closed select keeps the App's
@@ -221,6 +224,21 @@
   let glass = $state(false);
   /** The side of its select the list opened on, and whether it is joined to it there. */
   let side = $state<'down' | 'up'>('down');
+  /**
+   * What covers its select's top as it scrolls (topCover(), found as it opens): a sticky header,
+   * the top of the panel it scrolls in. Opening down, the list goes UNDER it with its select, cut
+   * off where it ends, and closes once all of it is under it: it scrolls past it as the page does.
+   * Opening up, towards it, the list stays over it, and closes once its select is under it (user,
+   * 2026-12-10), as a "…" menu does (FloatingDropdown).
+   */
+  let coverTop: (() => TopCover) | null = null;
+  /** How far down a list not drawn as one shape is cut off (cutPlain()), in pixels from its box's
+   *  top; 0, not at all. */
+  let plainCut = $state(0);
+  /** What the header it goes under draws below its edge, drawn over the list there (ShapeShade). */
+  let shade = $state<ShapeShade | null>(null);
+  let glassLayer = $state<HTMLDivElement>();
+  let frameLayer = $state<HTMLDivElement>();
   let joined = $state(true);
   let fadeTop = $state(false);
   let fadeBottom = $state(false);
@@ -340,6 +358,7 @@
     }
     openOver(layer, trigger);
     pin.tie(pop, variant === 'row' ? (trigger.parentElement ?? trigger) : trigger);
+    coverTop = topCover(variant === 'row' ? (trigger.parentElement ?? trigger) : trigger);
     glass = glassBlurs(trigger);
     prepared = true;
     open = true;
@@ -409,6 +428,8 @@
     hidePop();
     placed = null;
     fitShape(null);
+    coverTop = null;
+    cutPlain(0, null);
   }
 
   function stopFolding() {
@@ -763,13 +784,18 @@
     placed = { width, bound };
     side = opensDown ? 'down' : 'up';
     joined = isJoined;
+    // Opening down, cut off where it goes under what covers its select (coverTop).
+    const cover = opensDown && coverTop !== null ? coverTop() : null;
     // One shape with its select: a round select's list, and a joined one wider than its select (a
     // menu's row hangs its list from the whole row, as wide as it).
     const shaped = variant === 'round' || (isJoined && variant !== 'row' && width - drawnWidth > 1);
     if (!shaped) {
       fitShape(null);
+      // Its box inside the popover's border.
+      cutPlain(cover === null || top === null ? 0 : cover.top - (top + borders / 2), cover);
       return;
     }
+    cutPlain(0, null);
     const edgeY = top ?? window.innerHeight - (bottom ?? 0);
     // Its height as drawn, what it holds or the bound it is held to: the shape is drawn round it.
     const tall = pop.getBoundingClientRect().height;
@@ -791,7 +817,36 @@
       up: !opensDown,
       border: borders / 2,
       radius: isJoined ? joinedRadius : floatingRadius,
+      cut: cover?.top,
     });
+    const next = cover !== null && shape?.cut != null ? cover.shade : null;
+    if (JSON.stringify(next) !== JSON.stringify(shade)) shade = next;
+  }
+
+  /**
+   * A list not drawn as one shape, cut off `cut` pixels down from its box's top where it goes under
+   * what covers its select (cover), or not at all (0 or less): each of its layers on its own, as a
+   * clip round the glass would cut its blur off from the page; its corners there square. And the
+   * shade of what it goes under drawn over it there.
+   */
+  function cutPlain(cut: number, cover: TopCover | null) {
+    const at = Math.max(0, cut);
+    const next = at > 0 ? (cover?.shade ?? null) : null;
+    if (JSON.stringify(next) !== JSON.stringify(shade)) shade = next;
+    if (at === plainCut) return;
+    plainCut = at;
+    const parts = [glassLayer, frameLayer, list, rail];
+    if (at === 0) {
+      for (const part of parts) part?.style.removeProperty('clip-path');
+      return;
+    }
+    glassLayer?.style.setProperty(
+      'clip-path',
+      `inset(${24 + at}px 24px 24px round 0px 0px calc(var(--r-br) - var(--edge)) calc(var(--r-bl) - var(--edge)))`
+    );
+    frameLayer?.style.setProperty('clip-path', `inset(calc(${at}px + var(--edge)) -64px -64px)`);
+    list?.style.setProperty('clip-path', `inset(${at}px 0px 0px)`);
+    rail?.style.setProperty('clip-path', `inset(${at}px 0px 0px)`);
   }
 
   /** The list's two corners on its select's side, written over its CSS's; none, its CSS's again. */
@@ -837,14 +892,24 @@
       shape = drawn;
     }
     if (!body || !list || !rail) return;
-    if (drawn === null || progress >= 1) {
+    // Its options cut off with it where it goes under what covers its select (inside its border).
+    const cut =
+      drawn === null || shapeAt === null || shapeAt.cut === undefined
+        ? 0
+        : Math.max(0, shapeAt.cut - shapeAt.panel.top - shapeAt.border);
+    if (drawn === null || (progress >= 1 && cut === 0)) {
       body.style.removeProperty('clip-path');
       list.style.removeProperty('opacity');
       rail.style.removeProperty('opacity');
       return;
     }
     const { top, right, bottom, left } = drawn.hidden;
-    body.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+    body.style.clipPath = `inset(${Math.max(top, cut)}px ${right}px ${bottom}px ${left}px)`;
+    if (progress >= 1) {
+      list.style.removeProperty('opacity');
+      rail.style.removeProperty('opacity');
+      return;
+    }
     const seen = String(rowsSeen(progress));
     list.style.opacity = seen;
     rail.style.opacity = seen;
@@ -878,16 +943,26 @@
     });
   }
 
-  /** Whether the select is hidden, or out of the room the rail leaves (scrolled away). */
+  /**
+   * Whether the select is hidden, or out of the room the rail leaves (scrolled away), or under what
+   * covers its top (coverTop). Opening down, the list goes under that with its select, and is open
+   * until all of it is under it or above the room: it scrolls on past the select.
+   */
   function gone(): boolean {
     if (!trigger) return true;
     const box = trigger.getBoundingClientRect();
     const room = freeRoom();
+    const above = Math.max(room.top, coverTop?.().top ?? -Infinity);
+    // Opening down, the list's bottom; never above its select's (a list not drawn has no box).
+    const lowest =
+      side === 'down'
+        ? Math.max(box.bottom, pop?.getBoundingClientRect().bottom ?? box.bottom)
+        : box.bottom;
     return (
       (box.width === 0 && box.height === 0) ||
       box.right <= room.left ||
       box.left >= room.right ||
-      box.bottom <= room.top ||
+      lowest <= above ||
       box.top >= room.bottom
     );
   }
@@ -1178,15 +1253,15 @@
   {#if shape}
     <!-- The select and its list as one shape (fitShape()), under the options, reaching out of the
          list's box over the select, whose face it copies there. -->
-    <JoinedShape {shape} face={shapeFace} {faceFrom} />
+    <JoinedShape {shape} face={shapeFace} {faceFrom} {shade} />
   {/if}
   <!-- The list's box, which grows as it opens (unroll()) and a round select's shrinks back as it
        closes (fold()). Where a shape is drawn (fitShape()), its own surface and edge are the
        shape's, and it is clipped to as much of it as is open. -->
   <div bind:this={body} class="app-select-body">
     <!-- the surface (glass where the App's glass blurs) and, over it, the edge: border, shadow, bevel -->
-    <div class="app-select-glass" aria-hidden="true"></div>
-    <div class="app-select-frame" aria-hidden="true"></div>
+    <div bind:this={glassLayer} class="app-select-glass" aria-hidden="true"></div>
+    <div bind:this={frameLayer} class="app-select-frame" aria-hidden="true"></div>
     <!-- The keys are the select's (onKeyDown), which keeps the focus and points at the option they
          are on: the list takes presses only. -->
     <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -1230,6 +1305,17 @@
     <!-- The scroll thumb, over the list's edge so that it takes none of its width; the focus stays
          on the select as it is dragged. -->
     <ScrollThumb bind:this={thumb} bind:rail scroller={list} />
+    {#if shade !== null && shape === null && plainCut > 0}
+      <!-- Over its options where it goes under a header (cutPlain()): the header's fade. -->
+      <div
+        class="app-select-shade"
+        aria-hidden="true"
+        style:top="{plainCut}px"
+        style:height="{shade.height}px"
+        style:background-image={shade.image}
+        style:opacity={shade.opacity}
+      ></div>
+    {/if}
   </div>
 </div>
 
@@ -1616,6 +1702,17 @@
     box-shadow:
       0 20px 25px -5px rgb(0 0 0 / 0.28),
       0 8px 10px -6px rgb(0 0 0 / 0.28);
+  }
+
+  /* The fade of a header the list goes under (cutPlain()), over its options and their headings. */
+  .app-select-shade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    pointer-events: none;
   }
 
   /* Above both layers, its scrolled rows kept inside the list's corners. */

@@ -286,3 +286,103 @@ describe('one menu or list open at a time (anchoredLayers)', () => {
         overlay.remove()
     })
 })
+
+describe('AppSelect under a sticky header', () => {
+    // jsdom lays nothing out: the test says where the select is (selectTop, 26 tall), how tall its
+    // list is, and where a header held at the top of what it scrolls in ends (headerBottom). The
+    // list is measured again on every frame while it is open (nextFrame). What the cut looks like
+    // only a real browser shows.
+    let selectTop = 0
+    let listHeight = 0
+    let headerBottom = 50
+    let header: HTMLDivElement
+    let pending: FrameRequestCallback | null = null
+    const innerHeight = window.innerHeight
+
+    beforeEach(() => {
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: 360})
+        header = document.createElement('div')
+        header.style.position = 'sticky'
+        target.before(header)
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+            pending = callback
+            return 1
+        })
+        vi.stubGlobal('cancelAnimationFrame', () => {
+            pending = null
+        })
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this === header) return DOMRect.fromRect({x: 0, y: 0, width: 400, height: headerBottom})
+            if (this.classList.contains('app-select-pop')) {
+                return DOMRect.fromRect({x: 100, y: selectTop + 26, width: 120, height: listHeight})
+            }
+            if (this.getAttribute('role') === 'combobox') return DOMRect.fromRect({x: 100, y: selectTop, width: 120, height: 26})
+            return DOMRect.fromRect()
+        })
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains('app-select-list') ? listHeight : 0
+            },
+        })
+    })
+
+    afterEach(() => {
+        header.remove()
+        pending = null
+        Object.defineProperty(window, 'innerHeight', {configurable: true, value: innerHeight})
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight')
+        vi.restoreAllMocks()
+        vi.unstubAllGlobals()
+    })
+
+    const nextFrame = () => {
+        const callback = pending
+        pending = null
+        callback?.(0)
+        flushSync()
+    }
+    const open = (select: Element) => {
+        select.dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        flushSync()
+    }
+    const isOpen = (select: Element) => select.getAttribute('aria-expanded') === 'true'
+
+    it('opening down, goes on under it with its select, cut off where it ends, and closes once all of it is under', () => {
+        const {select} = draw({value: 1, options: SPEEDS})
+        selectTop = 100
+        listHeight = 120
+        open(select)
+        expect(listOf(select).style.clipPath).toBe('')
+        // The select under the header, and then off the screen: the rest of the list is still seen,
+        // cut off at the header's edge (50), 64px down a list that starts at -14.
+        selectTop = 30
+        nextFrame()
+        expect(isOpen(select)).toBe(true)
+        selectTop = -40
+        nextFrame()
+        expect(isOpen(select)).toBe(true)
+        expect(listOf(select).style.clipPath).toBe('inset(64px 0px 0px)')
+        // All of it under the header (its bottom at 46).
+        selectTop = -100
+        nextFrame()
+        expect(isOpen(select)).toBe(false)
+    })
+
+    it('opening up, towards it, stays over it, and closes once its select is under it', () => {
+        const {select} = draw({value: 1, options: SPEEDS})
+        headerBottom = 260
+        selectTop = 300
+        listHeight = 200
+        open(select)
+        expect(isOpen(select)).toBe(true)
+        selectTop = 250
+        nextFrame()
+        expect(isOpen(select)).toBe(true)
+        expect(listOf(select).style.clipPath).toBe('')
+        // Its bottom (256) above the header's edge.
+        selectTop = 230
+        nextFrame()
+        expect(isOpen(select)).toBe(false)
+    })
+})

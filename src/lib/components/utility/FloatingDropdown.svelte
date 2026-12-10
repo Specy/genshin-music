@@ -363,20 +363,7 @@
 
   /** The shade (shade) of what the menu goes under, as it is drawn there now, or none. */
   function putShade(cover: TopCover | null) {
-    let next: ShapeShade | null = null;
-    if (cover !== null && cover.by !== null && shape?.cut != null) {
-      const under = getComputedStyle(cover.by, '::after');
-      const opacity = parseFloat(under.opacity);
-      const height = parseFloat(under.height);
-      if (
-        under.content !== 'none' &&
-        under.backgroundImage !== 'none' &&
-        opacity > 0 &&
-        height > 0
-      ) {
-        next = { image: under.backgroundImage, height, opacity };
-      }
-    }
+    const next = cover !== null && shape?.cut != null ? cover.shade : null;
     if (JSON.stringify(next) !== JSON.stringify(shade)) shade = next;
   }
 
@@ -412,7 +399,7 @@
     const cut =
       drawn === null || shapeAt === null || shapeAt.cut === undefined
         ? 0
-        : Math.max(0, shapeAt.cut - shapeAt.panel.top);
+        : Math.max(0, shapeAt.cut - shapeAt.panel.top - shapeAt.border);
     if (drawn === null || (progress >= 1 && cut === 0)) {
       body.style.removeProperty('clip-path');
       ref.style.removeProperty('opacity');
