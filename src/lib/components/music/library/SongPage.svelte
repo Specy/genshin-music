@@ -118,8 +118,8 @@
     editCopy,
     errorText,
     playPublished,
+    ownSongsFor,
     practise,
-    publishedCopyOf,
     shareSong,
     songOfFile,
   } from '$lib/music/library/songActions';
@@ -246,10 +246,12 @@
   const account = $derived(
     accountStore.state.kind === 'signed-in' ? accountStore.state.profile.id : null
   );
-  /** Whether the song is the signed-in person's own: they see no "Your review". */
-  const own = $derived(
-    song !== null && account !== null && accountStore.ownProfile?.id === song.author.id
-  );
+  /**
+   * Whether the song is the signed-in person's own: they see no "Your review". Known from who is
+   * signed in, as their profile's ID is the one songs name as their author, before their profile is
+   * read and while it cannot be.
+   */
+  const own = $derived(song !== null && account !== null && account === song.author.id);
   const draft = $derived.by(() => {
     const service = music.service;
     if (service === null || account === null || songId === null) return null;
@@ -336,20 +338,24 @@
   );
   /** Whether the page's song was read from its file, now or kept: it can be listened to offline. */
   const fileHere = $derived(sheetShown !== null && sheetShown.song !== null);
-  /** The person's own song published as this one, as last looked for: `copy` null when there is none. */
-  let publishedCopy = $state.raw<{ readonly song: string; readonly copy: string | null } | null>(
-    null
-  );
+  /** The person's own song for this one, as last looked for (ownSongsFor): null for none. */
+  let publishedCopy = $state.raw<{
+    readonly song: string;
+    readonly own: string | null;
+    readonly ownOrDownload: string | null;
+  } | null>(null);
   /**
-   * The person's own song published as this one, on this device: then the song is theirs, and
+   * The person's own song for this one, on this device (songFor.ts): then the song is theirs, and
    * Download and "Edit a copy" give way to "View in my songs", and Play, Practice and Approach open
-   * it. Without it on this device the page is as for anyone, a Download being how they get it back.
+   * it. Without it on this device the page is as for anyone, a Download being how they get it back:
+   * the author's Download remembers being published as it, and for its author one made before it
+   * did is their song back all the same, of the App's own game (the Publish page publishes it again
+   * as this one).
    */
-  const yours = $derived(
-    song !== null && publishedCopy !== null && publishedCopy.song === song.id
-      ? publishedCopy.copy
-      : null
-  );
+  const yours = $derived.by(() => {
+    if (song === null || publishedCopy === null || publishedCopy.song !== song.id) return null;
+    return own && song.facts.game === appGame ? publishedCopy.ownOrDownload : publishedCopy.own;
+  });
   /** Play needs the song's file, which cannot come now; the person's own song needs nothing. */
   const cannotPlay = $derived(yours === null && away !== null && !fileHere);
 
@@ -606,9 +612,9 @@
 
   async function readPublishedCopy(songId: string) {
     try {
-      const copy = await publishedCopyOf(songId);
+      const found = await ownSongsFor(songId);
       if (!alive || song?.id !== songId) return;
-      publishedCopy = { song: songId, copy };
+      publishedCopy = { song: songId, ...found };
     } catch (error) {
       console.error('library: the published song was not looked for', error);
     }
@@ -942,12 +948,13 @@
                   {#snippet icon()}<IconFlag />{/snippet}
                 </SongMenuRow>
               {/if}
-              <!-- The author's own: publishing it again, and taking it down. -->
+              <!-- The author's own: publishing it again, as this song, and taking it down. -->
               {#if own && yours !== null}
                 {@const copy = yours}
+                {@const chosen = song.id}
                 <SongMenuRow
                   text={t('publish:publish_again')}
-                  onclick={() => void act('publish', () => openPublishPage(copy))}
+                  onclick={() => void act('publish', () => openPublishPage(copy, chosen))}
                 >
                   {#snippet icon()}<IconRotate />{/snippet}
                 </SongMenuRow>

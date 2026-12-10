@@ -33,8 +33,11 @@
 
   const menu = floatingDropdown();
   const again = $derived(id !== null && publishedBySong.has(id));
-  /** Whether the row is offered: never for a Download as it was Downloaded, nor until that is known. */
-  const offered = $derived(downloadOf(id) === null || uneditedDownload(id) === false);
+  /**
+   * Whether the row is offered: never for a Download as it was Downloaded, nor until that is known;
+   * at once for a song published as a Published Song, which publishes it again.
+   */
+  const offered = $derived(again || downloadOf(id) === null || uneditedDownload(id) === false);
 
   $effect(() => {
     const song = id;

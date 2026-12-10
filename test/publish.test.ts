@@ -106,6 +106,15 @@ import {readSongFile} from '../src/lib/music/library/kept'
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 const OTHER_APP = APP_NAME === 'Sky' ? 'Genshin Music' : 'Sky Music'
 
+/** A file of a song made for the other game, as the library keeps one. */
+function otherGameFileOf(name: string): File {
+    const song = buildComposedSong().serialize()
+    const otherAppName = APP_NAME === 'Sky' ? 'Genshin' : 'Sky'
+    const instrument = otherAppName === 'Sky' ? 'Piano' : 'Lyre'
+    const tracks = song.tracks.map(track => ({...track, instrument: {...track.instrument, name: instrument}}))
+    return new File([encodeSongFile({...song, name, data: {...song.data, appName: otherAppName}, tracks})], 'song.json.gz', {type: 'application/gzip'})
+}
+
 let harness: Harness | null = null
 let mounted: ReturnType<typeof mount>[] = []
 let target: HTMLDivElement
@@ -1218,6 +1227,96 @@ describe('publishing again', () => {
         await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture"'))
     })
 
+    it('an author\'s own Download is published again as it from its row, and is then their song, no Download', async () => {
+        harness = await startHarness()
+        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
+        if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
+        const publishedId = answer.value.song.id
+        const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
+        const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
+        await openForm(id)
+        expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again')
+        publishButton()?.click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        expect(again.mock.calls[0]?.[0]).toMatchObject({id: publishedId})
+        // No Download of it any more: no mark that the library has a newer version of it.
+        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+    })
+
+    it('a Download of the person\'s own from before, chosen to be published again as it, is; from its own row, it is a new song crediting it', async () => {
+        harness = await startHarness()
+        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
+        if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
+        const publishedId = answer.value.song.id
+        // Downloaded where the song it was published from never was, then edited.
+        const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: publishedId, version: 1}})
+        const getOwn = vi.spyOn(harness.standIn.service.library, 'getOwn')
+        // From its own row: a first publishing, crediting the song, with nothing asked of whose it is.
+        await openForm(id)
+        expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture"')
+        expect(text(field('.publish-credit'))).toContain('Starfall Overture (published)')
+        expect(getOwn).not.toHaveBeenCalled()
+        closePage()
+        // Chosen from the Published Song's "⋯", or its page: the form for publishing it again.
+        const publish = vi.spyOn(harness.standIn.service.library, 'publish')
+        const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
+        openAt(`/library/publish?song=${id}&as=${publishedId}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        expect(field('.publish-credit')).toBeNull()
+        confirmPublishingRights()
+        publishButton()?.click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        expect(publish).not.toHaveBeenCalled()
+        expect(again.mock.calls[0]?.[0]).toMatchObject({id: publishedId})
+        expectACopy(await sentFile(again.mock.calls[0]?.[0]))
+        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+    })
+
+    it('an author\'s own Download published again with its text alone keeps where it came from', async () => {
+        harness = await startHarness()
+        const answer = await harness.standIn.service.library.publish({title: 'Starfall Overture (published)', categories: ['pop'], file: fileOf(longSong('Starfall Overture'))})
+        if (!answer.ok) throw new Error(`not published: ${answer.error.code}`)
+        const publishedId = answer.value.song.id
+        const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
+        await openForm(id)
+        field<HTMLInputElement>('.publish-switch input')?.click()
+        flushSync()
+        publishButton()?.click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalled())
+        expect((await stored(id)).library).toEqual({downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
+    })
+
+    it('a Download of the person\'s own song of the other game, chosen to be published again as it, says so, as no new file can be', async () => {
+        harness = await startHarness()
+        const publishedId = await harness.standIn.addSong({author: ANA.id, title: 'Ported Tune', file: otherGameFileOf('Ported Tune')})
+        const id = await ownSong(longSong('Ported Tune', 24), {downloadedFrom: {id: publishedId, version: 1}})
+        openAt(`/library/publish?song=${id}&as=${publishedId}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text()).toContain('Your song "Ported Tune" no longer links to that song in the Song Library. You can publish it as a new song.'))
+        expect(titleField()).toBeNull()
+    })
+
+    it('a Download chosen to be published again as a song that is not the person\'s says so, and offers to publish it as new', async () => {
+        harness = await startHarness()
+        harness.standIn.addAuthor(BEN, 'ben_plays')
+        const original = await harness.standIn.addSong({author: BEN.id, title: 'Original Song', file: fileOf(longSong('Original Song', 12))})
+        const id = await ownSong(longSong('My Remix', 30), {downloadedFrom: {id: original, version: 1}})
+        openAt(`/library/publish?song=${id}&as=${original}`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text()).toContain('Your song "My Remix" no longer links to that song in the Song Library. You can publish it as a new song.'))
+        expect(titleField()).toBeNull()
+    })
+
+    it('a Download of the person\'s own from before, chosen while signed out, asks to sign in first', async () => {
+        harness = await startHarness({signedIn: false})
+        const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: 'published-song-chosen-1', version: 1}})
+        openAt(`/library/publish?song=${id}&as=published-song-chosen-1`)
+        show(PublishPage, {})
+        await vi.waitFor(() => expect(text()).toContain('Sign in to publish this song again.'))
+        expect(titleField()).toBeNull()
+    })
+
     it('signed out, asks to sign in before anything is shown of the text', async () => {
         harness = await startHarness()
         const {id} = await published(harness, longSong('Starfall Overture'))
@@ -1293,6 +1392,21 @@ describe('taking down', () => {
         expect(after?.library).toBeUndefined()
         await readPublishedSongs()
         expect(publishedBySong.has(id)).toBe(false)
+    })
+
+    it('an author\'s own Download remembers nothing after, as the song they published', async () => {
+        harness = await startHarness()
+        const song = longSong('Own Download')
+        const answer = await harness.standIn.service.library.publish({title: 'Own Download', categories: [], file: fileOf(song)})
+        if (!answer.ok) throw new Error('not published')
+        const publishedId = answer.value.song.id
+        const id = await ownSong(song, {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
+        const taking = takeDown(harness.standIn.service, {id: publishedId, title: 'Own Download'})
+        await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
+        asyncPromptStore.answerConfirm(true)
+        expect(await taking).toBe('gone')
+        // No Download of a song no longer in the library, which Share would give the address of.
+        expect((await stored(id)).library).toBeUndefined()
     })
 
     it('a song published again as another meanwhile keeps that', async () => {

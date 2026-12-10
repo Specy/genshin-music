@@ -378,13 +378,32 @@
     if (!publishable(song.type)) return { kind: 'chart' };
     const facts = workedOutFacts(song);
     const remembered = readSongLibrary(song.library);
+    const from = remembered?.downloadedFrom?.id ?? null;
+    // A Download that remembers no Published Song of its own, chosen to be published again as the
+    // Published Song it came from (from that song's "⋯", or its page): the person's own song back,
+    // from before a Download of one's own remembered being published as it, once the service says
+    // that song is theirs and of the App's own game, the only one a new file can be published again
+    // for (one converted from the other game publishes as a new song crediting it). Opened from the
+    // Download's own row, it is a first publishing crediting it, as ever. Signed out, it is taken as
+    // theirs, and read again once signed in.
+    const fromChosen =
+      !publishAsNew && remembered?.publishedAs === undefined && from !== null && from === chosen;
+    let ownSource: OwnPublishedSong | null = null;
+    if (fromChosen && signedIn !== null) {
+      const got = await service.library.getOwn({ id: from });
+      if (got.ok) ownSource = got.value.facts.game === appGame ? got.value : null;
+      else if (got.error.code !== 'PUBLISHED_SONG_NOT_FOUND')
+        return { kind: 'failed', error: got.error };
+    }
     // Read here, after the guard in front of the change was answered: the person's song may
     // remember another Published Song since they chose, or none.
-    const now = remembered?.publishedAs?.id ?? null;
+    const now =
+      remembered?.publishedAs?.id ??
+      ownSource?.id ??
+      (fromChosen && signedIn === null ? from : null);
     if (!publishAsNew && chosen !== null && now !== chosen) return { kind: 'not-that', song, now };
-    const publishedAs = publishAsNew ? undefined : remembered?.publishedAs;
-    if (publishedAs === undefined) {
-      const from = remembered?.downloadedFrom?.id ?? null;
+    const publishedAs = publishAsNew ? null : now;
+    if (publishedAs === null) {
       const credit = from === null ? null : await creditOf(service, from);
       // A credit to a song no longer in the library would be refused (REMIX_NOT_FOUND): none.
       const start = firstForm(song, credit === null ? null : credit.id);
@@ -399,12 +418,15 @@
       };
     }
     if (signedIn === null) return { kind: 'again-signed-out', song };
-    const got = await service.library.getOwn({ id: publishedAs.id });
-    if (!got.ok) {
-      if (got.error.code === 'PUBLISHED_SONG_NOT_FOUND') return { kind: 'gone', song };
-      return { kind: 'failed', error: got.error };
+    let published = ownSource;
+    if (published === null) {
+      const got = await service.library.getOwn({ id: publishedAs });
+      if (!got.ok) {
+        if (got.error.code === 'PUBLISHED_SONG_NOT_FOUND') return { kind: 'gone', song };
+        return { kind: 'failed', error: got.error };
+      }
+      published = got.value;
     }
-    const published = got.value;
     const credit = published.remixOf === null ? null : await creditOf(service, published.remixOf);
     return {
       kind: 'form',
@@ -584,7 +606,7 @@
         if (alive) sending = false;
         return;
       }
-      await rememberPublished(asked.songId, asked.name, got.value.song.id);
+      await rememberPublished(asked.songId, asked.name, got.value.song.id, withFile);
       if (asked.account !== null) publishedSongsChanged(asked.account);
       if (!alive) return;
       if (asked.request !== request) {

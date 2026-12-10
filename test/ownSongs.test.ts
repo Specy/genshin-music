@@ -33,7 +33,9 @@ import OwnSongsPage from '../src/lib/components/music/library/OwnSongsPage.svelt
 import AccountPage from '../src/lib/components/music/AccountPage.svelte'
 import {averageOf, barPath, barsOf, chartOf, combinedDays, dayWords, daysTotalOf, FIGURES_SHARED_MS, orderedSongs, OwnFigures, totalsOf} from '../src/lib/music/library/figures.svelte'
 import {changesOf, hearTabs, publishedSongsChanged} from '../src/lib/music/library/publishedChanges.svelte'
-import {takeDown} from '../src/lib/music/library/publish.svelte'
+import {readPublishedSongs, takeDown} from '../src/lib/music/library/publish.svelte'
+import {copyOf} from '../src/lib/components/music/library/OwnSongMenu.svelte'
+import {game as currentGame} from '$game'
 import {music} from '../src/lib/music/switch.svelte'
 import {accountStore} from '../src/lib/stores/AccountStore.svelte'
 import {FIGURES_DAYS, OWN_PUBLISHED_LIST_MAX, type SongFigures} from '../src/lib/music/contract'
@@ -46,6 +48,7 @@ import {hasVisitedPage} from '../src/lib/stores/PageVisitStore.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {goto} from '$app/navigation'
 import {buildComposedSong} from './builders'
+import type {SongLibrary} from '../src/lib/core/Songs/songLibrary'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const MIRA = {id: 'profile-mira-0000001', displayName: 'Mira Lune'}
@@ -354,6 +357,43 @@ describe('the account page\'s card', () => {
         release()
         read.mockRestore()
         await vi.waitFor(() => expect(all('.own-songs-row').map(row => text(row.querySelector('.own-songs-title')))).toEqual(['Paper Boats', 'Old Tune']))
+    })
+
+    it('Publish again opens from the person\'s Download of their own song where no song of theirs remembers being published as it', async () => {
+        harness = await startHarness()
+        const {starfall} = await seedAna(harness)
+        const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {downloadedFrom: {id: starfall, version: 1}}})
+        await songsStore.sync()
+        show(OwnSongsCard)
+        await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
+        const starfallRow = all('.own-songs-row')[2]
+        await vi.waitFor(() => expect(menuRow(starfallRow, 'Publish again').disabled).toBe(false))
+        menuRow(starfallRow, 'Publish again').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${starfall}`, {replace: false, state: {publishOpenedInApp: true}}))
+    })
+
+    it('Publish again opens the song published from this device before any Download, and a Download only for the App\'s own game', async () => {
+        harness = await startHarness()
+        const {starfall} = await seedAna(harness)
+        const appGame = currentGame.id === 'sky' ? 'sky' : 'genshin'
+        const otherGame = appGame === 'sky' ? 'genshin' : 'sky'
+        const serialized = buildComposedSong().serialize()
+        const add = async (library: SongLibrary) => {
+            const id = await songService.addSong({...serialized, name: 'Starfall Overture', library})
+            await readPublishedSongs()
+            return id
+        }
+        const plain = await add({downloadedFrom: {id: starfall, version: 1}})
+        expect(copyOf(starfall, appGame)).toBe(plain)
+        expect(copyOf(starfall)).toBe(plain)
+        // A new file is never published again for the other game.
+        expect(copyOf(starfall, otherGame)).toBeNull()
+        const ownV2 = await add({downloadedFrom: {id: starfall, version: 2}, publishedAs: {id: starfall}})
+        await add({downloadedFrom: {id: starfall, version: 1}, publishedAs: {id: starfall}})
+        expect(copyOf(starfall, appGame)).toBe(ownV2)
+        expect(copyOf(starfall, otherGame)).toBe(ownV2)
+        const here = await add({publishedAs: {id: starfall}})
+        expect(copyOf(starfall, appGame)).toBe(here)
     })
 
     it('a hidden song\'s strip offers "Publish again" while the person\'s song it was published from is on this device, as its "⋯" does', async () => {

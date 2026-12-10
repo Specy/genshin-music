@@ -12,6 +12,7 @@ import {
     libraryAfterPublishing,
     libraryOfCopy,
     libraryOfDownload,
+    libraryOfOwnDownload,
     PUBLISHED_SONG_VERSION_MAX,
     readSongLibrary,
     serializedCopy,
@@ -195,6 +196,30 @@ describe('what the Song Library\'s pages will set', () => {
         expect(libraryAfterPublishing(undefined, PUBLISHED)).toEqual({publishedAs: {id: PUBLISHED}})
         expect(libraryAfterPublishing(DOWNLOADED_ONLY, PUBLISHED)).toEqual(BOTH)
         expect(libraryAfterPublishing({...DOWNLOADED_ONLY, publishedAs: {id: 'Another_published-01'}}, PUBLISHED)).toEqual(BOTH)
+        // A Download of the very song it is published again as: the author's own song back, no Download.
+        expect(libraryAfterPublishing(DOWNLOADED_ONLY, SOURCE)).toEqual({publishedAs: {id: SOURCE}})
+        expect(libraryAfterPublishing(libraryOfOwnDownload({id: SOURCE, version: 7}), SOURCE)).toEqual({publishedAs: {id: SOURCE}})
         expect(() => libraryAfterPublishing(undefined, 'not an id')).toThrow()
+    })
+
+    it('published again with its text alone, a song keeps where it was Downloaded from, the same song too', () => {
+        expect(libraryAfterPublishing(DOWNLOADED_ONLY, SOURCE, false)).toEqual({downloadedFrom: {id: SOURCE, version: 7}, publishedAs: {id: SOURCE}})
+        expect(libraryAfterPublishing(DOWNLOADED_ONLY, PUBLISHED, false)).toEqual(BOTH)
+        // Published as a new song, an author's own Download keeps where it came from: a remix of it.
+        expect(libraryAfterPublishing(libraryOfOwnDownload({id: SOURCE, version: 7}), PUBLISHED)).toEqual(BOTH)
+    })
+
+    it('a copy of an author\'s own Download remembers nothing, as a copy of the song they published', () => {
+        expect(libraryOfCopy(libraryOfOwnDownload({id: SOURCE, version: 7}))).toBeUndefined()
+        expect(libraryOfCopy({publishedAs: {id: PUBLISHED}})).toBeUndefined()
+        expect(libraryOfCopy(BOTH)).toEqual(DOWNLOADED_ONLY)
+        const copy = serializedCopy({name: 'Mine', library: libraryOfOwnDownload({id: SOURCE, version: 7})})
+        expect(copy).not.toHaveProperty('library')
+    })
+
+    it('an author\'s own Download remembers where it came from and being published as it', () => {
+        expect(libraryOfOwnDownload({id: SOURCE, version: 7})).toEqual({downloadedFrom: {id: SOURCE, version: 7}, publishedAs: {id: SOURCE}})
+        expect(readSongLibrary(libraryOfOwnDownload({id: SOURCE, version: 7}))).toEqual({downloadedFrom: {id: SOURCE, version: 7}, publishedAs: {id: SOURCE}})
+        expect(() => libraryOfOwnDownload({id: 'not an id', version: 1})).toThrow()
     })
 })

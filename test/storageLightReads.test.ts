@@ -37,7 +37,7 @@ import {asyncPromptStore} from '../src/lib/stores/AsyncPromptStore.svelte'
 import {forgetPublished, publishedBySong, readPublishedSongs} from '../src/lib/music/library/publish.svelte'
 import {downloadedCopies, downloadedSongs} from '../src/lib/music/library/download'
 import {downloadsBySong, readOwnDownloads} from '../src/lib/music/library/ownDownloads.svelte'
-import {publishedCopyOf} from '../src/lib/music/library/songActions'
+import {ownSongsFor} from '../src/lib/music/library/songActions'
 import {readSongLibrary, type SongLibrary} from '../src/lib/core/Songs/songLibrary'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 
@@ -163,8 +163,8 @@ describe('the song list and the Song Library\'s lookups read no notes', () => {
     it('the person\'s own song published as a Published Song', async () => {
         const mine = await own(longSong('Mine'), {publishedAs: {id: 'published-song-00001'}})
         const reads = countReads()
-        expect(await publishedCopyOf('published-song-00001')).toBe(mine)
-        expect(await publishedCopyOf('published-song-00002')).toBeNull()
+        expect(await ownSongsFor('published-song-00001')).toEqual({own: mine, ownOrDownload: mine})
+        expect(await ownSongsFor('published-song-00002')).toEqual({own: null, ownOrDownload: null})
         expectLightOnly(reads)
     })
 })

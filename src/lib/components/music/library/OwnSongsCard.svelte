@@ -168,7 +168,7 @@
           {@const downloads = downloadsOf(song)}
           {@const average = song.reviews.count > 0 ? song.reviews.overall : null}
           {@const hidden = song.state === 'hidden'}
-          {@const copy = hidden ? copyOf(song.id) : null}
+          {@const copy = hidden ? copyOf(song.id, song.game) : null}
           <li
             class={[
               'own-songs-row',

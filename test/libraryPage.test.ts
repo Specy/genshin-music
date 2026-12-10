@@ -50,7 +50,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
 })
 
 import {listenToLibrary} from '../src/lib/sync/hooks'
-import {clearLibraryKept, startHarness, type Harness} from './musicHarness.svelte'
+import {ANA, clearLibraryKept, startHarness, type Harness} from './musicHarness.svelte'
 import {openAt, testPage, visits} from './libraryAddress.svelte'
 import LibraryPage from '../src/lib/components/music/library/LibraryPage.svelte'
 import LibraryListenBar from '../src/lib/components/music/library/LibraryListenBar.svelte'
@@ -60,7 +60,7 @@ import {logger} from '../src/lib/stores/LoggerStore.svelte'
 import {listenStore} from '../src/lib/stores/ListenStore.svelte'
 import {goto} from '$app/navigation'
 import {playHandedSong} from '../src/lib/stores/PlayerSongRoute'
-import {downloadsUnderWay} from '../src/lib/music/library/download'
+import {downloadPublishedSong, downloadsUnderWay} from '../src/lib/music/library/download'
 import {RecordedSong} from '../src/lib/core/Songs/RecordedSong'
 import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
@@ -398,6 +398,54 @@ describe('a song card', () => {
 })
 
 describe('a Download', () => {
+    it('by its author, signed in, is their song back: it remembers being published as it, and where it came from', async () => {
+        harness = await startHarness()
+        const id = await harness.standIn.addSong({author: ANA.id, title: 'My Own Tune', file: fileOf('My Own Tune')})
+        show(LibraryPage)
+        await vi.waitFor(() => expect(cards()).toHaveLength(1))
+        cardOf('My Own Tune').querySelector<HTMLButtonElement>('.song-card-download')?.click()
+        await vi.waitFor(async () => expect((await songService.getSongs()).filter(song => song.name === 'My Own Tune')).toHaveLength(1))
+        const [kept] = (await songService.getSongs()).filter(song => song.name === 'My Own Tune')
+        expect(kept.library).toEqual({downloadedFrom: {id, version: 1}, publishedAs: {id}})
+    })
+
+    it('by its author, of the other game, is a Download as any: published, it is a new song crediting it', async () => {
+        harness = await startHarness()
+        const id = await harness.standIn.addSong({author: ANA.id, title: 'Ported Tune', file: fileOf('Ported Tune', true)})
+        const listed = await harness.standIn.service.public.songs.list({game: OTHER})
+        const song = listed.ok ? listed.value.songs.find(one => one.id === id) : undefined
+        if (song === undefined) throw new Error('not listed')
+        expect((await downloadPublishedSong(harness.standIn.service, song)).ok).toBe(true)
+        const [kept] = (await songService.getSongs()).filter(one => one.name === 'Ported Tune')
+        expect(kept.library).toEqual({downloadedFrom: {id, version: 1}})
+    })
+
+    it('by its author, of a newer version, is made once: pressed again, it is the copy they have', async () => {
+        harness = await startHarness()
+        const id = await harness.standIn.addSong({author: ANA.id, title: 'My Own Tune', file: fileOf('My Own Tune')})
+        // A Download from before a Download of one's own remembered being published as it.
+        await songService.addSong({...buildComposedSong().serialize(), name: 'My Own Tune', library: {downloadedFrom: {id, version: 1}}})
+        // Published again from another device, long enough for the library to take it.
+        const longer = buildComposedSong()
+        for (let column = 0; column < 24; column++) longer.columns[column] = longer.columns[0].clone()
+        const file = new File([encodeSongFile({...longer.serialize(), name: 'My Own Tune'})], 'song.json.gz', {type: 'application/gzip'})
+        const again = await harness.standIn.service.library.publishAgain({id, title: 'My Own Tune', categories: [], file})
+        expect(again.ok ? 'ok' : again.error.code).toBe('ok')
+        const listed = await harness.standIn.service.public.songs.list({game: GAME})
+        const song = listed.ok ? listed.value.songs.find(one => one.id === id) : undefined
+        if (song === undefined) throw new Error('not listed')
+        expect(song.version).toBe(2)
+        const first = await downloadPublishedSong(harness.standIn.service, song, {reuse: 'this-version'})
+        const second = await downloadPublishedSong(harness.standIn.service, song, {reuse: 'this-version'})
+        expect(first.ok && first.already).toBe(false)
+        expect(second.ok && second.already).toBe(true)
+        const copies = (await songService.getSongs()).filter(one => one.name === 'My Own Tune')
+        expect(copies.map(one => one.library)).toEqual([
+            {downloadedFrom: {id, version: 1}},
+            {downloadedFrom: {id, version: 2}, publishedAs: {id}},
+        ])
+    })
+
     it('makes the song one of the person\'s, remembering what it came from, and counts it once', async () => {
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])

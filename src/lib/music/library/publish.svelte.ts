@@ -47,6 +47,7 @@ import { newSignInMark } from '../signInReturn';
 import { descriptionFault, shownLineFault, type TextFault } from '../text';
 import { cutToLength, withoutRefusedCharacters } from '../textFit';
 import { pickFirst } from '../songGuard';
+import { songMemoriesOf, type SongMemory } from './songFor';
 import { music, whenSessionEnds } from '../switch.svelte';
 import { publishedSongsChanged } from './publishedChanges.svelte';
 
@@ -441,14 +442,18 @@ async function rememberOf(
 
 /**
  * The person's song `songId`, named `name`, remembers that it was published, or published again,
- * as `publishedId`. Answers whether it does.
+ * as `publishedId`: `withFile` false when it was published again with its text alone
+ * (libraryAfterPublishing). Answers whether it does.
  */
 export function rememberPublished(
   songId: string,
   name: string,
-  publishedId: string
+  publishedId: string,
+  withFile = true
 ): Promise<boolean> {
-  return rememberOf(songId, name, (library) => libraryAfterPublishing(library, publishedId));
+  return rememberOf(songId, name, (library) =>
+    libraryAfterPublishing(library, publishedId, withFile)
+  );
 }
 
 /**
@@ -556,6 +561,14 @@ export async function takeDown(
  * what the rows of the Songs panels read to offer "Publish again".
  */
 export const publishedBySong = new SvelteMap<string, string>();
+/**
+ * The person's songs as the question of which one stands for a Published Song reads them
+ * (songFor.ts), in the order they are listed, as last read with publishedBySong: what the "⋯" of
+ * their own Published Songs reads to offer "Publish again".
+ */
+export const songMemories = new (class {
+  list = $state.raw<readonly SongMemory[]>([]);
+})();
 
 let reading: Promise<void> | null = null;
 let readAgain = false;
@@ -573,16 +586,15 @@ export function readPublishedSongs(): Promise<void> {
     do {
       await Promise.resolve();
       readAgain = false;
-      const infos = await songService.getSongInfos();
+      const memories = songMemoriesOf(await songService.getSongInfos());
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- this one read's, never shown
       const found = new Map<string, string>();
-      for (const { song } of infos) {
-        const as = readSongLibrary(song.library)?.publishedAs;
-        if (as !== undefined) found.set(song.id, as.id);
-      }
+      for (const { id, library } of memories)
+        if (library?.publishedAs !== undefined) found.set(id, library.publishedAs.id);
       for (const id of [...publishedBySong.keys()]) if (!found.has(id)) publishedBySong.delete(id);
       for (const [id, published] of found)
         if (publishedBySong.get(id) !== published) publishedBySong.set(id, published);
+      songMemories.list = memories;
     } while (readAgain);
   })();
   reading = read.finally(() => {

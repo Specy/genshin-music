@@ -4,16 +4,21 @@
  * device by default (songsStore.addSong with `'device'`, leaving the person's Allowance and last
  * choice untouched; they can still move it to their account later). The song remembers the
  * Published Song and the version it came from (libraryOfDownload), and the service counts the
- * Download, signed in or not.
+ * Download, signed in or not. Downloaded by its author, signed in, and made for this App's game, it
+ * is their song back: it also remembers being published as it (libraryOfOwnDownload), so that it is
+ * published again as it. One converted from the other game is a Download as any, which publishes as
+ * a new song crediting it, as the library takes a song's new file only for its own game.
  */
 import { SvelteSet } from 'svelte/reactivity';
 import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
-import { libraryOfDownload, readSongLibrary } from '$core/Songs/songLibrary';
+import { libraryOfDownload, libraryOfOwnDownload, readSongLibrary } from '$core/Songs/songLibrary';
+import { accountStore } from '$stores/AccountStore.svelte';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { readSongFile } from './kept';
+import { songMemoriesOf, songsFor } from './songFor';
 import type { LibrarySong, MusicError } from '../contract';
 import type { MusicAppService } from '../service';
 
@@ -127,7 +132,9 @@ async function downloadOnce(
     return { ok: false, error: null };
   const made = form === 'composed' && parsed instanceof RecordedSong ? composedOf(parsed) : parsed;
   made.name = song.title;
-  made.library = libraryOfDownload({ id: song.id, version: song.version });
+  const source = { id: song.id, version: song.version };
+  made.library =
+    byItsAuthor(song) && !foreign ? libraryOfOwnDownload(source) : libraryOfDownload(source);
   const songId = await songsStore.addSong(made, 'device');
   try {
     const counted = await service.library.countDownload({ id: song.id });
@@ -136,6 +143,12 @@ async function downloadOnce(
     console.warn('library: the Download was not counted', error);
   }
   return { ok: true, songId, lostNotes: foreign && convertedSongLostNotes(parsed), already: false };
+}
+
+/** Whether the person signed in is the author of `song`. */
+function byItsAuthor(song: LibrarySong): boolean {
+  const state = accountStore.state;
+  return state.kind === 'signed-in' && state.profile.id === song.author.id;
 }
 
 /** A recorded song as the composer makes it composed when it opens one (Composer.svelte, loadSong). */
@@ -171,15 +184,9 @@ export async function downloadedCopies(): Promise<ReadonlyMap<string, Downloaded
 
 /**
  * The person's song for each Published Song they have one of, as the library's rows offer it in the
- * place of Download: their own song that remembers being published as it, else the one Downloaded
- * from it (downloadedCopies). A person is not offered their own song to Download while it is here.
+ * place of Download (songFor.ts, reaching any song from it): their own song published as it, else
+ * one Downloaded from it. A person is not offered their own song to Download while it is here.
  */
 export async function downloadedSongs(): Promise<ReadonlyMap<string, string>> {
-  const copies = await downloadedCopies();
-  const found = new Map([...copies].map(([id, copy]) => [id, copy.songId]));
-  for (const { song } of await songService.getSongInfos()) {
-    const published = readSongLibrary(song.library)?.publishedAs;
-    if (published !== undefined) found.set(published.id, song.id);
-  }
-  return found;
+  return songsFor(songMemoriesOf(await songService.getSongInfos()), 'any');
 }

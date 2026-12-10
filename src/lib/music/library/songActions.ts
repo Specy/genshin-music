@@ -14,7 +14,6 @@ import { resolve } from '$app/paths';
 import { convertedSongLostNotes, isForeignSong, songService } from '$core/Services/SongService';
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
-import { readSongLibrary } from '$core/Songs/songLibrary';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
@@ -26,6 +25,7 @@ import type { LibrarySong, MusicError } from '../contract';
 import { messageOf, musicText } from '../messages';
 import type { MusicAppService } from '../service';
 import { sayWithPlace } from '../songPlaces.svelte';
+import { songFor, songMemoriesOf } from './songFor';
 import {
   downloadPublishedSong,
   type DownloadForm,
@@ -241,9 +241,14 @@ export async function shareSong(address: string): Promise<void> {
   }
 }
 
-/** The person's own song that was published as the Published Song `id`, if it is on this device. */
-export async function publishedCopyOf(id: string): Promise<string | null> {
-  const infos = await songService.getSongInfos();
-  const found = infos.find(({ song }) => readSongLibrary(song.library)?.publishedAs?.id === id);
-  return found?.song.id ?? null;
+/**
+ * The person's own song for the Published Song `id`, if it is on this device, read now (songFor.ts):
+ * `own`, the song published as it; `ownOrDownload`, that, else a Download of it, which is their song
+ * back for a page that knows `id` is theirs and for the App's own game.
+ */
+export async function ownSongsFor(
+  id: string
+): Promise<{ readonly own: string | null; readonly ownOrDownload: string | null }> {
+  const songs = songMemoriesOf(await songService.getSongInfos());
+  return { own: songFor(id, songs, 'own'), ownOrDownload: songFor(id, songs, 'own-or-download') };
 }

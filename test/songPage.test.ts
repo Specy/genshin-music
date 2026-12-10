@@ -630,6 +630,37 @@ describe("one's own Published Song", () => {
         expect(await songService.getSongs()).toHaveLength(1)
     })
 
+    it('with their Download of it from before, that is their song: "View in my songs", and "Publish again" opens the form for it as this song', async () => {
+        harness = await startHarness({signedIn: true})
+        const publishedId = (await seed(harness, [{title: 'Starfall Overture', author: ANA}]))['Starfall Overture']
+        const mine = await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {downloadedFrom: {id: publishedId, version: 1}}})
+        await openSong(publishedId)
+        await vi.waitFor(() => expect(button('View in my songs')).toBeTruthy())
+        pressMenu('Publish again').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${mine}&as=${publishedId}`, {replace: false, state: {publishOpenedInApp: true}}))
+    })
+
+    it('a remix of it the person published as another song is not their song for it, nor their Download of it of the other game', async () => {
+        harness = await startHarness({signedIn: true})
+        const ids = await seed(harness, [{title: 'Starfall Overture', author: ANA}, {title: 'Starfall Remix', author: ANA}, {title: 'Ported Tune', author: ANA, other: true}])
+        const serialized = buildComposedSong().serialize()
+        await songService.addSong({...serialized, name: 'Starfall Remix', library: {downloadedFrom: {id: ids['Starfall Overture'], version: 1}, publishedAs: {id: ids['Starfall Remix']}}})
+        await songService.addSong({...serialized, name: 'Ported Tune', library: {downloadedFrom: {id: ids['Ported Tune'], version: 1}}})
+        /** Waits for the page to have looked for the person's song for the song open. */
+        const settled = async () => { for (let turn = 0; turn < 5; turn++) await new Promise(resolve => setTimeout(resolve, 10)) }
+        // The person has a song from it, the remix: as for anyone, Download again.
+        await openSong(ids['Starfall Overture'])
+        await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
+        await settled()
+        expect([...target.querySelectorAll('button')].some(one => text(one) === 'View in my songs')).toBe(false)
+        expect(() => pressMenu('Publish again')).toThrow()
+        // Their Download of their song of the other game: no new file can publish it again.
+        await openSong(ids['Ported Tune'])
+        await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
+        await settled()
+        expect([...target.querySelectorAll('button')].some(one => text(one) === 'View in my songs')).toBe(false)
+    })
+
     it('without their song on this device, is as for anyone: a Download is how they get it back', async () => {
         harness = await startHarness({signedIn: true})
         const ids = await seed(harness, [{title: 'Starfall Overture', author: ANA}])

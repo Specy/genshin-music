@@ -4,9 +4,15 @@
 // - a Download remembers the Published Song and version it came from (libraryOfDownload);
 // - a song a person published remembers the Published Song it was published as
 //   (libraryAfterPublishing), so that it can be published again from its own row;
+// - a Download of the person's own Published Song, of the App's own game, is their song back: it
+//   remembers being published as it as well as where it came from (libraryOfOwnDownload), so that
+//   it can be published again as it on a device that never had the song they published. Published
+//   again as it with its file, it is no Download of it any more (libraryAfterPublishing);
 // - a copy keeps where a Download came from and forgets what its original was published as
 //   (libraryOfCopy, serializedCopy): publishing the copy again would replace the person's Published
-//   Song with a song that was never its source. A copy is a person's "clone", the copy "keep both"
+//   Song with a song that was never its source. A copy of the author's own Download remembers
+//   nothing, as a copy of the song they published does, and so does the song once that Published
+//   Song is taken down. A copy is a person's "clone", the copy "keep both"
 //   makes in a sync conflict, a conversion to the other game or to the other kind, and a file
 //   exported for another person (FileService.prepareSongDownload). A backup is not a copy: it is
 //   the person's own songs, to be restored as they were.
@@ -88,9 +94,14 @@ export function libraryField(library: SongLibrary | undefined): {library?: SongL
     return copy === undefined ? {} : {library: copy}
 }
 
-/** What a copy of a song remembers: where a Download came from, and not what was published. */
+/**
+ * What a copy of a song remembers: where a Download came from, and not what was published; nothing
+ * for a copy of the author's own Download (libraryOfOwnDownload), which is a copy of their own song.
+ */
 export function libraryOfCopy(library: SongLibrary | undefined): SongLibrary | undefined {
-    return library?.downloadedFrom === undefined ? undefined : {downloadedFrom: {...library.downloadedFrom}}
+    const from = library?.downloadedFrom
+    if (from === undefined || from.id === library?.publishedAs?.id) return undefined
+    return {downloadedFrom: {...from}}
 }
 
 /** A serialized song as a copy of it remembers it (libraryOfCopy), with no `library` when nothing is left. */
@@ -116,9 +127,24 @@ export function libraryOfDownload(source: PublishedSongSource): SongLibrary {
     return {downloadedFrom: {id, version}}
 }
 
-/** What a song remembers once published, or published again, as the Published Song `id`: that, and where a Download came from. */
-export function libraryAfterPublishing(library: SongLibrary | undefined, id: string): SongLibrary {
+/**
+ * What a Download of the person's own Published Song remembers: where it came from, as any Download
+ * (libraryOfDownload), and being published as it, so that it is published again as it.
+ */
+export function libraryOfOwnDownload(source: PublishedSongSource): SongLibrary {
+    return {...libraryOfDownload(source), publishedAs: {id: source.id}}
+}
+
+/**
+ * What a song remembers once published, or published again, as the Published Song `id`: that, and
+ * where a Download came from. Published again as the very song it came from with its file
+ * (`withFile`), it is the author's own song back, and no Download of it; with the text alone, its
+ * notes are still that version's, which it keeps remembering.
+ */
+export function libraryAfterPublishing(library: SongLibrary | undefined, id: string, withFile = true): SongLibrary {
     const published = readPublishedSongId(id)
     if (published === undefined) throw new Error('Not a Published Song ID the format accepts')
-    return {...libraryOfCopy(library), publishedAs: {id: published}}
+    const from = library?.downloadedFrom
+    const kept = from !== undefined && (from.id !== published || !withFile)
+    return {...(kept && {downloadedFrom: {...from}}), publishedAs: {id: published}}
 }

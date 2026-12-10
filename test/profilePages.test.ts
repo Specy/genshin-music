@@ -304,7 +304,9 @@ describe('another author\'s profile', () => {
         await vi.waitFor(() => expect(getSongInfos).toHaveBeenCalledTimes(1))
         await songsStore.addSong(buildComposedSong())
         flushSync()
-        await vi.waitFor(() => expect(getSongInfos.mock.calls.length).toBeGreaterThan(2))
+        // The read in the background has started, and has its answer.
+        await vi.waitFor(() => expect(getSongInfos.mock.calls.length).toBeGreaterThan(1))
+        await getSongInfos.mock.results[1]?.value
         release()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: kept?.id}}}))
     })

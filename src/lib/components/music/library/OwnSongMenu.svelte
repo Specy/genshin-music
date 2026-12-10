@@ -1,13 +1,24 @@
 <svelte:options css="injected" />
 
 <script module lang="ts">
-  import { publishedBySong } from '$lib/music/library/publish.svelte';
+  import { game as appGameConfig } from '$game';
+  import { songMemories } from '$lib/music/library/publish.svelte';
+  import { songFor } from '$lib/music/library/songFor';
+  import { musicGameOf } from '$lib/music/accountView';
+  import type { Game } from '$lib/music/contract';
   import { songsStore } from '$stores/SongsStore.svelte';
 
-  /** The person's song on this device that remembers being published as `published`, if any. */
-  export function copyOf(published: string): string | null {
-    for (const [own, id] of publishedBySong) if (id === published) return own;
-    return null;
+  const appGame = musicGameOf(appGameConfig.id);
+
+  /**
+   * The person's song on this device for their Published Song `published` (songFor.ts): the one
+   * published as it, else their Download of it, which is their song back as `published` is theirs
+   * (the Publish page publishes it again as it), while `published` is for the App's own game, the
+   * only one a new file can be published again for. `game`: `published`'s game, when it is known.
+   */
+  export function copyOf(published: string, game?: Game): string | null {
+    const ownGame = game === undefined || appGame === null || game === appGame;
+    return songFor(published, songMemories.list, ownGame ? 'own-or-download' : 'own');
   }
 
   /** The name of the person's song `own`, or `title` while it is not on this device. */
@@ -21,8 +32,8 @@
    * The "⋯" of one of the person's own Published Songs, on the account page's card and on the page
    * of their figures (the interface study, 3.2 and 3.9): Open, its page in the Song Library, which
    * a hidden song has not; Share, its Library page's address, which a hidden song has not either;
-   * Publish again, from the person's song that remembers being published as
-   * it, which needs that song on this device; and Take down, after the question. Each waits for the
+   * Publish again, from the person's song that remembers being published as it, or else their
+   * Download of it (copyOf), which needs that song on this device; and Take down, after the question. Each waits for the
    * one before it to settle; with no answer from the service, what needs one is disabled with the
    * reason. The toggle is an opaque inner tile, 44px square, as the "⋯" of a song's page and of an
    * author's page are, at the end of the row it is on; where the row wraps (a phone held upright) it
@@ -52,14 +63,20 @@
     unavailable = null,
     onGone,
   }: {
-    song: { readonly id: string; readonly title: string; readonly state: PublishedSongState };
+    song: {
+      readonly id: string;
+      readonly title: string;
+      readonly state: PublishedSongState;
+      /** Its game, when the service said it. */
+      readonly game?: Game;
+    };
     /** Why what needs the service cannot be done now, such as no connection; null when it can. */
     unavailable?: string | null;
     /** Called once the song is not in the library under this Account any more. */
     onGone: () => void;
   } = $props();
 
-  const copy = $derived(copyOf(song.id));
+  const copy = $derived(copyOf(song.id, song.game));
   const copyName = $derived(copyNameOf(copy, song.title));
   let pressing = $state(false);
   let alive = true;
