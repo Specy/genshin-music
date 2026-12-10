@@ -97,6 +97,10 @@
     /* break-word and not anywhere: anywhere lets fit-content shrink a tooltip below its longest
        word and then cuts words in the middle ("Loo / p") */
     overflow-wrap: break-word;
+    /* and word-break, which is inherited: a song's name says `break-word`, which counts as
+       `anywhere`, and that squeezed the place mark's tooltip to a letter a line (the user,
+       2026-12-10) */
+    word-break: normal;
     z-index: 20;
     box-shadow:
       0 4px 6px -1px rgb(0 0 0 / 0.15),

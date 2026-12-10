@@ -222,30 +222,26 @@
     <Tooltip position="right">{t('common:instrument')}</Tooltip>
   </div>
   {#if songData.eventType === 'approaching'}
-    <div class="approaching-accuracy">
-      <table>
-        <tbody>
-          <tr>
-            <td class="sc-2">{t('player:accuracy')}</td>
-            <td class="sc-1"
-              >{(
-                (playerControlsStore.score.correct /
-                  (playerControlsStore.score.correct + playerControlsStore.score.wrong - 1)) *
-                100
-              ).toFixed(1)}%</td
-            >
-          </tr>
-          <tr>
-            <td class="sc-2">{t('player:score')}</td>
-            <td class="sc-1">{playerControlsStore.score.score}</td>
-          </tr>
-          <tr>
-            <td class="sc-2">{t('player:combo')}</td>
-            <td class="sc-1">{playerControlsStore.score.combo}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <dl class="approaching-accuracy">
+      <div>
+        <dt>{t('player:accuracy')}</dt>
+        <dd>
+          {(
+            (playerControlsStore.score.correct /
+              (playerControlsStore.score.correct + playerControlsStore.score.wrong - 1)) *
+            100
+          ).toFixed(1)}%
+        </dd>
+      </div>
+      <div>
+        <dt>{t('player:score')}</dt>
+        <dd>{playerControlsStore.score.score}</dd>
+      </div>
+      <div>
+        <dt>{t('player:combo')}</dt>
+        <dd>{playerControlsStore.score.combo}</dd>
+      </div>
+    </dl>
   {/if}
 </div>
 
@@ -434,73 +430,48 @@
      menu column itself. */
   .player-top-left {
     position: absolute;
-    /* level with the Record buttons at the top of the page */
+    /* level with the Record buttons at the top of the page, and as far off the menu column as off
+       the page's top, so the corner reads even (the user, 2026-12-10) */
     top: 0.8rem;
-    left: calc(var(--menu-size) + 0.4rem);
+    left: calc(var(--menu-size) + 0.8rem);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 0.4rem;
   }
 
+  /* One column at every width, each figure's name over its value, with no line between them (the
+     user, 2026-12-10). */
   .approaching-accuracy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
     color: var(--primary-text);
     padding: 0.4rem;
     background-color: var(--primary);
+    font-size: 0.8rem;
     font-weight: bold;
     border-radius: 0.4rem;
   }
 
-  .approaching-accuracy table {
-    font-size: 0.8rem;
-    border-collapse: collapse;
+  .approaching-accuracy dt {
+    opacity: 0.75;
+  }
+
+  .approaching-accuracy dd {
+    margin: 0;
   }
 
   /* THE STRIP THIS BOX LIVES IN IS NARROWEST JUST ABOVE THE CARD'S OWN BREAKPOINT, not below it.
      The card is centred, so the room to its left is (100vw - card width)/2 minus the menu column -
      and the card goes from 55vw to 65vw at 921px, which CUTS that room from 0.225 to 0.175 of the
      window. Keying a compact tier to `max-width: 920px` therefore shrank the box exactly where it
-     had the most space and left it full-size where it had the least.
-     Below 1140px the label goes above its value so the table clears the centered card. */
+     had the most space and left it full-size where it had the least. Below 1140px it is smaller. */
   @media only screen and (max-width: 1139px) {
     .approaching-accuracy {
       padding: 0.3rem;
-    }
-
-    .approaching-accuracy table {
       font-size: 0.7rem;
     }
-
-    .approaching-accuracy tbody,
-    .approaching-accuracy tr,
-    .approaching-accuracy td {
-      display: block;
-    }
-
-    .approaching-accuracy tr + tr {
-      margin-top: 0.25rem;
-    }
-
-    /* the border-left that separated the two columns has no side to sit on once they are stacked */
-    .approaching-accuracy .sc-2 {
-      padding-right: 0;
-      opacity: 0.75;
-    }
-
-    .approaching-accuracy .sc-1 {
-      padding-left: 0;
-      min-width: 0;
-      border-left: none;
-    }
-  }
-
-  .sc-2 {
-    padding-right: 0.5rem;
-  }
-
-  .sc-1 {
-    padding-left: 0.5rem;
-    min-width: 3.5rem;
-    border-left: solid 2px var(--secondary);
   }
 </style>
