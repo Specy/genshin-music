@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 built on branch `storage-dexie` (2.1 to 2.9 and 2.11 done, reviewed, the review's findings fixed; 2.7's wording and its translations await the owner; 2.9 not run in WebKit; 2.10 is the owner's) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 built on branch `storage-dexie` (2.1 to 2.9 and 2.11 done; reviewed twice, fuzzed, and the findings fixed; 2.7's wording and its translations await the owner; 2.9 not run in WebKit; 2.10 is the owner's) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1484,37 +1484,65 @@ phase that touches players' data.
 - Run all of them in Chromium, Firefox and WebKit. Only Chromium could be run while this plan was written: the
   Playwright Firefox build did not match and WebKit is not installed. Record the move's time for 100 × 300 KB.
 - **Done when** all three browsers give equal backups in both games.
-- **As built (2026-12-10):** `scripts/bench/upgradeFromV4.mjs` (its header says how to run it). It serves the
-  build from before phase 2 (commit `0becd797`) and the build with it, one after the other, on one origin, and
-  starts every case from a copy of the browser profile the "before" build made.
+- **As built (2026-12-10, extended 2026-12-11):** `scripts/bench/upgradeFromV4.mjs` (its header says how to run
+  it). It serves the build from before phase 2 (commit `0becd797`) and the build with it, one after the other, on
+  one origin, and starts every case from a copy of the browser profile the "before" build made.
   - **The library:** 100 generated songs of about 400 KB each as stored, one small one, and the songs of
     `test-songs/`, imported on the backup page; two folders written into the v4 store as the App writes them,
-    with three songs in them. 107 songs in all. No theme, and no song without an id: the node tests cover those.
+    with three songs in them. 107 songs in all.
   - **Compared:** every moved song (details and notes joined) against its v4 record by a digest of a canonical
-    form, its place and its id; the folders; the v4 stores record for record; and the backup downloaded after
-    the update against the one from before, item by item.
-  - **Ran, all checks passed**, Sky built at the root and Genshin built under `/genshinMusic` (the single-domain
-    Beta's layout):
+    form, its place and its id; the folders; the v4 stores record for record, `translation` included; and the
+    backup downloaded after the update against the one from before, item by item.
+  - **Ran on the final code of the branch, all checks passed** (131 in Chromium, 80 in Firefox, per game), Sky
+    built at the root and Genshin built under `/genshinMusic` (the single-domain Beta's layout):
 
-    | Case                                                                         | Chromium 153 | Firefox 155 |
-    | ---------------------------------------------------------------------------- | ------------ | ----------- |
-    | The upgrade: backups equal, songs and folders equal, v4 stores untouched     | both games   | both games  |
-    | The "before" build afterwards: out of date, writes nothing, Update reaches   | both games   | both games  |
-    | A page closed partway (at song 26 of 107), then opened again                 | both games   | both games  |
-    | An old tab open: the cover, no version change, its save completes, then move | both games   | both games  |
-    | The same after a hard reload (no controller, F21)                            | both games   | not run     |
-    | Opened at `/genshinMusic` with no trailing slash (F21)                       | Genshin      | Genshin     |
-    | A database that does not exist: answered as missing, none left behind        | yes          | yes         |
+    | Case                                                                                | Chromium 153 | Firefox 155 |
+    | ----------------------------------------------------------------------------------- | ------------ | ----------- |
+    | The upgrade: backups equal, songs and folders equal, v4 stores untouched            | both games   | both games  |
+    | The "before" build afterwards: out of date, writes nothing, Update reaches          | both games   | both games  |
+    | A page closed partway (at song 26 of 107), then opened again                        | both games   | both games  |
+    | An old tab open: the cover, no version change, its save completes, then the move    | both games   | both games  |
+    | The same after a hard reload (a new document with no controller, F21)               | both games   | not run     |
+    | Opened at `/genshinMusic` with no trailing slash (F21)                              | Genshin      | Genshin     |
+    | Odd songs written raw into the v4 store (below)                                     | both games   | both games  |
+    | The disk full from the start, and full partway through the move                     | both games   | not run     |
+    | A phone held upright: the covers over the turn-your-device screen                   | both games   | not run     |
+    | The browser's answer to the open `installedVersion.ts` makes for a missing database | yes          | yes         |
 
-  - **The move of 107 songs took 2.8 to 2.9 s in Chromium and 5.2 s in Firefox**, on a desktop, by the move's
-    own record. The cover's progress was seen to change about 70 times in Chromium and 100 in Firefox.
+  - **Odd songs:** 23 records added raw to the v4 store, from a page of the origin that is not the App: every
+    stored version `test/fixtures` holds of a recorded song, a composed song and a VSRG chart; the oldest format
+    of `test-songs/`; and a song with no id, type or folder, an empty id, a number as id, a null id, two sharing
+    an id, a stray `_light`, an own `undefined`, a folder that is not there, an unknown game, another format's
+    notes left over, and a record that is no song. Each was moved once, in order; nothing of any changed but its
+    id, a missing type and a missing folder; 123 kept their id and 7 were given one. A composed song of the
+    oldest stored version then opened in the Composer and saved, and the save wrote that song and no other.
+  - **A full disk** (the site's storage capped through Chromium's protocol, before the App opens: a cap set
+    while the move runs is not enforced). Capped below what the site uses: the page says there is not enough
+    free space, nothing is moved, and with the cap lifted Try again moves everything. Capped with room for about
+    40 MB: the move stops at song 62 or 63 of 107 with nothing skipped and every moved song whole, and Try again
+    finishes it.
+  - **Time** (Chromium, Sky, the move's own record; one desktop, busy with other work):
+
+    | Library     | Processor      | The move |
+    | ----------- | -------------- | -------- |
+    | 107 songs   | as it is       | 3.6 s    |
+    | 107 songs   | 4 times slower | 13.5 s   |
+    | 107 songs   | 6 times slower | 20.8 s   |
+    | 507 songs   | as it is       | 18.5 s   |
+    | 1,007 songs | as it is       | 37.4 s   |
+    | 507 songs   | 4 times slower | 71.8 s   |
+
+    About 37 ms a song of 400 KB, in step with the number of songs. The page's JavaScript memory peaked at 10 MB
+    whatever the size. Firefox: 6.1 to 6.9 s for the 107. The larger libraries were made by writing copies of one
+    generated song raw into the v4 store (`--raw-songs`), and compared without the backups (`--no-backup`).
+
   - The old tab's save, made while the new tab waited, changed its v4 record, and the moved library holds the
     record as saved.
-  - **Not run:** WebKit (not installed here). The hard reload in Firefox (only Chromium's protocol can ask for
-    one). The two-tab case signed in with sync on (R16): it needs a music service, and is the owner's. A real
-    full disk. Phones (task 2.10).
-  - The builds for the run carried the version names `2026-12-10_phase1` and `2026-12-10_phase2`, so that the
-    service worker of one was not the other's.
+  - **Not run:** WebKit. Playwright's build is downloaded, but the machine lacks libraries it needs, and three of
+    their packages cannot be fetched without refreshing the package index as root
+    (`sudo npx playwright install-deps webkit`, then `--browser webkit`). The hard reload, the full disk and the
+    phone outside Chromium (they need its protocol). The two-tab case signed in with sync on (R16): it needs a
+    music service, and is the owner's. Phones (task 2.10).
 
 ### 2.10 Device tests (the owner)
 
@@ -1643,10 +1671,101 @@ fails without it.
    without their song are offered whenever the integrity check counts any, even with an empty copy, under their
    own heading (`backup:orphan_notes_title`). `test/storagePages.test.ts`.
 
-Not checked: whether `restoreSkipped` can put a song back under an id sync has a record of without telling sync.
-
 The "As built" note under 2.11 still says `startMusic()` runs only once storage is `ready`: item 4 above is what
 it does now.
+
+### What the second review and the two untested cases found (2026-12-11)
+
+The same reviewer went over the fixes above, and two cases that had only been reasoned about were put to the
+test. Six of the nine fixes were sound. What was not, each reproduced first and fixed with a test that fails
+without the fix:
+
+1. **A song the move skipped was read as a song that is gone.** A skipped Synced Song with an edit not yet sent
+   was replaced, at the first pass, by the Account's older version, and the edit survived only in the copy. A
+   skipped song is now "not here yet": the device answers `SkippedSong`.
+   - While something of it waits to be sent (an edit, or its first send), sync holds everything as it is, and a
+     version arriving from the Account is held beside it. After **Restore them** the edit is sent, or the player
+     is asked. A restore under an id sync has a record of is told to sync (`syncHooks.restored`).
+   - With nothing waiting, the Account's version is taken under its id, as before.
+   - Restoring a skipped song whose id already holds the same content adds nothing (`alreadyThere`); different
+     content still makes a second song.
+   - What sync removes (sign-out, a deletion on another device) also removes the skipped record from the copy and
+     from `skipped`, through the existing removal from the copy. A deletion by hand leaves the copy as it is.
+   - The move keeps the id of a skipped record: another song that shared it gets a new one.
+   - `test/storageSyncSkipped.test.ts`, `test/syncSkipped.test.ts`.
+2. **Two songs sharing an id cannot go wrong.** The builds before the move and the move itself pick the record
+   with the lowest v4 key, so sync never held the other song's content. Five states, against both earlier builds:
+   `test/storageSyncSharedId.test.ts`.
+3. **Sync's handling of a damaged song had roads that lost data.** Every way into the engine is now listed with
+   what it does for a damaged and for a skipped song (the table in `engine.ts`; a test per row in
+   `test/syncDamagedRoads.test.ts`):
+   - moving a damaged Synced Song back to this device takes the Account's version first, and is refused when the
+     Account cannot be reached: `makeLocal` is never sent for a song this device holds damaged;
+   - an editor's save over a damaged song goes through the conflict rules, and is kept apart when the song
+     changed meanwhile;
+   - healing keeps this device's name and folder only when the Account's version is the one it had; a newer
+     version is taken whole;
+   - a pick of "this device" or "both" in a conflict answers "it changed" for a damaged song;
+   - a deletion made while a heal fetches stands;
+   - heal on demand respects the service's wait and notes a limit, a sign-out or a refusal as a pass does;
+   - a damaged song the Account holds is healed at the short delay, not at the 30-minute read.
+4. **Restore them could put the copy from before the update over newer content in the Account.** A damaged song
+   the Account holds and cannot be reached now is not restored from the copy: the page says it is in the account
+   and needs a connection (`backup:copy_needs_connection`), and the next pass heals it.
+5. **The copy's section hid damaged songs when the copy held no song.** They are listed with **Restore them**
+   whenever there are any.
+6. **A sign-in hung for ever while storage had failed, and a Song Library song never showed its sheet.** A wait
+   for sync now ends when sync starts, when the run stops, or when storage is `failed` or `newer`, and a sign-in
+   asked then is refused at once. `music.syncWaits` says that sync is waiting for storage; a song's page reads
+   its sheet then, as for nobody signed in. After Try again, sync starts once and the pages catch up.
+   `test/appStart.test.ts`, `test/songPage.test.ts`.
+7. **The move's `failed` event said 0 songs copied on a resumed page load.** It tells the count already copied.
+8. **Four checks of the browser script could pass with the App broken.** The hard reload waits for the new
+   document and requires that it has no controller; the old tab's save must have changed its record; all three
+   failure notices are looked for; the v4 `translation` store and the move's record are part of "wrote nothing".
+
+Open, for the owner:
+
+- A sign-in refused because storage has failed says "Couldn't reach the service. Check your connection and try
+  again." It needs words of its own (with D4).
+- A move back to this device refused because the Account cannot be reached says the song "changed before it
+  could move. Try again.": the same.
+- English only, awaiting the owner's wording: `backup:copy_already_there`, `backup:copy_needs_connection`.
+
+With every fix of this section joined: both suites pass (Genshin 6,505 tests, Sky 6,501), `check` has 0 errors and
+lint is clean; the browser cases of task 2.9 were run again on a build of that code.
+
+### Fuzzing the move and the storage (2026-12-11)
+
+`test/storageFuzz.test.ts` (with `test/storageFuzzLibrary.ts`): seeded libraries of 0 to about 40 songs, each from
+a real song of one stored format, then changed at random.
+
+- **Formats:** composed v1 to v5, recorded v1 to v4, VSRG v1 to v3, both oldest formats, a v3 song saved as v5
+  by zangodb's update, and the other game's songs of the versions there are files of.
+- **Changes:** notes grown or trimmed; names empty, long, shared; ids missing, null, empty, a number, shared;
+  `folderId` and `type` missing or wrong; `data.appName` of this game, the other, an unknown one, missing;
+  unknown fields; own `undefined` keys; a stray `_light`; another format's note fields left beside the song's
+  own; numbers at their edges; records that are no song. Folders with no id or a shared one; themes in the old
+  shape.
+- **Properties:** nothing lost or made up; each song exactly its v4 record but for what this plan names; the v4
+  stores unchanged; what the App reads and parses is what the zangodb build read and parsed from the same
+  library; a save and a patch round trip; the same stores after a move cut at random steps and hit by ten kinds
+  of fault; the integrity check clean; the move's events.
+- **Result:** 4,000 seeds per game, and 2,000 more per game after the second review's fixes, with no fault in the
+  storage. Fourteen faults put into the App's code on purpose, one at a time, were each caught within 17 seeds.
+  300 seeds run by default, in about 35 s per game. `STORAGE_FUZZ_SEEDS`, `STORAGE_FUZZ_SEED` and
+  `STORAGE_FUZZ_SHRINK=1` run more, one, or shrink a failing library.
+- **Two faults it found outside the storage**, there before this refactor, left alone and named in the test's
+  header: a song whose stored `name` is not a string cannot be saved again once opened (`Song.name` is state, and
+  IndexedDB refuses the proxy it serializes to); and `parseSong` never finishes on an oldest-format composed song
+  with a `bpm` of 0 or a very large one. Both are for changes of their own.
+- **What it made plain without a failing seed:**
+  - A folder the move gives a new id (its own was missing, not a string, or another folder's) no longer holds the
+    songs that pointed at the shared id: they all show in the first folder, where the zangodb build showed them in
+    both. Nothing is lost.
+  - A song with no id keeps its `folderId` in the move, where the zangodb build's write-back set it to null.
+  - F17's hang is wider than two id-less songs of the same name: a song with no id hangs the zangodb build's
+    list when its name is any other record's, one with an id included.
 
 ## Phase 3: other tabs see changes
 
@@ -1676,6 +1795,10 @@ engine's `SongWrites` marks, and place the local revision under them, not beside
    IndexedDB in the same shape; assert once, before removing zangodb, that both builders give equal databases.
 2. Measure the bundle before and after.
 3. Run `scripts/bench/saveCost.mjs`. Target: a save with 100 songs stored costs what it costs with one.
+   - **Measured on the phase 2 branch (2026-12-10, Sky, the same machine and day):** the phase 1 build 6.0 ms
+     with 1 song stored and 74.4 ms with 100 (38 MB allocated per save); the phase 2 build 3.4 ms and 5.6 ms
+     (1.3 MB), wall 7 ms in both. The script had to be taught the new layout first: a song's name is on the
+     `song` of its details record.
 4. Derived fields, `src/lib/core/Services/songDerived.ts`:
    - `DERIVED_VERSION = 1` and `deriveDetails(song)`: `formatVersion`, `readable`, `noteCount`, `leftoverFields`,
      and `digest` (the SHA-256 of `songContentKey(inCurrentFormat(song))`).

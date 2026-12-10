@@ -75,6 +75,13 @@
 //   zangodb), Genshin, this script, one run: 1 song stored: 7.8 ms (thread time 7.3 ms), 2.0 MB;
 //   100 songs stored: 75.5 ms (thread time 73.7 ms), 38 MB allocated, wall median 119 ms, no task
 //   over 50 ms. A save scans the library twice now instead of three times.
+//   2026-12-10, after phase 2 (each song stored as details and notes, through Dexie), Sky (the
+//   builds at hand that day), this script, one run each on a machine busy with other work:
+//     the phase 1 build: 1 song stored 6.0 ms (thread time 5.8 ms), 1.9 MB; 100 songs stored
+//     74.4 ms (thread time 73.1 ms), 37.9 MB allocated, wall median 115 ms;
+//     the phase 2 build: 1 song stored 3.4 ms (thread time 3.2 ms), 1.2 MB; 100 songs stored
+//     5.6 ms (thread time 5.5 ms), 1.3 MB allocated, wall median 7 ms.
+//   A save no longer reads the songs it does not save.
 // These are one machine's numbers: compare runs made on the same machine, with it quiet.
 
 import fs from 'node:fs';
@@ -322,7 +329,11 @@ async function loadPlaywright() {
 // ---------------------------------------------------------------------------------------------
 // In the page: the songs in IndexedDB, read without knowing the App's database layout
 
-/** Of the names given, how many are stored (the most any one object store holds), and the id of `measured`. */
+/**
+ * Of the names given, how many are stored (the most any one object store holds), and the id of
+ * `measured`. A song's name is on its record, or, since the songs are stored as details and notes
+ * (the refactor's phase 2), on the `song` of its details record.
+ */
 async function storedSongsInPage({ names, measured }) {
   const wanted = new Set(names);
   const request = (r) =>
@@ -339,9 +350,10 @@ async function storedSongsInPage({ names, measured }) {
         const records = await request(db.transaction(store).objectStore(store).getAll());
         const found = new Set();
         for (const record of records) {
-          if (!record || !wanted.has(record.name)) continue;
-          found.add(record.name);
-          if (record.name === measured && record.id) id = record.id;
+          const name = record?.name ?? record?.song?.name;
+          if (!record || !wanted.has(name)) continue;
+          found.add(name);
+          if (name === measured && record.id) id = record.id;
         }
         count = Math.max(count, found.size);
       }
@@ -370,8 +382,8 @@ async function measuredRecordInPage(id) {
         const own = records.filter((record) => record && record.id === id);
         if (own.length === 0) continue;
         bytes += own.reduce((sum, record) => sum + JSON.stringify(record).length, 0);
-        version ??= own[0].version ?? null;
-        if (own.some((record) => record.name)) songCount = records.length;
+        version ??= own[0].version ?? own[0].song?.version ?? null;
+        if (own.some((record) => record.name ?? record.song?.name)) songCount = records.length;
       }
     } finally {
       db.close();
