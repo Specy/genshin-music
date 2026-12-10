@@ -92,6 +92,13 @@ export type LibraryOptions = {
     game: string
     /** Every game a song's `data.appName` may name. */
     knownGames: readonly string[]
+    /**
+     * The App's base address, as SvelteKit's `base` gives it ('' or '/genshinMusic'; a trailing slash
+     * is added when missing). The Dexie storage asks the service worker registered there whether other
+     * tabs of the App are open (otherTabs.ts). Without it, the registration of the page's own address is
+     * asked, which on the single-domain Beta's home page finds none (F21).
+     */
+    appBase?: string
 }
 
 /**
@@ -110,16 +117,31 @@ export type LibraryOptions = {
  */
 export type StorageState = "opening" | "waiting" | "moving" | "blocked" | "newer" | "failed" | "ready"
 
+/** How far the move has got: `position` of `total` v4 songs dealt with. */
+export type StorageProgress = {readonly position: number, readonly total: number}
+
 /** A library's state, for code outside this folder: what it is now, and each change as it comes. */
 export interface StorageStatus {
     readonly state: StorageState
-    /** Calls `listener` with every later state; the function it answers stops that. */
+    /** What made the state `failed` (any value can be thrown); null in every other state. */
+    readonly failure: unknown
+    /** How far the move has got while the state is `moving`; null in every other state. */
+    readonly progress: StorageProgress | null
+    /**
+     * Calls `listener` after every later change of the state, of `failure` or of `progress`, with the
+     * state (read the other two from the status); the function it answers stops that.
+     */
     watch(listener: (state: StorageState) => void): () => void
 }
+
+/** What goes with a state: `failure` is kept only with `failed`, `progress` only with `moving`. */
+export type StorageStatusDetails = {failure?: unknown, progress?: StorageProgress | null}
 
 /** The state an implementation keeps for its library, and sets. Plain TypeScript: no Svelte here. */
 export class StorageStatusCell implements StorageStatus {
     #state: StorageState
+    #failure: unknown = null
+    #progress: StorageProgress | null = null
     readonly #listeners = new Set<(state: StorageState) => void>()
 
     constructor(state: StorageState) {
@@ -130,9 +152,30 @@ export class StorageStatusCell implements StorageStatus {
         return this.#state
     }
 
-    set(next: StorageState) {
-        if (next === this.#state) return
+    get failure(): unknown {
+        return this.#failure
+    }
+
+    get progress(): StorageProgress | null {
+        return this.#progress
+    }
+
+    /**
+     * Sets the state and what goes with it. A `failure` given with any state but `failed`, or a
+     * `progress` with any state but `moving`, is dropped: each is null in every other state.
+     * Listeners hear of it only when something changed.
+     */
+    set(next: StorageState, details: StorageStatusDetails = {}) {
+        const failure = next === "failed" ? details.failure ?? null : null
+        const given = next === "moving" ? details.progress ?? null : null
+        const progress = given === null ? null : {position: given.position, total: given.total}
+        const sameProgress = progress === null || this.#progress === null
+            ? progress === this.#progress
+            : progress.position === this.#progress.position && progress.total === this.#progress.total
+        if (next === this.#state && Object.is(failure, this.#failure) && sameProgress) return
         this.#state = next
+        this.#failure = failure
+        this.#progress = progress
         for (const listener of [...this.#listeners]) {
             try {
                 listener(next)
@@ -159,6 +202,11 @@ export type Library = {
     readonly folders: FolderStorage
     readonly themes: ThemeStorage
     readonly status: StorageStatus
+    /**
+     * Try again: runs again whatever of the library's own work failed (the open, the move), and
+     * does nothing when nothing did. The calls waiting on it then go on by themselves.
+     */
+    retry(): void
 }
 
 /** A newer build has changed the database: this build must neither read nor write it. */

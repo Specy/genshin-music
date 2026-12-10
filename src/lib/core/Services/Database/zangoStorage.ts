@@ -367,5 +367,7 @@ export function openZangoLibrary(databaseName: string, {game, knownGames}: Libra
         folders: new ZangoValueStorage(zango, DbInstance.collections.folders),
         themes: new ZangoValueStorage(zango, DbInstance.collections.themes),
         status,
+        // zangodb opens nothing ahead of the calls and moves nothing: there is nothing to try again.
+        retry: () => {},
     }
 }

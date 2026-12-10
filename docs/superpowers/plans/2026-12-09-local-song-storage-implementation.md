@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11), phase 2 not started **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -877,6 +877,42 @@ phase that touches players' data.
   - `noOtherTabs` with a fake service worker: waits while true, goes on when false, goes on with none, and uses the
     registration's active worker when there is no controller.
 - **Done when** those tests pass.
+- **As built (2026-12-10):**
+  - `AppDatabase` (`appDatabase.ts`) exports `VERSION`, `SCHEMA`, and the class: `new AppDatabase(name, options)`,
+    `status` (a `StorageStatusCell` of its own, starting at `opening`), `opened(): Promise<this>`, `retry(): boolean`
+    and `call(work)`. Options, all optional: `indexedDB` and `IDBKeyRange` (Dexie's own by default; the installed
+    version is read from the same factory), `installedVersion`, `waitForOtherTabs(onWaiting)`, and `appBase` for the
+    default wait. `LibraryOptions` gained `appBase`, and `Library` gained `retry()` (it does nothing on zangodb).
+  - **`opened()` never sets `ready`.** The guard sets `newer` at any time, and `waiting`, `blocked` and `failed`
+    only while one of its opens runs. When the open works it puts back the state it found when the open began, if
+    one of its own is in its place: the first open leaves `opening`, a reopen after a close (F15) leaves `ready` or
+    `moving` as they were, with the same `progress`. A failed reopen is `failed`, and Try again puts the earlier
+    state back while it opens again. The move (2.3) sets `moving`, `ready` and its own `failed` on `status`; a state
+    it sets while an open runs is left alone.
+  - `StorageStatus` gained `failure` (kept only with `failed`) and `progress` (kept only with `moving`), both set
+    through `status.set(state, {failure, progress})`. `watch` listeners hear a change of any of the three.
+  - `installedVersion` rejecting (`InstalledVersionUnknown`) is a failed open: `failed`, and Dexie opens nothing.
+  - After a wait for other tabs, the installed version is read again before Dexie opens: another tab may have
+    changed it meanwhile. A wait that did not wait (no other tabs) costs no second read.
+  - `call()` runs `work` once more only after `DatabaseClosedError`. After Dexie's own reopen of a dead connection
+    (F14) a call is rejected with `StorageNewer` straight from the `ready` check, as F14 says.
+  - **The `versionchange` handler sets `newer` only for a deletion or a version beyond this build's major.** The
+    plan said always. A change within the major (only a build breaking R13 makes one, F13) is not a newer build,
+    and calling it one would lock the newest build out with an Update that cannot help. It closes, and the next call
+    reopens through `opened()`. This also matters inside one page: Dexie fires `versionchange` on every other
+    instance of the same name when an open is blocked (`_fireOnBlocked`), with the version that open asked for.
+  - **Where the plan was wrong:** "a raw `db.open()` on a stale instance" can only be tested on a fresh instance.
+    On an instance whose connection died with no event, `db.open()` answers at once without opening (Dexie still
+    holds the dead connection); the reopen comes on the next table call, through Dexie's own InvalidStateError
+    path. Both are tested. And fake-indexeddb's forced close fires `close` only once the connection's transactions
+    are over, so a test must wait for it.
+  - `otherTabs.ts`, `noOtherTabs({appBase, onWaiting, environment})`: `appBase` is SvelteKit's `base` or a URL, and
+    a trailing slash is added. With none, the registration of the page's own address is asked. It posts
+    `{type: 'GET_UPDATE_STATUS'}` with no `clientVersion` (the worker then calls the client stale; only
+    `hasOtherClients === true` is read, and anything else goes on). The 1 s limit covers `getRegistration` too.
+    `onWaiting` is called once. Every browser part (container, channel, timers, focus) is in `environment`.
+  - Tests: `test/storageAppDatabase.test.ts` (27) and `test/storageOtherTabs.test.ts` (11). `vp fmt` ignores
+    `src/lib/core/` and `test/`, so the format check has nothing to check there; the files follow their neighbours.
 
 ### 2.2 The Dexie implementation
 
