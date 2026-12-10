@@ -4,6 +4,7 @@ import {createDebouncer} from '$core/utils/Utilities'
 import cloneDeep from 'lodash.clonedeep'
 import Color, { type ColorInstance } from 'color'
 import {baseThemes} from "./defaultThemes";
+import {currentThemeImage} from "./themeImages";
 import {_themeService} from "../Services/ThemeService";
 // Core importing a store: the old code had the same coupling (ThemeProvider.ts imported
 // ./ThemeStore) - the P2 strip below was temporary until the runes ThemeStore existed
@@ -218,6 +219,10 @@ export class Theme {
                 sanitized.other[key] = value
             }
         })
+        // A copy of a default theme keeps its background's address as it was built then, and the
+        // file at that address may be gone since (./themeImages.ts).
+        sanitized.other.backgroundImageMain = currentThemeImage(sanitized.other.backgroundImageMain)
+        sanitized.other.backgroundImageComposer = currentThemeImage(sanitized.other.backgroundImageComposer)
         sanitized.id = obj.id
         sanitized.editable = Boolean(obj.editable)
         return sanitized

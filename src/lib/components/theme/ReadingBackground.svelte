@@ -13,7 +13,10 @@
   // `image` (DefaultPage) that image is drawn instead, the way Home draws it (AppBackground under
   // HomePage's veil of the page's colour): covering the window and staying put while the page
   // scrolls. Without it (Home, which draws the image itself) nothing is drawn then.
+  import { MediaQuery } from 'svelte/reactivity';
   import { ThemeProvider as theme, type BackgroundProps } from '$core/theme/ThemeProvider.svelte';
+  import { motionSafeThemeImage } from '$core/theme/themeImages';
+  import { REDUCED_MOTION_QUERY } from '$lib/utils/reducedMotion';
   import linesTile from '$lib/assets/images/background/tile-starsong-lines.svg';
   import notesAccentTile from '$lib/assets/images/background/tile-starsong-notes-accent.svg';
   import notesIconTile from '$lib/assets/images/background/tile-starsong-notes-icon.svg';
@@ -26,6 +29,12 @@
   const mask = (tile: string) => `url(${JSON.stringify(tile)})`;
 
   const themeImage = $derived(theme.getOther(`backgroundImage${page}`));
+  // MediaQuery calls `matchMedia` as it is made. The test DOM has none, and the page tests that
+  // mount this background stand none in; without it the answer is "no", as prefersReducedMotion()
+  // gives it.
+  const reducedMotion =
+    typeof globalThis.matchMedia === 'function' ? new MediaQuery(REDUCED_MOTION_QUERY) : null;
+  const drawnImage = $derived(motionSafeThemeImage(themeImage, reducedMotion?.current ?? false));
   // HomePage's veil, word for word: the image reads through the page's colour, faintly. From
   // --background, so that the first paint's copy of a theme (themeCopy.ts) colours it too.
   const veil = 'color-mix(in srgb, var(--background) 90%, transparent)';
@@ -64,7 +73,7 @@
   <div
     class="reading-background-image"
     aria-hidden="true"
-    style:background-image="linear-gradient({veil}, {veil}), url({JSON.stringify(themeImage)})"
+    style:background-image="linear-gradient({veil}, {veil}), url({JSON.stringify(drawnImage)})"
   ></div>
 {/if}
 

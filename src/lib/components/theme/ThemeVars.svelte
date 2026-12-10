@@ -6,6 +6,8 @@
   import { colorToRGB } from '$core/utils/Utilities';
   import { APP_NAME } from '$core/legacyConfig';
   import { keptImage, removeThemeCopy, themeCopy, themeCopyKey } from './themeCopy';
+  import { motionSafeThemeImage } from '$core/theme/themeImages';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
 
   let { children } = $props();
 
@@ -185,7 +187,9 @@
   // and the first paint's copy taken away, the theme being the App's own now (./themeCopy.ts).
   $effect(() => {
     if (!theme.loaded) return;
-    const image = keptImage(theme.getOther('backgroundImageMain'));
+    const image = keptImage(
+      motionSafeThemeImage(theme.getOther('backgroundImageMain'), prefersReducedMotion())
+    );
     const copy = themeCopy(
       rootVars,
       vars,

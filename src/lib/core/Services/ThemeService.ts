@@ -1,5 +1,6 @@
 import {APP_NAME} from "$core/legacyConfig"
 import {type SerializedTheme, ThemeProvider} from "../theme/ThemeProvider.svelte"
+import {currentThemeImage} from "../theme/themeImages"
 import type {Query} from "./Database/Collection"
 import {DbInstance} from "./Database/Database"
 
@@ -16,6 +17,10 @@ class ThemeService {
             theme.id = (theme.id || legacyId) ?? null
             //@ts-ignore
             delete theme._id
+            // getThemes() maps a replaced background's address in ThemeProvider.sanitize; this theme
+            // is not sanitized, so it is mapped here.
+            theme.other.backgroundImageMain = currentThemeImage(theme.other.backgroundImageMain)
+            theme.other.backgroundImageComposer = currentThemeImage(theme.other.backgroundImageComposer)
         }
         return theme
     }

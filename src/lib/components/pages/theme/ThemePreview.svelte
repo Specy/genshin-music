@@ -5,6 +5,7 @@
   import { logger } from '$stores/LoggerStore.svelte';
   import { t } from '$i18n/binding.svelte';
   import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
+  import { themePreviewImage } from '$core/theme/themePreviews';
 
   let {
     theme,
@@ -46,7 +47,17 @@
     ? 'outline:solid 0.2rem var(--accent)'
     : 'box-shadow:0px 0px 10px 0px rgba(0,0,0,0.4)'}"
 >
-  <div class="theme-preview-bg" style="background-image:url({image});z-index:1"></div>
+  <!-- A default background's preview, a fraction of the full image's bytes (themePreviews.ts), and
+       lazy, so a card out of sight loads nothing. -->
+  {#if image}
+    <img
+      class="theme-preview-bg"
+      src={themePreviewImage(image)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
+  {/if}
   <div
     class="theme-preview-row"
     style="background-color:{Color(theme.data.background.value)
@@ -123,9 +134,9 @@
     left: 0;
     width: 100%;
     height: 100%;
-    object-fit: contain;
-    background-repeat: no-repeat;
-    background-size: cover;
+    z-index: 1;
+    object-fit: cover;
+    object-position: center;
   }
 
   /* Pointer-only (see App.css's `.app-button:hover`): applying a theme leaves its card mounted, so

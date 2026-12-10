@@ -2,18 +2,24 @@ import type {SerializedTheme} from "./ThemeProvider.svelte"
 
 import {BASE_THEME_CONFIG} from "$core/legacyConfig"
 
-// Real Vite asset imports (binaries restored byte-exact from migration/next16-react19's
-// src/assets/images/themes/ into src/lib/assets/images/themes/). Vite emits hashed URLs for
-// these and rewrites them relative to `base` automatically, so this is safe under the
-// `/genshinMusic` sub-path build - unlike the old hardcoded `/assets/images/themes/...` stand-ins.
-// Deliberate deviation from the old Next.js file below: every `Xxx_Theme.src` usage there
-// becomes plain `Xxx_Theme` here - a vite asset import is the URL string (old Next import was
-// an object with .src).
-import Rainy_Theme from "$lib/assets/images/themes/Rainy_Theme.png"
-import Liyue_Theme from "$lib/assets/images/themes/Liyue_Theme.jpg"
-import Snow_Theme from "$lib/assets/images/themes/Snow_Theme.gif"
-import Legacy_Bg from "$lib/assets/images/themes/Legacy_Bg_Theme.png"
-import Desert_Theme from "$lib/assets/images/themes/Desert_Theme.jpg"
+// The backgrounds are Vite asset imports, made in ./themeImages.ts, which also maps their older
+// addresses to them: Vite emits hashed URLs for them and rewrites them relative to `base`, so they
+// are served under the `/genshinMusic` sub-path build too.
+//
+// ENCODING. Each WebP in src/lib/assets/images/themes/ is a re-encode of the jpg/png it replaced
+// (those originals are in git history), made with Pillow as
+// `image.save(out, "WEBP", quality=q, method=6)`:
+//   Liyue_Theme.webp       Liyue_Theme.jpg (2160x1440) resized to 1920 wide, LANCZOS, q80
+//   Rainy_Theme.webp       Rainy_Theme.png, converted to RGB, q80
+//   Desert_Theme.webp      Desert_Theme.jpg, q80
+//   Legacy_Bg_Theme.webp   Legacy_Bg_Theme.png (a palette image), converted to RGB, q80
+//   Snow_Theme_Still.webp  Snow_Theme.gif's first frame, converted to RGB, q80
+//   previews/<Stem>.webp   ImageOps.fit(<the original; Snow's first frame>, (640, 360), LANCZOS,
+//                          centering=(0.5, 0.5)), q72
+// Snow_Theme.gif is the original, kept animated. To regenerate, run the same calls on the originals
+// and compare each result with its original side by side at full size; raise q for an image whose
+// gradients band.
+import {Desert_Theme, Legacy_Bg_Theme, Liyue_Theme, Rainy_Theme, Snow_Theme} from "./themeImages"
 import Color from "color"
 import {game} from "$game"
 
@@ -714,8 +720,8 @@ const baseThemes: SerializedTheme[] = [
         id: "Sky Music",
         type: "theme",
         other: {
-            backgroundImageMain: Legacy_Bg,
-            backgroundImageComposer: Legacy_Bg,
+            backgroundImageMain: Legacy_Bg_Theme,
+            backgroundImageComposer: Legacy_Bg_Theme,
             name: "Sky Music"
         },
         data: {
