@@ -467,8 +467,8 @@ export async function forgetPublished(publishedId: string): Promise<void> {
 async function songsPublishedAs(
   publishedId: string
 ): Promise<{ readonly id: string; readonly name: string }[]> {
-  return (await songService.getSongs()).flatMap(({ id, name, library }) =>
-    id !== null && readSongLibrary(library)?.publishedAs?.id === publishedId ? [{ id, name }] : []
+  return (await songService.getSongInfos()).flatMap(({ song: { id, name, library } }) =>
+    readSongLibrary(library)?.publishedAs?.id === publishedId ? [{ id, name }] : []
   );
 }
 
@@ -573,12 +573,12 @@ export function readPublishedSongs(): Promise<void> {
     do {
       await Promise.resolve();
       readAgain = false;
-      const songs = await songService.getSongs();
+      const infos = await songService.getSongInfos();
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- this one read's, never shown
       const found = new Map<string, string>();
-      for (const song of songs) {
+      for (const { song } of infos) {
         const as = readSongLibrary(song.library)?.publishedAs;
-        if (as !== undefined && song.id !== null) found.set(song.id, as.id);
+        if (as !== undefined) found.set(song.id, as.id);
       }
       for (const id of [...publishedBySong.keys()]) if (!found.has(id)) publishedBySong.delete(id);
       for (const [id, published] of found)

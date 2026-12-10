@@ -5,6 +5,7 @@ import { syncHooks } from '$lib/sync/hooks';
 import type { SongSeen } from '$lib/sync/engine';
 import { sayFolderNotRemoved } from '$lib/music/songPlaces.svelte';
 import { songsStore } from './SongsStore.svelte';
+import { storageStore } from './StorageStore.svelte';
 
 class FolderStore {
   folders: Folder[] = $state([]);
@@ -22,6 +23,11 @@ class FolderStore {
         this.folders.length,
         ...folders.map((folder) => Folder.deserialize(folder))
       );
+    } catch (error) {
+      // Folders that were not read leave their songs looking unfiled: the shell says the library
+      // could not be read, and the caller still gets the failure.
+      storageStore.readFailed(error, this.sync);
+      throw error;
     } finally {
       this.#syncsInFlight -= 1;
       if (this.#syncsInFlight === 0) this.syncing = false;

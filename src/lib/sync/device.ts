@@ -5,6 +5,12 @@
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import type { SerializedFolder } from '$core/Folder';
+import {
+  isNoteField,
+  NOTE_FIELDS,
+  type LightSong,
+  type WholeSong,
+} from '$core/Services/Database/songRecords';
 import type { FolderSortOrder } from './service';
 
 export interface DeviceFolder {
@@ -15,12 +21,18 @@ export interface DeviceFolder {
 
 export interface DeviceLibrary {
   song(id: string): Promise<SerializedSong | null>;
-  /** Every song on the device, in the order they were added. */
-  songs(): Promise<SerializedSong[]>;
+  /** Every song on the device without its notes, in the order they were added. */
+  infos(): Promise<LightSong[]>;
   /** Writes a song under its own ID, whole, replacing what the device held under it. */
-  writeSong(song: SerializedSong): Promise<void>;
+  writeSong(song: WholeSong): Promise<void>;
   /** Adds a copy of a song as a new song, under a new ID, which it answers. */
-  copySong(song: SerializedSong): Promise<string>;
+  copySong(song: WholeSong): Promise<string>;
+  /**
+   * Changes the song's light fields and leaves its notes as they are (SongStorage.patch): `change`
+   * is synchronous, keeps the ID, writes no notes, and answers undefined to leave the song as it
+   * is. False when the device has no such song.
+   */
+  patchSong(id: string, change: (song: LightSong) => LightSong | undefined): Promise<boolean>;
   removeSong(id: string): Promise<void>;
   folders(): Promise<SerializedFolder[]>;
   writeFolder(folder: DeviceFolder): Promise<void>;
@@ -30,11 +42,39 @@ export interface DeviceLibrary {
   refreshed(): void;
 }
 
-/** A device held in memory, for the tests. */
-export function inMemoryDevice(): DeviceLibrary & {
+export type InMemoryDevice = DeviceLibrary & {
   readonly songsById: Map<string, SerializedSong>;
   readonly foldersById: Map<string, SerializedFolder>;
-} {
+  /** Every whole song, for a test to look at: the engine reads them one by one (song). */
+  songs(): Promise<SerializedSong[]>;
+};
+
+// The in-memory device refuses what the App's storage refuses (zangoStorage.ts), so that a test
+// fails where the engine would write a light song back, or patch notes, on a real device.
+function refuseLight(song: object, method: string) {
+  if ('_light' in song)
+    throw new TypeError(
+      `${method}: a light song has no notes; change its light fields with patchSong`
+    );
+}
+
+function isThenable(value: unknown): boolean {
+  return (
+    (typeof value === 'object' || typeof value === 'function') &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
+}
+
+function lightOf(song: SerializedSong, id: string): LightSong {
+  const light = Object.fromEntries(
+    Object.entries(structuredClone(song)).filter(([key]) => !isNoteField(key))
+  );
+  return { ...light, id, _light: true } as LightSong;
+}
+
+/** A device held in memory, for the tests. */
+export function inMemoryDevice(): InMemoryDevice {
   const songsById = new Map<string, SerializedSong>();
   const foldersById = new Map<string, SerializedFolder>();
   let made = 0;
@@ -45,11 +85,38 @@ export function inMemoryDevice(): DeviceLibrary & {
       const song = songsById.get(id);
       return song === undefined ? null : structuredClone(song);
     },
+    infos: async () => [...songsById].map(([id, song]) => lightOf(song, id)),
     songs: async () => [...songsById.values()].map((song) => structuredClone(song)),
     async writeSong(song) {
-      if (song.id !== null) songsById.set(song.id, structuredClone(song));
+      if (song.id === null) return;
+      refuseLight(song, 'writeSong');
+      songsById.set(song.id, structuredClone(song));
+    },
+    async patchSong(id, change) {
+      const stored = id === '' ? undefined : songsById.get(id);
+      if (stored === undefined) return false;
+      const answer: unknown = change(lightOf(stored, id));
+      if (answer === undefined) return true;
+      if (isThenable(answer)) throw new TypeError('patchSong: change must answer synchronously');
+      if (typeof answer !== 'object' || answer === null)
+        throw new TypeError('patchSong: change must answer a song');
+      const changed = answer as Record<string, unknown>;
+      if (changed.id !== id) throw new TypeError("patchSong: change must not change the song's id");
+      const noteField = NOTE_FIELDS.find((field) => field in changed);
+      if (noteField !== undefined)
+        throw new TypeError(`patchSong: change must not write the notes (${noteField})`);
+      if ('_id' in changed)
+        throw new TypeError("patchSong: change must not write the record's key");
+      const { _light, ...next } = changed;
+      const notes = Object.entries(stored).filter(([key]) => isNoteField(key));
+      songsById.set(
+        id,
+        structuredClone({ ...next, ...Object.fromEntries(notes) }) as SerializedSong
+      );
+      return true;
     },
     async copySong(song) {
+      refuseLight(song, 'copySong');
       made += 1;
       const id = `copy-${made}`;
       songsById.set(id, { ...structuredClone(song), id });

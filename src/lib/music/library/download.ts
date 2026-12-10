@@ -157,11 +157,11 @@ export interface DownloadedCopy {
  * themselves, so that a song Downloaded on another device and synced here counts too.
  */
 export async function downloadedCopies(): Promise<ReadonlyMap<string, DownloadedCopy>> {
-  const songs = await songService.getSongs();
+  const infos = await songService.getSongInfos();
   const found = new Map<string, DownloadedCopy>();
-  for (const song of songs) {
+  for (const { song } of infos) {
     const source = readSongLibrary(song.library)?.downloadedFrom;
-    if (source === undefined || song.id === null) continue;
+    if (source === undefined) continue;
     const best = found.get(source.id);
     if (best === undefined || source.version >= best.version)
       found.set(source.id, { songId: song.id, version: source.version });
@@ -177,9 +177,9 @@ export async function downloadedCopies(): Promise<ReadonlyMap<string, Downloaded
 export async function downloadedSongs(): Promise<ReadonlyMap<string, string>> {
   const copies = await downloadedCopies();
   const found = new Map([...copies].map(([id, copy]) => [id, copy.songId]));
-  for (const song of await songService.getSongs()) {
+  for (const { song } of await songService.getSongInfos()) {
     const published = readSongLibrary(song.library)?.publishedAs;
-    if (published !== undefined && song.id !== null) found.set(published.id, song.id);
+    if (published !== undefined) found.set(published.id, song.id);
   }
   return found;
 }

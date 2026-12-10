@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vite-plus/test'
 import {PickFailed, SyncEngine, type ChosenPlace, type EditedSave, type PageVisibility, type SyncClock, type SyncEngineParts} from '../src/lib/sync/engine'
-import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
+import {inMemoryDevice, type DeviceLibrary, type InMemoryDevice} from '../src/lib/sync/device'
 import {inMemorySyncMemory, parseAccountRecord, parseDeviceRecord, type SyncMemory} from '../src/lib/sync/memory'
 import {indexedDbSyncMemory} from '../src/lib/sync/indexedDbMemory'
 import {READ_ON_RETURN_MS, SEND_GAP_MS, SEND_HOLD_MS, SIGNED_OUT_CHECK_EVERY_MS, SIGNED_OUT_CHECK_ON_ACCOUNT_MS, type OpenedVersion} from '../src/lib/sync/rules'
@@ -1413,7 +1413,7 @@ async function editOn(device: {library: DeviceLibrary, engine: SyncEngine}, id: 
  * Every song a person could still find of the song `id`: on each device, with its copies and the
  * version it holds beside the song, and in the Account, as it is there or as it was deleted.
  */
-async function everything(devices: {library: DeviceLibrary, memory: SyncMemory}[], standIn: {song(id: string): {song: SerializedSong | null} | null}, id: string) {
+async function everything(devices: {library: InMemoryDevice, memory: SyncMemory}[], standIn: {song(id: string): {song: SerializedSong | null} | null}, id: string) {
     const songs: SerializedSong[] = []
     for (const device of devices) {
         songs.push(...await device.library.songs())

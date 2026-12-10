@@ -58,11 +58,18 @@
     return () => logger.hidePill();
   });
 
-  async function validateSongs(): Promise<SerializedSong[] | null> {
+  /**
+   * Every song, each one read checked, or null when the person stops the download over one that
+   * failed. `damaged`: the ids of the songs that could not be read, so are not in `songs`. Phase 2
+   * of the storage plan (task 2.7) names them to the person, as the songs that failed are named
+   * below; until then only the console does.
+   */
+  async function validateSongs(): Promise<{ songs: SerializedSong[]; damaged: string[] } | null> {
     logger.showPill(`${t('backup:validating_songs')}...`, { spinner: true });
-    const songs = await songService.getSongs();
+    const songs: SerializedSong[] = [];
     const errors: SerializedSong[] = [];
-    for (const song of songs) {
+    const { damaged } = await songService.eachSong((song) => {
+      songs.push(song);
       try {
         songService.parseSong(song);
       } catch (e) {
@@ -73,7 +80,9 @@
           t('backup:error_validating_song', { song_name: song?.name })
         );
       }
-    }
+    });
+    if (damaged.length > 0)
+      console.warn('backup: songs that could not be read are left out', damaged);
     if (errors.length > 0) {
       const keepDownloading = await asyncConfirm(
         `${t('backup:confirm_after_songs_validation_error')}\n\n${listNames(errors.map((song) => song?.name))}`
@@ -81,7 +90,7 @@
       if (!keepDownloading) return null;
     }
     logger.hidePill();
-    return [...songs];
+    return { songs, damaged };
   }
 
   async function validateFolders(): Promise<SerializedFolder[] | null> {
@@ -325,8 +334,9 @@
             tooltip={t('backup:download_all_backup_tooltip')}
             class="flex-centered backup-action"
             onclick={async () => {
-              const songs = await validateSongs();
-              if (!songs) return;
+              const read = await validateSongs();
+              if (!read) return;
+              const { songs } = read;
               const folders = await validateFolders();
               if (!folders) return;
               const themes = await validateThemes();
@@ -355,8 +365,9 @@
             tooltip={t('backup:download_songs_tooltip')}
             class="flex-centered backup-action"
             onclick={async () => {
-              const songs = await validateSongs();
-              if (!songs) return;
+              const read = await validateSongs();
+              if (!read) return;
+              const { songs } = read;
               const folders = await validateFolders();
               if (!folders) return;
               const files = [...songs, ...folders];

@@ -292,19 +292,19 @@ describe('another author\'s profile', () => {
         const kept = (await songService.getSongs()).find(song => song.library?.downloadedFrom?.id === id)
 
         // Open's look-up is held until a read in the background has started and ended.
-        const real = songService.getSongs.bind(songService)
+        const real = songService.getSongInfos.bind(songService)
         let release: () => void = () => {}
         const held = new Promise<void>(resolve => { release = resolve })
-        const getSongs = vi.spyOn(songService, 'getSongs').mockImplementationOnce(async () => {
+        const getSongInfos = vi.spyOn(songService, 'getSongInfos').mockImplementationOnce(async () => {
             const found = await real()
             await held
             return found
         })
         download?.click()
-        await vi.waitFor(() => expect(getSongs).toHaveBeenCalledTimes(1))
+        await vi.waitFor(() => expect(getSongInfos).toHaveBeenCalledTimes(1))
         await songsStore.addSong(buildComposedSong())
         flushSync()
-        await vi.waitFor(() => expect(getSongs.mock.calls.length).toBeGreaterThan(2))
+        await vi.waitFor(() => expect(getSongInfos.mock.calls.length).toBeGreaterThan(2))
         release()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: kept?.id}}}))
     })

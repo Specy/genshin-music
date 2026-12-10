@@ -1,7 +1,7 @@
 import {APP_NAME} from "$core/legacyConfig"
 import {ComposedSong} from "../Songs/ComposedSong.svelte"
 import {RecordedSong} from "../Songs/RecordedSong"
-import {extractStorable, type SerializedSong, Song, type SongStorable} from "../Songs/Song.svelte"
+import type {SerializedSong, SongStorable} from "../Songs/Song.svelte"
 import {VsrgSong} from "../Songs/VsrgSong.svelte"
 import {getSongType} from "../utils/Utilities"
 import {AppError} from "../Errors"
@@ -10,7 +10,9 @@ import {readSongLibrary, sameSongLibrary, type SongLibrary} from "../Songs/songL
 //tier-1 registry: JSON metadata for EVERY game, eagerly globbed and DOM-free (see its header),
 //so it is importable here and in the service worker alike
 import {gamesMeta} from "$lib/games/registry"
-import {DbInstance} from "./Database/Database"
+import type {LightSong, WholeSong} from "./Database/songRecords"
+import type {Id, SongInfo} from "./Database/songStorage"
+import {library} from "./library"
 import {settingsService} from "./SettingsService"
 
 
@@ -76,47 +78,42 @@ function legacyImportTarget(): LegacyAppName {
 
 //TODO instead of using SerializedSong, switch to SerializedSongKind
 class SongService {
-    songCollection = DbInstance.collections.songs
+    private readonly storage = library.songs
 
+    // What extractStorable takes of a song, read from its light part: listing never reads notes.
     async getStorableSongs(): Promise<SongStorable[]> {
-        const songs = await this.getSongs()
-        return songs.map(extractStorable)
+        const infos = await this.storage.allInfo()
+        return infos.map(({song}) => ({
+            id: song.id,
+            folderId: song.folderId,
+            name: song.name,
+            type: song.type,
+            _thisIsNotASerializedSong: null,
+        }))
     }
 
+    // A song the storage cannot read whole is left out here; eachSong answers which ones were.
     async getSongs(): Promise<SerializedSong[]> {
-        const songs = await this.songCollection.find({})
-        const migrationEnsured = await this.ensureMigration(songs)
-        return migrationEnsured.map(this.stripDbId)
-    }
-
-    private async ensureMigration(songs: SerializedSong[]) {
-        const migratedId = songs.map(song => {
-            return new Promise(async resolve => {
-                let hasChanges = false
-                if (song.id === undefined || song.id === null) {
-                    song.id = DbInstance.generateId()
-                    song.type = Song.getSongType(song)!
-                    song.folderId = null
-                    await this.songCollection.update({name: song.name}, song)
-                    hasChanges = true
-                }
-                if (song.folderId === undefined) song.folderId = null
-                if (!song.type) song.type = Song.getSongType(song)!
-                resolve(hasChanges)
-            })
+        const songs: SerializedSong[] = []
+        await this.storage.each(song => {
+            songs.push(song)
         })
-        const changes = await Promise.all(migratedId)
-        //if every song was already migrated
-        if (!changes.some(change => change)) return songs
-        //if some songs were not migrated
-        return this.songCollection.find({})
+        return songs
     }
 
+    /** The light part of the song `id`, without its notes; null when it is not stored. */
+    getSongInfo(id: Id): Promise<SongInfo | null> {
+        return this.storage.info(id)
+    }
 
-    private stripDbId(song: SerializedSong) {
-        //@ts-ignore
-        delete song._id
-        return song
+    /** Every song's light part, without its notes, in list order. */
+    getSongInfos(): Promise<SongInfo[]> {
+        return this.storage.allInfo()
+    }
+
+    /** Visits every whole song in list order, one at a time; answers the ids of those it could not read. */
+    eachSong(visit: (song: SerializedSong) => void | Promise<void>): Promise<{damaged: string[]}> {
+        return this.storage.each(visit)
     }
 
     async getOneSerializedFromStorable(storable: SongStorable): Promise<SerializedSong | null> {
@@ -135,75 +132,95 @@ class SongService {
     }
 
     async songExists(id: string): Promise<boolean> {
-        return (await this.getSongById(id)) !== null
+        return (await this.storage.info(id)) !== null
     }
 
-    async getSongById(id: string): Promise<SerializedSong | null> {
-        const song = await this.songCollection.findOneById(id)
-        if (song) return this.stripDbId(song)
-        return null
+    getSongById(id: string): Promise<SerializedSong | null> {
+        return this.storage.get(id)
     }
 
-    updateSong(id: string, data: SerializedSong) {
+    // Every write a person makes sets the reminder to back up (settingsService.shouldShowBackupWarning):
+    // addSong, updateSong and updateEditedSong always, and a change of light fields only when there
+    // was a song to change and something to change in it (patchEdited). Sync writes through the
+    // storage itself (sync/browserDevice.ts), so what it writes sets nothing.
+
+    /**
+     * Writes `data`, whole, over the stored song `id`, replacing it: a field the save no longer has is
+     * removed. A song that is not stored is not written: the sync engine saves songs that may have
+     * been deleted meanwhile, and nothing may bring them back. Answers whether it wrote.
+     */
+    updateSong(id: string, data: WholeSong): Promise<boolean> {
         settingsService.setLastStateEdit(Date.now())
-        return this.songCollection.updateById(id, data)
+        return this.storage.put({...data, id}, {onlyIfStored: true})
     }
 
     async renameSong(id: string, newName: string) {
-        const song = await this.getSongById(id)
-        if (song === null) return
-        song.name = newName
-        return this.updateSong(id, song)
+        await this.patchEdited(id, song => ({...song, name: newName}))
     }
 
     /**
-     * Puts the stored song `id` in the folder `folderId`, read as it is stored now so that nothing
-     * but its folder changes; `when` may say, of the song as it is now, that it is to stay as it is.
+     * Puts the stored song `id` in the folder `folderId`, nothing but its folder changing; `when` may
+     * say, of the song as it is stored now, that it is to stay as it is.
      */
-    async setSongFolder(id: string, folderId: string | null, when: (song: SerializedSong) => boolean = () => true) {
-        const song = await this.getSongById(id)
-        if (song === null || !when(song)) return
-        song.folderId = folderId
-        return this.updateSong(id, song)
+    async setSongFolder(id: string, folderId: string | null, when: (song: LightSong) => boolean = () => true) {
+        await this.patchEdited(id, song => when(song) ? {...song, folderId} : undefined)
     }
 
     /**
      * Writes what the stored song `id` remembers of the Song Library as `change` makes it of what
-     * it remembers now, read as it is stored when it is written so that nothing else changes;
-     * nothing at all when it stays the same. The database merges what it is given into what it
-     * holds, so a song that remembers nothing any more is written with the field undefined.
+     * it remembers now, nothing else changing; nothing at all when it stays the same. `change` must
+     * answer synchronously. A song that remembers nothing any more keeps an own `library` holding
+     * undefined, the shape every build before wrote it in: every reader (readSongLibrary) takes it
+     * for none, and the stored song stays as those builds left it.
      */
     async setSongLibrary(id: string, change: (library: SongLibrary | undefined) => SongLibrary | undefined) {
-        const song = await this.getSongById(id)
-        if (song === null) return
-        const before = readSongLibrary(song.library)
-        const library = change(before)
-        if (sameSongLibrary(before, library)) return
-        return this.updateSong(id, {...song, library})
+        await this.patchEdited(id, song => {
+            const before = readSongLibrary(song.library)
+            const library = change(before)
+            if (sameSongLibrary(before, library)) return undefined
+            return {...song, library}
+        })
     }
 
     /**
-     * Writes an editor's save of the song `id` over the stored song, keeping what the stored song
-     * remembers of the Song Library: an editor never changes that, and publishing the song or taking
-     * it down may have while it was open. A save that remembers the same is written as it always was.
+     * `storage.patch`, setting the reminder to back up when `change` answered a change, whether or not
+     * the write then succeeded.
      */
-    async updateEditedSong(id: string, data: SerializedSong) {
-        const stored = await this.getSongById(id)
-        const library = stored === null ? undefined : readSongLibrary(stored.library)
-        if (stored === null || sameSongLibrary(readSongLibrary(data.library), library)) return this.updateSong(id, data)
-        return this.updateSong(id, {...data, library})
+    private async patchEdited(id: string, change: (song: LightSong) => LightSong | undefined) {
+        let changed = false
+        try {
+            await this.storage.patch(id, song => {
+                const next = change(song)
+                changed = next !== undefined
+                return next
+            })
+        } finally {
+            if (changed) settingsService.setLastStateEdit(Date.now())
+        }
     }
 
-    async addSong(song: SerializedSong) {
-        const id = DbInstance.generateId()
+    /**
+     * Writes an editor's save of the song `id` over the stored song, as updateSong does, keeping what
+     * the stored song remembers of the Song Library: an editor never changes that, and publishing the
+     * song or taking it down may have while it was open. A save that remembers the same is written as
+     * it is.
+     */
+    updateEditedSong(id: string, data: WholeSong): Promise<boolean> {
+        settingsService.setLastStateEdit(Date.now())
+        return this.storage.put({...data, id}, {keepLibrary: true, onlyIfStored: true})
+    }
+
+    async addSong(song: WholeSong) {
+        const id = await this.storage.add(song)
+        // Callers read the new id off the song they handed in.
         song.id = id
-        await this.songCollection.insert(song)
         settingsService.setLastStateEdit(Date.now())
         return id
     }
 
+    /** "Delete all": every song, and what the copy of the v4 stores holds of them too (plan D2). */
     _clearAll() {
-        return this.songCollection.remove({})
+        return this.storage.clear({copyToo: true})
     }
 
     async fromStorableSong(s: SongStorable): Promise<ComposedSong | RecordedSong | VsrgSong> {
@@ -268,8 +285,10 @@ class SongService {
         throw new AppError("Error Invalid song")
     }
 
+    // A person's own deletion: the copy of the v4 stores keeps the song (plan D2: only sync's
+    // removals and "Delete all" reach the copy).
     removeSong(id: string) {
-        return this.songCollection.removeById(id)
+        return this.storage.remove(id)
     }
 }
 

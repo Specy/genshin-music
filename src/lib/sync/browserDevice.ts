@@ -1,55 +1,42 @@
 /**
- * The device's songs and folders for the sync engine: the app's own database, written as the app
- * writes it, around the stores so that what sync writes is not taken for a person's edit.
+ * The device's songs and folders for the sync engine: the app's own database. Writes go to the
+ * library's storages, around the services and the stores, so that what sync writes is not taken
+ * for a person's edit (it sets no reminder to back up).
  */
-import type { SerializedSong } from '$core/Songs/Song.svelte';
-import type { SerializedFolder } from '$core/Folder';
 import { songService } from '$core/Services/SongService';
 import { _folderService } from '$core/Services/FolderService';
+import { library } from '$core/Services/library';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { folderStore } from '$stores/FoldersStore.svelte';
 import type { DeviceLibrary } from './device';
 
 export function browserDevice(): DeviceLibrary {
-  const songs = songService.songCollection;
-  const folders = _folderService.foldersCollection;
   return {
     song: (id) => songService.getSongById(id),
-    songs: () => songService.getSongs(),
+    infos: async () => (await library.songs.allInfo()).map(({ song }) => song),
     async writeSong(song) {
       const { id } = song;
       if (id === null) return;
-      const stored = await songService.getSongById(id);
-      if (stored === null) {
-        await songs.insert(song);
-        return;
-      }
-      // The database merges what it is given into what it holds, so a field the song no longer
-      // has is written as undefined: the stored song is then the song received, whole.
-      const gone = Object.fromEntries(
-        Object.keys(stored)
-          .filter((key) => !(key in song))
-          .map((key) => [key, undefined])
-      );
-      await songs.updateById(id, { ...gone, ...song });
+      // The song received, whole, in place of the stored one, or added when it is not stored.
+      await library.songs.put({ ...song, id });
     },
-    async copySong(song: SerializedSong) {
+    async copySong(song) {
       return songService.addSong({ ...song, id: null });
     },
-    removeSong: (id) => songService.removeSong(id),
+    patchSong: (id, change) => library.songs.patch(id, change),
+    removeSong: (id) => library.songs.remove(id, { fromCopyToo: true }),
     folders: () => _folderService.getFolders(),
     async writeFolder({ id, name, sortOrder }) {
-      const folder: SerializedFolder = { type: 'folder', id, name, filterType: sortOrder };
-      // The database answers undefined, not null, for a folder it does not hold.
-      const stored = (await folders.findOneById(id)) ?? null;
-      if (stored === null) await folders.insert(folder);
-      else await folders.updateById(id, folder);
+      await library.folders.put({ type: 'folder', id, name, filterType: sortOrder });
     },
     async removeFolder(id) {
-      await _folderService.removeFolder(id);
-      for (const song of await songService.getSongs())
-        if (song.id !== null && song.folderId === id)
-          await songs.updateById(song.id, { ...song, folderId: null });
+      await library.folders.remove(id, { fromCopyToo: true });
+      // Only the folder of each song is written, and only while the song is still in it.
+      for (const { song } of await library.songs.allInfo())
+        if (song.folderId === id)
+          await library.songs.patch(song.id, (now) =>
+            now.folderId === id ? { ...now, folderId: null } : undefined
+          );
     },
     refreshed() {
       void songsStore.sync();

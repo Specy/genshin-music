@@ -53,7 +53,10 @@ let addedFolders: SerializedFolder[]
 let addedThemes: SerializedTheme[]
 
 const items = (): DeviceItems => ({
-    songs: async () => device.songs,
+    eachSong: async (visit) => {
+        for (const song of device.songs) await visit(song)
+        return {damaged: []}
+    },
     folders: async () => device.folders,
     themes: async () => device.themes,
 })
@@ -180,7 +183,7 @@ describe('importing what the device already has', () => {
     it('adds everything when the device cannot be read, rather than leave out what may not be here', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         const result = await fileService.importUnknownFile(copy([song('Song', 'a'), folder('Folder', 'f')]) as never, {
-            songs: () => Promise.reject(new Error('no database')),
+            eachSong: () => Promise.reject(new Error('no database')),
             folders: () => Promise.reject(new Error('no database')),
             themes: () => Promise.reject(new Error('no database')),
         })

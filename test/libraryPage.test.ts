@@ -729,9 +729,9 @@ describe('a Download, once for the whole App', () => {
         const ids = await seed(harness, [{title: 'River Song'}])
         await songService.addSong({...buildComposedSong().serialize(), name: 'My copy', library: {downloadedFrom: {id: ids['River Song'], version: 1}}})
         // The page's own read of the person's songs is held back.
-        const real = songService.getSongs.bind(songService)
+        const real = songService.getSongInfos.bind(songService)
         let release: () => void = () => {}
-        vi.spyOn(songService, 'getSongs').mockImplementationOnce(async () => {
+        vi.spyOn(songService, 'getSongInfos').mockImplementationOnce(async () => {
             await new Promise<void>(resolve => { release = resolve })
             return real()
         })
@@ -743,7 +743,7 @@ describe('a Download, once for the whole App', () => {
         download?.click()
         await vi.waitFor(() => expect(text(download)).toBe('In your songs'))
         release()
-        expect((await real()).filter(song => song.library?.downloadedFrom?.id === ids['River Song'])).toHaveLength(1)
+        expect((await real()).filter(({song}) => song.library?.downloadedFrom?.id === ids['River Song'])).toHaveLength(1)
         expect(fetched).not.toHaveBeenCalled()
         expect(harness.standIn.calls).not.toContain('library.countDownload')
     })

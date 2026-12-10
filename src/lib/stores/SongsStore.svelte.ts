@@ -9,6 +9,7 @@ import {
 import { syncHooks } from '$lib/sync/hooks';
 import type { AddedPlace, SongSeen } from '$lib/sync/engine';
 import { sayNotKept, sayNotRemoved } from '$lib/music/songPlaces.svelte';
+import { storageStore } from './StorageStore.svelte';
 
 class SongsStore {
   songs: SongStorable[] = $state([]);
@@ -16,13 +17,22 @@ class SongsStore {
   loaded = $state(false);
   debouncer = createDebouncer(10);
 
+  /** Reads the stored songs into the list; rejects when they cannot be read. */
+  #read = async () => {
+    const songs = await songService.getStorableSongs();
+    this.songs.splice(0, this.songs.length, ...songs);
+    this.loaded = true;
+  };
   sync = async () => {
     //debounces syncing to prevent multiple syncs in a short period of time
-    this.debouncer(async () => {
-      const songs = await songService.getStorableSongs();
-      this.songs.splice(0, this.songs.length, ...songs);
-      this.loaded = true;
-    });
+    this.debouncer(() =>
+      // The debouncer runs this later, where no caller can catch it. A list that was not read is
+      // told to the shell, which says so: an empty list alone would look like lost songs.
+      this.#read().catch((error: unknown) => {
+        console.error(error);
+        storageStore.readFailed(error, this.#read);
+      })
+    );
   };
   _DANGEROUS_CLEAR_ALL_SONGS = async () => {
     // While sync runs, as one step with its writes of songs (syncHooks.clearing).
@@ -89,10 +99,14 @@ class SongsStore {
         */
     const serialized = song.serialize();
     const { id } = song;
+    // A song never stored has nothing to be saved over: it is added, so that sync hears of it, and
+    // keeps the id it was given, so that its next save writes over it.
+    if (id === null) {
+      song.id = await this.addSong(song);
+      return;
+    }
     // What the song remembers of the Song Library stays as it is stored (updateEditedSong).
-    if (id !== null)
-      await syncHooks.written(id, () => songService.updateEditedSong(id, serialized), 'content');
-    else await songService.updateSong(song.id!, serialized);
+    await syncHooks.written(id, () => songService.updateEditedSong(id, serialized), 'content');
     this.showSaved(serialized);
   };
   /** The song `id` as it is now, for a change the person is about to be asked about. */

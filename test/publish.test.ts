@@ -1298,9 +1298,10 @@ describe('taking down', () => {
     it('a song published again as another meanwhile keeps that', async () => {
         harness = await startHarness()
         const id = await ownSong(longSong('Starfall Overture'), {publishedAs: {id: 'published-song-newer'}})
-        const now = await stored(id)
+        const now = await songService.getSongInfo(id)
+        if (now === null) throw new Error('not stored')
         // The list read before the song was published again: it still remembered the older.
-        vi.spyOn(songService, 'getSongs').mockResolvedValueOnce([{...now, library: {publishedAs: {id: 'published-song-older'}}}])
+        vi.spyOn(songService, 'getSongInfos').mockResolvedValueOnce([{...now, song: {...now.song, library: {publishedAs: {id: 'published-song-older'}}}}])
         await forgetPublished('published-song-older')
         expect((await stored(id)).library).toEqual({publishedAs: {id: 'published-song-newer'}})
     })

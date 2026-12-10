@@ -1,4 +1,3 @@
-import type { Query } from '$core/Services/Database/Collection';
 import { _themeService } from '$core/Services/ThemeService';
 import type { SerializedTheme } from '$core/theme/ThemeProvider.svelte';
 import { baseThemes } from '$core/theme/defaultThemes';
@@ -32,11 +31,6 @@ class ThemeStore {
 
   async updateTheme(id: string, data: SerializedTheme) {
     await _themeService.updateTheme(id, data);
-    await this.sync();
-  }
-
-  async removeTheme(query: Query<SerializedTheme>) {
-    await _themeService.removeTheme(query);
     await this.sync();
   }
 

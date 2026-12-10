@@ -243,7 +243,7 @@ export async function shareSong(address: string): Promise<void> {
 
 /** The person's own song that was published as the Published Song `id`, if it is on this device. */
 export async function publishedCopyOf(id: string): Promise<string | null> {
-  const songs = await songService.getSongs();
-  const found = songs.find((song) => readSongLibrary(song.library)?.publishedAs?.id === id);
-  return found?.id ?? null;
+  const infos = await songService.getSongInfos();
+  const found = infos.find(({ song }) => readSongLibrary(song.library)?.publishedAs?.id === id);
+  return found?.song.id ?? null;
 }

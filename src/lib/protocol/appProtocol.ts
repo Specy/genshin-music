@@ -7,6 +7,7 @@ import { APP_NAME, APP_VERSION, IS_DEV } from '$core/legacyConfig';
 import type { UnknownFile } from '$core/Services/FileService';
 import { _folderService } from '$core/Services/FolderService';
 import { songService } from '$core/Services/SongService';
+import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { _themeService } from '$core/Services/ThemeService';
 import { game } from '$game';
 import { type Ask, WindowProtocol } from './WindowProtocol';
@@ -56,7 +57,14 @@ export async function setupProtocol(
   protocol.registerAskHandler('ping', async () => 'pong');
   protocol.registerAskHandler('getAppData', async () => {
     const folders = await _folderService.getFolders();
-    const songs = await songService.getSongs();
+    const songs: SerializedSong[] = [];
+    const { damaged } = await songService.eachSong((song) => {
+      songs.push(song);
+    });
+    // The answer is a list of items that Apps already out there read, so the songs left out cannot
+    // be named in it. Phase 2 of the storage plan (task 2.7) decides how a transfer says so.
+    if (damaged.length > 0)
+      console.warn('transfer: songs that could not be read are left out', damaged);
     const themes = await _themeService.getThemes();
     return [...folders, ...songs, ...themes];
   });

@@ -24,7 +24,11 @@ import { inCurrentFormat } from '$lib/sync/serviceSong'
 
 /** Reads what is on the device, each kind only once an import has something of that kind. */
 export type DeviceItems = {
-    songs(): Promise<readonly SerializedSong[]>
+    /**
+     * Visits every song on the device, one at a time, so that matching never holds the whole
+     * library. A song it leaves out matches nothing, so the import adds it: what it answers is not read.
+     */
+    eachSong(visit: (song: SerializedSong) => void | Promise<void>): Promise<unknown>
     folders(): Promise<readonly SerializedFolder[]>
     /** As the theme service returns them: sanitized. */
     themes(): Promise<readonly SerializedTheme[]>
@@ -61,16 +65,32 @@ export class ImportMatcher {
     }
 
     private songIndex() {
-        this.songs ??= readOrNone(() => this.device.songs()).then(async (songs) => {
-            const index = new Map<string, string>()
-            for (const song of songs) {
-                if (song.id === null) continue
-                const key = await digest(songContentKey(inCurrentFormat(song)))
-                if (!index.has(key)) index.set(key, song.id)
-            }
-            return index
-        })
+        this.songs ??= this.readSongIndex()
         return this.songs
+    }
+
+    // A read that fails matches nothing, as for the other kinds; a song read that cannot be keyed
+    // fails the matching instead, as it did when every song was read before any was keyed. The
+    // visit catches its own failure so that the two stay apart.
+    private async readSongIndex(): Promise<Map<string, string>> {
+        const index = new Map<string, string>()
+        const unkeyed: unknown[] = []
+        try {
+            await this.device.eachSong(async (song) => {
+                if (song.id === null || unkeyed.length > 0) return
+                try {
+                    const key = await digest(songContentKey(inCurrentFormat(song)))
+                    if (!index.has(key)) index.set(key, song.id)
+                } catch (e) {
+                    unkeyed.push(e)
+                }
+            })
+        } catch (e) {
+            console.error(e)
+            return new Map()
+        }
+        if (unkeyed.length > 0) throw unkeyed[0]
+        return index
     }
 
     private folderIndex() {

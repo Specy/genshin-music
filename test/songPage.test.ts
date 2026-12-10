@@ -1549,10 +1549,10 @@ describe('the page as revised: actions, facts, categories, details, the spread a
         harness = await startHarness({signedIn: false})
         const ids = await seed(harness, [{title: 'Moonlit Path'}])
         // The person's songs are not looked at yet: whether they have a copy is not known.
-        const realSongs = songService.getSongs.bind(songService)
+        const realSongs = songService.getSongInfos.bind(songService)
         let release = () => {}
         const waiting = new Promise<void>(resolve => { release = resolve })
-        vi.spyOn(songService, 'getSongs').mockImplementation(async () => {
+        vi.spyOn(songService, 'getSongInfos').mockImplementation(async () => {
             await waiting
             return realSongs()
         })

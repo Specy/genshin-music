@@ -7,7 +7,7 @@
 // the two below, so that the components and flows, which import those singletons, read these.
 import {musicAppStandIn, type MusicAppStandIn} from '../src/lib/music/standIn'
 import {SIGNED_OUT_STATE, SyncEngine, type SyncClock, type SyncState} from '../src/lib/sync/engine'
-import {inMemoryDevice, type DeviceLibrary} from '../src/lib/sync/device'
+import {inMemoryDevice, type InMemoryDevice} from '../src/lib/sync/device'
 import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
 import {inTabLock, type SyncLock, type TabChannel} from '../src/lib/sync/tabs'
 import type {SignInReturn} from '../src/lib/music/contract'
@@ -103,7 +103,7 @@ export const visited: string[] = []
 export interface Harness {
     readonly standIn: MusicAppStandIn
     readonly engine: SyncEngine
-    readonly device: DeviceLibrary
+    readonly device: InMemoryDevice
     /** What a second tab of the same device shares with this one (anotherTab). */
     readonly memory: SyncMemory
     readonly lock: SyncLock

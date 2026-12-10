@@ -35,7 +35,7 @@ import {_themeService} from "./ThemeService"
 
 /** What an import is matched against: the device's songs, folders and themes, as stored. */
 const deviceItems: DeviceItems = {
-    songs: () => songService.getSongs(),
+    eachSong: (visit) => songService.eachSong(visit),
     folders: () => _folderService.getFolders(),
     themes: () => _themeService.getThemes(),
 }

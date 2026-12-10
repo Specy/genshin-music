@@ -42,13 +42,22 @@ export async function downloadSongFile(
   return 'sheet';
 }
 
-/** Downloads every song and folder of the person's as one backup file. */
-export async function downloadSongsBackup(): Promise<void> {
+/**
+ * Downloads every song and folder of the person's as one backup file. Answers the ids of the songs
+ * that could not be read and so are not in it (none when nothing was downloaded). Phase 2 of the
+ * storage plan (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 2.7)
+ * tells the person which songs the backup left out; until then only the console says so.
+ */
+export async function downloadSongsBackup(): Promise<readonly string[]> {
   try {
-    const songs = await songService.getSongs();
     // Backups are built like single-song downloads (legacySheetExport.ts), as they were pre-v4,
     // but keep what each song was published as: they are the person's own songs, to restore.
-    const downloads = songs.map((song) => serializeForDownload(songService.parseSong(song)));
+    const downloads: ReturnType<typeof serializeForDownload>[] = [];
+    const { damaged } = await songService.eachSong((song) => {
+      downloads.push(serializeForDownload(songService.parseSong(song)));
+    });
+    if (damaged.length > 0)
+      console.warn('backup: songs that could not be read are left out', damaged);
     const toDownload = downloads.map((download) => download.file);
     const droppedNotes = downloads.reduce((total, download) => total + download.droppedNotes, 0);
     const date = new Date().toISOString().split('T')[0];
@@ -56,7 +65,7 @@ export async function downloadSongsBackup(): Promise<void> {
     const files = [...folders, ...toDownload];
     if (files.length === 0) {
       logger.warn(t('logs:no_songs_to_backup'));
-      return;
+      return damaged;
     }
     fileService.downloadFiles(files, `${APP_NAME}_Backup_${date}.${APP_NAME.toLowerCase()}backup`);
     logger.success(t('logs:song_backup_downloaded'));
@@ -66,8 +75,10 @@ export async function downloadSongsBackup(): Promise<void> {
         t('logs:old_format_export_dropped_notes', { count: droppedNotes })
       );
     settingsService.setLastBackupWarningTime(Date.now());
+    return damaged;
   } catch (e) {
     console.error(e);
     logger.error(t('logs:error_downloading_songs'));
+    return [];
   }
 }

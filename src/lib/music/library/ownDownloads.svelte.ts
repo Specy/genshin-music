@@ -22,13 +22,13 @@ let reads = 0;
 /** Reads again which of the person's songs are Downloads, from the songs themselves. */
 export async function readOwnDownloads(): Promise<void> {
   const read = ++reads;
-  const songs = await songService.getSongs();
+  const infos = await songService.getSongInfos();
   if (read !== reads) return;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- this one read's, never shown
   const found = new Map<string, PublishedSongSource>();
-  for (const song of songs) {
+  for (const { song } of infos) {
     const source = readSongLibrary(song.library)?.downloadedFrom;
-    if (source !== undefined && song.id !== null) found.set(song.id, source);
+    if (source !== undefined) found.set(song.id, source);
   }
   for (const id of [...downloadsBySong.keys()]) if (!found.has(id)) downloadsBySong.delete(id);
   for (const [id, source] of found) {

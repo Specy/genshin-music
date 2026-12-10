@@ -588,8 +588,14 @@ export function signOutPlan(
   return { remove, keep };
 }
 
+/**
+ * What a chart says of the song it is played over. The rules over the device's songs take only the
+ * fields they read, so that a song without its notes is enough (DeviceLibrary.infos).
+ */
+type ChartLink = Pick<SerializedSong, 'type'> & { audioSongId?: unknown };
+
 /** The song a chart is played over, which travels with it [0037]. */
-export function chartSongOf(song: SerializedSong): string | null {
+export function chartSongOf(song: ChartLink): string | null {
   if (song.type !== 'vsrg' || !('audioSongId' in song)) return null;
   return typeof song.audioSongId === 'string' ? song.audioSongId : null;
 }
@@ -601,7 +607,7 @@ export function chartSongOf(song: SerializedSong): string | null {
  */
 export function movingTogether(
   ids: readonly string[],
-  songs: readonly SerializedSong[],
+  songs: readonly (Pick<SerializedSong, 'id'> & ChartLink)[],
   to: SongPlace
 ): string[] {
   const moving = new Set(ids);
@@ -750,7 +756,7 @@ export function syncedSongIds(records: readonly SongRecord[], profile: ProfileId
  * (chosen). A folder the Account keeps already stays there until it is emptied (SyncEngine).
  */
 export function foldersOfSyncedSongs(
-  songs: readonly SerializedSong[],
+  songs: readonly Pick<SerializedSong, 'id' | 'folderId'>[],
   synced: ReadonlySet<string>
 ): Set<string> {
   return new Set(
@@ -766,7 +772,7 @@ export function foldersOfSyncedSongs(
  * never knew of (chosen); otherwise it goes. Either way the Synced Songs leave it.
  */
 export function folderLeftEffect(
-  inIt: readonly SerializedSong[],
+  inIt: readonly Pick<SerializedSong, 'id'>[],
   synced: ReadonlySet<string>
 ): 'keep' | 'remove' {
   return inIt.some((song) => song.id === null || !synced.has(song.id)) ? 'keep' : 'remove';

@@ -764,25 +764,24 @@
     void pickableKey;
     let stopped = false;
     void (async () => {
-      let songs: SerializedSong[];
       try {
-        songs = await songService.getSongs();
+        // A song that cannot be read is left out, and its row shows its kind alone.
+        await songService.eachSong(async (song) => {
+          // Thrown to end the reading too, as nothing read after this would be shown.
+          if (stopped) throw new Error('library: the songs to pick from are no longer shown');
+          if (song.id === null || !publishable(song.type)) return;
+          let worked: PublishedFacts | null;
+          try {
+            worked = workedOutFacts(song);
+          } catch (error) {
+            console.warn('library: the facts of a song to pick were not worked out', error);
+            worked = null;
+          }
+          pickFacts.set(song.id, worked);
+          await new Promise((next) => setTimeout(next, 0));
+        });
       } catch (error) {
-        console.error('library: the songs to pick from were not read', error);
-        return;
-      }
-      for (const song of songs) {
-        if (stopped) return;
-        if (song.id === null || !publishable(song.type)) continue;
-        let worked: PublishedFacts | null;
-        try {
-          worked = workedOutFacts(song);
-        } catch (error) {
-          console.warn('library: the facts of a song to pick were not worked out', error);
-          worked = null;
-        }
-        pickFacts.set(song.id, worked);
-        await new Promise((next) => setTimeout(next, 0));
+        if (!stopped) console.error('library: the songs to pick from were not read', error);
       }
     })();
     return () => {

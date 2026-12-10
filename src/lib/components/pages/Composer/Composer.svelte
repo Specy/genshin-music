@@ -2147,9 +2147,9 @@
   });
 
   /**
-   * The song MENU's rename, which is a rename of a LIBRARY ROW: songService.renameSong reads the
-   * stored song, renames it and writes it straight back, so the new name is on disk before this
-   * returns - and it takes none of the open song's unsaved edits with it.
+   * The song MENU's rename, which is a rename of a LIBRARY ROW: songService.renameSong writes only
+   * the stored song's name, so the new name is on disk before this returns - and it takes none of
+   * the open song's unsaved edits with it.
    *
    * WHICH IS WHY THE MIRROR BELOW IS NOT AN UNDO STEP, `song.rename()` notwithstanding (that
    * recorder exists for a name change made as an EDIT; nothing routes to it yet). A Step here would
@@ -2216,9 +2216,9 @@
       return written(how);
     }
     //if it exists, update it
-    const existingSong = await songService.getSongById(songToSave.id!);
+    const existingSong = await songService.getSongInfo(songToSave.id);
     if (existingSong) {
-      songToSave.folderId = existingSong.folderId;
+      songToSave.folderId = existingSong.song.folderId;
       await writtenAsBegun(songToSave.history, () => songsStore.updateSong(songToSave));
       console.log('song saved:', songToSave.name);
       changes = 0;

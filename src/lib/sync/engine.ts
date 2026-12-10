@@ -942,7 +942,7 @@ export class SyncEngine {
   async songsCleared(clear: () => Promise<unknown>): Promise<void> {
     await this.lock.run(() =>
       this.songLock.run(async () => {
-        const ids = (await this.device.songs()).flatMap((song) =>
+        const ids = (await this.device.infos()).flatMap((song) =>
           song.id === null ? [] : [song.id]
         );
         // The marks first: a clear that stops half way leaves songs with no mark, which an editor's
@@ -1139,7 +1139,7 @@ export class SyncEngine {
     const { session } = await this.memory.device();
     if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
     const account = session.profile.id;
-    const moving = movingTogether(ids, await this.device.songs(), 'device');
+    const moving = movingTogether(ids, await this.device.infos(), 'device');
     const records = await this.syncedRecords(moving, account);
     const conflicted = records.flatMap((record) => (record.other === null ? [] : [record.id]));
     if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
@@ -1164,7 +1164,7 @@ export class SyncEngine {
       const account = session.profile.id;
       if (question !== undefined && question.account !== account)
         return { kind: 'account-changed' };
-      const moving = movingTogether(ids, await this.device.songs(), 'device');
+      const moving = movingTogether(ids, await this.device.infos(), 'device');
       const records = await this.syncedRecords(moving, account);
       const conflicted = records.flatMap((record) => (record.other === null ? [] : [record.id]));
       if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
@@ -1263,7 +1263,7 @@ export class SyncEngine {
   async songsToMove(): Promise<MoveChoice | null> {
     const profile = await this.signedInProfile();
     if (profile === null) return null;
-    const songs = await this.device.songs();
+    const songs = await this.device.infos();
     const local = await this.localSongs();
     const isLocal = new Set(local);
     const together = new Map(
@@ -1808,13 +1808,17 @@ export class SyncEngine {
     this.touched = true;
     await this.songLock.run(async () => {
       const synced = syncedSongIds(await this.memory.songs(), profile);
-      const inIt = (await this.device.songs()).filter((song) => song.folderId === id);
+      const inIt = (await this.device.infos()).filter((song) => song.folderId === id);
       const kept = folderLeftEffect(inIt, synced) === 'keep';
       const leaving = kept ? inIt.filter((song) => song.id !== null && synced.has(song.id)) : inIt;
       // The marks first, then the songs, as everywhere (saveEdited).
       for (const song of leaving) if (song.id !== null) await this.noteWrite(song.id, false, null);
       if (!kept) await this.device.removeFolder(id);
-      else for (const song of leaving) await this.device.writeSong({ ...song, folderId: null });
+      else
+        for (const song of leaving)
+          await this.device.patchSong(song.id, (now) =>
+            now.folderId === id ? { ...now, folderId: null } : undefined
+          );
     });
     await this.memory.changeFolder(id, () => undefined);
   }
@@ -1822,7 +1826,7 @@ export class SyncEngine {
   /** The folders a Synced Song of `profile` is in on this device now. */
   private async foldersHeld(profile: ProfileId): Promise<Set<string>> {
     const synced = syncedSongIds(await this.memory.songs(), profile);
-    return foldersOfSyncedSongs(await this.device.songs(), synced);
+    return foldersOfSyncedSongs(await this.device.infos(), synced);
   }
 
   /**
@@ -2216,7 +2220,7 @@ export class SyncEngine {
     profile: ProfileId,
     ids: readonly string[]
   ): Promise<Extract<MoveOutcome, { readonly kind: 'no-room' }> | null> {
-    const songs = await this.device.songs();
+    const songs = await this.device.infos();
     const records = (await this.memory.songs()).filter((record) => record.account === profile);
     // The service holds a song still while a move back to the device waits to be sent.
     const held = new Set(
@@ -2263,7 +2267,7 @@ export class SyncEngine {
   /** The IDs of this device's Local Songs, newest first. */
   private async localSongs(): Promise<string[]> {
     const recorded = new Set((await this.memory.songs()).map((record) => record.id));
-    return (await this.device.songs())
+    return (await this.device.infos())
       .flatMap((song) => (song.id === null || recorded.has(song.id) ? [] : [song.id]))
       .reverse();
   }
@@ -2274,7 +2278,7 @@ export class SyncEngine {
     ids: readonly string[],
     editedAt: number
   ): Promise<string[]> {
-    const songs = await this.device.songs();
+    const songs = await this.device.infos();
     const moved: string[] = [];
     for (const id of movingTogether(ids, songs, 'account')) {
       if (!songs.some((song) => song.id === id)) continue;
@@ -2350,7 +2354,7 @@ export class SyncEngine {
       for (const record of records) await this.memory.changeSong(record.id, () => undefined);
       // The Account's folders leave with its songs when none of the device's songs is left in
       // them (chosen), so that the next person does not find their names either.
-      const left = await this.device.songs();
+      const left = await this.device.infos();
       const folders = (await this.memory.folders()).filter((record) => record.account === profile);
       for (const record of folders)
         if (!left.some((song) => song.folderId === record.id))
