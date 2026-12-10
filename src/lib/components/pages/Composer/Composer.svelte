@@ -3596,16 +3596,18 @@
      it floats over the canvas is one row of the axis instead of two. It reserves nothing and is
      under the keyboard sheet, which may cover it (App.css, user revision 2026-08-22). -->
 <div class={['song-info', proView && 'song-info-pro']}>
-  <div class="text-ellipsis">
-    {song.name}{#if music.on && music.signedIn}<PlaceMark
-        id={song.id}
-        name={song.name}
-        tooltipPosition="top"
-      />{/if}
-  </div>
-  <div>
-    {formatMs(songLength.current)}
-    /
-    {formatMs(songLength.total)}
+  <div class="song-info-content">
+    <div class="text-ellipsis">
+      {song.name}{#if music.on && music.signedIn}<PlaceMark
+          id={song.id}
+          name={song.name}
+          tooltipPosition="top"
+        />{/if}
+    </div>
+    <div>
+      {formatMs(songLength.current)}
+      /
+      {formatMs(songLength.total)}
+    </div>
   </div>
 </div>

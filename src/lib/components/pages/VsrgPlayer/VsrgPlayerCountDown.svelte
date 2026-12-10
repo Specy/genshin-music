@@ -34,7 +34,7 @@
     font-size: 5rem;
     width: 5rem;
     font-weight: bold;
-    text-shadow: 0 0 0.5rem #252525;
+    text-shadow: 0 0 0.2em var(--vsrg-playfield);
     transition: all 0.1s;
   }
 </style>

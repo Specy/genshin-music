@@ -80,6 +80,45 @@ function flatTheme(id: string, name: string, colors: FlatThemeColors): Serialize
 
 /** The flat themes. */
 const flatThemes: SerializedTheme[] = [
+    flatTheme("Forest_Pine", "Forest Pine", {
+        background: "#faf7f0",
+        primary: "#eee7d8",
+        secondary: "#b8a684",
+        accent: "#2e6b54",
+        composerAccent: "#3d876a",
+        icon: "#2b241c",
+        menu: "#f4eee1",
+        notesFramed: "#fffdfa",
+        notesPlain: "#e7decb",
+        mainLayer: "#6ab84d",
+        secondaryLayer: "#163327",
+    }),
+    flatTheme("Deep_Burgundy", "Deep Burgundy", {
+        background: "#faf7f0",
+        primary: "#eee7d8",
+        secondary: "#b8a684",
+        accent: "#873245",
+        composerAccent: "#963f56",
+        icon: "#2b241c",
+        menu: "#f4eee1",
+        notesFramed: "#fffdfa",
+        notesPlain: "#e7decb",
+        mainLayer: "#f2798b",
+        secondaryLayer: "#260d15",
+    }),
+    flatTheme("Espresso_Ink", "Espresso Ink", {
+        background: "#faf7f0",
+        primary: "#eee7d8",
+        secondary: "#b8a684",
+        accent: "#5c3a1e",
+        composerAccent: "#825d42",
+        icon: "#2b241c",
+        menu: "#f4eee1",
+        notesFramed: "#fffdfa",
+        notesPlain: "#e7decb",
+        mainLayer: "#e38834",
+        secondaryLayer: "#1e130b",
+    }),
     flatTheme("Dusk", "Dusk", {
         background: "#2b313c",
         primary: "#3a4352",
@@ -204,151 +243,6 @@ const classicTheme: SerializedTheme = {
 const baseThemes: SerializedTheme[] = [
     classicTheme,
     ...flatThemes,
-    {
-        id: "Pink",
-        type: 'theme',
-        editable: false,
-        other: {
-            backgroundImageMain: "",
-            backgroundImageComposer: "",
-            name: "Pink",
-        },
-        data: {
-            background: {
-                name: "background",
-                css: "background",
-                value: "rgb(48, 49, 64)",
-                text: "#eae8e6"
-            },
-            primary: {
-                name: "primary",
-                css: "primary",
-                value: "rgb(23, 14, 46)",
-                text: "#eae8e6"
-            },
-            secondary: {
-                name: "secondary",
-                css: "secondary",
-                value: "rgb(212, 171, 171)",
-                text: "#151414"
-            },
-            accent: {
-                name: "accent",
-                css: "accent",
-                value: "#DC45B4",
-                text: "#eae8e6"
-            },
-            composer_accent: {
-                name: "composer_accent",
-                css: "composer-accent",
-                value: "rgb(132, 28, 104)",
-                text: "#eae8e6"
-            },
-            icon_color: {
-                name: "icon_color",
-                css: "icon-color",
-                value: "#FBDDFF",
-                text: "#151414"
-            },
-            menu_background: {
-                name: "menu_background",
-                css: "menu-background",
-                value: "rgb(212, 173, 194)",
-                text: "#151414"
-            },
-            note_background: {
-                name: "note_background",
-                css: "note-background",
-                value: "rgb(13, 6, 33)",
-                text: "#eae8e6"
-            },
-            composer_main_layer: {
-                name: "composer_main_layer",
-                css: "composer-main-layer",
-                value: "#d3bd8e",
-                text: BASE_THEME_CONFIG.text.dark
-            },
-            composer_secondary_layer: {
-                name: "composer_secondary_layer",
-                css: "composer-secondary-layer",
-                value: "#de6b45",
-                text: BASE_THEME_CONFIG.text.dark
-            }
-        }
-    }, {
-        editable: false,
-        id: "Blue",
-        type: 'theme',
-        other: {
-            backgroundImageMain: "",
-            backgroundImageComposer: "",
-            name: "Blue",
-        },
-        data: {
-            background: {
-                name: "background",
-                css: "background",
-                value: "rgb(48, 49, 64)",
-                text: "#eae8e6"
-            },
-            primary: {
-                name: "primary",
-                css: "primary",
-                value: "rgb(14, 32, 46)",
-                text: "#eae8e6"
-            },
-            secondary: {
-                name: "secondary",
-                css: "secondary",
-                value: "rgb(171, 212, 206)",
-                text: "#151414"
-            },
-            accent: {
-                name: "accent",
-                css: "accent",
-                value: "rgb(56, 94, 201)",
-                text: "#eae8e6"
-            },
-            composer_accent: {
-                name: "composer_accent",
-                css: "composer-accent",
-                value: "rgb(56, 94, 201)",
-                text: "#eae8e6"
-            },
-            icon_color: {
-                name: "icon_color",
-                css: "icon-color",
-                value: "rgb(135, 179, 255)",
-                text: "#151414"
-            },
-            menu_background: {
-                name: "menu_background",
-                css: "menu-background",
-                value: "#c4cfd4",
-                text: "#151414"
-            },
-            note_background: {
-                name: "note_background",
-                css: "note-background",
-                value: "rgb(14, 32, 46)",
-                text: "#eae8e6"
-            },
-            composer_main_layer: {
-                name: "composer_main_layer",
-                css: "composer-main-layer",
-                value: "#d3bd8e",
-                text: BASE_THEME_CONFIG.text.dark
-            },
-            composer_secondary_layer: {
-                name: "composer_secondary_layer",
-                css: "composer-secondary-layer",
-                value: "#de6b45",
-                text: BASE_THEME_CONFIG.text.dark
-            }
-
-        }
-    },
-
     {
         editable: false,
         id: "Rainy_Lullaby",

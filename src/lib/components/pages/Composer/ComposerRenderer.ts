@@ -358,6 +358,12 @@ const PRO_STRIP_BACKGROUND_ALPHA = 0.94;
  */
 const PRO_OUT_OF_ZONE_ALPHA = 0.35;
 /**
+ * ...AND LIGHTER ON A LIGHT THEME (user, 2026-12-10): 0.35 of black over a light `primary` turned
+ * the out-of-zone rows a heavy mid-grey, under which a breakpoint's ink read poorly. Which one a
+ * theme gets is composerProTheme's `outOfZoneAlpha`.
+ */
+const PRO_OUT_OF_ZONE_ALPHA_LIGHT_THEME = 0.2;
+/**
  * WHETHER THE DIM IS DROPPED WHILE THE SONG PLAYS, leaving the zone's two EDGE LINES to say where
  * the band is (user experiment, 2026-08-22).
  *
@@ -490,7 +496,7 @@ function addPageMiddle(card: { left: number; right: number; top: number; bottom:
  * What that choice buys downstream is that `pro.stripText` is exactly the right ink here: the theme
  * derives it as readable against `primary`, which is literally the surface these marks stand on.
  *
- * THE THREE MARKS, and spec §4 is explicit that there is no fourth:
+ * The ruler scale uses:
  *  - a MINOR tick every COLUMN_RULER_BASE_LABEL_STEP columns,
  *  - a MAJOR tick at each labelled column (isColumnRulerLabel is both predicates - a major tick IS
  *    a reading's tick),
@@ -504,9 +510,8 @@ function addPageMiddle(card: { left: number; right: number; top: number; bottom:
  * strip's content carrying the same `notesColumnsContainer.x` offset (see syncColumnRuler).
  *
  * 4 and 8, over a 20px band: the major tick is a quarter of the band and the minor half of that, so
- * the two are told apart by LENGTH at a glance while both stay clear of the label's line box, whose
- * ~13px at COLUMN_RULER_LABEL_FONT_PX centred in the band runs 3.5..16.5. They overlap the major
- * tick's 12..20 in y and never in x, which is what the gutter below is for.
+ * the two are told apart by length. The gutter keeps the label beside the tick, and the label sits
+ * high in the band to leave room for the breakpoint pennants at its lower edge.
  */
 const COLUMN_RULER_TICK_WIDTH = 1;
 const COLUMN_RULER_MINOR_TICK_HEIGHT = 4;
@@ -538,6 +543,21 @@ const COLUMN_RULER_LABEL_GUTTER_PX = 3;
  * scale for - chrome, like the row-label strip's faint pitch names, rather than content.
  */
 const COLUMN_RULER_LABEL_ALPHA = 0.85;
+// Keep the timestamps above the pennants within the existing ruler height.
+const COLUMN_RULER_LABEL_Y = 7;
+/**
+ * THE PRO VIEW'S BREAKPOINT MARK: a pennant on a dashed pole, drawn by drawBreakpointFlags over every
+ * other mark on the canvas, the zone's edge lines and the playhead included (user, 2026-12-10).
+ * The pennant starts under the band's timestamps and hangs across the band's foot into the notes
+ * region, which is where it has the room to be tall. It is at least half a column wide, and never
+ * narrower than BREAKPOINT_FLAG_MIN_WIDTH unless the column itself is.
+ */
+const BREAKPOINT_FLAG_TOP = 13;
+const BREAKPOINT_FLAG_HEIGHT = 12;
+const BREAKPOINT_FLAG_MIN_WIDTH = 14;
+const BREAKPOINT_GUIDE_DASH = 5;
+const BREAKPOINT_GUIDE_PERIOD = 10;
+const BREAKPOINT_GUIDE_ALPHA = 0.85;
 /**
  * THE PLAYHEAD'S FLAG: the part of the mark that stands in the Column Ruler's band (user, with the
  * reference screenshot, 2026-08-29). ADR-0014 already called the band's mark "the playhead's flag,
@@ -616,6 +636,7 @@ const COMPOSER_MOTION_MAX_FPS = 48;
 
 /** A breakpoint remains legible even when a long song makes one timeline column sub-pixel wide. */
 const TIMELINE_BREAKPOINT_MIN_WIDTH = 3;
+const TIMELINE_BREAKPOINT_INSET = 5;
 
 /**
  * THE CUT ON THE TIMELINE (CONTEXT.md: Cut), drawn as the canvas draws it at the strip's scale: a
@@ -633,9 +654,25 @@ const TIMELINE_CUT_DASH = 3;
 const TIMELINE_CUT_DASH_PERIOD = 6;
 const TIMELINE_CUT_MIN_WIDTH = 3;
 
-/** The exact colour source ComposerCache uses for breakpoint markers on the notes canvas. */
+/**
+ * The breakpoint ink on the grid, the ruler and the mini-timeline, in BOTH views (user, 2026-12-10:
+ * one theme for the two composers, and that theme's own colour): the theme's `composer_accent`,
+ * taken light or dark - whichever stands out more against `primary`, the surface the marks stand
+ * on. A colour already lighter (or darker) than its target keeps its own lightness.
+ *
+ * The two lightnesses (HSL %) were 67 and 25 at first (the fixed teals this replaced, #77ded3 and
+ * #176b64). User, 2026-12-10: too bright on dark themes, too dark to read on light ones - so both
+ * moved toward the middle, and the zone's dim is lighter on a light theme (proOutOfZoneAlpha).
+ */
+const BREAKPOINT_INK_LIGHT = 60;
+const BREAKPOINT_INK_DARK = 34;
 function composerBreakpointMarkerColor(): ColorInstance {
-  return ThemeProvider.get('composer_accent').rotate(20).darken(0.5);
+  const background = ThemeProvider.get('primary');
+  const accent = ThemeProvider.get('composer_accent');
+  const lightness = accent.lightness();
+  const light = accent.lightness(Math.max(lightness, BREAKPOINT_INK_LIGHT));
+  const dark = accent.lightness(Math.min(lightness, BREAKPOINT_INK_DARK));
+  return background.contrast(light) >= background.contrast(dark) ? light : dark;
 }
 
 /**
@@ -673,6 +710,7 @@ function composerProTheme(): ComposerRendererTheme['pro'] {
     //the theme's own readable-text answer for the strip's backing, the way the off-scale hint takes
     //it for the layer colour it is drawn over
     stripText: ThemeProvider.getTextColorFromBackground(primary).rgb().rgbNumber(),
+    outOfZoneAlpha: primary.isDark() ? PRO_OUT_OF_ZONE_ALPHA : PRO_OUT_OF_ZONE_ALPHA_LIGHT_THEME,
   };
 }
 
@@ -941,6 +979,8 @@ interface ComposerRendererTheme {
      * number would be a second thing to keep in step for no answer of its own.
      */
     stripText: number;
+    /** The out-of-zone dim's alpha: PRO_OUT_OF_ZONE_ALPHA, lighter on a light theme. */
+    outOfZoneAlpha: number;
   };
 }
 
@@ -2293,6 +2333,13 @@ export class ComposerRenderer {
    */
   private readonly columnRulerTicks = new Graphics();
   /**
+   * THE BREAKPOINT MARKS, pennant and pole (BREAKPOINT_FLAG_TOP). The strip's LAST child rather than
+   * one of columnRulerContent's: the strip is drawn after the zone's layers and the playhead's bar,
+   * and this after the playhead's own ruler flag, so a breakpoint is on top of all of them. It
+   * scrolls by its own `x`, written beside columnRulerContent's in syncColumnRuler.
+   */
+  private readonly columnRulerBreakpoints = new Graphics();
+  /**
    * THE SELECTED COLUMN'S OVERLAY, CARRIED UP THROUGH THE BAND (user, 2026-12-08). In snap mode the
    * selected column wears an overlay over the notes region (ColumnView.paintSelection) and the flag
    * is hidden, which left this band as the one strip of that column unmarked - the highlight stopped
@@ -2362,6 +2409,10 @@ export class ComposerRenderer {
     structureVersion: number;
     bpm: number;
     ink: number;
+    breakpoints: number[];
+    breakpointInk: number;
+    /** the notes region's height, which is how far each breakpoint's pole runs */
+    height: number;
   } | null = null;
   /**
    * THE RULER SCRUB IN PROGRESS, or null for "no pointer is down on the band" (CONTEXT.md: Ruler
@@ -2801,7 +2852,7 @@ export class ComposerRenderer {
       pro: composerProTheme(),
     };
     this.paintTailAccent = this.theme.tailAccent;
-    this.paintBreakpointColor = composerBreakpointMarkerColor().rgb().rgbNumber();
+    this.paintBreakpointColor = composerBreakpointMarkerColor().rgbNumber();
   }
 
   // ComposerCanvas.svelte's onMount must await this before ever calling update().
@@ -3776,7 +3827,7 @@ export class ComposerRenderer {
       graphics.rect(0, from, this.width, height - from);
       dimmed = true;
     }
-    if (dimmed) graphics.fill({ color: 0x000000, alpha: PRO_OUT_OF_ZONE_ALPHA });
+    if (dimmed) graphics.fill({ color: 0x000000, alpha: this.theme.pro.outOfZoneAlpha });
     let lined = false;
     for (const edge of [top, bottom]) {
       if (edge < surfaceTop || edge > height) continue;
@@ -4347,9 +4398,11 @@ export class ComposerRenderer {
     this.columnRulerFlag.alpha = PLAYHEAD_ALPHA;
     this.columnRulerContent.addChild(this.columnRulerSelection);
     this.columnRulerContent.addChild(this.columnRulerTicks);
+    this.columnRulerBreakpoints.eventMode = 'none';
     this.columnRulerStrip.addChild(this.columnRulerContent);
     this.columnRulerStrip.addChild(this.columnRulerHoverFlag);
     this.columnRulerStrip.addChild(this.columnRulerFlag);
+    this.columnRulerStrip.addChild(this.columnRulerBreakpoints);
     this.notesApp?.stage.addChild(this.columnRulerStrip);
     this.drawColumnRulerFlags();
   }
@@ -4431,6 +4484,7 @@ export class ComposerRenderer {
     if (!this.state.proView) return;
     const half = COLUMN_RULER_FLAG_HALF_WIDTH;
     const radius = COLUMN_RULER_FLAG_CORNER_RADIUS;
+    const foot = COLUMN_RULER_HEIGHT;
     for (const graphics of [this.columnRulerFlag, this.columnRulerHoverFlag]) {
       graphics.clear();
       //ONE CLOSED SUBPATH AND NOT `roundRect` PLUS A SQUARING `rect`, which is what this looked like
@@ -4438,14 +4492,23 @@ export class ComposerRenderer {
       //each primitive's own vertices rather than compositing the Graphics as a group - so two
       //overlapping primitives blend TWICE where they meet. At the hover ghost's 0.5 that seam prints
       //at 0.75, a bright band across the flag's foot. Traced by hand, there is one region and one
-      //blend. Corners: quadratic curves off the two top corner points, the bottom two left square
-      //because that edge is a SEAM - the playhead's arrowhead continues out of it.
-      graphics.moveTo(-half, COLUMN_RULER_HEIGHT);
+      //blend. Corners: quadratic curves off the corner points. The PLAYHEAD'S flag keeps its bottom
+      //two square because that edge is a SEAM - the playhead's arrowhead continues out of it. The
+      //HOVER GHOST has no arrowhead under it, so its bottom is rounded too (user, 2026-12-10).
+      const roundFoot = graphics === this.columnRulerHoverFlag;
+      graphics.moveTo(-half, roundFoot ? foot - radius : foot);
       graphics.lineTo(-half, radius);
       graphics.quadraticCurveTo(-half, 0, -half + radius, 0);
       graphics.lineTo(half - radius, 0);
       graphics.quadraticCurveTo(half, 0, half, radius);
-      graphics.lineTo(half, COLUMN_RULER_HEIGHT);
+      if (roundFoot) {
+        graphics.lineTo(half, foot - radius);
+        graphics.quadraticCurveTo(half, foot, half - radius, foot);
+        graphics.lineTo(-half + radius, foot);
+        graphics.quadraticCurveTo(-half, foot, -half, foot - radius);
+      } else {
+        graphics.lineTo(half, foot);
+      }
       graphics.closePath();
       graphics.fill({ color: this.theme.playhead, alpha: 1 });
     }
@@ -4523,6 +4586,7 @@ export class ComposerRenderer {
       return false;
     }
     this.columnRulerContent.x = this.notesColumnsContainer.x;
+    this.columnRulerBreakpoints.x = this.notesColumnsContainer.x;
     const flagX = this.columnRulerFlagX();
     //THE FLAG IS THE MARK IN SNAP MODE. `playheadIsVisible` is false with smooth scrolling off, so
     //the bar and its arrowheads are not drawn there at all; the band would then give a scrub no
@@ -4555,8 +4619,9 @@ export class ComposerRenderer {
     const columnWidth = this.columnSize.width;
     const { first, last } = this.visibleColumnRange();
     const labelStep = columnRulerLabelStep({ columnWidth, barLength: this.counterLimit() });
-    const { columns, structureVersion, bpm } = this.state;
+    const { columns, structureVersion, bpm, breakpoints } = this.state;
     const ink = this.theme.pro.stripText;
+    const breakpointInk = this.paintBreakpointColor;
     const previous = this.columnRulerKey;
     if (
       previous &&
@@ -4567,7 +4632,10 @@ export class ComposerRenderer {
       previous.columns === columns &&
       previous.structureVersion === structureVersion &&
       previous.bpm === bpm &&
-      previous.ink === ink
+      previous.ink === ink &&
+      previous.breakpoints === breakpoints &&
+      previous.breakpointInk === breakpointInk &&
+      previous.height === this.height
     ) {
       return false;
     }
@@ -4580,8 +4648,12 @@ export class ComposerRenderer {
       structureVersion,
       bpm,
       ink,
+      breakpoints,
+      breakpointInk,
+      height: this.height,
     };
     this.drawColumnRulerTicks(first, last, labelStep, columnWidth, ink);
+    this.drawBreakpointFlags(first, last, columnWidth);
     const prefix = this.columnMsPrefix();
     const lastPrefix = prefix.length - 1;
     const labels = columnRulerLabels({
@@ -4612,10 +4684,9 @@ export class ComposerRenderer {
       const label = this.columnRulerLabelAt(i, TextClass);
       label.text = labels[i].text;
       if (restyle || i >= previouslyPainted) label.style.fill = ink;
-      //LEFT-ANCHORED, a gutter right of its own tick, and centred in the band's height - see
-      //COLUMN_RULER_LABEL_GUTTER_PX for why this is not the row-label strip's centring
+      //Left-anchored beside its tick and above the breakpoint flags.
       label.x = labels[i].index * columnWidth + COLUMN_RULER_LABEL_GUTTER_PX;
-      label.y = COLUMN_RULER_HEIGHT / 2;
+      label.y = COLUMN_RULER_LABEL_Y;
       label.visible = true;
     }
     //a reading that has left the window keeps its slot and stops being drawn, the row-label strip's
@@ -4729,6 +4800,53 @@ export class ComposerRenderer {
       major = true;
     }
     if (major) graphics.fill({ color: ink, alpha: COLUMN_RULER_MAJOR_TICK_ALPHA });
+  }
+
+  /**
+   * Every visible breakpoint's pennant and dashed pole, in band-local coordinates: the pole runs
+   * from the pennant's foot to the notes region's, which is a band's height below its own top.
+   * Two fills, pennants first: the pole is translucent and starts where the pennant ends, so the
+   * two never overlap and blend twice (see drawPlayhead's note on pixi's batcher).
+   */
+  private drawBreakpointFlags(first: number, last: number, columnWidth: number): void {
+    const graphics = this.columnRulerBreakpoints;
+    graphics.clear();
+    const { breakpoints, columns } = this.state;
+    const marked: number[] = [];
+    for (let index = first; index <= last; index++) {
+      if (breakpoints.includes(index) || isFixedBreakpoint(index, columns.length)) {
+        marked.push(index);
+      }
+    }
+    if (!marked.length) return;
+    const width = Math.min(columnWidth, Math.max(columnWidth / 2, BREAKPOINT_FLAG_MIN_WIDTH));
+    const stem = Math.min(2, width / 3);
+    const top = BREAKPOINT_FLAG_TOP;
+    const bottom = top + BREAKPOINT_FLAG_HEIGHT;
+    const end = COLUMN_RULER_HEIGHT + this.height;
+    for (const index of marked) {
+      const x = index * columnWidth;
+      graphics.poly([
+        x,
+        top,
+        x + width,
+        top,
+        x + width * 0.75,
+        top + BREAKPOINT_FLAG_HEIGHT / 2,
+        x + width,
+        bottom,
+        x,
+        bottom,
+      ]);
+    }
+    graphics.fill({ color: this.paintBreakpointColor, alpha: 1 });
+    for (const index of marked) {
+      const x = index * columnWidth;
+      for (let y = bottom; y < end; y += BREAKPOINT_GUIDE_PERIOD) {
+        graphics.rect(x, y, stem, Math.min(BREAKPOINT_GUIDE_DASH, end - y));
+      }
+    }
+    graphics.fill({ color: this.paintBreakpointColor, alpha: BREAKPOINT_GUIDE_ALPHA });
   }
 
   /**
@@ -5051,7 +5169,7 @@ export class ComposerRenderer {
       this.paintTailAccent = this.theme.tailAccent;
       //The cache received this exact Color instance above; its notes-canvas marker and the timeline
       //line therefore change to the same colour in the same repaint.
-      this.paintBreakpointColor = breakpointColor.rgb().rgbNumber();
+      this.paintBreakpointColor = breakpointColor.rgbNumber();
       //either mark spans the notes region's height and is placed from its horizontal centre (the
       //rectangle is a column wide from there, so it takes the column width too), so every input
       //drawPlayhead reads just moved
@@ -8954,9 +9072,11 @@ export class ComposerRenderer {
       //false everywhere while smooth scrolling is on - see the overlayColumn field
       isSelected: index === this.overlayColumn,
       //isFixedBreakpoint rather than withFixedBreakpoints: this runs once per painted column, and
-      //unioning the arrays here would allocate a Set per column per draw
+      //unioning the arrays here would allocate a Set per column per draw. Never in the Pro View,
+      //whose breakpoints are drawn over the playhead by drawBreakpointFlags instead.
       isBreakpoint:
-        state.breakpoints.includes(index) || isFixedBreakpoint(index, state.columns.length),
+        !state.proView &&
+        (state.breakpoints.includes(index) || isFixedBreakpoint(index, state.columns.length)),
       pro,
     });
     this.paintTails(view.tailGraphics, index, sizes, pro);
@@ -9332,21 +9452,23 @@ export class ComposerRenderer {
     );
     if (timelineBreakpoints.length) {
       const breakpointLines = new Graphics();
+      const proView = this.state.proView;
       const breakpointWidth = Math.min(
-        Math.max(TIMELINE_BREAKPOINT_MIN_WIDTH, relativeColumnWidth),
-        this.stripWidth()
+        this.stripWidth(),
+        proView
+          ? TIMELINE_BREAKPOINT_MIN_WIDTH
+          : Math.max(TIMELINE_BREAKPOINT_MIN_WIDTH, relativeColumnWidth)
       );
+      const inset = proView ? TIMELINE_BREAKPOINT_INSET : 0;
       for (const breakpoint of timelineBreakpoints) {
         // One coordinate system for every timeline element: a breakpoint marks the leading edge of
-        // its column, on the same width/columns scale the bitmap and viewport use. Its visual line
-        // is one timeline column wide with a three-pixel floor, so it does not disappear when a long
-        // song compresses columns below one pixel. The final few pixels are shifted left only when
-        // needed to stay inside the strip instead of drawing through the right-hand button band.
+        // its column. In Pro mode the narrow tick clears the viewport outline. At the end of
+        // the strip the mark shifts left just enough to stay clear of the right-hand button.
         breakpointLines.rect(
           Math.min(breakpoint * relativeColumnWidth, this.stripWidth() - breakpointWidth),
-          0,
+          inset,
           breakpointWidth,
-          this.timelineHeight
+          this.timelineHeight - 2 * inset
         );
       }
       breakpointLines.fill({ color: this.paintBreakpointColor, alpha: 1 });

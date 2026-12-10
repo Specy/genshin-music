@@ -263,50 +263,41 @@ export class ComposerCache {
       if (texture) this.cache.columnsLarger.push(texture);
     });
     breakpoints.forEach((breakpoint) => {
+      if (!this.app) return;
       const g = new Graphics();
-      const size = this.timelineHeight / 6;
+      const color = this.colors.accent.rgbNumber();
+      let frame: Rectangle | undefined;
       if (breakpoint.type === 'short') {
-        g.circle(size, this.timelineHeight / 2, size).fill(this.colors.accent.rgb().rgbNumber());
-        // THE SAME renderer as every other texture here, now that the mini-timeline shares the notes
-        // canvas. The split existed only because there were two: generateTexture returns a
-        // RenderTexture whose source has `uploadMethodId: 'unknown'`, so binding one in a DIFFERENT
-        // renderer falls through to _initEmptyTexture2D and draws blank - a marker rendered on the
-        // notes Application and drawn on the timeline one was invisible.
-        if (!this.app) return;
-        const texture = this.app.renderer.generateTexture({
-          target: g,
-          resolution: 2,
-          frame: new Rectangle(0, 0, size * 2, this.timelineHeight),
-          textureSourceOptions: { scaleMode: 'linear' },
-        });
-        this.cache.breakpoints.push(texture);
-        g.destroy(true);
+        const size = this.timelineHeight / 6;
+        g.circle(size, this.timelineHeight / 2, size).fill(color);
+        frame = new Rectangle(0, 0, size * 2, this.timelineHeight);
       } else {
         g.moveTo(0, this.height)
           .lineTo(this.noteWidth / 2, this.height)
           .lineTo(0, this.height - this.noteHeight)
-          .fill(this.colors.accent.rgb().rgbNumber());
+          .fill(color);
         g.moveTo(this.width, this.height)
           .lineTo(this.noteWidth / 2, this.height)
           .lineTo(this.width, this.height - this.noteHeight)
-          .fill(this.colors.accent.rgb().rgbNumber());
+          .fill(color);
         g.moveTo(0, 0)
           .lineTo(this.noteWidth / 2, 0)
           .lineTo(0, this.noteHeight)
-          .fill(this.colors.accent.rgb().rgbNumber());
+          .fill(color);
         g.moveTo(this.width, 0)
           .lineTo(this.noteWidth / 2, 0)
           .lineTo(this.width, this.noteHeight)
-          .fill(this.colors.accent.rgb().rgbNumber());
-        if (!this.app) return;
-        const texture = this.app.renderer.generateTexture({
+          .fill(color);
+      }
+      this.cache.breakpoints.push(
+        this.app.renderer.generateTexture({
           target: g,
           resolution: 2,
+          frame,
           textureSourceOptions: { scaleMode: 'linear' },
-        });
-        this.cache.breakpoints.push(texture);
-        g.destroy(true);
-      }
+        })
+      );
+      g.destroy(true);
     });
   };
 

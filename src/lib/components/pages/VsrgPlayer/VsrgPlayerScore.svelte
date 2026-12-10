@@ -175,9 +175,12 @@
     right: 0.5rem;
     min-width: 5rem;
     margin-top: 1rem;
-    text-shadow: 0 0 0.5rem #252525;
     font-size: 1.4rem;
     color: var(--background-text);
+  }
+
+  :global(.has-background-image) .vsrg-player-score {
+    text-shadow: 0 0 0.22em var(--background-caption-fill);
   }
 
   /* QUIRK: the horizontal centring is the FLEX STATIC POSITION of .vsrg-player-page

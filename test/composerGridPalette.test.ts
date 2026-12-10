@@ -23,7 +23,7 @@ const chroma = (c: C) => Math.hypot(...oklabColour(c))
 const LINE_WCAG_MIN = 1.2
 const LINE_WCAG_MAX = 1.8
 
-//every built-in theme's primary, and a light one no built-in theme has yet
+//every built-in theme's primary, plus an extra light sample
 const primaries = [
     ...defaultThemes.map(t => ({name: t.other.name, primary: t.data.primary.value})),
     {name: 'light', primary: '#e6e2d8'},

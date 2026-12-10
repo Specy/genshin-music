@@ -1,6 +1,7 @@
 <script lang="ts">
   import Color, { type ColorInstance } from 'color';
   import { SvelteMap } from 'svelte/reactivity';
+  import { composerGridPalette } from '$cmp/pages/Composer/composerGridPalette';
   import { ThemeProvider as theme } from '$core/theme/ThemeProvider.svelte';
   import { game } from '$game';
   import { colorToRGB } from '$core/utils/Utilities';
@@ -88,6 +89,31 @@
     // CSS relative colours, which older Safari cannot read.
     const primary = theme.get('primary');
     map.set('--menu-bar-background', primary.alpha(Math.max(primary.alpha(), 0.8)).toString());
+    // The Composer preview shares the editor's grid palette. Keep it with the other theme
+    // variables so the saved theme can paint the preview before the app starts.
+    const grid = composerGridPalette(primary);
+    const pitchStrip = theme.layer('primary', 0.12);
+    map.set('--composer-preview-beat-light', grid.light.hex());
+    map.set('--composer-preview-beat-dark', grid.dark.hex());
+    map.set('--composer-preview-line-light', grid.line(grid.light).hex());
+    map.set('--composer-preview-line-dark', grid.line(grid.dark).hex());
+    map.set('--composer-preview-bar-light', grid.line(grid.light, true).hex());
+    map.set('--composer-preview-bar-dark', grid.line(grid.dark, true).hex());
+    map.set('--composer-preview-hatch-light', grid.inertRow(grid.light).hex());
+    map.set('--composer-preview-hatch-dark', grid.inertRow(grid.dark).hex());
+    map.set('--composer-preview-strip', pitchStrip.hex());
+    map.set('--composer-preview-strip-inert', grid.inertRow(pitchStrip).hex());
+    map.set('--composer-preview-strip-edge', grid.line(pitchStrip).hex());
+    map.set('--composer-preview-opacity', String(Math.max(primary.alpha(), 0.8)));
+
+    const tempoFill = primary.darken(0.1).alpha(1);
+    map.set('--tempo-panel-fill', tempoFill.toString());
+    map.set('--tempo-panel-text', theme.getTextColorFromBackground(tempoFill).toString());
+    // Match the opaque canvas background in VsrgPlayerRenderer.handleThemeChange.
+    const playfield = theme.layer('background', 0.18, 0.06).alpha(1);
+    map.set('--vsrg-playfield', playfield.toString());
+    map.set('--vsrg-playfield-text', theme.getTextColorFromBackground(playfield).toString());
+    map.set('--vsrg-judgment-text-mix', playfield.isDark() ? '22%' : '55%');
     // THE PAPER'S TONES: the side panels are drawn on the theme's menu_background (the "paper"),
     // and what sits on it takes tones derived from that one colour, so a theme sets none of them:
     //  --menu-card: the settings cards and the "Create folder" slot, a step brighter than the paper
@@ -219,5 +245,23 @@
     display: flex;
     width: 100%;
     min-height: 100%;
+  }
+
+  /* Older first-paint copies have the theme's primary colours but lack the preview palette.
+     Use those colours over the server's inline palette while the copy is present. Zero
+     specificity lets newer copies win with their own !important declarations. */
+  :global(:where(html:has(#theme-copy) .theme-vars-root)) {
+    --composer-preview-beat-light: rgb(var(--primary-rgb)) !important;
+    --composer-preview-beat-dark: rgb(var(--primary-rgb)) !important;
+    --composer-preview-line-light: var(--primary-darken-10) !important;
+    --composer-preview-line-dark: var(--primary-darken-10) !important;
+    --composer-preview-bar-light: var(--primary-darken-20) !important;
+    --composer-preview-bar-dark: var(--primary-darken-20) !important;
+    --composer-preview-hatch-light: var(--primary-darken-10) !important;
+    --composer-preview-hatch-dark: var(--primary-darken-10) !important;
+    --composer-preview-strip: var(--primary-layer-10) !important;
+    --composer-preview-strip-inert: var(--primary-darken-10) !important;
+    --composer-preview-strip-edge: var(--primary-darken-20) !important;
+    --composer-preview-opacity: 1 !important;
   }
 </style>

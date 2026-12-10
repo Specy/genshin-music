@@ -146,13 +146,12 @@
     overflow: hidden;
   }
 
-  /* Sharp, and gone by the bottom edge: the card's glass shows through where the text sits. */
+  /* The caption's gradient fades this image at the actual overlap with the text. */
   .partner-image {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    mask-image: linear-gradient(to bottom, #000 20%, transparent 85%);
     transition: transform 0.3s;
   }
 
@@ -191,7 +190,15 @@
     gap: 0.35rem;
     margin-top: calc(-1 * var(--partner-overlap));
     padding: 0 1rem 0.875rem;
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+    background-color: var(--primary-caption-fill);
+  }
+
+  .partner-body::before {
+    content: '';
+    position: absolute;
+    inset: -1.5rem 0 100%;
+    background: linear-gradient(transparent, var(--primary-caption-fill));
+    pointer-events: none;
   }
 
   .partner-name {

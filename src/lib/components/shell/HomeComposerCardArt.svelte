@@ -1,13 +1,11 @@
 <script lang="ts">
   /**
    * VECTOR HOME-CARD ART FOR THE COMPOSER: a crisp miniature of the Pro View Composer drawn
-   * directly in SVG with the App's live theme variables and `composerGridPalette`, so beat columns,
+   * directly in SVG with the App's theme variables, so beat columns,
    * column/bar grooves, inert-row hatches, notes, layers, and background images all match every
    * theme (including near-black, light, and custom themes).
    */
   import { game } from '$game';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
-  import { composerGridPalette } from '$cmp/pages/Composer/composerGridPalette';
 
   let {
     backgroundImage = '',
@@ -18,27 +16,6 @@
 
   const uid = $props.id();
   const isFramed = game.features.hasNoteFrame;
-
-  // Live PixiJS grid palette derived from the active theme's primary colour.
-  const palette = $derived.by(() => {
-    const primary = ThemeProvider.get('primary');
-    const grid = composerGridPalette(primary);
-    const stripBg = ThemeProvider.layer('primary', 0.12);
-    return {
-      light: grid.light.hex(),
-      dark: grid.dark.hex(),
-      lineLight: grid.line(grid.light, false).hex(),
-      lineDark: grid.line(grid.dark, false).hex(),
-      barLight: grid.line(grid.light, true).hex(),
-      barDark: grid.line(grid.dark, true).hex(),
-      hatchLight: grid.inertRow(grid.light).hex(),
-      hatchDark: grid.inertRow(grid.dark).hex(),
-      stripBg: stripBg.hex(),
-      stripInert: grid.inertRow(stripBg).hex(),
-      stripEdge: grid.line(stripBg).hex(),
-      canvasOpacity: Math.max(primary.alpha(), 0.8),
-    };
-  });
 
   // Canvas & grid geometry inside viewBox 0 0 1440 610 (rows 290..900 of a 1440x900 desktop screen).
   const canvasX = 172;
@@ -201,7 +178,14 @@
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <line x1="0" y1="0" x2="0" y2="7" stroke={palette.hatchLight} stroke-width="1.6" />
+          <line
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="7"
+            stroke="var(--composer-preview-hatch-light)"
+            stroke-width="1.6"
+          />
         </pattern>
         <pattern
           id={`${uid}-hatch-dark`}
@@ -210,7 +194,14 @@
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <line x1="0" y1="0" x2="0" y2="7" stroke={palette.hatchDark} stroke-width="1.6" />
+          <line
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="7"
+            stroke="var(--composer-preview-hatch-dark)"
+            stroke-width="1.6"
+          />
         </pattern>
       </defs>
 
@@ -360,9 +351,15 @@
       </g>
 
       <!-- Main Pro View piano roll canvas -->
-      <g clip-path={`url(#${uid}-canvas)`} opacity={palette.canvasOpacity}>
+      <g clip-path={`url(#${uid}-canvas)`} opacity="var(--composer-preview-opacity)">
         <!-- Base canvas fill -->
-        <rect x={canvasX} y={canvasY} width={canvasW} height={canvasH} fill={palette.dark} />
+        <rect
+          x={canvasX}
+          y={canvasY}
+          width={canvasW}
+          height={canvasH}
+          fill="var(--composer-preview-beat-dark)"
+        />
 
         <!-- Alternating beat bands (4 columns per beat) -->
         {#each beatIndices as beatIdx (beatIdx)}
@@ -374,7 +371,7 @@
             y={canvasY}
             width={bw}
             height={canvasH}
-            fill={isLight ? palette.light : palette.dark}
+            fill={isLight ? 'var(--composer-preview-beat-light)' : 'var(--composer-preview-beat-dark)'}
           />
         {/each}
 
@@ -400,25 +397,25 @@
         {#each colIndices as cIdx (cIdx)}
           {@const lx = gridX + (cIdx + 1) * colW}
           {@const isBar = (cIdx + 1) % 4 === 0}
-          {@const isLight = Math.floor(cIdx / 4) % 2 === 1}
+          {@const beat = Math.floor(cIdx / 4) % 2 === 1 ? 'light' : 'dark'}
           <line
             x1={lx}
             y1={canvasY}
             x2={lx}
             y2={canvasH}
-            stroke={isBar
-              ? isLight
-                ? palette.barLight
-                : palette.barDark
-              : isLight
-                ? palette.lineLight
-                : palette.lineDark}
+            stroke={`var(--composer-preview-${isBar ? 'bar' : 'line'}-${beat})`}
             stroke-width={isBar ? 1.8 : 1}
           />
         {/each}
 
         <!-- Pitch strip on left of canvas -->
-        <rect x={canvasX} y={canvasY} width={stripW} height={canvasH} fill={palette.stripBg} />
+        <rect
+          x={canvasX}
+          y={canvasY}
+          width={stripW}
+          height={canvasH}
+          fill="var(--composer-preview-strip)"
+        />
         {#each pitchRows as pr, rIdx (rIdx)}
           {#if pr.inert}
             <rect
@@ -426,7 +423,7 @@
               y={canvasY + rIdx * rowH}
               width={stripW}
               height={rowH}
-              fill={palette.stripInert}
+              fill="var(--composer-preview-strip-inert)"
               opacity="0.35"
             />
           {/if}
@@ -448,7 +445,7 @@
           y1={canvasY}
           x2={gridX}
           y2={canvasH}
-          stroke={palette.stripEdge}
+          stroke="var(--composer-preview-strip-edge)"
           stroke-width="1.2"
         />
 

@@ -67,8 +67,7 @@
   .bottom-right-text {
     text-align: center;
     width: 100%;
-    color: var(--background-text);
-    text-shadow: rgb(51, 51, 51) 0px 1px 5px;
+    color: var(--tempo-panel-text);
     font-size: 0.8rem;
   }
 

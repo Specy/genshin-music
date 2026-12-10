@@ -448,16 +448,23 @@
      light, as a shadow taller or stronger read as one (the owner, 2026-12-09). Both only while it is held:
      the folder's place in the scroller is a view timeline, held being its top above the
      scroller's (`exit-crossing`), and they come in over the first 0.75rem of it, as the songs
-     begin to pass under. The folder clips what it draws (`overflow: clip`, which leaves the
-     scroller the sticky one's), so the fade goes with the header when the folder's end pushes it
-     away, rather than lying over the next folder. Where a browser has no scroll-driven animations,
-     neither is drawn, and the header is held as it is. */
+     begin to pass under. As the folder's end nears the top (its last 4rem, more than a held
+     header and its fade), the folder clips what it draws (`overflow: clip`, which leaves the
+     scroller the sticky one's), so the fade goes with the header when that end pushes it away,
+     rather than lying over the next folder. Only then: the rest of the time a song's tooltip shows
+     past the folder's edge (the user, 2026-12-10). Where a browser has no scroll-driven
+     animations, neither is drawn, and the header is held as it is. */
   @supports (animation-timeline: view()) {
     .folder {
-      overflow: clip;
       view-timeline-name: --song-folder;
       view-timeline-axis: block;
       view-timeline-inset: 0;
+    }
+
+    .folder:has(> .folder-header-sticky) {
+      animation: folder-ending linear;
+      animation-timeline: --song-folder;
+      animation-range: exit-crossing calc(100% - 4rem) exit-crossing 100%;
     }
 
     .folder-header-sticky::before,
@@ -511,6 +518,13 @@
     }
     to {
       opacity: 1;
+    }
+  }
+
+  @keyframes folder-ending {
+    from,
+    to {
+      overflow: clip;
     }
   }
 

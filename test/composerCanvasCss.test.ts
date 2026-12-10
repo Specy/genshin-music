@@ -591,8 +591,13 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //is shrink-to-fit and covers the song name it prints and nothing else.
         expect(info.get('width')).toBeUndefined()
         expect(info.get('padding-left')).toBe('calc(4rem + 0.5vw)')
-        //...and the text keeps the contrast the base rule gives it everywhere else
-        expect(declarationsOf('.song-info div').get('text-shadow')).toBe('rgb(51 51 51) 0px 1px 5px')
+        //The contrast sits outside the title's ellipsis and leaves the canvas reachable.
+        expect(declarationsOf('.song-info-content').get('flex-direction')).toBe('inherit')
+        const veil = declarationsOf(
+            '.song-info-pro .song-info-content::before,\n.has-background-image .song-info-content::before'
+        )
+        expect(veil.get('background-color')).toBe('var(--background-caption-fill)')
+        expect(veil.get('pointer-events')).toBe('none')
         //the one band plus the grid's own padding IS the inset, with nothing else in it
         expect(0.2 * 16 * 2 + PRO_KEYBOARD_SLIVER_PX).toBe(PRO_INSET)
     })
@@ -617,7 +622,7 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //column has ~374px and the tools alone wanted 5x64 - the tempo buttons covered the View
         //Lock. As the sixth row of the same grid the two cannot overlap at any height.
         const tools = declarationsOf('.composer-grid-pro .buttons-composer-wrapper-right')
-        expect(tools.get('grid-template-rows')).toBe('repeat(4, minmax(0, 8rem)) 1fr')
+        expect(tools.get('grid-template-rows')).toBe('repeat(4, minmax(0, 1fr)) auto')
         //...which needs the column's height to be DEFINITE, or the six rows would make the row it
         //sits in taller than the window instead of the tools shrinking. THE CAP IS ITS OWN ROW
         //(user revision 2026-08-22): it was `calc(100vh - 0.4rem)`, the grid's content box worked
@@ -636,10 +641,11 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         expect(COMPOSER).toContain(
             `style="height:{proView ? '100%' : 'fit-content'};width:100%"`
         )
-        //the same six rows below the breakpoint, with the smaller cap that block already had
-        expect(mediaBlock(`only screen and (max-width: ${COMPOSER_MOBILE_MAX_WIDTH}px)`)).toContain(
-            'grid-template-rows: repeat(4, minmax(0, 4rem)) 1fr;'
-        )
+        //the same rows below the breakpoint: the tools fill down to the tempo slot (user revision
+        //2026-12-10), so there is no smaller cap for that block to restate
+        expect(
+            mediaBlock(`only screen and (max-width: ${COMPOSER_MOBILE_MAX_WIDTH}px)`)
+        ).not.toContain('.composer-grid-pro .buttons-composer-wrapper-right {')
         const tempo = declarationsOf('.composer-grid-pro .tempo-changers-wrapper')
         //`relative` in place of the base rule's `absolute`, which is what puts them IN the column
         //as a row of it rather than floating them into the window's corner

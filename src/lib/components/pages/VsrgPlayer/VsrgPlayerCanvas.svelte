@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
   import type { VsrgHitObject } from '$core/Songs/VsrgSong.svelte';
   import type { VsrgPlayerRenderer, VsrgPlayerCanvasSizes } from './VsrgPlayerRenderer';
   import type { VsrgKeyboardLayout } from './VsrgPlayerKeyboard.svelte';
@@ -14,10 +13,6 @@
   // `await import(...)` inside onMount below, which never runs during prerender. A static
   // import would pull pixi.js into the prerendered bundle and break it.
   //
-  // backgroundLayer10 below independently recomputes the identical formula VsrgPlayerRenderer.ts's
-  // own handleThemeChange uses for its own pixi-side background - duplicated deliberately
-  // (ThemeProvider is a global singleton either side can read directly) since nothing inside the
-  // pixi scene needs this DOM div's background color, and vice versa.
   interface VsrgPlayerCanvasProps {
     isPlaying: boolean;
     scrollSpeed: number;
@@ -62,7 +57,6 @@
   // of a run, and the count-in below is all that reads it.
   let timestamp = 0;
 
-  const backgroundLayer10 = $derived(ThemeProvider.layer('background', 0.18, 0.06).hex());
   // The count-in's number, or null once the first note has started to fall. The renderer's
   // callback assigns it on every frame, and an assignment of the number already shown - every
   // frame but the few where it steps - changes nothing and schedules no update. Derived as well,
@@ -120,11 +114,7 @@
   });
 </script>
 
-<div
-  class="vsrg-player-canvas box-shadow"
-  style="background-color:{backgroundLayer10}"
-  bind:this={wrapperEl}
->
+<div class="vsrg-player-canvas box-shadow" bind:this={wrapperEl}>
   {#if countdownTime !== null}
     <VsrgPlayerCountDown time={countdownTime} />
   {/if}
@@ -144,7 +134,8 @@
     /* height: 190vh; magic number */
     height: 100vh;
     max-width: 35rem;
-    background-color: var(--background-darken-10);
+    background-color: var(--vsrg-playfield);
+    color: var(--vsrg-playfield-text);
     border-left: solid 2px var(--secondary);
     border-right: solid 2px var(--secondary);
     /* transform-origin: bottom;

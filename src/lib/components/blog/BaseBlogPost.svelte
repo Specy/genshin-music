@@ -283,7 +283,6 @@
 
   :global(.blog-title) {
     text-align: center;
-    text-shadow: 0.1rem 0.1rem 0.3rem rgba(0, 0, 0, 0.6);
     user-select: text;
   }
 
@@ -318,14 +317,13 @@
     mask: linear-gradient(black, transparent);
   }
 
-  /* Blur and the page's colour, both growing toward the bottom, behind the title. Two-stop ramps
-     like the fade above: the fade takes them back out at the bottom edge, so they leave no band. */
+  /* Bring the page's colour in behind the title. The image layer's mask fades it at the bottom. */
   .blog-image-mask {
     z-index: 2;
     backdrop-filter: blur(8px);
     position: absolute;
-    mask: linear-gradient(transparent, black);
-    background: linear-gradient(rgba(var(--background-rgb), 0), rgba(var(--background-rgb), 1));
+    mask: linear-gradient(transparent, black 62%);
+    background: var(--background-caption-fill);
     width: 100%;
     height: 100%;
     top: 0;

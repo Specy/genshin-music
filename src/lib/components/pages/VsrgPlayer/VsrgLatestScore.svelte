@@ -13,7 +13,10 @@
   // `rotate(${angle}deg)` (no scale() token) - both render identically since CSS transform
   // defaults to scale(1) with no scale() function present.
   let styleTransform = $state('rotate(0) scale(1)');
-  let styleColor = $state('var(--primary-text)');
+  let styleColor = $state('var(--vsrg-playfield-text)');
+  const judgmentColor = $derived(
+    `color-mix(in srgb, ${VSRG_SCORE_COLOR_MAP[data.type].trim()}, var(--vsrg-playfield-text) var(--vsrg-judgment-text-mix))`
+  );
 
   onMount(() => {
     let lastTimeout: Timer = 0;
@@ -47,7 +50,7 @@
     // TypeScript's narrowing from the guard above doesn't carry into the untrack() closure below.
     const el = ref;
     const angle = Math.floor(Math.random() * 25 - 12.5);
-    const newColor = VSRG_SCORE_COLOR_MAP[data.type];
+    const newColor = judgmentColor;
     untrack(() => {
       el.animate(
         [
@@ -107,7 +110,7 @@
     z-index: 1;
     pointer-events: none;
     font-weight: bold;
-    text-shadow: 0 0 0.5rem #252525;
+    text-shadow: 0 0 0.22em var(--vsrg-playfield);
   }
 
   /* the judgment now takes the slot the combo vacated. Still a fixed-width centred box rather than
@@ -131,11 +134,11 @@
   }
 
   .vsrg-floating-timing-early {
-    color: #8ec5ff;
+    color: color-mix(in srgb, #8ec5ff, var(--vsrg-playfield-text) var(--vsrg-judgment-text-mix));
   }
 
   .vsrg-floating-timing-late {
-    color: #ffb26b;
+    color: color-mix(in srgb, #ffb26b, var(--vsrg-playfield-text) var(--vsrg-judgment-text-mix));
   }
 
   /* the column's own top-left corner, which is only addressable from inside the canvas wrapper */

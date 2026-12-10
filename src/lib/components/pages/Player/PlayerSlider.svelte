@@ -204,7 +204,6 @@
     transform: translate(-100%, -50%);
     color: var(--accent);
     position: absolute;
-    text-shadow: rgba(0, 0, 0, 0.4) 0px 2px 4px;
   }
 
   .two-way-slider-thumb svg {

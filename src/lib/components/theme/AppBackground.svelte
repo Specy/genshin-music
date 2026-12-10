@@ -13,7 +13,11 @@
   );
 </script>
 
-<div class="app bg-image" style="background-image:url({backgroundImage})">
+<div
+  class="app bg-image"
+  class:has-background-image={Boolean(backgroundImage)}
+  style="background-image:url({backgroundImage})"
+>
   {@render children()}
 </div>
 

@@ -2255,9 +2255,30 @@ select {
   z-index: 1;
 }
 
-.song-info div {
+.song-info-content {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: inherit;
+  align-items: inherit;
+  gap: inherit;
+}
+
+.song-info-content > div {
   max-width: 23vw;
-  text-shadow: rgb(51 51 51) 0px 1px 5px;
+}
+
+/* Paint behind the whole readout so the title's ellipsis can clip its own content. */
+.song-info-pro .song-info-content::before,
+.has-background-image .song-info-content::before {
+  content: '';
+  position: absolute;
+  inset: -0.0625rem -0.25rem;
+  z-index: -1;
+  border-radius: 0.25rem;
+  background-color: var(--background-caption-fill);
+  box-shadow: 0 0 0.375rem 0.1875rem var(--background-caption-fill);
+  pointer-events: none;
 }
 
 .top-panel-composer {
@@ -2441,7 +2462,7 @@ select {
 .tempo-changers-wrapper {
   position: absolute;
   color: var(--icon-color);
-  background-color: var(--primary-darken-10);
+  background-color: var(--tempo-panel-fill);
   padding: 0.2rem;
   right: 0.2rem;
   border-radius: 0.3rem;
@@ -2583,16 +2604,14 @@ select {
 
 .composer-grid-pro .buttons-composer-wrapper-right {
   /* FOUR TOOLS AND THE TEMPO SLOT (the add-page tool moved onto the canvas, past the last column).
-     The tools are capped rather than `1fr`: the row this column is stretched to is the full-height
-     canvas here, so equal fractions would make every tool ~200px tall on a 1080p window. 8rem is
-     what `repeat(4, 1fr)` came out as over the Compressed View's 45vh card when that column held
-     four tools, so the buttons keep the size they have always had and the column packs from the
-     top.
+     THE TOOLS FILL THE COLUMN DOWN TO THE TEMPO CHANGERS (user revision 2026-12-10). They were
+     capped at 8rem and packed from the top, which left a band of empty column between the View
+     Lock and the tempo slot on any tall window; now the four share whatever the slot leaves, so
+     the column reads as one stack from the window's top to its bottom, as the Compressed View's
+     `repeat(3, 1fr)` does over its card.
 
-     THE LAST ROW IS THE TEMPO CHANGERS' (phase E). `1fr` and not `auto` so it also swallows the
-     column's leftover height and holds them against its bottom edge; because a `1fr` row's minimum
-     is still its content, they keep their own height on a short window and the four `minmax(0, …)`
-     tools shrink toward them instead of being covered by them.
+     THE LAST ROW IS THE TEMPO CHANGERS' (phase E), `auto`: its content's own height, always, so
+     on a short window the four `minmax(0, 1fr)` tools shrink toward it instead of covering it.
 
      ...WHICH NEEDS THE COLUMN'S HEIGHT TO BE DEFINITE, and that is what the cap is for. With the
      tempo slot IN FLOW the column's own content would otherwise size the flex row it sits in, and
@@ -2609,15 +2628,22 @@ select {
      in - and the `min-height: 0` on that row's grid item below is what makes the row a plain `1fr`
      rather than something the content can grow. The tempo changers still sit at the window's bottom
      and the canvas still ends higher, above the sliver. */
-  grid-template-rows: repeat(4, minmax(0, 8rem)) 1fr;
+  grid-template-rows: repeat(4, minmax(0, 1fr)) auto;
   max-height: 100%;
+  /* ABOVE THE KEYBOARD'S TAP STRIP (`.composer-keyboard-sliver`, z-index 2), which spans the
+     window's whole bottom band and so lay over the last tempo changer: a tap on it raised the
+     keyboard instead of setting the tempo. The z-index is the COLUMN's and not the tempo row's, so
+     the tools' tooltips (2, inside this context) still hang over the tempo buttons - see
+     `.composer-grid-pro .tempo-changers-wrapper`. Under the raised sheet (6) as before. */
+  position: relative;
+  z-index: 3;
 }
 
 /* THE CANVAS' ROW IS THE GRID'S LEFTOVER HEIGHT, FULL STOP - the other half of the scroll fix
    above. A grid item's automatic minimum size is its content's, so the tool column beside the
    canvas could make the `1fr` row taller than the free space the grid had for it, and a grid taller
    than the window is a window that scrolls. Zero here says the row is what `1fr` resolved to and
-   the column shrinks its five capped tool rows to fit (that is what `minmax(0, 8rem)` is for),
+   the column shrinks its four tool rows to fit (that is what `minmax(0, 1fr)` is for),
    which is the behaviour phase E designed and this is what makes it true at every window height. */
 .composer-grid-pro .top-panel-composer {
   min-height: 0;
@@ -2821,9 +2847,7 @@ select {
 
    A ROW AND NOT A COLUMN, which is the shape kept from that round: the name and the time sit side
    by side rather than stacked, so it covers one line of canvas instead of two. `left`/`width`
-   replace the base rule's corner offset so it spans the window, with the text kept clear of the
-   sidebar by the padding, and `.song-info div`'s own text-shadow is what keeps it legible over
-   whatever rows are under it.
+   move the readout clear of the sidebar. Its content paints a small veil over the underlying grid.
 
    NO z-index, deliberately: the sheet (6) and its sliver (7) are ABOVE this, so raising the
    keyboard covers the song's name rather than printing it over the keys. Being covered is fine for
@@ -2933,7 +2957,7 @@ select {
   .tools-button {
     padding: 0.4rem 0.8rem;
   }
-  .song-info div {
+  .song-info-content > div {
     max-width: 20vw;
   }
 
@@ -2999,23 +3023,17 @@ select {
   }
 
   /* THE PRO VIEW ON A PHONE. The bottom-sheet idiom needs nothing here - it is already what a
-     phone expects - so this is the ONE place the desktop numbers do not carry over: the tools
-     column's buttons are `flex: 1; width: 100%` in this block and its four rows would otherwise be
-     a quarter of the window each. The last row is the tempo slot's, exactly as on the desktop side.
-
-     4rem IS A CAP AND NOT A SIZE, which is what makes this survive a landscape phone: at 850x420
-     the column has ~374px for four tools and the tempo slot's ~148, so the tools resolve to ~53px
-     each rather than overflowing into it.
+     phone expects - and the tools column's rows carry over from the desktop rule unchanged: the
+     four tools share what the tempo slot leaves (user revision 2026-12-10), so a landscape phone
+     (850x420) gets ~56px tools over the slot's ~148 and a tall one gets taller tools, with nothing
+     to cap.
 
      `--pro-sliver-height` is deliberately NOT re-declared here, tempting as a fatter thumb target
      is: composerCanvasGeometry takes that band off the canvas' height as a build-time constant, and
      a viewport-width-dependent value would make the canvas and the sheet overlap by the difference
-     at exactly the widths where the least room is going spare. */
-  .composer-grid-pro .buttons-composer-wrapper-right {
-    grid-template-rows: repeat(4, minmax(0, 4rem)) 1fr;
-  }
+     at exactly the widths where the least room is going spare.
 
-  /* THE SCRIM'S BAND ON A PHONE (user revision): the same two terms as on the desktop side, with
+     THE SCRIM'S BAND ON A PHONE (user revision): the same two terms as on the desktop side, with
      THIS block's widths in them - `.composer-left-control` is 5.4rem here, and `.tool` is
      `width: 100%`, so the tools column is whatever the canvas leaves of the row rather than a
      stated width and there is nothing to subtract on that side. The band runs to the grid's own
@@ -3140,6 +3158,9 @@ select {
   --glass-hover: color-mix(in srgb, var(--primary-lighten-20) 92%, transparent);
   /* the see-through fill itself, for anything drawn as glass (`.glass`, `.glass-fill`) */
   --glass-fill: rgba(var(--primary-rgb), var(--glass-opacity));
+  /* Match the text color on the page or card, including a saved theme's first paint. */
+  --background-caption-fill: rgba(var(--background-rgb), 0.94);
+  --primary-caption-fill: rgba(var(--primary-rgb), 0.94);
   --inner-tile: var(--primary-darken-20);
   --floating-bar: color-mix(in srgb, var(--background-darken-20) 94%, transparent);
   --text-quiet: color-mix(in srgb, currentColor 80%, transparent);

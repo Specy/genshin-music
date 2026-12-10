@@ -2401,8 +2401,14 @@ function expectedTimeline(context: Context, geometry: Geometry): PaintedScene['t
                 timelineHeight,
             ])
         }
+        //the theme's composer accent taken light or dark, whichever stands out more against
+        //`primary` (both views)
+        const primary = ThemeProvider.get('primary')
+        const accent = ThemeProvider.get('composer_accent')
+        const light = accent.lightness(Math.max(accent.lightness(), 60))
+        const dark = accent.lightness(Math.min(accent.lightness(), 34))
         ops.push(['fill', {
-            color: ThemeProvider.get('composer_accent').rotate(20).darken(0.5).rgb().rgbNumber(),
+            color: (primary.contrast(light) >= primary.contrast(dark) ? light : dark).rgbNumber(),
             alpha: 1,
         }])
         content.push(expectedGraphicsChild(0, 0, ops))
@@ -9214,6 +9220,11 @@ describe('the Column Ruler', () => {
         const ticks = content
             ? (content.children[1] as unknown as {ops: unknown[][], clears: number})
             : null
+        //THE BREAKPOINT MARKS are the band's LAST child, after the playhead's flag, so they draw
+        //over it (2026-12-10) - not one of the content's
+        const breakpointFlags = band
+            ? (band.children[3] as unknown as {ops: [string, number[]][]})
+            : null
 
         const geometry = () => {
             if (!reported) throw new Error('the renderer reported no geometry')
@@ -9295,6 +9306,9 @@ describe('the Column Ruler', () => {
             labelStep,
             drawnColumns,
             tickMarks,
+            breakpointColumns: () => (breakpointFlags?.ops ?? [])
+                .filter(([op]) => op === 'poly')
+                .map(([, points]) => points[0] / columnWidth()),
             printedLabels,
             labelInks,
             bandY: () => band?.y ?? null,
@@ -9535,13 +9549,38 @@ describe('the Column Ruler', () => {
                     //left-anchored a gutter right of its own tick, so the reading names the mark it
                     //stands beside and nothing is ever printed left of column 0's tick
                     x: index * columnWidth + LABEL_GUTTER,
-                    y: COLUMN_RULER_HEIGHT / 2,
+                    y: 7,
                     alpha: LABEL_ALPHA,
                 }))
             )
             //the fixture carries a tempo changer at column 5, so these readings are NOT a constant
             //multiple of the column index and a renderer that ignored the changers would differ
             expect(new Set(harness.printedLabels().map(label => label.text)).size).toBe(labelled.length)
+        } finally {
+            harness.destroy()
+        }
+    })
+
+    it('updates ruler flags for stored breakpoints and keeps the fixed endpoints', async () => {
+        const harness = await mountRuler({selected: 0})
+        try {
+            const visibleBreakpoints = () => expectedBreakpoints(harness.song)
+                .filter(index => harness.drawnColumns().includes(index))
+            expect(harness.breakpointColumns()).toEqual(visibleBreakpoints())
+            expect(harness.breakpointColumns()).toContain(0)
+
+            harness.song.toggleBreakpoint(4)
+            harness.push()
+            expect(harness.breakpointColumns()).toContain(4)
+            harness.song.toggleBreakpoint(4)
+            harness.push()
+            expect(harness.breakpointColumns()).not.toContain(4)
+
+            const end = harness.song.columns.length - 1
+            harness.selectColumn(end)
+            harness.push()
+            expect(harness.breakpointColumns()).toEqual(visibleBreakpoints())
+            expect(harness.breakpointColumns()).toContain(end)
         } finally {
             harness.destroy()
         }
@@ -9729,25 +9768,40 @@ describe('the Column Ruler', () => {
                     harness.xOfColumn(hovered) - harness.columnWidth() / 2,
                     6
                 )
-                //THE SAME SHAPE THE PLAYHEAD'S FLAG IS, at a lower alpha: a rounded-top rectangle
+                //THE PLAYHEAD'S FLAG at a lower alpha, with its foot rounded as well: a rectangle
                 //filling the band, drawn at the Graphics' OWN ORIGIN so that moving it costs an `x`
                 //write rather than a GraphicsContext rebuild - viewportGraphics' own trade. ONE
-                //closed subpath, traced by hand: `roundRect` rounds all four corners and squaring
-                //the bottom pair with a second primitive would overlap it, which pixi blends TWICE
-                //(see drawColumnRulerFlags). The bottom edge is square because it is a SEAM - the
-                //playhead's own arrowhead continues out of the band there.
-                const flagShape = [
-                    ['moveTo', -FLAG_HALF_WIDTH, COLUMN_RULER_HEIGHT],
-                    ['lineTo', -FLAG_HALF_WIDTH, FLAG_CORNER_RADIUS],
-                    ['quadraticCurveTo', -FLAG_HALF_WIDTH, 0, -FLAG_HALF_WIDTH + FLAG_CORNER_RADIUS, 0],
-                    ['lineTo', FLAG_HALF_WIDTH - FLAG_CORNER_RADIUS, 0],
-                    ['quadraticCurveTo', FLAG_HALF_WIDTH, 0, FLAG_HALF_WIDTH, FLAG_CORNER_RADIUS],
-                    ['lineTo', FLAG_HALF_WIDTH, COLUMN_RULER_HEIGHT],
-                    ['closePath'],
-                    ['fill', {color: ThemeProvider.get('accent').rgbNumber(), alpha: FLAG_SHAPE_ALPHA}],
+                //closed subpath each, traced by hand: `roundRect` plus a squaring second primitive
+                //would overlap, which pixi blends TWICE (see drawColumnRulerFlags). The playhead's
+                //bottom edge is square because it is a SEAM - its own arrowhead continues out of the
+                //band there; the ghost has no arrowhead, so its bottom corners are rounded too.
+                const H = COLUMN_RULER_HEIGHT
+                const R = FLAG_CORNER_RADIUS
+                const W = FLAG_HALF_WIDTH
+                const fill = ['fill', {color: ThemeProvider.get('accent').rgbNumber(), alpha: FLAG_SHAPE_ALPHA}]
+                const top = [
+                    ['lineTo', -W, R],
+                    ['quadraticCurveTo', -W, 0, -W + R, 0],
+                    ['lineTo', W - R, 0],
+                    ['quadraticCurveTo', W, 0, W, R],
                 ]
-                expect(harness.hoverOps()).toEqual(flagShape)
-                expect(harness.flagOps()).toEqual(flagShape)
+                expect(harness.flagOps()).toEqual([
+                    ['moveTo', -W, H],
+                    ...top,
+                    ['lineTo', W, H],
+                    ['closePath'],
+                    fill,
+                ])
+                expect(harness.hoverOps()).toEqual([
+                    ['moveTo', -W, H - R],
+                    ...top,
+                    ['lineTo', W, H - R],
+                    ['quadraticCurveTo', W, H, W - R, H],
+                    ['lineTo', -W + R, H],
+                    ['quadraticCurveTo', -W, H, -W, H - R],
+                    ['closePath'],
+                    fill,
+                ])
                 harness.leaveRuler()
                 expect(harness.hoverVisible()).toBe(false)
             } finally {

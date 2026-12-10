@@ -60,9 +60,9 @@
   {/if}
   <div
     class="theme-preview-row"
-    style="background-color:{Color(theme.data.background.value)
-      .fade(0.3)
-      .toString()};z-index:2;text-shadow:{image ? '0px 0px 10px rgba(0,0,0,0.4)' : 'none'}"
+    style:background-color={image
+      ? Color(theme.data.background.value).alpha(0.94).toString()
+      : undefined}
   >
     <div class="text-ellipsis" style="z-index:2;padding:0.4rem 0.2rem">
       {theme.other.name}
@@ -150,6 +150,7 @@
   }
 
   .theme-preview-row {
+    z-index: 2;
     display: flex;
     justify-content: space-between;
     padding: 0 0.4rem;

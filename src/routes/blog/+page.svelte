@@ -277,6 +277,7 @@
     overflow: hidden;
     border-top-left-radius: var(--control-radius);
     border-top-right-radius: var(--control-radius);
+    background-color: var(--primary-caption-fill);
   }
 
   :global(.blog-card-description) {
@@ -294,7 +295,6 @@
     z-index: 2;
     padding-bottom: 1.3rem;
     position: relative;
-    text-shadow: 1px 1px 0.2rem #000000;
   }
 
   :global(.blog-card:hover) {
@@ -317,6 +317,7 @@
     background-repeat: no-repeat;
     background-size: cover;
     filter: blur(3px);
+    opacity: 0.18;
     background-position: center;
     mask-image: linear-gradient(0deg, #00000000, rgba(0, 0, 0, 1));
     transition: transform 0.3s;

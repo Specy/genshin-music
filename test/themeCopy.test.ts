@@ -13,6 +13,7 @@ import {
     themeCopyKey,
 } from '../src/lib/components/theme/themeCopy'
 import ThemeVars from '../src/lib/components/theme/ThemeVars.svelte'
+import {composerGridPalette} from '../src/lib/components/pages/Composer/composerGridPalette'
 import {ThemeProvider} from '../src/lib/core/theme/ThemeProvider.svelte'
 import {APP_NAME} from '../src/lib/core/legacyConfig'
 
@@ -110,6 +111,9 @@ describe('ThemeVars', () => {
         expect(kept.v).toBe(1)
         expect(kept.css).toContain(`--primary:${ThemeProvider.get('primary').toString()} !important`)
         expect(kept.css).toContain('.theme-vars-root{--clicked-note:')
+        const grid = composerGridPalette(ThemeProvider.get('primary'))
+        expect(kept.css).toContain(`--composer-preview-beat-dark:${grid.dark.hex()} !important`)
+        expect(kept.css).toContain(`--composer-preview-hatch-light:${grid.inertRow(grid.light).hex()} !important`)
         expect(kept.color).toBe(ThemeProvider.get('primary').toString())
         unmount(mounted)
         target.remove()

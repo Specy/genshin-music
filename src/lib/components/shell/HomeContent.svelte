@@ -697,8 +697,8 @@
 
   /* THE TWO TOOL CARDS, side by side. Outside, each is a secondary button in glass (App.css's
      `.glass-fill` and `.bevel`, in the markup); inside, a screenshot of the tool fills it, anchored at
-     its bottom so the keyboard shows, and fades out down the card, so the card's own colour is behind
-     the words at its foot. */
+     its bottom so the keyboard shows. The caption fades into the card's colour above its first
+     line, even when a longer translation moves that line up into the picture. */
   .home-content {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -730,9 +730,7 @@
     }
   }
 
-  /* Fully there down to 36% of the card, gone by 73%: the screenshot reads as a picture of the tool
-     and the words below it sit on the card's plain colour. The picture is cropped from its top, the
-     owner's choice: the bottom of each screenshot (the keyboard) is the part worth seeing. */
+  /* The picture is cropped from its top so the keyboard at the bottom of the screenshot shows. */
   .home-content-background {
     position: absolute;
     inset: 0;
@@ -740,18 +738,17 @@
     background-size: cover;
     background-position: bottom center;
     background-repeat: no-repeat;
-    -webkit-mask-image: linear-gradient(to bottom, #000 36%, transparent 73%);
-    mask-image: linear-gradient(to bottom, #000 36%, transparent 73%);
   }
 
   .home-content-main {
     position: absolute;
-    inset: 0;
+    inset: auto 0 0;
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
     gap: 0.25rem;
-    padding: 0.75rem;
+    padding: 1.5rem 0.75rem 0.75rem;
+    border-radius: 0 0 var(--control-radius) var(--control-radius);
+    background: linear-gradient(transparent, var(--primary-caption-fill) 1.5rem);
   }
 
   .home-content-head {
@@ -759,22 +756,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-  }
-
-  /* The words carry a heavy shadow of the card's own deepest tone, a tight one under the letters and
-     a wide halo around them, so they stay legible where the screenshot has not quite faded out under
-     them, on any theme. The icon gets the same shadow as a filter (text-shadow does not reach SVG). */
-  .home-content-title,
-  .home-content-text {
-    /* the card's deepest tone pushed a further 35% toward black, fully opaque; the stacked layers
-       compound into a dense halo with a crisp edge under each letter */
-    --home-text-shadow-tone: color-mix(in srgb, var(--primary-darken-20) 65%, black);
-    text-shadow:
-      0 1px 1px var(--home-text-shadow-tone),
-      0 0 3px var(--home-text-shadow-tone),
-      0 0 6px var(--home-text-shadow-tone),
-      0 0 12px var(--home-text-shadow-tone),
-      0 0 18px var(--home-text-shadow-tone);
   }
 
   .home-content-title {
@@ -790,9 +771,6 @@
   .home-content-title :global(.home-content-title-icon) {
     flex-shrink: 0;
     font-size: 1.1rem;
-    filter: drop-shadow(0 1px 1px var(--home-text-shadow-tone))
-      drop-shadow(0 0 4px var(--home-text-shadow-tone))
-      drop-shadow(0 0 10px var(--home-text-shadow-tone));
   }
 
   .home-content-text {
@@ -813,7 +791,6 @@
     font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.04em;
-    text-shadow: none;
   }
 
   .home-welcome {
