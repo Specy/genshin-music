@@ -909,7 +909,13 @@
       "change_keybinds": "キーバインドを変更",
       "composer_shortcuts": "コンポーザーショートカット",
       "vsrg_composer_shortcuts": "VSRGコンポーザーショートカット",
-      "player_shortcuts": "演奏と練習のショートカット"
+      "player_shortcuts": "演奏と練習のショートカット",
+      "community_and_support": "コミュニティとサポート",
+      "player_guide": "演奏と練習ガイド",
+      "player_guide_description": "曲を弾いたり、セクションを練習したり、演奏を録音したりできます。",
+      "composer_guide": "コンポーザーガイド",
+      "composer_guide_description": "コンポーザーで曲を作成して編集します。",
+      "edit_shortcuts": "ショートカットを編集"
     }
   },
   "shortcuts": {
@@ -2265,5 +2271,15 @@
     "cant_share": "この曲は共有できません",
     "sharing_stopped": "共有をやめました",
     "sharing_not_stopped": "共有をやめられませんでした"
+  },
+  "storage": {
+    "newer_title": "このバージョンは古くなっています",
+    "newer_text": "この端末で新しいバージョンのアプリが開かれました。あなたの曲は安全です。表示するには更新してください。",
+    "update": "更新",
+    "updating": "更新中…",
+    "update_offline": "更新をダウンロードできませんでした。接続を確認してから、もう一度お試しください。",
+    "failed_title": "曲を読み込めませんでした",
+    "failed_text": "曲は削除されていません。読み込むにはもう一度お試しください。",
+    "try_again": "再試行"
   }
 }

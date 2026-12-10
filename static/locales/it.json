@@ -917,7 +917,13 @@
       "change_keybinds": "Cambia le associazioni dei tasti",
       "composer_shortcuts": "Scorciatoie del compositore",
       "vsrg_composer_shortcuts": "Scorciatoie del compositore VSRG",
-      "player_shortcuts": "Scorciatoie di Suona ed esercitati"
+      "player_shortcuts": "Scorciatoie di Suona ed esercitati",
+      "community_and_support": "Comunità e supporto",
+      "player_guide": "Guida a Suona ed esercitati",
+      "player_guide_description": "Suona un brano, esercitati su una sezione o registra ciò che suoni.",
+      "composer_guide": "Guida al Compositore",
+      "composer_guide_description": "Scrivi e modifica brani nel Compositore.",
+      "edit_shortcuts": "Modifica scorciatoie"
     }
   },
   "shortcuts": {
@@ -2327,5 +2333,15 @@
     "cant_share": "Impossibile condividere il brano",
     "sharing_stopped": "Condivisione interrotta",
     "sharing_not_stopped": "Condivisione non interrotta"
+  },
+  "storage": {
+    "newer_title": "Questa versione non è aggiornata",
+    "newer_text": "Su questo dispositivo è stata aperta una versione più recente dell'app. I tuoi brani sono al sicuro. Aggiorna per vederli.",
+    "update": "Aggiorna",
+    "updating": "Aggiornamento…",
+    "update_offline": "Impossibile scaricare l'aggiornamento. Controlla la connessione, poi riprova.",
+    "failed_title": "Impossibile caricare i tuoi brani",
+    "failed_text": "Non sono stati eliminati. Riprova per caricarli.",
+    "try_again": "Riprova"
   }
 }

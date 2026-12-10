@@ -913,7 +913,13 @@
       "change_keybinds": "Tuş düzenini değiştir.",
       "composer_shortcuts": "Besteleyici kısayolları.",
       "vsrg_composer_shortcuts": "Vsrg besteleyici kısayolları.",
-      "player_shortcuts": "Çal ve Pratik Yap kısayolları"
+      "player_shortcuts": "Çal ve Pratik Yap kısayolları",
+      "community_and_support": "Topluluk ve destek",
+      "player_guide": "Çal ve Pratik Yap rehberi",
+      "player_guide_description": "Bir şarkı çalın, bir bölümde pratik yapın veya çaldıklarınızı kaydedin.",
+      "composer_guide": "Besteleyici rehberi",
+      "composer_guide_description": "Besteleyicide şarkılar yazın ve düzenleyin.",
+      "edit_shortcuts": "Kısayolları düzenle"
     }
   },
   "shortcuts": {
@@ -2296,5 +2302,15 @@
     "cant_share": "Bu şarkı paylaşılamıyor",
     "sharing_stopped": "Paylaşım durduruldu",
     "sharing_not_stopped": "Paylaşım durdurulamadı"
+  },
+  "storage": {
+    "newer_title": "Bu sürüm güncel değil",
+    "newer_text": "Bu cihazda uygulamanın daha yeni bir sürümü açıldı. Şarkılarınız güvende. Görmek için güncelleyin.",
+    "update": "Güncelle",
+    "updating": "Güncelleniyor…",
+    "update_offline": "Güncelleme indirilemedi. Bağlantınızı kontrol edin, ardından tekrar deneyin.",
+    "failed_title": "Şarkılarınız yüklenemedi",
+    "failed_text": "Silinmediler. Yüklemek için tekrar deneyin.",
+    "try_again": "Tekrar dene"
   }
 }

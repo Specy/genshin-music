@@ -746,8 +746,9 @@ After phase 2 ships, a tab still on this build fails to open the database (F4). 
   - Both are drawn over the "rotate your device" screen (owner, 2026-12-10). The cover is a foremost dialog
     (`DialogModal.foremost`, new in `DialogFrame`): over that screen and over every other frame, and it keeps the
     focus when a question opens under it. The notice is lifted over that screen only while that screen is up.
-  - **Still open (R11):** the eight strings are wired in English only, in the wording recommended below, and the
-    eleven other languages fall back to English until the owner has chosen.
+  - **Wording (R11):** the owner kept the wording below on 2026-12-10, and the eight strings were translated into
+    the eleven other languages the same day (by Antigravity on Gemini 4 Hydrogen, each checked against the file's
+    own words for the App, songs, update and try again).
     - Heading: "This version is out of date" / "Update to see your songs" / "Update needed".
     - Text: "A newer version of the App has been opened on this device. Your songs are safe. Update to see them."
       / "This is an older version of the App. Your songs are safe. Update to see them." / "Your songs are safe, but

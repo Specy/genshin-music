@@ -909,7 +909,13 @@
       "change_keybinds": "Ubah keybinds",
       "composer_shortcuts": "Pintasan komposer",
       "vsrg_composer_shortcuts": "Pintasan komposer Vsrg",
-      "player_shortcuts": "Pintasan Bermain & Berlatih"
+      "player_shortcuts": "Pintasan Bermain & Berlatih",
+      "community_and_support": "Komunitas dan dukungan",
+      "player_guide": "Panduan Bermain & Berlatih",
+      "player_guide_description": "Mainkan lagu, latih satu bagian, atau rekam permainan Anda.",
+      "composer_guide": "Panduan Komposer",
+      "composer_guide_description": "Tulis dan edit lagu di Komposer.",
+      "edit_shortcuts": "Ubah pintasan"
     }
   },
   "shortcuts": {
@@ -2265,5 +2271,15 @@
     "cant_share": "Lagu ini tidak bisa dibagikan",
     "sharing_stopped": "Berhenti dibagikan",
     "sharing_not_stopped": "Gagal berhenti membagikan"
+  },
+  "storage": {
+    "newer_title": "Versi ini sudah usang",
+    "newer_text": "Versi Aplikasi yang lebih baru telah dibuka di perangkat ini. Lagu Anda aman. Perbarui untuk melihatnya.",
+    "update": "Perbarui",
+    "updating": "Memperbarui…",
+    "update_offline": "Pembaruan tidak dapat diunduh. Periksa koneksi Anda, lalu coba lagi.",
+    "failed_title": "Tidak dapat memuat lagu Anda",
+    "failed_text": "Lagu Anda tidak dihapus. Coba lagi untuk memuatnya.",
+    "try_again": "Coba lagi"
   }
 }

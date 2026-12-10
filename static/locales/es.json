@@ -917,7 +917,13 @@
       "change_keybinds": "Cambiar la asignación de teclas",
       "composer_shortcuts": "Atajos de compositor",
       "vsrg_composer_shortcuts": "Atajos del compositor VSRG",
-      "player_shortcuts": "Atajos de Tocar y practicar"
+      "player_shortcuts": "Atajos de Tocar y practicar",
+      "community_and_support": "Comunidad y apoyo",
+      "player_guide": "Guía de Tocar y practicar",
+      "player_guide_description": "Toca una canción, practica una sección o graba lo que tocas.",
+      "composer_guide": "Guía del Compositor",
+      "composer_guide_description": "Escribe y edita canciones en el Compositor.",
+      "edit_shortcuts": "Editar atajos"
     }
   },
   "shortcuts": {
@@ -2327,5 +2333,15 @@
     "cant_share": "No se puede compartir la canción",
     "sharing_stopped": "Se dejó de compartir",
     "sharing_not_stopped": "No se pudo dejar de compartir"
+  },
+  "storage": {
+    "newer_title": "Esta versión está desactualizada",
+    "newer_text": "Se abrió una versión más reciente de la app en este dispositivo. Tus canciones están a salvo. Actualiza para verlas.",
+    "update": "Actualizar",
+    "updating": "Actualizando…",
+    "update_offline": "No se pudo descargar la actualización. Comprueba tu conexión e inténtalo de nuevo.",
+    "failed_title": "No se pudieron cargar tus canciones",
+    "failed_text": "No se han eliminado. Inténtalo de nuevo para cargarlas.",
+    "try_again": "Reintentar"
   }
 }

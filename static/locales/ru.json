@@ -921,7 +921,13 @@
       "change_keybinds": "Change keybinds",
       "composer_shortcuts": "Composer shortcuts",
       "vsrg_composer_shortcuts": "Vsrg composer shortcuts",
-      "player_shortcuts": "Горячие клавиши раздела «Игра и практика»"
+      "player_shortcuts": "Горячие клавиши раздела «Игра и практика»",
+      "community_and_support": "Сообщество и поддержка",
+      "player_guide": "Руководство по разделу «Игра и практика»",
+      "player_guide_description": "Играйте мелодии, разучивайте разделы или записывайте свою игру.",
+      "composer_guide": "Руководство по Секвенсору",
+      "composer_guide_description": "Создавайте и редактируйте мелодии в Секвенсоре.",
+      "edit_shortcuts": "Изменить горячие клавиши"
     }
   },
   "shortcuts": {
@@ -2358,5 +2364,15 @@
     "cant_share": "Не удаётся поделиться мелодией",
     "sharing_stopped": "Доступ по ссылке закрыт",
     "sharing_not_stopped": "Доступ по ссылке не закрыт"
+  },
+  "storage": {
+    "newer_title": "Эта версия устарела",
+    "newer_text": "На этом устройстве открыта более новая версия приложения. Ваши мелодии в безопасности. Обновите приложение, чтобы увидеть их.",
+    "update": "Обновить",
+    "updating": "Обновление…",
+    "update_offline": "Не удалось скачать обновление. Проверьте подключение и попробуйте снова.",
+    "failed_title": "Не удалось загрузить ваши мелодии",
+    "failed_text": "Они не удалены. Попробуйте снова, чтобы загрузить их.",
+    "try_again": "Повторить"
   }
 }

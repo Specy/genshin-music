@@ -909,7 +909,13 @@
       "change_keybinds": "更改按键绑定",
       "composer_shortcuts": "作曲器快捷键",
       "vsrg_composer_shortcuts": "下落式音乐游戏作曲器快捷键",
-      "player_shortcuts": "演奏与练习快捷键"
+      "player_shortcuts": "演奏与练习快捷键",
+      "community_and_support": "社区与支持",
+      "player_guide": "演奏与练习指南",
+      "player_guide_description": "演奏歌曲、练习小节，或录制你的演奏。",
+      "composer_guide": "作曲器指南",
+      "composer_guide_description": "在作曲器中创作和编辑歌曲。",
+      "edit_shortcuts": "编辑快捷键"
     }
   },
   "shortcuts": {
@@ -2265,5 +2271,15 @@
     "cant_share": "无法分享这首歌曲",
     "sharing_stopped": "已停止分享",
     "sharing_not_stopped": "未能停止分享"
+  },
+  "storage": {
+    "newer_title": "此版本已过时",
+    "newer_text": "此设备上已打开较新版本的应用。你的歌曲是安全的。更新后即可查看。",
+    "update": "更新",
+    "updating": "正在更新…",
+    "update_offline": "无法下载更新。请检查网络连接，然后重试。",
+    "failed_title": "无法加载你的歌曲",
+    "failed_text": "歌曲并未被删除。请重试加载。",
+    "try_again": "重试"
   }
 }

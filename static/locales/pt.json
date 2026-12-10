@@ -917,7 +917,13 @@
       "change_keybinds": "Mudar atalhos",
       "composer_shortcuts": "Atalhos do compositor",
       "vsrg_composer_shortcuts": "Atalhos do compositor Vsrg",
-      "player_shortcuts": "Atalhos de Tocar e praticar"
+      "player_shortcuts": "Atalhos de Tocar e praticar",
+      "community_and_support": "Comunidade e apoio",
+      "player_guide": "Guia de Tocar e praticar",
+      "player_guide_description": "Toque uma música, pratique uma seção ou grave o que você toca.",
+      "composer_guide": "Guia do Compositor",
+      "composer_guide_description": "Escreva e edite músicas no Compositor.",
+      "edit_shortcuts": "Editar atalhos"
     }
   },
   "shortcuts": {
@@ -2327,5 +2333,15 @@
     "cant_share": "Não foi possível compartilhar a música",
     "sharing_stopped": "Compartilhamento encerrado",
     "sharing_not_stopped": "Compartilhamento não encerrado"
+  },
+  "storage": {
+    "newer_title": "Esta versão está desatualizada",
+    "newer_text": "Uma versão mais recente do app foi aberta neste dispositivo. Suas músicas estão seguras. Atualize para vê-las.",
+    "update": "Atualizar",
+    "updating": "Atualizando…",
+    "update_offline": "Não foi possível baixar a atualização. Verifique sua conexão e tente novamente.",
+    "failed_title": "Não foi possível carregar suas músicas",
+    "failed_text": "Elas não foram excluídas. Tente novamente para carregá-las.",
+    "try_again": "Tentar de novo"
   }
 }
