@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 to 2.8 and 2.11 done; 2.7's wording awaits the owner) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 built on branch `storage-dexie` (2.1 to 2.9 and 2.11 done, reviewed, the review's findings fixed; 2.7's wording and its translations await the owner; 2.9 not run in WebKit; 2.10 is the owner's) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1484,6 +1484,37 @@ phase that touches players' data.
 - Run all of them in Chromium, Firefox and WebKit. Only Chromium could be run while this plan was written: the
   Playwright Firefox build did not match and WebKit is not installed. Record the move's time for 100 × 300 KB.
 - **Done when** all three browsers give equal backups in both games.
+- **As built (2026-12-10):** `scripts/bench/upgradeFromV4.mjs` (its header says how to run it). It serves the
+  build from before phase 2 (commit `0becd797`) and the build with it, one after the other, on one origin, and
+  starts every case from a copy of the browser profile the "before" build made.
+  - **The library:** 100 generated songs of about 400 KB each as stored, one small one, and the songs of
+    `test-songs/`, imported on the backup page; two folders written into the v4 store as the App writes them,
+    with three songs in them. 107 songs in all. No theme, and no song without an id: the node tests cover those.
+  - **Compared:** every moved song (details and notes joined) against its v4 record by a digest of a canonical
+    form, its place and its id; the folders; the v4 stores record for record; and the backup downloaded after
+    the update against the one from before, item by item.
+  - **Ran, all checks passed**, Sky built at the root and Genshin built under `/genshinMusic` (the single-domain
+    Beta's layout):
+
+    | Case                                                                         | Chromium 153 | Firefox 155 |
+    | ---------------------------------------------------------------------------- | ------------ | ----------- |
+    | The upgrade: backups equal, songs and folders equal, v4 stores untouched     | both games   | both games  |
+    | The "before" build afterwards: out of date, writes nothing, Update reaches   | both games   | both games  |
+    | A page closed partway (at song 26 of 107), then opened again                 | both games   | both games  |
+    | An old tab open: the cover, no version change, its save completes, then move | both games   | both games  |
+    | The same after a hard reload (no controller, F21)                            | both games   | not run     |
+    | Opened at `/genshinMusic` with no trailing slash (F21)                       | Genshin      | Genshin     |
+    | A database that does not exist: answered as missing, none left behind        | yes          | yes         |
+
+  - **The move of 107 songs took 2.8 to 2.9 s in Chromium and 5.2 s in Firefox**, on a desktop, by the move's
+    own record. The cover's progress was seen to change about 70 times in Chromium and 100 in Firefox.
+  - The old tab's save, made while the new tab waited, changed its v4 record, and the moved library holds the
+    record as saved.
+  - **Not run:** WebKit (not installed here). The hard reload in Firefox (only Chromium's protocol can ask for
+    one). The two-tab case signed in with sync on (R16): it needs a music service, and is the owner's. A real
+    full disk. Phones (task 2.10).
+  - The builds for the run carried the version names `2026-12-10_phase1` and `2026-12-10_phase2`, so that the
+    service worker of one was not the other's.
 
 ### 2.10 Device tests (the owner)
 
