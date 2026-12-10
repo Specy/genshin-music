@@ -591,13 +591,24 @@ describe('the Pro View canvas: the window it fills and the band it stops above',
         //is shrink-to-fit and covers the song name it prints and nothing else.
         expect(info.get('width')).toBeUndefined()
         expect(info.get('padding-left')).toBe('calc(4rem + 0.5vw)')
-        //The contrast sits outside the title's ellipsis and leaves the canvas reachable.
+        //The contrast is a halo of the theme's background colour on the name, the time and the
+        //place mark alone, not a fill under the whole row (user, 2026-12-10): a shadow is no box of
+        //its own over the canvas, and the padding the margin gives back is the halo's room inside
+        //the title's ellipsis clip.
         expect(declarationsOf('.song-info-content').get('flex-direction')).toBe('inherit')
-        const veil = declarationsOf(
-            '.song-info-pro .song-info-content::before,\n.has-background-image .song-info-content::before'
+        const halo = declarationsOf(
+            '.song-info-pro .song-info-content > div,\n.has-background-image .song-info-content > div'
         )
-        expect(veil.get('background-color')).toBe('var(--background-caption-fill)')
-        expect(veil.get('pointer-events')).toBe('none')
+        expect(halo.get('text-shadow')).toContain('var(--background-caption-fill)')
+        expect(halo.get('padding')).toBe('0.15em 0.3em')
+        expect(halo.get('margin')).toBe('-0.15em -0.3em')
+        expect(halo.has('background-color')).toBe(false)
+        const mark = declarationsOf(
+            '.song-info-pro .song-info-content svg,\n.has-background-image .song-info-content svg'
+        )
+        expect(mark.get('filter')).toBe('drop-shadow(0 0 0.15em var(--background-caption-fill))')
+        //...and no fill under the row any more
+        expect(CSS_WITHOUT_COMMENTS).not.toContain('.song-info-content::before')
         //the one band plus the grid's own padding IS the inset, with nothing else in it
         expect(0.2 * 16 * 2 + PRO_KEYBOARD_SLIVER_PX).toBe(PRO_INSET)
     })
