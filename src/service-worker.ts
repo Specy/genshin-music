@@ -32,6 +32,7 @@ import { GAME_IDENTITY } from '$game/identity';
 import { PUBLIC_SW_VERSION } from '$app/env/public';
 import { CacheFirst, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 import type { ServiceWorkerUpdateStatus } from '$lib/serviceWorkerUpdate';
+import { hasOtherAppWindows } from '$lib/serviceWorkerClients';
 import { isMusicServiceAddress, MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
 import {
   answersWithLibraryShell,
@@ -167,18 +168,18 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// `hasOtherClients` is also what a tab will wait on before it changes the songs' database, which
+// no other tab may hold open then: see $lib/serviceWorkerClients for which windows count.
 async function reportUpdateStatus(event: ExtendableMessageEvent): Promise<void> {
   const responsePort = event.ports[0];
   if (!responsePort) return;
 
   const sourceClientId =
-    event.source && 'id' in event.source && typeof event.source.id === 'string'
+    event.source && 'id' in event.source && typeof event.source.id === 'string' && event.source.id
       ? event.source.id
       : null;
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const hasOtherClients = clients.some(
-    (client) => client.url.startsWith(self.registration.scope) && client.id !== sourceClientId
-  );
+  const hasOtherClients = hasOtherAppWindows(self.registration.scope, clients, sourceClientId);
   const status: ServiceWorkerUpdateStatus = {
     currentClientIsStale: event.data.clientVersion !== PUBLIC_SW_VERSION,
     hasOtherClients,

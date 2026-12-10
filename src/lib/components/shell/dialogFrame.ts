@@ -64,6 +64,12 @@ export interface DialogModal {
   readonly focus?: () => HTMLElement | null | undefined;
   /** True unless said otherwise. */
   readonly keysStayInside?: boolean;
+  /**
+   * Drawn over everything else the shell draws, the screen that asks to turn the device included,
+   * and over every other frame, whenever those opened: for what must be read before anything else
+   * can be done. Read once, as the dialog opens.
+   */
+  readonly foremost?: boolean;
 }
 
 /** A way back to the step before, on the left of the footer. */

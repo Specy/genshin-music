@@ -25,6 +25,8 @@ interface FrameOptions {
     disabled?: boolean
     title?: string
     shown?: boolean
+    /** Drawn over everything, the screen that asks to turn the device included (DialogModal.foremost). */
+    foremost?: boolean
     /** Where it is mounted, when not at the end of the page. */
     into?: HTMLElement
 }
@@ -39,7 +41,7 @@ function frame(more: FrameOptions = {}) {
             head: {title: more.title ?? 'Move to account', text: 'The songs you choose are kept in your account.'},
             look: {width: 'wide', actions: 'end'},
             close: {onclose, button: more.button, backdrop: more.backdrop, disabled: more.disabled},
-            modal: {returnFocus: opener, keysStayInside: more.keysStayInside},
+            modal: {returnFocus: opener, keysStayInside: more.keysStayInside, foremost: more.foremost},
             back: {text: 'Change reason', onclick: back},
             footer: 'Chosen: 2 of 3',
             children: snippet('<div class="frame-body-content"><input class="first-stop"></div>'),
@@ -212,6 +214,42 @@ describe('which one is on top: the one drawn on top holds the focus and the keyb
         expect(document.activeElement).toBe(opener)
         escape()
         expect(hidden.onclose).not.toHaveBeenCalled()
+    })
+
+    it('a foremost dialog is drawn over the screen that asks to turn the device and over every frame, opened before or after it, and stays the topmost', async () => {
+        // AppInit's `.rotate-screen` and the bar of a page loading are drawn at this z-index.
+        const ROTATE_SCREEN_LAYER = 1000
+        mounted.push(mount(AsyncPrompt, {target}))
+        flushSync()
+        const under = frame({title: 'Opened before'})
+        const foremost = frame({title: 'Out of date', foremost: true, button: true})
+        expect(layerOf(foremost.dialog)).toBeGreaterThan(ROTATE_SCREEN_LAYER)
+        expect(layerOf(foremost.dialog)).toBeGreaterThan(layerOf(under.dialog))
+        // A question and a dialog opened after it go under it, and take neither the focus nor the keys.
+        const asked = asyncPromptStore.confirm('Delete the folder?')
+        const settled = vi.fn()
+        void asked.then(settled)
+        flushSync()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        flushSync()
+        const question = [...target.querySelectorAll<HTMLElement>('[role="dialog"]')].find(one => one.textContent?.includes('Delete the folder?'))
+        if (question === undefined) throw new Error('no question')
+        const after = frame({title: 'Opened after'})
+        expect(layerOf(question)).toBeLessThan(layerOf(foremost.dialog))
+        expect(layerOf(after.dialog)).toBeLessThan(layerOf(foremost.dialog))
+        // The frames under it keep their own order: the question over both dialogs.
+        expect(layerOf(question)).toBeGreaterThan(layerOf(after.dialog))
+        expect(layerOf(after.dialog)).toBeGreaterThan(layerOf(under.dialog))
+        // The question dropped the focus as it opened; the foremost dialog took it back.
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(foremost.dialog.contains(document.activeElement)).toBe(true)
+        escape()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(foremost.onclose).toHaveBeenCalledTimes(1)
+        expect(settled).not.toHaveBeenCalled()
+        expect(under.onclose).not.toHaveBeenCalled()
+        expect(after.onclose).not.toHaveBeenCalled()
+        asyncPromptStore.answerConfirm(null)
     })
 
     it('of two questions, the one asked later is on top, and only it answers Escape and Enter, in either order', async () => {

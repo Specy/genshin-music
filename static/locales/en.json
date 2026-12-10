@@ -2275,5 +2275,15 @@
     "cant_share": "Can't share this song",
     "sharing_stopped": "Sharing stopped",
     "sharing_not_stopped": "Sharing not stopped"
+  },
+  "storage": {
+    "newer_title": "This version is out of date",
+    "newer_text": "A newer version of the App has been opened on this device. Your songs are safe. Update to see them.",
+    "update": "Update",
+    "updating": "Updating…",
+    "update_offline": "The update could not be downloaded. Check your connection, then try again.",
+    "failed_title": "Couldn't load your songs",
+    "failed_text": "They have not been deleted. Try again to load them.",
+    "try_again": "Try again"
   }
 }

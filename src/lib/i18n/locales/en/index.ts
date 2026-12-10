@@ -3194,4 +3194,19 @@ export const i18n_en = {
     sharing_stopped: 'Sharing stopped',
     sharing_not_stopped: 'Sharing not stopped',
   },
+  // The message over the App when it cannot read the songs (StorageGate.svelte). `newer_*`: this
+  // tab runs an older version of the App than the one that last opened the songs on this device,
+  // and can only reach them by updating. `failed_*`: reading them failed for another reason.
+  storage: {
+    newer_title: 'This version is out of date',
+    newer_text:
+      'A newer version of the App has been opened on this device. Your songs are safe. Update to see them.',
+    update: 'Update',
+    updating: 'Updating…',
+    // Under the Update button, when the newer version could not be downloaded.
+    update_offline: 'The update could not be downloaded. Check your connection, then try again.',
+    failed_title: "Couldn't load your songs",
+    failed_text: 'They have not been deleted. Try again to load them.',
+    try_again: 'Try again',
+  },
 } as const;

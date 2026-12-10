@@ -15,6 +15,7 @@
   import AsyncPrompt from '$lib/components/shell/AsyncPrompt.svelte';
   import BodyDropper from '$lib/components/utility/BodyDropper.svelte';
   import AppInit from '$lib/components/shell/AppInit.svelte';
+  import StorageGate from '$lib/components/shell/StorageGate.svelte';
   import Home from '$lib/components/shell/Home.svelte';
   import MusicOnly from '$lib/components/music/MusicOnly.svelte';
   import { heardNavigation } from '$lib/components/music/MusicNotLoaded.svelte';
@@ -152,6 +153,7 @@
   <NavigationProgress />
   <AsyncPrompt />
   <AppInit />
+  <StorageGate />
   <MusicOnly load={() => import('$lib/components/music/MusicShell.svelte')} />
   <Home />
   <svelte:boundary onerror={handleShellError}>

@@ -5,19 +5,25 @@
    * questions sit over those dialogs. The topmost, the last, is the one drawn on top and the only one
    * that holds the focus and answers the keyboard, whatever the order in which the frames were
    * mounted. Each frame's place in it is its z-index.
+   *
+   * A foremost dialog (DialogModal.foremost) comes after them all, and stays last when a question
+   * opens later: it is the topmost for as long as it is open, in what is drawn and in who holds the
+   * focus alike.
    */
   interface OpenFrame {
     readonly frame: object;
     readonly question: boolean;
+    readonly foremost: boolean;
   }
   let openFrames: readonly OpenFrame[] = $state.raw([]);
 
   function open(entry: OpenFrame): void {
-    const dialogs = openFrames.filter((one) => !one.question);
-    const questions = openFrames.filter((one) => one.question);
-    openFrames = entry.question
-      ? [...dialogs, ...questions, entry]
-      : [...dialogs, entry, ...questions];
+    const dialogs = openFrames.filter((one) => !one.question && !one.foremost);
+    const questions = openFrames.filter((one) => one.question && !one.foremost);
+    const foremost = openFrames.filter((one) => one.foremost);
+    if (entry.foremost) openFrames = [...dialogs, ...questions, ...foremost, entry];
+    else if (entry.question) openFrames = [...dialogs, ...questions, entry, ...foremost];
+    else openFrames = [...dialogs, entry, ...questions, ...foremost];
   }
 
   function shut(entry: OpenFrame): void {
@@ -29,12 +35,19 @@
   }
 
   /**
-   * The frame's z-index: the dialogs from 999 and the questions from 1000, the z-indexes each had
-   * when only one was ever open, each one above every frame under it.
+   * Over the screen that asks to turn the device (AppInit's `.rotate-screen`) and the bar that shows
+   * a page loading, both at 1000, with room under it for more frames than are ever open at once.
    */
-  function layerOf(frame: object, question: boolean): number {
+  const FOREMOST_LAYER = 1100;
+
+  /**
+   * The frame's z-index: the dialogs from 999 and the questions from 1000, the z-indexes each had
+   * when only one was ever open, each one above every frame under it; a foremost dialog from
+   * FOREMOST_LAYER.
+   */
+  function layerOf(frame: object, question: boolean, foremost: boolean): number {
     const at = openFrames.findIndex((one) => one.frame === frame);
-    return (question ? 1000 : 999) + Math.max(0, at);
+    return (foremost ? FOREMOST_LAYER : question ? 1000 : 999) + Math.max(0, at);
   }
 </script>
 
@@ -145,7 +158,8 @@
   const question = untrack(() => modal === undefined);
   const isOpen = $derived(shown && mounted);
   const dialog = $derived(!question || isOpen);
-  const layer = $derived(layerOf(me, question));
+  const foremost = untrack(() => modal?.foremost === true);
+  const layer = $derived(layerOf(me, question, foremost));
   /** Whether keys stay inside this dialog of the caller's own: unless it says otherwise. */
   const keysHeld = $derived(modal !== undefined && modal.keysStayInside !== false);
 
@@ -169,7 +183,7 @@
   $effect(() => {
     void turn;
     if (!isOpen) return;
-    const entry: OpenFrame = { frame: me, question };
+    const entry: OpenFrame = { frame: me, question, foremost };
     untrack(() => open(entry));
     return () => untrack(() => shut(entry));
   });
@@ -218,6 +232,23 @@
     if (event.target instanceof Node && !frame.contains(event.target)) frame.focus();
   }
 
+  // A frame that opens under a foremost dialog can drop the focus as it opens (a question takes it
+  // from what had it, so that Enter answers the question). The foremost dialog is still the
+  // topmost, and takes it back, or the keyboard and a screen reader would be left on the page.
+  function onFocusOut(event: FocusEvent) {
+    if (!foremost || modal === undefined || frame === undefined || !isOpen || !topmostIs(me))
+      return;
+    // Going to another element: onFocusIn brings that one back.
+    if (event.relatedTarget !== null) return;
+    const held = modal;
+    const at = frame;
+    queueMicrotask(() => {
+      if (!isOpen || !topmostIs(me)) return;
+      const active = document.activeElement;
+      if (active === null || active === document.body) (held.focus?.() ?? at).focus();
+    });
+  }
+
   /**
    * A field that has the focus stays in view as the frame grows shorter, as it does when an
    * on-screen keyboard opens over the page.
@@ -248,7 +279,7 @@
 </script>
 
 <svelte:window onkeydowncapture={onWindowKeydown} onkeydown={onWindowKeydownAfter} />
-<svelte:document onfocusin={onFocusIn} />
+<svelte:document onfocusin={onFocusIn} onfocusout={onFocusOut} />
 
 <!--
     The overlay is a click-to-cancel backdrop, not a control of its own: Escape and the answers
