@@ -4,6 +4,10 @@ A profile of the Genshin build at commit `5f8d5c3`: what the app costs to load, 
 ranked list of what to change. Line numbers are as of that commit; symbol names are given alongside so the
 references survive edits.
 
+**Update, December 10:** findings 1, 2, 4, 6 and 7 are fixed, finding 9 in part, and reduced motion now
+follows the OS setting. Each carries a **Done** line and an **After** line measured the same way, one run
+each. Finding 3 is in the backlog. The plan is `docs/superpowers/plans/2026-12-10-performance-fixes.md`.
+
 ## How it was measured
 
 - **Build:** `pnpm run build:genshin --music=none`, served by `pnpm run preview:genshin` (Wrangler, as
@@ -95,6 +99,12 @@ time recalculating style (1.66 s) as running script (1.59 s).
 - **Fix:** copy the Composer's pattern. `VsrgComposerRenderer` already sets `autoStart: false`, renders from
   `draw()`, starts and stops its loop on `isPlaying`, and pools sprites with `SpriteSlots`. Drive the loop with
   `requestAnimationFrame` capped at `maxFps`.
+- **Done:** the renderer draws on demand. Its loop runs only while a song plays, on
+  `requestAnimationFrame`, and on a timer while the page is hidden. Sprites are pooled and the chord lookup
+  is a map.
+- **After:** idle on the phone profile, the main thread is 7.9% busy (was 96.5%). What remains is Pixi's
+  pointer-event ticker (`EventsTicker` on `Ticker.system`). It wakes once a frame on every page with a Pixi
+  canvas, draws nothing, and is the Composers' 7.7% as well.
 
 ### 2. The same instrument is fetched, decoded and held once per track — measured, high
 
@@ -107,6 +117,10 @@ time recalculating style (1.66 s) as running script (1.59 s).
   `OfflineSongRenderer.loadPlannedInstruments` and `music/listen/appAudio.ts`.
 - **Fix:** keep a module-level `Map<identityKey, Promise<AudioBuffer[]>>` of loads in progress (invalidated
   with `CONTEXT_EPOCH`) so concurrent engines await one load and share one buffer array.
+- **Done:** concurrent loads of one instrument on one audio context share a single fetch, decode and buffer
+  array. The map is keyed by context, so a rebuilt or offline context starts its own load.
+- **After:** the new Composer song makes 24 audio requests (was 66) and holds 29.5 MB of decoded audio
+  (was 83 MB).
 
 ### 3. `trimSilentTail` runs about 250 ms of sample scanning on the main thread per instrument — measured, high on phones
 
@@ -147,6 +161,13 @@ time recalculating style (1.66 s) as running script (1.59 s).
   - Full-size images converted to WebP or AVIF.
   - Snow as a still image, or a muted looping `<video>` that pauses for reduced motion and when the page is
     hidden.
+- **Done:**
+  - 640 px WebP previews in lazy `<img>` elements.
+  - WebP full-size backgrounds: Liyue 193 kB, Rainy 14 kB, Desert 41 kB, Legacy 16 kB.
+  - The Snow GIF stays animated, but the previews and reduced-motion users get a still.
+  - Stored and imported themes that name the old files are remapped when read.
+- **After:** `/theme` transfers 66 kB of images (was 3.7 MB). On the phone profile the page transfers
+  2.7 MB in all (was 6.3 MB) and reaches LCP at 2.6 s (was 4.6 s).
 
 ### 5. Every page sets up audio, and the Player waits for the reverb before fetching samples — measured, medium
 
@@ -186,6 +207,24 @@ time recalculating style (1.66 s) as running script (1.59 s).
     `transitionStyle`. During playback that is about 23 main-thread transitions a second.
   - **Suggestion:** animate the opacity of an overlay or pseudo-element in the pressed colour instead of the
     colours themselves.
+- **Done:**
+  - `pagesState` is `$state.raw`, with a cached flat list and page starts.
+  - The cursor's numbers are separate deriveds, found by binary search.
+  - The approach queue runs on a clock, and only the rows that changed are replaced.
+  - The accent colours are computed once per keyboard.
+  - Keys that draw no CSS border no longer transition their border colour.
+  - The overlay was not needed for these numbers; the background-colour transition still runs on the main
+    thread.
+- **After, phone profile:**
+
+  | Scenario      | Main thread busy | Frames over 33 ms | fps         |
+  | ------------- | ---------------- | ----------------- | ----------- |
+  | Approach mode | 80% → 46%        | 17 → 4            | 55.3 → 59.2 |
+  | Free play     | 63% → 39%        |                   |             |
+  | Practice      | 60% → 47%        |                   |             |
+
+  In approach mode the 98th-percentile key-to-paint is 48 ms (was 64 ms). The single worst event was 80 ms
+  (was 72 ms), a keyup that waited 40 ms to start.
 
 ### 7. Glass blur is applied where the theme says it shouldn't be — confirmed in code, medium
 
@@ -206,6 +245,11 @@ time recalculating style (1.66 s) as running script (1.59 s).
     apply.
   - Use `var(--floating-menu-background-blur)` for the side menu.
   - Use an opaque 92% fill for the sheet card.
+- **Done:** `delayBackdrop` now ends on the element's own `backdrop-filter`. Surfaces that had no blur of
+  their own declare `var(--glass-filter, blur(Npx))`, and so does the side menu. The sheet card keeps its
+  fill and gates its blur the same way.
+- **After:** under the Classic theme, the Composer's tools, the side menu and Home compute
+  `backdrop-filter: none`. Under the default theme they keep 3–4 px.
 
 ### 8. First-visit layout shift on Home: CLS 0.19 — measured, medium
 
@@ -251,6 +295,15 @@ time recalculating style (1.66 s) as running script (1.59 s).
   - (review) XVACLE ships as a 42 kB TTF; a WOFF2 would be smaller.
 - **(review) Dormant Home:** the "DORMANT" `<Home />` overlay in `+layout.svelte` still ships its CSS
   (HomeContent 11 kB) and JavaScript to every page.
+- **Done, in part:**
+  - `FileService` loads the import matcher and the MIDI reader on first use.
+  - The two first-screen latin fonts are preloaded.
+  - The root layout's modules are bundled into one client chunk.
+  - Not done: zod is still on startup through telemetry and `PlaceChoice`. The fallback faces, XVACLE and
+    the dormant Home are also unchanged.
+- **After:**
+  - The JS that `backup.html` links: 410 kB gzip in 31 files (was 440 kB in 85).
+  - On the phone profile, `/backup` makes 54 requests (was 115).
 
 ### 10. The song list is built from full song documents — measured, medium (memory, not jank)
 
@@ -304,6 +357,7 @@ time recalculating style (1.66 s) as running script (1.59 s).
   - Blog cards blur full-size images, and `BlogImage` has no `loading="lazy"`.
 - **Unused fonts:** RobotoSerif and Merriweather (1 MB) sit in `src/lib/assets/font`, unreferenced. They are
   not in the build but add repository weight.
+  **Done:** deleted.
 - **Dropdown follow loops:** `FloatingDropdown` and `AppSelect` read layout every animation frame while open.
 
 ### Design, accessibility and function
@@ -320,6 +374,9 @@ time recalculating style (1.66 s) as running script (1.59 s).
   - the Snow GIF.
 
   About 40 other components already handle `prefers-reduced-motion`.
+
+  **Done:** each of these now follows the OS setting, keeping fades and dropping movement. The approach rings
+  are the exception: they are gameplay.
 
 - **Service worker, audio caching:** the audio `CacheFirst` rule sits below the catch-all `NetworkFirst`, so
   it never matches (`service-worker.ts:87` and `:99`, marked `QUIRK`). Each instrument load therefore makes

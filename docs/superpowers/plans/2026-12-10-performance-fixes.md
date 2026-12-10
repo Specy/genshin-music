@@ -1,6 +1,7 @@
 # Performance fixes from the December 2026 profile
 
-**Date:** 2026-12-10 **Status:** in progress.
+**Date:** 2026-12-10 **Status:** done. Results are in `docs/research/performance-profile.md`, one **After**
+line per finding.
 
 ## Context
 
