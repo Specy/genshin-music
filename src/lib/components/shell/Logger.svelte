@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Component } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import type { SVGAttributes } from 'svelte/elements';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import IconCircleCheck from '~icons/fa6-solid/circle-check';
   import IconCircleInfo from '~icons/fa6-solid/circle-info';
   import IconCircleXmark from '~icons/fa6-solid/circle-xmark';
@@ -64,6 +66,46 @@
     const wrapper = event.currentTarget as HTMLElement;
     if (!wrapper.contains(event.relatedTarget as Node | null)) logger.resume('focus');
   }
+
+  /**
+   * The cards are not laid out one under the other: each stands at the top of the stack, moved
+   * down by the cards above it that are still up. A card that leaves takes no room from then on,
+   * so the ones under it glide up as it goes instead of jumping once it is gone, and no card is
+   * ever resized or scaled for another to move. Each slot's height, the gap under it included.
+   */
+  const heights = new SvelteMap<number, number>();
+  /** The slots that glide to a new place: each from its second frame (`measured`). */
+  const placed = new SvelteSet<number>();
+  const tops = $derived.by(() => {
+    let top = 0;
+    return logger.toasts.map((toast) => {
+      const at = top;
+      if (toast.visible) top += heights.get(toast.id) ?? 0;
+      return at;
+    });
+  });
+
+  /**
+   * Measures a slot for `tops`, and lets it glide from its second frame on: on its first, cards
+   * shown with it in the same moment are only being measured, and it would slide down from the
+   * top of the stack to its place.
+   */
+  function measured(id: number): Attachment<HTMLElement> {
+    return (slot) => {
+      let frame = 0;
+      const observer = new ResizeObserver(([entry]) => {
+        heights.set(id, entry.borderBoxSize[0].blockSize);
+        frame ||= requestAnimationFrame(() => placed.add(id));
+      });
+      observer.observe(slot);
+      return () => {
+        observer.disconnect();
+        cancelAnimationFrame(frame);
+        heights.delete(id);
+        placed.delete(id);
+      };
+    };
+  }
 </script>
 
 <!-- What the toasts say, for screen readers: the stack itself is no live region (a card's buttons
@@ -91,71 +133,82 @@
   onfocusin={() => logger.pause('focus')}
   onfocusout={focusOut}
 >
-  {#each logger.toasts as toast (toast.id)}
+  {#each logger.toasts as toast, index (toast.id)}
     {@const Icon = ICONS[toast.type].icon}
-    <DecoratedCard
-      class={['logger-toast', !toast.visible && 'logger-toast-hidden']}
-      style="--toast-color:{COLORS[toast.type]}"
+    <!-- `--stack` draws an older card over a newer one where cards come out from under the one
+         above them (the stack's style). A leaving card can no longer be reached, by the pointer or
+         the keyboard. -->
+    <div
+      class={[
+        'logger-slot',
+        placed.has(toast.id) && 'logger-slot-placed',
+        !toast.visible && 'logger-slot-leaving',
+      ]}
+      style="translate:0 {tops[index]}px;--stack:{logger.toasts.length - index}"
+      inert={!toast.visible}
+      {@attach measured(toast.id)}
     >
-      <!-- Tapping to close is for a pointer only: a toast leaves by itself, and the keyboard
+      <DecoratedCard class="logger-toast" style="--toast-color:{COLORS[toast.type]}">
+        <!-- Tapping to close is for a pointer only: a toast leaves by itself, and the keyboard
            reaches its buttons. The card is no button (DecoratedCard's onclick would make it one),
            since it holds buttons. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="logger-body" onclick={(event) => tap(event, toast.id)}>
-        <!-- The icon at the top left, the heading on one line beside it, and the text under the
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="logger-body" onclick={(event) => tap(event, toast.id)}>
+          <!-- The icon at the top left, the heading on one line beside it, and the text under the
              two, the card's whole width: the App's dialogs' titled head (DialogFrame). -->
-        <div class="logger-head">
-          <span class="logger-icon">
-            <Icon
-              aria-hidden="true"
-              style="height:calc(1rem * {inkScale(ICONS[toast.type].ink).toFixed(
-                3
-              )});width:auto;color:{COLORS[toast.type]}"
-            />
-          </span>
-          <span class="logger-title">{headingOf(toast.heading)}</span>
-          {#if toast.count > 1}
-            <span class="logger-count">×{toast.count}</span>
-          {/if}
-        </div>
-        {#if toast.text !== undefined || toast.code !== undefined}
-          <div class="logger-text">
-            {toast.text ?? ''}
-            {#if toast.code !== undefined}
-              <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
+          <div class="logger-head">
+            <span class="logger-icon">
+              <Icon
+                aria-hidden="true"
+                style="height:calc(1rem * {inkScale(ICONS[toast.type].ink).toFixed(
+                  3
+                )});width:auto;color:{COLORS[toast.type]}"
+              />
+            </span>
+            <span class="logger-title">{headingOf(toast.heading)}</span>
+            {#if toast.count > 1}
+              <span class="logger-count">×{toast.count}</span>
             {/if}
           </div>
-        {/if}
-        {#if toast.actions.length > 0}
-          <div class="logger-actions">
-            {#each toast.actions as action (action)}
-              <AppButton
-                cssVar={action.main ? 'accent' : undefined}
-                style={action.main ? '' : plain}
-                onclick={() => press(toast.id, action)}
-              >
-                {action.text}
-              </AppButton>
-            {/each}
-          </div>
-        {/if}
-      </div>
-      <!-- The time left, along the inside of the bottom edge, in no line of its own. Only the
+          {#if toast.text !== undefined || toast.code !== undefined}
+            <div class="logger-text">
+              {toast.text ?? ''}
+              {#if toast.code !== undefined}
+                <span class="logger-code">{t('error:error_code', { code: toast.code })}</span>
+              {/if}
+            </div>
+          {/if}
+          {#if toast.actions.length > 0}
+            <div class="logger-actions">
+              {#each toast.actions as action (action)}
+                <AppButton
+                  cssVar={action.main ? 'accent' : undefined}
+                  style={action.main ? '' : plain}
+                  onclick={() => press(toast.id, action)}
+                >
+                  {action.text}
+                </AppButton>
+              {/each}
+            </div>
+          {/if}
+        </div>
+        <!-- The time left, along the inside of the bottom edge, in no line of its own. Only the
            duration and the play state are set here: Svelte scopes the keyframes' name
            (svelte-<hash>-...), which the class below gets and an inline `animation:` never does.
            A repeat re-creates it, full again. -->
-      {#key toast.run}
-        <div class="logger-progress" aria-hidden="true">
-          <div
-            class="logger-progress-bar"
-            style="animation-duration:{toast.duration}ms;animation-play-state:{logger.paused ||
-            toast.held
-              ? 'paused'
-              : 'running'}"
-          ></div>
-        </div>
-      {/key}
-    </DecoratedCard>
+        {#key toast.run}
+          <div class="logger-progress" aria-hidden="true">
+            <div
+              class="logger-progress-bar"
+              style="animation-duration:{toast.duration}ms;animation-play-state:{logger.paused ||
+              toast.held
+                ? 'paused'
+                : 'running'}"
+            ></div>
+          </div>
+        {/key}
+      </DecoratedCard>
+    </div>
   {/each}
 </div>
 <div
@@ -189,18 +242,50 @@
 <style>
   /* The stack: top right, newest at the bottom; on a phone held upright, top centre at the width
      of the screen less a gutter (the portrait shell's query, App.css). It catches no clicks itself,
-     only its cards do, and never scrolls: the store keeps at most three cards up. */
+     only its cards do, and never scrolls: the store keeps at most three cards up. As wide as the
+     widest card may be, so that each card is as wide as its own text, whichever others are up. */
   .logger-wrapper {
     position: fixed;
+    top: 0.8rem;
+    right: 0.8rem;
+    z-index: 999;
+    width: min(22rem, calc(100vw - 1.6rem));
+    pointer-events: none;
+  }
+
+  /* A card's place in the stack, moved down by `translate` (Logger's `tops`), with the gap under
+     the card inside it, measured with it. It comes in from beyond the screen's edge and goes back
+     out to it, fading, while the cards under it glide to their places, drawn over it; its leave
+     ends within the store's LEAVE_MS (300 ms), when it is removed. It glides only once placed
+     (Logger's `measured`), and leaves on the glide's curve and time, so that on a phone it goes up
+     with the cards under it rather than be caught up by them. */
+  .logger-slot {
+    position: absolute;
     top: 0;
     right: 0;
-    z-index: 999;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.5rem;
-    padding: 0.8rem;
-    pointer-events: none;
+    padding-bottom: 0.5rem;
+    transition:
+      opacity 0.2s ease-out,
+      transform 0.3s cubic-bezier(0.25, 0.8, 0.3, 1),
+      translate 0s cubic-bezier(0.25, 0.8, 0.3, 1);
+    animation: toast-arrive 0.4s cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+
+  .logger-slot-placed {
+    transition-duration: 0.2s, 0.3s, 0.3s;
+  }
+
+  .logger-slot.logger-slot-leaving {
+    opacity: 0;
+    transform: translateX(calc(100% + 1.2rem));
+    animation: none;
+  }
+
+  @keyframes toast-arrive {
+    from {
+      opacity: 0;
+      transform: translateX(calc(100% + 1.2rem));
+    }
   }
 
   /* A toast is a DecoratedCard: its four stars sit on the corners of THIS border, so the border is
@@ -223,36 +308,25 @@
       0 4px 6px -4px rgb(0 0 0 / 0.2);
     color: var(--primary-text);
     pointer-events: auto;
-    opacity: 1;
-    transform: scale(1) translateY(0);
-    transition:
-      opacity 0.3s,
-      transform 0.3s;
-    animation: toastAppear 0.3s;
   }
 
-  @keyframes toastAppear {
-    0% {
-      opacity: 0.3;
-      transform: scale(0.8) translateY(calc(-120% - 0.8rem));
-    }
-    100% {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
-  }
-
-  .logger-wrapper :global(.logger-toast-hidden) {
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.8) translateY(calc(-120% - 0.8rem));
-  }
-
-  /* On a phone held upright, across the screen. After the card's own rule, which it overrides. */
+  /* On a phone held upright, across the screen, every card as wide as the stack: a card comes down
+     from under the one above it (the first from above the screen) and goes back up under it, so
+     the older card is drawn over the newer. After the rules above, which these override. */
   @media screen and (max-width: 920px) and (orientation: portrait) {
     .logger-wrapper {
+      left: 0.8rem;
+      width: auto;
+    }
+
+    .logger-slot {
       left: 0;
-      align-items: stretch;
+      z-index: var(--stack);
+      animation-name: toast-drop;
+    }
+
+    .logger-slot.logger-slot-leaving {
+      transform: translateY(-100%);
     }
 
     .logger-wrapper :global(.logger-toast) {
@@ -260,16 +334,29 @@
     }
   }
 
-  /* Without motion, cards only fade in and out. */
-  @media (prefers-reduced-motion: reduce) {
-    .logger-wrapper :global(.logger-toast),
-    .logger-wrapper :global(.logger-toast-hidden) {
-      transform: none;
-      animation-name: toastFade;
+  @keyframes toast-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-100%);
     }
   }
 
-  @keyframes toastFade {
+  /* Without motion, cards only fade in and out, and the others take their places at once. */
+  @media (prefers-reduced-motion: reduce) {
+    .logger-slot {
+      animation-name: toast-fade;
+    }
+
+    .logger-slot-placed {
+      transition-duration: 0.2s, 0s, 0s;
+    }
+
+    .logger-slot.logger-slot-leaving {
+      transform: none;
+    }
+  }
+
+  @keyframes toast-fade {
     from {
       opacity: 0;
     }
