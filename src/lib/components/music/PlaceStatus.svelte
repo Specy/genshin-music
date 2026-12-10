@@ -25,6 +25,7 @@
   import { statusLines, statusText, type StatusLine } from '$lib/music/places';
   import { pickFirst } from '$lib/music/songGuard';
   import { t } from '$i18n/binding.svelte';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
 
   /**
    * `shows` says whether the panel lists a song, and `reveal` shows that song's row (SongMenu):
@@ -90,7 +91,11 @@
     for (let frame = 0; frame < 60; frame++) {
       const mark = panel?.querySelector(`[data-place-mark="${CSS.escape(id)}"]`);
       if (mark instanceof HTMLElement) {
-        mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        // without motion (the OS's reduce-motion setting) the panel jumps there instead
+        mark.scrollIntoView({
+          block: 'center',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
         mark.focus({ preventScroll: true });
         return;
       }

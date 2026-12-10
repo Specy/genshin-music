@@ -135,6 +135,43 @@
   }
 }
 
+/* WITHOUT MOTION (the OS's reduce-motion setting) the entrances above only fade: the same names,
+   defined again under the query, so whatever runs them follows with no rule of its own. Where a
+   name is defined twice, the later definition wins, and this one only exists while the query
+   matches. Opacity alone, so the element's own `transform` applies throughout rather than the
+   keyframes' (which is what `--existing-transform` restates in the moving versions). */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes appearLeft {
+    from {
+      opacity: 0.6;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes disappearAbove {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+}
+
 .onprint {
   display: none;
 }

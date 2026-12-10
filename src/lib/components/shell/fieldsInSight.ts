@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { prefersReducedMotion } from '$lib/utils/reducedMotion';
 
 /**
  * Keeps the field being typed in where it can be seen on a phone: once the on-screen keyboard is up,
@@ -59,7 +60,11 @@ export function fieldsInSight(onKeyboard: (height: number) => void): Attachment<
       measure();
       requestAnimationFrame(() => {
         if (document.activeElement !== field) return;
-        field.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        // without motion (the OS's reduce-motion setting) the page jumps there instead
+        field.scrollIntoView({
+          block: 'start',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
       });
     }
 

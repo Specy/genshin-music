@@ -455,6 +455,30 @@
     pointer-events: none;
   }
 
+  /* Without motion (the OS's reduce-motion setting) the frame only fades, in and out: it neither
+     drops in nor rises away. The hidden frame keeps the shown one's transform, so the transition,
+     which then carries the opacity alone, has no move to snap through. `prompt-show` is defined
+     again here; the later definition wins while the query matches. */
+  @media (prefers-reduced-motion: reduce) {
+    :global(.floating-prompt) {
+      transition: opacity 0.3s;
+    }
+
+    :global(.floating-prompt-hidden) {
+      transform: translateY(0%);
+    }
+
+    @keyframes prompt-show {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+  }
+
   /* The head, the body and the footer, one under the other. The footer always has the room it
      needs. The head and the body (each a track from nothing up to all it needs) share what is left
      as a grid shares it: equally, while each needs more, and what one does not need goes to the

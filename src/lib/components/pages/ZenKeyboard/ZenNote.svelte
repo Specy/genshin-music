@@ -10,6 +10,7 @@
   import SvgNote from '$cmp/SvgNote.svelte';
   import NoteLabel, { type NoteLabelValue } from '$cmp/NoteLabel.svelte';
   import { suppressNativeTouch } from '$cmp/suppressNativeTouch';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
 
   // QUIRK: noteImage is a redundant prop, always equal to note.noteImage (ZenKeypad's only call
   // site passes noteImage={note.noteImage}) - used only as the truthiness gate in the template
@@ -112,6 +113,9 @@
     if (!ref) return;
     currentAnimation?.cancel();
     animationSeq += 1;
+    // Without motion (the OS's reduce-motion setting) the note does not spin or shrink: the sound
+    // is the press's answer. Read at each press, so a change of the setting applies to the next.
+    if (prefersReducedMotion()) return;
     currentAnimation = ref.animate(willHold ? attackKeyframes : oneShotKeyframes, {
       duration: willHold ? ATTACK_MS : ONE_SHOT_MS,
       // `forwards` is what makes the hold free: the note is parked in the attack's last frame
@@ -136,7 +140,10 @@
       if (seq !== animationSeq || !ref) return;
     }
     if (!ref) return;
+    // Cancelled first either way: a note held while the setting changed is parked in the attack's
+    // last frame, and the cancel is what brings it back to full size.
     currentAnimation?.cancel();
+    if (prefersReducedMotion()) return;
     currentAnimation = ref.animate(releaseKeyframes, { duration: RELEASE_MS });
   }
 

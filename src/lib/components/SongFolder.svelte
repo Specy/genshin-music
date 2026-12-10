@@ -28,6 +28,7 @@
   import IconTrash from '~icons/fa6-solid/trash';
   import { songSelection } from './songSelection.svelte';
   import { folderTick } from './songSelection';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
   import { language } from '$i18n/binding.svelte';
   import { aboveKeyboard } from './shell/aboveKeyboard';
 
@@ -213,7 +214,8 @@
         fill="currentColor"
         stroke-width="2"
         viewBox="0 0 16 16"
-        style="transform:rotate({expanded ? 90 : 0}deg);transition:all 0.2s"
+        class="folder-chevron"
+        style="transform:rotate({expanded ? 90 : 0}deg)"
         height="14"
         width="14"
         xmlns="http://www.w3.org/2000/svg"
@@ -325,7 +327,7 @@
       onanimationend={(event) => {
         if (event.target === event.currentTarget) growing = false;
       }}
-      out:slide={{ duration: instantOpen ? 0 : 200 }}
+      out:slide={{ duration: instantOpen || prefersReducedMotion() ? 0 : 200 }}
     >
       <div class="column folder-open-songs">
         {@render children?.()}
@@ -374,6 +376,32 @@
       grid-template-rows: 1fr;
       max-height: 400dvh;
       overflow: hidden;
+    }
+  }
+
+  /* The chevron turns as the folder opens and closes; a class and not the inline style, so the
+     reduced-motion rule below can reach it. */
+  .folder-chevron {
+    transition: all 0.2s;
+  }
+
+  /* Without motion (the OS's reduce-motion setting) an opening folder's songs fade in at their
+     whole height instead of growing, and the chevron turns at once. `folder-open` is defined again
+     for that, and still ends, which is what takes `.folder-open-growing` off; the later definition
+     wins while the query matches. The closing `slide` is skipped in the script. */
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes folder-open {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    .folder-chevron {
+      transition: none;
     }
   }
 

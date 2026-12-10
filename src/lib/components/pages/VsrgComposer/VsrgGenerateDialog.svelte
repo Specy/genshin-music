@@ -440,6 +440,21 @@
     }
   }
 
+  /* Without motion (the OS's reduce-motion setting) the card only fades in. Opacity alone, so the
+     card's own centring transform holds throughout. The later definition wins while the query
+     matches. */
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes generate-appear {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+  }
+
   /* Same reason as above: this one is handed to Column as a class prop. */
   :global(.floating-vsrg-generate-content) {
     padding: 0.8rem;

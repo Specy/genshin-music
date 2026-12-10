@@ -11,6 +11,7 @@
   import IconTriangleExclamation from '~icons/fa6-solid/triangle-exclamation';
   import { t, tNoteNameType } from '$i18n/binding.svelte';
   import { noteNamePreview } from './noteNamePreview';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
   import type { NoteNameType, Pitch } from '$lib/games/types';
   import type {
     SettingInstrumentSettingsUpdate,
@@ -96,12 +97,16 @@
 {/snippet}
 
 <!-- Under the row, full width. Only a setting that declares notes gets the list, and each note
-     slides in and out on its own as the value it belongs to comes and goes. -->
+     slides in and out on its own as the value it belongs to comes and goes; without motion (the
+     OS's reduce-motion setting, read as each one comes or goes) it is there or gone at once. -->
 {#snippet notes()}
   {#if data.notes}
     <ul class="settings-row-notes">
       {#each visibleNotes as note (`${note.kind}:${note.text}`)}
-        <li class="settings-row-note" transition:slide={{ duration: 150 }}>
+        <li
+          class="settings-row-note"
+          transition:slide={{ duration: prefersReducedMotion() ? 0 : 150 }}
+        >
           {#if note.kind === 'warning'}
             <IconTriangleExclamation
               class="settings-row-note-icon settings-row-note-icon-warning"

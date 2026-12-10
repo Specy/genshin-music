@@ -2100,6 +2100,17 @@ html:has(.default-page-scroll) {
   }
 }
 
+/* Without motion (the OS's reduce-motion setting) a pressed key sends out no ring: the ring is only
+   a growing outline, and the key's own press look (`.click-event`) already says it was hit. After
+   the ring's desktop and mobile rules, so this wins on source order. */
+@media (prefers-reduced-motion: reduce) {
+  .note-animation,
+  .note-animation-sky {
+    animation: none;
+    display: none;
+  }
+}
+
 /* pulled from composer/Composer.css (old: src/app/_client-pages/composer/Composer.css, 883
    lines — globally imported in app/layout.tsx at import order 10, after Keyboard.css/menu.css,
    before Theme.css/VsrgComposer.css/SheetVisualizer.css; applying app-wide like every other

@@ -410,7 +410,10 @@
   }
 
   /* Without motion, cards only fade in and out, and the others take their places at once; a swiped
-     card still follows the pointer, and is gone, or back, as soon as it is let go. */
+     card still follows the pointer, and is gone, or back, as soon as it is let go. The status pill
+     only fades too, and its spinner stands still: the pill's words already say what is loading.
+     The pill's own rules come later in this file, so the two pill rules below outrank them by a
+     second class rather than by source order. */
   @media (prefers-reduced-motion: reduce) {
     .logger-slot-placed {
       transition-duration: 0s;
@@ -423,6 +426,14 @@
 
     .logger-slot.logger-slot-leaving :global(.logger-toast) {
       transform: none;
+    }
+
+    .pill:not(.pill-visible) {
+      transform: translateY(0) translateX(-50%);
+    }
+
+    .pill .pill-spinner {
+      animation: none;
     }
   }
 

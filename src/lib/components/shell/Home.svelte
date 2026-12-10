@@ -190,6 +190,27 @@
     }
   }
 
+  /* Without motion (the OS's reduce-motion setting) Home only fades, in and out: it does not grow
+     into place or shrink away. `home-appear` is defined again for that; the later definition wins
+     while the query matches. The closed overlay takes the open one's `scale(1)`, so the
+     transition between the two has nothing to move. */
+  @media (prefers-reduced-motion: reduce) {
+    .home {
+      transform: scale(1);
+    }
+
+    @keyframes home-appear {
+      0% {
+        opacity: 0.5;
+        backdrop-filter: none;
+      }
+      100% {
+        opacity: 1;
+        backdrop-filter: none;
+      }
+    }
+  }
+
   /* GLOBAL, and it has to be: this class is handed to MenuButton, which renders
      `<button class={['menu-item', cls]}>` in ITS file, so the button never carries this
      component's scoping hash. Bare `:global(...)` rather than `.home :global(.close-home)` so the

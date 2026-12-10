@@ -515,4 +515,24 @@
       font-size: 0.8;
     }
   }
+
+  /* Without motion (the OS's reduce-motion setting) the panel only fades: it neither grows nor
+     rises. Opening, it is put in place at once and fades in there; closing, it fades out where it
+     is, its blur with it, and only then leaves (`bottom` waits out the fade). A transition takes
+     its timing from the state it goes to, so the wait is on the closed panel's rule alone. After
+     the mobile block, whose `bottom` it moves the same way. */
+  @media (prefers-reduced-motion: reduce) {
+    :global(.floating-tools) {
+      transform: scale(1);
+      transition:
+        opacity 0.4s,
+        -webkit-backdrop-filter 0.4s,
+        backdrop-filter 0.4s,
+        bottom 0s 0.4s;
+    }
+
+    :global(.tools-visible) {
+      transition: opacity 0.4s;
+    }
+  }
 </style>

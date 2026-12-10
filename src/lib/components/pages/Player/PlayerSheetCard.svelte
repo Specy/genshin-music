@@ -8,6 +8,7 @@
   import PlayerFramePopover from './PlayerFramePopover.svelte';
   import { t } from '$i18n/binding.svelte';
   import { closesOnBack } from '$cmp/shell/closesOnBack.svelte';
+  import { prefersReducedMotion } from '$lib/utils/reducedMotion';
 
   // THE SHEET CARD (ADR-0010): the frames plus the chrome that makes them an input. Inline it holds
   // the current page at the position and width the bare grid used to have; expanded it keeps that
@@ -116,8 +117,14 @@
     const surfaceHeight = surfaceElement.getBoundingClientRect().height;
     const inset = Math.max(0, surfaceHeight - collapsedHeight);
     //`fill: both` so the from-state holds from creation (this runs before the phase flip's first
-    //paint) and the end-state holds until finishReveal swaps it for the equivalent scroll offset
-    const options = { duration: ANIMATION_DURATION_MS, easing: 'ease-out', fill: 'both' as const };
+    //paint) and the end-state holds until finishReveal swaps it for the equivalent scroll offset.
+    //Without motion (the OS's reduce-motion setting) it plays in no time: the card is open at once,
+    //and the phase machine still runs through `finished`, as it does after a played reveal.
+    const options = {
+      duration: prefersReducedMotion() ? 0 : ANIMATION_DURATION_MS,
+      easing: 'ease-out',
+      fill: 'both' as const,
+    };
     const surfaceAnimation = surfaceElement.animate(
       [
         { clipPath: `inset(0 0 ${inset}px 0 round 0.5rem)` },
@@ -208,7 +215,12 @@
     const surfaceHeight = surfaceElement.getBoundingClientRect().height;
     const landing = prepareHide();
     const inset = Math.max(0, surfaceHeight - (landing?.endHeight ?? collapsedHeight));
-    const options = { duration: ANIMATION_DURATION_MS, easing: 'ease-in', fill: 'both' as const };
+    //the reveal's reduced-motion rule, for the same reason
+    const options = {
+      duration: prefersReducedMotion() ? 0 : ANIMATION_DURATION_MS,
+      easing: 'ease-in',
+      fill: 'both' as const,
+    };
     const animation = surfaceElement.animate(
       [
         { clipPath: 'inset(0 0 0 0 round 0.5rem)' },
