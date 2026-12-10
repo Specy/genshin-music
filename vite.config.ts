@@ -38,7 +38,7 @@ const startupModules = {
   /** The App's modules and icons the root layout imports, evaluated as Kit loads it. */
   rootLayout: new Set<string>(),
 };
-const APP_SOURCE = fileURLToPath(new URL('./src/', import.meta.url));
+const APP_SOURCE = fileURLToPath(new URL('./src/', import.meta.url)).replaceAll('\\', '/');
 
 // Every page loads the root layout (Kit's node 0) and all it imports, so those modules can be one
 // chunk instead of dozens of small ones without adding a byte to any page. A code-splitting group
@@ -61,7 +61,9 @@ const startupPhases: Plugin = {
     const rootLayout = find(/[\\/]generated[\\/]build[\\/]client-optimized[\\/]nodes[\\/]0\.js$/);
     const clientRuntime = this.getModuleInfo(startEntry)?.dynamicallyImportedIds ?? [];
     // Each step takes what its entries import that no earlier step took. The entries themselves
-    // stay out of the groups: Kit loads each as its own chunk.
+    // stay out of the groups: Kit loads each as its own chunk. An entry that another one imports
+    // is taken with it all the same (Kit's payload entry, which the start entry imports), and its
+    // own chunk is then a one-line re-export of the group's chunk, preloaded with the rest.
     const taken = new Set<string>();
     const take = (entries: readonly string[], into: Set<string>) => {
       into.clear();
@@ -85,7 +87,9 @@ const startupPhases: Plugin = {
     // do use them, but a group takes them in. In packages' dist files that added the oRPC
     // client's internals, 5 kB gzip, to every page.
     for (const id of startupModules.rootLayout) {
-      const own = id.startsWith(APP_SOURCE) || id.startsWith('~icons/');
+      // Compared with forward slashes, which a Windows path may not use.
+      const posixId = id.replaceAll('\\', '/');
+      const own = posixId.startsWith(APP_SOURCE) || posixId.startsWith('~icons/');
       if (!own) startupModules.rootLayout.delete(id);
     }
     // Kit picks the stylesheets a prerendered page links by walking a chunk's imports, then its

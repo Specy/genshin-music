@@ -61,6 +61,9 @@
   import HomeComposerCardArt from './HomeComposerCardArt.svelte';
   import HomePlayerCardArt from './HomePlayerCardArt.svelte';
   import { ThemeProvider } from '$core/theme/ThemeProvider.svelte';
+  import { motionSafeThemeImage } from '$core/theme/themeImages';
+  import { REDUCED_MOTION_QUERY } from '$lib/utils/reducedMotion';
+  import { MediaQuery } from 'svelte/reactivity';
 
   let {
     // Popup only: every link closes the overlay it floats over. The page variant leaves this
@@ -125,6 +128,16 @@
   // - appPathname() strips it before the route-literal comparisons below.
   // Empty when highlighting is off, so no route literal below can match.
   const currentPage = $derived(highlightCurrentPage ? appPathname(page.url.pathname) : '');
+
+  // The cards draw the theme's backgrounds, so they show the Snow theme's still under reduced
+  // motion, as the page behind them does.
+  const reducedMotion = new MediaQuery(REDUCED_MOTION_QUERY);
+  const composerCardImage = $derived(
+    motionSafeThemeImage(ThemeProvider.getOther('backgroundImageComposer'), reducedMotion.current)
+  );
+  const playerCardImage = $derived(
+    motionSafeThemeImage(ThemeProvider.getOther('backgroundImageMain'), reducedMotion.current)
+  );
 
   function continueFromWelcome(allowAnalytics: boolean) {
     setGoogleAnalyticsConsent(allowAnalytics);
@@ -449,7 +462,7 @@
       onclick={onNavigate}
     >
       <div class="home-content-background">
-        <HomeComposerCardArt backgroundImage={ThemeProvider.getOther('backgroundImageComposer')} />
+        <HomeComposerCardArt backgroundImage={composerCardImage} />
       </div>
       <div class="home-content-main">
         <div class="home-content-head">
@@ -477,7 +490,7 @@
       onclick={onNavigate}
     >
       <div class="home-content-background">
-        <HomePlayerCardArt backgroundImage={ThemeProvider.getOther('backgroundImageMain')} />
+        <HomePlayerCardArt backgroundImage={playerCardImage} />
       </div>
       <div class="home-content-main">
         <div class="home-content-head">
