@@ -17,9 +17,9 @@
    * scroll neither meets blank frames nor moves rows as their sizes become known.
    *
    * While this song is the one listened to (`listenKey`), the sheet follows it as the Player's
-   * sheet card follows a run (ADR-0010, SheetFollow): the frame with notes being heard is marked
-   * (through a rest, the last one heard), and the row the listen is in is centred inside the panel,
-   * never by scrolling the page.
+   * sheet card follows a run (ADR-0010, SheetFollow): the frame being heard is marked, a rest's
+   * too (with the playhead, SHEET_PLAYHEAD, only a frame with notes: through a rest, the last one
+   * heard), and the row the listen is in is centred inside the panel, never by scrolling the page.
    * Paused, the mark stays; ended or another song's listen, the sheet is back at its start. Closed
    * (the mini player's cross), the mark goes and the sheet stays where it was, until it is folded or
    * opened, or another listen begins.
@@ -41,6 +41,7 @@
     sheetGridOf,
     type SheetGrid,
   } from '../../pages/SheetVisualizer/sheetFollow.svelte';
+  import { SHEET_PLAYHEAD } from '../../pages/SheetVisualizer/sheetFollowConfig';
   import SheetPlayhead from '../../pages/SheetVisualizer/SheetPlayhead.svelte';
   import { RowScroll } from '../../pages/SheetVisualizer/rowScroll';
   import { listenStore } from '$stores/ListenStore.svelte';
@@ -244,7 +245,7 @@
       const height = frame.getBoundingClientRect().height;
       const gap = Number.parseFloat(getComputedStyle(grid).rowGap) || 0;
       if (height > 0) rows = { start: grid.offsetTop, height, gap };
-      playheadGrid = sheetGridOf(frame, columns, gap);
+      if (SHEET_PLAYHEAD) playheadGrid = sheetGridOf(frame, columns, gap);
     });
   });
   let playhead = $state<HTMLDivElement>();
@@ -414,7 +415,9 @@
             colorByRow={settings.multiColorRows.value}
           />
         {/each}
-        <SheetPlayhead bind:element={playhead} />
+        {#if SHEET_PLAYHEAD}
+          <SheetPlayhead bind:element={playhead} />
+        {/if}
       </div>
     </div>
     {#if more}

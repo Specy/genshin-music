@@ -4,13 +4,16 @@
  * song is the one listened to, the frame being heard is marked on its own cell, which the sheet
  * finds for it (SheetFrame2 draws each of a chunk's columns as one bare cell, in drawing order:
  * the Song Library's sheet in one grid, the Sheet Visualizer's in blocks of rows), and the frames
- * are neither drawn again nor told anything when the mark moves. Only a frame with notes is marked
- * (`marked`): through a rest the mark stays on the last one heard, and the playhead alone goes on
- * through the rest's bare frames at its pace, so the line shows the song's tempo and the mark
- * moves only as notes are heard (the owner, 2026-12-09: a mark stepping through every rest as well
- * was too much movement). SheetFrame2 draws the mark.
+ * are neither drawn again nor told anything when the mark moves. SHEET_PLAYHEAD
+ * (./sheetFollowConfig.ts) says how: off, as it is now, every frame is marked as its time comes, a
+ * rest's empty frame too, so the mark steps through a rest at its pace and the sheet shows the
+ * song's tempo, and there is no playhead. On, only a frame with notes is marked (`marked`): through
+ * a rest the mark stays on the last one heard, and the playhead alone goes on through the rest's
+ * bare frames at its pace, so the line shows the song's tempo and the mark moves only as notes are
+ * heard (the owner, 2026-12-09: a mark stepping through every rest as well was too much movement).
+ * SheetFrame2 draws the mark.
  *
- * THE PLAYHEAD (playheadIn, SheetPlayhead.svelte): a line that moves on from the heard frame's left
+ * THE PLAYHEAD, while SHEET_PLAYHEAD is on (playheadIn, SheetPlayhead.svelte): a line that moves on from the heard frame's left
  * edge and reaches the next frame's as that one is heard, seen as if under the frames: it stands out
  * of them above and below, and its middle shows only where no frame with notes covers it, in the
  * gaps and over a rest's bare frame (the owner's pick of the mockups, 2026-12-09). The mark says
@@ -27,6 +30,7 @@ import { untrack } from 'svelte';
 import { createSubscriber } from 'svelte/reactivity';
 import { listenStore } from '$stores/ListenStore.svelte';
 import { frameAt, nextFrameStart, type SheetTimeline } from '$core/Songs/VisualSong';
+import { SHEET_PLAYHEAD } from './sheetFollowConfig';
 
 /**
  * How a sheet lays out its frames, for its playhead: rows of equal cells side by side from the
@@ -216,14 +220,15 @@ export class SheetFollow {
   });
 
   /**
-   * The frame the mark is on, in drawing order: the frame being heard, or through a rest the last
-   * frame with notes before it; -1 before a song's first notes (a song may begin with silence) and
-   * when the song is not followed. It changes only as notes are heard, not with each rest.
+   * The frame the mark is on, in drawing order; -1 when the song is not followed. Without the
+   * playhead (SHEET_PLAYHEAD off), the frame being heard, a rest's too. With it, the frame being
+   * heard, or through a rest the last frame with notes before it, -1 before a song's first notes
+   * (a song may begin with silence): it changes only as notes are heard, not with each rest.
    */
   readonly marked = $derived.by(() => {
     const frame = this.frame;
     const { frames, rests } = this.#timeline;
-    if (frame < 0 || !rests.has(frame)) return frame;
+    if (!SHEET_PLAYHEAD || frame < 0 || !rests.has(frame)) return frame;
     for (let at = timedIndexOf(this.#timeline, frame) - 1; at >= 0; at--) {
       if (!rests.has(frames[at])) return frames[at];
     }
@@ -258,9 +263,11 @@ export class SheetFollow {
    * that frame begins: on the same row, to that frame; on a later row, to just past this row's end,
    * the line jumping down as the frame begins; after the last frame, across it, by the listen's end.
    * Its middle is hidden while it crosses a frame with notes. Paused, it stands where the listen
-   * does. Hidden while the song is not followed. Called while a component is set up.
+   * does. Hidden while the song is not followed. Called while a component is set up. Nothing at
+   * all while SHEET_PLAYHEAD is off, when the hosts draw no line.
    */
   playheadIn(line: () => HTMLElement | undefined, grid: () => SheetGrid | null): void {
+    if (!SHEET_PLAYHEAD) return;
     let running: {
       readonly element: HTMLElement;
       readonly animations: readonly Animation[];

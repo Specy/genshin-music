@@ -9,6 +9,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // layout, so a frame's height and the panel's box are given here, and the panel's scroll is recorded.
 
 const stand = vi.hoisted(() => ({t: 0}))
+// SHEET_PLAYHEAD (sheetFollowConfig.ts) is the code's own constant; here a test may turn it on.
+const sheetConfig = vi.hoisted(() => ({playhead: false}))
+vi.mock('../src/lib/components/pages/SheetVisualizer/sheetFollowConfig', () => ({
+    get SHEET_PLAYHEAD() {
+        return sheetConfig.playhead
+    },
+}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/song'), state: {}, status: 200}}))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
@@ -123,6 +130,7 @@ beforeEach(() => {
     music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
     localStorage.clear()
     stand.t = 0
+    sheetConfig.playhead = false
     noteTimes = EVEN_TIMES
     scrolls = []
     reduceMotion = false
@@ -172,11 +180,34 @@ describe('the Sheet panel following the listen', () => {
         await vi.waitFor(() => expect(scrolls.at(-1)).toEqual({top: centred(3), behavior: 'instant'}))
     })
 
-    it('marks only a frame with notes: through a rest the mark stays on the last one heard', async () => {
+    it('marks a rest\'s empty frame too as its time comes, and draws no playhead', async () => {
         // Three notes, a second and a half of silence (drawn as bare rest frames, each with its
         // share of the silence's time), then three more.
         noteTimes = [0, 100, 200, 1700, 1800, 1900]
         showSheet()
+        await listenStore.listen(requestOf(KEY))
+        await settle()
+        expect(target.querySelector('.sheet-playhead')).toBeNull()
+        const rests = frames().flatMap((frame, index) => (frame.querySelector('.visualizer-ball') === null ? [] : [index]))
+        expect(rests.length).toBeGreaterThan(1)
+        // The silence, 0.2s to 1.7s, is shared evenly by the last note's frame and the three rests'
+        // (0.375s each): the mark steps through each rest's frame in its share.
+        expect(rests).toEqual([3, 4, 5])
+        for (const [s, frame] of [[0.5, 2], [0.7, 3], [1.1, 4], [1.5, 5]]) {
+            listenStore.seek(s)
+            flushSync()
+            await vi.waitFor(() => expect(marked()).toEqual([frame]))
+        }
+        listenStore.seek(1.75)
+        flushSync()
+        await vi.waitFor(() => expect(marked()).toEqual([rests[rests.length - 1] + 1]))
+    })
+
+    it('with the playhead (SHEET_PLAYHEAD), marks only a frame with notes: through a rest the mark stays on the last one heard', async () => {
+        sheetConfig.playhead = true
+        noteTimes = [0, 100, 200, 1700, 1800, 1900]
+        showSheet()
+        expect(target.querySelector('.song-sheet-frames > .sheet-playhead')).not.toBeNull()
         await listenStore.listen(requestOf(KEY))
         await settle()
         const rests = frames().flatMap((frame, index) => (frame.querySelector('.visualizer-ball') === null ? [] : [index]))

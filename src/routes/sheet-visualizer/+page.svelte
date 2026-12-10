@@ -32,6 +32,7 @@
     sheetGridOf,
     type SheetGrid,
   } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
+  import { SHEET_PLAYHEAD } from '$cmp/pages/SheetVisualizer/sheetFollowConfig';
   import SheetPlayhead from '$cmp/pages/SheetVisualizer/SheetPlayhead.svelte';
   import { RowScroll } from '$cmp/pages/SheetVisualizer/rowScroll';
   import { glideToTop } from '$cmp/pages/SheetVisualizer/glideToTop';
@@ -479,7 +480,8 @@
   /**
    * LISTENING TO THE SHEET, as a song of the Song Library is listened to on its page: Listen by
    * the title, the mini player at the page's foot, and the sheet following the listen
-   * (SheetFollow), the frame with notes heard marked and the playhead going on through rests. The song is the App's own, so it plays
+   * (SheetFollow), the frame heard marked, a rest's too (with the playhead, SHEET_PLAYHEAD, only a
+   * frame with notes, the line going on through rests). The song is the App's own, so it plays
    * with the music switch off (ListenRequest.local). Another song opened stops it. It plays as
    * `listenShape` says, which the effect below tells the listen again whenever it changes.
    */
@@ -671,9 +673,10 @@
   follow.markIn(cellAt, () => blocks);
 
   /**
-   * THE PLAYHEAD under the frames (SheetPlayhead), moved by the follow over the frames as they are
-   * laid out: the blocks' rows are all one grid, so the first frame's cell is measured, when the
-   * sheet is laid out again while a listen is followed, never as the song plays.
+   * THE PLAYHEAD under the frames (SheetPlayhead), while SHEET_PLAYHEAD is on, moved by the follow
+   * over the frames as they are laid out: the blocks' rows are all one grid, so the first frame's
+   * cell is measured, when the sheet is laid out again while a listen is followed, never as the
+   * song plays.
    */
   let playhead = $state<HTMLDivElement>();
   let playheadGrid = $state.raw<SheetGrid | null>(null);
@@ -683,7 +686,7 @@
     void remPx;
     const perRow = columns;
     const wrapper = ref;
-    if (follow.listen === null || wrapper === undefined) return;
+    if (!SHEET_PLAYHEAD || follow.listen === null || wrapper === undefined) return;
     untrack(() => {
       const gap = Number.parseFloat(getComputedStyle(wrapper).rowGap) || 0;
       playheadGrid = sheetGridOf(cellAt(0), perRow, gap);
@@ -862,7 +865,9 @@
             {/each}
           </div>
         {/each}
-        <SheetPlayhead bind:element={playhead} />
+        {#if SHEET_PLAYHEAD}
+          <SheetPlayhead bind:element={playhead} />
+        {/if}
       </div>
       {#if sheetEmpty === null && songAsText.trim().length > 0}
         <pre class="text-notation-wrapper">{songAsText}</pre>

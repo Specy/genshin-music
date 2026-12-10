@@ -532,16 +532,16 @@
      and outside its own button, over the checkboxes of its rows. */
   /* Centred over the rows' checkboxes (SelectionRow.svelte), which are centred 1.3125rem in from
      the row's end; the rows end SongFolderContent's padding in from the folder's edge, and this
-     header's own padding-right is 0.5rem. */
+     header's own padding-right is 0.5rem: the content's padding and 0.1875rem. */
   .folder-header :global(.folder-tick-box) {
-    margin: 0 0.6875rem 0 0.4rem;
+    margin: 0 0.5875rem 0 0.4rem;
   }
 
   /* SongFolderContent's padding is 0.1rem less here, and the rows' checkboxes that much nearer
      the folder's edge. */
   @media only screen and (max-width: 920px) {
     .folder-header :global(.folder-tick-box) {
-      margin-right: 0.5875rem;
+      margin-right: 0.4875rem;
     }
   }
 
