@@ -58,14 +58,21 @@
 
   let wrapperEl: HTMLDivElement | undefined;
   let renderer: VsrgPlayerRenderer | null = $state(null);
-  let timestamp = $state(0);
+  // The run's clock as the renderer last reported it. Plain, not $state: it moves on every frame
+  // of a run, and the count-in below is all that reads it.
+  let timestamp = 0;
 
   const backgroundLayer10 = $derived(ThemeProvider.layer('background', 0.18, 0.06).hex());
-  const countdownTime = $derived(
-    timestamp + scrollSpeed < 0
-      ? Math.abs(Math.ceil(((timestamp + scrollSpeed) / 1000) * 2)) + 1
-      : null
-  );
+  // The count-in's number, or null once the first note has started to fall. The renderer's
+  // callback assigns it on every frame, and an assignment of the number already shown - every
+  // frame but the few where it steps - changes nothing and schedules no update. Derived as well,
+  // so that a change of scroll speed shows at once rather than at the next frame, which a paused
+  // run does not have.
+  let countdownTime = $derived(countdownAt(timestamp));
+
+  function countdownAt(t: number): number | null {
+    return t + scrollSpeed < 0 ? Math.abs(Math.ceil(((t + scrollSpeed) / 1000) * 2)) + 1 : null;
+  }
 
   onMount(() => {
     let cancelled = false;
@@ -88,7 +95,10 @@
           playHitObject,
           onEmptyPress,
           onComboBreak,
-          onTimestampChange: (t) => (timestamp = t),
+          onTimestampChange: (t) => {
+            timestamp = t;
+            countdownTime = countdownAt(t);
+          },
         }
       );
       await instance.init();

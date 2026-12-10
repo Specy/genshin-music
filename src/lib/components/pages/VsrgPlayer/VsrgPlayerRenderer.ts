@@ -1,6 +1,7 @@
 // This renderer owns the vsrg player canvas - one pixi Application with a single scrolling
 // container of hit-object sprites (tap vs. held, plus the connecting "line" sprite between
-// simultaneous notes on different keys).
+// simultaneous notes on different keys), painted from sprite pools. The canvas renders only from
+// draw(), and its frame loop runs only while a run plays.
 //
 // Unlike VsrgComposerRenderer (which is pushed props reactively via update() for everything it
 // tracks), this renderer owns song/timestamp/accuracy/sizes/colors/cache/renderableHitObjects/
@@ -8,9 +9,10 @@
 // itself. Only isPlaying/scrollSpeed/keyboardLayout/maxFps are pushed reactively via update() (see
 // VsrgPlayerRendererState below); the callbacks are wired once at construction instead and never
 // change identity afterward.
-import { Application, Container, Graphics, Sprite, type RendererPreference } from 'pixi.js';
+import { Application, Container, Graphics, type RendererPreference } from 'pixi.js';
 import { PIXI_RENDERER_PREFERENCE } from '$cmp/pixiRendererPreference';
 import { observeWebGLContext, pixiResolution } from '$cmp/pixiContextRecovery';
+import { SpriteSlots } from '$cmp/pixiSpriteSlots';
 import { subscribeTheme } from '$core/theme/ThemeProvider.svelte';
 import type { Theme } from '$core/theme/ThemeProvider.svelte';
 import { keyBinds } from '$stores/KeybindsStore.svelte';
@@ -129,10 +131,45 @@ export class VsrgPlayerRenderer {
   private destroyed = false;
   private throttledEventLoop: ThrottledEventLoop;
 
-  // Persistent scene container, created once per renderer instance; draw() clears and rebuilds
-  // its children on every update rather than diffing incrementally. Added to the stage once in
-  // init().
+  // Persistent scene container, created once per renderer instance and added to the stage once in
+  // init(). It scrolls with the run; what it holds is the layers below, painted from their pools.
   private readonly hitObjectsContainer = new Container();
+  /**
+   * The hit objects' LAYERS, one per pool, added to hitObjectsContainer once in init(): that
+   * addChild order is the z-order - lines, trails, end caps, start caps, taps.
+   *
+   * A pool per kind means the kind of sprite decides what is on top first, and the object's place
+   * in renderableHitObjects only second; drawing each object whole in turn would put every part of
+   * a later object over an earlier one. The chord lines go under everything either way. Where parts
+   * of two objects in one lane meet - one ending close to where the next begins - the later object
+   * is on top when its part is of the same kind or a later one in that order: a later hold's start
+   * cap covers an earlier hold's end cap (why end caps go under start caps), and a later tap
+   * covers an earlier hold's end cap. When its part is of an earlier kind, the earlier object's
+   * part is on top: a later hold's trail goes under an earlier hold's end cap, and a later hold's
+   * start cap under an earlier tap it reaches.
+   */
+  private readonly lineLayer = new Container();
+  private readonly trailLayer = new Container();
+  private readonly endCapLayer = new Container();
+  private readonly startCapLayer = new Container();
+  private readonly tapLayer = new Container();
+  // onCreate sets only what is the same for every occupant; drawHitObjects writes the rest on
+  // every paint (see SpriteSlots).
+  private readonly lineSlots = new SpriteSlots(this.lineLayer);
+  private readonly trailSlots = new SpriteSlots(this.trailLayer, (sprite) => {
+    sprite.anchor = PIXI_CENTER_X_END_Y;
+  });
+  private readonly endCapSlots = new SpriteSlots(this.endCapLayer, (sprite) => {
+    sprite.anchor = PIXI_CENTER_X_END_Y;
+  });
+  private readonly startCapSlots = new SpriteSlots(this.startCapLayer, (sprite) => {
+    // a hold's start cap is a diamond: the end cap's rounded square, turned
+    sprite.anchor = 0.5;
+    sprite.angle = 45;
+  });
+  private readonly tapSlots = new SpriteSlots(this.tapLayer, (sprite) => {
+    sprite.anchor = PIXI_CENTER_X_END_Y;
+  });
   // THE FIELD THE NOTES FALL THROUGH: the lines between the lanes and each lane's target ring,
   // under the notes. It changes only with the sizes, the theme and the song's key count, so it is
   // redrawn by generateCache() (which every one of those passes through), never per frame.
@@ -198,11 +235,19 @@ export class VsrgPlayerRenderer {
     this.observeContext(this.app.canvas);
     this.app.stage.addChild(this.fieldContainer);
     this.app.stage.addChild(this.hitObjectsContainer);
-    this.hitObjectsContainer.sortableChildren = true;
+    this.hitObjectsContainer.addChild(
+      this.lineLayer,
+      this.trailLayer,
+      this.endCapLayer,
+      this.startCapLayer,
+      this.tapLayer
+    );
 
     this.throttledEventLoop.setCallback(this.handleTick);
     this.throttledEventLoop.changeMaxFps(this.state.maxFps);
-    this.throttledEventLoop.start();
+    // Started only while a run plays - see update(). handleTick returns at once otherwise, so this
+    // changes nothing on screen and stops the loop waking the main thread on an idle page.
+    if (this.state.isPlaying) this.throttledEventLoop.start();
 
     // Re-run now that the Application genuinely exists (the earlier call above ran before it
     // did) - this is the real calculateSizes()/generateCache() pass; it also paints the first frame.
@@ -221,6 +266,13 @@ export class VsrgPlayerRenderer {
       backgroundAlpha: 0,
       autoDensity: false,
       antialias: true,
+      // ON DEMAND, as in VsrgComposerRenderer. pixi's TickerPlugin defaults this to true and puts
+      // `app.render` on a ticker, which re-rendered this full-size antialiased canvas on every
+      // display frame for as long as the page was open, with or without a song. Every change to
+      // the scene ends in draw(), which renders once: a run's frame, a song picked or stopped, and
+      // a rebuilt texture cache (size, theme, context restored or replaced). A future path that
+      // changes the scene without reaching draw() will not show until something else draws.
+      autoStart: false,
       resolution: pixiResolution(),
     });
     return app;
@@ -275,6 +327,9 @@ export class VsrgPlayerRenderer {
     oldApp.stage.removeChild(this.hitObjectsContainer);
     this.cache?.destroy();
     this.cache = null;
+    // the pooled sprites hold textures of the cache just destroyed; calculateSizes() below
+    // repaints them from a new one
+    this.dropPools();
 
     this.app = replacement;
     replacement.stage.addChild(this.fieldContainer);
@@ -325,6 +380,7 @@ export class VsrgPlayerRenderer {
     this.themeDispose?.();
     window.removeEventListener('resize', this.calculateSizes);
     this.cache?.destroy();
+    this.dropPools();
     this.app?.destroy(true, { children: true });
     this.app = null;
   }
@@ -421,6 +477,10 @@ export class VsrgPlayerRenderer {
     });
     const oldCache = this.cache;
     this.cache = newCache;
+    // Every pooled sprite borrows a texture of the cache being replaced, so the pools go with it
+    // now rather than at the delayed destroy below: draw() repaints them from the new cache, and
+    // no sprite is left pointing at a texture that is about to be destroyed.
+    this.dropPools();
     this.drawField();
     this.draw();
     // QUIRK: the previous cache's textures are destroyed only after a 500ms delay ("not sure
@@ -558,6 +618,12 @@ export class VsrgPlayerRenderer {
     const previous = this.state;
     this.state = state;
     if (previous.maxFps !== state.maxFps) this.throttledEventLoop.changeMaxFps(state.maxFps);
+    // The frame loop runs only while the run plays. handleTick returned at once on `!isPlaying`,
+    // so the frames this stops were doing nothing; a paused run's frame stays on screen as drawn.
+    if (previous.isPlaying !== state.isPlaying) {
+      if (state.isPlaying) this.throttledEventLoop.start();
+      else this.throttledEventLoop.stop();
+    }
   }
 
   /**
@@ -591,6 +657,10 @@ export class VsrgPlayerRenderer {
     this.fieldContainer.addChild(field);
   }
 
+  /**
+   * The frame, and the only place this canvas renders (see `autoStart` in createApplication).
+   * Nothing is constructed or destroyed here unless a pool has to grow.
+   */
   private draw(): void {
     if (!this.app || this.contextLost || this.replacingLostRenderer) return;
     const hasCache = this.cache !== null;
@@ -598,14 +668,23 @@ export class VsrgPlayerRenderer {
     if (hasCache) {
       this.drawHitObjects();
     } else {
-      for (const child of this.hitObjectsContainer.removeChildren())
-        child.destroy({ children: true });
+      // dropped rather than cleared out of hitObjectsContainer: its children are the layers, which
+      // outlive every cache
+      this.dropPools();
     }
+    this.app.render();
+  }
+
+  /** Destroy every pool outright. Used when the textures they hold stop existing. */
+  private dropPools(): void {
+    this.lineSlots.destroy();
+    this.trailSlots.destroy();
+    this.endCapSlots.destroy();
+    this.startCapSlots.destroy();
+    this.tapSlots.destroy();
   }
 
   private drawHitObjects(): void {
-    for (const child of this.hitObjectsContainer.removeChildren())
-      child.destroy({ children: true });
     const cache = this.cache;
     if (!cache) return;
     const sizes = this.sizes;
@@ -618,69 +697,71 @@ export class VsrgPlayerRenderer {
     this.hitObjectsContainer.x = 0;
     this.hitObjectsContainer.y = timestamp * scale + sizes.height - offset;
 
-    renderableHitObjects.forEach((renderableHitObject) => {
-      const hitObject = renderableHitObject.hitObject;
-      const x = hitObject.index * sizes.keyWidth + sizes.keyWidth / 2;
-      const y = -(hitObject.timestamp * scale);
+    // CHORDS: the lowest and highest lane of the objects at each timestamp that are neither hit nor
+    // missed, gathered in one pass so that each object below looks its chord up instead of
+    // scanning every other object. An object's own lane is folded in where it is read, so one
+    // already hit or missed still spans from its own lane to the chord's.
+    const chords = new Map<number, { min: number; max: number }>();
+    for (const { hitObject, status } of renderableHitObjects) {
+      if (status === HitObjectStatus.Hit || status === HitObjectStatus.Missed) continue;
+      const chord = chords.get(hitObject.timestamp);
+      if (chord === undefined) {
+        chords.set(hitObject.timestamp, { min: hitObject.index, max: hitObject.index });
+      } else {
+        chord.min = Math.min(chord.min, hitObject.index);
+        chord.max = Math.max(chord.max, hitObject.index);
+      }
+    }
+
+    this.lineSlots.begin();
+    this.trailSlots.begin();
+    this.endCapSlots.begin();
+    this.startCapSlots.begin();
+    this.tapSlots.begin();
+    for (const renderableHitObject of renderableHitObjects) {
+      const { hitObject, color, status } = renderableHitObject;
       if (
-        (renderableHitObject.status === HitObjectStatus.Hit ||
-          renderableHitObject.status === HitObjectStatus.Missed) &&
+        (status === HitObjectStatus.Hit || status === HitObjectStatus.Missed) &&
         !hitObject.isHeld
       )
-        return;
+        continue;
+      const x = hitObject.index * sizes.keyWidth + sizes.keyWidth / 2;
+      const y = -(hitObject.timestamp * scale);
 
-      let min = hitObject.index;
-      let max = min;
-      for (const note of renderableHitObjects) {
-        if (
-          note === renderableHitObject ||
-          note.status === HitObjectStatus.Missed ||
-          note.status === HitObjectStatus.Hit
-        )
-          continue;
-        if (note.hitObject.timestamp === hitObject.timestamp) {
-          if (note.hitObject.index < min) min = note.hitObject.index;
-          if (note.hitObject.index > max) max = note.hitObject.index;
-        }
-      }
-
+      const chord = chords.get(hitObject.timestamp);
+      const min = chord === undefined ? hitObject.index : Math.min(hitObject.index, chord.min);
+      const max = chord === undefined ? hitObject.index : Math.max(hitObject.index, chord.max);
       if (min !== max) {
-        const line = new Sprite(cache.getLinesCache(renderableHitObject.color));
+        const line = this.lineSlots.next(cache.getLinesCache(color));
         line.x = min * sizes.keyWidth + sizes.keyWidth / 2;
-        line.width = (max - min) * sizes.keyWidth;
-        line.zIndex = -1;
         line.y = y - halfWidth;
-        this.hitObjectsContainer.addChild(line);
+        line.width = (max - min) * sizes.keyWidth;
       }
 
       if (hitObject.isHeld) {
-        const trail = new Sprite(cache.getHeldTrailCache(renderableHitObject.color));
-        trail.anchor = PIXI_CENTER_X_END_Y;
+        const trail = this.trailSlots.next(cache.getHeldTrailCache(color));
         trail.width = cache.textures.sizes.trail;
         trail.height = hitObject.holdDuration * scale;
         trail.x = x;
         trail.y = y - halfWidth;
-        this.hitObjectsContainer.addChild(trail);
 
-        const startCap = new Sprite(cache.getHeldHitObjectCache(renderableHitObject.color));
-        startCap.anchor = 0.5;
-        startCap.angle = 45;
+        const startCap = this.startCapSlots.next(cache.getHeldHitObjectCache(color));
         startCap.x = x;
         startCap.y = y - halfWidth;
-        this.hitObjectsContainer.addChild(startCap);
 
-        const endCap = new Sprite(cache.getHeldHitObjectCache(renderableHitObject.color));
-        endCap.anchor = PIXI_CENTER_X_END_Y;
+        const endCap = this.endCapSlots.next(cache.getHeldHitObjectCache(color));
         endCap.x = x;
         endCap.y = y - hitObject.holdDuration * scale;
-        this.hitObjectsContainer.addChild(endCap);
       } else {
-        const sprite = new Sprite(cache.getHitObjectCache(renderableHitObject.color));
-        sprite.y = y;
-        sprite.anchor = PIXI_CENTER_X_END_Y;
-        sprite.x = x;
-        this.hitObjectsContainer.addChild(sprite);
+        const tap = this.tapSlots.next(cache.getHitObjectCache(color));
+        tap.x = x;
+        tap.y = y;
       }
-    });
+    }
+    this.lineSlots.end();
+    this.trailSlots.end();
+    this.endCapSlots.end();
+    this.startCapSlots.end();
+    this.tapSlots.end();
   }
 }

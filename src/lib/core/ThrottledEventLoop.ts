@@ -1,32 +1,40 @@
-// old src/lib/ThrottledEventLoop.ts (66 lines) - minimal-diff port; every method body byte-verbatim
-// (incl. the self-throttling `setTimeout(this.tick, 8)` loop, which is not a real
-// requestAnimationFrame and is preserved as-is). ONE import change: `Timer` (old
-// `$types/GeneralTypes`) now comes from `$core/utils/Utilities`, where it already lives (relocated
-// there by P3 Task 2 for createDebouncer/debounce; MediaRecorderPolyfill.ts set the same
-// import-swap precedent in P4a Task 2) - GeneralTypes.ts itself is not ported, so no new type
-// definition is added here. Consumed by both VSRG canvases (VsrgComposerCanvas/VsrgPlayerCanvas,
-// Phase-4c) for their render loops.
-import type {Timer} from "$core/utils/Utilities"
+// A frame loop capped at `maxFps`: the playback clock of both VSRG canvases (VsrgComposerRenderer,
+// VsrgPlayerRenderer), which start it while a run plays and stop it otherwise.
+//
+// It runs on requestAnimationFrame and is timed by the frame's own timestamp. It used to poll with
+// a `setTimeout(tick, 8)` chain timed by Date.now(): about 125 wake-ups a second whatever the
+// display, none of them aligned to vsync, so even a loop with nothing to do kept the main thread
+// busy and a playing one could judder (docs/research/performance-profile.md, finding 1).
+//
+// rAF does not run in a hidden tab, and so neither does this loop: a caller that must keep time
+// while hidden needs a clock of its own. The VSRG player pauses its run when the page is hidden,
+// and both VSRG canvases read where a run is off the audio clock rather than counting frames.
 
 type ThrottledEventLoopCallback = (elapsed: number, sinceLast: number) => void
 
+/**
+ * How far short of a full `1000 / maxFps` interval a frame may land and still fire. Frame
+ * timestamps jitter by a fraction of a millisecond, so at `maxFps` 60 on a 60 Hz display a strict
+ * comparison would drop every frame that came in a hair early.
+ */
+const FRAME_TOLERANCE_MS = 1
 
 export class ThrottledEventLoop {
     callback: ThrottledEventLoopCallback
-    startTime: number
-    elapsed: number
+    /** The first frame's timestamp, on the performance.now() timeline. */
+    startTime = 0
+    /** How long the loop has run, from its first frame to its latest, in ms. */
+    elapsed = 0
     private nextTick = 0
     private maxFps: number
     private maxFpsInterval = 0
-    private deltaTime = 0
-    private raf: Timer = 0
+    /** The id of the animation frame requested next, or null while the loop is stopped. */
+    private frameRequest: number | null = null
     private duration = 0
     private previousTickTime = 0
 
     constructor(callback: ThrottledEventLoopCallback, maxFps: number) {
         this.callback = callback
-        this.startTime = 0
-        this.elapsed = 0
         this.maxFps = maxFps
         this.maxFpsInterval = 1000 / maxFps
     }
@@ -44,34 +52,47 @@ export class ThrottledEventLoop {
         this.callback = callback
     }
 
+    // Nothing fires synchronously and nothing fires on the first frame: that frame only anchors
+    // the clock. Anchoring on a frame timestamp, rather than on performance.now() read here, makes
+    // every delta the distance between two frame timestamps, never between a frame and a clock read
+    // at some other moment. `sinceLast` on the first fire is measured from that first frame, however
+    // long the loop was stopped.
     start(duration?: number) {
         this.stop()
-        this.startTime = Date.now()
-        this.nextTick = Date.now()
-        // The one deviation from the byte-verbatim port above: old set this to 0, which makes the
-        // FIRST tick of a run hand the callback `currentTime - 0` - the whole epoch in ms - as its
-        // `sinceLast`. Both VSRG renderers integrate that into a playback timestamp, so a run
-        // started while playing would jump the song ~1.7e12 ms on its first frame. It was invisible
-        // only because start() was called once at mount and never again; anchoring on startTime is
-        // what makes start/stop per playback run safe (VsrgComposerRenderer.update).
-        this.previousTickTime = this.startTime
         this.duration = duration ?? Number.MAX_SAFE_INTEGER
-        this.tick()
+        this.frameRequest = requestAnimationFrame(this.anchor)
     }
 
     stop() {
-        clearTimeout(this.raf)
+        if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest)
+        this.frameRequest = null
     }
 
-    tick = () => {
-        const currentTime = Date.now()
-        this.deltaTime = currentTime - this.nextTick
-        if (this.deltaTime >= this.maxFpsInterval) {
-            this.nextTick = currentTime - (this.deltaTime % this.maxFpsInterval)
-            this.callback(this.elapsed, currentTime - this.previousTickTime)
-            this.previousTickTime = currentTime
-        }
-        this.elapsed = currentTime - this.startTime
-        if (this.elapsed < this.duration) this.raf = setTimeout(this.tick, 8)
+    private anchor = (now: number) => {
+        this.startTime = now
+        this.nextTick = now
+        this.previousTickTime = now
+        this.elapsed = 0
+        this.frameRequest = requestAnimationFrame(this.tick)
+    }
+
+    private tick = (now: number) => {
+        this.elapsed = now - this.startTime
+        // Requested before the callback runs, so that a callback which stops the loop cancels it.
+        this.frameRequest = this.elapsed < this.duration ? requestAnimationFrame(this.tick) : null
+        const sinceNextTick = now - this.nextTick
+        if (sinceNextTick < this.maxFpsInterval - FRAME_TOLERANCE_MS) return
+        // A frame past the interval carries what it overshot by, so that on a display whose frames
+        // do not divide the interval the fires still average out at maxFps. A frame that came in
+        // inside the tolerance carries nothing: its remainder would be the whole of
+        // `sinceNextTick`, `nextTick` would not move, and the next frame would fire too - at
+        // maxFps 60 on a 120 Hz display, up to every frame instead of every other one.
+        this.nextTick =
+            sinceNextTick < this.maxFpsInterval
+                ? now
+                : now - (sinceNextTick % this.maxFpsInterval)
+        const sinceLast = now - this.previousTickTime
+        this.previousTickTime = now
+        this.callback(this.elapsed, sinceLast)
     }
 }
