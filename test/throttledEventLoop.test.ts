@@ -48,6 +48,87 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
+// First in the file: a loop an earlier test left running would answer the visibility changes too.
+describe('a hidden page', () => {
+    function setVisibility(state: 'hidden' | 'visible') {
+        Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => state})
+        document.dispatchEvent(new Event('visibilitychange'))
+    }
+
+    afterEach(() => {
+        setVisibility('visible')
+        vi.useRealTimers()
+    })
+
+    it('moves its pending step onto a timer when the page is hidden, and back onto a frame when shown', () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+        const display = fakeDisplay()
+        let calls = 0
+        const loop = new ThrottledEventLoop(() => {
+            calls++
+        }, 60)
+        loop.start()
+        display.run(200, HZ_60)
+        expect(calls).toBeGreaterThan(0)
+
+        //counted by delay: the dispatch below schedules a timer of Svelte's own as well
+        const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+        const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
+        setVisibility('hidden')
+        //a frame requested while shown would not be delivered until the page is shown again
+        expect(display.pending).toBe(0)
+        const stepTimers = setTimeoutSpy.mock.results
+            .filter((_, i) => setTimeoutSpy.mock.calls[i][1] === 8)
+            .map((result) => result.value)
+        expect(stepTimers).toHaveLength(1)
+
+        setVisibility('visible')
+        expect(clearTimeoutSpy).toHaveBeenCalledWith(stepTimers[0])
+        expect(display.pending).toBe(1)
+        const beforeShownAgain = calls
+        display.run(200, HZ_60)
+        expect(calls).toBeGreaterThan(beforeShownAgain)
+        loop.stop()
+        expect(display.pending).toBe(0)
+    })
+
+    it('keeps firing on the timer while hidden, where no frame is ever delivered', () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']})
+        const display = fakeDisplay()
+        let calls = 0
+        const loop = new ThrottledEventLoop(() => {
+            calls++
+        }, 60)
+        setVisibility('hidden')
+        loop.start()
+        vi.advanceTimersByTime(1000)
+        expect(display.pending).toBe(0)
+        //8 ms steps gated at 60 fps: about 60 fires in a second, as the old timer chain gave
+        expect(calls).toBeGreaterThanOrEqual(55)
+        expect(calls).toBeLessThanOrEqual(62)
+        loop.stop()
+    })
+
+    it('stopping while hidden clears the timer and stops listening', () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']})
+        fakeDisplay()
+        let calls = 0
+        const loop = new ThrottledEventLoop(() => {
+            calls++
+        }, 60)
+        setVisibility('hidden')
+        loop.start()
+        vi.advanceTimersByTime(200)
+        const beforeStop = calls
+        expect(beforeStop).toBeGreaterThan(0)
+        loop.stop()
+        vi.advanceTimersByTime(1000)
+        setVisibility('visible')
+        vi.advanceTimersByTime(1000)
+        expect(calls).toBe(beforeStop)
+    })
+})
+
 describe('changeMaxFps (interval math)', () => {
     it('updates the public fps getter', () => {
         const loop = new ThrottledEventLoop(() => {}, 30)

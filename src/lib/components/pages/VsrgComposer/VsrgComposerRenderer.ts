@@ -557,8 +557,8 @@ export class VsrgComposerRenderer {
     this.throttledEventLoop.setCallback(this.handleTick);
     this.throttledEventLoop.changeMaxFps(this.state.maxFps);
     // Started only while playing - see update(). Its callback already did nothing else, so this
-    // changes no behaviour and removes ~125 no-op main-thread wakes per second from a paused
-    // editor, which is the whole time most of one is open.
+    // changes no behaviour and spares a paused editor, which is the whole time most of one is
+    // open, a main-thread wake on every frame.
     if (this.state.isPlaying) this.throttledEventLoop.start();
     window.addEventListener('blur', this.handleBlur);
 

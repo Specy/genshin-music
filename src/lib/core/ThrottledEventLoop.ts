@@ -6,9 +6,13 @@
 // display, none of them aligned to vsync, so even a loop with nothing to do kept the main thread
 // busy and a playing one could judder (docs/research/performance-profile.md, finding 1).
 //
-// rAF does not run in a hidden tab, and so neither does this loop: a caller that must keep time
-// while hidden needs a clock of its own. The VSRG player pauses its run when the page is hidden,
-// and both VSRG canvases read where a run is off the audio clock rather than counting frames.
+// rAF does not run in a hidden tab, so while the page is hidden the loop steps on a timer instead,
+// as the old chain did (and as throttled by the browser as it was). The VSRG composer keeps playing
+// in a background tab, and its frames are what notice a run reaching the end of the chart: with no
+// steps at all while hidden, the song would play on past the chart until the tab was shown again.
+// Both VSRG canvases read where a run is off the audio clock, so a slow step is late, never wrong.
+
+import {on} from "svelte/events"
 
 type ThrottledEventLoopCallback = (elapsed: number, sinceLast: number) => void
 
@@ -19,6 +23,11 @@ type ThrottledEventLoopCallback = (elapsed: number, sinceLast: number) => void
  */
 const FRAME_TOLERANCE_MS = 1
 
+/** The timer step while the page is hidden: the old chain's, which the browser stretches anyway. */
+const HIDDEN_STEP_MS = 8
+
+type Step = (now: number) => void
+
 export class ThrottledEventLoop {
     callback: ThrottledEventLoopCallback
     /** The first frame's timestamp, on the performance.now() timeline. */
@@ -28,8 +37,13 @@ export class ThrottledEventLoop {
     private nextTick = 0
     private maxFps: number
     private maxFpsInterval = 0
-    /** The id of the animation frame requested next, or null while the loop is stopped. */
+    /** The animation frame requested next, if the next step waits on one. */
     private frameRequest: number | null = null
+    /** The hidden page's timer for the next step, if the next step waits on one. */
+    private hiddenTimer: ReturnType<typeof setTimeout> | null = null
+    /** What runs at the next step, or null while the loop is stopped. */
+    private pendingStep: Step | null = null
+    private stopWatchingVisibility: (() => void) | null = null
     private duration = 0
     private previousTickTime = 0
 
@@ -60,12 +74,45 @@ export class ThrottledEventLoop {
     start(duration?: number) {
         this.stop()
         this.duration = duration ?? Number.MAX_SAFE_INTEGER
-        this.frameRequest = requestAnimationFrame(this.anchor)
+        if (typeof document !== "undefined")
+            this.stopWatchingVisibility = on(document, "visibilitychange", this.reschedule)
+        this.schedule(this.anchor)
     }
 
     stop() {
+        this.cancelPending()
+        this.pendingStep = null
+        this.stopWatchingVisibility?.()
+        this.stopWatchingVisibility = null
+    }
+
+    private schedule(step: Step) {
+        this.cancelPending()
+        this.pendingStep = step
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+            this.hiddenTimer = setTimeout(() => {
+                this.hiddenTimer = null
+                step(performance.now())
+            }, HIDDEN_STEP_MS)
+        } else {
+            this.frameRequest = requestAnimationFrame((now) => {
+                this.frameRequest = null
+                step(now)
+            })
+        }
+    }
+
+    private cancelPending() {
         if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest)
+        if (this.hiddenTimer !== null) clearTimeout(this.hiddenTimer)
         this.frameRequest = null
+        this.hiddenTimer = null
+    }
+
+    // A frame requested before the page was hidden is not delivered until it is shown again, so a
+    // change of visibility moves the pending step onto whichever clock now runs.
+    private reschedule = () => {
+        if (this.pendingStep !== null) this.schedule(this.pendingStep)
     }
 
     private anchor = (now: number) => {
@@ -73,13 +120,14 @@ export class ThrottledEventLoop {
         this.nextTick = now
         this.previousTickTime = now
         this.elapsed = 0
-        this.frameRequest = requestAnimationFrame(this.tick)
+        this.schedule(this.tick)
     }
 
     private tick = (now: number) => {
         this.elapsed = now - this.startTime
-        // Requested before the callback runs, so that a callback which stops the loop cancels it.
-        this.frameRequest = this.elapsed < this.duration ? requestAnimationFrame(this.tick) : null
+        // Scheduled before the callback runs, so that a callback which stops the loop cancels it.
+        if (this.elapsed < this.duration) this.schedule(this.tick)
+        else this.stop()
         const sinceNextTick = now - this.nextTick
         if (sinceNextTick < this.maxFpsInterval - FRAME_TOLERANCE_MS) return
         // A frame past the interval carries what it overshot by, so that on a display whose frames
