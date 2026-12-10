@@ -16,8 +16,7 @@ import {serializedCopy} from "../Songs/songLibrary"
 // type annotation below (downloadMidi's parameter). The one MIDI this file DOES construct
 // (importFiles) takes its constructor from midiConstructor, which is where that problem is solved.
 import type {Midi} from "@tonejs/midi"
-import {Midi as MidiConstructor} from "../Songs/midiConstructor"
-import {songFromOwnMidi} from "../Songs/ownMidiImport"
+import type {songFromOwnMidi} from "../Songs/ownMidiImport"
 import {type SerializedTheme, Theme, ThemeProvider} from "../theme/ThemeProvider.svelte"
 import {convertedSongLostNotes, isForeignSong, songService} from "./SongService"
 import {Folder, type SerializedFolder} from "../Folder"
@@ -30,7 +29,7 @@ import {logger} from "$stores/LoggerStore.svelte"
 import {sayWithPlace} from "$lib/music/songPlaces.svelte"
 import {APP_NAME} from "../legacyConfig"
 import {i18n} from "$i18n/i18n";
-import {type DeviceItems, ImportMatcher} from "./importMatcher"
+import type {DeviceItems} from "./importMatcher"
 import {_folderService} from "./FolderService"
 import {_themeService} from "./ThemeService"
 
@@ -282,7 +281,15 @@ export class FileService {
                 }
                 let own: ReturnType<typeof songFromOwnMidi>
                 try {
-                    own = songFromOwnMidi(new MidiConstructor(await file.arrayBuffer()), file.name)
+                    //asked for here, not at the top: FileService loads with the root layout and a
+                    //MIDI import is rare, so the own-export reader stays off the page's startup
+                    //path. A load that fails is reported as the file not being read, like any
+                    //other failure in here.
+                    const [{Midi: MidiConstructor}, ownMidi] = await Promise.all([
+                        import("../Songs/midiConstructor"),
+                        import("../Songs/ownMidiImport"),
+                    ])
+                    own = ownMidi.songFromOwnMidi(new MidiConstructor(await file.arrayBuffer()), file.name)
                 } catch (e) {
                     console.error(e)
                     logger.error(i18n.t('toast:file_not_imported'), i18n.t('composer:midi_parser.error_is_file_midi'))
@@ -335,6 +342,10 @@ export class FileService {
         const result = new UnknownFileResult()
         const fileArray = Array.isArray(unknownFile) ? unknownFile : [unknownFile]
         const split = this.splitIntoTypes(fileArray)
+        //asked for here, not at the top: FileService loads with the root layout, and the matcher
+        //compares songs with the sync code's helpers, which bring part of the music service's
+        //client with them. A load that fails rejects this call, as a failing matcher would.
+        const {ImportMatcher} = await import("./importMatcher")
         const matcher = new ImportMatcher(device)
         //a folder already here takes the file's songs in; one that is not is made only once a song
         //goes in it, so a folder whose songs were all already here does not come back empty. One

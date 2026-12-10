@@ -142,3 +142,34 @@ describe('importFiles', () => {
         expect(target.open).not.toHaveBeenCalled()
     })
 })
+
+// The MIDI reader and the import matcher are loaded when a file needs them, not with the page. A
+// load can fail (a deploy removed the chunk, the network dropped), and that has to be reported the
+// way a failure of the code itself is, not left as an unhandled rejection.
+describe('a reader that fails to load', () => {
+    afterEach(() => {
+        vi.doUnmock('../src/lib/core/Songs/ownMidiImport')
+        vi.doUnmock('../src/lib/core/Services/importMatcher')
+    })
+
+    it('reports the MIDI file as not read, and imports the rest', async () => {
+        vi.doMock('../src/lib/core/Songs/ownMidiImport', () => {
+            throw new Error('chunk failed to load')
+        })
+        const target = importer()
+        await fileService.importFiles([ownMidiFile('mine.mid'), sheet('a.json')], target)
+        expect(errors).toHaveLength(1)
+        expect(target.open).not.toHaveBeenCalled()
+        expect(imported).toHaveLength(1)
+    })
+
+    it('fails the import of a sheet through importAndLog\'s error path', async () => {
+        vi.doMock('../src/lib/core/Services/importMatcher', () => {
+            throw new Error('chunk failed to load')
+        })
+        vi.mocked(fileService.importAndLog).mockRestore()
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        await expect(fileService.importAndLog([])).rejects.toThrow()
+        expect(errors).toHaveLength(1)
+    })
+})
