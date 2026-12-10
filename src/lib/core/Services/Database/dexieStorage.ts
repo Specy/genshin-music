@@ -68,6 +68,8 @@ import {
     readCopyLists,
     removeFromCopy,
     retryRemoval,
+    skippedCarriers,
+    skippedCarrying,
     type InFlight,
     type ListName,
 } from "./copyRemoval"
@@ -296,10 +298,11 @@ function noteFieldOf(value: object): string | undefined {
 /**
  * What a deletion asks of the v4 copy: null for nothing; otherwise the list, and either `keys`,
  * which reads the `fromV4` keys of what will be deleted (step 1), or `all`, for a store emptied
- * with `copyToo`.
+ * with `copyToo`. With `keys`, `skipped` reads at step 1 too the keys of the songs the move skipped
+ * that carry the deleted song's id (copyRemoval.ts skippedCarrying): removed from the copy with it.
  */
 type FromCopy =
-    | {list: ListName, keys: () => Promise<IDBValidKey[]>}
+    | {list: ListName, keys: () => Promise<IDBValidKey[]>, skipped?: () => Promise<IDBValidKey[]>}
     | {list: ListName, all: true}
     | null
 
@@ -393,16 +396,22 @@ class Core {
         // What this deletion notes is in flight from before step 2 until its step 4 has settled (or
         // the deletion failed): the start's step 5 leaves it listed meanwhile (InFlight).
         let settle = () => {}
+        // The skipped songs that carry the deleted song's id: not in the library, so the deletion
+        // cannot answer them; removed from the copy at step 4 all the same.
+        let skipped: IDBValidKey[] = []
         try {
             if ("all" in fromCopy) {
                 settle = this.#inFlight(list, "all")
                 await this.#forList(list, db => noteClearing(db, list))
             } else {
                 const keys = await fromCopy.keys()
+                const carried = fromCopy.skipped === undefined ? [] : await fromCopy.skipped()
+                const noted = [...keys, ...carried]
                 // a song made after the move: nothing in the copy, nothing written to `meta`
-                if (keys.length > 0) {
-                    settle = this.#inFlight(list, keys)
-                    await this.#forList(list, db => noteRemoval(db, list, keys))
+                if (noted.length > 0) {
+                    settle = this.#inFlight(list, noted)
+                    await this.#forList(list, db => noteRemoval(db, list, noted))
+                    skipped = carried
                 }
             }
         } catch (error) {
@@ -417,8 +426,12 @@ class Core {
             throw error
         }
         if ("all" in fromCopy) this.#track(this.#removeFromCopy(list, db => emptyCopy(db, list)).then(settle))
-        else if (deleted.length > 0) this.#track(this.#removeFromCopy(list, db => removeFromCopy(db, list, deleted)).then(settle))
-        else settle()
+        else if (deleted.length > 0 || skipped.length > 0) {
+            this.#track(this.#removeFromCopy(list, db => removeFromCopy(db, list, deleted, skipped)).then(() => {
+                if (skipped.length > 0) this.forgetSkipped()
+                settle()
+            }))
+        } else settle()
     }
 
     /**
@@ -498,7 +511,9 @@ class Core {
             for (const list of LISTS) {
                 if (!hasWork(lists, list) || this.#closed) continue
                 try {
-                    await this.db.call(db => retryRemoval(db, list, () => this.#inFlightOf(list)))
+                    const retried = await this.db.call(db => retryRemoval(db, list, () => this.#inFlightOf(list)))
+                    // A key it removed may have been a skipped song's, taken off that list.
+                    if (list === "songs" && retried.removed > 0) this.forgetSkipped()
                 } catch (error) {
                     this.#copyFailed("retry", list, error)
                 }
@@ -541,6 +556,29 @@ class Core {
         const report = await this.songs(checkIntegrity)
         this.integrity.set(report)
         return report
+    }
+
+    #skippedIds: Promise<ReadonlySet<string>> | null = null
+
+    /**
+     * The ids the songs the move skipped carry, while they are listed as skipped: read once, once the
+     * move is done, and again after a restore of one or a removal of one from the copy.
+     */
+    skippedIds(): Promise<ReadonlySet<string>> {
+        if (this.#skippedIds === null) {
+            const read = this.songs(skippedCarriers).then(carriers =>
+                new Set(carriers.flatMap(carrier => carrier.id === null ? [] : [carrier.id])))
+            this.#skippedIds = read
+            read.catch(() => {
+                if (this.#skippedIds === read) this.#skippedIds = null
+            })
+        }
+        return this.#skippedIds
+    }
+
+    /** What skippedIds read may have changed: it reads again at the next call. */
+    forgetSkipped() {
+        this.#skippedIds = null
     }
 
     /** The library was closed: steps not yet begun are left, until a later call opens it again. */
@@ -680,7 +718,11 @@ class DexieSongStorage implements SongStorage {
         if (!usableId(id)) return
         const fromCopyToo = options.fromCopyToo === true
         const fromCopy: FromCopy = fromCopyToo
-            ? {list: "songs", keys: async () => keysOf((await this.core.songs(db => db.songDetails.get(id)))?.stored?.fromV4)}
+            ? {
+                list: "songs",
+                keys: async () => keysOf((await this.core.songs(db => db.songDetails.get(id)))?.stored?.fromV4),
+                skipped: () => this.core.songs(db => skippedCarrying(db, id)),
+            }
             : null
         await this.core.deleting(fromCopy, () => this.core.songs(db =>
             db.transaction("rw", db.songDetails, db.songNotes, async () => {
@@ -860,10 +902,17 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
             await core.checkIntegrity()
             return restored(answer, "damaged")
         },
-        restoreSkipped: async key => restored(
-            await core.songs(database => restoreSkipped(database, key, {game, knownGames})),
-            "skipped"
-        ),
+        restoreSkipped: async (key, same) => {
+            try {
+                return restored(
+                    await core.songs(database => restoreSkipped(database, key, {game, knownGames}, same)),
+                    "skipped"
+                )
+            } finally {
+                core.forgetSkipped()
+            }
+        },
+        skippedIds: () => core.skippedIds(),
     }
     return {
         name: databaseName,

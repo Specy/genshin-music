@@ -13,8 +13,11 @@
    *   A damaged song in the person's account is restored from there first, as the account holds
    *   its newest version (syncHooks.fromAccount); otherwise from the copy, written as an edit made
    *   on this device (syncHooks.written), so that sync sends it as it sends any edit. A damaged song
-   *   restored whole from the copy is said to be as it was before the update. The lists of songs
-   *   and this section are read again afterwards.
+   *   restored whole from the copy is said to be as it was before the update. A skipped song whose
+   *   id a song with the same content has taken (it came back from the account) adds nothing, and
+   *   is said to be in the person's songs already; a skipped song restored is told to sync
+   *   (syncHooks.restored), which sends what of it waited. The lists of songs and this section are
+   *   read again afterwards.
    * - The notes found without their song (the integrity check's count), as a file, as they are.
    *   They are in the songs' new stores, not in the copy: offered whenever there are any, even when
    *   the copy holds no song and the rest of the section is not shown.
@@ -34,6 +37,7 @@
   import { downloadCopy, downloadOrphanNotes } from '$core/Services/legacyCopyDownload';
   import type { Restored } from '$core/Services/Database/legacyCopy';
   import { syncHooks } from '$lib/sync/hooks';
+  import { sameSongContent } from '$lib/sync/browserDevice';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { downloadCopyAndSay } from '$stores/storageMessages';
@@ -59,8 +63,12 @@
     refresh?: () => unknown;
     /** Resolves once the songs can be read: the library's first `ready`. */
     ready?: () => Promise<void>;
-    /** What a restore of a damaged song asks of sync: the App's own hooks unless a test gives others. */
-    sync?: Pick<typeof syncHooks, 'fromAccount' | 'written'>;
+    /**
+     * What a restore asks of sync: the App's own hooks unless a test gives others. `restored`, told
+     * of a skipped song restored, may be left out.
+     */
+    sync?: Pick<typeof syncHooks, 'fromAccount' | 'written'> &
+      Partial<Pick<typeof syncHooks, 'restored'>>;
   } = $props();
 
   type Outcome = {
@@ -70,6 +78,8 @@
     readonly whole: string[];
     /** The damaged songs restored from the person's account, by name. */
     readonly fromAccount: string[];
+    /** The skipped songs already in the person's songs, by name: nothing was added for them. */
+    readonly alreadyThere: string[];
   };
 
   const uid = $props.id();
@@ -183,11 +193,15 @@
     let failed = 0;
     const whole: string[] = [];
     const fromAccount: string[] = [];
+    const alreadyThere: string[] = [];
     try {
       for (const song of summary.skipped) {
         try {
-          const answer = await copy.restoreSkipped(song.key);
-          if (answer.restored) restored++;
+          const answer = await copy.restoreSkipped(song.key, sameSongContent);
+          if (answer.restored) {
+            restored++;
+            sync.restored?.(answer.id);
+          } else if (answer.reason === 'alreadyThere') alreadyThere.push(unnamed(song.name));
           else failed++;
         } catch (error) {
           console.error('backup: a song the update skipped was not restored', error);
@@ -218,8 +232,8 @@
       restoring = false;
     }
     if (!alive) return;
-    outcome = { restored, failed, whole, fromAccount };
-    if (restored > 0) refresh();
+    outcome = { restored, failed, whole, fromAccount, alreadyThere };
+    if (restored > 0 || alreadyThere.length > 0) refresh();
     await load();
   }
 </script>
@@ -299,6 +313,9 @@
       {/each}
       {#each outcome.fromAccount as name, i (i)}
         <div>{t('backup:copy_restored_account', { song_name: name })}</div>
+      {/each}
+      {#each outcome.alreadyThere as name, i (i)}
+        <div>{t('backup:copy_already_there', { song_name: name })}</div>
       {/each}
       {#if outcome.failed > 0}
         <div>

@@ -38,21 +38,45 @@ export interface DamagedSong {
   readonly error: Error;
 }
 
-/** A song as the device answers it: whole, not there (null), or damaged. */
-export type DeviceSong = SerializedSong | DamagedSong | null;
+/** Marks a SkippedSong, with Symbol.for as DAMAGED is. */
+const SKIPPED: unique symbol = Symbol.for('specy.sync.skippedSong');
+
+/**
+ * What the device answers for a song it does not hold YET: the update of the App's storage skipped
+ * it (a record that failed to move), and it waits in the copy of the songs from before the update
+ * until the person restores it (Services/Database/legacyCopy.ts restoreSkipped), under its own id
+ * when that is free. It is "not here yet", never "gone": sync sends nothing from it, and writes
+ * nothing over it while something of it waits to be sent.
+ */
+export interface SkippedSong {
+  readonly [SKIPPED]: true;
+  readonly id: string;
+}
+
+/** A song as the device answers it: whole, not there (null), damaged, or skipped by the update. */
+export type DeviceSong = SerializedSong | DamagedSong | SkippedSong | null;
 
 export function damagedSong(light: LightSong, error: Error): DamagedSong {
   return { [DAMAGED]: true, light, error };
+}
+
+export function skippedSong(id: string): SkippedSong {
+  return { [SKIPPED]: true, id };
 }
 
 export function isDamaged(song: DeviceSong): song is DamagedSong {
   return song !== null && DAMAGED in song;
 }
 
+export function isSkipped(song: DeviceSong): song is SkippedSong {
+  return song !== null && SKIPPED in song;
+}
+
 export interface DeviceLibrary {
   /**
-   * The song whole, null when the device has no such song, or a DamagedSong when its notes are
-   * gone: never a rejection for that.
+   * The song whole, null when the device has no such song, a DamagedSong when its notes are gone
+   * (never a rejection for that), or a SkippedSong when the device holds none under this ID but
+   * the update of its storage skipped one that carries it.
    */
   song(id: string): Promise<DeviceSong>;
   /** Every song on the device without its notes, in the order they were added. */
@@ -89,6 +113,15 @@ export type InMemoryDevice = DeviceLibrary & {
   damage(id: string): void;
   /** The songs made damaged and not written whole since. */
   readonly damaged: ReadonlySet<string>;
+  /**
+   * Makes the song `id` one the update skipped, as the App's storage holds it then: gone from the
+   * device, `song` answers a SkippedSong, and `restoreSkipped` puts it back as it was. For the tests.
+   */
+  skip(id: string): void;
+  /** Puts back a song `skip` took, as a restore does when its ID is free; false when it was not skipped. */
+  restoreSkipped(id: string): boolean;
+  /** The songs skipped and not restored or removed since. */
+  readonly skipped: ReadonlyMap<string, SerializedSong>;
 };
 
 // The in-memory device refuses what the App's storage refuses (Services/Database/dexieStorage.ts),
@@ -121,14 +154,16 @@ export function inMemoryDevice(): InMemoryDevice {
   const songsById = new Map<string, SerializedSong>();
   const foldersById = new Map<string, SerializedFolder>();
   const damaged = new Set<string>();
+  const skipped = new Map<string, SerializedSong>();
   let made = 0;
   return {
     songsById,
     foldersById,
     damaged,
+    skipped,
     song: async (id) => {
       const song = songsById.get(id);
-      if (song === undefined) return null;
+      if (song === undefined) return skipped.has(id) ? skippedSong(id) : null;
       if (damaged.has(id)) {
         const error = new Error(`The song ${id} has no notes stored`);
         error.name = 'SongDamaged';
@@ -144,6 +179,20 @@ export function inMemoryDevice(): InMemoryDevice {
       if (song === undefined) throw new Error(`damage: no song ${id}`);
       for (const field of NOTE_FIELDS) delete (song as unknown as Record<string, unknown>)[field];
       damaged.add(id);
+    },
+    skip(id) {
+      const song = songsById.get(id);
+      if (song === undefined) throw new Error(`skip: no song ${id}`);
+      skipped.set(id, song);
+      songsById.delete(id);
+      damaged.delete(id);
+    },
+    restoreSkipped(id) {
+      const song = skipped.get(id);
+      if (song === undefined || songsById.has(id)) return false;
+      skipped.delete(id);
+      songsById.set(id, song);
+      return true;
     },
     async writeSong(song) {
       if (song.id === null) return;
@@ -181,9 +230,11 @@ export function inMemoryDevice(): InMemoryDevice {
       songsById.set(id, { ...structuredClone(song), id });
       return id;
     },
+    // As the App's removal by sync (fromCopyToo): a skipped song of this ID goes from the copy too.
     async removeSong(id) {
       songsById.delete(id);
       damaged.delete(id);
+      skipped.delete(id);
     },
     folders: async () => [...foldersById.values()].map((folder) => ({ ...folder })),
     async writeFolder(folder) {

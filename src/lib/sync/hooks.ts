@@ -39,6 +39,8 @@ export interface SyncListener {
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
   /** Takes the Account's version of a damaged Synced Song now: true once it is whole again. */
   healFromAccount(id: string): Promise<boolean>;
+  /** A song the update skipped was restored under `id`. */
+  songRestored(id: string): Promise<void>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -199,6 +201,11 @@ export const syncHooks = {
       return false;
     }
   },
+  /**
+   * A song the update skipped was restored from the songs from before the update, under `id`: sync
+   * reads it again, and what of it waited while it was skipped goes as for any song.
+   */
+  restored: (id: string) => tell((to) => to.songRestored(id)),
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),
 };

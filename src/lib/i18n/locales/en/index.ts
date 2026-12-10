@@ -1028,6 +1028,9 @@ export const i18n_en = {
     copy_restored_whole: '{{song_name}} was restored as it was before the update',
     // A damaged song restored from the person's account, which holds its newest version.
     copy_restored_account: '{{song_name}} was restored from your account',
+    // A song the update skipped that is already in the person's songs (back from their account):
+    // nothing was added for it.
+    copy_already_there: '{{song_name}} is already in your songs',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
     // Notes of songs found on the device without the song's name and the rest of it.

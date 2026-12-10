@@ -33,7 +33,9 @@ import {isKey} from "./copyRemoval"
 import {checkIntegrity, type IntegrityReport} from "./integrity"
 import {copyV4Song, MOVE_KEY, v4SongParts, type MoveRecord, type SkippedSong} from "./moveFromV4"
 import {openRawReader, type RawReader} from "./rawReader"
-import type {SongDetailsRecord, StoredFields} from "./songRecords"
+import {join, type SongDetailsRecord, type StoredFields} from "./songRecords"
+import type {SerializedSong} from "../../Songs/Song.svelte"
+import {canonicalJson} from "../../utils/canonicalJson"
 
 /** The v4 stores the copy's file and its counts are made of. Themes and locales are not songs. */
 export type CopyList = "folders" | "songs"
@@ -103,6 +105,26 @@ export type RestoredWhat = "notes" | "song"
 export type Restored =
     | {readonly restored: true, readonly id: string, readonly what: RestoredWhat}
     | {readonly restored: false, readonly reason: NotRestored}
+    /**
+     * A skipped song whose own id is taken by a song with the same content (it came back from the
+     * person's account, say): nothing is added, and it is no longer listed as skipped.
+     */
+    | {readonly restored: false, readonly reason: "alreadyThere", readonly id: string}
+
+/**
+ * Whether the song a skipped v4 record makes (`copy`) has the content of the song stored under its
+ * id (`stored`). Their id, name, folder and Song Library details are not content. May be async: it
+ * runs outside any transaction (R3).
+ */
+export type SameContent = (copy: SerializedSong, stored: SerializedSong) => boolean | Promise<boolean>
+
+/** The content of a song as it is stored, without reading it in another format. */
+function contentKey(song: SerializedSong): string {
+    return canonicalJson({...song, id: null, name: "", folderId: null, library: undefined})
+}
+
+/** SameContent as the songs are stored: the default, for a caller that cannot read songs. */
+export const sameStoredContent: SameContent = (copy, stored) => contentKey(copy) === contentKey(stored)
 
 /** What the App calls on the copy; the Dexie library has it as `copy` (dexieStorage.ts). */
 export type LegacyCopy = {
@@ -119,8 +141,18 @@ export type LegacyCopy = {
      * was written since the move (restoreDamaged), then checks the library again. Waits for the move.
      */
     restoreDamaged(id: string): Promise<Restored>
-    /** Copies a song the move skipped into its own place, by its v4 key. Waits for the move. */
-    restoreSkipped(key: IDBValidKey): Promise<Restored>
+    /**
+     * Copies a song the move skipped into its own place, by its v4 key; when its id is taken by a
+     * song with the same content (`same`, sameStoredContent by default), adds nothing and answers
+     * `alreadyThere`. Waits for the move.
+     */
+    restoreSkipped(key: IDBValidKey, same?: SameContent): Promise<Restored>
+    /**
+     * The ids the songs the move skipped carry, while listed as skipped: read once, and again after
+     * a restore or a removal of one. Sync reads a song that is not in the library and has one of
+     * them as not here yet (src/lib/sync/device.ts SkippedSong). Waits for the move.
+     */
+    skippedIds(): Promise<ReadonlySet<string>>
 }
 
 function notRestored(reason: NotRestored): Restored {
@@ -330,16 +362,56 @@ export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
     })
 }
 
+/** The song stored under `id` when a skipped record's id is taken, as read before the restore's write. */
+type TakenBy = {id: string, stored: StoredFields | undefined}
+
 /**
- * LegacyCopy.restoreSkipped's one transaction: reads the move's record; when `key` is still in
- * `skipped`, copies its v4 record as step B does (copyV4Song), with the `position` saved with it as
- * its `order`, and takes it off `skipped`. A v4 record that is gone is taken off `skipped` too.
+ * Whether the skipped v4 record under `key` carries an id a whole song has taken, with the same
+ * content: read in one transaction, compared outside it (`same` may read songs, R3).
  */
-export function restoreSkipped(
+async function takenBySame(db: AppDatabase, key: IDBValidKey, same: SameContent): Promise<TakenBy | null> {
+    const read = await db.transaction("r", [db.meta, db.songs, db.songDetails, db.songNotes], async () => {
+        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
+        const skipped = Array.isArray(move?.skipped) ? move.skipped : []
+        if (!skipped.some(each => isKey(each?.key) && sameKey(each.key, key))) return null
+        const record = await db.songs.get(key)
+        const id = record?.id
+        if (record === undefined || typeof id !== "string" || id === "") return null
+        const details = await db.songDetails.get(id)
+        if (details === undefined) return null
+        const notes = await db.songNotes.get(id)
+        if (notes === undefined) return null
+        return {record, id, details, notes}
+    })
+    if (read === null) return null
+    const parts = v4SongParts(read.record, read.id)
+    const copy = join(parts.song, parts.fields)
+    const {_light, ...light} = read.details.song as Record<string, unknown>
+    const stored = join(light as SongDetailsRecord["song"], read.notes.fields)
+    return await same(copy, stored) ? {id: read.id, stored: read.details.stored} : null
+}
+
+function sameStored(a: StoredFields | undefined, b: StoredFields | undefined): boolean {
+    return a?.revision === b?.revision && a?.writtenAt === b?.writtenAt && a?.createdAt === b?.createdAt
+}
+
+/**
+ * LegacyCopy.restoreSkipped: reads the move's record; when `key` is still in `skipped`, copies its
+ * v4 record as step B does (copyV4Song), with the `position` saved with it as its `order`, and takes
+ * it off `skipped`. A v4 record that is gone is taken off `skipped` too.
+ *
+ * When the record's own id is taken by a song with the same content (`same`, read first, outside
+ * the write: takenBySame), nothing is added: the key is taken off `skipped`, and the answer is
+ * `alreadyThere`. Only if that song is still as it was read; otherwise the restore goes on as
+ * before, and a song taken meanwhile under the id makes this one a song of its own.
+ */
+export async function restoreSkipped(
     db: AppDatabase,
     key: IDBValidKey,
-    place: {game: string, knownGames: readonly string[]}
+    place: {game: string, knownGames: readonly string[]},
+    same: SameContent = sameStoredContent
 ): Promise<Restored> {
+    const taken = await takenBySame(db, key, same)
     return db.transaction("rw", [db.meta, db.songs, db.songDetails, db.songNotes], async (): Promise<Restored> => {
         const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
         const skipped = Array.isArray(move?.skipped) ? move.skipped : []
@@ -351,6 +423,13 @@ export function restoreSkipped(
         if (record === undefined) {
             await db.meta.put(move)
             return notRestored("notInCopy")
+        }
+        if (taken !== null && record.id === taken.id) {
+            const now = await db.songDetails.get(taken.id)
+            if (now !== undefined && sameStored(now.stored, taken.stored)) {
+                await db.meta.put(move)
+                return {restored: false, reason: "alreadyThere", id: taken.id}
+            }
         }
         const copied = await copyV4Song(db, record, {order: position, game: place.game, knownGames: place.knownGames})
         await db.meta.put(move)
