@@ -565,6 +565,7 @@ describe('what the stores tell sync', () => {
                 return 'removed' as const
             }),
             songsCleared: vi.fn(async () => {}),
+            healFromAccount: vi.fn(async () => false),
             folderSaved: vi.fn(async () => {}),
             folderRemoved: vi.fn(async () => {}),
         }

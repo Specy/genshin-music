@@ -19,8 +19,42 @@ export interface DeviceFolder {
   readonly sortOrder: FolderSortOrder;
 }
 
+/**
+ * Marks a DamagedSong. Symbol.for, not Symbol: a test may load the App's modules anew
+ * (test/appDevice.ts), and a device made by one load is read by an engine of another.
+ */
+const DAMAGED: unique symbol = Symbol.for('specy.sync.damagedSong');
+
+/**
+ * What the device answers for a DAMAGED song: one whose details are stored and whose notes are not
+ * (the storage's SongDamaged, Services/Database/songStorage.ts). It is on the device, so it is never
+ * read as a song that is not there; and it cannot be read whole, so nothing is sent from it.
+ */
+export interface DamagedSong {
+  readonly [DAMAGED]: true;
+  /** The song's details as the device holds them: its name, folder and the rest without notes. */
+  readonly light: LightSong;
+  /** The storage's own error, for an editor that opens the song to say it is damaged. */
+  readonly error: Error;
+}
+
+/** A song as the device answers it: whole, not there (null), or damaged. */
+export type DeviceSong = SerializedSong | DamagedSong | null;
+
+export function damagedSong(light: LightSong, error: Error): DamagedSong {
+  return { [DAMAGED]: true, light, error };
+}
+
+export function isDamaged(song: DeviceSong): song is DamagedSong {
+  return song !== null && DAMAGED in song;
+}
+
 export interface DeviceLibrary {
-  song(id: string): Promise<SerializedSong | null>;
+  /**
+   * The song whole, null when the device has no such song, or a DamagedSong when its notes are
+   * gone: never a rejection for that.
+   */
+  song(id: string): Promise<DeviceSong>;
   /** Every song on the device without its notes, in the order they were added. */
   infos(): Promise<LightSong[]>;
   /** Writes a song under its own ID, whole, replacing what the device held under it. */
@@ -47,6 +81,14 @@ export type InMemoryDevice = DeviceLibrary & {
   readonly foldersById: Map<string, SerializedFolder>;
   /** Every whole song, for a test to look at: the engine reads them one by one (song). */
   songs(): Promise<SerializedSong[]>;
+  /**
+   * Makes the song `id` a damaged one, as the App's storage holds it when its notes record is gone:
+   * its details stay, `song` answers a DamagedSong, and only a write of the whole song (writeSong)
+   * or its removal ends it. For the tests.
+   */
+  damage(id: string): void;
+  /** The songs made damaged and not written whole since. */
+  readonly damaged: ReadonlySet<string>;
 };
 
 // The in-memory device refuses what the App's storage refuses (Services/Database/dexieStorage.ts),
@@ -78,20 +120,36 @@ function lightOf(song: SerializedSong, id: string): LightSong {
 export function inMemoryDevice(): InMemoryDevice {
   const songsById = new Map<string, SerializedSong>();
   const foldersById = new Map<string, SerializedFolder>();
+  const damaged = new Set<string>();
   let made = 0;
   return {
     songsById,
     foldersById,
+    damaged,
     song: async (id) => {
       const song = songsById.get(id);
-      return song === undefined ? null : structuredClone(song);
+      if (song === undefined) return null;
+      if (damaged.has(id)) {
+        const error = new Error(`The song ${id} has no notes stored`);
+        error.name = 'SongDamaged';
+        return damagedSong(lightOf(song, id), error);
+      }
+      return structuredClone(song);
     },
     infos: async () => [...songsById].map(([id, song]) => lightOf(song, id)),
-    songs: async () => [...songsById.values()].map((song) => structuredClone(song)),
+    songs: async () =>
+      [...songsById].filter(([id]) => !damaged.has(id)).map(([, song]) => structuredClone(song)),
+    damage(id) {
+      const song = songsById.get(id);
+      if (song === undefined) throw new Error(`damage: no song ${id}`);
+      for (const field of NOTE_FIELDS) delete (song as unknown as Record<string, unknown>)[field];
+      damaged.add(id);
+    },
     async writeSong(song) {
       if (song.id === null) return;
       refuseLight(song, 'writeSong');
       songsById.set(song.id, structuredClone(song));
+      damaged.delete(song.id);
     },
     async patchSong(id, change) {
       const stored = id === '' ? undefined : songsById.get(id);
@@ -125,6 +183,7 @@ export function inMemoryDevice(): InMemoryDevice {
     },
     async removeSong(id) {
       songsById.delete(id);
+      damaged.delete(id);
     },
     folders: async () => [...foldersById.values()].map((folder) => ({ ...folder })),
     async writeFolder(folder) {

@@ -6,13 +6,24 @@
 import { songService } from '$core/Services/SongService';
 import { _folderService } from '$core/Services/FolderService';
 import { library } from '$core/Services/library';
+import { SongDamaged } from '$core/Services/Database/songStorage';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { folderStore } from '$stores/FoldersStore.svelte';
-import type { DeviceLibrary } from './device';
+import { damagedSong, type DeviceLibrary } from './device';
 
 export function browserDevice(): DeviceLibrary {
   return {
-    song: (id) => songService.getSongById(id),
+    async song(id) {
+      try {
+        return await songService.getSongById(id);
+      } catch (error) {
+        if (!(error instanceof SongDamaged)) throw error;
+        // Its notes are gone: answered as damaged, with its details, which the storage reads
+        // without notes. Removed meanwhile, it is not there.
+        const info = await library.songs.info(id);
+        return info === null ? null : damagedSong(info.song, error);
+      }
+    },
     infos: async () => (await library.songs.allInfo()).map(({ song }) => song),
     async writeSong(song) {
       const { id } = song;

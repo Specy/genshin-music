@@ -1026,6 +1026,8 @@ export const i18n_en = {
     'copy_restored+one': 'Restored {{number}} song',
     'copy_restored+other': 'Restored {{number}} songs',
     copy_restored_whole: '{{song_name}} was restored as it was before the update',
+    // A damaged song restored from the person's account, which holds its newest version.
+    copy_restored_account: '{{song_name}} was restored from your account',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
     // Notes of songs found on the device without the song's name and the rest of it.
@@ -1034,6 +1036,8 @@ export const i18n_en = {
     'copy_orphan_notes+other':
       'Notes of {{number}} songs were found without the rest of the song. You can download them as a file.',
     download_orphan_notes: 'Download them',
+    // The heading over copy_orphan_notes when the songs from before the update are not shown.
+    orphan_notes_title: 'Notes found without their song',
   },
   composer: {
     // On the Save button's tooltip, while the song holds changes not saved on this device yet.

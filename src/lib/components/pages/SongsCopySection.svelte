@@ -10,9 +10,14 @@
    *   "Download my songs" (storageMessages.ts).
    * - The songs the update could not move, and the damaged songs (their notes gone), by name, with
    *   "Restore them": one song at a time, then how many were restored and how many could not be.
-   *   A damaged song restored whole is said to be as it was before the update. The lists of songs
+   *   A damaged song in the person's account is restored from there first, as the account holds
+   *   its newest version (syncHooks.fromAccount); otherwise from the copy, written as an edit made
+   *   on this device (syncHooks.written), so that sync sends it as it sends any edit. A damaged song
+   *   restored whole from the copy is said to be as it was before the update. The lists of songs
    *   and this section are read again afterwards.
    * - The notes found without their song (the integrity check's count), as a file, as they are.
+   *   They are in the songs' new stores, not in the copy: offered whenever there are any, even when
+   *   the copy holds no song and the rest of the section is not shown.
    *
    * When the songs could not be opened at all (storage `failed`), the copy is read without them
    * (`read: 'raw'`): the damaged songs are not known and nothing can be restored, but the download
@@ -27,6 +32,8 @@
   import type { LibraryIntegrity } from '$core/Services/Database/dexieStorage';
   import { StorageNewer } from '$core/Services/Database/songStorage';
   import { downloadCopy, downloadOrphanNotes } from '$core/Services/legacyCopyDownload';
+  import type { Restored } from '$core/Services/Database/legacyCopy';
+  import { syncHooks } from '$lib/sync/hooks';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { downloadCopyAndSay } from '$stores/storageMessages';
@@ -40,6 +47,7 @@
     integrity = library.integrity,
     refresh = () => songsStore.sync(),
     ready = () => libraryReady(),
+    sync = syncHooks,
   }: {
     /** `panel` on the Backup page, among its panels; `plain` on the error page. */
     look: 'panel' | 'plain';
@@ -51,9 +59,18 @@
     refresh?: () => unknown;
     /** Resolves once the songs can be read: the library's first `ready`. */
     ready?: () => Promise<void>;
+    /** What a restore of a damaged song asks of sync: the App's own hooks unless a test gives others. */
+    sync?: Pick<typeof syncHooks, 'fromAccount' | 'written'>;
   } = $props();
 
-  type Outcome = { readonly restored: number; readonly failed: number; readonly whole: string[] };
+  type Outcome = {
+    readonly restored: number;
+    readonly failed: number;
+    /** The damaged songs restored whole from the copy, by name. */
+    readonly whole: string[];
+    /** The damaged songs restored from the person's account, by name. */
+    readonly fromAccount: string[];
+  };
 
   const uid = $props.id();
   const titleId = `${uid}-title`;
@@ -68,7 +85,11 @@
   let downloading = false;
 
   const numbers = $derived(new Intl.NumberFormat(language()));
+  /** The copy's part: while the copy holds songs. */
   const shown = $derived(summary !== null && summary.songs > 0);
+  /** The section: the copy's part, the notes without their song, or both. */
+  const sectionShown = $derived(shown || orphans > 0);
+  const title = $derived(shown ? t('backup:copy_title') : t('backup:orphan_notes_title'));
   const skipped = $derived(summary?.skipped ?? []);
   const damaged = $derived(summary?.damaged ?? []);
   /** Read raw (the songs could not be opened), nothing can be restored. */
@@ -97,9 +118,11 @@
 
   onMount(() => {
     void load().then(async () => {
-      // Read while the songs were still being updated (the page opened under the gate): the date
-      // and the damaged songs are known once the update is done, and read again then, once.
-      if (summary?.read !== 'dexie' || summary.movedAt !== null) return;
+      // Read while the songs were still being updated (the page opened under the gate), or while
+      // they could not be opened (read raw, or not read at all, until Try again works): the date,
+      // the damaged songs and the notes without their song are known once the songs can be read,
+      // and read again then, once. A first read through Dexie after the update is complete.
+      if (summary?.read === 'dexie' && summary.movedAt !== null) return;
       await ready();
       if (alive) await load();
     });
@@ -132,6 +155,26 @@
     }
   }
 
+  /**
+   * A damaged song restored from the copy, as an edit made on this device: through sync's road for
+   * a write of the song (syncHooks.written), which notes it and compares it with what sync last
+   * sent, so that sync says it waits and sends it, rather than saying the song is in the account
+   * as it is on this device. With sync not running, only the restore.
+   */
+  async function restoreFromCopy(id: string): Promise<Restored> {
+    const done: { answer?: Restored } = {};
+    await sync.written(
+      id,
+      async () => {
+        done.answer = await copy.restoreDamaged(id);
+      },
+      'content'
+    );
+    if (done.answer === undefined)
+      throw new Error('backup: the restore of a damaged song did not run');
+    return done.answer;
+  }
+
   /** "Restore them": every song listed, one at a time, then says how it went. */
   async function restore(): Promise<void> {
     if (restoring || summary === null || !canRestore) return;
@@ -139,6 +182,7 @@
     let restored = 0;
     let failed = 0;
     const whole: string[] = [];
+    const fromAccount: string[] = [];
     try {
       for (const song of summary.skipped) {
         try {
@@ -152,7 +196,13 @@
       }
       for (const song of summary.damaged ?? []) {
         try {
-          const answer = await copy.restoreDamaged(song.id);
+          // The account's version first: it is newer than the copy from before the update.
+          if (await sync.fromAccount(song.id)) {
+            restored++;
+            fromAccount.push(unnamed(song.name));
+            continue;
+          }
+          const answer = await restoreFromCopy(song.id);
           if (!answer.restored) {
             failed++;
             continue;
@@ -168,7 +218,7 @@
       restoring = false;
     }
     if (!alive) return;
-    outcome = { restored, failed, whole };
+    outcome = { restored, failed, whole, fromAccount };
     if (restored > 0) refresh();
     await load();
   }
@@ -176,70 +226,9 @@
 
 {#snippet content()}
   <div class="songs-copy">
-    <p class="songs-copy-text">
-      {movedOn === null ? t('backup:copy_text') : t('backup:copy_text_dated', { date: movedOn })}
-    </p>
-    <div class="songs-copy-actions">
-      <AppButton onclick={() => void download()}>
-        <IconFileArrowDown style="width:1em;height:1em;margin-right:0.4rem" />
-        {t('backup:download_copy')}
-      </AppButton>
-    </div>
-
-    {#if skipped.length > 0}
-      <div class="songs-copy-list">
-        <h3 class="songs-copy-list-title">{t('backup:copy_skipped_title')}</h3>
-        <ul>
-          {#each skipped as song, i (i)}
-            <li>{unnamed(song.name)}</li>
-          {/each}
-        </ul>
-      </div>
+    {#if shown}
+      {@render copyPart()}
     {/if}
-    {#if damaged.length > 0}
-      <div class="songs-copy-list">
-        <h3 class="songs-copy-list-title">{t('backup:copy_damaged_title')}</h3>
-        <ul>
-          {#each damaged as song (song.id)}
-            <li>{unnamed(song.name)}</li>
-          {/each}
-        </ul>
-      </div>
-    {/if}
-    {#if canRestore}
-      <div class="songs-copy-actions">
-        <!-- Never disabled, which would drop the focus: a press while it runs does nothing. -->
-        <AppButton cssVar="accent" onclick={() => void restore()}>
-          <IconClockRotateLeft style="width:1em;height:1em;margin-right:0.4rem" />
-          {restoring ? t('backup:restoring_copy') : t('backup:restore_copy')}
-        </AppButton>
-      </div>
-    {/if}
-    <!-- Always there, so that a screen reader hears what a restore did as it is said. -->
-    <div class="songs-copy-outcome" role="status">
-      {#if outcome !== null}
-        {#if outcome.restored > 0}
-          <div>
-            {t('backup:copy_restored', {
-              count: outcome.restored,
-              number: numbers.format(outcome.restored),
-            })}
-          </div>
-        {/if}
-        {#each outcome.whole as name, i (i)}
-          <div>{t('backup:copy_restored_whole', { song_name: name })}</div>
-        {/each}
-        {#if outcome.failed > 0}
-          <div>
-            {t('backup:copy_not_restored', {
-              count: outcome.failed,
-              number: numbers.format(outcome.failed),
-            })}
-          </div>
-        {/if}
-      {/if}
-    </div>
-
     {#if orphans > 0}
       <p class="songs-copy-text">
         {t('backup:copy_orphan_notes', { count: orphans, number: numbers.format(orphans) })}
@@ -254,14 +243,83 @@
   </div>
 {/snippet}
 
-{#if shown}
+{#snippet copyPart()}
+  <p class="songs-copy-text">
+    {movedOn === null ? t('backup:copy_text') : t('backup:copy_text_dated', { date: movedOn })}
+  </p>
+  <div class="songs-copy-actions">
+    <AppButton onclick={() => void download()}>
+      <IconFileArrowDown style="width:1em;height:1em;margin-right:0.4rem" />
+      {t('backup:download_copy')}
+    </AppButton>
+  </div>
+
+  {#if skipped.length > 0}
+    <div class="songs-copy-list">
+      <h3 class="songs-copy-list-title">{t('backup:copy_skipped_title')}</h3>
+      <ul>
+        {#each skipped as song, i (i)}
+          <li>{unnamed(song.name)}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+  {#if damaged.length > 0}
+    <div class="songs-copy-list">
+      <h3 class="songs-copy-list-title">{t('backup:copy_damaged_title')}</h3>
+      <ul>
+        {#each damaged as song (song.id)}
+          <li>{unnamed(song.name)}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+  {#if canRestore}
+    <div class="songs-copy-actions">
+      <!-- Never disabled, which would drop the focus: a press while it runs does nothing. -->
+      <AppButton cssVar="accent" onclick={() => void restore()}>
+        <IconClockRotateLeft style="width:1em;height:1em;margin-right:0.4rem" />
+        {restoring ? t('backup:restoring_copy') : t('backup:restore_copy')}
+      </AppButton>
+    </div>
+  {/if}
+  <!-- Always there, so that a screen reader hears what a restore did as it is said. -->
+  <div class="songs-copy-outcome" role="status">
+    {#if outcome !== null}
+      {#if outcome.restored > 0}
+        <div>
+          {t('backup:copy_restored', {
+            count: outcome.restored,
+            number: numbers.format(outcome.restored),
+          })}
+        </div>
+      {/if}
+      {#each outcome.whole as name, i (i)}
+        <div>{t('backup:copy_restored_whole', { song_name: name })}</div>
+      {/each}
+      {#each outcome.fromAccount as name, i (i)}
+        <div>{t('backup:copy_restored_account', { song_name: name })}</div>
+      {/each}
+      {#if outcome.failed > 0}
+        <div>
+          {t('backup:copy_not_restored', {
+            count: outcome.failed,
+            number: numbers.format(outcome.failed),
+          })}
+        </div>
+      {/if}
+    {/if}
+  </div>
+{/snippet}
+
+{#if sectionShown}
   {#if look === 'panel'}
-    <PanelCard title={t('backup:copy_title')}>
+    <PanelCard {title}>
       {@render content()}
     </PanelCard>
   {:else}
     <section class="songs-copy-plain" aria-labelledby={titleId}>
-      <h2 id={titleId} class="songs-copy-plain-title">{t('backup:copy_title')}</h2>
+      <h2 id={titleId} class="songs-copy-plain-title">{title}</h2>
       {@render content()}
     </section>
   {/if}

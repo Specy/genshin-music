@@ -37,6 +37,8 @@ export interface SyncListener {
   ): Promise<'removed' | 'changed'>;
   /** Runs `clear`, which deletes every song on the device, and records it. */
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
+  /** Takes the Account's version of a damaged Synced Song now: true once it is whole again. */
+  healFromAccount(id: string): Promise<boolean>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -181,6 +183,21 @@ export const syncHooks = {
       return;
     }
     await listener.songsCleared(clear);
+  },
+  /**
+   * Gives the damaged song `id` (its notes gone) the Account's version of it, the newest there is,
+   * as a person restoring it asks: true once it is whole again. False, with nothing written, when
+   * nothing listens, nobody is signed in, the song is not a Synced Song the Account holds, or the
+   * Account cannot be reached: the restore then takes it from the songs from before the update.
+   */
+  fromAccount: async (id: string): Promise<boolean> => {
+    if (listener === null) return false;
+    try {
+      return await listener.healFromAccount(id);
+    } catch (error) {
+      console.error('sync', error);
+      return false;
+    }
   },
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),

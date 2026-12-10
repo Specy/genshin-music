@@ -781,11 +781,13 @@
     "copy_restored+one": "Restored {{number}} song",
     "copy_restored+other": "Restored {{number}} songs",
     "copy_restored_whole": "{{song_name}} was restored as it was before the update",
+    "copy_restored_account": "{{song_name}} was restored from your account",
     "copy_not_restored+one": "{{number}} song could not be restored",
     "copy_not_restored+other": "{{number}} songs could not be restored",
     "copy_orphan_notes+one": "Notes of {{number}} song were found without the rest of the song. You can download them as a file.",
     "copy_orphan_notes+other": "Notes of {{number}} songs were found without the rest of the song. You can download them as a file.",
-    "download_orphan_notes": "Download them"
+    "download_orphan_notes": "Download them",
+    "orphan_notes_title": "Notes found without their song"
   },
   "composer": {
     "unsaved_changes": "Unsaved changes",

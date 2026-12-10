@@ -1592,8 +1592,30 @@ fails without it.
    library starts before the lists are read, the music service starts before storage is ready, and the survey,
    the update question and sync start once at `ready` and never when it becomes `newer`.
 
-The review's findings about sync and the v4 copy's section (a damaged Synced Song, and the section's reload and
-orphan notes) are recorded by the change that fixes them.
+8. **Sync did not expect a damaged song.** The engine read songs as "a song or null". A damaged one made the
+   storage reject, which stopped every pass, showed sync offline, kept a version from the Account from healing
+   it, and made a rename or a folder's removal throw.
+   - The device now answers a damaged song as such (`DamagedSong`, with its details), and the engine reads every
+     song through one helper. "Damaged" is never taken for "gone": nothing is deleted, forgotten or uploaded for
+     it.
+   - Each pass takes the Account's version of a damaged Synced Song the Account holds, written whole over it,
+     keeping a name or folder given to it on this device. A song the Account never had waits, its record kept.
+   - Renames, folder changes and deletions of a damaged song work signed in or not. Sign-out treats it as any
+     Synced Song.
+   - **Restore them** takes the Account's version first (`syncHooks.fromAccount`): it is newer than the copy from
+     before the update. Otherwise it restores from the copy as an edit sync is told of, so the song shows as
+     waiting and is sent, never "up-to-date" while the device and the Account differ. A second device then gets
+     the song as it was before the update, by the engine's usual rules for a song changed elsewhere.
+   - `test/syncDamaged.test.ts`. English only, awaiting the owner's wording: `backup:copy_restored_account`.
+9. **The v4 copy's section did not come back, and hid the notes with no song.** Opened while storage had failed,
+   it never read again once storage was ready; it now reads again unless its first read was complete. The notes
+   without their song are offered whenever the integrity check counts any, even with an empty copy, under their
+   own heading (`backup:orphan_notes_title`). `test/storagePages.test.ts`.
+
+Not checked: whether `restoreSkipped` can put a song back under an id sync has a record of without telling sync.
+
+The "As built" note under 2.11 still says `startMusic()` runs only once storage is `ready`: item 4 above is what
+it does now.
 
 ## Phase 3: other tabs see changes
 

@@ -350,4 +350,111 @@ describe('the songs from before the update, on the Backup and error pages', () =
         button('Download the copy').click()
         await vi.waitFor(() => expect(hand).toHaveBeenCalledTimes(1))
     })
+
+    // Review of 2026-12-10, finding 5: opened while the songs could not be opened, the section
+    // never read the copy again once Try again worked.
+    it('reads the copy again once the songs are ready, when it was read raw while they could not be opened', async () => {
+        let isReady = () => {}
+        const {copy} = fakeCopy([
+            summary({read: 'raw', movedAt: null, damaged: null}),
+            summary({damaged: [{id: 'd1', name: 'Damaged Notes'}]}),
+        ])
+        section(copy, 'plain', integrity(2), vi.fn(), () => new Promise<void>(resolve => (isReady = resolve)))
+        await vi.waitFor(() => expect(text()).toContain('The App changed how it keeps your songs.'))
+        expect(text()).not.toContain('Restore them')
+        expect(text()).not.toContain('Notes of')
+        isReady()
+        await vi.waitFor(() => expect(text()).toContain('On December 3, 2026'))
+        expect(text()).toContain('Damaged Notes')
+        expect(text()).toContain('Restore them')
+        expect(text()).toContain('Notes of 2 songs were found without the rest of the song.')
+    })
+
+    it('reads the copy again once the songs are ready, when the first read failed', async () => {
+        let isReady = () => {}
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        let reads = 0
+        const {copy: inner} = fakeCopy([summary({damaged: [{id: 'd1', name: 'Damaged Notes'}]})])
+        const copy: LegacyCopy = {
+            ...inner,
+            summary: async () => {
+                if (reads++ === 0) throw new Error('the songs could not be opened')
+                return inner.summary()
+            },
+        }
+        const ready = vi.fn(() => new Promise<void>(resolve => (isReady = resolve)))
+        section(copy, 'panel', integrity(), vi.fn(), ready)
+        await vi.waitFor(() => expect(ready).toHaveBeenCalled())
+        expect(reads).toBe(1)
+        flushSync()
+        expect(text()).toBe('')
+        isReady()
+        await vi.waitFor(() => expect(text()).toContain('Damaged Notes'))
+        expect(text()).toContain('Restore them')
+        expect(reads).toBe(2)
+    })
+
+    it('reads the copy once when the first read, through the songs, was after the update', async () => {
+        let reads = 0
+        const {copy: inner} = fakeCopy([summary()])
+        const copy: LegacyCopy = {...inner, summary: () => (reads++, inner.summary())}
+        const ready = vi.fn(async () => {})
+        section(copy, 'panel', integrity(), vi.fn(), ready)
+        await vi.waitFor(() => expect(text()).toContain('On December 3, 2026'))
+        await new Promise(resolve => setTimeout(resolve, 10))
+        expect(reads).toBe(1)
+        expect(ready).not.toHaveBeenCalled()
+    })
+
+    // Review of 2026-12-10, finding 5: the notes without their song are in the new stores, not in
+    // the copy, and were not offered while the copy held no song.
+    it('offers the notes found without their song when the copy holds no song, and nothing of the copy', async () => {
+        const hand = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
+        const records = [{id: 'o1', fields: {columns: []}}] as unknown as SongNotesRecord[]
+        const {copy} = fakeCopy([summary({songs: 0})])
+        for (const look of ['panel', 'plain'] as const) {
+            section(copy, look, integrity(1, records))
+            await vi.waitFor(() => expect(text()).toContain('Notes of 1 song were found without the rest of the song.'))
+            expect(text()).toContain('Notes found without their song')
+            expect(text()).not.toContain('Your songs from before the update')
+            expect(text()).not.toContain('Download the copy')
+        }
+        expect(target.querySelector('h2')?.textContent).toBe('Notes found without their song')
+        button('Download them').click()
+        await vi.waitFor(() => expect(hand).toHaveBeenCalledTimes(1))
+        expect(JSON.parse(await (hand.mock.calls[0][0] as Blob).text())).toEqual(records)
+    })
+
+    // Review of 2026-12-10, finding 2: a damaged song restored from the copy behind sync's back left
+    // sync saying the song was in the account as it is here.
+    it('restores a damaged song from the account first, and from the copy as an edit sync is told of', async () => {
+        const {copy, restoredDamaged} = fakeCopy(
+            [summary({damaged: [{id: 'd1', name: 'In Account'}, {id: 'd2', name: 'Only Copy'}]}), summary()],
+            {damaged: {d2: {restored: true, id: 'd2', what: 'song'}}}
+        )
+        const written: [string, string][] = []
+        const sync = {
+            fromAccount: vi.fn(async (id: string) => id === 'd1'),
+            written: vi.fn(async (id: string, write: () => Promise<unknown>, what: 'content' | 'details') => {
+                written.push([id, what])
+                expect(restoredDamaged).not.toContain(id)
+                await write()
+                // the restore ran inside sync's write
+                expect(restoredDamaged).toContain(id)
+            }),
+        }
+        const refresh = vi.fn()
+        show(SongsCopySection, {look: 'panel', copy, integrity: integrity(), refresh, ready: () => new Promise(() => {}), sync})
+        await vi.waitFor(() => expect(text()).toContain('Only Copy'))
+        button('Restore them').click()
+        await vi.waitFor(() => expect(text()).toContain('Restored 2 songs'))
+        expect(sync.fromAccount.mock.calls.map(call => call[0])).toEqual(['d1', 'd2'])
+        expect(restoredDamaged).toEqual(['d2'])
+        expect(written).toEqual([['d2', 'content']])
+        const said = target.querySelector('[role="status"]')!.textContent!.replace(/\s+/g, ' ')
+        expect(said).toContain('In Account was restored from your account')
+        expect(said).toContain('Only Copy was restored as it was before the update')
+        expect(said).not.toContain('In Account was restored as it was')
+        expect(refresh).toHaveBeenCalledTimes(1)
+    })
 })
