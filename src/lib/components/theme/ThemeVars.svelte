@@ -33,12 +33,6 @@
     return dot;
   }
 
-  // eslint-disable-next-line svelte/prefer-writable-derived
-  let mounted = $state(false);
-  $effect(() => {
-    mounted = true;
-  });
-
   const vars = $derived.by(() => {
     const map = new SvelteMap<string, string>();
     const clickColor = theme.get('accent').isDark()
@@ -209,7 +203,9 @@
 
 <svelte:head>
   <svelte:element this={"style"}>{rootBlock}</svelte:element>
-  <meta name="theme-color" content={theme.get(mounted ? 'primary' : 'accent').toString()} />
+  <!-- The theme's primary from the first paint: the server renders the default theme, whose
+       primary is also the manifest's theme_color and the static fallback's (RootMetadata). -->
+  <meta name="theme-color" content={theme.get('primary').toString()} />
 </svelte:head>
 
 <div style={styleString} class="theme-vars-root">

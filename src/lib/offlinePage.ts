@@ -441,7 +441,7 @@ export function offlinePageHtml(place: OfflinePagePlace): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="${COLOURS.background}">
+<meta name="theme-color" content="${COLOURS.primary}">
 <link rel="icon" href="data:,">
 <title>${escapeHtml(en.title)}</title>
 <style>
