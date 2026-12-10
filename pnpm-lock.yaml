@@ -212,6 +212,9 @@ importers:
       color:
         specifier: ^5.0.3
         version: 5.0.3
+      dexie:
+        specifier: ^4.4.7
+        version: 4.4.7
       events:
         specifier: ^3.3.0
         version: 3.3.0
@@ -2109,6 +2112,9 @@ packages:
 
   devtools-protocol@0.0.1182435:
     resolution: {integrity: sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w==}
+
+  dexie@4.4.7:
+    resolution: {integrity: sha512-wemFiCl3DTCnfzyqepUTX1ugbYbkTrw3aEZOG7YjAOUoEQB5g5PrEywPzk5JpbX/SxqQ9IvjUpxCDIEjoOWEfA==}
 
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
@@ -4921,6 +4927,8 @@ snapshots:
   devalue@6.0.4: {}
 
   devtools-protocol@0.0.1182435: {}
+
+  dexie@4.4.7: {}
 
   dom-accessibility-api@0.5.16: {}
 

@@ -65,3 +65,6 @@ export {
 } from '$core/BaseSettings'
 // Import pipeline (pulls DbInstance -> ZangoDB -> needs fake-indexeddb from setup)
 export {songService, convertedSongLostNotes} from '$core/Services/SongService'
+// The App's own database, for the storage tests that have to put records in it as they were
+// stored by older builds (test/storageHazards.test.ts).
+export {DbInstance} from '$core/Services/Database/Database'
