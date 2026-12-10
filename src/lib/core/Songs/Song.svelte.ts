@@ -2,6 +2,7 @@ import {APP_NAME, type Pitch, PITCHES} from "$core/legacyConfig"
 import {InstrumentData, type SerializedInstrumentData, type SongData} from "./SongClasses"
 import {AppError} from "../Errors"
 import {readSongLibrary, type SongLibrary} from "./songLibrary"
+import {storedSongType} from "./songType"
 
 //bad thing i need to do to fix type infer
 export interface SongStorable {
@@ -124,13 +125,9 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
         return obj
     }
 
+    // The rule itself is in songType.ts, which the move from the v4 stores shares.
     static getSongType(song: SerializedSong | SongStorable): SongType | null {
-        if (song.type) return song.type
-        //@ts-ignore legacy format support
-        if (song.data?.isComposedVersion === true) return "composed"
-        //@ts-ignore
-        if (song.data?.isComposedVersion === false) return 'recorded'
-        return null
+        return storedSongType(song)
     }
 
     static deserializeTo<T extends Song>(to: T, fromSong: Partial<SerializedSong>): T {

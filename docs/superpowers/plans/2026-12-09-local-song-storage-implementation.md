@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1 and 2.3 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1052,6 +1052,43 @@ phase that touches players' data.
   - two runners at once give the same result as one, a failing record and the last song included;
   - no song call returns before `done`.
 - **Done when** all of them pass in both games.
+- **As built (2026-12-10):**
+  - `moveFromV4.ts` exports `MoveFromV4`: `new MoveFromV4(db, {game, knownGames, onEvent, beforeStep})`, with
+    `start()` (once per page load; the two promises call it too), `foldersAndThemesMoved()` (step A),
+    `moved()`, `retry(): boolean` and `record()`. Also `copyV4Song(db, v4Record, {order, game, knownGames})`,
+    steps 3 to 5 for task 2.6's `restoreSkipped`, which must call it inside a `rw` transaction over
+    `songDetails` and `songNotes`; and `MOVE_KEY`, `MoveRecord`, `MoveEvent`.
+  - The two promises reject with `StorageNewer` as soon as the state is `newer`, also while the move waits at
+    `failed`. A step A promise already resolved stays resolved; the folder call after it is refused by
+    `db.call()`. `Library.retry()` calls `db.retry()` and the move's `retry()`.
+  - States: a move already `done`, and a library with no v4 song, go from `opening` to `ready`. Otherwise
+    `moving` from just after step A, at position 0. A failure is `failed`, and Try again puts back `opening` (if
+    step A had not been done) or `moving`, with the count of interruptions cleared.
+  - The record is made by step A, which also counts the page load in `visits` (a page load that finds the move
+    `done` counts none). `started` is told by the page load whose step A made the record, with songs to move.
+    `finished`, then `skipped` and `idsRepaired` when there is something, are told once per device, by the page
+    load that set `done`, from the record's totals. `failed` is told each time the move stops. Nothing is told
+    when the move had no song. `finished` also carries `visits`.
+  - Rule 3 holds a failure against a song only when the step had read that song. A failure before it (the move's
+    record, a store, the last step that sets `done`) stops at `failed`: otherwise a fault that is not the song's
+    would skip the songs one after the other.
+  - **Where the plan was incomplete:** an abort does not always arrive as an abort. When the transaction is
+    aborted under the step while it still writes, the next write is refused with `InvalidStateError` (or
+    `TransactionInactiveError`) before Dexie has heard of the abort, and that is what the step fails with. Both
+    count as interruptions. A body that breaks R3 fails the same way for every song, so it stops at `failed`
+    after five and skips nothing.
+  - The quota error is also looked for among the failures of a `BulkError` (step A writes with `bulkPut`).
+  - `db.call()` itself runs a step once more after `DatabaseClosedError`, so five interruptions can be up to ten
+    closes.
+  - The missing `type` is read by `storedSongType` (`src/lib/core/Songs/songType.ts`), which `Song.getSongType`
+    now calls. The oldest format gets `type: null`, as today's read gives it.
+  - Cursors are compared with Dexie's `cmp`: IndexedDB's own order, and it does not depend on the factory the
+    database was opened with.
+  - A theme in the legacy shape gets its `other.id` as its `id`; `other` is kept as it was.
+  - Tests: `test/storageMove.test.ts`, 34 in each game and 5 left as `it.todo` for task 2.2 (a rename keeps the
+    folder's place, an import matches a moved theme, no song call before `done`), about 6 s. fake-indexeddb's
+    forced close does not abort a running transaction, so the tests abort it themselves, as a browser's forced
+    close does. They do it during the step and at its commit.
 
 ### 2.4 Sync and the ids the move changed
 
