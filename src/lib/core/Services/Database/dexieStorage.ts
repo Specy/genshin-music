@@ -29,6 +29,12 @@
 // is still listed is gone through again (`startPass`), and `purged()` answers once all of it has
 // settled.
 //
+// INTEGRITY AND THE V4 COPY (tasks 2.5 and 2.6). The start's pass runs the integrity check
+// (integrity.ts) after step 5. It only reports; the library keeps its last answer (`integrity.last`) and
+// tells `integrity` when it found anything. `copy` reads the v4 copy, restores from it and makes the
+// file of it (legacyCopy.ts); `copy.summary()` and `copy.pieces()` do not wait for the move, and
+// read raw once an open has failed.
+//
 // R4: only files of this folder import dexie. R7: the game and the known games are passed in;
 // nothing here knows the build, and nothing branches on a game's id.
 import type {Table} from "dexie"
@@ -43,6 +49,7 @@ import {
     type FolderRecord,
     type LightSong,
     type SongDetailsRecord,
+    type SongNotesRecord,
     type StoredFields,
     type ThemeRecord,
     type WholeSong,
@@ -62,6 +69,15 @@ import {
     type ListName,
 } from "./copyRemoval"
 import {copyV4Locales, type LocaleDatabase, type LocaleRecord} from "./localeDatabase"
+import {checkIntegrity, IntegrityKeeper, orphanNotes, type IntegrityReport} from "./integrity"
+import {
+    copyPieces,
+    copySummary,
+    restoreDamaged,
+    restoreSkipped,
+    type LegacyCopy,
+    type Restored,
+} from "./legacyCopy"
 import type {
     ClearOptions,
     Id,
@@ -98,12 +114,31 @@ export type CopyStep = "note" | "remove" | "retry"
  *   from the copy, and `stores` v4 stores still flagged to be emptied (telemetry's
  *   `app.storage.copy.unremoved`). Told once per page load, only when either is above zero, and
  *   not at all when what is left cannot be read.
+ * - `integrity`: the start's integrity check found `damaged` songs (details with no notes) or
+ *   `orphanNotes` (notes with no details): telemetry's `app.storage.integrity`. Told once per page
+ *   load, by the start's check only, when either is above zero; a check run again (a restore) does
+ *   not tell.
+ * - `restored`: one song was restored from the v4 copy, damaged or skipped (`app.storage.restore`).
  */
 export type LibraryEvent =
     | MoveEvent
     | {type: "invalidOrder", list: ListName, records: number}
     | {type: "copyFailed", step: CopyStep, list: ListName | null, name: string}
     | {type: "copyUnremoved", records: number, stores: number}
+    | {type: "integrity", damaged: number, orphanNotes: number}
+    | {type: "restored", from: "damaged" | "skipped"}
+
+/** The integrity check of a library's songs (integrity.ts): it only reports. */
+export type LibraryIntegrity = {
+    /** The last answer in this page load (the start's check, or one run since); null before the first. */
+    readonly last: IntegrityReport | null
+    /** Runs the check again, once the move is done, and answers it (it is then `last`). */
+    check(): Promise<IntegrityReport>
+    /** Calls `listener` with every later answer; the function it answers stops that. */
+    watch(listener: (report: IntegrityReport) => void): () => void
+    /** The notes records with no details, as they are, one at a time (for a download). Waits for the move. */
+    orphanNotes(): AsyncGenerator<SongNotesRecord>
+}
 
 /**
  * LibraryOptions, and for tests: what AppDatabase takes (the IndexedDB to open, the installed
@@ -141,6 +176,10 @@ export type DexieLibrary = Library & {
     purged(): Promise<void>
     /** Closes the database (for tests). A later call opens it again; steps not yet begun are left. */
     close(): void
+    /** The integrity check (task 2.5). */
+    readonly integrity: LibraryIntegrity
+    /** The v4 copy: what the backup page shows, the restores, and the file (task 2.6). */
+    readonly copy: LegacyCopy
 }
 
 // --- Small rules ---------------------------------------------------------------------------------
@@ -268,6 +307,8 @@ function nameOf(error: unknown): string {
 
 class Core {
     readonly #told = new Map<ListName, number>()
+    /** The integrity check's last answer. */
+    readonly integrity = new IntegrityKeeper()
     /** The steps after deletions, and the start's pass, not settled yet: what `purged()` waits for. */
     readonly #pending = new Set<Promise<void>>()
     #passStarted = false
@@ -390,7 +431,8 @@ class Core {
     /**
      * The start's pass, once per page load, after the move is done (never before: the move reads the
      * v4 stores, and step 5 would remove a v4 record whose song is not copied yet): step 5 for each
-     * list, `copyUnremoved` when something is left, then the copy of the v4 locales.
+     * list, `copyUnremoved` when something is left, the integrity check, then the copy of the v4
+     * locales.
      */
     startPass() {
         if (this.#passStarted) return
@@ -422,6 +464,10 @@ class Core {
                 console.error("What is left to remove from the v4 copy could not be read", error)
             }
         }
+        // After step 5, not before: step 5 reads what is listed first, as it did before this check
+        // was added, so that a deletion made meanwhile is not half seen by it.
+        if (this.#closed) return
+        await this.#checkAtStart()
         const locales = this.copy.locales
         if (locales === undefined || this.#closed) return
         try {
@@ -429,6 +475,26 @@ class Core {
         } catch (error) {
             console.error("The v4 locales were not copied; the next start tries again", error)
         }
+    }
+
+    /** The start's integrity check: kept as the last answer, and told when it found anything. Never rejects. */
+    async #checkAtStart(): Promise<void> {
+        try {
+            const report = await this.db.call(checkIntegrity)
+            this.integrity.set(report)
+            if (report.damaged.length > 0 || report.orphanNotes > 0) {
+                this.emit({type: "integrity", damaged: report.damaged.length, orphanNotes: report.orphanNotes})
+            }
+        } catch (error) {
+            if (!(error instanceof StorageNewer)) console.error("The integrity check failed", error)
+        }
+    }
+
+    /** The integrity check run again, once the move is done; kept as the last answer, not told. */
+    async checkIntegrity(): Promise<IntegrityReport> {
+        const report = await this.songs(checkIntegrity)
+        this.integrity.set(report)
+        return report
     }
 
     /** The library was closed: steps not yet begun are left, until a later call opens it again. */
@@ -727,6 +793,32 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
     }
     const move = new MoveFromV4(db, {game, knownGames, onEvent: emit, beforeStep})
     const core = new Core(db, move, game, new Set(knownGames), emit, {locales, beforeCopyRemoval})
+    const restored = (answer: Restored, from: "damaged" | "skipped") => {
+        if (answer.restored) emit({type: "restored", from})
+        return answer
+    }
+    const integrity: LibraryIntegrity = {
+        get last() {
+            return core.integrity.last
+        },
+        check: () => core.checkIntegrity(),
+        watch: listener => core.integrity.watch(listener),
+        orphanNotes: () => orphanNotes(work => core.songs(work)),
+    }
+    const copy: LegacyCopy = {
+        summary: () => copySummary(db, report => core.integrity.set(report)),
+        pieces: () => copyPieces(db),
+        restoreDamaged: async id => {
+            if (!usableId(id)) return {restored: false, reason: "noSuchSong"}
+            const answer = await core.songs(database => restoreDamaged(database, id))
+            await core.checkIntegrity()
+            return restored(answer, "damaged")
+        },
+        restoreSkipped: async key => restored(
+            await core.songs(database => restoreSkipped(database, key, {game, knownGames})),
+            "skipped"
+        ),
+    }
     return {
         name: databaseName,
         game,
@@ -746,5 +838,7 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
             core.close()
             db.close()
         },
+        integrity,
+        copy,
     }
 }

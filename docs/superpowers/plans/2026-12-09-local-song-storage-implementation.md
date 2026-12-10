@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.2 and 2.3 done) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 being built on branch `storage-dexie` (2.1, 2.2, 2.3, 2.5 and the storage's part of 2.6 done) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1191,6 +1191,24 @@ phase that touches players' data.
 - Tests: each case; a healthy library reads no song; a song added by another tab between two checks is never
   reported.
 - **Done when** the tests pass.
+- **As built (2026-12-10):**
+  - `integrity.ts` exports `checkIntegrity(db): Promise<IntegrityReport>` (`{damaged, orphanNotes, checkedAt}`;
+    `damaged` is the ids in key order), `orphanNotes(run)` and `IntegrityKeeper`. The check reads both stores'
+    `primaryKeys()` in one read transaction and walks the two lists in key order with Dexie's `cmp`. A notes
+    record is never read to know that it exists.
+  - `DexieLibrary.integrity`: `last` (null before the first check of the page load), `check()` (waits for the
+    move, then answers and keeps the answer), `watch(listener)` (every later answer) and `orphanNotes()` (an async
+    generator: the orphan keys in one read, then each record in a read of its own over both stores, left out if
+    its details came back meanwhile). `StorageStore` (2.7, 2.11) reads `last` and `watch`; nothing under
+    `Database/` knows of it.
+  - It runs in the start's pass **after step 5** of the removal from the copy, then the locales are copied. Run
+    before step 5 it moved step 5's read of what is listed later, after a deletion made meanwhile (four tests of
+    2.2 failed on it); see "Risks that remain" for the race that is left.
+  - `LibraryEvent` gained `{type: 'integrity', damaged, orphanNotes}` (the counts), told once per page load by the
+    start's check only, when either is above zero. A check run again (a restore runs one) does not tell, so that
+    telemetry counts starts, not clicks.
+  - Tests: `test/storageIntegrity.test.ts` (8 in each game): each case, both at the next start, keys only and no
+    write, a second `AppDatabase` adding songs between and during checks, no check before the move is done.
 
 ### 2.6 The v4 copy: restore, download, and removal
 
@@ -1220,6 +1238,40 @@ phase that touches players' data.
   - a song deleted after the move is not restored; a song edited after the move is not touched;
   - the download holds every v4 song, the unreadable one too.
 - **Done when** the tests pass and both pages show the section in a browser.
+- **As built (2026-12-10), the storage's part:** no page and no caller changed (2.7, 2.11).
+  - `legacyCopy.ts` gives `DexieLibrary.copy` (`LegacyCopy`): `summary()`, `pieces()`, `restoreDamaged(id)` and
+    `restoreSkipped(key)`. Nothing in it writes a v4 store (R1); a restore's transaction only reads `songs`.
+  - **Which way the copy is read:** through Dexie once the database is open; raw (`rawReader.ts`, on the factory
+    the database was made with, now `AppDatabase.factory`) when the state is `failed` and the database is not
+    open. Before either, it waits for whichever comes first. With `newer` it rejects with `StorageNewer`: the raw
+    path is for a failed open only, as the plan says. `summary()` and `pieces()` do not wait for the move.
+  - The restores answer `{restored: true, id}` or `{restored: false, reason}`, `reason` one of `noSuchSong`,
+    `notDamaged`, `noFromV4`, `notInCopy`, `notSkipped`. Both wait for the move. `restoreDamaged` tells a song has
+    notes by counting its key, and runs the check again after every call, whatever it answered. `restoreSkipped`
+    of a key whose v4 record is gone takes it off `skipped` and answers `notInCopy`; it leaves the move's
+    `copied` as it was. `LibraryEvent` gained `{type: 'restored', from: 'damaged' | 'skipped'}`, one per song.
+  - **Where the plan was silent:** a damaged song that was written by a `put` since the move gets the v4 record's
+    notes back, the only ones there are. `stored.revision` counts puts and patches alike, so a rename cannot be
+    told from an edit; the page can say "as it was before the update" when `revision` is above 0.
+  - `summary()` answers in one call: `read` (`dexie` or `raw`), `songs` and `folders` in the copy now, `movedAt`
+    (the move's `finishedAt`, null before `done`), `skipped` (`{key, position, name, inCopy}`, the name from the
+    v4 record) and `damaged` (`{id, name}`, the name from the details, by a check run for it). `damaged` is null
+    when read raw or before the move is done: a check is one transaction through Dexie.
+  - **The file** (`src/lib/core/Services/legacyCopyDownload.ts`): `copyFile(copy)`, `copyFileName()` and
+    `downloadCopy(copy, hand?)`, which hands it through `FileDownloader` as every file of the App. It is the
+    backup's shape, which the import page reads: one JSON array, the v4 folders, then the v4 songs, each
+    `JSON.stringify` of the record without `_id`, in key order, one `Blob` per record. **Themes are not in it**:
+    the songs backup has none, and the backup page downloads themes on their own. A record with no JSON is left
+    out and listed in `leftOut` (none is known). With nothing in the copy no file is handed (`file` null). The
+    name is `<APP_NAME>_Copy_<date>.<app>backup`. It says nothing to the person: the messages are 2.7's.
+  - **Left for 2.7:** the section and its messages; "Restore them" calls the two restores one song at a time; the
+    orphan notes as a file (`integrity.orphanNotes()` gives the records, nothing makes the file yet); the error
+    page calls `downloadCopy(library.copy)`. **For 2.11:** `copy` and `integrity` are on `DexieLibrary`, not on
+    `Library`, so the App's library must hand out the Dexie type, or the two must join `Library`.
+  - Tests: `test/storageLegacyCopy.test.ts` (13 in each game): the plan's list, the refusals writing nothing, the
+    summary through Dexie and raw, the file through Dexie (keys first, one `get` per record) and raw on a database
+    Dexie could not open (version 4 and its four stores unchanged), an empty copy making no database, what was
+    removed from the copy left out, and the v4 stores record for record after each.
 
 ### 2.7 What the player sees
 
@@ -1375,6 +1427,12 @@ A fault found after release is fixed by a newer build. The v4 stores and `legacy
 - **An old build served from the service worker's cache while offline** shows the `newer` message and cannot
   update until it has a connection. The songs are safe.
 - **Nothing here was run in Firefox or Safari.** Tasks 2.9 and 2.10 are where that is found out.
+- **A deletion with `fromCopyToo` made while the start's step 5 runs** (found 2026-12-10, building 2.5; not
+  fixed). If step 5 reads the list after step 2 noted the key and before the deletion has committed, it finds the
+  details still holding the key, keeps the v4 record and takes the key off the list. Step 4 still removes the v4
+  record after the deletion; only if step 4 then fails, or the page closes before it, does the copy keep the
+  record for good (D2 not kept for that one record). It needs a sign-out or a sync removal in the first moments
+  of a page load. A fix: step 5 skips keys noted in this page load, or step 4 lists again what it could not remove.
 
 ## Known and left alone
 

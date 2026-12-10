@@ -112,6 +112,11 @@ export class AppDatabase extends Dexie {
 
     /** Where this database stands. The guard's part of it is said in the file's header. */
     readonly status = new StorageStatusCell('opening')
+    /**
+     * The IndexedDB this database is opened from: the v4 copy is read raw from it after an open has
+     * failed (legacyCopy.ts).
+     */
+    readonly factory: IDBFactory
 
     readonly #installedVersion: (name: string) => Promise<number | undefined>
     readonly #waitForOtherTabs: (onWaiting: () => void) => Promise<void>
@@ -128,6 +133,7 @@ export class AppDatabase extends Dexie {
             IDBKeyRange: options.IDBKeyRange ?? Dexie.dependencies.IDBKeyRange,
         })
         this.version(VERSION).stores(SCHEMA)
+        this.factory = factory
         this.#installedVersion = options.installedVersion ?? (databaseName => installedVersion(databaseName, {factory}))
         const appBase = options.appBase
         this.#waitForOtherTabs = options.waitForOtherTabs ?? (onWaiting => noOtherTabs({appBase, onWaiting}))
