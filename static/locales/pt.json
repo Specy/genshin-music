@@ -310,6 +310,8 @@
       "sheet_visualizer_per_row_description": "Quantos quadros da partitura devem caber em cada linha; quanto mais quadros, menor será cada um",
       "sheet_visualizer_listen_speed": "Velocidade ao ouvir",
       "sheet_visualizer_listen_speed_description": "Toca a música mais devagar ou mais rápido quando você a ouve, para acompanhar cada quadro",
+      "sheet_visualizer_playhead": "Indicador de reprodução",
+      "sheet_visualizer_playhead_description": "Acompanhe o tempo da música com uma linha que percorre a partitura enquanto você a ouve",
       "player_instrument": "Instrumento",
       "player_instrument_description": "O principal (primeiro) instrumento do reprodutor, também será salvo na música que você gravar",
       "player_pitch": "Tonalidade",

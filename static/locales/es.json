@@ -310,6 +310,8 @@
       "sheet_visualizer_per_row_description": "Cuántos fotogramas de la partitura caben en cada fila; cuantos más haya, más pequeño será cada uno",
       "sheet_visualizer_listen_speed": "Velocidad de escucha",
       "sheet_visualizer_listen_speed_description": "Reproduce la canción más lenta o más rápida al escucharla, para que puedas seguir cada fotograma",
+      "sheet_visualizer_playhead": "Cabezal de reproducción",
+      "sheet_visualizer_playhead_description": "Sigue los tiempos de la canción con una línea que avanza por la partitura mientras la escuchas",
       "player_instrument": "Instrumento",
       "player_instrument_description": "El instrumento principal (el primero) del reproductor también se guardará en la canción que grabes.",
       "player_pitch": "Tono",

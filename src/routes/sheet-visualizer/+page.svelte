@@ -32,7 +32,6 @@
     sheetGridOf,
     type SheetGrid,
   } from '$cmp/pages/SheetVisualizer/sheetFollow.svelte';
-  import { SHEET_PLAYHEAD } from '$cmp/pages/SheetVisualizer/sheetFollowConfig';
   import SheetPlayhead from '$cmp/pages/SheetVisualizer/SheetPlayhead.svelte';
   import { RowScroll } from '$cmp/pages/SheetVisualizer/rowScroll';
   import { glideToTop } from '$cmp/pages/SheetVisualizer/glideToTop';
@@ -52,6 +51,8 @@
   import IconMusic from '~icons/fa6-solid/music';
   import IconPrint from '~icons/fa6-solid/print';
   import IconLayers from '~icons/fa6-solid/layer-group';
+  import IconSquare from '~icons/fa6-regular/square';
+  import IconSquareCheck from '~icons/fa6-regular/square-check';
   import Separator from '$cmp/Separator.svelte';
   import IconRestart from '~icons/lucide/rotate-ccw';
   import IconLoop from '~icons/lucide/repeat';
@@ -82,6 +83,8 @@
   const flattenSpaces = $derived(settings.mergeEmptySpaces.value);
   const multiColor = $derived(settings.multiColorRows.value);
   const framesPerRow = $derived(settings.framesPerRow.value);
+  /** The person's Playhead setting: a line moves along the frames as the song is listened to. */
+  const playheadOn = $derived(settings.playhead.value);
 
   /**
    * HOW MANY FRAMES A ROW HOLDS. `framesPerRow` is a count, and a count is the wrong unit once the
@@ -480,7 +483,7 @@
   /**
    * LISTENING TO THE SHEET, as a song of the Song Library is listened to on its page: Listen by
    * the title, the mini player at the page's foot, and the sheet following the listen
-   * (SheetFollow), the frame heard marked, a rest's too (with the playhead, SHEET_PLAYHEAD, only a
+   * (SheetFollow), the frame heard marked, a rest's too (with the Playhead setting on, only a
    * frame with notes, the line going on through rests). The song is the App's own, so it plays
    * with the music switch off (ListenRequest.local). Another song opened stops it. It plays as
    * `listenShape` says, which the effect below tells the listen again whenever it changes.
@@ -668,12 +671,13 @@
 
   const follow = new SheetFollow(
     () => timeline,
-    () => listenKey
+    () => listenKey,
+    () => playheadOn
   );
   follow.markIn(cellAt, () => blocks);
 
   /**
-   * THE PLAYHEAD under the frames (SheetPlayhead), while SHEET_PLAYHEAD is on, moved by the follow
+   * THE PLAYHEAD under the frames (SheetPlayhead), while the Playhead setting is on, moved by the follow
    * over the frames as they are laid out: the blocks' rows are all one grid, so the first frame's
    * cell is measured, when the sheet is laid out again while a listen is followed, never as the
    * song plays.
@@ -686,7 +690,7 @@
     void remPx;
     const perRow = columns;
     const wrapper = ref;
-    if (!SHEET_PLAYHEAD || follow.listen === null || wrapper === undefined) return;
+    if (!playheadOn || follow.listen === null || wrapper === undefined) return;
     untrack(() => {
       const gap = Number.parseFloat(getComputedStyle(wrapper).rowGap) || 0;
       playheadGrid = sheetGridOf(cellAt(0), perRow, gap);
@@ -796,8 +800,9 @@
     <div class={['sheet-panel', sheet !== null && 'sheet-panel-shown']}>
       {#if sheet !== null}
         <!-- What the sheet draws: its layers (where the song has more than one) and its note
-             names, the setting of the same name. On the screen only. -->
-        <div class="sheet-toolbar no-print">
+             names, the setting of the same name. On the screen only: `noprint`, whose `!important`
+             outweighs the toolbar's own `display` (`no-print` did not, and both pickers printed). -->
+        <div class="sheet-toolbar noprint">
           <!-- Also where the layers picked are what leaves the sheet empty, so the way out is there. -->
           {#if songLayers.length > 1 || sheetEmpty === 'layers'}
             <AppSelect
@@ -823,8 +828,34 @@
             fitContent
           />
         </div>
-        <!-- Between the song's choices and the sheet they shape, in the text box's edge colour. -->
-        <Separator class="no-print" background="var(--secondary)" height="1px" verticalMargin="0" />
+        <!-- ON PAPER, IN THE PICKERS' PLACE: every layer with notes, by its instrument and, where it
+             has one, its own name in brackets, ticked where the sheet draws it, so whoever reads
+             the paper knows which layers it holds and which it leaves out (user, 2026-12-10). The
+             note names need no line: the frames show them. -->
+        {#if songLayers.length > 0}
+          <div class="sheet-print-layers">
+            <span class="sheet-print-layers-title">{t('sheet_visualizer:layers')}</span>
+            <ul>
+              {#each songLayers as layer (layer.index)}
+                {@const drawn = shownLayers === null || shownLayers.includes(layer.index)}
+                <li class={{ 'sheet-print-layer-left-out': !drawn }}>
+                  {#if drawn}
+                    <IconSquareCheck aria-hidden="true" />
+                  {:else}
+                    <IconSquare aria-hidden="true" />
+                  {/if}
+                  <span class="sheet-print-layer-name">{tInstrument(layer.instrument)}</span>
+                  {#if layer.alias}
+                    <span>({layer.alias})</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+        <!-- Between the song's choices and the sheet they shape, in the text box's edge colour; on
+             paper, between the layers and the sheet. -->
+        <Separator background="var(--secondary)" height="1px" verticalMargin="0" />
       {/if}
       <!-- A sheet with no notes says why in place of its frames, which would be empty rests. -->
       {#if sheetEmpty !== null}
@@ -865,7 +896,7 @@
             {/each}
           </div>
         {/each}
-        {#if SHEET_PLAYHEAD}
+        {#if playheadOn}
           <SheetPlayhead bind:element={playhead} />
         {/if}
       </div>
@@ -1002,6 +1033,11 @@
   .sheet-toolbar :global(.sheet-toolbar-select) {
     min-width: 9rem;
     min-height: 2rem;
+  }
+
+  /* The layers on paper, in the toolbar's place: shown by the print block below only. */
+  .sheet-print-layers {
+    display: none;
   }
 
   /* Its list is as wide as it: room for a layer's name, its tick box and its colour on one line. */
@@ -1226,6 +1262,41 @@
     .text-notation-wrapper {
       background-color: transparent;
       color: black;
+    }
+    /* "Layers", then each layer on one line that wraps, a ticked box by each the sheet draws, an
+       empty one and grey by each it leaves out; boxes and words centred on one another (user,
+       2026-12-10), each a line as tall as its words so the centres are the words' own. */
+    .sheet-print-layers {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.3rem 1rem;
+      color: black;
+      font-size: 0.95rem;
+      line-height: 1.2;
+    }
+    .sheet-print-layers-title {
+      font-weight: 700;
+    }
+    /* its layers stand in the title's own line, centred as it is */
+    .sheet-print-layers ul {
+      display: contents;
+    }
+    .sheet-print-layers li {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .sheet-print-layers li :global(svg) {
+      flex-shrink: 0;
+      width: 0.9em;
+      height: 0.9em;
+    }
+    .sheet-print-layer-name {
+      font-weight: 700;
+    }
+    .sheet-print-layer-left-out {
+      color: #6b6b6b;
     }
     /* the panel is the screen's: on paper the sheet stands alone */
     .sheet-panel {

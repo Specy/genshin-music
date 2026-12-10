@@ -1005,6 +1005,14 @@
           1.5,
           2
         ]
+      },
+      "playhead": {
+        "name": "sheet_visualizer_playhead",
+        "tooltip": "sheet_visualizer_playhead_description",
+        "type": "checkbox",
+        "songSetting": false,
+        "category": "sheet_visualizer_settings",
+        "value": false
       }
     }
   }

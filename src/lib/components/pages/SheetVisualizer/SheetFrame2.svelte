@@ -341,7 +341,7 @@
   /* THE MARK OF A LISTEN (sheetFollow.svelte.ts puts data-heard on the cell heard): the frame is
      outlined in the accent, as the Player marks its current one, a rest's empty frame too, its
      dot left as it is, so the mark is seen to wait through a rest for as long as it lasts. With
-     the playhead (SHEET_PLAYHEAD, sheetFollowConfig.ts) only a frame with notes is marked:
+     the playhead (the Playhead setting, SheetVisualizerSettings) only a frame with notes is marked:
      through a rest the mark stays on the last one heard, and the playhead shows the rest go by. */
   .frame-outer-background:global([data-heard]) .frame-outer {
     border-color: var(--accent);

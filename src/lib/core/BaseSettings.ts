@@ -710,6 +710,7 @@ export type SheetVisualizerSettingsDataType = {
     multiColorRows: SettingsCheckbox
     framesPerRow: SettingsNumber
     listenSpeed: SettingsSelect<number>
+    playhead: SettingsCheckbox
 }
 export type SheetVisualizerSettingsType = BaseSettings<SheetVisualizerSettingsDataType>
 
@@ -768,6 +769,21 @@ export const SheetVisualizerSettings = {
             suffix: "×",
             value: 1,
             options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
+        },
+        //how a sheet follows a listen, here and on the Song Library's song page (SheetFollow,
+        //sheetFollow.svelte.ts). Off: the frame being heard is marked, a rest's empty frame too, so
+        //the mark steps through every frame at the song's pace, as the sheets followed a listen
+        //before the playhead came (the owner, 2026-12-10). On: the playhead (SheetPlayhead.svelte)
+        //moves along the frames at the song's pace and only a frame with notes is marked, the mark
+        //staying on the last one heard through a rest (the owner, 2026-12-09). Off until the person
+        //turns it on (the owner, 2026-12-10). A new key: no settingVersion bump (ADR-0019)
+        playhead: {
+            name: "sheet_visualizer_playhead",
+            tooltip: "sheet_visualizer_playhead_description",
+            type: "checkbox",
+            songSetting: false,
+            category: "sheet_visualizer_settings",
+            value: false
         }
     }
 

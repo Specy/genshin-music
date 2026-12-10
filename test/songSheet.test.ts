@@ -9,13 +9,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // layout, so a frame's height and the panel's box are given here, and the panel's scroll is recorded.
 
 const stand = vi.hoisted(() => ({t: 0}))
-// SHEET_PLAYHEAD (sheetFollowConfig.ts) is the code's own constant; here a test may turn it on.
-const sheetConfig = vi.hoisted(() => ({playhead: false}))
-vi.mock('../src/lib/components/pages/SheetVisualizer/sheetFollowConfig', () => ({
-    get SHEET_PLAYHEAD() {
-        return sheetConfig.playhead
-    },
-}))
 vi.mock('$app/state', () => ({page: {url: new URL('http://localhost/library/song'), state: {}, status: 200}}))
 vi.mock('$app/navigation', () => ({goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
 vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
@@ -42,6 +35,7 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
 import SongSheet from '../src/lib/components/music/library/SongSheet.svelte'
 import {listenStore, type ListenRequest} from '../src/lib/stores/ListenStore.svelte'
 import {music} from '../src/lib/music/switch.svelte'
+import {settingsService} from '../src/lib/core/Services/SettingsService'
 import {musicAppStandIn} from '../src/lib/music/standIn'
 import {INSTRUMENTS, RecordedNote, RecordedSong} from './imports'
 
@@ -130,7 +124,6 @@ beforeEach(() => {
     music.service = musicAppStandIn({clock: Date, game: 'genshin'}).service
     localStorage.clear()
     stand.t = 0
-    sheetConfig.playhead = false
     noteTimes = EVEN_TIMES
     scrolls = []
     reduceMotion = false
@@ -203,8 +196,9 @@ describe('the Sheet panel following the listen', () => {
         await vi.waitFor(() => expect(marked()).toEqual([rests[rests.length - 1] + 1]))
     })
 
-    it('with the playhead (SHEET_PLAYHEAD), marks only a frame with notes: through a rest the mark stays on the last one heard', async () => {
-        sheetConfig.playhead = true
+    it('with the playhead (the Playhead setting on), marks only a frame with notes: through a rest the mark stays on the last one heard', async () => {
+        const settings = settingsService.getSheetVisualizerSettings()
+        settingsService.updateSheetVisualizerSettings({...settings, playhead: {...settings.playhead, value: true}})
         noteTimes = [0, 100, 200, 1700, 1800, 1900]
         showSheet()
         expect(target.querySelector('.song-sheet-frames > .sheet-playhead')).not.toBeNull()

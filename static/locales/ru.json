@@ -314,6 +314,8 @@
             "sheet_visualizer_per_row_description": "Количество кадров нотного листа в каждой строке; чем их больше, тем меньше каждый кадр",
             "sheet_visualizer_listen_speed": "Скорость прослушивания",
             "sheet_visualizer_listen_speed_description": "Воспроизводит мелодию медленнее или быстрее при прослушивании, чтобы можно было следить за каждым кадром",
+            "sheet_visualizer_playhead": "Указатель воспроизведения",
+            "sheet_visualizer_playhead_description": "Следите за ритмом мелодии по линии, которая движется по нотному листу во время прослушивания",
             "player_instrument": "Инструмент",
             "player_instrument_description": "Основной музыкальный инструмент, который так же будет использован при записи мелодии",
             "player_pitch": "Высота",

@@ -310,6 +310,8 @@
       "sheet_visualizer_per_row_description": "Quanti riquadri dello spartito inserire in ogni riga; aumentandoli, ogni riquadro diventa più piccolo",
       "sheet_visualizer_listen_speed": "Velocità di ascolto",
       "sheet_visualizer_listen_speed_description": "Riproduce il brano più lento o più veloce quando lo ascolti, così puoi seguire ogni riquadro",
+      "sheet_visualizer_playhead": "Indicatore di riproduzione",
+      "sheet_visualizer_playhead_description": "Segui i tempi del brano con una linea che scorre sullo spartito mentre lo ascolti",
       "player_instrument": "Strumento",
       "player_instrument_description": "Lo strumento principale (il primo) del lettore; verrà salvato anche nel brano registrato",
       "player_pitch": "Tonalità",

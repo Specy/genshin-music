@@ -452,6 +452,9 @@ export const i18n_en = {
       sheet_visualizer_listen_speed: 'Listening speed',
       sheet_visualizer_listen_speed_description:
         'Plays the song slower or faster when you listen to it, so you can follow every frame',
+      sheet_visualizer_playhead: 'Playhead',
+      sheet_visualizer_playhead_description:
+        "Follow the song's timing with a line that moves along the sheet while you listen",
       player_instrument: 'Instrument',
       player_instrument_description:
         'The main (first) instrument of the player, will also be saved in the song you record',

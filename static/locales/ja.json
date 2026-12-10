@@ -303,6 +303,8 @@
             "sheet_visualizer_per_row_description": "シートの各行に収めるフレーム数。多いほど各フレームは小さくなります",
             "sheet_visualizer_listen_speed": "再生速度",
             "sheet_visualizer_listen_speed_description": "曲を聴くときに遅く、または速く再生し、すべてのフレームを追えるようにします",
+            "sheet_visualizer_playhead": "再生ヘッド",
+            "sheet_visualizer_playhead_description": "聴いている間、シートの上を動く線で曲のタイミングを追えます",
             "player_instrument": "楽器",
             "player_instrument_description": "プレイヤーの主要（最初の）楽器。録音した曲にも保存されます。",
             "player_pitch": "ピッチ",

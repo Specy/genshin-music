@@ -1098,11 +1098,23 @@ html:has(.default-page-scroll) {
 
 /* Its plate goes at once as it opens: the tab growing under it is the opening, and a plate fading
    out over it showed a second one on the button alone (user, 2026-12-09). Only the glyph's colour
-   fades. Closing, `.menu-item`'s own transition brings the plate back as the tab folds under it. */
+   fades. Closing, `.menu-item`'s own transition brings the plate back once the tab has folded
+   under it (`.menu-item-folding`, below), the glyph's colour at once. */
 .menu-item-active {
   background-color: transparent;
   color: var(--menu-background-text);
   transition: color 0.3s;
+}
+
+/* Closing (or another tab chosen), the plate stays off until the tab has folded back into the
+   edge (240ms, RailEdge's `.rail-edge-tab`) and then comes back as `.menu-item` brings it: back
+   at once, it stood over the shrinking tab (user, 2026-12-10). The glyph's colour goes back at
+   once, as the tab folds (the user, 2026-12-10). MenuItem sets it for as long as that takes. A
+   property named after `all` takes the timing named last. */
+.menu-item-folding {
+  transition:
+    all 0.3s,
+    background-color 0.3s 240ms;
 }
 
 /* The rail's start slot (see `.menu` above): an auto margin on the side facing the rest eats all

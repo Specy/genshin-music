@@ -306,6 +306,8 @@
             "sheet_visualizer_per_row_description": "Nota sayfasının her satırına sığacak kare sayısı; daha fazla kare her birini küçültür",
             "sheet_visualizer_listen_speed": "Dinleme hızı",
             "sheet_visualizer_listen_speed_description": "Şarkıyı dinlerken daha yavaş ya da daha hızlı çalar, böylece her kare takip edilebilir",
+            "sheet_visualizer_playhead": "Oynatma çizgisi",
+            "sheet_visualizer_playhead_description": "Dinlerken nota sayfasında ilerleyen bir çizgiyle şarkının zamanlamasını takip edin",
             "player_instrument": "Enstrüman",
             "player_instrument_description": "Oynatıcının ana (ilk) enstrümanı, kaydettiğiniz şarkıya da kaydedilecektir",
             "player_pitch": "Akort",

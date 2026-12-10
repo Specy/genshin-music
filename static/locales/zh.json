@@ -303,6 +303,8 @@
             "sheet_visualizer_per_row_description": "每行乐谱容纳的格数；格数越多，每格越小",
             "sheet_visualizer_listen_speed": "试听速度",
             "sheet_visualizer_listen_speed_description": "试听时放慢或加快歌曲，方便您跟上每一格",
+            "sheet_visualizer_playhead": "播放指针",
+            "sheet_visualizer_playhead_description": "试听时，一条沿乐谱移动的线帮您跟上歌曲的节奏",
             "player_instrument": "乐器",
             "player_instrument_description": "播放器的主要（第一个）乐器，也将保存在您录制的歌曲中。",
             "player_pitch": "曲调",

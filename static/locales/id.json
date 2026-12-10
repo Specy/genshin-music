@@ -303,6 +303,8 @@
             "sheet_visualizer_per_row_description": "Jumlah bingkai lembar yang dimuat di setiap baris; lebih banyak bingkai membuat masing-masing lebih kecil",
             "sheet_visualizer_listen_speed": "Kecepatan mendengarkan",
             "sheet_visualizer_listen_speed_description": "Memutar lagu lebih lambat atau lebih cepat saat Anda mendengarkannya, agar Anda bisa mengikuti setiap bingkai",
+            "sheet_visualizer_playhead": "Penanda putar",
+            "sheet_visualizer_playhead_description": "Ikuti tempo lagu dengan garis yang bergerak di sepanjang lembar saat Anda mendengarkannya",
             "player_instrument": "Instrumen",
             "player_instrument_description": "Instrumen utama (pertama) pemain, juga akan disimpan dalam lagu yang Anda rekam",
             "player_pitch": "Pitch",

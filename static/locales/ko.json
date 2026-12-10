@@ -302,6 +302,8 @@
       "sheet_visualizer_per_row_description": "악보의 각 행에 배치할 프레임 수입니다. 프레임이 많을수록 각각 더 작아집니다",
       "sheet_visualizer_listen_speed": "듣기 속도",
       "sheet_visualizer_listen_speed_description": "곡을 들을 때 더 느리거나 빠르게 재생해, 모든 프레임을 따라갈 수 있게 합니다",
+      "sheet_visualizer_playhead": "재생 헤드",
+      "sheet_visualizer_playhead_description": "듣는 동안 악보를 따라 움직이는 선으로 곡의 타이밍을 따라갈 수 있습니다",
       "player_instrument": "악기",
       "player_instrument_description": "플레이어의 기본(처음) 악기. 곡을 녹음할 때도 저장이 됩니다",
       "player_pitch": "음높이",

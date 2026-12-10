@@ -4,16 +4,16 @@
  * song is the one listened to, the frame being heard is marked on its own cell, which the sheet
  * finds for it (SheetFrame2 draws each of a chunk's columns as one bare cell, in drawing order:
  * the Song Library's sheet in one grid, the Sheet Visualizer's in blocks of rows), and the frames
- * are neither drawn again nor told anything when the mark moves. SHEET_PLAYHEAD
- * (./sheetFollowConfig.ts) says how: off, as it is now, every frame is marked as its time comes, a
- * rest's empty frame too, so the mark steps through a rest at its pace and the sheet shows the
- * song's tempo, and there is no playhead. On, only a frame with notes is marked (`marked`): through
+ * are neither drawn again nor told anything when the mark moves. The person's Playhead setting
+ * (SheetVisualizerSettings' `playhead`, both sheets read it) says how: off, as it starts, every
+ * frame is marked as its time comes, a rest's empty frame too, so the mark steps through a rest at
+ * its pace and the sheet shows the song's tempo, and there is no playhead. On, only a frame with notes is marked (`marked`): through
  * a rest the mark stays on the last one heard, and the playhead alone goes on through the rest's
  * bare frames at its pace, so the line shows the song's tempo and the mark moves only as notes are
  * heard (the owner, 2026-12-09: a mark stepping through every rest as well was too much movement).
  * SheetFrame2 draws the mark.
  *
- * THE PLAYHEAD, while SHEET_PLAYHEAD is on (playheadIn, SheetPlayhead.svelte): a line that moves on from the heard frame's left
+ * THE PLAYHEAD, while the setting is on (playheadIn, SheetPlayhead.svelte): a line that moves on from the heard frame's left
  * edge and reaches the next frame's as that one is heard, seen as if under the frames: it stands out
  * of them above and below, and its middle shows only where no frame with notes covers it, in the
  * gaps and over a rest's bare frame (the owner's pick of the mockups, 2026-12-09). The mark says
@@ -30,7 +30,6 @@ import { untrack } from 'svelte';
 import { createSubscriber } from 'svelte/reactivity';
 import { listenStore } from '$stores/ListenStore.svelte';
 import { frameAt, nextFrameStart, type SheetTimeline } from '$core/Songs/VisualSong';
-import { SHEET_PLAYHEAD } from './sheetFollowConfig';
 
 /**
  * How a sheet lays out its frames, for its playhead: rows of equal cells side by side from the
@@ -151,6 +150,7 @@ const WAKE_SLACK_MS = 4;
 export class SheetFollow {
   readonly #readTimeline: () => SheetTimeline;
   readonly #key: () => string | null;
+  readonly #playhead: () => boolean;
   /** Read once per sheet drawn, not on every frame of the clock. */
   readonly #timeline = $derived.by(() => this.#readTimeline());
   /** Moved on to have the playhead look at the clock again: a playhead waiting for its frame to begin. */
@@ -184,11 +184,14 @@ export class SheetFollow {
 
   /**
    * `timeline` is the sheet's frames as drawn (sheetTimeline of its chunks); `key` the key its
-   * page's Listen gives the song (ListenRequest.key), null while there is no song.
+   * page's Listen gives the song (ListenRequest.key), null while there is no song; `playhead`
+   * whether the person has the playhead on (the Sheet Visualizer's Playhead setting), read as it
+   * changes.
    */
-  constructor(timeline: () => SheetTimeline, key: () => string | null) {
+  constructor(timeline: () => SheetTimeline, key: () => string | null, playhead: () => boolean) {
     this.#readTimeline = timeline;
     this.#key = key;
+    this.#playhead = playhead;
   }
 
   /**
@@ -221,14 +224,14 @@ export class SheetFollow {
 
   /**
    * The frame the mark is on, in drawing order; -1 when the song is not followed. Without the
-   * playhead (SHEET_PLAYHEAD off), the frame being heard, a rest's too. With it, the frame being
+   * playhead (the setting off), the frame being heard, a rest's too. With it, the frame being
    * heard, or through a rest the last frame with notes before it, -1 before a song's first notes
    * (a song may begin with silence): it changes only as notes are heard, not with each rest.
    */
   readonly marked = $derived.by(() => {
     const frame = this.frame;
     const { frames, rests } = this.#timeline;
-    if (!SHEET_PLAYHEAD || frame < 0 || !rests.has(frame)) return frame;
+    if (!this.#playhead() || frame < 0 || !rests.has(frame)) return frame;
     for (let at = timedIndexOf(this.#timeline, frame) - 1; at >= 0; at--) {
       if (!rests.has(frames[at])) return frames[at];
     }
@@ -263,11 +266,11 @@ export class SheetFollow {
    * that frame begins: on the same row, to that frame; on a later row, to just past this row's end,
    * the line jumping down as the frame begins; after the last frame, across it, by the listen's end.
    * Its middle is hidden while it crosses a frame with notes. Paused, it stands where the listen
-   * does. Hidden while the song is not followed. Called while a component is set up. Nothing at
-   * all while SHEET_PLAYHEAD is off, when the hosts draw no line.
+   * does. Hidden while the song is not followed. Called while a component is set up. Stopped while
+   * the setting is off, when the hosts draw no line (`line` then gives none: undefined, or null
+   * once the line they drew is taken away).
    */
-  playheadIn(line: () => HTMLElement | undefined, grid: () => SheetGrid | null): void {
-    if (!SHEET_PLAYHEAD) return;
+  playheadIn(line: () => HTMLElement | null | undefined, grid: () => SheetGrid | null): void {
     let running: {
       readonly element: HTMLElement;
       readonly animations: readonly Animation[];
@@ -280,7 +283,15 @@ export class SheetFollow {
       running = null;
     };
     $effect(() => {
-      const element = line();
+      // Off, nothing of the listen is read for it: the line stops and is left to its host.
+      if (!this.#playhead()) {
+        untrack(() => {
+          clearTimeout(wake);
+          stop();
+        });
+        return;
+      }
+      const element = line() ?? undefined;
       const layout = grid();
       const frame = this.frame;
       const listen = this.listen;

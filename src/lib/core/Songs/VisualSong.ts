@@ -193,7 +193,7 @@ export class VisualSong {
      * `chunk`, then the empty frames its `delay` of silence after it is drawn as, one per
      * THRESHOLDS.pause. Given when that silence begins (`from`, in ms), each empty frame is given
      * its own time in it: the silence is shared out evenly between the chunk and the frames after
-     * it, so a listen's mark (or its playhead, SHEET_PLAYHEAD) goes through the rest at the pace
+     * it, so a listen's mark (or its playhead, when the Playhead setting is on) goes through the rest at the pace
      * it lasts.
      */
     addChunk(chunk: TempoChunk, delay: number, from?: number) {
@@ -265,7 +265,7 @@ export class TempoChunkColumn {
      * song's column start, offset 0): what a listen's position is matched against to mark the
      * frame being heard. A rest has one too (a composed song's empty column; a recorded song's
      * pause frame, its share of the silence it stands for), so the mark (or the playhead,
-     * SHEET_PLAYHEAD) goes through rests as they last. Null only for a frame that is no time in
+     * the Playhead setting) goes through rests as they last. Null only for a frame that is no time in
      * the song.
      */
     startMs: number | null = null
@@ -337,7 +337,7 @@ export class TempoChunk {
  * The frames a listen follows, in drawing order (the index of each frame's cell in the sheet's
  * grid, one cell per column of each chunk), with when each begins: every frame with a time, notes
  * or a rest, so the mark goes through a rest at its pace and the sheet shows the song's tempo
- * (with the playhead, SHEET_PLAYHEAD, the line does, and the mark skips rests: SheetFollow's
+ * (with the Playhead setting on, the line does, and the mark skips rests: SheetFollow's
  * `marked`).
  */
 export interface SheetTimeline {

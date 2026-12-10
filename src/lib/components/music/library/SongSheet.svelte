@@ -18,7 +18,7 @@
    *
    * While this song is the one listened to (`listenKey`), the sheet follows it as the Player's
    * sheet card follows a run (ADR-0010, SheetFollow): the frame being heard is marked, a rest's
-   * too (with the playhead, SHEET_PLAYHEAD, only a frame with notes: through a rest, the last one
+   * too (with the person's Playhead setting on, only a frame with notes: through a rest, the last one
    * heard), and the row the listen is in is centred inside the panel, never by scrolling the page.
    * Paused, the mark stays; ended or another song's listen, the sheet is back at its start. Closed
    * (the mini player's cross), the mark goes and the sheet stays where it was, until it is folded or
@@ -41,7 +41,6 @@
     sheetGridOf,
     type SheetGrid,
   } from '../../pages/SheetVisualizer/sheetFollow.svelte';
-  import { SHEET_PLAYHEAD } from '../../pages/SheetVisualizer/sheetFollowConfig';
   import SheetPlayhead from '../../pages/SheetVisualizer/SheetPlayhead.svelte';
   import { RowScroll } from '../../pages/SheetVisualizer/rowScroll';
   import { listenStore } from '$stores/ListenStore.svelte';
@@ -95,6 +94,8 @@
     settingsService.getDefaultSheetVisualizerSettings().framesPerRow.value;
   const framesPerRow = $derived(settings.framesPerRow.value);
   const keyboardLayout = $derived(settings.noteNameType.value);
+  /** The person's Playhead setting: a line moves along the frames as the song is listened to. */
+  const playheadOn = $derived(settings.playhead.value);
 
   function changeSetting({ key, data }: SettingUpdate) {
     settings = { ...settings, [key]: { ...settings[key as keyof typeof settings], ...data } };
@@ -161,7 +162,8 @@
   /** The frames as drawn, with when each begins; followed while this song is listened to. */
   const follow = new SheetFollow(
     () => sheetTimeline(sheet?.chunks ?? []),
-    () => listenKey
+    () => listenKey,
+    () => playheadOn
   );
   const listen = $derived(follow.listen);
   /**
@@ -233,6 +235,7 @@
     void viewWidth;
     void shown;
     const columns = perRow;
+    const withPlayhead = playheadOn;
     if (!followed || frames === undefined) {
       rows = null;
       playheadGrid = null;
@@ -245,7 +248,7 @@
       const height = frame.getBoundingClientRect().height;
       const gap = Number.parseFloat(getComputedStyle(grid).rowGap) || 0;
       if (height > 0) rows = { start: grid.offsetTop, height, gap };
-      if (SHEET_PLAYHEAD) playheadGrid = sheetGridOf(frame, columns, gap);
+      playheadGrid = withPlayhead ? sheetGridOf(frame, columns, gap) : null;
     });
   });
   let playhead = $state<HTMLDivElement>();
@@ -415,7 +418,7 @@
             colorByRow={settings.multiColorRows.value}
           />
         {/each}
-        {#if SHEET_PLAYHEAD}
+        {#if playheadOn}
           <SheetPlayhead bind:element={playhead} />
         {/if}
       </div>
