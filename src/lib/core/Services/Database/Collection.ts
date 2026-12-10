@@ -20,6 +20,18 @@ export interface Collection<T extends BaseObject> {
     findOneById(id: string): Promise<T | null>
 
     find(query: Query<T>): Promise<T[]>
+
+    updateWith(query: Record<string, unknown>, spec: UpdateSpec): Promise<void>
+}
+
+/**
+ * zangodb's update operators as they are. `$set` of an undefined value leaves an own key, `$unset`
+ * removes the key (plan fact F17). Each field name is a dotted path to zangodb, so a name holding a
+ * "." or starting with "$" does not name a field.
+ */
+export type UpdateSpec = {
+    $set?: Record<string, unknown>
+    $unset?: Record<string, "">
 }
 
 export class ZangoCollection<T extends BaseObject> implements Collection<T> {
@@ -59,6 +71,11 @@ export class ZangoCollection<T extends BaseObject> implements Collection<T> {
 
     removeById(id: string): Promise<void> {
         return this.instance.remove({id})
+    }
+
+    // The query may name `_id`, which Query<T> does not know: it picks one record by its key.
+    updateWith(query: Record<string, unknown>, spec: UpdateSpec): Promise<void> {
+        return this.instance.update(query, spec)
     }
 }
 
