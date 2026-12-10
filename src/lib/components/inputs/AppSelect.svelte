@@ -64,6 +64,7 @@
     anchorPin,
     freeRoom,
     glassBlurs,
+    inClosedPanel,
     openOver,
     released,
     topCover,
@@ -424,7 +425,8 @@
     pin.reset();
   }
 
-  function close() {
+  /** Closes the list: folded away where it folds (below), or `atOnce`, hidden on the spot. */
+  function close(atOnce = false) {
     if (!open) return;
     open = false;
     covered = false;
@@ -432,7 +434,7 @@
     released(layer);
     // A round select's list, and one drawn as one shape with its select, folds back into it
     // (fold()), and is hidden once it has.
-    if ((variant === 'round' || shape !== null) && fold()) return;
+    if (!atOnce && (variant === 'round' || shape !== null) && fold()) return;
     putAway();
   }
 
@@ -1103,6 +1105,12 @@
     let hidden = false;
     let frame = requestAnimationFrame(function follow() {
       frame = requestAnimationFrame(follow);
+      // Its side panel closing: gone at once, its opening or a dialog over it notwithstanding.
+      if (trigger && inClosedPanel(trigger)) {
+        cancelAnimationFrame(frame);
+        close(true);
+        return;
+      }
       // Not while a dialog is over it: it is hidden, and its select under the dialog stays put.
       if (covered) {
         hidden = true;
@@ -1666,6 +1674,13 @@
   /* Folding away (fold()): the presses go to what is under it. */
   .app-select-pop.closing {
     pointer-events: none;
+  }
+
+  /* IN A SIDE PANEL THAT CLOSES, gone from the moment it starts to (inClosedPanel(), user,
+     2026-12-10), where a press beside it had it fold away while the panel faded out under it; the
+     per-frame following closes it at once on the next frame. */
+  :global(.side-menu:not(.side-menu-open)) .app-select-pop {
+    display: none;
   }
 
   /* The list's box, the popover's own (unroll(), fold()): its layers are placed against it. */

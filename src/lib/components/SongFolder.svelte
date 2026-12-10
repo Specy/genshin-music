@@ -494,7 +494,9 @@
        the header and push the menu button out of place; 0 lets the name ellipsize instead. */
     min-width: 0;
     cursor: pointer;
-    padding: 0.75rem;
+    /* a little less than the 0.75rem it had, for a closed folder to take less of the panel (user,
+       2026-12-10) */
+    padding: 0.6rem;
   }
 
   .folder-header-button input {

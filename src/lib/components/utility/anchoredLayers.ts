@@ -122,6 +122,18 @@ export function glassBlurs(element: Element): boolean {
   return getComputedStyle(element).getPropertyValue('--glass-filter').trim() !== 'none';
 }
 
+/**
+ * Whether `control` is in one of the App's side panels (MenuPanelWrapper's `.side-menu`) that is
+ * closed or closing. What opened from it goes at once (user, 2026-12-10): drawn in the top layer, it
+ * does not fade with the panel, and it stood over the page until the panel had faded out. Each
+ * menu and list hides itself in its CSS from the moment its panel closes, and closes at once on
+ * its next frame (their per-frame following).
+ */
+export function inClosedPanel(control: Element): boolean {
+  const panel = control.closest('.side-menu');
+  return panel !== null && !panel.classList.contains('side-menu-open');
+}
+
 /** Something open over the page from a control, as the one-open rule sees it. */
 export interface AnchoredLayer {
   close(): void;

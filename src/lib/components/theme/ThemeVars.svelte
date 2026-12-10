@@ -15,7 +15,23 @@
    *  the select lists' and menus' glass blur (AppSelect, FloatingDropdown). */
   const FLOATING_BLUR = 'blur(12px) saturate(1.2)';
   /** How far a sheet frame's empty-cell dots stand off the frame, a contrast ratio (SHEET DOTS). */
-  const SHEET_DOT_CONTRAST = 2.5;
+  const SHEET_DOT_CONTRAST = 1.6;
+
+  /**
+   * The dots of a sheet frame filled with `fill` (SHEET DOTS): the fill, opaque, taken toward its
+   * own text colour until they stand SHEET_DOT_CONTRAST off it.
+   */
+  function sheetDotOn(fill: ColorInstance): ColorInstance {
+    const tile = fill.alpha(1);
+    const ink = theme.getTextColorFromBackground(tile);
+    let dot = tile;
+    let share = 0;
+    while (dot.contrast(tile) < SHEET_DOT_CONTRAST && share < 1) {
+      share = Math.min(1, share + 0.02);
+      dot = tile.mix(ink, share);
+    }
+    return dot;
+  }
 
   // eslint-disable-next-line svelte/prefer-writable-derived
   let mounted = $state(false);
@@ -58,21 +74,16 @@
     map.set('--layer-main-to-click-border', accent.darken(0.1).toString());
     map.set('--layer-other-to-click', layerOther.toString());
     map.set('--layer-other-to-click-border', layerOther.darken(0.1).toString());
-    // SHEET DOTS: the empty cells of a sheet frame drawn as the panel's inner tile (App.css's
-    // `--inner-tile`, the primary darkened by a fifth), as the Sheet Visualizer and a library song's
-    // sheet draw theirs. The tile taken toward its own text colour until the dots stand
-    // SHEET_DOT_CONTRAST off it, so they read alike on every theme (user, 2026-12-10): as the
-    // primary's layer they stood 1.3 off the tile on the dark themes, and not at all on a light one,
-    // whose layer is the very same darkening as the tile. Worked out on the tile made opaque.
-    const innerTile = theme.get('primary').darken(0.2).alpha(1);
-    const dotInk = theme.getTextColorFromBackground(innerTile);
-    let sheetDot = innerTile;
-    let share = 0;
-    while (sheetDot.contrast(innerTile) < SHEET_DOT_CONTRAST && share < 1) {
-      share = Math.min(1, share + 0.05);
-      sheetDot = innerTile.mix(dotInk, share);
-    }
-    map.set('--sheet-dot', sheetDot.toString());
+    // SHEET DOTS: the empty cells of a sheet frame, at one contrast with the frame on every theme
+    // (sheetDotOn(), user, 2026-12-10): as the primary's layer, lighter or darker by a share of its
+    // own lightness, they all but vanished on the dark themes (1.15 off the Player's frames under
+    // the default theme) and stood not at all off a light theme's tiles. 2.5 was too loud; quiet
+    // beside the notes, they are still there to count the cells by.
+    //  --sheet-dot-primary: on the Player's frames (SheetFrame), filled with the primary
+    //  --sheet-dot: on the frames drawn as the panel's inner tile (App.css's `--inner-tile`, the
+    //    primary darkened by a fifth), the Sheet Visualizer's and a library song's sheet's
+    map.set('--sheet-dot-primary', sheetDotOn(theme.get('primary')).toString());
+    map.set('--sheet-dot', sheetDotOn(theme.get('primary').darken(0.2)).toString());
     // NEXT-NOTE RING: practice's ring on the key to press next. It sits inside the key, so a band
     // of the key's own colour parts it from the page around the keyboard.
     map.set('--next-ring', '#151414');

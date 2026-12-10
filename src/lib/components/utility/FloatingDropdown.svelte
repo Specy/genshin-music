@@ -32,6 +32,7 @@
     type TopCover,
     freeRoom,
     glassBlurs,
+    inClosedPanel,
     openOver,
     released,
     type AnchoredLayer,
@@ -510,6 +511,12 @@
     let hidden = false;
     let frame = requestAnimationFrame(function follow() {
       frame = requestAnimationFrame(follow);
+      // Its side panel closing: gone at once, its opening or a dialog over it notwithstanding.
+      if (panel && inClosedPanel(panel)) {
+        cancelAnimationFrame(frame);
+        close();
+        return;
+      }
       // Not while a dialog is over it: it is hidden, and its button under the dialog stays put.
       if (covered) {
         hidden = true;
@@ -964,6 +971,13 @@
   /* Out of the top layer while one of the App's dialogs is open over it (setCovered), and not
      drawn in the page either. */
   .floating-dropdown-active .floating-dropdown-panel-covered {
+    display: none;
+  }
+
+  /* IN A SIDE PANEL THAT CLOSES, gone from the moment it starts to (inClosedPanel(), user,
+     2026-12-10), not left over the page while the panel fades out under it; the per-frame
+     following closes it on the next frame. */
+  :global(.side-menu:not(.side-menu-open)) .floating-dropdown-active .floating-dropdown-panel {
     display: none;
   }
 </style>

@@ -2944,6 +2944,14 @@ select {
     height: calc(100vh - 0.6rem - min(2.5rem, 6vw));
   }
 
+  /* In the Pro View, 0.5rem shorter (user, 2026-12-10): its foot then stands 0.7rem over the menu
+     button rather than 0.2rem, so a press meant for the "add layer" button at the foot of the list
+     does not land on the menu button, nor one meant for the menu button on the list. After the
+     rule above, which it ties with. */
+  .composer-grid-pro:not(.composer-grid-in-preview) .composer-left-control {
+    height: calc(100vh - 1.1rem - min(2.5rem, 6vw));
+  }
+
   /* THE PRO VIEW ON A PHONE. The bottom-sheet idiom needs nothing here - it is already what a
      phone expects - so this is the ONE place the desktop numbers do not carry over: the tools
      column's buttons are `flex: 1; width: 100%` in this block and its four rows would otherwise be
