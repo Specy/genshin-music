@@ -121,6 +121,7 @@ time recalculating style (1.66 s) as running script (1.59 s).
     instrument, and the work disappears entirely.
   - Failing that, trim per buffer, yielding between buffers, or in a worker on the channel data.
   - At least, avoid `Math.max`/`Math.abs` in the peak loop.
+- **Status:** in the backlog (`docs/performance-backlog.md`, item 1).
 
 ### 4. The theme page downloads 6.3 MB to show thumbnails — measured, high for that page
 
@@ -232,9 +233,13 @@ time recalculating style (1.66 s) as running script (1.59 s).
   | `object-hash` (only via zangodb) | 47 kB    |
   | `ComposedSong`                   | 41 kB    |
 
-- **Zod:** the song-format schema imports `{ z } from 'zod'` (`packages/song-format/src/schema.ts:8`), which
-  pulls in the whole classic API. `zod/mini` is tree-shakable and much smaller. Alternatively, load the
-  schema only when a file is imported or a song opened.
+- **Zod:** the startup copy of the classic API comes through `@specy/specy-client`, which imports
+  `* as z from "zod"` at the top of its event, music and sign-in modules. The root layout reaches it
+  through `$lib/telemetry` (request ids, the collector), `AsyncPrompt` → `PlaceChoice` → the sync store, and
+  `FileService` → `importMatcher` → sync. The song-format schema (`packages/song-format/src/schema.ts`) is
+  not on the startup path: its runtime importers are loaded on demand. Moving the schema to `zod/mini`
+  would therefore not take zod off startup; making those importers lazy, or the client package
+  `zod/mini`-based, would.
 - **Small chunks:** 57 of the 84 script files on a simple page are under 2 kB, mostly icons and small
   components. A chunk-grouping rule with a minimum size in the Rolldown output options would merge them,
   saving request overhead on high-latency mobile connections.
