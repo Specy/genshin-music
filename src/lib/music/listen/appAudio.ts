@@ -76,9 +76,13 @@ export function appListenAudio(): ListenAudio {
     const audible = tracks.filter((track) => track.audible);
     const context = AudioProvider.getAudioContext();
     await AudioProvider.waitReverb();
-    // Each instrument's samples decoded once, before the player loads its tracks side by side:
-    // two tracks of one instrument would otherwise each decode a set before either is kept in
-    // the samples' pool (Instrument.load), and the first set would stay in memory.
+    // Each instrument's samples are decoded here, before the player is touched: a listen stopped
+    // or replaced while they decode leaves the player as it was, and the answer can say whether
+    // every sample loaded, which the player's own load does not report. An instrument whose
+    // samples all loaded is then in the samples' pool (Instrument.load), and the engines the
+    // player makes take it from there. This step is not what keeps two tracks of one instrument
+    // to one decode: Instrument.load shares the loads of one identity that run together on one
+    // context.
     const identities = audible.map((track) =>
       instrumentIdentityKey(track.instrument, track.settings)
     );

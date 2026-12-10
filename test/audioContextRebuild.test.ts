@@ -585,6 +585,140 @@ describe('Instrument load epoch', () => {
     expect(instrument.buffers.length).toBeGreaterThan(0);
     instrument.dispose();
   });
+
+  it('pools nothing from a shared decode whose context was retired', async () => {
+    // Every engine that was waiting drops it through its own guard, and the replacement's engines
+    // decode their own rather than inherit buffers from the retired context.
+    const original = fakeContext('running');
+    const first = new Instrument(INSTRUMENTS[0]);
+    const second = new Instrument(INSTRUMENTS[0]);
+    const pending = [
+      first.load(original as unknown as BaseAudioContext),
+      second.load(original as unknown as BaseAudioContext),
+    ];
+
+    Instrument.beginContextEpoch();
+    await expect(Promise.all(pending)).resolves.toEqual([false, false]);
+    expect(first.isLoaded || second.isLoaded).toBe(false);
+    expect(original.decodeAudioData).toHaveBeenCalledTimes(first.notes.length);
+
+    const replacement = fakeContext('running');
+    const rehomed = new Instrument(INSTRUMENTS[0]);
+    await expect(rehomed.load(replacement as unknown as BaseAudioContext)).resolves.toBe(true);
+    expect(replacement.decodeAudioData).toHaveBeenCalledTimes(rehomed.notes.length);
+    [first, second, rehomed].forEach((instrument) => instrument.dispose());
+  });
+});
+
+describe('Instrument loads shared on one context', () => {
+  // The composer, the Player, AudioPlayer and an export each load a song's tracks side by side, so
+  // two tracks on one instrument start loading before either has pooled its samples.
+  it('fetches and decodes each note once for two engines of one identity, and pools the result', async () => {
+    const context = fakeContext('running');
+    const first = new Instrument(INSTRUMENTS[0]);
+    const second = new Instrument(INSTRUMENTS[0]);
+    expect(first.notes.length).toBeGreaterThan(0);
+
+    const loads = [
+      first.load(context as unknown as BaseAudioContext),
+      second.load(context as unknown as BaseAudioContext),
+    ];
+    await expect(Promise.all(loads)).resolves.toEqual([true, true]);
+
+    expect(fetch).toHaveBeenCalledTimes(first.notes.length);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(first.notes.length);
+    expect(first.isLoaded && second.isLoaded).toBe(true);
+    expect(first.buffers).toHaveLength(first.notes.length);
+    expect(second.buffers).toBe(first.buffers);
+    // The pool holds that very array: a later load, even onto another context, decodes nothing.
+    const elsewhere = fakeContext('running');
+    const later = new Instrument(INSTRUMENTS[0]);
+    await expect(later.load(elsewhere as unknown as BaseAudioContext)).resolves.toBe(true);
+    expect(elsewhere.decodeAudioData).not.toHaveBeenCalled();
+    expect(later.buffers).toBe(first.buffers);
+    [first, second, later].forEach((instrument) => instrument.dispose());
+  });
+
+  it('decodes separately for an offline engine and a live one of the same identity', async () => {
+    // An export renders on a context of its own, so it never waits on, or inherits the failure of,
+    // a decode running for live playing.
+    const live = fakeContext('running');
+    const offline = { ...fakeContext('running'), startRendering: vi.fn() };
+    const onLive = new Instrument(INSTRUMENTS[0]);
+    const onOffline = new Instrument(INSTRUMENTS[0]);
+
+    const loads = [
+      onLive.load(live as unknown as BaseAudioContext),
+      onOffline.load(offline as unknown as BaseAudioContext),
+    ];
+    await expect(Promise.all(loads)).resolves.toEqual([true, true]);
+
+    expect(live.decodeAudioData).toHaveBeenCalledTimes(onLive.notes.length);
+    expect(offline.decodeAudioData).toHaveBeenCalledTimes(onOffline.notes.length);
+    expect(onOffline.buffers).not.toBe(onLive.buffers);
+    onLive.dispose();
+    onOffline.dispose();
+  });
+
+  it('keeps decoding for a joiner when the engine that started the load is disposed', async () => {
+    const context = fakeContext('running');
+    const starter = new Instrument(INSTRUMENTS[0]);
+    const joiner = new Instrument(INSTRUMENTS[0]);
+    const starting = starter.load(context as unknown as BaseAudioContext);
+    const joining = joiner.load(context as unknown as BaseAudioContext);
+
+    starter.dispose();
+
+    await expect(starting).resolves.toBe(false);
+    await expect(joining).resolves.toBe(true);
+    expect(starter.isLoaded).toBe(false);
+    expect(starter.buffers).toEqual([]);
+    expect(joiner.isLoaded).toBe(true);
+    expect(joiner.buffers).toHaveLength(joiner.notes.length);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(joiner.notes.length);
+    joiner.dispose();
+  });
+
+  it('pools nothing after a failed note, and gives every engine that shared the load the fallback', async () => {
+    const context = fakeContext('running');
+    const first = new Instrument(INSTRUMENTS[0]);
+    const second = new Instrument(INSTRUMENTS[0]);
+    const failing = first.notes[0].url;
+    const fetched = first.notes.filter((note) => note.url !== failing).length;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === failing) throw new TypeError('Failed to fetch');
+        return { arrayBuffer: async () => new ArrayBuffer(8) };
+      })
+    );
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const loads = [
+      first.load(context as unknown as BaseAudioContext),
+      second.load(context as unknown as BaseAudioContext),
+    ];
+    await expect(Promise.all(loads)).resolves.toEqual([false, false]);
+
+    // Loaded all the same: the failed note plays the silent fallback, made once for the shared load.
+    expect(first.isLoaded && second.isLoaded).toBe(true);
+    expect(context.createBuffer).toHaveBeenCalledOnce();
+    expect(first.buffers[0]).toBe(context.createBuffer.mock.results[0].value);
+    expect(second.buffers).toBe(first.buffers);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(fetched);
+
+    // Nothing pooled, and the failed load is no longer in flight: the next load fetches again.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }))
+    );
+    const retry = new Instrument(INSTRUMENTS[0]);
+    await expect(retry.load(context as unknown as BaseAudioContext)).resolves.toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(retry.notes.length);
+    expect(retry.buffers).not.toBe(first.buffers);
+    [first, second, retry].forEach((instrument) => instrument.dispose());
+    error.mockRestore();
+  });
 });
 
 describe('reverb decoding on the engines the callback form exists for', () => {
