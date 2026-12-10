@@ -6,6 +6,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus';
 import { visualizer } from 'rollup-plugin-visualizer';
 import Icons from 'unplugin-icons/vite';
+import { measureSvgInk } from './src/lib/games/svgInk';
 
 // Build-time DEFAULT-game selection (spec §5.5 + ADR-0003): games are DISCOVERED
 // from src/lib/games/<id>/game.json folders; PUBLIC_GAME picks which one the
@@ -89,7 +90,10 @@ const startupPhases: Plugin = {
     for (const id of startupModules.rootLayout) {
       // Compared with forward slashes, which a Windows path may not use.
       const posixId = id.replaceAll('\\', '/');
-      const own = posixId.startsWith(APP_SOURCE) || posixId.startsWith('~icons/');
+      const own =
+        posixId.startsWith(APP_SOURCE) ||
+        posixId.startsWith('~icons/') ||
+        posixId.startsWith('~svg-icon/');
       if (!own) startupModules.rootLayout.delete(id);
     }
     // Kit picks the stylesheets a prerendered page links by walking a chunk's imports, then its
@@ -132,9 +136,50 @@ const basePath = (process.env.PUBLIC_BASE_PATH ?? '') as '' | `/${string}`;
 // the virtual `~icons/*` modules are referenced from src/app.d.ts.
 // Lazy-loaded so `vp fmt` and `vp lint` (including from workspace subdirectories like
 // packages/song-format) read `fmt`/`lint` without booting SvelteKit's plugin.
+// Turns `*.svg?icon` imports (used by each game's `index.ts` to glob its per-instrument `icon.svg`
+// files) into Svelte 5 components with `width="1.2em" height="1.2em"`, prop forwarding, and a
+// build-time-measured `export const ink` (`inkFit.ts`), matching `unplugin-icons` (`~icons/*`) so
+// instrument icons render and size by their ink alongside Iconify icons.
+// Virtual `~svg-icon/` ids mirror `~icons/`: Vite's dep-scanner treats non-filesystem ids as
+// external, while `@sveltejs/vite-plugin-svelte` compiles the `.svelte` suffix.
+const SVG_ICON_PREFIX = '~svg-icon/';
+const svgIconComponent: Plugin = {
+  name: 'svg-icon-component',
+  enforce: 'pre',
+  async resolveId(source, importer, options) {
+    if (!source.endsWith('.svg?icon')) return null;
+    const resolved = await this.resolve(source.slice(0, -'?icon'.length), importer, {
+      ...options,
+      skipSelf: true,
+    });
+    if (!resolved) return null;
+    const posixId = resolved.id.replaceAll('\\', '/');
+    if (!posixId.startsWith(APP_SOURCE)) return null;
+    return `${SVG_ICON_PREFIX}${posixId.slice(APP_SOURCE.length)}.svelte`;
+  },
+  load(id) {
+    if (!id.startsWith(SVG_ICON_PREFIX) || !id.endsWith('.svelte')) return null;
+    const relPath = id.slice(SVG_ICON_PREFIX.length, -'.svelte'.length);
+    const filePath = fileURLToPath(new URL(`./src/${relPath}`, import.meta.url));
+    this.addWatchFile(filePath);
+    const svg = fs.readFileSync(filePath, 'utf8').trim();
+    const openEnd = svg.indexOf('>');
+    if (openEnd === -1) this.error(`svg-icon-component: invalid SVG in ${filePath}`);
+    const head = svg.slice(0, openEnd);
+    const tail = svg.slice(openEnd + 1);
+    const dims = `${/\bwidth=/.test(head) ? '' : ' width="1.2em"'}${/\bheight=/.test(head) ? '' : ' height="1.2em"'}`;
+    const [inkW, inkH] = measureSvgInk(svg);
+    return {
+      code: `<script module>export const ink = [${inkW}, ${inkH}];</script><script>const { ...p } = $props();</script>${head}${dims} {...p}>${tail}`,
+      map: { version: 3, mappings: '', sources: [] },
+    };
+  },
+};
+
 const plugins = lazyPlugins(() => {
   const list = [
     startupPhases,
+    svgIconComponent,
     Icons({ compiler: 'svelte' }),
     sveltekit({
       preprocess: vitePreprocess(),

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <path fill-rule="evenodd" d="M6.4 2.8h11.2c1.4 0 2.4 1.1 2.25 2.5L19.1 19a2.5 2.5 0 0 1-2.5 2.2H7.4A2.5 2.5 0 0 1 4.9 19L4.15 5.3C4 3.9 5 2.8 6.4 2.8zm-.2 3.1v7.9h11.6V5.9H6.2zM12 19.2a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"/>
+  <rect x="6.5" y="4.9" width="1.35" height="5.5" rx=".65"/>
+  <rect x="8.9" y="4.9" width="1.35" height="7.1" rx=".65"/>
+  <rect x="11.32" y="4.9" width="1.35" height="8.5" rx=".65"/>
+  <rect x="13.75" y="4.9" width="1.35" height="7.1" rx=".65"/>
+  <rect x="16.15" y="4.9" width="1.35" height="5.5" rx=".65"/>
+</svg>

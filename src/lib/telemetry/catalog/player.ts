@@ -50,7 +50,7 @@ export const PLAYER_EVENTS = [
   'player.audio-recording.started',
   /** An audio recording of the Player is downloaded, as it was named. */
   'player.audio-recording.saved',
-  /** The Player's instrument is picked in its settings, another than before; detail = the instrument's name lower-cased. */
+  /** The Player's instrument is picked, in its settings or the picker at its top left, another than before; detail = the instrument's name lower-cased. */
   'player.instrument.changed',
   /** The Player instrument's Instrument Settings (its Variant) are changed; detail = the instrument's name lower-cased. */
   'player.variant.changed',

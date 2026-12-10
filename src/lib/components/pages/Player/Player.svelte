@@ -103,6 +103,14 @@
         }
       : null
   );
+  /**
+   * The top-left instrument picker is held while a song runs with its own instrument (the "don't
+   * sync" setting off): a pick then would only be saved for after the song, so it shows the
+   * song's instrument instead. Off, a pick moves the running song onto it (handleSettingChange).
+   */
+  const instrumentLocked = $derived(
+    !settings.dontSyncSongData.value && playerStore.eventType !== 'stop'
+  );
 
   let { inPreview = false }: { inPreview?: boolean } = $props();
 
@@ -1028,6 +1036,13 @@
   onSwitchMode={switchPlayMode}
   onToggleMetronome={toggleMetronome}
   onRawSpeedChange={handleSpeedChanger}
+  instrument={instrumentLocked ? songDisplayInstrument.name : settings.instrument.value}
+  {instrumentLocked}
+  onInstrumentChange={(instrument) =>
+    handleSettingChange({
+      key: 'instrument',
+      data: { ...settings.instrument, value: instrument },
+    })}
 />
 
 <style>

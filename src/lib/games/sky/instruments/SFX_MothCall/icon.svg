@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <path d="M10.6 7.0L7.1 3.0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M13.4 7.0l3.5-4.0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+  <line x1="6.1" y1="4.5" x2="8.6" y2="3.4" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+  <line x1="7.3" y1="6.0" x2="9.6" y2="4.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+  <line x1="17.9" y1="4.5" x2="15.4" y2="3.4" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+  <line x1="16.7" y1="6.0" x2="14.4" y2="4.9" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+  <path fill-rule="evenodd" d="M12 6.6c1.05 0 1.6.65 1.75 1.45 2.75-1.15 6.4-1.55 7.95-.35 1.15.85.55 3.15-.85 5.25-1.05 1.55-2.2 2.3-3.05 2.65.25 1.4-.45 3.1-1.9 3.65-1.15.45-2.05-.2-2.55-1.2-.2 1.25-.72 2.45-1.35 2.45s-1.15-1.2-1.35-2.45c-.5 1-1.4 1.65-2.55 1.2-1.45-.55-2.15-2.25-1.9-3.65-.85-.35-2-1.1-3.05-2.65-1.4-2.1-2-4.4-.85-5.25 1.55-1.2 5.2-.8 7.95.35.15-.8.7-1.45 1.75-1.45zm-7.3 3.9c.75 1.15 2.15 2 3.85 2.25a.65.65 0 0 0 .2-1.28c-1.3-.2-2.35-.85-2.95-1.72a.65.65 0 0 0-1.1.75zm14.6 0a.65.65 0 0 0-1.1-.75c-.6.87-1.65 1.52-2.95 1.72a.65.65 0 0 0 .2 1.28c1.7-.25 3.1-1.1 3.85-2.25z"/>
+</svg>

@@ -131,6 +131,18 @@ export type NoteImage =
 // comments for the full per-instrument-tint recipe.
 export type GlyphComponent = import('svelte').Component<{ background?: string; color?: string }>;
 
+/** An instrument's icon component plus its build-time-measured ink fractions (`inkFit.ts`). */
+export type InstrumentIcon = {
+  icon: import('svelte').Component;
+  ink: readonly [number, number];
+};
+
+/** Module shape emitted by Vite's `svgIconComponent` plugin for `*.svg?icon` imports. */
+export type InstrumentIconModule = {
+  default: import('svelte').Component;
+  ink: readonly [number, number];
+};
+
 /** A loop region inside a note sample, in seconds. */
 export type LoopRegion = { start: number; end: number };
 
@@ -451,6 +463,8 @@ export interface GameDefinition {
     // Every instruments/<Name>/ folder, INCLUDING Unlisted Instruments (in data,
     // absent from list — loadable by the engine, hidden from menus).
     data: Readonly<Record<string, InstrumentDefinition>>; // INSTRUMENTS_DATA
+    // Optional per-instrument icons with measured ink, loaded from `instruments/<Name>/icon.svg`.
+    icons: Readonly<Record<string, InstrumentIcon>>;
     defaultVolume: number; // Track/SongClasses default (90 | 100)
   };
 

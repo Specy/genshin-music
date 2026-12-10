@@ -4,7 +4,6 @@
   import { resolve } from '$app/paths';
   import { clickOutside } from '$lib/utils/clickOutside';
   import { t } from '$i18n/binding.svelte';
-  import IconPiano from '~icons/material-symbols/piano';
   import MenuSidebar from '$cmp/menu/MenuSidebar.svelte';
   import MenuButton from '$cmp/menu/MenuButton.svelte';
   import MenuItem from '$cmp/menu/MenuItem.svelte';
@@ -13,7 +12,10 @@
   import SettingsPane from '$cmp/settings/SettingsPane.svelte';
   import IconButton from '$cmp/inputs/IconButton.svelte';
   import PitchSelect from '$cmp/inputs/PitchSelect.svelte';
-  import InstrumentSelect from '$cmp/inputs/InstrumentSelect.svelte';
+  import InstrumentSelect, {
+    instrumentIcon,
+    instrumentIconStyle,
+  } from '$cmp/inputs/InstrumentSelect.svelte';
   import type { ZenKeyboardSettingsDataType } from '$core/BaseSettings';
   import type {
     SettingInstrumentSettingsUpdate,
@@ -112,8 +114,10 @@
     surface="zen-keyboard.instrument"
     selected={settings.instrument.value}
     label={t('common:instrument')}
-    glyph={IconPiano}
+    glyph={instrumentIcon(settings.instrument.value)}
+    glyphStyle={instrumentIconStyle(settings.instrument.value, 'round')}
     variant="round"
+    listMaxHeight="25rem"
     onChange={(instrument) =>
       handleSettingChange({
         key: 'instrument',

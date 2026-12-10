@@ -160,7 +160,8 @@ describe('the composer layer panel rewrites the track it edits', () => {
         expect(song.columns.flatMap(column => column.notes.map(note => note.id))).toEqual(before)
         expect(history.canUndo).toBe(false)
         expect(history.canRedo).toBe(false)
-    })
+        //one panel drawn per instrument: Sky's roster takes some 2-3 s alone, more in a full run
+    }, 20_000)
 
     it('a per-layer Basepoint override moves the track by the interval', () => {
         const song = new ComposedSong('panel basepoint', [INSTRUMENTS[0]])

@@ -10,6 +10,8 @@ import type {
   GameDefinition,
   GameIdentity,
   GlyphComponent,
+  InstrumentIcon,
+  InstrumentIconModule,
   NoteImage,
   ShapeDefinition,
   ShapeId,
@@ -17,11 +19,15 @@ import type {
 import { assertShapeAssignment, shapeNoteOf } from './shapes/assignment';
 import { gamesMeta } from './registry';
 
+const ICON_PATH_PREFIX = './instruments/';
+
 export function defineGame(
   identity: GameIdentity,
   code: {
     shapes: Readonly<Record<ShapeId, ShapeDefinition>>;
     svgGlyphs: Readonly<Partial<Record<NoteImage, GlyphComponent>>>;
+    /** Per-game `import.meta.glob('./instruments/*\/icon.svg', { query: '?icon', eager: true })`. */
+    instrumentIcons?: Readonly<Record<string, InstrumentIconModule>>;
   }
 ): GameDefinition {
   const meta = gamesMeta[identity.id];
@@ -74,6 +80,13 @@ export function defineGame(
     throw new Error(`[defineGame] ${id}: defaultIcon "${gameJson.notes.defaultIcon}" has no glyph`);
   }
 
+  const icons: Record<string, InstrumentIcon> = {};
+  for (const [path, mod] of Object.entries(code.instrumentIcons ?? {})) {
+    if (!path.startsWith(ICON_PATH_PREFIX)) continue;
+    const name = path.slice(ICON_PATH_PREFIX.length).split('/')[0];
+    if (name in instruments) icons[name] = { icon: mod.default, ink: mod.ink };
+  }
+
   return {
     id: gameJson.id,
     storageId: gameJson.storageId,
@@ -87,6 +100,7 @@ export function defineGame(
     instruments: {
       list: gameJson.instruments.list,
       data: instruments,
+      icons,
       defaultVolume: gameJson.instruments.defaultVolume,
     },
     midi: {

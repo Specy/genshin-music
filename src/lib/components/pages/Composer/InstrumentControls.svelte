@@ -6,6 +6,7 @@
   import { InstrumentData } from '$core/Songs/SongClasses';
   import { t, tInstrument } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
+  import { instrumentIcon, instrumentIconStyle } from '$cmp/inputs/InstrumentSelect.svelte';
   import InstrumentSettingsPopup from './InstrumentSettingsPopup.svelte';
   import {
     LAYER_DRAG_EDGE_ARM_PX,
@@ -75,6 +76,16 @@
      */
     onSettingsOpenChange?: (open: boolean) => void;
   } = $props();
+
+  /**
+   * Where a layer row shows its instrument's icon. `behind` is the default (user decision
+   * 2026-12-10); `marks` is kept as the other look:
+   * - `behind`: large and dimmed behind the name, on every row, the selected one too (except on
+   *   narrow screens, where the selected row has no room for it).
+   * - `marks`: 16px in the line of marks along the row's top, the name moved under it; not on the
+   *   selected row, whose instrument is already the one picked.
+   */
+  const LAYER_ICON_PLACEMENT = 'behind' as 'marks' | 'behind';
 
   let isEditing = $state(false);
 
@@ -467,7 +478,12 @@
     disabled={songLocked}
   />
 {/if}
-<div class="column instruments-button-wrapper" {@attach layerDragGestures}>
+<div
+  class="column instruments-button-wrapper"
+  class:layer-icons-marks={LAYER_ICON_PLACEMENT === 'marks'}
+  class:layer-icons-behind={LAYER_ICON_PLACEMENT === 'behind'}
+  {@attach layerDragGestures}
+>
   {#each instruments as ins, i (ins.name + i)}
     {@const isSelected = i === selected}
     {@const isUsedBySelectedColumn = !isSelected && usedLayers.has(i)}
@@ -477,6 +493,7 @@
     {@const passiveIcon = passiveIconBase.isDark()
       ? passiveIconBase.lighten(0.2)
       : passiveIconBase.darken(0.15)}
+    {@const LayerIcon = instrumentIcon(ins.name)}
     <div
       class={[
         'instrument-button',
@@ -495,7 +512,7 @@
       use:scrollIntoViewOnHighlight={isHighlighted}
     >
       {#if !isSelected}
-        <div class="row" style="position:absolute;gap:0.2rem;top:0.2rem;left:0.3rem">
+        <div class="layer-marks layer-marks-state">
           {#if !ins.visible}
             <svg
               stroke="currentColor"
@@ -529,7 +546,7 @@
         </div>
       {/if}
       {#if !isSelected}
-        <div style="position:absolute;top:0.4rem;right:0.4rem;height:fit-content">
+        <div class="layer-marks layer-marks-note">
           {#if ins.icon === 'circle'}
             <svg
               stroke="currentColor"
@@ -578,13 +595,27 @@
           {/if}
         </div>
       {/if}
+      {#if LAYER_ICON_PLACEMENT === 'marks' && !isSelected}
+        <span
+          class="layer-marks layer-instrument-icon"
+          style:color={passiveIcon.hex()}
+          aria-hidden="true"
+        >
+          <LayerIcon style={instrumentIconStyle(ins.name, 'mark')} />
+        </span>
+      {/if}
 
       <AppButton
         onclick={() => onLayerSelect(i)}
         style="background-color:transparent;width:100%"
         class="flex-grow flex-centered instrument-name-button"
       >
-        <span class="text-ellipsis" style="width:6rem">
+        {#if LAYER_ICON_PLACEMENT === 'behind'}
+          <span class="layer-icon-behind" aria-hidden="true">
+            <LayerIcon style={instrumentIconStyle(ins.name, 'behind')} />
+          </span>
+        {/if}
+        <span class="text-ellipsis layer-name" style="width:6rem">
           {ins.alias || tInstrument(ins.name)}
         </span>
       </AppButton>
@@ -709,8 +740,67 @@
      the wrapper this panel does own, which is also what keeps them beating `.app-button`'s own
      padding and background in App.css whatever order the two stylesheets end up in. */
   .instruments-button-wrapper :global(.instrument-name-button) {
+    position: relative;
     padding: 0;
     font-size: 0.8rem;
+  }
+  /* With the icon in the marks line (LAYER_ICON_PLACEMENT `marks`), the name sits under that line,
+     centred in what is left of the row. The selected row has no marks line, so its name keeps the
+     middle of the space above its buttons. */
+  .layer-icons-marks
+    .instrument-button:not(.instrument-button-selected)
+    :global(.instrument-name-button) {
+    padding-top: 1.15rem;
+  }
+
+  /* LAYER_ICON_PLACEMENT `behind`: the icon large and dimmed, centred behind the name in the space
+     the name has (the whole row, or above the selected row's buttons). */
+  .layer-icon-behind {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    opacity: 0.1;
+    pointer-events: none;
+  }
+  .layer-name {
+    position: relative;
+  }
+  /* A halo in the row's own colour lifts the name off the icon behind it. */
+  .layer-icons-behind .layer-name {
+    text-shadow:
+      0 0 3px var(--primary-darken-10),
+      0 0 6px var(--primary-darken-10);
+  }
+  .layer-icons-behind .instrument-button-selected .layer-name {
+    text-shadow:
+      0 0 3px var(--composer-main-layer),
+      0 0 6px var(--composer-main-layer);
+  }
+
+  /* The line of marks along a row's top, its marks centred on one line 1rem tall: the hidden and
+     muted marks at its left, the instrument's icon in its middle, the note-shape mark at its right.
+     0.15rem from the top keeps the state and note marks where they stood before the icon came. */
+  .layer-marks {
+    position: absolute;
+    top: 0.15rem;
+    height: 1rem;
+    display: flex;
+    align-items: center;
+  }
+  .layer-marks-state {
+    left: 0.3rem;
+    gap: 0.2rem;
+  }
+  .layer-marks-note {
+    right: 0.4rem;
+  }
+  /* In the marks' own passive colour (set inline), so it reads as one of them. */
+  .layer-instrument-icon {
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
   }
 
   /* THE OUTSIDE IS THE APP'S BUTTON LOOK (App.css's tokens), the rows inside keep their own. The
@@ -932,6 +1022,15 @@
        markup asks for centred, so centred is the intent (user decision 2026-08-25). */
     .instruments-button-wrapper :global(.instrument-name-button) {
       padding-bottom: 0rem;
+    }
+    /* Shorter rows here (2.6rem): the icon behind the name shrinks to stay clear of their edges.
+       The selected row leaves its name only 1.5rem above its buttons, where any icon behind it
+       would meet the row's top edge, so it has none here. */
+    .layer-icon-behind {
+      transform: translate(-50%, -50%) scale(0.8);
+    }
+    .instrument-button-selected .layer-icon-behind {
+      display: none;
     }
 
     .instruments-button-wrapper :global(.new-instrument-button) {

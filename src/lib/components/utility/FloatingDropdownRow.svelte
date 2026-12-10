@@ -35,9 +35,16 @@
   </AppButton>
 {:else}
   <div
-    class={['app-button', 'app-button-flat', 'row', 'row-centered', cls]}
+    class={['app-button', 'app-button-flat', 'dropdown-control-row', 'row', 'row-centered', cls]}
     style="padding:0.4rem;min-width:unset;{style}"
   >
     {@render children()}
   </div>
 {/if}
+
+<style>
+  /* The embedded select opens against this row, so the anchor must stay full-size while pressed. */
+  .app-button.dropdown-control-row:active {
+    transform: none;
+  }
+</style>

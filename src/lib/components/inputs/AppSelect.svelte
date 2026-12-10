@@ -117,6 +117,7 @@
     onPicks,
     summary = '',
     glyph,
+    glyphStyle,
     surface,
     label,
     labelledby,
@@ -127,6 +128,7 @@
     columns = 4,
     previewInTrigger = false,
     fitContent = false,
+    listMaxHeight,
     align = 'center',
     placeholder = '',
     style = '',
@@ -144,6 +146,8 @@
     summary?: string;
     /** The select's own icon, before what it says, where no option picked gives one (Layers). */
     glyph?: Component;
+    /** The glyph's size, where icons must be sized by their ink (inkFit.ts). */
+    glyphStyle?: string;
     /** Its name in the counts of what opens over the pages (closesOnBack), read once. */
     surface: SurfaceName;
     /** Its name where nothing on the page names it; else `labelledby`, or a <label> around it. */
@@ -156,9 +160,10 @@
      * `field`, the App's control; `row`, a line of a FloatingDropdown menu, no surface of its own;
      * `compact`, the Player's speed: centred, no chevron; `bare`, inside a field drawn around it;
      * `round`, an icon button's circle (the Zen Keyboard's), its `glyph` alone where it has one,
-     * else the picked option's label, its list always a card of its own under it.
+     * else the picked option's label, its list always a card of its own under it; `square`, the
+     * same as the App's square icon buttons are drawn (the Player's).
      */
-    variant?: 'field' | 'row' | 'compact' | 'bare' | 'round';
+    variant?: 'field' | 'row' | 'compact' | 'bare' | 'round' | 'square';
     /** `grid`: the options as keys, `columns` to a row at most, as wide as the select (pitches). */
     layout?: 'list' | 'grid';
     columns?: number;
@@ -166,6 +171,9 @@
     previewInTrigger?: boolean;
     /** Lets the list grow wider than its select where its options need it; it floats then. */
     fitContent?: boolean;
+    /** The tallest its list may be (a CSS length in px or rem), the room allowing: else as tall as
+     *  its options, or the room where they are taller. */
+    listMaxHeight?: string;
     /**
      * Where a list wider than its select lines up with it: centred on it (`center`), or its side
      * at the select's start (`start`, its left in a left-to-right page) or end (`end`) running
@@ -221,8 +229,10 @@
   /** The option picked, or the first of those picked where several may be. */
   const pickedIndex = $derived(entries.findIndex((entry) => isPick(entry.option.value)));
   const picked = $derived(multiple ? undefined : entries[pickedIndex]?.option);
-  /** A round select with a glyph shows the glyph alone, its value read out but not drawn. */
-  const glyphOnly = $derived(variant === 'round' && glyph !== undefined);
+  /** An icon button's select, round or square: one behaviour, drawn as either (its CSS). */
+  const iconButton = $derived(variant === 'round' || variant === 'square');
+  /** An icon button's select with a glyph shows the glyph alone, its value read out not drawn. */
+  const glyphOnly = $derived(iconButton && glyph !== undefined);
   /** Where several may be picked, the rows of a list are one column (app-select-option-stacked). */
   const stacked = $derived(multiple && layout === 'list' && entries.length > 1);
   const optionId = (index: number) => `${uid}-option-${index}`;
@@ -327,6 +337,8 @@
   let floatingRadius = 8;
   let joinedRadius = 7;
   let triggerRadii = { tl: 7, tr: 7, br: 7, bl: 7 };
+  /** `listMaxHeight` in pixels, measured as it opens: Infinity where it has none. */
+  let tallest = Infinity;
   /** The letters typed to find an option, and when the last one was. */
   let typed = '';
   let typedAt = 0;
@@ -362,7 +374,7 @@
     if (!refolding) {
       shapeProgress = shapeMoves() ? 0 : 1;
       const closed = getComputedStyle(trigger);
-      if (variant === 'round') faceFrom = closed.color;
+      if (iconButton) faceFrom = closed.color;
       const radius = (value: string) => lengthPx(value, trigger?.offsetHeight ?? 0);
       triggerRadii = {
         tl: radius(closed.borderTopLeftRadius),
@@ -385,7 +397,7 @@
     // Measured again once the fonts its options are drawn in have loaded: the first time a list is
     // drawn, a font it needs (the words of another script) may only start loading then, and the
     // options grow wider when it is in.
-    if (fitContent || variant === 'round') {
+    if (fitContent || iconButton) {
       document.fonts?.ready.then(() => {
         if (!open || covered) return;
         measure();
@@ -434,7 +446,7 @@
     released(layer);
     // A round select's list, and one drawn as one shape with its select, folds back into it
     // (fold()), and is hidden once it has.
-    if (!atOnce && (variant === 'round' || shape !== null) && fold()) return;
+    if (!atOnce && (iconButton || shape !== null) && fold()) return;
     putAway();
   }
 
@@ -740,7 +752,7 @@
     const anchor =
       (picked?.icon !== undefined || multiple) && triggerIcon ? triggerIcon : valueText;
     const box = anchorBox();
-    if (anchor && box && variant !== 'compact' && variant !== 'round') {
+    if (anchor && box && variant !== 'compact' && !iconButton) {
       const from = anchor.getBoundingClientRect().left - box.left;
       list.style.setProperty('--inset', `${Math.max(LIST_PAD, from - LIST_PAD)}px`);
     } else list.style.removeProperty('--inset');
@@ -750,10 +762,11 @@
     const triggerStyle = getComputedStyle(trigger);
     floatingRadius = lengthPx('0.5rem');
     joinedRadius = lengthPx(triggerStyle.getPropertyValue('--control-radius-small')) || 7;
-    // A round select is far narrower than any list: its list always takes its options' width,
+    tallest = listMaxHeight === undefined ? Infinity : lengthPx(listMaxHeight) || Infinity;
+    // An icon button's select is far narrower than any list: its list takes its options' width,
     // to the fraction of a pixel (offsetWidth rounds it down, and an option a fraction wider than
     // its list wraps: "中文（香港）" on two lines).
-    if (fitContent || variant === 'round') {
+    if (fitContent || iconButton) {
       pop.style.width = 'max-content';
       naturalWidth = pop.getBoundingClientRect().width;
     }
@@ -798,12 +811,12 @@
     // Joined wherever it spans the select; where it is wider, the two are drawn as one shape
     // (fitShape()), the select's sides curving out into its edge. A bare select has no surface of
     // its own for a wider list to hang from (a part of a field): that one joins only as wide as it,
-    // and floats wider. A round one has no straight edge to share: its list floats, a gap from it,
-    // and the two are one shape all the same.
+    // and floats wider. An icon button's (round or square) is far narrower than its list: its list
+    // floats, a gap from it, and the two are one shape all the same.
     const reachLeft = drawnLeft - left;
     const reachRight = left + width - drawnRight;
     const isJoined =
-      variant !== 'round' &&
+      !iconButton &&
       reachLeft > -1 &&
       reachRight > -1 &&
       (variant !== 'bare' || Math.abs(width - drawnWidth) < 1);
@@ -811,7 +824,8 @@
     // A floating list has a border all round (its CSS); a joined one has none.
     const borders = isJoined ? 0 : 2;
     if (placed?.width !== width) pop.style.width = `${width}px`;
-    const height = list.scrollHeight + borders;
+    // As tall as its options, or `listMaxHeight` where they are taller: held to it as to the room.
+    const height = Math.min(list.scrollHeight + borders, tallest);
     const below = room.bottom - MARGIN - gap - box.bottom;
     const above = box.top - gap - room.top - MARGIN;
     let opensDown: boolean;
@@ -822,6 +836,8 @@
       opensDown = below >= above;
       bound = Math.max(MIN_BOUND, Math.floor(Math.max(above, below))) - borders;
     }
+    if (bound === null && height < list.scrollHeight + borders)
+      bound = Math.floor(height) - borders;
     const top = opensDown ? snap(box.bottom + gap) : null;
     const bottom = opensDown ? null : snap(window.innerHeight - box.top + gap);
     // Written only when it moved: this runs on every frame while the list is open, and a write
@@ -841,9 +857,9 @@
     }
     // Opening down, cut off where it goes under what covers its select (coverTop).
     const cover = opensDown && coverTop !== null ? coverTop() : null;
-    // One shape with its select: a round select's list, and a joined one wider than its select (a
+    // One shape with its select: an icon button's list, and a joined one wider than its select (a
     // menu's row hangs its list from the whole row, as wide as it).
-    const shaped = variant === 'round' || (isJoined && variant !== 'row' && width - drawnWidth > 1);
+    const shaped = iconButton || (isJoined && variant !== 'row' && width - drawnWidth > 1);
     if (!shaped) {
       fitShape(null);
       // Its box inside the popover's border; above it (less than 0), what covers the select.
@@ -856,7 +872,7 @@
     const tall = pop.getBoundingClientRect().height;
     fitShape({
       button: box,
-      // Its far side's corners: its top's where the list is below it.
+      // Its far side's corners: its top's where the list is below it; a circle's, half its size.
       buttonRadius:
         variant === 'round'
           ? Math.min(box.width, box.height) / 2
@@ -1234,7 +1250,7 @@
       <span class="app-select-icon">{@render icon(picked)}</span>
     {:else if glyph !== undefined}
       {@const Glyph = glyph}
-      <span class="app-select-icon app-select-glyph"><Glyph /></span>
+      <span class="app-select-icon app-select-glyph"><Glyph style={glyphStyle} /></span>
     {/if}
     {#if !glyphOnly}
       <span class="app-select-value">{multiple ? summary : (picked?.label ?? placeholder)}</span>
@@ -1242,7 +1258,7 @@
     {#if previewInTrigger && picked?.preview}
       <span class="app-select-trigger-preview">{@render notes(picked.preview)}</span>
     {/if}
-    {#if variant !== 'compact' && variant !== 'round'}
+    {#if variant !== 'compact' && !iconButton}
       <span class="app-select-chevron"><IconChevronDown /></span>
     {/if}
   </button>
@@ -1258,7 +1274,7 @@
     open && joined && variant !== 'row' && `joined-${side}`,
     open && joined && variant === 'row' && `row-open-${side}`,
     // Held in its open look while its list folds away (fold()), its value read out as closed.
-    (open || closing) && variant === 'round' && 'app-select-round-open',
+    (open || closing) && iconButton && 'app-select-icon-button-open',
     // Drawn by its shape with its list while that is (fitShape()): not seen, still pressed.
     shape !== null && !covered && 'app-select-shaped',
     cls,
@@ -1286,7 +1302,7 @@
   {:else if glyph !== undefined}
     {@const Glyph = glyph}
     <span bind:this={triggerIcon} class="app-select-icon app-select-glyph" aria-hidden="true"
-      ><Glyph /></span
+      ><Glyph style={glyphStyle} /></span
     >
   {/if}
   <!-- Under a round select's glyph, still there for screen readers: the value the select holds. -->
@@ -1298,7 +1314,7 @@
       >{@render notes(picked.preview)}</span
     >
   {/if}
-  {#if variant !== 'compact' && variant !== 'round'}
+  {#if variant !== 'compact' && !iconButton}
     <span class="app-select-chevron" aria-hidden="true"><IconChevronDown /></span>
   {/if}
 </button>
@@ -1549,26 +1565,50 @@
     transition: color 130ms ease;
   }
 
-  .app-select-round .app-select-value {
+  /* The round one as the App's square icon buttons are drawn (the Player's, beside it): their
+     corners and their surface, the base's, with its bevel. 2rem square where the page gives it no
+     size of its own; open, the top of one shape with its list as the round one is. */
+  .app-select-square {
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    min-width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    border-radius: var(--control-radius);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+    transition: color 130ms ease;
+  }
+
+  .app-select-round .app-select-value,
+  .app-select-square .app-select-value {
     flex: none;
   }
 
-  .app-select-round .app-select-glyph {
+  .app-select-round .app-select-glyph,
+  .app-select-square .app-select-glyph {
     width: auto;
   }
 
-  .app-select-round .app-select-glyph :global(svg) {
+  .app-select-round .app-select-glyph :global(svg),
+  .app-select-square .app-select-glyph :global(svg) {
     width: 1.125rem;
     height: 1.125rem;
   }
 
   /* Open where no shape draws it (its list floating free of it, or hidden under a dialog), the
      floating list's surface and edge. Over the hover's raised surface too, which this outweighs. */
-  .app-select.app-select-round.app-select-round-open:not(:disabled) {
-    border-width: 1px;
+  .app-select.app-select-round.app-select-icon-button-open:not(:disabled),
+  .app-select.app-select-square.app-select-icon-button-open:not(:disabled) {
     background-color: var(--floating-primary);
     color: var(--accent);
     box-shadow: none;
+  }
+
+  .app-select.app-select-round.app-select-icon-button-open:not(:disabled) {
+    border-width: 1px;
   }
 
   /* Drawn by its shape with its list (fitShape()), its face copied there: not seen itself, still
@@ -1601,6 +1641,10 @@
   .app-select.app-select-round.app-select-face {
     border-width: 1px;
     border-color: transparent;
+    color: var(--accent);
+  }
+
+  .app-select.app-select-square.app-select-face {
     color: var(--accent);
   }
 
@@ -2229,8 +2273,9 @@
     flex: none;
   }
 
-  /* Under a round select, which gives it no width to fill: `columns` keys to a row. */
-  .app-select-pop-round .app-select-list.grid {
+  /* Under an icon button's select, which gives it no width to fill: `columns` keys to a row. */
+  .app-select-pop-round .app-select-list.grid,
+  .app-select-pop-square .app-select-list.grid {
     width: calc(var(--columns) * 2.6rem + (var(--columns) - 1) * 4px + 8px);
     max-width: 100%;
   }

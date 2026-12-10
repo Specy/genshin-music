@@ -7,6 +7,11 @@
   import IconButton from '$cmp/inputs/IconButton.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
   import AppSelect from '$cmp/inputs/AppSelect.svelte';
+  import InstrumentSelect, {
+    instrumentIcon,
+    instrumentIconStyle,
+  } from '$cmp/inputs/InstrumentSelect.svelte';
+  import type { InstrumentName } from '$core/types';
   import IconPlay from '~icons/fa6-solid/play';
   import IconPause from '~icons/fa6-solid/pause';
   import PlayerModeSelector from './PlayerModeSelector.svelte';
@@ -31,6 +36,9 @@
     visualSheetColumns,
     isMetronomePlaying,
     isRecordingAudio,
+    instrument,
+    instrumentLocked,
+    onInstrumentChange,
   }: {
     onRestart: () => void;
     onSeek: (noteIndex: number) => void;
@@ -48,6 +56,11 @@
     visualSheetColumns: number;
     isMetronomePlaying: boolean;
     isRecordingAudio: boolean;
+    /** The instrument the top-left picker shows: what the keyboard plays. */
+    instrument: InstrumentName;
+    /** Held while a song runs with its own instrument (Player's instrumentLocked). */
+    instrumentLocked: boolean;
+    onInstrumentChange: (instrument: InstrumentName) => void;
   } = $props();
 
   // Aliasing the whole $state-backed object keeps reads through it reactive - only destructuring
@@ -190,32 +203,52 @@
   >
 {/snippet}
 
-{#if songData.eventType === 'approaching'}
-  <div class="approaching-accuracy">
-    <table>
-      <tbody>
-        <tr>
-          <td class="sc-2">{t('player:accuracy')}</td>
-          <td class="sc-1"
-            >{(
-              (playerControlsStore.score.correct /
-                (playerControlsStore.score.correct + playerControlsStore.score.wrong - 1)) *
-              100
-            ).toFixed(1)}%</td
-          >
-        </tr>
-        <tr>
-          <td class="sc-2">{t('player:score')}</td>
-          <td class="sc-1">{playerControlsStore.score.score}</td>
-        </tr>
-        <tr>
-          <td class="sc-2">{t('player:combo')}</td>
-          <td class="sc-1">{playerControlsStore.score.combo}</td>
-        </tr>
-      </tbody>
-    </table>
+<!-- TOP-LEFT: the instrument picker, the Zen Keyboard's, square as the buttons around it are; held on
+     the song's instrument while a song plays with it (Player's instrumentLocked). The approaching
+     score goes under it. -->
+<div class="player-top-left">
+  <div class={[hasTooltip(true), 'row']}>
+    <InstrumentSelect
+      surface="player.instrument"
+      selected={instrument}
+      label={t('common:instrument')}
+      glyph={instrumentIcon(instrument)}
+      glyphStyle={instrumentIconStyle(instrument, 'square')}
+      variant="square"
+      listMaxHeight="25rem"
+      disabled={instrumentLocked}
+      onChange={onInstrumentChange}
+    />
+    <Tooltip position="right">{t('common:instrument')}</Tooltip>
   </div>
-{/if}
+  {#if songData.eventType === 'approaching'}
+    <div class="approaching-accuracy">
+      <table>
+        <tbody>
+          <tr>
+            <td class="sc-2">{t('player:accuracy')}</td>
+            <td class="sc-1"
+              >{(
+                (playerControlsStore.score.correct /
+                  (playerControlsStore.score.correct + playerControlsStore.score.wrong - 1)) *
+                100
+              ).toFixed(1)}%</td
+            >
+          </tr>
+          <tr>
+            <td class="sc-2">{t('player:score')}</td>
+            <td class="sc-1">{playerControlsStore.score.score}</td>
+          </tr>
+          <tr>
+            <td class="sc-2">{t('player:combo')}</td>
+            <td class="sc-1">{playerControlsStore.score.combo}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  {/if}
+</div>
+
 <div class="column player-controls">
   {#if hasActiveSong}
     <!-- THREE WAYS OF RUNNING THE SAME SONG, so this is a SLIDER over one setting rather than three
@@ -394,14 +427,23 @@
     }
   }
 
-  /* TOP-LEFT, beside the Sheet Card rather than under it (ADR-0010). Its containing block is body
-     (every ancestor is static), and with no `left` it took its static position - which
-     `.app { justify-content: center }` centres, i.e. exactly where the card now sits. Anchoring it to
-     the viewport edge means it must clear the fixed menu column itself. */
-  .approaching-accuracy {
+  /* TOP-LEFT, beside the Sheet Card rather than under it (ADR-0010): the instrument picker, and the
+     approaching score under it. Its containing block is body (every ancestor is static), and with no
+     `left` it took its static position - which `.app { justify-content: center }` centres, i.e.
+     exactly where the card now sits. Anchoring it to the viewport edge means it must clear the fixed
+     menu column itself. */
+  .player-top-left {
     position: absolute;
-    top: 0.5rem;
+    /* level with the Record buttons at the top of the page */
+    top: 0.8rem;
     left: calc(var(--menu-size) + 0.4rem);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .approaching-accuracy {
     color: var(--primary-text);
     padding: 0.4rem;
     background-color: var(--primary);
