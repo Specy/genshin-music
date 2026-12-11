@@ -419,6 +419,54 @@ describe('restoring a damaged song whose v4 record can no longer be read', () =>
     })
 })
 
+describe('restoring a damaged song whose notes can no longer be read (F23)', () => {
+    /** A moved library, then a later page load in which the notes of the song moved from `v4` cannot be read. */
+    async function laterWithUnreadableNotes(label: string, v4Of: (built: V4Database) => V4Record, before?: (target: DexieLibrary, id: string) => Promise<void>) {
+        const {built, target} = await moved(label)
+        const v4 = v4Of(built)
+        const id = await idOf(target, v4)
+        await before?.(target, id)
+        target.close()
+        const lost = unreadableRecords('songNotes', [id])
+        const later = library(built.name)
+        later.db.use(lost.middleware)
+        await expect(later.songs.get(id)).rejects.toMatchObject({name: 'SongDamaged'})
+        // found before the start's check answered: listed once it has
+        await within(later.settled(), 'the later start')
+        expect(later.integrity.last!.damaged).toEqual([id])
+        return {built, later, v4, id, lost}
+    }
+
+    // The notes are read once, in a read of their own: the transaction that writes never reads them,
+    // as in a browser that read would abort it (F25), and here it would answer `notInCopy`.
+    it('never written since the move: gets its notes back over the unreadable record, read once before', async () => {
+        const {built, later, v4, id, lost} = await laterWithUnreadableNotes('restore-unreadable-notes', b => b.versions.composedV5)
+        const failed = lost.failed()
+        expect(await within(later.copy.restoreDamaged(id), 'the restore')).toEqual({restored: true, id, what: 'notes'})
+        expect(lost.failed()).toBe(failed + 1)
+        expect(later.integrity.last!.damaged).toEqual([])
+        const {songNotes} = await rawRead(built.name, ['songNotes'])
+        expect(songNotes.find(record => record.id === id)).toStrictEqual({id, fields: noteFieldsOf(v4)})
+        // the file is back as the put made it (F24)
+        lost.lose(false)
+        const parts = v4SongParts(structuredClone(v4), id)
+        expect(await later.songs.get(id)).toStrictEqual(join(parts.song, parts.fields))
+        await expectCopy(built)
+    })
+
+    it('renamed since the move: comes back whole, as it was in the copy, with its current name', async () => {
+        const {built, later, v4, id} = await laterWithUnreadableNotes('restore-unreadable-notes-renamed', b => b.versions.composedV4, async (target, id) => {
+            await target.songs.patch(id, song => ({...song, name: 'Renamed before the loss'}))
+        })
+        expect(await within(later.copy.restoreDamaged(id), 'the restore')).toEqual({restored: true, id, what: 'song'})
+        const {songNotes, songDetails} = await rawRead(built.name, ['songNotes', 'songDetails'])
+        expect(songNotes.find(record => record.id === id)).toStrictEqual({id, fields: noteFieldsOf(v4)})
+        expect(songDetails.find(record => record.id === id)!.song.name).toBe('Renamed before the loss')
+        expect(later.integrity.last!.damaged).toEqual([])
+        await expectCopy(built)
+    })
+})
+
 describe('a song the move skipped', () => {
     it('is counted for the backup page, and its record is never read again', async () => {
         const skippedV4 = (built: V4Database) => built.special.dateKey

@@ -32,14 +32,16 @@
 //
 // INTEGRITY AND THE V4 COPY (tasks 2.5 and 2.6). The start's pass, once the move is done, runs the
 // integrity check (integrity.ts), then copies the v4 locales. The check only reports; the library keeps its last answer (`integrity.last`) and
-// tells `integrity` when it found anything. `copy` reads the v4 copy, restores from it and makes the
+// tells `integrity` when it found anything. A song whose notes a read finds unreadable (F23) is
+// damaged too: `get` and `each` say so as for notes that are missing, and the library adds it to
+// `integrity.last` for the page load, until it reads whole again, is written whole (F24) or removed. `copy` reads the v4 copy, restores from it and makes the
 // file of it (legacyCopy.ts); `copy.summary()` and `copy.pieces()` do not wait for the move, and
 // read raw once an open has failed.
 //
 // R4: only files of this folder import dexie. R7: the game and the known games are passed in;
 // nothing here knows the build, and nothing branches on a game's id.
 import type {Table} from "dexie"
-import {AppDatabase, type AppDatabaseOptions, type V4StoredRecord} from "./appDatabase"
+import {AppDatabase, isUnreadable, type AppDatabaseOptions, type V4StoredRecord} from "./appDatabase"
 import {MoveFromV4, type MoveEvent, type MoveOptions} from "./moveFromV4"
 import {
     join,
@@ -57,7 +59,7 @@ import {
 } from "./songRecords"
 import {SongDamaged, StorageNewer} from "./songStorage"
 import {copyV4Locales, type LocaleDatabase, type LocaleRecord} from "./localeDatabase"
-import {checkIntegrity, IntegrityKeeper, orphanNotes, type IntegrityReport} from "./integrity"
+import {checkIntegrity, IntegrityKeeper, type IntegrityReport} from "./integrity"
 import {
     copyPieces,
     copySummary,
@@ -96,7 +98,7 @@ export type ListName = "songs" | "folders" | "themes"
  * - `integrity`: the start's integrity check found `damaged` songs (details with no notes) or
  *   `orphanNotes` (notes with no details): telemetry's `app.storage.integrity`. Told once per page
  *   load, by the start's check only, when either is above zero; a check run again (a restore) does
- *   not tell.
+ *   not tell, and neither does a song found unreadable later.
  * - `restored`: one damaged song was restored from the v4 copy (`app.storage.restore`).
  */
 export type LibraryEvent =
@@ -105,7 +107,10 @@ export type LibraryEvent =
     | {type: "integrity", damaged: number, orphanNotes: number}
     | {type: "restored", from: "damaged"}
 
-/** The integrity check of a library's songs (integrity.ts): it only reports. */
+/**
+ * The integrity check of a library's songs (integrity.ts): it only reports. Every answer lists
+ * among the damaged songs those a read found unreadable in this page load (IntegrityKeeper).
+ */
 export type LibraryIntegrity = {
     /** The last answer in this page load (the start's check, or one run since); null before the first. */
     readonly last: IntegrityReport | null
@@ -113,8 +118,6 @@ export type LibraryIntegrity = {
     check(): Promise<IntegrityReport>
     /** Calls `listener` with every later answer; the function it answers stops that. */
     watch(listener: (report: IntegrityReport) => void): () => void
-    /** The notes records with no details, as they are, one at a time (for a download). Waits for the move. */
-    orphanNotes(): AsyncGenerator<SongNotesRecord>
 }
 
 /**
@@ -370,7 +373,7 @@ class Core {
     async checkIntegrity(): Promise<IntegrityReport> {
         const report = await this.songs(checkIntegrity)
         this.integrity.set(report)
-        return report
+        return this.integrity.last ?? report
     }
 
     /** The library was closed: steps not yet begun are left, until a later call opens it again. */
@@ -396,15 +399,29 @@ class DexieSongStorage implements SongStorage {
         }
     }
 
-    /** Both records of `id`, read in one transaction: the song, null, or SongDamaged. */
+    /**
+     * Both records of `id`, read in one transaction: the song, null, or SongDamaged, for notes that
+     * are missing or that the browser can no longer read (F23). The read that failed has aborted
+     * only this transaction, which writes nothing (F25). An unreadable song is kept in the
+     * integrity answers for the page load; one read whole, or gone, leaves them.
+     */
     async #whole(db: AppDatabase, id: string): Promise<SerializedSong | null> {
-        const [details, notes] = await db.transaction("r", db.songDetails, db.songNotes, async () => {
-            const found = await db.songDetails.get(id)
-            if (found === undefined) return [undefined, undefined] as const
-            return [found, await db.songNotes.get(id)] as const
-        })
-        if (details === undefined) return null
-        if (notes === undefined) throw new SongDamaged(id)
+        let read: readonly [SongDetailsRecord | undefined, SongNotesRecord | undefined]
+        try {
+            read = await db.transaction("r", db.songDetails, db.songNotes, async () => {
+                const found = await db.songDetails.get(id)
+                if (found === undefined) return [undefined, undefined] as const
+                return [found, await db.songNotes.get(id)] as const
+            })
+        } catch (error) {
+            if (!isUnreadable(error)) throw error
+            this.core.integrity.unreadable(id)
+            throw new SongDamaged(id, {cause: error})
+        }
+        const [details, notes] = read
+        if (details !== undefined && notes === undefined) throw new SongDamaged(id)
+        this.core.integrity.readable(id)
+        if (details === undefined || notes === undefined) return null
         const {_light, ...song} = details.song as Record<string, unknown>
         return join(song as SongDetailsRecord["song"], notes.fields)
     }
@@ -472,7 +489,11 @@ class DexieSongStorage implements SongStorage {
             })
             await db.songNotes.put({id, fields: parts.fields})
             return true
-        }))
+        })).then(written => {
+            // A write over a record the browser could not read makes it whole (F24).
+            if (written) this.core.integrity.readable(id)
+            return written
+        })
     }
 
     // `change` runs inside the transaction, between the read and the write: it must be synchronous
@@ -521,6 +542,7 @@ class DexieSongStorage implements SongStorage {
                 if (isKey(fromV4)) await db.songs.delete(fromV4)
             })
         })
+        this.core.integrity.readable(id)
     }
 
     async clear(options: ClearOptions = {}): Promise<void> {
@@ -536,6 +558,7 @@ class DexieSongStorage implements SongStorage {
                 await forgetSkippedSongs(db)
             })
         })
+        this.core.integrity.cleared()
     }
 
     async each(visit: (song: SerializedSong) => void | Promise<void>): Promise<{damaged: string[]}> {
@@ -687,14 +710,19 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
         },
         check: () => core.checkIntegrity(),
         watch: listener => core.integrity.watch(listener),
-        orphanNotes: () => orphanNotes(work => core.songs(work)),
     }
     const copy: LegacyCopy = {
-        summary: () => copySummary(db, report => core.integrity.set(report)),
+        // The check run for the summary is kept, and the summary lists the unreadable songs too.
+        summary: () => copySummary(db, report => {
+            core.integrity.set(report)
+            return core.integrity.last ?? report
+        }),
         pieces: () => copyPieces(db),
         restoreDamaged: async id => {
             if (!usableId(id)) return {restored: false, reason: "noSuchSong"}
             const answer = await core.songs(database => restoreDamaged(database, id))
+            // Its notes are written whole, or were readable: not damaged any more.
+            if (answer.restored || answer.reason === "notDamaged") core.integrity.readable(id)
             await core.checkIntegrity()
             return restored(answer)
         },

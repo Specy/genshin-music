@@ -1037,14 +1037,6 @@ export const i18n_en = {
       '{{song_name}} is in your account. Connect to the internet to restore it.',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
-    // Notes of songs found on the device without the song's name and the rest of it.
-    'copy_orphan_notes+one':
-      'Notes of {{number}} song were found without the rest of the song. You can download them as a file.',
-    'copy_orphan_notes+other':
-      'Notes of {{number}} songs were found without the rest of the song. You can download them as a file.',
-    download_orphan_notes: 'Download them',
-    // The heading over copy_orphan_notes when the songs from before the update are not shown.
-    orphan_notes_title: 'Notes found without their song',
   },
   composer: {
     // On the Save button's tooltip, while the song holds changes not saved on this device yet.
@@ -3312,9 +3304,6 @@ export const i18n_en = {
     song_damaged: 'This song is damaged',
     // A backup was downloaded without the damaged songs (storage:damaged_left_out_text says how many).
     songs_left_out: 'Some songs were left out',
-    // The notes found without their song (backup:copy_orphan_notes), as a file.
-    notes_downloaded: 'Notes downloaded',
-    notes_not_downloaded: 'Notes not downloaded',
   },
   // The message over the App when it cannot read the songs (StorageGate.svelte). `newer_*`: this
   // tab runs an older version of the App than the one that last opened the songs on this device,

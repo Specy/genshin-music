@@ -17,13 +17,15 @@
 // left out of the file and named, and restores nothing; its key is still read, so it is counted.
 //
 // RESTORING is not an import: no new id, no conversion, nothing parsed. A damaged song (one whose
-// notes cannot be read, integrity.ts) is restored in place, under its own id, from the v4 record
-// its `stored.fromV4` names, and no song is added. Never written since the move
+// notes are missing or can no longer be read, integrity.ts) is restored in place, under its own id,
+// from the v4 record its `stored.fromV4` names, and no song is added. Never written since the move
 // (`stored.revision` 0), it gets ONLY its notes record back: its details are still the move's.
 // Written since, its details may belong to notes that are gone, so it gets the whole song as it
-// was in the copy, with its current name, folder and `library` (restoreDamaged). One transaction,
-// which reads what it needs first: a song deleted since is not brought back, and a song that is
-// not damaged is not touched.
+// was in the copy, with its current name, folder and `library` (restoreDamaged). Whether the notes
+// can be read is found first, in a read of their own: a failed read aborts its transaction (F25),
+// so the one that writes never reads them. That one checks the song was not written since, reads
+// the v4 record, and writes: a song deleted since is not brought back, and a song that is not
+// damaged is not touched.
 //
 // A SONG THE MOVE SKIPPED (MoveRecord.skipped) is only counted here. Nothing reads its record
 // again and nothing restores it (plan docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md,
@@ -246,9 +248,13 @@ export async function* copyPieces(db: AppDatabase): AsyncGenerator<CopyPiece> {
 
 /**
  * LegacyCopy.summary. `checked` hears the integrity check run for it (the library keeps it as its
- * last answer).
+ * last answer), and answers the report to list: the library's, with the songs a read found
+ * unreadable, which the check cannot see.
  */
-export async function copySummary(db: AppDatabase, checked: (report: IntegrityReport) => void): Promise<CopySummary> {
+export async function copySummary(
+    db: AppDatabase,
+    checked: (report: IntegrityReport) => IntegrityReport
+): Promise<CopySummary> {
     const source = await openCopySource(db)
     try {
         const songs = await source.count("songs")
@@ -258,8 +264,7 @@ export async function copySummary(db: AppDatabase, checked: (report: IntegrityRe
         const skipped = skippedOf(move).length
         let damaged: DamagedSong[] | null = null
         if (source.read === "dexie" && move?.done === true) {
-            const report = await db.call(checkIntegrity)
-            checked(report)
+            const report = checked(await db.call(checkIntegrity))
             const ids = [...report.damaged]
             const details = ids.length === 0 ? [] : await db.call(database => database.songDetails.bulkGet(ids))
             damaged = ids.map((id, index) => ({id, name: nameIn(details[index]?.song)}))
@@ -303,30 +308,68 @@ function restoredDetails(details: SongDetailsRecord, light: SongDetailsRecord["s
     }
 }
 
+/** How many times a restore reads the song again when it was written between its read and its write. */
+const RESTORE_TRIES = 3
+
 /**
- * LegacyCopy.restoreDamaged's one transaction: reads the details of `id`, whether it has notes, and
- * the v4 record under its `stored.fromV4`. Then, under `id`, in place:
+ * What a restore finds of `id` before it writes, each in a read of its own: the details as they
+ * are, and whether the notes are whole. Notes the browser cannot read (F23) are damaged, and their
+ * failed read aborts only its own transaction (F25).
+ */
+async function probe(db: AppDatabase, id: string): Promise<{details: SongDetailsRecord, damaged: boolean} | null> {
+    const details = await db.songDetails.get(id)
+    if (details === undefined) return null
+    try {
+        return {details, damaged: await db.songNotes.get(id) === undefined}
+    } catch (error) {
+        if (!isUnreadable(error)) throw error
+        return {details, damaged: true}
+    }
+}
+
+/** Whether two reads of a song's details are of the same write: every write raises `revision`. */
+function sameWrite(a: SongDetailsRecord, b: SongDetailsRecord): boolean {
+    const was = a.stored ?? {}
+    const now = b.stored ?? {}
+    return was.revision === now.revision && was.writtenAt === now.writtenAt
+}
+
+/**
+ * LegacyCopy.restoreDamaged. First the song is read (probe), then one transaction writes, which
+ * never reads the notes: it reads the details again, and goes on only when they are the ones the
+ * probe read (otherwise the song was written since, maybe whole, and it is read again), then the
+ * v4 record under the song's `stored.fromV4`. Then, under `id`, in place:
  * - never written since the move (`stored.revision` 0): the details are still the ones the move
  *   wrote from that v4 record, and ONLY the notes record is written, from it;
  * - written since (a save, a rename, a folder change, a change of `library`): the details may
  *   belong to notes that are gone (a newer format, other instruments), and old notes under them
  *   could make a song that cannot be read, or reads wrong. The whole song is written as it was in
  *   the copy, with the current name, folder and `library` (restoredDetails).
+ * A put over notes the browser could not read makes them whole (F24).
  */
-export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
-    return restoreDamagedFromCopy(db, id).catch((error: unknown) => {
-        // The v4 record cannot be read either. The read aborted the transaction (F25): nothing was written.
-        if (isUnreadable(error)) return notRestored("notInCopy")
-        throw error
-    })
+export async function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
+    for (let tried = 0; tried < RESTORE_TRIES; tried++) {
+        const found = await probe(db, id)
+        if (found === null) return notRestored("noSuchSong")
+        if (!found.damaged) return notRestored("notDamaged")
+        let answer: Restored | "written since"
+        try {
+            answer = await restoreFromCopy(db, id, found.details)
+        } catch (error) {
+            // The v4 record cannot be read either. The read aborted the transaction (F25): nothing was written.
+            if (isUnreadable(error)) return notRestored("notInCopy")
+            throw error
+        }
+        if (answer !== "written since") return answer
+    }
+    throw new Error(`The song ${id} was written while it was being restored, ${RESTORE_TRIES} times`)
 }
 
-function restoreDamagedFromCopy(db: AppDatabase, id: string): Promise<Restored> {
-    return db.transaction("rw", [db.songDetails, db.songNotes, db.songs], async (): Promise<Restored> => {
+function restoreFromCopy(db: AppDatabase, id: string, probed: SongDetailsRecord): Promise<Restored | "written since"> {
+    return db.transaction("rw", [db.songDetails, db.songNotes, db.songs], async (): Promise<Restored | "written since"> => {
         const details = await db.songDetails.get(id)
         if (details === undefined) return notRestored("noSuchSong")
-        // keys only: the notes themselves are not read
-        if (await db.songNotes.where(":id").equals(id).count() > 0) return notRestored("notDamaged")
+        if (!sameWrite(probed, details)) return "written since"
         const key = (details.stored as {fromV4?: unknown} | undefined)?.fromV4
         if (!isKey(key)) return notRestored("noFromV4")
         const record = await db.songs.get(key)

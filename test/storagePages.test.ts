@@ -14,7 +14,6 @@ import {library, libraryReady} from '$core/Services/library'
 import {songService} from '$core/Services/SongService'
 import {SongDamaged} from '$core/Services/Database/songStorage'
 import type {CopySummary, LegacyCopy, Restored} from '$core/Services/Database/legacyCopy'
-import type {SongNotesRecord} from '$core/Services/Database/songRecords'
 import {FileDownloader} from '$core/utils/Utilities'
 import {songsStore} from '$stores/SongsStore.svelte'
 import {folderStore} from '$stores/FoldersStore.svelte'
@@ -216,21 +215,13 @@ describe('the songs from before the update, on the Backup and error pages', () =
         ...over,
     })
 
-    const integrity = (orphanNotes = 0, records: SongNotesRecord[] = []) => ({
-        last: {damaged: [], orphanNotes, checkedAt: 0},
-        orphanNotes: async function* () {
-            yield* records
-        },
-    })
-
     function section(
         copy: LegacyCopy,
         look: 'panel' | 'plain' = 'panel',
-        notes = integrity(),
         refresh = vi.fn(),
         ready: () => Promise<void> = () => new Promise(() => {})
     ) {
-        show(SongsCopySection, {look, copy, integrity: notes, refresh, ready})
+        show(SongsCopySection, {look, copy, refresh, ready})
         return refresh
     }
 
@@ -265,7 +256,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
     it('reads the copy again once the songs are ready, when it was read while they were being updated', async () => {
         let isReady = () => {}
         const {copy} = fakeCopy([summary({movedAt: null, damaged: null}), summary({damaged: [{id: 'd1', name: 'Damaged Notes'}]})])
-        section(copy, 'panel', integrity(), vi.fn(), () => new Promise<void>(resolve => (isReady = resolve)))
+        section(copy, 'panel', vi.fn(), () => new Promise<void>(resolve => (isReady = resolve)))
         await vi.waitFor(() => expect(text()).toContain('The App changed how it keeps your songs.'))
         expect(text()).not.toContain('Restore them')
         isReady()
@@ -324,30 +315,15 @@ describe('the songs from before the update, on the Backup and error pages', () =
         await vi.waitFor(() => expect(text()).toContain('The update could not move 1 song. If it can still be read, it is in this copy.'))
     })
 
-    it('offers the notes found without their song as a file, one record at a time', async () => {
-        const hand = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
-        const records = [{id: 'o1', fields: {columns: []}}, {id: 'o2', fields: {notes: [1]}}] as unknown as SongNotesRecord[]
-        const {copy} = fakeCopy([summary()])
-        section(copy, 'panel', integrity(2, records))
-        await vi.waitFor(() => expect(text()).toContain('Notes of 2 songs were found without the rest of the song. You can download them as a file.'))
-        button('Download them').click()
-        await vi.waitFor(() => expect(toasts()).toEqual([['Notes downloaded', undefined]]))
-        const file = hand.mock.calls[0][0] as Blob
-        expect(JSON.parse(await file.text())).toEqual(records)
-        expect(hand.mock.calls[0][1]).toMatch(/_Notes_\d{4}-\d{2}-\d{2}\.json$/)
-    })
-
     it('works on the error page when the songs could not be opened: read raw, nothing to restore, the download still works', async () => {
         const hand = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
         const {copy} = fakeCopy([summary({read: 'raw', damaged: null, skipped: 1})])
-        // A count of the start's check is not read raw.
-        section(copy, 'plain', integrity(5))
+        section(copy, 'plain')
         await vi.waitFor(() => expect(text()).toContain('Your songs from before the update'))
         expect(target.querySelector('h2')?.textContent).toBe('Your songs from before the update')
         expect(text()).toContain('The update could not move 1 song.')
         expect(text()).not.toContain('Damaged songs')
         expect(text()).not.toContain('Restore them')
-        expect(text()).not.toContain('Notes of')
         button('Download the copy').click()
         await vi.waitFor(() => expect(hand).toHaveBeenCalledTimes(1))
     })
@@ -360,15 +336,13 @@ describe('the songs from before the update, on the Backup and error pages', () =
             summary({read: 'raw', movedAt: null, damaged: null}),
             summary({damaged: [{id: 'd1', name: 'Damaged Notes'}]}),
         ])
-        section(copy, 'plain', integrity(2), vi.fn(), () => new Promise<void>(resolve => (isReady = resolve)))
+        section(copy, 'plain', vi.fn(), () => new Promise<void>(resolve => (isReady = resolve)))
         await vi.waitFor(() => expect(text()).toContain('The App changed how it keeps your songs.'))
         expect(text()).not.toContain('Restore them')
-        expect(text()).not.toContain('Notes of')
         isReady()
         await vi.waitFor(() => expect(text()).toContain('On December 3, 2026'))
         expect(text()).toContain('Damaged Notes')
         expect(text()).toContain('Restore them')
-        expect(text()).toContain('Notes of 2 songs were found without the rest of the song.')
     })
 
     it('reads the copy again once the songs are ready, when the first read failed', async () => {
@@ -384,7 +358,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
             },
         }
         const ready = vi.fn(() => new Promise<void>(resolve => (isReady = resolve)))
-        section(copy, 'panel', integrity(), vi.fn(), ready)
+        section(copy, 'panel', vi.fn(), ready)
         await vi.waitFor(() => expect(ready).toHaveBeenCalled())
         expect(reads).toBe(1)
         flushSync()
@@ -400,30 +374,11 @@ describe('the songs from before the update, on the Backup and error pages', () =
         const {copy: inner} = fakeCopy([summary()])
         const copy: LegacyCopy = {...inner, summary: () => (reads++, inner.summary())}
         const ready = vi.fn(async () => {})
-        section(copy, 'panel', integrity(), vi.fn(), ready)
+        section(copy, 'panel', vi.fn(), ready)
         await vi.waitFor(() => expect(text()).toContain('On December 3, 2026'))
         await new Promise(resolve => setTimeout(resolve, 10))
         expect(reads).toBe(1)
         expect(ready).not.toHaveBeenCalled()
-    })
-
-    // Review of 2026-12-10, finding 5: the notes without their song are in the new stores, not in
-    // the copy, and were not offered while the copy held no song.
-    it('offers the notes found without their song when the copy holds no song, and nothing of the copy', async () => {
-        const hand = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
-        const records = [{id: 'o1', fields: {columns: []}}] as unknown as SongNotesRecord[]
-        const {copy} = fakeCopy([summary({songs: 0})])
-        for (const look of ['panel', 'plain'] as const) {
-            section(copy, look, integrity(1, records))
-            await vi.waitFor(() => expect(text()).toContain('Notes of 1 song were found without the rest of the song.'))
-            expect(text()).toContain('Notes found without their song')
-            expect(text()).not.toContain('Your songs from before the update')
-            expect(text()).not.toContain('Download the copy')
-        }
-        expect(target.querySelector('h2')?.textContent).toBe('Notes found without their song')
-        button('Download them').click()
-        await vi.waitFor(() => expect(hand).toHaveBeenCalledTimes(1))
-        expect(JSON.parse(await (hand.mock.calls[0][0] as Blob).text())).toEqual(records)
     })
 
     // Review of 2026-12-10, finding 2: a damaged song restored from the copy behind sync's back left
@@ -436,7 +391,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
             fromAccount: vi.fn(async (id: string) => id === 'd1' ? 'unreachable' as const : 'not-in-account' as const),
             written: vi.fn(async (_id: string, write: () => Promise<unknown>) => { await write() }),
         }
-        show(SongsCopySection, {look: 'panel', copy, integrity: integrity(), refresh: vi.fn(), ready: () => new Promise(() => {}), sync})
+        show(SongsCopySection, {look: 'panel', copy, refresh: vi.fn(), ready: () => new Promise(() => {}), sync})
         await vi.waitFor(() => expect(text()).toContain('In Account'))
         button('Restore them').click()
         await vi.waitFor(() => expect(text()).toContain('Restored 1 song'))
@@ -451,7 +406,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
     it('lists the damaged songs with Restore them when the copy holds no song, and leaves the copy\'s own part out', async () => {
         const {copy} = fakeCopy([summary({songs: 0, damaged: [{id: 'd1', name: 'Post Update Song'}]}), summary({songs: 0})])
         const sync = {fromAccount: vi.fn(async () => 'healed' as const), written: vi.fn()}
-        show(SongsCopySection, {look: 'panel', copy, integrity: integrity(), refresh: vi.fn(), ready: () => new Promise(() => {}), sync})
+        show(SongsCopySection, {look: 'panel', copy, refresh: vi.fn(), ready: () => new Promise(() => {}), sync})
         await vi.waitFor(() => expect(text()).toContain('Post Update Song'))
         expect(text()).toContain('Damaged songs')
         expect(text()).not.toContain('Download the copy')
@@ -478,7 +433,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
             }),
         }
         const refresh = vi.fn()
-        show(SongsCopySection, {look: 'panel', copy, integrity: integrity(), refresh, ready: () => new Promise(() => {}), sync})
+        show(SongsCopySection, {look: 'panel', copy, refresh, ready: () => new Promise(() => {}), sync})
         await vi.waitFor(() => expect(text()).toContain('Only Copy'))
         button('Restore them').click()
         await vi.waitFor(() => expect(text()).toContain('Restored 2 songs'))

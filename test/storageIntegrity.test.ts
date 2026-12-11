@@ -7,13 +7,16 @@
 // every test opens its libraries under names of its own (freshV4Name), and every library is closed
 // after it. The fixture closes zangodb's connections itself (R6). Records are damaged, and read, with
 // raw IndexedDB, never through the storage. Reads and writes are counted with a Dexie middleware
-// registered before the library opens. Anything that could hang is raced against a timer.
+// registered before the library opens. Anything that could hang is raced against a timer. A notes
+// record the browser can no longer read (F23) is made with test/unreadableRecord.ts.
 import {afterEach, describe, expect, it} from 'vite-plus/test'
 import {APP_NAME} from './imports'
 import {gamesMeta} from '$lib/games/registry'
 import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions, type LibraryEvent} from '$core/Services/Database/dexieStorage'
 import type {IntegrityReport} from '$core/Services/Database/integrity'
 import {SongDamaged} from '$core/Services/Database/songStorage'
+import {isUnreadable} from '$core/Services/Database/appDatabase'
+import {unreadableRecords} from './unreadableRecord'
 import {readFixture} from './golden'
 import {buildV4Database, freshV4Name, V4_STORES, type V4Database, type V4Record} from './storageV4Fixture'
 
@@ -235,22 +238,17 @@ describe('the integrity check', () => {
         await expectV4RecordsUntouched(built)
     })
 
-    it('notes with no details: counted, and orphanNotes() hands them out as they are stored', async () => {
+    it('notes with no details: counted, and neither read nor written', async () => {
         const {built, target, counted} = await moved('integrity-orphan')
         const ids = [await idOf(target, built.versions.recordedV4), await idOf(target, built.special.dateKey)]
-        const {songNotes} = await rawRead(built.name, ['songNotes'])
-        const stored = songNotes.filter(record => ids.includes(record.id)).sort((a, b) => indexedDB.cmp(a.id, b.id))
         for (const id of ids) await rawDelete(built.name, 'songDetails', id)
+        const before = await rawRead(built.name, ['songNotes'])
+        counted.reset()
         const report = await within(target.integrity.check(), 'the check')
         expect(clean(report)).toEqual({damaged: [], orphanNotes: 2})
-
-        counted.reset()
-        const handed = []
-        for await (const record of target.integrity.orphanNotes()) handed.push(record)
-        expect(handed).toStrictEqual(stored)
+        expect(counted.records('songNotes')).toBe(0)
         expect(counted.writes()).toBe(0)
-        // one record in memory at a time: one read of each, never a query of the records
-        expect(counted.records('songNotes')).toBe(2)
+        expect(await rawRead(built.name, ['songNotes'])).toStrictEqual(before)
     })
 
     it('both at once, at the next start: told once, with both counts, and a check run again tells nothing more', async () => {
@@ -315,5 +313,93 @@ describe('the integrity check', () => {
         expect(answered).toBe(false)
         held.open()
         expect(clean(await within(checking, 'the check'))).toEqual({damaged: [], orphanNotes: 0})
+    })
+})
+
+describe('a song whose notes the browser can no longer read (F23)', () => {
+    /**
+     * A moved library, then a later page load on the same database in which the notes record of one
+     * song cannot be read (its file is gone), started and settled. The check at its start compares
+     * keys, and the key is still there (F24).
+     */
+    async function unreadableNotes(label: string) {
+        const first = await moved(label)
+        const id = await idOf(first.target, first.built.versions.composedV5)
+        const other = await idOf(first.target, first.built.versions.composedV4)
+        const name = (await first.target.songs.info(id))!.song.name
+        first.target.close()
+        const lost = unreadableRecords('songNotes', [id])
+        const later = library(first.built.name)
+        later.db.use(lost.middleware)
+        later.start()
+        await within(later.settled(), 'the later start')
+        return {built: first.built, later, id, other, name, lost}
+    }
+
+    it('is damaged: `get` says so, a backup visits every other song and names it, and the start\'s check alone cannot see it', async () => {
+        const {built, later, id, other, lost} = await unreadableNotes('unreadable-notes-read')
+        expect(clean(later.integrity.last)).toEqual({damaged: [], orphanNotes: 0})
+        const error = await later.songs.get(id).then(() => null, (thrown: unknown) => thrown)
+        expect(error).toBeInstanceOf(SongDamaged)
+        expect((error as SongDamaged).id).toBe(id)
+        expect(isUnreadable((error as Error).cause)).toBe(true)
+        // every other record is read as before
+        expect((await later.songs.get(other))?.id).toBe(other)
+
+        const visited: string[] = []
+        const {damaged} = await within(later.songs.each(song => {
+            visited.push(song.id!)
+        }), 'the backup')
+        expect(damaged).toEqual([id])
+        expect(visited).toHaveLength(built.songs.length - 1)
+        expect(visited).not.toContain(id)
+        // nothing was written: the record is as it was, and so is everything else
+        expect(lost.failed()).toBe(2)
+        await expectV4RecordsUntouched(built)
+    })
+
+    it('once a read found it, is among the damaged songs of every answer for the page load: `last`, its watchers, a check run again and the copy\'s summary', async () => {
+        const {later, id, name} = await unreadableNotes('unreadable-notes-listed')
+        const heard: IntegrityReport[] = []
+        later.integrity.watch(report => heard.push(report))
+        await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+        expect(clean(later.integrity.last)).toEqual({damaged: [id], orphanNotes: 0})
+        expect(heard.map(clean)).toEqual([{damaged: [id], orphanNotes: 0}])
+        // read again, it is not told again
+        await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+        expect(heard).toHaveLength(1)
+
+        const report = await within(later.integrity.check(), 'the check again')
+        expect(report.damaged).toEqual([id])
+        expect(later.integrity.last).toBe(report)
+        const summary = await within(later.copy.summary(), 'the summary')
+        expect(summary.damaged).toEqual([{id, name}])
+        expect(later.integrity.last!.damaged).toEqual([id])
+    })
+
+    it('leaves the answers once it reads whole again, is written whole, or is removed', async () => {
+        const {later, id, lost} = await unreadableNotes('unreadable-notes-dropped')
+        await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+        expect(later.integrity.last!.damaged).toEqual([id])
+
+        // its file is back: read whole
+        lost.lose(false)
+        const song = await later.songs.get(id)
+        expect(song?.id).toBe(id)
+        expect(later.integrity.last!.damaged).toEqual([])
+
+        // lost again, then written over: a put makes it whole (F24)
+        lost.lose(true)
+        await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+        expect(later.integrity.last!.damaged).toEqual([id])
+        expect(await later.songs.put({...song!, id} as any)).toBe(true)
+        expect(later.integrity.last!.damaged).toEqual([])
+
+        // found again, then removed
+        await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+        expect(later.integrity.last!.damaged).toEqual([id])
+        await later.songs.remove(id)
+        expect(later.integrity.last!.damaged).toEqual([])
+        expect(await later.songs.get(id)).toBeNull()
     })
 })

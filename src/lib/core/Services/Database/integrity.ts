@@ -1,12 +1,19 @@
 // The check that both song stores hold the same ids (plan: docs/superpowers/plans/
 // 2026-12-09-local-song-storage-implementation.md, task 2.5, and "What the reviews changed", 12).
 // It ONLY REPORTS: it writes nothing, ever (R2: no repair, no orphan cleanup). What it finds is
-// shown to the person, who restores a damaged song from the v4 copy (legacyCopy.ts) or downloads
-// the orphan notes as they are.
+// shown to the person, who restores a damaged song from the v4 copy (legacyCopy.ts).
 //
 // - Details with no notes: a damaged song. `get` already refuses one (SongDamaged), so it can be
 //   neither opened nor saved over.
-// - Notes with no details: counted. `orphanNotes` reads them, one at a time.
+// - Notes with no details: counted, for telemetry. Nothing reads them: nothing could make a song of
+//   notes without the song's name and the rest of it.
+//
+// A SONG WHOSE NOTES CAN NO LONGER BE READ (F23: the browser lost the file of a large value) is
+// damaged too, and the check cannot see it: it compares keys, and the key is still there (F24).
+// Reading every song's notes at each start to find one is what the split into two records avoids.
+// So a read that finds one tells the library's IntegrityKeeper, which keeps its id for the rest of
+// the page load and lists it with what the check found, until the song reads whole again or is
+// removed (dexieStorage.ts). The Backup page then lists it as any damaged song.
 //
 // ONE READ TRANSACTION over both stores reads their primary keys, and nothing else: a write of a
 // song is one transaction over both stores too, so the check sees each song whole or not at all,
@@ -16,11 +23,13 @@
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build.
 import {cmp} from "dexie"
 import type {AppDatabase} from "./appDatabase"
-import type {SongNotesRecord} from "./songRecords"
 
 /** What one check found. */
 export type IntegrityReport = {
-    /** The ids of the songs whose details have no notes, in key order. */
+    /**
+     * The ids of the songs whose details have no notes, in key order; in `IntegrityKeeper.last`,
+     * with those whose notes a read found unreadable.
+     */
     readonly damaged: readonly string[]
     /** How many notes records have no details. */
     readonly orphanNotes: number
@@ -75,36 +84,70 @@ export async function checkIntegrity(db: AppDatabase): Promise<IntegrityReport> 
     return {damaged: damaged.map(key => key as string), orphanNotes: orphans.length, checkedAt: Date.now()}
 }
 
-/**
- * Every notes record that has no details, as it is stored, one in memory at a time: the keys are
- * read first (one transaction, as the check), then each record in a read of its own, through `run`
- * (the library's way into the database). A record whose details were written since, or that was
- * removed since, is left out.
- */
-export async function* orphanNotes(
-    run: <T>(work: (db: AppDatabase) => Promise<T>) => Promise<T>
-): AsyncGenerator<SongNotesRecord> {
-    const {orphans} = await run(compared)
-    for (const key of orphans) {
-        const record = await run(db => db.transaction("r", db.songDetails, db.songNotes, async () => {
-            if (await db.songDetails.get(key as string) !== undefined) return undefined
-            return db.songNotes.get(key as string)
-        }))
-        if (record !== undefined) yield record
-    }
+/** `report` with the ids of `unreadable` among its damaged songs, in key order, each once. */
+function withUnreadable(report: IntegrityReport, unreadable: ReadonlySet<string>): IntegrityReport {
+    const missing = [...unreadable].filter(id => !report.damaged.includes(id))
+    if (missing.length === 0) return report
+    return {...report, damaged: [...report.damaged, ...missing].sort(cmp)}
 }
 
-/** The last answer of the check in this page load, for the shell (task 2.7), and who wants to hear of the next. */
+/**
+ * The last answer of the check in this page load, for the shell (task 2.7), and who wants to hear
+ * of the next; with the songs whose notes a read found unreadable since the page loaded (the
+ * file's header), which the check cannot see.
+ */
 export class IntegrityKeeper {
+    /** The check's own last answer. */
+    #checked: IntegrityReport | null = null
+    /** `#checked` with the unreadable songs: what `last` answers. */
     #last: IntegrityReport | null = null
+    readonly #unreadable = new Set<string>()
     readonly #listeners = new Set<(report: IntegrityReport) => void>()
 
-    /** The last answer, or null before the first check of this page load. */
+    /**
+     * The last answer, with the songs found unreadable since the page loaded among its damaged
+     * songs; null before the first check of this page load.
+     */
     get last(): IntegrityReport | null {
         return this.#last
     }
 
     set(report: IntegrityReport) {
+        this.#checked = report
+        this.#tell()
+    }
+
+    /** A read found the notes of the song `id` unreadable: it is damaged for the rest of the page load. */
+    unreadable(id: string) {
+        if (this.#unreadable.has(id)) return
+        this.#unreadable.add(id)
+        this.#tell()
+    }
+
+    /** The song `id` reads whole again, was written whole, or was removed: not unreadable any more. */
+    readable(id: string) {
+        if (this.#unreadable.delete(id)) this.#tell()
+    }
+
+    /** Every song was removed. */
+    cleared() {
+        if (this.#unreadable.size === 0) return
+        this.#unreadable.clear()
+        this.#tell()
+    }
+
+    /** Calls `listener` with every later answer; the function it answers stops that. */
+    watch(listener: (report: IntegrityReport) => void): () => void {
+        this.#listeners.add(listener)
+        return () => {
+            this.#listeners.delete(listener)
+        }
+    }
+
+    /** Works out `last` again, and tells the listeners; nothing before the first check. */
+    #tell() {
+        if (this.#checked === null) return
+        const report = withUnreadable(this.#checked, this.#unreadable)
         this.#last = report
         for (const listener of [...this.#listeners]) {
             try {
@@ -113,14 +156,6 @@ export class IntegrityKeeper {
                 // one listener's fault must not keep the others, or the check's caller, from going on
                 console.error(error)
             }
-        }
-    }
-
-    /** Calls `listener` with every later answer; the function it answers stops that. */
-    watch(listener: (report: IntegrityReport) => void): () => void {
-        this.#listeners.add(listener)
-        return () => {
-            this.#listeners.delete(listener)
         }
     }
 }

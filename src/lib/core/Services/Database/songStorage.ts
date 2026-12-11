@@ -220,12 +220,15 @@ export class StorageNewer extends Error {
     }
 }
 
-/** A song whose details are stored and whose notes are not. */
+/**
+ * A song whose details are stored and whose notes are not, or can no longer be read (the browser's
+ * NotReadableError, appDatabase.ts isUnreadable: then `cause`).
+ */
 export class SongDamaged extends Error {
     readonly id: string
 
-    constructor(id: string) {
-        super(`The song ${id} has no notes stored`)
+    constructor(id: string, options?: ErrorOptions) {
+        super(`The song ${id} has no notes that can be read`, options)
         this.name = "SongDamaged"
         this.id = id
     }

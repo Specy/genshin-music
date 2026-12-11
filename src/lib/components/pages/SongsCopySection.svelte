@@ -23,9 +23,6 @@
    * - The damaged songs and "Restore them" are shown whenever there are damaged songs, also when
    *   the copy holds no song: the account may still give them back. The copy's own part (its date,
    *   "Download the copy", the songs the update could not copy) is shown while the copy holds songs.
-   * - The notes found without their song (the integrity check's count), as a file, as they are.
-   *   They are in the songs' new stores, not in the copy: offered whenever there are any, even when
-   *   the copy holds no song and the rest of the section is not shown.
    *
    * When the songs could not be opened at all (storage `failed`), the copy is read without them
    * (`read: 'raw'`): the damaged songs are not known and nothing can be restored, but the download
@@ -37,13 +34,11 @@
   import IconFileArrowDown from '~icons/fa6-solid/file-arrow-down';
   import { library, libraryReady } from '$core/Services/library';
   import type { CopySummary, LegacyCopy } from '$core/Services/Database/legacyCopy';
-  import type { LibraryIntegrity } from '$core/Services/Database/dexieStorage';
   import { StorageNewer } from '$core/Services/Database/songStorage';
-  import { downloadCopy, downloadOrphanNotes } from '$core/Services/legacyCopyDownload';
+  import { downloadCopy } from '$core/Services/legacyCopyDownload';
   import type { Restored } from '$core/Services/Database/legacyCopy';
   import { syncHooks } from '$lib/sync/hooks';
   import { songsStore } from '$stores/SongsStore.svelte';
-  import { logger } from '$stores/LoggerStore.svelte';
   import { downloadCopyAndSay } from '$stores/storageMessages';
   import { language, t } from '$i18n/binding.svelte';
   import AppButton from '$cmp/inputs/AppButton.svelte';
@@ -52,7 +47,6 @@
   let {
     look,
     copy = library.copy,
-    integrity = library.integrity,
     refresh = () => songsStore.sync(),
     ready = () => libraryReady(),
     sync = syncHooks,
@@ -61,8 +55,6 @@
     look: 'panel' | 'plain';
     /** The copy: the build's library's unless a test gives another. */
     copy?: LegacyCopy;
-    /** The integrity check, for the notes found without their song. */
-    integrity?: Pick<LibraryIntegrity, 'last' | 'orphanNotes'>;
     /** Reads the lists of songs again, after a restore. */
     refresh?: () => unknown;
     /** Resolves once the songs can be read: the library's first `ready`. */
@@ -87,8 +79,6 @@
 
   /** The copy as last read; null before, or when it could not be read. */
   let summary = $state.raw<CopySummary | null>(null);
-  /** The notes records found without their song, by the last check. */
-  let orphans = $state(0);
   let restoring = $state(false);
   let outcome = $state.raw<Outcome | null>(null);
   let alive = true;
@@ -102,15 +92,7 @@
   const damaged = $derived(summary?.damaged ?? []);
   /** The damaged songs and what a restore did: whenever there are any, copy or not. */
   const restoreShown = $derived(shown || damaged.length > 0 || outcome !== null);
-  /** The section: the copy's part, the damaged songs, the notes without their song, or all. */
-  const sectionShown = $derived(restoreShown || orphans > 0);
-  const title = $derived(
-    shown
-      ? t('backup:copy_title')
-      : restoreShown
-        ? t('backup:copy_damaged_title')
-        : t('backup:orphan_notes_title')
-  );
+  const title = $derived(shown ? t('backup:copy_title') : t('backup:copy_damaged_title'));
   /** Read raw (the songs could not be opened), nothing can be restored. */
   const canRestore = $derived(summary?.read === 'dexie' && damaged.length > 0);
   const movedOn = $derived(
@@ -126,7 +108,6 @@
       const read = await copy.summary();
       if (!alive) return;
       summary = read;
-      orphans = read.read === 'dexie' ? (integrity.last?.orphanNotes ?? 0) : 0;
     } catch (error) {
       // A newer version changed the songs: the gate says so, and the copy is not this tab's.
       if (!(error instanceof StorageNewer))
@@ -138,9 +119,8 @@
   onMount(() => {
     void load().then(async () => {
       // Read while the songs were still being updated (the page opened under the gate), or while
-      // they could not be opened (read raw, or not read at all, until Try again works): the date,
-      // the damaged songs and the notes without their song are known once the songs can be read,
-      // and read again then, once. A first read through Dexie after the update is complete.
+      // they could not be opened (read raw, or not read at all, until Try again works): the date
+      // and the damaged songs are known once the songs can be read, and read again then, once. A first read through Dexie after the update is complete.
       if (summary?.read === 'dexie' && summary.movedAt !== null) return;
       await ready();
       if (alive) await load();
@@ -155,20 +135,6 @@
     downloading = true;
     try {
       await downloadCopyAndSay(() => downloadCopy(copy));
-    } finally {
-      downloading = false;
-    }
-  }
-
-  async function downloadNotes(): Promise<void> {
-    if (downloading) return;
-    downloading = true;
-    try {
-      const made = await downloadOrphanNotes(integrity.orphanNotes());
-      if (made.file !== null) logger.success(t('toast:notes_downloaded'));
-    } catch (error) {
-      console.error('backup: the notes found without their song were not downloaded', error);
-      logger.error(t('toast:notes_not_downloaded'));
     } finally {
       downloading = false;
     }
@@ -248,17 +214,6 @@
     {#if restoreShown}
       {@render restorePart()}
     {/if}
-    {#if orphans > 0}
-      <p class="songs-copy-text">
-        {t('backup:copy_orphan_notes', { count: orphans, number: numbers.format(orphans) })}
-      </p>
-      <div class="songs-copy-actions">
-        <AppButton onclick={() => void downloadNotes()}>
-          <IconFileArrowDown style="width:1em;height:1em;margin-right:0.4rem" />
-          {t('backup:download_orphan_notes')}
-        </AppButton>
-      </div>
-    {/if}
   </div>
 {/snippet}
 
@@ -331,7 +286,7 @@
   </div>
 {/snippet}
 
-{#if sectionShown}
+{#if restoreShown}
   {#if look === 'panel'}
     <PanelCard {title}>
       {@render content()}
