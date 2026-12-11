@@ -70,7 +70,10 @@
     justify-content: center;
     margin-left: 0.3rem;
     font-size: 0.85rem;
-    opacity: 0.6;
+    /* Quieter than the name by its colour, not by opacity: an opacity fades its tooltip with it and
+       shuts the tooltip in under the next row's tags (the user, 2026-12-10). The tooltip sets its
+       own colour. */
+    color: color-mix(in srgb, currentColor 60%, transparent);
     vertical-align: middle;
     /* The side of the square every mark's ink has the area of (see SIDE above): 15px at the
        mark's size, about the average of what the cloud and the phone drew before. The song rows'
@@ -91,7 +94,6 @@
     background-color: transparent;
     color: var(--orange);
     font-size: 0.95rem;
-    opacity: 1;
     cursor: pointer;
   }
 

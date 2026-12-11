@@ -223,7 +223,9 @@ describe('the places that ask a new song\'s name', () => {
         it(`${place.what} asks through the question with the place, and adds the song there`, () => {
             const body = functionBody(place.file, place.fn)
             expect(body).toContain(`askSongName(t('${place.key}'))`)
-            expect(body).toMatch(/addSong\([^)]*answer\.place\)/)
+            // The place is the last thing said, or is followed only by the song as an editor's save
+            // writes it (lastEditor.ts, savedForm).
+            expect(body).toMatch(/addSong\([^)]*answer\.place(?:\)|,\s*await savedForm\()/)
         })
 
     it('no other place asks a new song\'s name with the plain prompt', () => {

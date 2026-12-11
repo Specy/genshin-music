@@ -61,6 +61,12 @@ export interface EditorParts {
    * then on.
    */
   readonly moved?: (from: string, to: string) => void;
+  /**
+   * Says in `serialized`, the song exactly as a save is about to write it, who last edited it and
+   * when (./lastEditor.ts, stampSaved), and tells `song` the same. It may read and wait, and never
+   * fails a save.
+   */
+  readonly stamp?: (song: EditedSong, serialized: SerializedSong) => Promise<void>;
 }
 
 /**
@@ -278,14 +284,16 @@ export class EditorSession {
       console.error('music: the editor saves without sync', error);
       return false;
     }
-    // From here to the write nothing waits: what is written, where the history stands and the
-    // version it is made from are taken together.
+    // What is written, where the history stands and the version it is made from are taken
+    // together, here: nothing is taken later, whatever is edited before the write ends. Only the
+    // stamp waits, which says of these very notes who last edited them.
     const { opened } = this;
     const { id } = song;
     if (opened === null || id === null || opened.id !== id)
       return this.#withoutVersion(song, history);
     const serialized = song.serialize();
     const saving = history === null ? null : { position: history.position };
+    await this.parts.stamp?.(song, serialized);
     const next = await part.saveEdited(song, serialized, opened, this.parts.moved);
     if (this.opened === opened) this.opened = next;
     if (history !== null && saving !== null) history.markSavepoint(saving.position);
@@ -309,6 +317,7 @@ export class EditorSession {
     if (from === null) return false;
     const saving = history === null ? null : { position: history.position };
     const serialized = song.serialize();
+    await this.parts.stamp?.(song, serialized);
     const kept = await gone.keptIfGone(song, serialized);
     if (kept === null) {
       if (music.sessionRead && !music.signedIn) this.read = serialized;

@@ -2,22 +2,27 @@
  * Whether a Download of the person's is still as it was Downloaded, for the "⋯" menu of its row,
  * which offers no "Publish to the Song Library" for one that is: published, it would be the song it
  * came from over again. The rule: a song that remembers the Published Song and version it was
- * Downloaded from (songLibrary.ts, downloadedFrom), remembers no Published Song of its own
- * (publishedAs), and holds the notes of that version, measured as the Song Library measures an exact
- * copy (the server's notesFingerprint, which the stand-in restates: standIn.ts), so that the menu
- * offers the row exactly when the library could take the song. The person's song keeps no mark of
- * an edit, so its notes are what tells: the version's file is read once (kept.ts keeps it), and the
- * answer is kept for the session, asked again only when the song itself changed. Loaded only while
- * the music switch is on; the song format, which reads the notes, only for a Download.
+ * Downloaded from (songLibrary.ts, sourceOf), remembers no Published Song of its own (publishedAs),
+ * and holds the notes of that version, measured by the Notes Fingerprint, as the Song Library
+ * measures an exact copy, so that the menu offers the row exactly when the library could take the
+ * song. The person's song keeps no mark of an edit, so its notes are what tells.
+ *
+ * A Download with a Library Receipt is told with no call and no file: the receipt holds the
+ * fingerprint of the version it names (ADR 0027). The receipt's signature plays no part here: the
+ * answer only decides what a menu offers, and a receipt the App cannot check yet (its key not
+ * known to this build) still says what the Song Library answered. A Download with no receipt is
+ * told as before receipts: the version's file is read once (kept.ts keeps it). The answer is kept
+ * for the session, asked again only when the song itself changed. Loaded only while the music
+ * switch is on; the song format, which reads the notes, only for a Download.
  */
 import { SvelteMap } from 'svelte/reactivity';
 import { songService } from '$core/Services/SongService';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
-import { readSongLibrary, type PublishedSongSource } from '$core/Songs/songLibrary';
+import { readSongLibrary, sourceOf, type PublishedSongSource } from '$core/Songs/songLibrary';
 import type { MusicAppService } from '../service';
 import { publishedSongFile } from './download';
 import { readKeptSongFile } from './kept';
-import { publishedCopyOf } from './publish.svelte';
+import { notesFingerprintOf } from '../receipts';
 
 /** Each song asked about, by its ID: whether it is an unedited Download, and the song it was asked of. */
 const answers = new SvelteMap<string, { readonly seen: string; readonly unedited: boolean }>();
@@ -40,27 +45,9 @@ function sumOf(text: string): string {
   return `${text.length}:${hash.toString(36)}`;
 }
 
-/**
- * The notes of a song as an exact copy is measured: each note's start from the first note, how
- * long it is held and its Note Number from the octave of the lowest, in order and each once; null
- * for what the format does not read as a song.
- */
-async function notesOf(song: SerializedSong): Promise<string | null> {
-  const { readSong, timedNotes } = await import('@specy/song-format');
-  const read = readSong(JSON.parse(JSON.stringify(publishedCopyOf(song))));
-  if (!read.ok) return null;
-  const notes = timedNotes(read.song).map((note) => ({
-    timeMs: Math.round(note.timeMs),
-    durationMs: Math.round(note.durationMs),
-    key: note.key,
-  }));
-  const start = notes.reduce((first, note) => Math.min(first, note.timeMs), Infinity);
-  const lowest = notes.reduce((low, note) => Math.min(low, note.key), Infinity);
-  const octave = Number.isFinite(lowest) ? 12 * Math.floor(lowest / 12) : 0;
-  const lines = new Set(
-    notes.map((note) => `${note.timeMs - start}:${note.durationMs}:${note.key - octave}`)
-  );
-  return [...lines].sort().join(';');
+/** The Notes Fingerprint of a song (receipts.ts): null for what the format does not read as a song. */
+function notesOf(song: SerializedSong): Promise<string | null> {
+  return notesFingerprintOf(song);
 }
 
 /** The notes of the Published Song's version a Download came from: null when it cannot be read. */
@@ -106,12 +93,22 @@ export async function askUnedited(
   const known = answers.get(id);
   if (known?.seen === seen) return known.unedited;
   const library = readSongLibrary(song.library);
-  const source = library?.downloadedFrom;
+  const source = sourceOf(library);
   if (source === undefined || library?.publishedAs !== undefined) {
     answers.set(id, { seen, unedited: false });
     return false;
   }
   const unknown = { seen: '', unedited: false };
+  const receipt = library?.receipt;
+  if (receipt !== undefined) {
+    const own = await notesOf(song);
+    if (own === null) {
+      answers.set(id, unknown);
+      return null;
+    }
+    answers.set(id, { seen, unedited: own === receipt.notes });
+    return own === receipt.notes;
+  }
   if (service === null) {
     answers.set(id, unknown);
     return null;

@@ -88,6 +88,7 @@
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { savedForm, stampSaved } from '$lib/music/lastEditor';
   import { songService } from '$core/Services/SongService';
   import { fileService } from '$core/Services/FileService';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -307,6 +308,9 @@
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- the page's own address, with only its song changed
       if (next !== null) void goto(next, { shallow: true, replace: true, state: page.state });
     },
+    // A save through sync says who last edited the song in the very form it writes (lastEditor.ts)
+    stamp: (edited, serialized) =>
+      edited instanceof ComposedSong ? stampSaved(edited, serialized) : Promise.resolve(),
   });
   // The file MidiParser parses on mount. Seeded from the pending slot only when this page was
   // opened by a hand-off (?showMidi=true, ComposerImportRoute's navigation): that is the one moment
@@ -2172,7 +2176,8 @@
 
   /** `place` is where the prompt that named the song asked to keep it, when it asked. */
   async function addSong(songToAdd: ComposedSong | RecordedSong, place?: ChosenPlace) {
-    const id = await songsStore.addSong(songToAdd, place);
+    // An editor's save: the song as it is written says who last edited it and when (lastEditor.ts)
+    const id = await songsStore.addSong(songToAdd, place, await savedForm(songToAdd));
     songToAdd.id = id;
     return songToAdd;
   }
@@ -2223,7 +2228,9 @@
     const existingSong = await songService.getSongInfo(songToSave.id);
     if (existingSong) {
       songToSave.folderId = existingSong.song.folderId;
-      await writtenAsBegun(songToSave.history, () => songsStore.updateSong(songToSave));
+      await writtenAsBegun(songToSave.history, async () =>
+        songsStore.updateSong(songToSave, await savedForm(songToSave))
+      );
       console.log('song saved:', songToSave.name);
       changes = 0;
       midiPreviewLoaded = false;

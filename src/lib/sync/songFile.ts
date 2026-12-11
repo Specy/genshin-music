@@ -84,6 +84,22 @@ export function songContentKey(song: SerializedSong): string {
   return canonicalJson({ ...song, id: null, name: '', folderId: null, library: undefined });
 }
 
+/**
+ * The song's content as an import compares it with the songs on the device: as songContentKey, and
+ * also without its Last Editor and the dates it was created and last changed (songHistory.ts). A
+ * file of a song that is already here is that song whoever it names and whenever it says it was
+ * made: an export with the Last Editor off, or one from before these fields, is no second song.
+ * Sync goes by songContentKey: there the three fields are part of what a song is.
+ */
+export function songImportKey(song: SerializedSong): string {
+  return songContentKey({
+    ...song,
+    editedBy: undefined,
+    createdAt: undefined,
+    updatedAt: undefined,
+  });
+}
+
 /** Whether two songs hold the same thing beside their ID, name, folder and Song Library details. */
 export function sameContent(a: SerializedSong, b: SerializedSong): boolean {
   return songContentKey(a) === songContentKey(b);

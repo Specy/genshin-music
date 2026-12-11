@@ -8,8 +8,9 @@ import {effectiveTrackPitch, nominalToNumber, numberToButton} from "./noteIds";
 import {basepointDelta, migrateTrackNotes, rewriteForSwap, rewriteNumbersForBasepoint} from "./noteNumberTransforms";
 import type {InstrumentName} from "$core/types";
 import {RecordedSong} from "./RecordedSong";
-import {assertKnownSongVersion, type SerializedSong, Song} from "./Song.svelte";
-import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary";
+import {assertKnownSongVersion, type SerializedSong, Song, storedScalar} from "./Song.svelte";
+import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary"
+import {carryHistory, copyHistory, historyFields} from "./songHistory";
 import {InstrumentData, RecordedNote, type SerializedInstrumentData} from "./SongClasses";
 
 // VsrgSongKeys hoisted into $core/types.ts by Task 6 (BaseSettings.ts needs it before this file
@@ -254,16 +255,17 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         assertKnownSongVersion('vsrg', obj.version, VsrgSong.LATEST_VERSION)
         const song = Song.deserializeTo(new VsrgSong(obj.name), obj)
         song.initTracksForConstruction((obj.tracks ?? []).map(track => VsrgTrack.deserialize(track)))
-        song.audioSongId = obj.audioSongId ?? null
+        //storedScalar, not `??`: an object in a stored record must not reach a `$state` field
+        song.audioSongId = storedScalar(obj.audioSongId, null)
         song.trackModifiers = (obj.trackModifiers ?? []).map(modifier => VsrgTrackModifier.deserialize(modifier))
-        song.duration = obj.duration ?? 60000
-        song.keys = obj.keys ?? 4
+        song.duration = storedScalar(obj.duration, 60000)
+        song.keys = storedScalar(obj.keys, 4)
         //COPIED, not aliased: the argument is a parsed file, and installing its array as the live
         //`breakpoints` would leave the song and whatever still holds the payload writing to one
         //object. Not validated against `duration` here on purpose - see #installBreakpoints.
         song.breakpoints = [...(obj.breakpoints ?? [])]
-        song.difficulty = obj.difficulty ?? 5
-        song.snapPoint = obj.snapPoint ?? 1
+        song.difficulty = storedScalar(obj.difficulty, 5)
+        song.snapPoint = storedScalar(obj.snapPoint, 1)
         //everything the guard let through that is neither v3 nor v2 is a v1 file: the version
         //field was introduced WITH v2, so a legacy vsrg song carries none at all
         const version = obj.version === 3 ? 3 : obj.version === 2 ? 2 : 1
@@ -397,6 +399,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         const sourceGame = song.data.appName
         song.data.appName = target
         song.library = libraryOfCopy(song.library)
+        carryHistory(this, song, () => this.serialize())
         song.tracks.forEach(t => {
             const similar = findSimilarInstrument(sourceGame, t.instrument.name, target)
             //a swap, never a bare rename: the new game's instrument starts on its own default
@@ -838,6 +841,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
             difficulty: this.difficulty,
             snapPoint: this.snapPoint,
             ...libraryField(this.library),
+            ...historyFields(this),
         }
     }
 
@@ -872,6 +876,7 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         //construction-only one, because a clone is a song nobody is watching yet
         clone.initTracksForConstruction(this.tracks.map(track => track.clone()))
         clone.library = copySongLibrary(this.library)
+        copyHistory(this, clone)
         return clone
     }
 }

@@ -32,7 +32,9 @@
   import PlaceMenuRow from './music/PlaceMenuRow.svelte';
   import SelectMenuRow from './music/SelectMenuRow.svelte';
   import ShareMenuRow from './music/ShareMenuRow.svelte';
-  import DownloadMark from './music/library/DownloadMark.svelte';
+  import SongCredits from './music/library/SongCredits.svelte';
+  import { creditsOf } from '$lib/music/library/ownDownloads.svelte';
+  import { creditsLine } from '$lib/music/songCredits';
   import DownloadMenuRows from './music/library/DownloadMenuRows.svelte';
   import PublishMenuRow from './music/library/PublishMenuRow.svelte';
   import type { SurfaceName } from './shell/closesOnBack.svelte';
@@ -71,7 +73,11 @@
     onOpen: (event: MouseEvent) => void;
     openTooltip?: string;
     primaryAction?: { icon: Component; label: string; showLabel?: boolean; iconSize?: string };
-    quickActions?: Snippet<[open: (event: MouseEvent) => void]>;
+    /**
+     * The row's own buttons before its "...": given how a press opens the song (`open`) and how a
+     * button opens it in the Composer (`editInComposer`, as the menu's "Edit song" does).
+     */
+    quickActions?: Snippet<[open: (event: MouseEvent) => void, editInComposer: () => void]>;
     /**
      * A line under the name, inside the title (so a press on it opens the song too): what a page
      * shows of its songs beyond their names, such as the VSRG Player's level, lanes and best grade.
@@ -97,6 +103,9 @@
   const descriptionId = $props.id();
   const titleTooltip = $derived(primaryAction?.label ?? openTooltip);
   const isChart = $derived(song.type === 'vsrg');
+  // Whether the song has a row of pills under its name (SongCredits): a row with none is drawn as
+  // it was.
+  const credited = $derived(music.on && !isChart && creditsLine(creditsOf(song.id)) !== null);
   let isRenaming = $state(false);
   let draftName = $state('');
 
@@ -104,19 +113,38 @@
     if (!isRenaming) onOpen(event);
   }
 
-  function openComposer(event: MouseEvent) {
+  function goToComposer(id: string) {
+    void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Before the Composer opens the song: says that a recorded song opens composed, and, for a song
+   * changed on another device, asks for a version first and opens the song once one is picked.
+   * Answers whether the Composer may open it at once.
+   */
+  function beforeComposer(): boolean {
     const { id, name, type } = song;
     if (type === 'recorded')
       logger.warn(
         t('toast:converted_to_composed'),
         t('logs:converting_recorded_to_composed_warning')
       );
-    if (id === null || !mustPickFirst(id)) return;
-    event.preventDefault();
+    if (id === null || !mustPickFirst(id)) return true;
     void pickFirst(id, name).then((go) => {
-      if (go)
-        void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+      if (go) goToComposer(id);
     });
+    return false;
+  }
+
+  // The menu's "Edit song" is a link, which goes by itself unless a version is to be picked first.
+  function openComposer(event: MouseEvent) {
+    if (!beforeComposer()) event.preventDefault();
+  }
+
+  // A row's own button (quickActions) has no link, so it goes itself.
+  function editInComposer() {
+    const { id } = song;
+    if (id !== null && beforeComposer()) goToComposer(id);
   }
 
   function toggleRename() {
@@ -186,7 +214,7 @@
 
 {#snippet place()}
   <span class="song-place-slot">
-    <PlaceMark id={song.id} name={song.name} />
+    <PlaceMark id={song.id} name={song.name} tooltipPosition="right" />
   </span>
 {/snippet}
 
@@ -196,6 +224,7 @@
     isCurrent && 'song-row-current',
     showPlace && 'song-row-with-place',
     primaryAction?.showLabel && 'song-row-with-labeled-action',
+    credited && 'song-row-credited',
   ]}
   data-song-row={song.id ?? undefined}
 >
@@ -247,11 +276,8 @@
       </span>
     </button>
   {/if}
-  {#if music.on && !isChart}
-    <DownloadMark id={song.id} />
-  {/if}
   <div class="song-buttons-wrapper">
-    {@render quickActions?.(open)}
+    {@render quickActions?.(open, editInComposer)}
     {#if primaryAction}
       <SongActionButton
         class={['song-row-primary', primaryAction.showLabel && 'song-row-primary-with-label']}
@@ -352,6 +378,11 @@
       </FloatingDropdownRow>
     </FloatingDropdown>
   </div>
+  {#if music.on && !isChart && credited}
+    <!-- A second row of the card, under the name and the buttons: who the song is by and who
+         edited it. A press on it opens the song, as one on the name does (SongCredits). -->
+    <SongCredits id={song.id} onPress={open} />
+  {/if}
 </div>
 
 <style>
@@ -389,11 +420,6 @@
     }
   }
 
-  /* The box of the Download's tag on the row's top left corner (DownloadMark). */
-  .song-row {
-    position: relative;
-  }
-
   /* A row taller than its buttons (a name on two lines, a line of details under it) keeps its
      place mark and its buttons at its top, each in a band as tall as the buttons; a row of one
      line is that band, so they stand in its middle as before. The name is centred in the row's
@@ -427,6 +453,32 @@
 
   .song-row-title-text {
     min-width: 0;
+  }
+
+  /* A song with pills under its name (SongCredits): they are a second row of the card, as wide
+     as all of it, under the name and the buttons alike, drawn as the Song Library card's strip of
+     facts: a darker band under a line, out to the card's left, right and bottom edges, its bottom
+     corners the card's. The band starts as far under the buttons as the card's top padding is
+     above them (0.3125rem, App.css `.song-row`), and the pills sit that far inside it on its
+     sides and bottom, so they start where they did, and 1px less under its line, which counts
+     with it (user, 2026-12-11). The card's left padding is wider, for the name (0.625rem,
+     or 0.375rem with a place mark, above), which is what the band reaches back by. */
+  .song-row-credited {
+    flex-wrap: wrap;
+    row-gap: 0.3125rem;
+    --song-credits-indent: -0.625rem;
+    --song-credits-bleed: 0.3125rem;
+    --song-credits-pad: calc(0.3125rem - 1px) 0.3125rem 0.3125rem;
+    --song-credits-radius: var(--control-radius);
+  }
+
+  .song-row-credited.song-row-with-place {
+    --song-credits-indent: -0.375rem;
+  }
+
+  /* The open song's card is drawn in the secondary colour: its band a step darker than that. */
+  .song-row-credited.song-row-current {
+    --song-credits-fill: color-mix(in srgb, var(--secondary-darken-20) 50%, transparent);
   }
 
   .song-row-title-text-with-details {

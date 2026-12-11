@@ -10,7 +10,20 @@
  * code for the server's BAD_REQUEST. Each call can be refused by a limit of its own (limitCall). The
  * demo imports it behind import.meta.env.DEV, which a production build drops.
  */
-import { complexity, keyboardFit, songFacts, timedNotes, type SongFile } from '@specy/song-format';
+import { gunzipSync, gzipSync } from 'fflate';
+import {
+  complexity,
+  keyboardFit,
+  LIMITS,
+  makeReceiptKeyPair,
+  notesFingerprint,
+  RECEIPT_TEXT_REFUSED,
+  signLibraryReceipt,
+  songFacts,
+  type LibraryReceipt,
+  type ReceiptKey,
+  type ReceiptPrivateJwk,
+} from '@specy/song-format';
 import { ShareLinkId as ShareLinkIdSchema } from '@specy/specy-client/music';
 import {
   READER_PROOF_TOKEN_PREFIX,
@@ -24,6 +37,7 @@ import {
   type SharedSongNow,
 } from '../sync/standIn';
 import { STAND_IN_CHECK_TOKENS } from './library/readerCheck';
+import { trustReceiptKey } from './receipts';
 import { searchable, searchedWords } from './library/view';
 import {
   SONG_FILE_MAX_BYTES,
@@ -68,6 +82,7 @@ import {
   SONG_CATEGORIES,
   SONG_CATEGORIES_MAX,
   PUBLISHED_VERSIONS_MAX,
+  RECEIPTS_MAX,
   type CheckedTextField,
   type Game,
   type LengthRange,
@@ -164,6 +179,26 @@ const SHARE_LINK_NOT_FOUND = { ok: false, error: { code: 'SHARE_LINK_NOT_FOUND' 
 /** Whether an ID has the Contract's shape of a Share Link's (ShareLinkId). */
 const isShareLinkId = (id: string) => ShareLinkIdSchema.safeParse(id).success;
 
+/** The ID of the key the stand-in signs Library Receipts with (ADR 0027). */
+export const STAND_IN_RECEIPT_KEY_ID = 'stand-in-1';
+
+let standInReceiptKeys: Promise<{ readonly privateJwk: ReceiptPrivateJwk }> | null = null;
+
+/**
+ * The stand-in's own key pair, made the first time a stand-in signs and shared by every stand-in
+ * of the page, so that a receipt one of them signed checks under the others. Its public half is
+ * trusted by the App from then on (receipts.ts). The pair lives in memory alone, and this module
+ * is in no production build, so nothing signed with it is ever taken for the Song Library's.
+ */
+function receiptKeysOfStandIn(): Promise<{ readonly privateJwk: ReceiptPrivateJwk }> {
+  standInReceiptKeys ??= makeReceiptKeyPair().then(({ publicJwk, privateJwk }) => {
+    const key: ReceiptKey = { id: STAND_IN_RECEIPT_KEY_ID, origin: 'stand-in', jwk: publicJwk };
+    trustReceiptKey(key);
+    return { privateJwk };
+  });
+  return standInReceiptKeys;
+}
+
 interface HeldProfile {
   readonly id: string;
   accountName: string | null;
@@ -183,6 +218,8 @@ interface HeldProfile {
   links: readonly ProfileLink[];
   public: boolean;
   hiddenFor: ProfileHidingReason | null;
+  /** Whether the Last Editor is on for what leaves the person (ADR 0027): on until they turn it off. */
+  signsEdits: boolean;
 }
 
 interface HeldReview {
@@ -207,7 +244,7 @@ interface ReadFile {
   /** Null for a rhythm-game chart. */
   readonly facts: PublishedFacts | null;
   readonly fingerprint: string;
-  /** Whether it carries the format's `library` field, which no Published Song's file may. */
+  /** Whether it carries the format's `library` field or a Last Editor, which no Published Song's file may. */
   readonly remembersLibrary: boolean;
 }
 
@@ -220,6 +257,14 @@ interface HeldSong extends HeldText {
   readonly facts: PublishedFacts;
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly fingerprint: string;
+  /**
+   * Each version's Notes Fingerprint and when it was published (the server's published_version):
+   * what a Library Receipt of that version is made of, kept though only the current file is.
+   */
+  readonly versions: ReadonlyMap<
+    number,
+    { readonly fingerprint: string; readonly publishedAt: number }
+  >;
   readonly publishedAt: number;
   readonly updatedAt: number;
   readonly signedInDownloads: Set<string>;
@@ -356,26 +401,6 @@ export interface MusicAppStandIn extends MusicServiceStandIn {
    * `signedOut` without a sign-in; on the day of `at` too, among its Downloads by day, when given.
    */
   addDownloads(songId: string, signedIn: readonly string[], signedOut: number, at?: number): void;
-}
-
-/**
- * The notes of a song as an exact copy is measured (library/rules.ts, notesFingerprint): each note's
- * start from the first note, how long it is held and its Note Number from the octave of the lowest,
- * in order and each once. Not hashed: nothing here needs it short.
- */
-function notesFingerprint(song: SongFile): string {
-  const notes = timedNotes(song).map((note) => ({
-    timeMs: Math.round(note.timeMs),
-    durationMs: Math.round(note.durationMs),
-    key: note.key,
-  }));
-  const start = notes.reduce((first, note) => Math.min(first, note.timeMs), Infinity);
-  const lowest = notes.reduce((low, note) => Math.min(low, note.key), Infinity);
-  const octave = Number.isFinite(lowest) ? 12 * Math.floor(lowest / 12) : 0;
-  const lines = new Set(
-    notes.map((note) => `${note.timeMs - start}:${note.durationMs}:${note.key - octave}`)
-  );
-  return [...lines].sort().join(';');
 }
 
 function searchWords(search: string): readonly string[] {
@@ -701,6 +726,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       links: [],
       public: false,
       hiddenFor: null,
+      signsEdits: true,
     };
     profiles.set(id, made);
     return made;
@@ -776,6 +802,31 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
    * ID is on, or the sharer's Account is refused (suspended or Closed), as every public read leaves
    * out such an Account's songs.
    */
+  /**
+   * A Share Link's file as it is served (shares/flow.ts, readShareFile): while the sharer has the
+   * Last Editor off, without a Last Editor that names them; in every other case, and whenever the
+   * stored bytes do not unpack to a song, the bytes as stored.
+   */
+  function withoutSharersName(
+    bytes: Uint8Array<ArrayBuffer>,
+    account: string
+  ): Uint8Array<ArrayBuffer> {
+    if (profileOf(account).signsEdits) return bytes;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(gunzipSync(bytes)));
+      const song: unknown = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : parsed;
+      if (typeof song !== 'object' || song === null || !('editedBy' in song)) return bytes;
+      const editor = song.editedBy;
+      if (typeof editor !== 'object' || editor === null || !('id' in editor)) return bytes;
+      if (editor.id !== account) return bytes;
+      const { editedBy: _, ...rest } = song;
+      const served = Array.isArray(parsed) ? [rest] : rest;
+      return new Uint8Array(gzipSync(new TextEncoder().encode(JSON.stringify(served))));
+    } catch {
+      return bytes;
+    }
+  }
+
   function sharedNow(id: string): SharedSongNow | null {
     const now = sync.shareLinks.open(id);
     return now === null || refusals.has(now.account) ? null : now;
@@ -823,7 +874,16 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       public: held.public,
       hiddenFor: held.hiddenFor,
       handleChangeAfter: after === null ? null : new Date(after),
+      signsEdits: held.signsEdits,
+      shownAs: shownAsOf(held),
     };
+  }
+
+  /** How a public answer names the person now (publicAuthorOf): null while their profile is not public. */
+  function shownAsOf(held: HeldProfile): OwnProfile['shownAs'] {
+    if (!held.public || held.handle === null) return null;
+    const shown = publicAuthorOf(held.id);
+    return { handle: shown.handle, name: shown.displayName };
   }
 
   /**
@@ -909,8 +969,9 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
                 // A chart has none, and is not published: its kind is none of the published ones.
                 keyboardFit: read.song.type === 'vsrg' ? 0 : keyboardFit(read.song).percent,
               },
-        fingerprint: notesFingerprint(read.song),
-        remembersLibrary: read.song.library !== undefined,
+        fingerprint: await notesFingerprint(read.song),
+        // A Last Editor counts with it: the library's own files name nobody it did not sign for.
+        remembersLibrary: read.song.library !== undefined || read.song.editedBy !== undefined,
       },
     };
   }
@@ -1033,6 +1094,85 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       displayName: hidden ? null : (held.name ?? accountName),
       picture: hidden ? null : held.picture,
     };
+  }
+
+  /** A text as a receipt holds one (library/rules.ts): what the format refuses left out; null when nothing is left. */
+  function receiptText(text: string | null): string | null {
+    if (text === null) return null;
+    const cleaned = text
+      .replace(new RegExp(RECEIPT_TEXT_REFUSED.source, 'g'), '')
+      .slice(0, LIMITS.receiptTextLength);
+    return cleaned === '' ? null : cleaned;
+  }
+
+  function receiptAuthorOf(id: string): LibraryReceipt['author'] {
+    const shown = publicAuthorOf(id);
+    return { id, handle: shown.handle, name: receiptText(shown.displayName) };
+  }
+
+  /**
+   * What the Library Receipt of one version of a song says now (ADR 0027), naming its author as the
+   * library shows them: nothing for a song that is not shown, or a version it keeps nothing of.
+   */
+  function receiptToSign(
+    id: string,
+    version: number
+  ): Omit<LibraryReceipt, 'signature'> | undefined {
+    const song = shownSong(id);
+    const row = song?.versions.get(version);
+    const title = song === null ? null : receiptText(song.title);
+    if (song === null || row === undefined || title === null) return undefined;
+    const original = song.remixOf === null ? null : shownSong(song.remixOf);
+    const originalTitle = original === null ? null : receiptText(original.title);
+    return {
+      song: { id, version, title },
+      author: receiptAuthorOf(song.owner),
+      remixOf:
+        original === null || originalTitle === null
+          ? null
+          : { id: original.id, title: originalTitle, author: receiptAuthorOf(original.owner) },
+      publishedAt: song.publishedAt,
+      updatedAt: row.publishedAt,
+      signedAt: clock.now(),
+      notes: row.fingerprint,
+      key: STAND_IN_RECEIPT_KEY_ID,
+    };
+  }
+
+  /** What a receipt says apart from when it was signed, as one text to compare. */
+  const saidBy = (receipt: Omit<LibraryReceipt, 'signature'>) =>
+    JSON.stringify({ ...receipt, signedAt: 0 });
+
+  /** Each version's receipt as it was last signed, and what it said, by `id:version`. */
+  const lastSigned = new Map<
+    string,
+    { readonly said: string; readonly receipt: Promise<LibraryReceipt> }
+  >();
+
+  /** The Library Receipt of one version of a song, signed now: none where there is nothing to say. */
+  function receiptOf(id: string, version: number): Promise<LibraryReceipt | undefined> {
+    const toSign = receiptToSign(id, version);
+    if (toSign === undefined) return Promise.resolve(undefined);
+    const receipt = receiptKeysOfStandIn().then(({ privateJwk }) =>
+      signLibraryReceipt(toSign, privateJwk)
+    );
+    lastSigned.set(`${id}:${version}`, { said: saidBy(toSign), receipt });
+    return receipt;
+  }
+
+  /**
+   * The receipt that goes with a song's file: the version's as it was last signed, while that
+   * still says what the library shows, and one signed now otherwise. A file is read often and its
+   * receipt says the same each time, so the answer does not wait for a signature it already has,
+   * which keeps a read of a file as quick here as it was before a receipt came with it.
+   */
+  function receiptWithFile(id: string, version: number): Promise<LibraryReceipt | undefined> {
+    const toSign = receiptToSign(id, version);
+    if (toSign === undefined) return Promise.resolve(undefined);
+    const last = lastSigned.get(`${id}:${version}`);
+    return last !== undefined && last.said === saidBy(toSign)
+      ? last.receipt
+      : receiptOf(id, version);
   }
 
   function librarySongOf(song: HeldSong): LibrarySong {
@@ -1284,6 +1424,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           facts: file.facts,
           bytes: file.read.bytes,
           fingerprint: file.read.fingerprint,
+          versions: new Map([[1, { fingerprint: file.read.fingerprint, publishedAt: now }]]),
           publishedAt: now,
           updatedAt: now,
           signedInDownloads: new Set(),
@@ -1295,7 +1436,11 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         makePublic(me);
         return {
           ok: true,
-          value: { song: ownSongOf(song), author: { id: me.id, handle: me.handle ?? '' } },
+          value: {
+            song: ownSongOf(song),
+            author: { id: me.id, handle: me.handle ?? '' },
+            receipt: await receiptOf(song.id, song.version),
+          },
         };
       },
       async publishAgain(input) {
@@ -1344,6 +1489,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         if (held === null) return { ok: false, error: { code: 'PUBLISHED_SONG_NOT_FOUND' } };
         if (text.remixOf !== null && shownSong(text.remixOf) === null)
           return { ok: false, error: { code: 'REMIX_NOT_FOUND' } };
+        const writtenAt = clock.now();
         const song: HeldSong = {
           ...held,
           ...text,
@@ -1351,14 +1497,29 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           facts: read?.facts ?? held.facts,
           bytes: read?.read.bytes ?? held.bytes,
           fingerprint: read?.read.fingerprint ?? held.fingerprint,
-          updatedAt: clock.now(),
+          // A new file is a new version, with a row of its own; the text alone adds none.
+          versions:
+            read === null
+              ? held.versions
+              : new Map([
+                  ...held.versions,
+                  [
+                    held.version + 1,
+                    { fingerprint: read.read.fingerprint, publishedAt: writtenAt },
+                  ],
+                ]),
+          updatedAt: writtenAt,
         };
         songs.set(song.id, song);
         // A hidden song published again carries other notes, refused from its author too.
         if (song.state === 'hidden') refuseNotesOf(song);
         return {
           ok: true,
-          value: { song: ownSongOf(song), author: { id: me.id, handle: me.handle ?? '' } },
+          value: {
+            song: ownSongOf(song),
+            author: { id: me.id, handle: me.handle ?? '' },
+            receipt: await receiptOf(song.id, song.version),
+          },
         };
       },
       async takeDown({ id }) {
@@ -1552,6 +1713,13 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         if (!at.ok) return at;
         return { ok: true, value: ownProfileOf(at.me) };
       },
+      // That one value and nothing else: unlike `update`, it never makes the profile public.
+      async setSignsEdits({ signsEdits }) {
+        const at = signed('profile.setSignsEdits');
+        if (!at.ok) return at;
+        at.me.signsEdits = signsEdits;
+        return { ok: true, value: ownProfileOf(at.me) };
+      },
       async update(input) {
         const stop = gate('profile.update');
         if (stop !== null) return { ok: false, error: stop };
@@ -1691,7 +1859,27 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
                   };
           }
           const file = new File([song.bytes], `${id}.json.gz`, { type: 'application/gzip' });
-          return { ok: true, value: { id, version, file } };
+          return {
+            ok: true,
+            value: { id, version, file, receipt: await receiptWithFile(id, version) },
+          };
+        },
+        async receipts({ songs: asked }) {
+          const stop = gate('public.songs.receipts');
+          if (stop !== null) return { ok: false, error: stop };
+          if (asked.length < 1 || asked.length > RECEIPTS_MAX) return INPUT_REFUSED;
+          // One for each pair asked, each once, in the order asked: those of songs shown whose
+          // version the library keeps something of (reading/flow.ts, readReceipts).
+          const receipts: LibraryReceipt[] = [];
+          // eslint-disable-next-line svelte/prefer-svelte-reactivity -- this one answer's, never shown
+          const seen = new Set<string>();
+          for (const { id, version } of asked) {
+            if (seen.has(`${id}:${version}`)) continue;
+            seen.add(`${id}:${version}`);
+            const receipt = await receiptOf(id, version);
+            if (receipt !== undefined) receipts.push(receipt);
+          }
+          return { ok: true, value: { receipts } };
         },
         async versions({ ids }) {
           const stop = gate('public.songs.versions');
@@ -1745,7 +1933,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
           // Only the song's version now is there: one it moved on from is no file of the link's.
           const now = sharedNow(id);
           if (now === null || now.version !== version) return SHARE_LINK_NOT_FOUND;
-          const file = new File([now.bytes], `${now.song}.json.gz`, { type: 'application/gzip' });
+          const bytes = withoutSharersName(now.bytes, now.account);
+          const file = new File([bytes], `${now.song}.json.gz`, { type: 'application/gzip' });
           return { ok: true, value: { id, version, file } };
         },
       },
@@ -1939,6 +2128,7 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
         facts,
         bytes: got.read.bytes,
         fingerprint: got.read.fingerprint,
+        versions: new Map([[1, { fingerprint: got.read.fingerprint, publishedAt: at }]]),
         publishedAt: at,
         updatedAt: at,
         signedInDownloads: new Set(),
@@ -1948,6 +2138,8 @@ export function musicAppStandIn(options: MusicStandInOptions): MusicAppStandIn {
       };
       songs.set(song.id, song);
       makePublic(profileOf(seed.author));
+      // Signed as the song is added, as a publishing signs one, so that its file has it at hand.
+      await receiptOf(song.id, song.version);
       return song.id;
     },
     addReview(songId, profileId, scores) {

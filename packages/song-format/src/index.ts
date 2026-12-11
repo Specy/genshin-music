@@ -8,8 +8,13 @@ export {
   SNAP_POINTS,
   SONG_KINDS,
   VSRG_KEYS,
+  lastEditorSchema,
+  libraryReceiptSchema,
   songSchema,
   type ComposedSongFile,
+  type LastEditor,
+  type LibraryReceipt,
+  type ReceiptAuthor,
   type RecordedSongFile,
   type SongFile,
   type SongKind,
@@ -17,6 +22,25 @@ export {
   type TrackInstrument,
   type VsrgSongFile,
 } from './schema.ts';
+export { NOTES_FINGERPRINT_TAG, notesFingerprint } from './fingerprint.ts';
+export {
+  LAST_EDITOR_CHECKS,
+  LIBRARY_RECEIPT_KEYS,
+  RECEIPT_CHECKS,
+  checkLibraryReceipt,
+  lastEditorCheck,
+  libraryReceiptBytes,
+  makeReceiptKeyPair,
+  signLibraryReceipt,
+  songReceipt,
+  songSource,
+  type LastEditorCheck,
+  type ReceiptCheck,
+  type ReceiptKey,
+  type ReceiptPrivateJwk,
+  type ReceiptPublicJwk,
+  type UnsignedLibraryReceipt,
+} from './receipt.ts';
 export {
   songBpm,
   songFacts,
@@ -65,6 +89,17 @@ export {
   type PlayableNoteRef,
 } from './complexityLayout.ts';
 export { keyboardFit, keyboardFitFromRaw, type KeyboardFit } from './keyboardFit.ts';
-export { KEY_PATTERN, LIMITS, PITCHES, PUBLISHED_SONG_ID_PATTERN } from './limits.ts';
+export {
+  KEY_PATTERN,
+  LIMITS,
+  NOTES_FINGERPRINT_PATTERN,
+  PITCHES,
+  PROFILE_HANDLE_PATTERN,
+  PROFILE_ID_PATTERN,
+  PUBLISHED_SONG_ID_PATTERN,
+  RECEIPT_KEY_PATTERN,
+  RECEIPT_SIGNATURE_PATTERN,
+  RECEIPT_TEXT_REFUSED,
+} from './limits.ts';
 export { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
 export type { GameRules, InstrumentRule, ShapeRule } from './gameRules.ts';

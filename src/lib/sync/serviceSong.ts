@@ -16,10 +16,11 @@ import { songNameForService } from './rules';
  * service refused as no song is sent once more (SyncEngine.retryUnreadSongs, from SyncStore). It
  * names the format's versions, so that a new format retries them by itself, and a number to raise
  * whenever what this module does to a song changes. 1: songs went as stored. 2: songs go in the
- * current format.
+ * current format. 3: songs carry Library Receipts, a Last Editor and the dates they were created
+ * and last changed (ADR 0027), which a service from before refuses as fields it does not know.
  */
 export const UPLOAD_FORM = [
-  2,
+  3,
   ComposedSong.LATEST_VERSION,
   RecordedSong.LATEST_VERSION,
   VsrgSong.LATEST_VERSION,

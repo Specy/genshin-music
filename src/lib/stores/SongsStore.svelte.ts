@@ -79,10 +79,16 @@ class SongsStore {
   /**
    * `place` is where a prompt asked the song to go (askSongName), said again when sync could not
    * keep it there, or `'device'` for a song that defaults to this device (a Download from the Song
-   * Library); with none, sync's rule for no prompt applies.
+   * Library, an imported file); with none, sync's rule for no prompt applies. `serialized` is the
+   * song as it is written, when the caller took it already: an editor's save does, to say in it
+   * who last edited the song (music/lastEditor.ts, savedForm).
    */
-  addSong = async (song: Song, place?: AddedPlace) => {
-    const result = await songService.addSong(song.serialize());
+  addSong = async (
+    song: Song,
+    place?: AddedPlace,
+    serialized: SerializedSong = song.serialize()
+  ) => {
+    const result = await songService.addSong(serialized);
     const added = syncHooks.songAdded(result, place);
     if (place !== undefined && place !== 'device') sayNotKept(added);
     this.sync();
@@ -92,17 +98,16 @@ class SongsStore {
     await syncHooks.written(id, () => songService.renameSong(id, name), 'details');
     this.sync();
   };
-  updateSong = async (song: Song) => {
+  updateSong = async (song: Song, serialized: SerializedSong = song.serialize()) => {
     /*TODO this method causes syncing frequently with the composer auto save, it might be useful
         to only fetch from db every few times, maybe with a parameter, as to reduce the amount of db calls for syncing.
         while also possible to store the song in the current memory, but could cause issues of the song being out of sync with the db
         */
-    const serialized = song.serialize();
     const { id } = song;
     // A song never stored has nothing to be saved over: it is added, so that sync hears of it, and
     // keeps the id it was given, so that its next save writes over it.
     if (id === null) {
-      song.id = await this.addSong(song);
+      song.id = await this.addSong(song, undefined, serialized);
       return;
     }
     // What the song remembers of the Song Library stays as it is stored (updateEditedSong).
@@ -117,10 +122,13 @@ class SongsStore {
    * device; `seen`, the song as it is once written. With sync not running, or nothing seen, it is
    * updateSong.
    */
-  replaceSong = async (song: Song, seen: SongSeen | null) => {
+  replaceSong = async (
+    song: Song,
+    seen: SongSeen | null,
+    serialized: SerializedSong = song.serialize()
+  ) => {
     const { id } = song;
     if (id === null) return { written: false, seen: null };
-    const serialized = song.serialize();
     const done = await syncHooks.replacing(id, seen, () => songService.updateSong(id, serialized));
     if (done.written) this.showSaved(serialized);
     return done;

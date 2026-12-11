@@ -14,15 +14,8 @@
   import FloatingDropdownText from '../../utility/FloatingDropdownText.svelte';
   import FloatingDropdownIcon from '../../utility/FloatingDropdownIcon.svelte';
   import { floatingDropdown } from '../../utility/floatingDropdown';
-  import { logger } from '$stores/LoggerStore.svelte';
-  import { music } from '$lib/music/switch.svelte';
-  import {
-    downloadOf,
-    newerVersionOf,
-    readOwnDownloads,
-  } from '$lib/music/library/ownDownloads.svelte';
-  import { downloadAndSay, errorText } from '$lib/music/library/songActions';
-  import { forgetPublicReads } from '$lib/music/publicReadCache';
+  import { downloadOf, newerVersionOf } from '$lib/music/library/ownDownloads.svelte';
+  import { downloadingNewer, downloadNewerVersion } from '$lib/music/library/newerVersion.svelte';
   import { t } from '$i18n/binding.svelte';
 
   let { id }: { id: string | null } = $props();
@@ -30,37 +23,12 @@
   const menu = floatingDropdown();
   const source = $derived(downloadOf(id));
   const newer = $derived(newerVersionOf(id));
-  /** A press takes no other until the Download it started has settled. */
-  let busy = $state(false);
 
   function open(publishedId: string) {
     menu?.close();
     void gotoAfterSurfaceHistory(
       resolve('/[library=library]/song/[id]/[[slug]]', songRoute(publishedId))
     );
-  }
-
-  async function downloadNewer(publishedId: string) {
-    const service = music.service;
-    if (service === null || busy) return;
-    busy = true;
-    menu?.close();
-    try {
-      // The newer version, not the song as it was kept from an earlier read.
-      forgetPublicReads();
-      const got = await service.public.songs.get({ id: publishedId });
-      if (!got.ok) {
-        logger.error(t('toast:song_not_downloaded'), errorText(got.error));
-        return;
-      }
-      await downloadAndSay(service, got.value.song, 'new-version');
-      await readOwnDownloads();
-    } catch (error) {
-      console.error('library: the new version was not downloaded', error);
-      logger.error(t('library:no_answer'));
-    } finally {
-      busy = false;
-    }
   }
 </script>
 
@@ -71,10 +39,12 @@
     <FloatingDropdownText text={t('library_song:open_in_library')} />
   </FloatingDropdownRow>
   {#if newer !== null}
+    <!-- The same action as the row's own button (SongCredits): a press takes no other until the
+         Download it started has settled. -->
     <FloatingDropdownRow
       class="music-menu-row"
-      disabled={busy}
-      onclick={() => void downloadNewer(publishedId)}
+      disabled={downloadingNewer(publishedId)}
+      onclick={() => void downloadNewerVersion(publishedId, () => menu?.close())}
     >
       <FloatingDropdownIcon><IconCircleArrowUp /></FloatingDropdownIcon>
       <FloatingDropdownText text={t('library_song:download_new_version')} />

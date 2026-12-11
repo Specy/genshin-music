@@ -1,4 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
+import {rememberedOf} from './remembered'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A Published Song's page (src/lib/components/music/library/SongPage.svelte; the interface study,
@@ -184,7 +185,7 @@ async function openSong(id: string) {
 
 /** The person's songs Downloaded from the Published Song `id`. */
 async function copiesOf(id: string) {
-    return (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === id)
+    return (await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === id)
 }
 
 /** Opens the page's "⋯" and presses the row named `name`. */
@@ -528,7 +529,7 @@ describe('the actions', () => {
         expect(songs).toHaveLength(1)
         expect(songs[0].type).toBe('composed')
         expect(songs[0].name).toBe('Moonlit Path')
-        expect(songs[0].library).toEqual({downloadedFrom: {id: songId, version: 1}})
+        expect(rememberedOf(songs[0].library)).toEqual({downloadedFrom: {id: songId, version: 1}})
         expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${songs[0].id}`)
         expect(await downloads()).toBe(before + 1)
 
@@ -547,7 +548,7 @@ describe('the actions', () => {
         await vi.waitFor(async () => expect(await songService.getSongs()).toHaveLength(2))
         const made = (await songService.getSongs()).find(song => song.id !== mine)
         expect(made?.type).toBe('composed')
-        expect(made?.library).toEqual({downloadedFrom: {id: songId, version: 1}})
+        expect(rememberedOf(made?.library)).toEqual({downloadedFrom: {id: songId, version: 1}})
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
         expect(await downloads()).toBe(before + 2)
     })
@@ -609,7 +610,7 @@ describe('the actions', () => {
 })
 
 describe("one's own Published Song", () => {
-    it('with their song here, offers "View in my songs" for Download and "Edit a copy", and plays and practises their song', async () => {
+    it('with their song here, offers "View in my songs" for Download and Edit for "Edit a copy", and plays, practises and edits their song', async () => {
         harness = await startHarness({signedIn: true})
         const publishedId = (await seed(harness, [{title: 'Starfall Overture', author: ANA}]))['Starfall Overture']
         const mine = await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {publishedAs: {id: publishedId}}})
@@ -631,16 +632,22 @@ describe("one's own Published Song", () => {
         await vi.waitFor(() => expect(action('Approach').disabled).toBe(false))
         action('Approach').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/player', {state: {handedSong: {id: mine, mode: 'approaching'}}}))
+        // Edit opens their song itself in the composer: no copy made.
+        openAt(`/library/song/${publishedId}`)
+        await vi.waitFor(() => expect(action('Edit').disabled).toBe(false))
+        expect(action('Edit').getAttribute('aria-label')).toBe('Edit "Starfall Overture" in the Composer')
+        action('Edit').click()
+        await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${mine}`))
         expect(await songService.getSongs()).toHaveLength(1)
     })
 
-    it('with their Download of it from before, that is their song: "View in my songs", and "Publish again" opens the form for it as this song', async () => {
+    it('with their Download of it from before, that is their song: "View in my songs", and "Publish update" opens the form for it as this song', async () => {
         harness = await startHarness({signedIn: true})
         const publishedId = (await seed(harness, [{title: 'Starfall Overture', author: ANA}]))['Starfall Overture']
         const mine = await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {downloadedFrom: {id: publishedId, version: 1}}})
         await openSong(publishedId)
         await vi.waitFor(() => expect(button('View in my songs')).toBeTruthy())
-        pressMenu('Publish again').click()
+        button('Publish update').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${mine}&as=${publishedId}`, {replace: false, state: {publishOpenedInApp: true}}))
     })
 
@@ -657,7 +664,7 @@ describe("one's own Published Song", () => {
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())
         await settled()
         expect([...target.querySelectorAll('button')].some(one => text(one) === 'View in my songs')).toBe(false)
-        expect(() => pressMenu('Publish again')).toThrow()
+        expect([...target.querySelectorAll('button')].some(one => text(one) === 'Publish update')).toBe(false)
         // Their Download of their song of the other game: no new file can publish it again.
         await openSong(ids['Ported Tune'])
         await vi.waitFor(() => expect(button('Download again')).toBeTruthy())

@@ -62,8 +62,10 @@
     gap: 0.5rem 0.75rem;
     box-sizing: border-box;
     width: 100%;
-    /* At the column's foot when the content is short; the column's gap stands it off otherwise. */
-    margin-top: auto;
+    /* At the column's foot when the content is short; the column's gap stands it off otherwise. A
+       page with something of its own at the foot above it, such as the Song Library's footer
+       (PublishPage), sets --action-bar-lead to 0 and lets that take the room. */
+    margin-top: var(--action-bar-lead, auto);
     margin-bottom: calc(-1 * var(--page-foot));
     padding: var(--bar-pad) var(--bar-pad) calc(var(--bar-pad) + var(--bar-safe)) 1rem;
   }

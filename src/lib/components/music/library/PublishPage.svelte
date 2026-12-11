@@ -40,11 +40,12 @@
   import PageHeader from './PageHeader.svelte';
   import PanelCard from '$cmp/layout/PanelCard.svelte';
   import StickyActionBar from './StickyActionBar.svelte';
+  import LibraryFooter from './LibraryFooter.svelte';
   import { authorName } from './LibrarySongRow.svelte';
   import { songPageOf, songRoute } from '$lib/music/library/addresses';
   import { songService } from '$core/Services/SongService';
   import type { SerializedSong } from '$core/Songs/Song.svelte';
-  import { readSongLibrary } from '$core/Songs/songLibrary';
+  import { readLibraryReceipt, readSongLibrary, sourceOf } from '$core/Songs/songLibrary';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { accountStore } from '$stores/AccountStore.svelte';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -383,7 +384,7 @@
     if (!publishable(song.type)) return { kind: 'chart' };
     const facts = workedOutFacts(song);
     const remembered = readSongLibrary(song.library);
-    const from = remembered?.downloadedFrom?.id ?? null;
+    const from = sourceOf(remembered)?.id ?? null;
     // A Download that remembers no Published Song of its own, chosen to be published again as the
     // Published Song it came from (from that song's "⋯", or its page): the person's own song back,
     // from before a Download of one's own remembered being published as it, once the service says
@@ -611,7 +612,13 @@
         if (alive) sending = false;
         return;
       }
-      await rememberPublished(asked.songId, asked.name, got.value.song.id, withFile);
+      await rememberPublished(
+        asked.songId,
+        asked.name,
+        got.value.song.id,
+        withFile,
+        readLibraryReceipt(got.value.receipt)
+      );
       if (asked.account !== null) publishedSongsChanged(asked.account);
       if (!alive) return;
       if (asked.request !== request) {
@@ -644,6 +651,8 @@
       error.code === 'ALREADY_IN_LIBRARY' &&
       error.own &&
       asked.published === null &&
+      // The service says the song is already the person's, with no receipt: the song remembers
+      // being published as it, and gets its receipt when its row is next listed (receiptRefresh).
       (await rememberPublished(asked.songId, asked.name, error.song));
     if (alive) sending = false;
     if (!still()) return;
@@ -695,7 +704,7 @@
   }
 
   /**
-   * "Publish again" for the song the library already has as the person's own, which their song now
+   * "Publish update" for the song the library already has as the person's own, which their song now
    * remembers: the page reads it again as publishing again, keeping what was typed.
    */
   function publishAgainInstead(published: string) {
@@ -850,6 +859,11 @@
   });
 
   const problemId = (field: string) => `${id}-${field}-problem`;
+
+  /** Whether the page shows its bar (actionBar), which places the footer above itself. */
+  const barShown = $derived(
+    shown.kind === 'loading' || shown.kind === 'pick' || (shown.kind === 'form' && form !== null)
+  );
 </script>
 
 <svelte:window
@@ -898,6 +912,9 @@
       : published === null
         ? t('publish:publish')
         : t('publish:publish_again')}
+  <!-- The library's footer above the bar, so that the bar is the page's last part and stands on
+       the window's bottom edge on a short page too (the user, 2026-12-10). -->
+  <LibraryFooter />
   <StickyActionBar label={main}>
     {#snippet status()}
       <!-- Offline, the bar says why its Publish cannot be pressed, beside it and in sight. -->
@@ -1451,11 +1468,16 @@
     </div>
     {@render actionBar(shown.song.name, published)}
   {/if}
+  {#if !barShown}
+    <LibraryFooter />
+  {/if}
 </div>
 
 <style>
-  /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar). */
+  /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar),
+     the library's footer over it taking the room above (its own auto margin, the bar's set off). */
   .publish-page {
+    --action-bar-lead: 0;
     display: flex;
     flex: 1;
     flex-direction: column;

@@ -33,6 +33,7 @@
   import IconTriangleAlert from '~icons/lucide/triangle-alert';
   import Card from '../layout/Card.svelte';
   import AppButton from '../inputs/AppButton.svelte';
+  import Switch from '../inputs/Switch.svelte';
   import BannerArt from '../theme/BannerArt.svelte';
   import PanelCard from '$cmp/layout/PanelCard.svelte';
   import ProfilePicture from './ProfilePicture.svelte';
@@ -100,6 +101,19 @@
     | { readonly kind: 'limited'; readonly retryAfterSeconds: number }
     | { readonly kind: 'signed-out' }
     | { readonly kind: 'failed' };
+
+  /** Whether the last change of the Last Editor setting was not taken, until the next one. */
+  let lastEditorFailed = $state(false);
+
+  /**
+   * Turns the Last Editor on or off for what leaves the person (ADR 0027): the switch shows what
+   * the profile the service answers says, so a change that was not taken leaves it where it was.
+   */
+  async function setLastEditor(on: boolean) {
+    lastEditorFailed = false;
+    const answer = await accountStore.setSignsEdits(on);
+    if (answer === null || !answer.ok) lastEditorFailed = true;
+  }
 
   let exportingSession = $state<number | null>(null);
   let failedExport = $state.raw<{
@@ -551,6 +565,21 @@
           </p>
         {:else if exportFailure?.kind === 'failed'}
           <p class="account-warning" role="alert">{t('account:download_music_data_error')}</p>
+        {/if}
+      </PanelCard>
+    {/if}
+
+    {#if profile !== null && music.on && music.signedIn}
+      <PanelCard title={t('account:last_editor_title')} divided={false}>
+        <div class="account-setting">
+          <div class="account-setting-text">
+            <span class="account-setting-label">{t('account:last_editor_switch')}</span>
+            <p>{t('account:last_editor_description')}</p>
+          </div>
+          <Switch checked={profile.signsEdits} onchange={(on) => void setLastEditor(on)} />
+        </div>
+        {#if lastEditorFailed}
+          <p class="account-warning" role="alert">{t('account:last_editor_error')}</p>
         {/if}
       </PanelCard>
     {/if}

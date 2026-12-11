@@ -66,6 +66,15 @@ export const LIMITS = {
    * what its Contract allows (PublishedSongVersion).
    */
   publishedSongVersion: Number.MAX_SAFE_INTEGER,
+  /**
+   * A text inside a Library Receipt or a Last Editor: a Published Song's title, a person's name.
+   * The Contract holds a title to 100 characters and a profile's own name to 40, and an Account's
+   * name is the Platform's to bound; a song's own name length is taken here, as more than any.
+   */
+  receiptTextLength: 255,
+  /** A music profile's ID and its handle: the lengths the Contract allows (ProfileId, ProfileHandle). */
+  profileIdLength: 64,
+  profileHandleLength: 64,
 } as const;
 
 /**
@@ -84,3 +93,33 @@ export const PUBLISHED_SONG_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
  * leading letter excludes names such as `__proto__` and `-x`. Length is capped by LIMITS.keyLength.
  */
 export const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+/**
+ * The shape of a music profile's public ID, as the music App Service's Contract has it (ProfileId).
+ * Kept the same by hand, like PUBLISHED_SONG_ID_PATTERN.
+ */
+export const PROFILE_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** The shape of a music profile's handle, as the Contract has it (ProfileHandle). */
+export const PROFILE_HANDLE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * A Notes Fingerprint (fingerprint.ts): its tag, then the SHA-256 of the notes in base64url, which
+ * is 43 characters. A new way of timing notes gets a new tag, and a new pattern beside this one.
+ */
+export const NOTES_FINGERPRINT_PATTERN = /^notes-v1:[A-Za-z0-9_-]{43}$/;
+
+/** The ID of a key a Song Library signs receipts with: short, lower case, safe in any log. */
+export const RECEIPT_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+/** A receipt's signature: the 64 bytes of an ECDSA P-256 signature in base64url, 86 characters. */
+export const RECEIPT_SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
+
+/**
+ * What a text inside a receipt may not hold: a character below U+0020, U+007F, or half of a
+ * surrogate pair on its own. With these refused, the bytes a receipt signs (receipt.ts) need no
+ * escape beyond `"` and `\`, so a reader in any language writes them the same.
+ */
+export const RECEIPT_TEXT_REFUSED =
+  // eslint-disable-next-line no-control-regex -- the control characters are what it refuses
+  /[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;

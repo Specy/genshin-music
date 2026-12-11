@@ -110,6 +110,33 @@
   overflow-wrap: anywhere;
 }
 
+/* One setting of the account: what it does on the left, in a label and one line under it, and its
+   switch on the right, level with the label. */
+.account-page .account-setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.account-page .account-setting-text {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-page .account-setting-label {
+  font-weight: 600;
+}
+
+.account-page .account-setting-text p {
+  margin: 0;
+  color: var(--text-quiet);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
 .account-page .account-data-option p {
   margin: 0;
   color: var(--text-quiet);

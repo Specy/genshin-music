@@ -239,13 +239,20 @@ export class ListenPlayback {
     return clamp(at, songS, Math.max(songS, last));
   }
 
+  /** Whether it waits at the end of the part played, as it does once that part ended (finish). */
+  get atEnd(): boolean {
+    return this.anchor === null && this.pausedAtS >= this.endS - EDGE_S;
+  }
+
   /**
-   * Plays from `fromS`, by default where it was paused, kept inside the part played. Answers false,
-   * playing nothing, when nothing is left to sound from there: no note starts at or after it before
-   * the part ends and no held note is still held there, as at the very end.
+   * Plays from `fromS`, by default where it was paused, or from the part's start again when it
+   * waits at its end, kept inside the part played. Answers false, playing nothing, when nothing is
+   * left to sound from there: no note starts at or after it before the part ends and no held note
+   * is still held there, as at the very end.
    */
-  play(fromS: number = this.pausedAtS): boolean {
-    return this.playAt(fromS, this.audio.now() + START_MARGIN_S);
+  play(fromS?: number): boolean {
+    const from = fromS ?? (this.atEnd ? this.startS : this.pausedAtS);
+    return this.playAt(from, this.audio.now() + START_MARGIN_S);
   }
 
   /**
@@ -367,6 +374,12 @@ export class ListenPlayback {
     this.pausedAtS = this.startS;
   }
 
+  /** Stops, and waits at the end of the part played: play then starts it again from its start. */
+  finish(): void {
+    this.halt();
+    this.pausedAtS = this.endS;
+  }
+
   /**
    * Stops handing notes to the audio clock from `atAudioS` on: those handed over for then or later
    * are taken back, while what starts before it, and what sounds, rings on. For a caller keeping a
@@ -382,12 +395,15 @@ export class ListenPlayback {
     this.audio.retract(atAudioS);
   }
 
-  /** The run reached its end: a part that loops starts again, anything else is finished. */
+  /**
+   * The run reached its end: a part that loops starts again, anything else is finished, and waits
+   * at its end.
+   */
   private ended(): void {
     this.anchor = null;
     this.run = null;
-    this.pausedAtS = this.startS;
     if (this.shape.loop && this.play(this.startS)) return;
+    this.pausedAtS = this.endS;
     this.onFinished();
   }
 

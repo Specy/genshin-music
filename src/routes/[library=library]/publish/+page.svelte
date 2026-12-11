@@ -7,7 +7,6 @@
   import PageHeading from '$cmp/shell/PageHeading.svelte';
   import NotFound from '$cmp/shell/NotFound.svelte';
   import PublishPage from '$cmp/music/library/PublishPage.svelte';
-  import LibraryFooter from '$cmp/music/library/LibraryFooter.svelte';
   import { music, musicStarting } from '$lib/music/switch.svelte';
   import { t } from '$i18n/binding.svelte';
 
@@ -26,8 +25,8 @@
       description={t('publish:page_description', { app: game.display.name })}
     />
     <PageHeading text={t('publish:page_title')} />
+    <!-- Its footer is its own, above its bar (PublishPage). -->
     <PublishPage />
-    <LibraryFooter />
   </DefaultPage>
 {:else}
   <NotFound />

@@ -6,6 +6,7 @@ import {inMemoryDevice} from '../src/lib/sync/device'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {inTabLock} from '../src/lib/sync/tabs'
 import {buildComposedSong} from './builders'
+import {editorsOff, signsEdits, withoutEditorsOff} from '$core/Services/editorIdentity'
 import {game as currentGame} from '$game'
 
 // The store of who is signed in (src/lib/stores/AccountStore.svelte.ts), against the stand-in and a
@@ -284,6 +285,41 @@ describe('AccountStore', () => {
         standIn.service.profile.get = real
         await store.load(0)
         expect(store.ownProfile?.name).toBe('Ana K.')
+    })
+
+    it('keeps on the device the Last Editor setting a change answered when a read that set out before it comes back after', async () => {
+        globalThis.localStorage?.clear()
+        const {standIn, store} = await setup()
+        expect(signsEdits(ANA.id)).toBe(true)
+        const real = standIn.service.profile.get
+        let release: () => void = () => {}
+        const held = new Promise<void>(resolve => { release = resolve })
+        standIn.service.profile.get = async () => {
+            const found = await real()
+            await held
+            return found
+        }
+        const reading = store.load(0)
+        expect((await store.setSignsEdits(false))?.ok).toBe(true)
+        expect(editorsOff().has(ANA.id)).toBe(true)
+        // The read that set out while the setting was on comes back: it puts nothing back.
+        release()
+        await reading
+        expect(store.ownProfile?.signsEdits).toBe(false)
+        expect(editorsOff().has(ANA.id)).toBe(true)
+        // So a file for another person still leaves them out, signed in and after signing out.
+        const named = {editedBy: {id: ANA.id, notes: `notes-v1:${'A'.repeat(43)}`}}
+        expect(withoutEditorsOff(named)).not.toHaveProperty('editedBy')
+        await store.signOut()
+        expect(store.state.kind).toBe('signed-out')
+        expect(withoutEditorsOff(named)).not.toHaveProperty('editedBy')
+        // Turned on again by a read that sets out after: taken as it comes.
+        standIn.service.profile.get = real
+        standIn.signInAs(ANA)
+        await store.refresh()
+        await store.load(0)
+        expect((await store.setSignsEdits(true))?.ok).toBe(true)
+        expect(withoutEditorsOff(named)).toHaveProperty('editedBy')
     })
 
     it('keeps what the return from the accounts site said, for a page to say', async () => {

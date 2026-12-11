@@ -487,10 +487,13 @@ export class ListenStore {
     };
   }
 
-  /** The end of the song, or of the part it plays: it waits at its start, paused, with its instruments kept. */
+  /**
+   * The end of the song, or of the part it plays: it waits there, paused, with its instruments kept,
+   * and play starts it again from the start (ListenPlayback.play).
+   */
   private finished(run: number): void {
     if (run !== this.run || this.current === null) return;
-    this.playback?.stop();
+    this.playback?.finish();
     this.tick(false);
     this.current = { ...this.current, phase: 'paused', positionS: this.playback?.position() ?? 0 };
   }

@@ -112,6 +112,10 @@ _Avoid_: keyboard layout (overloaded with Label Set and user keybinds)
 How much of a song one keyboard can play: the largest share of its counted notes that a single instrument of the game, set to a single Basepoint, has a key for. Derived from the audible Tracks as Complexity is (Mute and Solo obeyed, Stranded Notes left out) — never authored or stored in the song file. A note of a Pitched Button fits wherever a Pitched Button sounds its Note Number, so Tracks on different instruments fit together while their notes stay on keys one keyboard holds, and a song moved whole to another Basepoint fits as it did. A note of an Assigned Button fits only its own Track's instrument at that Track's Basepoint: its number is an identity, never a pitch. A Track on an instrument with no Pitched Button (a drum, an SFX pad) is accompaniment, left uncounted while the song has any other note. A song that fits whole (100%) can be played by one person on one instrument.
 _Avoid_: range, playable range (overloaded — see Addressable Span and Editable Zone), coverage
 
+**Last Editor**:
+The person a song names as the last to change its notes while signed in: their profile's ID, with the handle and display name their public profile showed then, and the Notes Fingerprint (the Song Library's measure of the same notes) of the notes as they left them. It is unsigned, so always a claim, and it is never cleared: notes that no longer match its fingerprint read as changed since.
+_Avoid_: author (the Song Library's word for whoever published a song), creator, owner, edited by (the field's working name)
+
 ### Composer Views
 
 **Pro View**:

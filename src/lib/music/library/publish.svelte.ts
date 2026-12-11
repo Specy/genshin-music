@@ -17,6 +17,7 @@ import {
   libraryAfterPublishing,
   libraryOfCopy,
   readSongLibrary,
+  type LibraryReceipt,
   type SongLibrary,
 } from '$core/Songs/songLibrary';
 import { songsStore } from '$stores/SongsStore.svelte';
@@ -248,13 +249,15 @@ export function textOf(form: PublishForm): PublishedText {
 
 /**
  * The person's song as it is sent: a copy in the current format, whatever format the device keeps
- * it in (ADR-0024), carrying nothing that is theirs alone. No `library` field, which no Published
- * Song's file may carry (FILE_REMEMBERS_LIBRARY), and none of the device's own ID or folder. The
- * person's song itself is not touched.
+ * it in (ADR-0024), carrying nothing that is theirs alone. No `library` field and no Last Editor,
+ * which no Published Song's file may carry (FILE_REMEMBERS_LIBRARY): the Song Library's own files
+ * name nobody it did not sign for (ADR 0027). None of the device's own ID or folder. The dates the
+ * song was created and last changed stay. The person's song itself is not touched.
  */
 export function publishedCopyOf(song: SerializedSong): SerializedSong {
   const copy: SerializedSong = { ...inCurrentFormat(song), id: null, folderId: null };
   delete copy.library;
+  delete copy.editedBy;
   return copy;
 }
 
@@ -442,17 +445,19 @@ async function rememberOf(
 
 /**
  * The person's song `songId`, named `name`, remembers that it was published, or published again,
- * as `publishedId`: `withFile` false when it was published again with its text alone
- * (libraryAfterPublishing). Answers whether it does.
+ * as `publishedId`, with the Library Receipt the service answered, when it answered one: `withFile`
+ * false when it was published again with its text alone (libraryAfterPublishing). Answers whether
+ * it does.
  */
 export function rememberPublished(
   songId: string,
   name: string,
   publishedId: string,
-  withFile = true
+  withFile = true,
+  receipt?: LibraryReceipt
 ): Promise<boolean> {
   return rememberOf(songId, name, (library) =>
-    libraryAfterPublishing(library, publishedId, withFile)
+    libraryAfterPublishing(library, publishedId, withFile, receipt)
   );
 }
 
@@ -558,13 +563,13 @@ export async function takeDown(
 
 /**
  * The Published Song each of the person's songs remembers it was published as, by the song's ID:
- * what the rows of the Songs panels read to offer "Publish again".
+ * what the rows of the Songs panels read to offer "Publish update".
  */
 export const publishedBySong = new SvelteMap<string, string>();
 /**
  * The person's songs as the question of which one stands for a Published Song reads them
  * (songFor.ts), in the order they are listed, as last read with publishedBySong: what the "⋯" of
- * their own Published Songs reads to offer "Publish again".
+ * their own Published Songs reads to offer "Publish update".
  */
 export const songMemories = new (class {
   list = $state.raw<readonly SongMemory[]>([]);

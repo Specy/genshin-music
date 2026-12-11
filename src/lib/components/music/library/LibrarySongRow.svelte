@@ -67,7 +67,7 @@
    * that every fact stands at the same place on every row. A new song with too few Reviews
    * (isNewSong) wears the "New" tag across its top edge. Where the row is given
    * `onPlay` its button plays the song where the row is, without a listen, and `onTitle` makes the
-   * title play it too, marked with a note; otherwise they are Listen and a link to the song's page.
+   * title play it too; otherwise they are Listen and a link to the song's page.
    * A song the person already has from it shows a check in the place of Download, which opens
    * their song in the Player. In a narrow row the artist and the Complexity's word give way. On a
    * phone the play button is smaller, with room round it, as the song card's; Download stands as
@@ -80,7 +80,7 @@
   import IconSpinner from '~icons/fa6-solid/spinner';
   import type { Component } from 'svelte';
   import IconPlay from '~icons/fa6-solid/play';
-  import IconMusic from '~icons/fa6-solid/music';
+  import IconPause from '~icons/fa6-solid/pause';
   import AppLink from '../../AppLink.svelte';
   import Tooltip from '../../utility/Tooltip.svelte';
   import { hasTooltip } from '../../utility/tooltip';
@@ -105,6 +105,7 @@
     onTitle,
     onPlay,
     playing = false,
+    playback = null,
     picked,
     unavailable = null,
     withAuthor = true,
@@ -128,6 +129,11 @@
     onPlay?: (song: LibrarySong) => void;
     /** Whether the song `onPlay` asked for is loading. */
     playing?: boolean;
+    /**
+     * Whether the Player is running this row's song, playing or paused: its play button is then in
+     * the accent colour, a pause while it plays, and `onPlay` pauses or resumes it. Null otherwise.
+     */
+    playback?: 'playing' | 'paused' | null;
     /**
      * What `onPlay`, `onTitle` and `onOpen` do where it is not playing the song (the Sheet
      * Visualizer's tab shows its sheet): its icon, its word under the pointer, and the name of its
@@ -181,15 +187,31 @@
     {#if onPlay !== undefined}
       <button
         type="button"
-        class={['library-row-listen', 'library-row-play', hasTooltip(true)]}
+        class={[
+          'library-row-listen',
+          'library-row-play',
+          { 'library-row-play-current': playback !== null },
+          hasTooltip(true),
+        ]}
         {...READS_FILE_MARK}
-        aria-label={picked?.name(song.title) ??
-          t('library_reading:play_song', { song_name: song.title })}
+        aria-label={playback === 'playing'
+          ? t('common:pause')
+          : playback === 'paused'
+            ? t('common:play')
+            : (picked?.name(song.title) ??
+              t('library_reading:play_song', { song_name: song.title }))}
         onclick={() => onPlay(song)}
       >
-        {#if playing}<IconSpinner class="listen-spinner" />{:else if picked}<picked.icon
-          />{:else}<IconPlay />{/if}
-        <Tooltip style="left:0;white-space:nowrap">{picked?.label ?? t('common:play')}</Tooltip>
+        {#if playing}<IconSpinner
+            class="listen-spinner"
+          />{:else if playback === 'playing'}<IconPause
+            class="library-row-pause"
+          />{:else if picked}<picked.icon />{:else}<IconPlay />{/if}
+        <Tooltip style="left:0;white-space:nowrap"
+          >{playback === 'playing'
+            ? t('common:pause')
+            : (picked?.label ?? t('common:play'))}</Tooltip
+        >
       </button>
     {:else}
       <ListenButton song={request} round readsFile class="library-row-listen" />
@@ -203,14 +225,7 @@
             {...READS_FILE_MARK}
             aria-label={picked?.name(song.title) ??
               t('library_reading:play_song', { song_name: song.title })}
-            onclick={() => onTitle(song)}
-            >{#if picked}<picked.icon
-                class="library-row-title-icon"
-                aria-hidden="true"
-              />{:else}<IconMusic
-                class="library-row-title-icon"
-                aria-hidden="true"
-              />{/if}{song.title}</button
+            onclick={() => onTitle(song)}>{song.title}</button
           >
         {:else}
           <AppLink class="library-row-title" href={songPageOf(song)}>{song.title}</AppLink>
@@ -336,7 +351,8 @@
     --listen-round-size: 2.75rem;
     --library-row-title: 1.0625rem;
     --library-row-meta: 0.84375rem;
-    --library-row-strip-pad: 0.4375rem 0.75rem;
+    /* 1px less above the facts than below them, the line over them counted in (user, 2026-12-11) */
+    --library-row-strip-pad: calc(0.4375rem - 1px) 0.75rem 0.4375rem;
     --library-row-strip-size: 0.84375rem;
     --library-row-radius: var(--radius-card);
     container: library-row / inline-size;
@@ -364,7 +380,7 @@
       --listen-round-size: 2.25rem;
       --library-row-title: 0.96875rem;
       --library-row-meta: 0.78125rem;
-      --library-row-strip-pad: 0.1875rem 0.625rem;
+      --library-row-strip-pad: calc(0.1875rem - 1px) 0.625rem 0.1875rem;
       --library-row-strip-size: 0.78125rem;
       --library-row-radius: 0.625rem;
     }
@@ -410,8 +426,15 @@
   }
 
   /* The play triangle's weight is left of its box: nudged so that it looks centred in the circle. */
-  .library-row-play :global(svg:not(.listen-spinner)) {
+  .library-row-play :global(svg:not(.listen-spinner, .library-row-pause)) {
     margin-left: 0.15rem;
+  }
+
+  /* The row whose song the Player is running: filled with the accent, as the Player's own main
+     button, so that the song playing is found in the list at a glance. */
+  .library-row-play-current {
+    background-color: var(--accent);
+    color: var(--accent-text);
   }
 
   /* The row's own spinners turn by themselves: a row may be shown with no Listen button, whose
@@ -473,14 +496,6 @@
     text-align: start;
     white-space: nowrap;
     cursor: pointer;
-  }
-
-  /* A note before the title: pressing it plays the song on the Player's keyboard. */
-  .library-row-title-play :global(.library-row-title-icon) {
-    margin-right: 0.35rem;
-    color: var(--icon-color);
-    font-size: 0.8em;
-    vertical-align: -0.05em;
   }
 
   /* The original artist gives its room first, the title last. */

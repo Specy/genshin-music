@@ -1,6 +1,7 @@
 <script lang="ts">
   import RailIcon from '$cmp/menu/RailIcon.svelte';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
+  import { songsPanelReveal } from './songsPanelReveal.svelte';
   import type { ClassValue } from 'svelte/elements';
   import MenuSidebar from '../menu/MenuSidebar.svelte';
   import MenuButton from '../menu/MenuButton.svelte';
@@ -60,6 +61,27 @@
       },
     });
     return () => action.destroy?.();
+  });
+
+  // A song asked to be shown in the panel ("View in my songs", songsPanelReveal): the panel opens on
+  // its Songs tab, which shows it. Closed, the panel forgets it, so that asking again shows it again.
+  $effect(() => {
+    if (!songs) return;
+    songsPanelReveal.panels += 1;
+    return () => {
+      songsPanelReveal.panels -= 1;
+      songsPanelReveal.request = null;
+    };
+  });
+  $effect(() => {
+    if (!songs || songsPanelReveal.request === null) return;
+    untrack(() => {
+      current = 'Songs';
+      open = true;
+    });
+  });
+  $effect(() => {
+    if (!open) untrack(() => (songsPanelReveal.request = null));
   });
 
   function loadSongsPanel() {
@@ -163,7 +185,7 @@
   <MenuPanelWrapper surface="library.menu">
     <MenuPanel id="Songs">
       {#await loadSongsPanel() then panel}
-        <panel.default />
+        <panel.default revealSong={songsPanelReveal.request} />
       {/await}
     </MenuPanel>
   </MenuPanelWrapper>

@@ -29,6 +29,9 @@
   import PlayerSongRow from './PlayerSongRow.svelte';
   import { downloadSongFile, downloadSongsBackup } from './playerSongFiles';
 
+  /** A song to show: its folder opened, its row centred and lit ("View in my songs", songsPanelReveal). */
+  let { revealSong = null }: { revealSong?: { readonly id: string } | null } = $props();
+
   async function createFolder() {
     const name = await asyncPrompt(t('question:enter_folder_name'), true, {
       placeholder: t('question:folder_name_placeholder'),
@@ -64,6 +67,7 @@
   onCreateFolder={createFolder}
   SongComponent={PlayerSongRow}
   selectable
+  {revealSong}
   componentProps={{
     folders: folderStore.folders,
     currentSongId: null,

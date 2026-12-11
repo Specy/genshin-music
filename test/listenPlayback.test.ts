@@ -74,7 +74,7 @@ function playbackOf(song: RecordedSong = songOf(), hitS = 0) {
 }
 
 describe('a listen', () => {
-    it('plays every note at its time on the audio clock, then ends at its start', () => {
+    it('plays every note at its time on the audio clock, then waits at its end, and plays from its start again', () => {
         const {playback, sounds, advanceTo, finished} = playbackOf()
         expect(playback.durationS).toBe(3)
         expect(playback.play()).toBe(true)
@@ -83,7 +83,13 @@ describe('a listen', () => {
         expect(sounds.map(sound => sound.at)).toEqual([0.1, 0.6, 1.1, 3.1])
         expect(finished()).toBe(1)
         expect(playback.playing).toBe(false)
+        expect(playback.atEnd).toBe(true)
+        expect(playback.position()).toBe(3)
+        // Play at the end starts it again from the start.
+        expect(playback.play()).toBe(true)
         expect(playback.position()).toBe(0)
+        advanceTo(10)
+        expect(sounds.slice(4).map(sound => sound.at)).toEqual([5.1, 5.6, 6.1, 8.1])
     })
 
     it('reads where it is off the audio clock, and stays there while paused', () => {
@@ -122,7 +128,7 @@ describe('a listen', () => {
         advanceTo(5)
         // 0.5 s of the song at 2 s of the clock: the notes at 0.5, 1 and 3 s.
         expect(sounds.map(sound => sound.at)).toEqual([2, 2.5, 4.5])
-        expect(playback.position()).toBe(0)
+        expect(playback.position()).toBe(3)
     })
 
     it('playAt from before the song starts it where the clock reaches its first second', () => {
@@ -169,7 +175,7 @@ describe('a listen', () => {
         expect(finished()).toBe(1)
     })
 
-    it('a seek to the very end plays nothing', () => {
+    it('a play from the very end plays nothing', () => {
         const sustaining = INSTRUMENTS.find(name => new Instrument(name).supportsSustain)
         if (sustaining === undefined) throw new Error('no instrument sustains in this game')
         const {playback, sounds} = playbackOf(songOf([[0, 0], [3000, 1000]], sustaining))
@@ -177,8 +183,7 @@ describe('a listen', () => {
         expect(playback.playing).toBe(false)
         expect(sounds).toEqual([])
         const hits = playbackOf(songOf(), 0.5)
-        expect(hits.playback.seek(99)).toBe(true)
-        expect(hits.playback.play()).toBe(false)
+        expect(hits.playback.play(99)).toBe(false)
         expect(hits.sounds).toEqual([])
     })
 
@@ -230,7 +235,7 @@ describe('a listen played slower, faster, or in part', () => {
         expect(sounds[0]).toMatchObject({id: 60, durationMs: 500})
     })
 
-    it('plays only its section, and waits at the section\'s start once it ends', () => {
+    it('plays only its section, and waits at the section\'s end once it ends', () => {
         const {playback, sounds, advanceTo, finished} = shapedOf({fromS: 0.5, toS: 3})
         expect(playback.position()).toBe(0.5)
         playback.play()
@@ -239,7 +244,7 @@ describe('a listen played slower, faster, or in part', () => {
         expect(sounds.map(sound => sound.id)).toEqual([61, 62])
         expect(sounds.map(sound => sound.at)).toEqual([0.1, 0.6])
         expect(finished()).toBe(1)
-        expect(playback.position()).toBe(0.5)
+        expect(playback.position()).toBe(3)
     })
 
     it('ends its section where the next note would begin, and keeps a seek inside it', () => {

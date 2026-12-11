@@ -58,11 +58,22 @@ function hangingCheck(answer: (watch: CheckWatch) => Promise<CheckRun> = () => n
     return check
 }
 
-/** Whether `promise` has settled once what is pending now has run. */
+/** The real timer, taken before any test fakes it. */
+const realTimeout = globalThis.setTimeout
+
+/**
+ * Whether `promise` has settled once what is pending now has run. A read of a file signs its
+ * Library Receipt with WebCrypto, which answers on the event loop and on no timer, faked or not:
+ * so a few real turns are given to it, with no faked time passing.
+ */
 async function settled(promise: Promise<unknown>): Promise<boolean> {
     let done = false
     void promise.then(() => { done = true }, () => { done = true })
     await vi.advanceTimersByTimeAsync(0)
+    for (let turn = 0; turn < 10 && !done; turn++) {
+        await new Promise<void>(resolve => realTimeout(resolve, 5))
+        await vi.advanceTimersByTimeAsync(0)
+    }
     return done
 }
 
