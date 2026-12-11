@@ -645,7 +645,8 @@ describe('moving a song', () => {
         menu('song-1', 'Starfall Overture')
         press()
         await vi.waitFor(() => expect(asyncPromptStore.confirmState.deferred).not.toBeNull())
-        await harness.engine.songSaved('song-1')
+        const edited = harness.device.songsById.get('song-1')!
+        await harness.engine.songWritten('song-1', () => harness!.device.writeSong({...edited, bpm: (edited as {bpm?: number}).bpm === 111 ? 112 : 111}), true)
         asyncPromptStore.answerConfirm(true)
         await vi.waitFor(() => expect(toasts()).toContain('"Starfall Overture" changed before it could move. Try again.'))
         expect(testSync.state.songs.has('song-1')).toBe(true)

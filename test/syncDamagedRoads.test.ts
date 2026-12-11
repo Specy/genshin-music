@@ -1,22 +1,25 @@
 // Every way into the sync engine, for a DAMAGED song (its notes gone: the device answers a
-// DamagedSong) and for a SKIPPED one (the update of the App's storage left it in the copy of the
-// songs from before the update: the device answers a SkippedSong). One describe per way in, in the
-// order of the table at the top of the damaged and skipped section of src/lib/sync/engine.ts, each
-// with what it does for a damaged song and for a skipped one. The faults the second review of
-// 2026-12-10 proved (findings 2, 3, 4, 6, 7, 8 and 12) are tests here, asserting what is right.
+// DamagedSong). One describe per way in, in the order of the table at the top of the damaged
+// songs' section of src/lib/sync/engine.ts. The faults the second and third reviews of 2026-12-10
+// proved (second: findings 2, 3, 4, 6, 7, 8 and 12; third: findings 3, 5 and 10) are tests here,
+// asserting what is right. (A song the update of the storage skipped never reaches sync: sync
+// does not start while one waits, src/lib/music/start.ts and test/appStart.test.ts.)
 //
 // The rules: a damaged song has no notes here, so nothing the person does to it is sent as its
 // content, and nothing removes the Account's copy while this device cannot give the song whole; the
-// conflict rules hold for it as for any song; a skipped song is not here yet, never gone.
-import {describe, expect, it} from 'vite-plus/test'
+// conflict rules hold for it as for any song.
+import {afterEach, describe, expect, it} from 'vite-plus/test'
 import {SyncEngine, type SyncClock} from '../src/lib/sync/engine'
-import {inMemoryDevice, isDamaged, isSkipped} from '../src/lib/sync/device'
+import {inMemoryDevice} from '../src/lib/sync/device'
 import {inMemorySyncMemory, type SyncMemory} from '../src/lib/sync/memory'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
 import type {MusicService, ServiceError} from '../src/lib/sync/service'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 import {buildComposedSong} from './builders'
+import {listenToLibrary, syncHooks} from '../src/lib/sync/hooks'
+import {music} from '$lib/music/switch.svelte'
+import type {MusicAppService} from '$lib/music/service'
 
 const PROFILE = {id: 'profile-one-abcdef', displayName: 'One'}
 type Bpm = SerializedSong & {bpm: number}
@@ -93,17 +96,14 @@ function world() {
 const copyName = (name: string) => `${name} (copy)`
 
 describe('open (openSong), onDevice, changedSince', () => {
-    it('damaged: on the device, opening it says it is damaged, and an editor holding it keeps what it holds; skipped: not on the device, nothing to open', async () => {
+    it('damaged: on the device, opening it says it is damaged, and an editor holding it keeps what it holds', async () => {
         const w = world()
-        const a = await w.synced('d', 's')
+        const a = await w.synced('d')
         const opened = (await a.engine.openSong('d'))!
         a.library.damage('d')
-        a.library.skip('s')
         await expect(a.engine.openSong('d')).rejects.toMatchObject({name: 'SongDamaged'})
         expect(await a.engine.onDevice('d')).toBe(true)
         expect(await a.engine.changedSince(opened.opened)).toBe(false)
-        expect(await a.engine.openSong('s')).toBeNull()
-        expect(await a.engine.onDevice('s')).toBe(false)
     })
 })
 
@@ -147,49 +147,29 @@ describe('save from an editor (saveEdited)', () => {
         await a.engine.syncNow()
         expect(w.bpmInAccount('d')).toBe(99)
     })
-
-    it('skipped: the save goes to a new song, as for a song gone; the skipped one waits as it was', async () => {
-        const w = world()
-        const a = await w.synced('s')
-        const opened = (await a.engine.openSong('s'))!
-        a.library.skip('s')
-        const saved = await a.engine.saveEdited({...opened.song, bpm: 99}, opened.opened, copyName)
-        expect(saved).toMatchObject({kind: 'copied', why: 'gone'})
-        expect(isSkipped(await a.library.song('s'))).toBe(true)
-    })
 })
 
 describe('song written: an edit, a rename, a folder (songWritten, songRemembering)', () => {
-    it('damaged: noted and waiting, sent once it is whole; skipped: writes nothing and notes nothing', async () => {
+    it('damaged: noted and waiting, sent once it is whole', async () => {
         const w = world()
-        const a = await w.synced('d', 's')
+        const a = await w.synced('d')
         a.library.damage('d')
-        a.library.skip('s')
         await a.engine.songWritten('d', () => a.library.patchSong('d', song => ({...song, name: 'Renamed'})), false)
         expect(a.engine.state.songs.get('d')?.status).toBe('waiting')
-        await a.engine.songWritten('s', () => a.library.patchSong('s', song => ({...song, name: 'Renamed'})), false)
-        expect(a.engine.state.songs.get('s')?.status).toBe('up-to-date')
         w.later(60_000)
         await a.engine.syncNow()
         expect(w.standIn.song('d')?.song?.name).toBe('Renamed')
-        expect(w.standIn.song('s')?.song?.name).toBe('Song s')
     })
 })
 
 describe('folder change and replace (seen, replaceUnchanged)', () => {
-    it('damaged: as any song; skipped: nothing seen, nothing written', async () => {
+    it('damaged: as any song', async () => {
         const w = world()
-        const a = await w.synced('d', 's')
+        const a = await w.synced('d')
         a.library.damage('d')
-        a.library.skip('s')
         const seenD = await a.engine.seen('d')
         expect(seenD.mark).not.toBeNull()
         expect(await a.engine.replaceUnchanged('d', seenD, () => a.library.patchSong('d', song => ({...song, folderId: 'f'})), false)).not.toBeNull()
-        const seenS = await a.engine.seen('s')
-        expect(seenS.mark).toBeNull()
-        let wrote = false
-        expect(await a.engine.replaceUnchanged('s', seenS, async () => { wrote = true }, false)).toBeNull()
-        expect(wrote).toBe(false)
     })
 })
 
@@ -212,17 +192,6 @@ describe('remove (songRemoving)', () => {
         expect(await a.library.song('d')).toBeNull()
         expect(w.sent).toContain('delete d')
         expect(w.standIn.song('d')?.state).toBe('deleted')
-    })
-
-    it('skipped: nothing is recorded or sent, and the Account keeps it', async () => {
-        const w = world()
-        const a = await w.synced('s')
-        a.library.skip('s')
-        expect(await a.engine.songRemoving('s', async () => {})).toBe('removed')
-        w.later(60_000)
-        await a.engine.syncNow()
-        expect(w.sent).not.toContain('delete s')
-        expect(w.standIn.song('s')?.state).toBe('synced')
     })
 })
 
@@ -248,18 +217,15 @@ describe('clear every song (songsCleared)', () => {
 })
 
 describe('move to the Account (moveToAccount)', () => {
-    it('damaged, never in the Account: recorded, and its first put waits until it is whole; skipped: not moved', async () => {
+    it('damaged, never in the Account: recorded, and its first put waits until it is whole', async () => {
         const w = world()
         const a = w.device()
         await a.engine.start()
         await a.add('d')
-        await a.add('s')
         a.library.damage('d')
-        a.library.skip('s')
-        const outcome = await a.engine.moveToAccount(['d', 's'])
+        const outcome = await a.engine.moveToAccount(['d'])
         expect(outcome).toMatchObject({kind: 'moved', songs: ['d'], waiting: ['d']})
         expect(w.sent).toEqual([])
-        expect(await a.memory.song('s')).toBeUndefined()
     })
 })
 
@@ -316,7 +282,7 @@ describe('move to this device (moveToDevice)', () => {
 
 describe('pick in a conflict (resolveConflict) and versions', () => {
     /** A song changed here and on another device, damaged here once the person was shown both. */
-    async function conflicted(spoil: 'damage' | 'skip') {
+    async function conflicted() {
         const w = world()
         const a = await w.synced('c')
         const b = w.device()
@@ -332,24 +298,24 @@ describe('pick in a conflict (resolveConflict) and versions', () => {
         const versions = (await a.engine.versions('c'))!
         expect(versions).not.toBeNull()
         const question = {account: versions.account, held: versions.held.version, edit: versions.edit}
-        if (spoil === 'damage') a.library.damage('c')
-        else a.library.skip('c')
+        a.library.damage('c')
         expect(await a.engine.versions('c')).toBeNull()
         return {w, a, question}
     }
 
     // Review 2, finding 6.
-    it.each(['damage', 'skip'] as const)('%s: "this device" and "both" cannot be honoured: "changed", nothing done', async spoil => {
-        const {a, question} = await conflicted(spoil)
+    it('damaged: "this device" and "both" cannot be honoured: "changed", nothing done', async () => {
+        const {a, question} = await conflicted()
         for (const choice of ['device', 'both'] as const) {
             expect(await a.engine.resolveConflict('c', choice, copyName, question)).toEqual({kind: 'changed'})
             expect(a.engine.state.songs.get('c')?.status).toBe('changed-elsewhere')
         }
-        expect(a.library.songsById.size).toBe(0 + (spoil === 'damage' ? 1 : 0))
+        expect(a.library.songsById.size).toBe(1)
+        expect(a.library.damaged.has('c')).toBe(true)
     })
 
     it('damaged: "the Account\'s" is taken, and ends the damage', async () => {
-        const {a, question} = await conflicted('damage')
+        const {a, question} = await conflicted()
         expect(await a.engine.resolveConflict('c', 'account', copyName, question)).toEqual({kind: 'resolved'})
         expect((await a.whole('c')).bpm).toBe(222)
         expect(a.library.damaged.has('c')).toBe(false)
@@ -379,32 +345,12 @@ describe('a version arriving from the Account, read by a pass (receive)', () => 
         expect(await a.whole('d')).toMatchObject({name: 'Renamed On B', folderId: 'f1'})
         expect(a.engine.state.songs.get('d')?.status).toBe('up-to-date')
     })
-
-    it('skipped with nothing waiting: taken under its id; with an edit waiting: held beside it', async () => {
-        const w = world()
-        const a = await w.synced('s', 'h')
-        const b = w.device()
-        await b.engine.start()
-        await b.engine.syncNow()
-        await a.edit('h', 61)
-        a.library.skip('s')
-        a.library.skip('h')
-        await b.edit('s', 140)
-        await b.edit('h', 141)
-        w.later(60_000)
-        await b.engine.syncNow()
-        w.later(60_000)
-        await a.engine.syncNow()
-        expect((await a.whole('s')).bpm).toBe(140)
-        expect(isSkipped(await a.library.song('h'))).toBe(true)
-        expect(a.engine.state.songs.get('h')?.status).toBe('changed-elsewhere')
-    })
 })
 
 describe('the pass sends (sendSong)', () => {
-    it('damaged and never in the Account: waits; damaged and deleted here: the deletion is sent; skipped with an edit: held', async () => {
+    it('damaged and never in the Account: waits; damaged and deleted here: the deletion is sent', async () => {
         const w = world()
-        const a = await w.synced('del', 'h')
+        const a = await w.synced('del')
         await a.add('new')
         w.standIn.setOffline(true)
         await a.engine.moveToAccount(['new'])
@@ -412,13 +358,10 @@ describe('the pass sends (sendSong)', () => {
         a.library.damage('new')
         a.library.damage('del')
         expect(await a.engine.songRemoving('del', () => a.library.removeSong('del'))).toBe('removed')
-        await a.edit('h', 70)
-        a.library.skip('h')
         w.later(60 * 60_000)
         await a.engine.syncNow()
         expect(w.sent).toEqual(['delete del'])
         expect((await a.memory.song('new'))?.version).toBe(0)
-        expect((await a.memory.song('h'))?.changed).toBe(true)
     })
 })
 
@@ -449,15 +392,13 @@ describe('heal on demand (healFromAccount)', () => {
         expect(await a.engine.healFromAccount('d')).toBe('unreachable')
     })
 
-    it('a song the Account never had, or no longer has: not in the account; skipped: not in the account', async () => {
+    it('a song the Account never had, or no longer has: not in the account', async () => {
         const w = world()
-        const a = await w.synced('d', 's')
+        const a = await w.synced('d')
         await a.add('local')
         a.library.damage('local')
         a.library.damage('d')
-        a.library.skip('s')
         expect(await a.engine.healFromAccount('local')).toBe('not-in-account')
-        expect(await a.engine.healFromAccount('s')).toBe('not-in-account')
         w.failGets({code: 'SONG_NOT_FOUND'})
         expect(await a.engine.healFromAccount('d')).toBe('not-in-account')
     })
@@ -503,39 +444,111 @@ describe('sign-in and sign-out (signOut, refreshSignIn)', () => {
         expect(w.waits.length).toBeGreaterThan(0)
         expect(Math.max(...w.waits)).toBeLessThanOrEqual(10_000)
     })
+})
 
-    it('skipped with nothing waiting: removed with the copy (the device removes it); with an edit waiting: the person is asked', async () => {
+describe('move to this device (moveToDevice), what is checked first', () => {
+    // Review 3, finding 10: a sign-in ended is "cannot be reached"; nothing changes.
+    it('damaged, the sign-in ended: refused as "try again", nothing healed, nothing changes', async () => {
         const w = world()
-        const a = await w.synced('s', 'h')
-        await a.edit('h', 71)
-        a.library.skip('s')
-        a.library.skip('h')
-        expect(await a.engine.signOut()).toEqual({kind: 'waiting', songs: ['h']})
-        expect(await a.engine.finishSignOut(true)).toMatchObject({kind: 'signed-out'})
-        expect(a.library.skipped.has('s')).toBe(false)
-        expect(a.library.skipped.has('h')).toBe(true)
-        expect(w.standIn.song('s')?.state).toBe('synced')
+        const a = await w.synced('d')
+        w.standIn.endSignIn()
+        w.later(60_000)
+        await a.engine.syncNow()
+        expect(a.engine.state.session.kind).toBe('ended')
+        const before = await a.memory.song('d')
+        a.library.damage('d')
+        const asked = w.gets
+        expect(await a.engine.moveToDevice(['d'])).toEqual({kind: 'song-changed', songs: ['d']})
+        expect(await a.memory.song('d')).toEqual(before)
+        expect(w.gets).toBe(asked)
+        expect(a.library.damaged.has('d')).toBe(true)
+        expect(w.sent).toEqual([])
+    })
+
+    // Review 3, finding 10: a version to pick is asked for first, and the heal does not wipe it.
+    it('damaged, changed on another device too: the person picks first, and nothing is healed or changed', async () => {
+        const w = world()
+        const a = await w.synced('c')
+        const b = w.device()
+        await b.engine.start()
+        await b.engine.syncNow()
+        w.standIn.setOffline(true)
+        await a.edit('c', 111)
+        w.standIn.setOffline(false)
+        await b.edit('c', 222)
+        w.later(60_000)
+        await b.engine.syncNow()
+        await a.engine.syncNow()
+        a.library.damage('c')
+        const before = await a.memory.song('c')
+        expect(before?.other).not.toBeNull()
+        const asked = w.gets
+        expect(await a.engine.moveToDevice(['c'])).toEqual({kind: 'choose-first', songs: ['c']})
+        expect(w.gets).toBe(asked)
+        expect(await a.memory.song('c')).toEqual(before)
+        expect(a.library.damaged.has('c')).toBe(true)
+    })
+
+    it('damaged, asked about as it was before an edit since: "changed", nothing healed', async () => {
+        const w = world()
+        const a = await w.synced('d')
+        const ask = await a.engine.askToDevice(['d'])
+        if (ask.kind !== 'ask') throw new Error(ask.kind)
+        await a.edit('d', 99)
+        a.library.damage('d')
+        const asked = w.gets
+        expect(await a.engine.moveToDevice(['d'], ask.question)).toEqual({kind: 'song-changed', songs: ['d']})
+        expect(w.gets).toBe(asked)
+        expect((await a.memory.song('d'))?.intent).toBe('synced')
     })
 })
 
-describe('a skipped song restored (songRestored)', () => {
-    it('is read again, and what waited of it goes at the next pass', async () => {
+describe('the pass\'s folders (leaveEmptiedFolders)', () => {
+    // Review 3, finding 3, made general: a Synced Song missing here (a library wiped, sync's memory
+    // kept) is fetched again, and its folder is not read as emptied meanwhile.
+    it('a Synced Song missing from the device: its synced folder is not taken off the Account, and another device keeps the song in it', async () => {
         const w = world()
-        const a = await w.synced('h')
-        await a.edit('h', 72)
-        a.library.skip('h')
+        const a = await w.synced('s', 'other')
+        await a.library.writeFolder({id: 'folder-1', name: 'Favourites', sortOrder: 'date-created'})
+        const song = (await a.library.song('s')) as SerializedSong
+        await a.engine.songWritten('s', () => a.library.writeSong({...song, folderId: 'folder-1'}), true)
         w.later(60_000)
         await a.engine.syncNow()
-        expect(w.sent).toEqual([])
-        expect(a.library.restoreSkipped('h')).toBe(true)
-        w.waits.length = 0
-        await a.engine.songRestored('h')
-        // Woken for at its usual time (within the gap after its last send), not the 30-minute read.
-        expect(w.waits.length).toBeGreaterThan(0)
-        expect(Math.max(...w.waits)).toBeLessThanOrEqual(5 * 60_000)
+        expect(w.standIn.folder('folder-1')?.removed).toBe(false)
+        const b = w.device()
+        await b.engine.start()
+        await b.engine.syncNow()
+        expect((await b.library.song('s'))?.folderId).toBe('folder-1')
+
+        // The song gone from the library under sync, its memory kept.
+        a.library.songsById.delete('s')
+        w.sent.length = 0
         w.later(60_000)
         await a.engine.syncNow()
-        expect(w.bpmInAccount('h')).toBe(72)
-        expect(isDamaged(await a.library.song('h'))).toBe(false)
+        expect(w.standIn.folder('folder-1')?.removed).toBe(false)
+        expect((await a.library.song('s'))?.folderId).toBe('folder-1')
+        w.later(60_000)
+        await a.engine.syncNow()
+        expect(w.standIn.folder('folder-1')?.removed).toBe(false)
+        w.later(60_000)
+        await b.engine.syncNow()
+        expect(b.library.foldersById.has('folder-1')).toBe(true)
+        expect((await b.library.song('s'))?.folderId).toBe('folder-1')
+    })
+})
+
+describe('a restore asking the Account while sync is not running (syncHooks.fromAccount)', () => {
+    afterEach(() => {
+        music.service = null
+    })
+
+    // Review 3, finding 5: the copy, older, was restored over a song the Account may hold newer.
+    it('with accounts on (sync may start, waits, or failed to start): unreachable; with them off: not in the account', async () => {
+        const stop = listenToLibrary({} as never)
+        stop()
+        music.service = {} as MusicAppService
+        expect(await syncHooks.fromAccount('d')).toBe('unreachable')
+        music.service = null
+        expect(await syncHooks.fromAccount('d')).toBe('not-in-account')
     })
 })

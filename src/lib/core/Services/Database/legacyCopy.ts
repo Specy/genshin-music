@@ -33,9 +33,7 @@ import {isKey} from "./copyRemoval"
 import {checkIntegrity, type IntegrityReport} from "./integrity"
 import {copyV4Song, MOVE_KEY, v4SongParts, type MoveRecord, type SkippedSong} from "./moveFromV4"
 import {openRawReader, type RawReader} from "./rawReader"
-import {join, type SongDetailsRecord, type StoredFields} from "./songRecords"
-import type {SerializedSong} from "../../Songs/Song.svelte"
-import {canonicalJson} from "../../utils/canonicalJson"
+import type {SongDetailsRecord, StoredFields} from "./songRecords"
 
 /** The v4 stores the copy's file and its counts are made of. Themes and locales are not songs. */
 export type CopyList = "folders" | "songs"
@@ -72,8 +70,10 @@ export type CopySummary = {
     readonly folders: number
     /** When the move finished (ms); null when it has not. */
     readonly movedAt: number | null
-    /** The songs the move skipped and that are not restored yet. */
+    /** The songs the move skipped and that are not restored yet, nor left. */
     readonly skipped: readonly SkippedInCopy[]
+    /** How many skipped songs the person chose to continue without: still in the copy, as they were. */
+    readonly left: number
     /**
      * The damaged songs, by a check run for this answer; null when that is not known: the move is not
      * done, or the database was read raw (a check is one transaction over both stores, through Dexie).
@@ -105,26 +105,6 @@ export type RestoredWhat = "notes" | "song"
 export type Restored =
     | {readonly restored: true, readonly id: string, readonly what: RestoredWhat}
     | {readonly restored: false, readonly reason: NotRestored}
-    /**
-     * A skipped song whose own id is taken by a song with the same content (it came back from the
-     * person's account, say): nothing is added, and it is no longer listed as skipped.
-     */
-    | {readonly restored: false, readonly reason: "alreadyThere", readonly id: string}
-
-/**
- * Whether the song a skipped v4 record makes (`copy`) has the content of the song stored under its
- * id (`stored`). Their id, name, folder and Song Library details are not content. May be async: it
- * runs outside any transaction (R3).
- */
-export type SameContent = (copy: SerializedSong, stored: SerializedSong) => boolean | Promise<boolean>
-
-/** The content of a song as it is stored, without reading it in another format. */
-function contentKey(song: SerializedSong): string {
-    return canonicalJson({...song, id: null, name: "", folderId: null, library: undefined})
-}
-
-/** SameContent as the songs are stored: the default, for a caller that cannot read songs. */
-export const sameStoredContent: SameContent = (copy, stored) => contentKey(copy) === contentKey(stored)
 
 /** What the App calls on the copy; the Dexie library has it as `copy` (dexieStorage.ts). */
 export type LegacyCopy = {
@@ -142,17 +122,24 @@ export type LegacyCopy = {
      */
     restoreDamaged(id: string): Promise<Restored>
     /**
-     * Copies a song the move skipped into its own place, by its v4 key; when its id is taken by a
-     * song with the same content (`same`, sameStoredContent by default), adds nothing and answers
-     * `alreadyThere`. Waits for the move.
+     * Copies a song the move skipped into its own place, by its v4 key: under its own id, which the
+     * move kept for it, when no song has it; otherwise as a song of its own. Waits for the move.
      */
-    restoreSkipped(key: IDBValidKey, same?: SameContent): Promise<Restored>
+    restoreSkipped(key: IDBValidKey): Promise<Restored>
     /**
-     * The ids the songs the move skipped carry, while listed as skipped: read once, and again after
-     * a restore or a removal of one. Sync reads a song that is not in the library and has one of
-     * them as not here yet (src/lib/sync/device.ts SkippedSong). Waits for the move.
+     * "Continue without them": takes every song the move skipped off the list of those waiting to
+     * be restored, and keeps them in a list of their own (MoveRecord.left), so that the copy still
+     * says they are in it. Their v4 records stay as they are (R1). Answers how many it took off.
+     * Waits for the move.
      */
-    skippedIds(): Promise<ReadonlySet<string>>
+    leaveSkipped(): Promise<number>
+    /** How many songs the move skipped are waiting to be restored now. Waits for the move. */
+    skippedCount(): Promise<number>
+    /**
+     * Calls `listener` whenever the songs waiting to be restored may have changed in this page load
+     * (a restore, "Continue without them", the copy emptied); answers what stops it.
+     */
+    watchSkipped(listener: () => void): () => void
 }
 
 function notRestored(reason: NotRestored): Restored {
@@ -293,7 +280,8 @@ export async function copySummary(db: AppDatabase, checked: (report: IntegrityRe
             damaged = ids.map((id, index) => ({id, name: nameIn(details[index]?.song)}))
         }
         const movedAt = move?.done === true && typeof move.finishedAt === "number" ? move.finishedAt : null
-        return {read: source.read, songs, folders, movedAt, skipped, damaged}
+        const left = Array.isArray(move?.left) ? move.left.length : 0
+        return {read: source.read, songs, folders, movedAt, skipped, left, damaged}
     } finally {
         source.close()
     }
@@ -362,56 +350,16 @@ export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
     })
 }
 
-/** The song stored under `id` when a skipped record's id is taken, as read before the restore's write. */
-type TakenBy = {id: string, stored: StoredFields | undefined}
-
 /**
- * Whether the skipped v4 record under `key` carries an id a whole song has taken, with the same
- * content: read in one transaction, compared outside it (`same` may read songs, R3).
+ * LegacyCopy.restoreSkipped's one transaction: reads the move's record; when `key` is still in
+ * `skipped`, copies its v4 record as step B does (copyV4Song), with the `position` saved with it as
+ * its `order`, and takes it off `skipped`. A v4 record that is gone is taken off `skipped` too.
  */
-async function takenBySame(db: AppDatabase, key: IDBValidKey, same: SameContent): Promise<TakenBy | null> {
-    const read = await db.transaction("r", [db.meta, db.songs, db.songDetails, db.songNotes], async () => {
-        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-        const skipped = Array.isArray(move?.skipped) ? move.skipped : []
-        if (!skipped.some(each => isKey(each?.key) && sameKey(each.key, key))) return null
-        const record = await db.songs.get(key)
-        const id = record?.id
-        if (record === undefined || typeof id !== "string" || id === "") return null
-        const details = await db.songDetails.get(id)
-        if (details === undefined) return null
-        const notes = await db.songNotes.get(id)
-        if (notes === undefined) return null
-        return {record, id, details, notes}
-    })
-    if (read === null) return null
-    const parts = v4SongParts(read.record, read.id)
-    const copy = join(parts.song, parts.fields)
-    const {_light, ...light} = read.details.song as Record<string, unknown>
-    const stored = join(light as SongDetailsRecord["song"], read.notes.fields)
-    return await same(copy, stored) ? {id: read.id, stored: read.details.stored} : null
-}
-
-function sameStored(a: StoredFields | undefined, b: StoredFields | undefined): boolean {
-    return a?.revision === b?.revision && a?.writtenAt === b?.writtenAt && a?.createdAt === b?.createdAt
-}
-
-/**
- * LegacyCopy.restoreSkipped: reads the move's record; when `key` is still in `skipped`, copies its
- * v4 record as step B does (copyV4Song), with the `position` saved with it as its `order`, and takes
- * it off `skipped`. A v4 record that is gone is taken off `skipped` too.
- *
- * When the record's own id is taken by a song with the same content (`same`, read first, outside
- * the write: takenBySame), nothing is added: the key is taken off `skipped`, and the answer is
- * `alreadyThere`. Only if that song is still as it was read; otherwise the restore goes on as
- * before, and a song taken meanwhile under the id makes this one a song of its own.
- */
-export async function restoreSkipped(
+export function restoreSkipped(
     db: AppDatabase,
     key: IDBValidKey,
-    place: {game: string, knownGames: readonly string[]},
-    same: SameContent = sameStoredContent
+    place: {game: string, knownGames: readonly string[]}
 ): Promise<Restored> {
-    const taken = await takenBySame(db, key, same)
     return db.transaction("rw", [db.meta, db.songs, db.songDetails, db.songNotes], async (): Promise<Restored> => {
         const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
         const skipped = Array.isArray(move?.skipped) ? move.skipped : []
@@ -424,15 +372,50 @@ export async function restoreSkipped(
             await db.meta.put(move)
             return notRestored("notInCopy")
         }
-        if (taken !== null && record.id === taken.id) {
-            const now = await db.songDetails.get(taken.id)
-            if (now !== undefined && sameStored(now.stored, taken.stored)) {
-                await db.meta.put(move)
-                return {restored: false, reason: "alreadyThere", id: taken.id}
-            }
-        }
         const copied = await copyV4Song(db, record, {order: position, game: place.game, knownGames: place.knownGames})
         await db.meta.put(move)
         return {restored: true, id: copied.id, what: "song"}
+    })
+}
+
+/** The songs the move skipped and that wait to be restored, as the move's record lists them. */
+function skippedOf(move: MoveRecord | undefined): SkippedSong[] {
+    return Array.isArray(move?.skipped) ? move.skipped.filter(each => isKey(each?.key)) : []
+}
+
+/** LegacyCopy.skippedCount's read of the move's record. */
+export async function skippedCount(db: AppDatabase): Promise<number> {
+    return skippedOf(await db.meta.get(MOVE_KEY) as MoveRecord | undefined).length
+}
+
+/**
+ * LegacyCopy.leaveSkipped's one transaction over `meta`: every song still listed in `skipped` goes
+ * to `left`, with when; the v4 stores are not touched (R1). Answers how many.
+ */
+export function leaveSkipped(db: AppDatabase, now: number = Date.now()): Promise<number> {
+    return db.transaction("rw", db.meta, async () => {
+        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
+        const skipped = skippedOf(move)
+        if (move === undefined || skipped.length === 0) return 0
+        const left = Array.isArray(move.left) ? move.left : []
+        move.left = [...left, ...skipped.map(({key, position}) => ({key, position, leftAt: now}))]
+        move.skipped = []
+        await db.meta.put(move)
+        return skipped.length
+    })
+}
+
+/**
+ * The v4 songs store was emptied ("Delete all", copyRemoval.ts emptyCopy): no song is waiting to be
+ * restored from it, nor left in it. One transaction over `meta`, its own, after the emptying.
+ */
+export function forgetSkippedSongs(db: AppDatabase): Promise<void> {
+    return db.transaction("rw", db.meta, async () => {
+        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
+        if (move === undefined) return
+        if (skippedOf(move).length === 0 && !(Array.isArray(move.left) && move.left.length > 0)) return
+        move.skipped = []
+        move.left = []
+        await db.meta.put(move)
     })
 }

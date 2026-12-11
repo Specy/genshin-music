@@ -50,10 +50,13 @@ export type StorageStoreOptions = {
   /** Runs the library's own failed work again (Library.retry): Try again while its state is `failed`. */
   retryLibrary?: () => void;
   /**
-   * How many songs the move skipped and are still not restored (the move's record): read once, the
-   * first time the state is `ready`. Without it, none.
+   * How many songs the move skipped wait to be restored (the move's record): read the first time
+   * the state is `ready`, and again whenever `watchSkipped` says they may have changed. Without it,
+   * none.
    */
   skippedSongs?: () => Promise<number>;
+  /** Calls a listener whenever the songs waiting to be restored may have changed; answers a stop. */
+  watchSkipped?: (listener: () => void) => () => void;
   /**
    * Says that the move skipped `count` songs (above zero), once the App is open: called once a page
    * load, after `skippedSongs` answered. The App's says it once per device (saySongsSkippedOnce).
@@ -114,8 +117,9 @@ export class StorageStore {
   /** Whether Try again is running the reads again. */
   retrying = $state(false);
   /**
-   * How many songs the move skipped and are not restored, as read once the state was first
-   * `ready`; null until then.
+   * How many songs the move skipped wait to be restored (or left: "Continue without them"), as last
+   * read once the state was first `ready`; null until then. While above zero the gate says so, and
+   * sync waits for them (src/lib/music/start.ts).
    */
   skipped: number | null = $state(null);
   /** The ids of the damaged songs (details with no notes), from the integrity check's last answer. */
@@ -136,6 +140,8 @@ export class StorageStore {
       this.#count();
     });
     this.#count();
+    // For as long as the page, as the store is: a restore or "Continue without them" changes it.
+    options.watchSkipped?.(() => void this.#countSkipped());
     const integrity = options.integrity;
     if (integrity !== undefined) {
       this.damaged = integrity.last?.damaged ?? [];
@@ -168,6 +174,16 @@ export class StorageStore {
     }
     this.skipped = count;
     if (count > 0) this.#tellSkipped?.(count);
+  }
+
+  /** Reads again how many songs wait to be restored, once they were read a first time. */
+  async #countSkipped(): Promise<void> {
+    if (!this.#skippedAsked || this.#skippedSongs === undefined) return;
+    try {
+      this.skipped = await this.#skippedSongs();
+    } catch (error) {
+      console.error('storage: the songs the update skipped were not counted again', error);
+    }
   }
 
   /** How far the move has got (`position` of `total`) while the state is `moving`; null otherwise. */
@@ -282,10 +298,8 @@ export const storageStore = new StorageStore(library.status, {
   retryLibrary: () => {
     library.retry();
   },
-  skippedSongs: async () => {
-    const skipped = (await library.move.record())?.skipped;
-    return Array.isArray(skipped) ? skipped.length : 0;
-  },
+  skippedSongs: () => library.copy.skippedCount(),
+  watchSkipped: (listener) => library.copy.watchSkipped(listener),
   tellSkipped: saySongsSkippedOnce,
   integrity: library.integrity,
   downloadCopy: () => downloadCopy(library.copy),

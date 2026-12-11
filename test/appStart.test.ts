@@ -22,6 +22,9 @@ const held = vi.hoisted(() => ({
     status: null as null | import('../src/lib/core/Services/Database/songStorage').StorageStatusCell,
     /** AppInit's startMusic, in the place of the switch's own while set. */
     startMusic: null as null | (() => Promise<boolean>),
+    /** How many songs the update left behind wait to be restored (the library's copy), and who hears it change. */
+    skipped: 0,
+    skippedListeners: new Set<() => void>(),
 }))
 
 vi.mock('$app/navigation', () => ({goto: vi.fn(async () => {}), afterNavigate: vi.fn(), beforeNavigate: vi.fn()}))
@@ -40,6 +43,15 @@ vi.mock('$core/Services/library', async importOriginal => {
         retry: vi.fn(() => false),
         purged: vi.fn(async () => {}),
         move: {record: async () => null},
+        copy: {
+            skippedCount: async () => held.skipped,
+            watchSkipped: (listener: () => void) => {
+                held.skippedListeners.add(listener)
+                return () => {
+                    held.skippedListeners.delete(listener)
+                }
+            },
+        },
     }
     return {
         ...real,
@@ -120,6 +132,8 @@ let mounted: ReturnType<typeof mount> | null = null
 
 beforeEach(() => {
     held.order.length = 0
+    held.skipped = 0
+    held.skippedListeners.clear()
     status().set('moving', {progress: {position: 0, total: 3}})
     vi.mocked(library.start).mockClear()
     vi.mocked(scheduleStorageSurvey).mockClear()
@@ -304,6 +318,66 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
         await settle()
         // the sign-in refused never asked the service: it cannot leave for the accounts site later
         expect(begin).not.toHaveBeenCalled()
+    })
+
+    /** The songs the update left behind are settled on the Backup page: none waits any more. */
+    function settleSkipped() {
+        held.skipped = 0
+        for (const listener of [...held.skippedListeners]) listener()
+    }
+
+    it.each(['Restore them', 'Continue without them'])('holds sync while the update left songs behind, refuses a sign-in at once, and starts sync once after "%s"', async () => {
+        held.skipped = 2
+        const sync = syncStarts()
+        const starting = startMusic(demo)
+        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        status().set('ready')
+        await vi.waitFor(() => expect(music.syncWaits).toBe(true))
+        await settle()
+        // Nothing of sync runs: no engine, so nothing reaches the service and no lock is taken.
+        expect(sync).not.toHaveBeenCalled()
+        expect(syncStore.engine).toBeNull()
+        expect(music.ready).toBe(false)
+        expect(accountStore.state.kind).toBe('signed-out')
+        // A sign-in asked meanwhile is refused at once, and never goes on by itself.
+        const begin = vi.spyOn(music.service!.signIn, 'start')
+        expect(await answerWithin(accountStore.signIn('http://localhost/library'))).toEqual({code: 'NO_ANSWER'})
+        expect(await answerWithin(syncStore.whenStarted())).toBeNull()
+
+        settleSkipped()
+        expect(await starting).toBe(true)
+        expect(sync).toHaveBeenCalledTimes(1)
+        expect(music.syncWaits).toBe(false)
+        expect(music.ready).toBe(true)
+        await settle()
+        expect(sync).toHaveBeenCalledTimes(1)
+        expect(begin).not.toHaveBeenCalled()
+    })
+
+    it('starts sync at once when no song the update left behind waits', async () => {
+        const sync = syncStarts()
+        const starting = startMusic(demo)
+        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        status().set('ready')
+        expect(await starting).toBe(true)
+        expect(sync).toHaveBeenCalledTimes(1)
+        expect(held.skippedListeners.size).toBe(0)
+    })
+
+    it('never starts sync for a start stopped while it was held for the songs the update left behind', async () => {
+        held.skipped = 1
+        const sync = syncStarts()
+        const starting = startMusic(demo)
+        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        status().set('ready')
+        await vi.waitFor(() => expect(music.syncWaits).toBe(true))
+        stopMusic()
+        expect(music.syncWaits).toBe(false)
+        settleSkipped()
+        expect(await starting).toBe(false)
+        await settle()
+        expect(sync).not.toHaveBeenCalled()
+        expect(syncStore.engine).toBeNull()
     })
 
     it('never starts sync for a start stopped while it waited', async () => {

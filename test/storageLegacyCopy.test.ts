@@ -447,19 +447,47 @@ describe('restoring a skipped song', () => {
         await expectCopy(built)
     })
 
-    it('when "Delete all" emptied the copy, says it found nothing, takes it off `skipped`, and brings back nothing', async () => {
+    // Review 3 of 2026-12-10, finding 11: "Delete all" left the skipped songs listed, with no copy
+    // to restore them from.
+    it('when "Delete all" emptied the copy, lists no skipped or left song any more, tells who watches, and brings back nothing', async () => {
         const skippedV4 = (built: V4Database) => built.special.dateKey
         const {built, target, letThrough} = await moved('restore-skipped-gone', skippedV4)
         letThrough()
+        expect(await target.copy.skippedCount()).toBe(1)
+        let told = 0
+        const stop = target.copy.watchSkipped(() => told++)
         await target.songs.clear({copyToo: true})
         await within(target.purged(), 'the removal from the copy')
+        stop()
         await expectCopy(built, {songs: 'all'})
-        expect((await target.move.record())!.skipped).toHaveLength(1)
-
-        expect(await target.copy.restoreSkipped(skippedV4(built)._id)).toEqual({restored: false, reason: 'notInCopy'})
+        expect(told).toBeGreaterThan(0)
         expect((await target.move.record())!.skipped).toEqual([])
-        expect(await target.songs.allInfo()).toEqual([])
+        expect((await target.move.record())!.left).toEqual([])
+        expect(await target.copy.skippedCount()).toBe(0)
+        expect((await target.copy.summary()).skipped).toEqual([])
         expect(await target.copy.restoreSkipped(skippedV4(built)._id)).toEqual({restored: false, reason: 'notSkipped'})
+        expect(await target.songs.allInfo()).toEqual([])
+    })
+
+    it('"Continue without them" takes every skipped song off the list into the songs left, touches no v4 record, and tells who watches', async () => {
+        const skippedV4 = (built: V4Database) => built.versions.vsrgV1
+        const {built, target, letThrough} = await moved('leave-skipped', skippedV4)
+        letThrough()
+        const before = (await target.move.record())!
+        expect(before.skipped).toHaveLength(1)
+        let told = 0
+        const stop = target.copy.watchSkipped(() => told++)
+        expect(await target.copy.leaveSkipped()).toBe(1)
+        stop()
+        expect(told).toBe(1)
+        const after = (await target.move.record())!
+        expect(after.skipped).toEqual([])
+        expect(after.left).toEqual([{...before.skipped[0], leftAt: expect.any(Number)}])
+        expect(await target.copy.skippedCount()).toBe(0)
+        expect(await target.copy.summary()).toMatchObject({skipped: [], left: 1, songs: built.songs.length})
+        expect(await target.copy.restoreSkipped(skippedV4(built)._id)).toEqual({restored: false, reason: 'notSkipped'})
+        expect(await target.copy.leaveSkipped()).toBe(0)
+        await expectCopy(built)
     })
 })
 
@@ -479,6 +507,7 @@ describe('what the backup page is told', () => {
             folders: built.folders.length,
             movedAt: record.finishedAt,
             skipped: [{key: skippedV4(built)._id, position: record.skipped[0].position, name: 'Vsrg v1', inCopy: true}],
+            left: 0,
             damaged: [{id: damaged, name: 'Damaged, renamed'}],
         })
         expect(target.integrity.last!.damaged).toEqual([damaged])
@@ -498,6 +527,7 @@ describe('what the backup page is told', () => {
             folders: first.built.folders.length,
             movedAt: record.finishedAt,
             skipped: [{key: skippedV4(first.built)._id, position: record.skipped[0].position, name: 'Composed v2', inCopy: true}],
+            left: 0,
             damaged: null,
         })
         expect(target.db.isOpen()).toBe(false)
@@ -507,7 +537,7 @@ describe('what the backup page is told', () => {
         const built = await buildV4Database(freshV4Name('summary-v4'))
         const target = await failedLibrary(built.name)
         expect(await within(target.copy.summary(), 'the summary')).toEqual({
-            read: 'raw', songs: built.songs.length, folders: built.folders.length, movedAt: null, skipped: [], damaged: null,
+            read: 'raw', songs: built.songs.length, folders: built.folders.length, movedAt: null, skipped: [], left: 0, damaged: null,
         })
         expect(await rawShape(built.name)).toEqual({version: V4_NATIVE_VERSION, stores: [...V4_STORES].sort()})
     })

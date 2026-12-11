@@ -16,13 +16,7 @@
  * same change twice nor write over each other's records.
  */
 import type { SerializedSong } from '$core/Songs/Song.svelte';
-import {
-  isDamaged,
-  isSkipped,
-  type DamagedSong,
-  type DeviceLibrary,
-  type DeviceSong,
-} from './device';
+import { isDamaged, type DamagedSong, type DeviceLibrary, type DeviceSong } from './device';
 import {
   DELETED_ELSEWHERE_KEPT,
   type AccountRecord,
@@ -491,58 +485,46 @@ function sameRead(before: SerializedSong | DamagedSong, after: SerializedSong | 
   return sameSong(before, after);
 }
 
-// --- Damaged and skipped songs --------------------------------------------------------------------
+// --- Damaged songs ---------------------------------------------------------------------------------
 //
 // A DAMAGED song (device.ts DamagedSong) has its details on the device and no notes: nothing the
 // person does to it is sent as its content, nothing removes the Account's copy while this device
-// cannot give the song whole, and the conflict rules hold for it as for any song. A SKIPPED song
-// (SkippedSong) is one the update of the storage left in the copy from before the update until the
-// person restores it: not here yet, never gone. Every way in, and what it does for each (the tests
-// are test/syncDamagedRoads.test.ts, test/syncDamaged.test.ts, test/syncSkipped.test.ts and
-// test/storageSyncSkipped.test.ts):
+// cannot give the song whole, and the conflict rules hold for it as for any song. (A song the update
+// of the storage skipped never reaches sync: sync does not start while the update has left songs
+// behind, src/lib/music/start.ts.) Every way in, and what it does for a damaged song (the tests are
+// test/syncDamagedRoads.test.ts and test/syncDamaged.test.ts):
 //
-// | Way in                         | Damaged                                       | Skipped                                     |
-// | ------------------------------ | --------------------------------------------- | ------------------------------------------- |
-// | openSong                       | rejects with the storage's SongDamaged        | null: nothing to open                       |
-// | onDevice / changedSince        | true / false (the editor keeps what it holds) | false / as a song gone                      |
-// | saveEdited (an editor's save)  | written whole, healing it, only if nothing    | kept as a new song ('gone'); the skipped    |
-// |                                | was written since it was opened and no        | one waits as it was                         |
-// |                                | version is held; else kept apart ('changed') |                                             |
-// | songWritten, songRemembering   | noted and waiting; sent once whole            | writes nothing, notes nothing               |
-// | (an edit, a rename, a folder)  |                                               |                                             |
-// | seen / replaceUnchanged        | as any song                                   | no mark / nothing written                   |
-// | songRemoving (by hand)         | removed, the deletion sent; a heal fetching   | nothing recorded or sent: the Account's     |
-// |                                | meanwhile never brings it back (receive)      | copy stays (no list shows the song)         |
-// | songsCleared                   | cleared; what was read of songs is forgotten  | the same; still held while in the copy      |
-// | moveToAccount, songAdded       | recorded; its first put waits until whole     | not moved: not on the device                |
-// | moveToDevice                   | healed from the Account first; out of reach,  | as any song: the move is sent, and the copy |
-// |                                | refused ('song-changed'), nothing changes;    | keeps the song                              |
-// |                                | makeLocal never sent while it is damaged      |                                             |
-// | resolveConflict / versions     | 'account' taken (heals it); 'device', 'both': | the same                                    |
-// |                                | 'changed', nothing done / null                |                                             |
-// | restoreDeleted, a version read | taken whole, its name and folder kept only    | held beside it while something waits; else  |
-// | by a pass (receive)            | at the version it had; a deletion or a move   | taken under its id                          |
-// |                                | back made here stands                         |                                             |
-// | the pass's send (sendSong)     | its Account version fetched (synced, or       | held while something waits; else fetched    |
-// |                                | moving back); waits if the Account never had  | under its id                                |
-// |                                | it; a deletion is sent                        |                                             |
-// | healFromAccount (a restore)    | 'healed', 'not-in-account' or 'unreachable',  | 'not-in-account'                            |
-// |                                | asking the service as a pass would            |                                             |
-// | songRestored                   | (not for it)                                  | read again; what waited goes                |
-// | signOut, refreshSignIn         | removed as any Synced Song; reads forgotten   | removed, with the copy's record (D2), when  |
-// | (leaving an Account)           |                                               | nothing waits; the person asked otherwise   |
-// | schedule (the timed passes)    | soon while the Account holds a version not    | not woken for while held                    |
-// |                                | asked for in vain; not woken for otherwise    |                                             |
-
-/**
- * Whether something of a Synced Song waits to be sent from this device: an edit, a version held
- * beside the Account's, or its first send. A song the update skipped (SkippedSong) with such a
- * record is held as it is until the person restores it: nothing is fetched over it, sent, forgotten
- * or cleared meanwhile.
- */
-function waitsToBeSent(record: SongRecord): boolean {
-  return record.intent === 'synced' && (contentWaiting(record) || record.version === 0);
-}
+// | Way in                                  | Damaged                                                    |
+// | --------------------------------------- | ---------------------------------------------------------- |
+// | openSong                                | rejects with the storage's SongDamaged                     |
+// | onDevice / changedSince                 | true / false (the editor keeps what it holds)              |
+// | saveEdited (an editor's save)           | written whole, healing it, only if nothing was written     |
+// |                                         | since it was opened and no version is held; else kept      |
+// |                                         | apart ('changed')                                          |
+// | songWritten, songRemembering            | noted and waiting; sent once whole                         |
+// | (an edit, a rename, a folder)           |                                                            |
+// | seen / replaceUnchanged                 | as any song                                                |
+// | songRemoving (by hand)                  | removed, the deletion sent; a heal fetching meanwhile      |
+// |                                         | never brings it back (receive)                             |
+// | songsCleared                            | cleared; what was read of songs is forgotten               |
+// | moveToAccount, songAdded                | recorded; its first put waits until whole                  |
+// | moveToDevice                            | the session, the question and a pick to make are checked   |
+// |                                         | first; then healed from the Account; out of reach (no      |
+// |                                         | answer, a limit, a sign-in ended or refused), refused      |
+// |                                         | ('song-changed') and nothing changes; makeLocal is never   |
+// |                                         | sent while it is damaged                                   |
+// | resolveConflict / versions              | 'account' taken (heals it); 'device', 'both': 'changed',   |
+// |                                         | nothing done / null                                        |
+// | restoreDeleted, a version read by a     | taken whole, its name and folder kept only at the version  |
+// | pass (receive)                          | it had; a deletion or a move back made here stands         |
+// | the pass's send (sendSong)              | its Account version fetched (synced, or moving back);      |
+// |                                         | waits if the Account never had it; a deletion is sent      |
+// | the pass's folders (leaveEmptiedFolders)| as any song: its folder is on the device                   |
+// | healFromAccount (a restore)             | 'healed', 'not-in-account' or 'unreachable', asking the    |
+// |                                         | service as a pass would                                    |
+// | signOut, refreshSignIn (leaving)        | removed as any Synced Song; reads forgotten                |
+// | schedule (the timed passes)             | soon while the Account holds a version not asked for in    |
+// |                                         | vain; not woken for otherwise                              |
 
 /** What a person's restore of a damaged song got from the Account (SyncEngine.healFromAccount). */
 export type HealAnswer =
@@ -617,11 +599,6 @@ export class SyncEngine {
    * damaged after it (the Account no longer holds them, or holds no song): not woken for again.
    */
   private readonly healFailed = new Set<string>();
-  /**
-   * The songs this tab last read as skipped by the update (deviceSong): the timed passes do not
-   * wake for what waits of them, which is held until the person restores them.
-   */
-  private readonly skipped = new Set<string>();
 
   constructor(parts: SyncEngineParts) {
     this.service = parts.service;
@@ -724,8 +701,6 @@ export class SyncEngine {
     const song = await this.device.song(id);
     if (isDamaged(song)) this.damaged.add(id);
     else this.forgetDamaged(id);
-    if (isSkipped(song)) this.skipped.add(id);
-    else this.skipped.delete(id);
     return song;
   }
 
@@ -764,15 +739,6 @@ export class SyncEngine {
   private forgetReads(): void {
     this.damaged.clear();
     this.healFailed.clear();
-    this.skipped.clear();
-  }
-
-  /**
-   * Whether `record` is a Synced Song this tab last read as skipped by the update, with something
-   * waiting to be sent: it is held until the person restores it.
-   */
-  private waitsSkipped(record: SongRecord): boolean {
-    return this.skipped.has(record.id) && waitsToBeSent(record);
   }
 
   /** Whether the state has been read from the device's memory once: who is signed in is known. */
@@ -832,9 +798,8 @@ export class SyncEngine {
       if (record?.intent !== 'synced' || record.other === null) return null;
       const song = await this.deviceSong(id);
       // Damaged, this device's version cannot be shown: nothing to pick between. A pass takes the
-      // Account's version in its place (sendSong). Skipped by the update, it is not here yet: the
-      // person picks once it is restored.
-      if (song === null || isDamaged(song) || isSkipped(song)) return null;
+      // Account's version in its place (sendSong).
+      if (song === null || isDamaged(song)) return null;
       return {
         account: record.account,
         device: { song, changedAt: record.editedAt > 0 ? record.editedAt : null },
@@ -853,8 +818,7 @@ export class SyncEngine {
   openSong(id: string, fresh = true): Promise<OpenedSong | null> {
     return this.songLock.run(async () => {
       const song = await this.deviceSong(id);
-      // Skipped by the update: not on the device yet, nothing to open.
-      if (song === null || isSkipped(song)) return null;
+      if (song === null) return null;
       // Damaged: the storage's own error, which the editor says as a damaged song (storageMessages).
       if (isDamaged(song)) throw song.error;
       if (fresh) await this.forgetDeletedElsewhere(id);
@@ -862,10 +826,9 @@ export class SyncEngine {
     });
   }
 
-  /** Whether the device holds the song `id`: a damaged one too, and not one the update skipped. */
+  /** Whether the device holds the song `id`: a damaged one too. */
   async onDevice(id: string): Promise<boolean> {
-    const song = await this.deviceSong(id);
-    return song !== null && !isSkipped(song);
+    return (await this.deviceSong(id)) !== null;
   }
 
   /** Whether the song's content was written since an editor opened it at `opened`, by anyone. */
@@ -875,8 +838,7 @@ export class SyncEngine {
     // Damaged, the device holds no content to give the editor in place of its own: the editor keeps
     // what it holds, whose save writes the song whole again (saveEdited).
     if (isDamaged(song)) return false;
-    // Skipped by the update, as one not on the device.
-    return contentSince(opened, writes, isSkipped(song) ? null : song);
+    return contentSince(opened, writes, song);
   }
 
   /**
@@ -902,10 +864,7 @@ export class SyncEngine {
     try {
       saved = await this.songLock.run(async (): Promise<EditedSave> => {
         const record = await this.memory.song(id);
-        // Skipped by the update, as one gone: the save is kept as a new song, and the skipped one
-        // waits in the copy as it was.
-        const deviceRead = await this.deviceSong(id);
-        const read = isSkipped(deviceRead) ? null : deviceRead;
+        const read = await this.deviceSong(id);
         const writes = await this.memory.writes(id);
         const deletedElsewhere = (await this.memory.device()).deletedElsewhere.includes(id);
         // Damaged, the device holds no notes that the save could go over: the save is whole, and
@@ -988,15 +947,8 @@ export class SyncEngine {
     const kept = await this.songLock.run(async () => {
       const before = this.keptApart.get(opened.id);
       const now = before === undefined ? null : await this.deviceSong(opened.id);
-      // A damaged song is not as it was written: the save goes to a new song, as for one gone; so
-      // does one the update skipped.
-      if (
-        before !== undefined &&
-        now !== null &&
-        !isDamaged(now) &&
-        !isSkipped(now) &&
-        sameSong(before, now)
-      ) {
+      // A damaged song is not as it was written: the save goes to a new song, as for one gone.
+      if (before !== undefined && now !== null && !isDamaged(now) && sameSong(before, now)) {
         const written = { ...song, id: opened.id };
         await this.device.writeSong(written);
         this.keptApart.set(opened.id, written);
@@ -1026,7 +978,7 @@ export class SyncEngine {
 
   /**
    * Runs `write`, the App's own write of the song `id` on this device (an edit, a rename, a move
-   * to a folder), which reads the song again itself, and records it as songSaved does, as one step
+   * to a folder), which reads the song again itself, and records it as an edit, as one step
    * that sync's writes of songs and an editor's saves wait for: none writes over another unseen.
    * `content`: whether more than the song's name and folder may change.
    */
@@ -1055,7 +1007,7 @@ export class SyncEngine {
 
   /**
    * Under the song lock: runs `write`, a write of the song `id` that reads it again itself, noted
-   * as a write of its content or not (`content`), and records it as songSaved does. Answers the
+   * as a write of its content or not (`content`), and records it as an edit (recordSaved). Answers the
    * song's record once something changed, undefined otherwise.
    */
   private async writeNoted(
@@ -1066,11 +1018,10 @@ export class SyncEngine {
     // Read first: once the memory was taken over by a newer build, nothing is written.
     const prior = await this.memory.writes(id);
     const before = await this.deviceSong(id);
-    // A write of a song no longer on the device writes nothing, nor one the update skipped, which
-    // is not on it yet. A damaged song is on the device: its rename or folder (a patch, which needs
-    // no notes) is noted and recorded as for any song, and waits until the song is whole again
-    // (sendSong, receive).
-    if (before === null || isSkipped(before)) {
+    // A write of a song no longer on the device writes nothing. A damaged song is on the device:
+    // its rename or folder (a patch, which needs no notes) is noted and recorded as for any song,
+    // and waits until the song is whole again (sendSong, receive).
+    if (before === null) {
       await write();
       return undefined;
     }
@@ -1079,7 +1030,7 @@ export class SyncEngine {
     await write();
     try {
       const after = await this.deviceSong(id);
-      if (after !== null && !isSkipped(after) && sameRead(before, after)) {
+      if (after !== null && sameRead(before, after)) {
         // Nothing changed (the same name, the same folder): no new mark, which a question asked
         // meanwhile (seen) would read as a change.
         await this.memory.changeWrites(id, () => prior);
@@ -1102,10 +1053,8 @@ export class SyncEngine {
   seen(id: string): Promise<SongSeen> {
     return this.songLock.run(async () => {
       const writes = await this.memory.writes(id);
-      // A damaged song is on the device, and gets its mark as any song; one the update skipped is
-      // not on it yet.
-      const song = writes === undefined ? await this.deviceSong(id) : null;
-      if (writes !== undefined || song === null || isSkipped(song))
+      // A damaged song is on the device, and gets its mark as any song.
+      if (writes !== undefined || (await this.deviceSong(id)) === null)
         return { mark: writes?.mark ?? null };
       return { mark: (await this.noteWrite(id, false, null))?.mark ?? null };
     });
@@ -1124,11 +1073,9 @@ export class SyncEngine {
   ): Promise<SongSeen | null> {
     const done = await this.songLock.run(async (): Promise<SongSeen | null> => {
       if (!(await this.unchangedSince(id, seen))) return null;
-      // A song deleted since (in another tab, say) is not made again by its replacement, nor one
-      // the update skipped. A damaged song is still there: its folder is written as any song's (a
-      // patch, needing no notes).
-      const song = await this.deviceSong(id);
-      if (song === null || isSkipped(song)) return null;
+      // A song deleted since (in another tab, say) is not made again by its replacement. A damaged
+      // song is still there: its folder is written as any song's (a patch, needing no notes).
+      if ((await this.deviceSong(id)) === null) return null;
       const writes = await this.noteWrite(id, content, null);
       await write();
       await this.recordSaved(id);
@@ -1154,12 +1101,9 @@ export class SyncEngine {
       // Read first: once the memory was taken over by a newer build, nothing is removed.
       await this.memory.writes(id);
       if (seen !== undefined && !(await this.unchangedSince(id, seen))) return false;
-      // Skipped by the update, the song is not on the device to delete (no list shows it): the
-      // removal writes nothing, and nothing is recorded or sent, so that the Account's copy stays.
-      const skipped = isSkipped(await this.deviceSong(id));
       await remove();
       this.forgetDamaged(id);
-      if (!skipped) await this.recordRemoved(id);
+      await this.recordRemoved(id);
       return true;
     });
     await this.publish();
@@ -1286,26 +1230,11 @@ export class SyncEngine {
       : { place: 'device', notKept: null };
   }
 
-  /** A song was saved on this device: an edit, a rename, a move to another folder. */
-  async songSaved(id: string): Promise<void> {
-    const record = await this.songLock.run(async () => {
-      await this.noteWrite(id, true, null);
-      return this.recordSaved(id);
-    });
-    if (record !== undefined) await this.publish();
-  }
-
   private recordSaved(id: string): Promise<SongRecord | undefined> {
     const now = this.clock.now();
     return this.memory.changeSong(id, (stored) =>
       stored?.intent === 'synced' ? savedEdit(stored, now) : stored
     );
-  }
-
-  /** A song was deleted on this device, as songRemoving records it. */
-  async songRemoved(id: string): Promise<void> {
-    await this.songLock.run(() => this.recordRemoved(id));
-    await this.publish();
   }
 
   /** Under the song lock: the person deleted the song `id` on this device. */
@@ -1392,28 +1321,23 @@ export class SyncEngine {
    * the service has answered.
    */
   async moveToDevice(ids: readonly string[], question?: MoveQuestion): Promise<MoveOutcome> {
-    // A damaged song the Account holds is made whole from the Account's version first: the move
-    // takes the song out of the Account, whose copy may be the only whole one. When that cannot be
-    // done now, nothing moves, and the person is told to try again ('song-changed').
-    const unhealed = await this.healBeforeLeaving(ids);
+    // Checked first, before anything is healed: who is signed in, the person's question, and a
+    // version to pick. A damaged song the Account holds is then made whole from the Account's
+    // version: the move takes the song out of the Account, whose copy may be the only whole one.
+    // When that cannot be done now (no answer, a limit, a sign-in ended or refused), nothing
+    // moves, and the person is told to try again ('song-changed').
+    const checked = await this.lock.run(() => this.checkMoveToDevice(ids, question));
+    if (checked.kind !== 'checked') return checked;
+    const unhealed: string[] = [];
+    for (const id of checked.damaged)
+      if ((await this.healFromAccount(id)) === 'unreachable') unhealed.push(id);
     if (unhealed.length > 0) return { kind: 'song-changed', songs: unhealed };
     const recorded = await this.lock.run(async (): Promise<RecordedMove | MoveOutcome> => {
-      const { session } = await this.memory.device();
-      if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
-      const account = session.profile.id;
-      if (question !== undefined && question.account !== account)
-        return { kind: 'account-changed' };
-      const moving = movingTogether(ids, await this.device.infos(), 'device');
-      const records = await this.syncedRecords(moving, account);
-      const conflicted = records.flatMap((record) => (record.other === null ? [] : [record.id]));
-      if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
-      if (question !== undefined) {
-        const now = new Map(records.map((record) => [record.id, record.edit]));
-        const changed = [...new Set([...now.keys(), ...question.edits.keys()])].filter(
-          (id) => now.get(id) !== question.edits.get(id)
-        );
-        if (changed.length > 0) return { kind: 'song-changed', songs: changed };
-      }
+      // Checked again: the heals took the lock in between.
+      const again = await this.checkMoveToDevice(ids, question);
+      if (again.kind !== 'checked') return again;
+      if (again.damaged.length > 0) return { kind: 'song-changed', songs: again.damaged };
+      const { account, moving } = again;
       for (const id of moving)
         await this.memory.changeSong(id, (stored) =>
           stored?.intent === 'synced' && stored.account === account
@@ -1427,21 +1351,47 @@ export class SyncEngine {
   }
 
   /**
-   * The damaged Synced Songs among those moving back to this device with `ids` that the Account
-   * holds, each healed from it now (healFromAccount); answers those it could not reach.
+   * Under the lock: what stops a move of `ids` back to this device now, or the songs that move,
+   * with the damaged Synced Songs among them that the Account holds (to heal first). A damaged one
+   * while the sign-in has ended or was refused cannot be healed: 'song-changed', nothing moves.
    */
-  private async healBeforeLeaving(ids: readonly string[]): Promise<string[]> {
+  private async checkMoveToDevice(
+    ids: readonly string[],
+    question: MoveQuestion | undefined
+  ): Promise<
+    | MoveOutcome
+    | {
+        readonly kind: 'checked';
+        readonly account: ProfileId;
+        readonly moving: string[];
+        readonly damaged: string[];
+      }
+  > {
     const { session } = await this.memory.device();
-    if (session.kind !== 'signed-in') return [];
-    const unhealed: string[] = [];
-    for (const id of movingTogether(ids, await this.device.infos(), 'device')) {
-      const record = await this.memory.song(id);
-      if (record?.intent !== 'synced' || record.account !== session.profile.id) continue;
-      if (record.version === 0) continue;
-      if (!isDamaged(await this.songLock.run(() => this.deviceSong(id)))) continue;
-      if ((await this.healFromAccount(id)) === 'unreachable') unhealed.push(id);
+    if (session.kind === 'signed-out') return { kind: 'not-signed-in' };
+    const account = session.profile.id;
+    if (question !== undefined && question.account !== account) return { kind: 'account-changed' };
+    const moving = movingTogether(ids, await this.device.infos(), 'device');
+    const records = await this.syncedRecords(moving, account);
+    const conflicted = records.flatMap((record) => (record.other === null ? [] : [record.id]));
+    if (conflicted.length > 0) return { kind: 'choose-first', songs: conflicted };
+    if (question !== undefined) {
+      const now = new Map(records.map((record) => [record.id, record.edit]));
+      const changed = [...new Set([...now.keys(), ...question.edits.keys()])].filter(
+        (id) => now.get(id) !== question.edits.get(id)
+      );
+      if (changed.length > 0) return { kind: 'song-changed', songs: changed };
     }
-    return unhealed;
+    const damaged: string[] = [];
+    for (const record of records)
+      if (
+        record.version > 0 &&
+        isDamaged(await this.songLock.run(() => this.deviceSong(record.id)))
+      )
+        damaged.push(record.id);
+    if (damaged.length > 0 && session.kind !== 'signed-in')
+      return { kind: 'song-changed', songs: damaged };
+    return { kind: 'checked', account, moving, damaged };
   }
 
   /**
@@ -1467,14 +1417,13 @@ export class SyncEngine {
           if (record.other.version !== question.held || record.edit !== question.edit)
             return { kind: 'changed' };
         }
-        // Damaged, or skipped by the update, since the person was shown the two versions: this
-        // device's version can no longer be kept, nor kept beside the Account's, so the pick
-        // changed under them ('changed', nothing done); the Account's can be taken, which ends the
-        // damage (versions answers null for it, so no person is asked to pick for it now).
+        // Damaged since the person was shown the two versions: this device's version can no longer
+        // be kept, nor kept beside the Account's, so the pick changed under them ('changed',
+        // nothing done); the Account's can be taken, which ends the damage (versions answers null
+        // for it, so no person is asked to pick for it now).
         const read = await this.deviceSong(id);
-        if ((isDamaged(read) || isSkipped(read)) && choice !== 'account')
-          return { kind: 'changed' };
-        const deviceSong = isDamaged(read) || isSkipped(read) ? null : read;
+        if (isDamaged(read) && choice !== 'account') return { kind: 'changed' };
+        const deviceSong = isDamaged(read) ? null : read;
         let copy: string | null = null;
         let replaced = false;
         try {
@@ -1653,16 +1602,6 @@ export class SyncEngine {
   }
 
   /**
-   * A song the update skipped was restored from the songs from before the update (the Backup
-   * page): read again, so that what waited of it is sent, or the person is asked, as for any song.
-   */
-  async songRestored(id: string): Promise<void> {
-    // Read again: what waited of it, held while it was skipped, goes at the next pass, woken here.
-    await this.songLock.run(() => this.deviceSong(id));
-    await this.publish();
-  }
-
-  /**
    * Takes the Account's version of the damaged song `id` now, as a pass does by itself (sendSong),
    * for a person restoring it: the Account's copy is the newest there is. It asks the service as a
    * pass would: not while the service said to wait, and a limit, a sign-in ended or a refusal is
@@ -1673,7 +1612,7 @@ export class SyncEngine {
   async healFromAccount(id: string): Promise<HealAnswer> {
     const answer = await this.lock.run(async (): Promise<HealAnswer> => {
       const read = await this.deviceSong(id);
-      if (read === null || isSkipped(read)) return 'not-in-account';
+      if (read === null) return 'not-in-account';
       if (!isDamaged(read)) return 'healed';
       const { session } = await this.memory.device();
       const record = await this.memory.song(id);
@@ -1848,9 +1787,8 @@ export class SyncEngine {
     if (await this.folderWorkWaits(profile)) return true;
     const now = this.clock.now();
     for (const record of await this.memory.songs()) {
-      // A damaged Synced Song sends nothing (sendSong), nor one the update skipped that is held.
-      if (record.account !== profile || this.waitsDamaged(record) || this.waitsSkipped(record))
-        continue;
+      // A damaged Synced Song sends nothing (sendSong).
+      if (record.account !== profile || this.waitsDamaged(record)) continue;
       const send = whatToSend(record, true, account.allowance, now, flushes(flush, record.id));
       if (send.kind === 'put' && send.startedFrom === 0) return true;
     }
@@ -2045,7 +1983,6 @@ export class SyncEngine {
         await this.rememberDeletedElsewhere(id);
         await this.device.removeSong(id);
         this.forgetDamaged(id);
-        this.skipped.delete(id);
         this.touched = true;
         await this.memory.changeSong(id, () => undefined);
         await this.memory.changeWrites(id, () => undefined);
@@ -2157,6 +2094,20 @@ export class SyncEngine {
     await this.memory.changeFolder(id, () => undefined);
   }
 
+  /**
+   * Whether a Synced Song of `profile` that sync has a record of is missing from this device (a
+   * library wiped while sync's memory was kept, say): it is fetched again (whatToSend), and until it
+   * is, no folder is read as emptied of Synced Songs (leaveEmptiedFolders, noteHeldFolders).
+   */
+  private async syncedMissing(profile: ProfileId): Promise<boolean> {
+    const records = (await this.memory.songs()).filter(
+      (record) => record.account === profile && record.intent === 'synced'
+    );
+    if (records.length === 0) return false;
+    const here = new Set((await this.device.infos()).map((song) => song.id));
+    return records.some((record) => !here.has(record.id));
+  }
+
   /** The folders a Synced Song of `profile` is in on this device now. */
   private async foldersHeld(profile: ProfileId): Promise<Set<string>> {
     const synced = syncedSongIds(await this.memory.songs(), profile);
@@ -2170,6 +2121,8 @@ export class SyncEngine {
   private async noteHeldFolders(profile: ProfileId): Promise<void> {
     const records = (await this.memory.folders()).filter((record) => record.account === profile);
     if (records.length === 0) return;
+    // Not while a Synced Song is missing here: which folder holds it is not known (syncedMissing).
+    if (await this.syncedMissing(profile)) return;
     const held = await this.foldersHeld(profile);
     for (const { id } of records)
       await this.memory.changeFolder(id, (stored) =>
@@ -2192,6 +2145,9 @@ export class SyncEngine {
       (record) => record.account === profile && record.held && record.pending !== 'remove'
     );
     if (records.length === 0) return;
+    // A folder is never found emptied while a Synced Song is missing here: the song may be about
+    // to come back from the Account, and its folder is not known. The next pass decides.
+    if (await this.syncedMissing(profile)) return;
     const held = await this.foldersHeld(profile);
     for (const { id } of records)
       if (!held.has(id))
@@ -2239,13 +2195,6 @@ export class SyncEngine {
       const read = await this.deviceSong(id);
       const hold = (stored: SongRecord | undefined) =>
         holding(stored, profile, id, { version, song, changedAt, local: null });
-      // Skipped by the update, with something of it waiting to be sent: not here yet, and never
-      // written over. The Account's version is held beside it, and the person picks once it is
-      // restored. With nothing waiting, it is taken under its ID as for a song not on the device.
-      if (isSkipped(read) && record !== undefined && waitsToBeSent(record)) {
-        await this.memory.changeSong(id, hold);
-        return;
-      }
       // Deleted here from this version or a later one (since the fetch began, say): the deletion
       // stands, and the version is never written back over it. A newer version comes back, as
       // fetchedEffect says (changed on another device meanwhile).
@@ -2272,7 +2221,7 @@ export class SyncEngine {
       // Account's version is the one this device had: a newer one is taken whole, its name and
       // folder included, and nothing of the damaged song is sent after it.
       const damaged = isDamaged(read) ? read.light : null;
-      const deviceSong = isDamaged(read) || isSkipped(read) ? null : read;
+      const deviceSong = isDamaged(read) ? null : read;
       const asSent = deviceSong === null ? null : songAsSent(deviceSong);
       const effect = fetchedEffect(record, deviceSong, song, asSent);
       const keepsLocal =
@@ -2301,7 +2250,7 @@ export class SyncEngine {
       // mark first, then the song, as everywhere (saveEdited). A damaged song's content is new.
       await this.noteWrite(
         id,
-        before === null || isDamaged(before) || isSkipped(before) || !sameContent(before, written),
+        before === null || isDamaged(before) || !sameContent(before, written),
         detailsOf(song)
       );
       await this.device.writeSong(written);
@@ -2419,20 +2368,8 @@ export class SyncEngine {
       if (triesLeft > 0) await this.sendSong(profile, id, flush, triesLeft - 1);
       return;
     }
-    const skipped = isSkipped(deviceSong);
-    // Skipped by the update, with something of it waiting to be sent: held as it is until the
-    // person restores it. Nothing is fetched over it, sent, forgotten or deleted. With nothing
-    // waiting, the Account holds what this device last had: fetched under its ID as for a song not
-    // on the device (whatToSend), and a restore then finds it already there.
-    if (skipped && waitsToBeSent(record)) return;
     const { allowance } = await this.memory.account(profile);
-    const send = whatToSend(
-      record,
-      deviceSong !== null && !skipped,
-      allowance,
-      this.clock.now(),
-      flush
-    );
+    const send = whatToSend(record, deviceSong !== null, allowance, this.clock.now(), flush);
     switch (send.kind) {
       case 'none':
       case 'later':
@@ -2487,8 +2424,8 @@ export class SyncEngine {
         throw new PassStopped(answer.error);
       }
       case 'put':
-        // Never a damaged song: a Synced Song's is handled above; nor one the update skipped.
-        if (deviceSong === null || isDamaged(deviceSong) || isSkipped(deviceSong)) return;
+        // Never a damaged song: a Synced Song's is handled above.
+        if (deviceSong === null || isDamaged(deviceSong)) return;
         await this.put(profile, deviceSong, record, send.startedFrom, send.edit, triesLeft);
         return;
     }
@@ -2929,12 +2866,12 @@ export class SyncEngine {
         // A damaged song sends nothing. One the Account holds a version of is woken for soon, as
         // any song with something to send, and the pass takes that version (sendSong); one that
         // cannot be healed so (never in the Account, or asked for in vain) is not woken for, or it
-        // would wake a pass at every second. A skipped song held until it is restored neither.
+        // would wake a pass at every second.
         if (this.healDue(record)) {
           due = Math.min(due, now);
           continue;
         }
-        if (this.waitsDamaged(record) || this.waitsSkipped(record)) continue;
+        if (this.waitsDamaged(record)) continue;
         const send = whatToSend(record, true, account.allowance, now, false);
         if (send.kind === 'later') due = Math.min(due, send.at);
         else if (send.kind !== 'none') due = Math.min(due, now);

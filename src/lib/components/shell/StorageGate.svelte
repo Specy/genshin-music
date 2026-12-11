@@ -21,7 +21,10 @@
    *   were kept before the update, which needs nothing but those.
    * - `opening` draws nothing: the lists show their songs loading (SongMenu).
    * - Once the App is open (`ready`), the songs the update left as they were, if any, are said in
-   *   a toast, once per device: the store does that (StorageStore's `tellSkipped`).
+   *   a toast, once per device: the store does that (StorageStore's `tellSkipped`). And for as long
+   *   as any wait to be restored, a notice at the top says so, with the way to the Backup page,
+   *   where they are restored or left: sync with the person's account waits for them meanwhile
+   *   (src/lib/music/start.ts). It is a notice, not a cover: the App is usable.
    *
    * All take the theme's colours; the dialogs are the App's own frame (DialogFrame). The telemetry of
    * the states is the store's: the gate sends none.
@@ -37,6 +40,7 @@
   import { downloadCopyAndSay } from '$stores/storageMessages';
   import { language, t } from '$i18n/binding.svelte';
   import AppButton from '../inputs/AppButton.svelte';
+  import AppLink from '../AppLink.svelte';
   import DialogFrame from './DialogFrame.svelte';
 
   let {
@@ -58,6 +62,8 @@
   const uid = $props.id();
   const failedTitleId = `${uid}-failed-title`;
   const failedTextId = `${uid}-failed-text`;
+  const skippedTitleId = `${uid}-skipped-title`;
+  const skippedTextId = `${uid}-skipped-text`;
 
   let overlay: HTMLDivElement | undefined = $state();
   /** From a press of Update until it answers, and on while the page reloads. */
@@ -69,6 +75,8 @@
 
   const numbers = $derived(new Intl.NumberFormat(language()));
   const progress = $derived(store.progress);
+  /** The songs the update skipped that wait on the Backup page, while the App is open. */
+  const skipped = $derived(store.state === 'ready' ? (store.skipped ?? 0) : 0);
 
   /** What the notice of `failed` says: the library's own failure, for lack of space, or a list's. */
   const failedWords = $derived(
@@ -248,6 +256,22 @@
       </AppButton>
     </div>
   </div>
+{:else if skipped > 0}
+  <div
+    class="storage-notice"
+    role="status"
+    aria-labelledby={skippedTitleId}
+    aria-describedby={skippedTextId}
+  >
+    <span class="storage-notice-icon" aria-hidden="true"><IconTriangleExclamation /></span>
+    <div id={skippedTitleId} class="storage-notice-title">{t('storage:skipped_notice_title')}</div>
+    <div id={skippedTextId} class="storage-notice-text">
+      {t('storage:skipped_notice_text', { count: skipped, number: numbers.format(skipped) })}
+    </div>
+    <div class="storage-notice-actions">
+      <AppLink class="storage-notice-link" href="/backup">{t('storage:open_backup')}</AppLink>
+    </div>
+  </div>
 {/if}
 
 <style>
@@ -346,6 +370,22 @@
     font-size: 0.9rem;
     font-variant-numeric: tabular-nums;
     opacity: 0.85;
+  }
+
+  /* The way to the Backup page, drawn as the App's buttons are, in the accent. */
+  .storage-notice-actions :global(.storage-notice-link) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.4rem;
+    background-color: var(--accent);
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+
+  .storage-notice-actions :global(.storage-notice-link:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
   }
 
   /* The App takes every outline away (App.css): the ring is given back, as the dialogs do. */

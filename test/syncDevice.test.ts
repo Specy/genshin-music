@@ -459,8 +459,9 @@ describe('the device\'s memory of sync in IndexedDB', () => {
             const tabs = inMemoryTabs()
             const engine = new SyncEngine({service: musicServiceStandIn({now: () => 0}).service, memory, device, lock: inTabLock(), clock: {now: () => 0, after: () => () => {}}, tabs: tabs.channel()})
             const song = {...buildComposedSong().serialize(), id: 's1', name: 'Base', folderId: null, bpm: 100}
-            await device.writeSong(song)
-            await engine.songSaved('s1')
+            // On the device, then saved through sync: the save is what gives it its mark.
+            await device.writeSong({...song, bpm: 99})
+            await engine.songWritten('s1', () => device.writeSong(song), true)
             const opened = await engine.openSong('s1')
             if (opened === null) throw new Error('no song')
             const mark = (await memory.writes('s1'))?.mark
@@ -549,7 +550,6 @@ describe('what the stores tell sync', () => {
     function listen() {
         const listener: SyncListener = {
             songAdded: vi.fn(async () => null),
-            songSaved: vi.fn(async () => {}),
             songWritten: vi.fn(async (_id: string, write: () => Promise<unknown>) => { await write() }),
             songRemembering: vi.fn(async (_id: string, write: () => Promise<unknown>) => {
                 await write()
@@ -566,7 +566,6 @@ describe('what the stores tell sync', () => {
             }),
             songsCleared: vi.fn(async () => {}),
             healFromAccount: vi.fn(async () => 'not-in-account' as const),
-            songRestored: vi.fn(async () => {}),
             folderSaved: vi.fn(async () => {}),
             folderRemoved: vi.fn(async () => {}),
         }

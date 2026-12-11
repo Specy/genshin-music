@@ -525,4 +525,41 @@ describe('the storage gate, for each state of task 2.7', () => {
         await vi.waitFor(() => expect(toasts()).toContain("Couldn't download your songs"))
         expect(downloadCopy).toHaveBeenCalledTimes(3)
     })
+
+    // Review 3 of 2026-12-10, finding 12: the songs the update skipped were said once, in a toast, and
+    // could wait for ever unseen while sync waited for them.
+    it('says, for as long as songs the update skipped wait, that they wait on the Backup page and that sync waits for them, and goes once none waits', async () => {
+        let count = 2
+        const listeners = new Set<() => void>()
+        const {store} = gate('ready', {
+            skippedSongs: async () => count,
+            watchSkipped: listener => {
+                listeners.add(listener)
+                return () => listeners.delete(listener)
+            },
+        })
+        await vi.waitFor(() => expect(store.skipped).toBe(2))
+        flushSync()
+        const notice = target.querySelector('[role="status"]')!
+        expect(named(notice, 'aria-labelledby')).toBe('Some songs could not be updated')
+        expect(named(notice, 'aria-describedby')).toBe('2 songs are waiting on the Backup page. Until you restore them or continue without them, your songs are not synced with your account.')
+        const link = target.querySelector('a')!
+        expect(link.textContent?.trim()).toBe('Open the Backup page')
+        expect(link.getAttribute('href')).toBe('/backup')
+        // Not a cover: nothing to press but the way there, and no dialog.
+        expect(buttons()).toEqual([])
+        expect(target.querySelector('[role="dialog"]')).toBeNull()
+
+        count = 1
+        for (const listener of listeners) listener()
+        await vi.waitFor(() => expect(store.skipped).toBe(1))
+        flushSync()
+        expect(text()).toContain('1 song is waiting on the Backup page. Until you restore it or continue without it')
+
+        count = 0
+        for (const listener of listeners) listener()
+        await vi.waitFor(() => expect(store.skipped).toBe(0))
+        flushSync()
+        expect(target.children).toHaveLength(0)
+    })
 })

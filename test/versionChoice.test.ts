@@ -108,8 +108,7 @@ function otherDevice(h: Harness, tabs?: ReturnType<typeof inMemoryTabs>) {
 async function change(device: DeviceLibrary, engine: SyncEngine, id: string, patch: Partial<SerializedSong>) {
     const song = await device.song(id)
     if (song === null) throw new Error(`no song ${id}`)
-    await device.writeSong({...song, ...patch})
-    await engine.songSaved(id)
+    await engine.songWritten(id, () => device.writeSong({...song, ...patch}), true)
 }
 
 /**
@@ -789,8 +788,7 @@ describe('an editor that holds a song open, as the Composer does', () => {
         try {
             await editor.open('song-1')
             editor.edit(111)
-            await other.device.removeSong('song-1')
-            await other.engine.songRemoved('song-1')
+            await other.engine.songRemoving('song-1', () => other.device.removeSong('song-1'))
             await other.engine.syncNow()
             await harness.engine.syncNow()
             expect(await harness.device.song('song-1')).toBeNull()

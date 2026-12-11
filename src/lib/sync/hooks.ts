@@ -4,12 +4,12 @@
  */
 import type { AddedPlace, AddedSong, HealAnswer, SongSeen } from './engine';
 import type { SongPlace } from './memory';
+import { music } from '$lib/music/switch.svelte';
 
 export interface SyncListener {
   /** Answers where the song went, or null when nobody is signed in. */
   songAdded(id: string, place?: AddedPlace): Promise<AddedSong | null>;
-  songSaved(id: string): Promise<void>;
-  /** Runs `write`, a write of the song `id`, and notes it as songSaved, as one step with sync's. */
+  /** Runs `write`, a write of the song `id`, and records it as an edit, as one step with sync's. */
   songWritten(id: string, write: () => Promise<unknown>, content: boolean): Promise<void>;
   /**
    * Runs `write`, which writes only what the song `id` remembers of the Song Library, as one step
@@ -39,8 +39,6 @@ export interface SyncListener {
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
   /** Takes the Account's version of a damaged Synced Song now (SyncEngine.healFromAccount). */
   healFromAccount(id: string): Promise<HealAnswer>;
-  /** A song the update skipped was restored under `id`. */
-  songRestored(id: string): Promise<void>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -95,7 +93,6 @@ export const syncHooks = {
     placed.delete(id);
     return (await answer)?.place ?? null;
   },
-  songSaved: (id: string) => tell((to) => to.songSaved(id)),
   /**
    * Runs `write`, the App's write of an edit (`content`), a rename or a folder (`details`) of the
    * song `id`, which reads the song again itself, and tells sync it was saved, as one step that
@@ -189,13 +186,14 @@ export const syncHooks = {
   /**
    * Gives the damaged song `id` (its notes gone) the Account's version of it, the newest there is,
    * as a person restoring it asks (HealAnswer): `healed` once it is whole again; `not-in-account`
-   * when nothing listens (no sync, so no Account) or the Account holds no version of it for this
-   * device, and only then may the restore take it from the songs from before the update;
-   * `unreachable` when the Account holds it and cannot be reached now, or sync failed, and nothing
-   * is restored: a pass heals it by itself once the Account answers.
+   * when the Account holds no version of it for this device, or there are no accounts at all (the
+   * switch is off), and only then may the restore take it from the songs from before the update;
+   * `unreachable` when the Account holds it and cannot be reached now, or sync failed, or sync is not
+   * running while the switch is on (it may start, waits, or failed to start: the song may be in the
+   * Account, newer than the copy), and nothing is restored: a pass heals it once sync runs.
    */
   fromAccount: async (id: string): Promise<HealAnswer> => {
-    if (listener === null) return 'not-in-account';
+    if (listener === null) return music.on ? 'unreachable' : 'not-in-account';
     try {
       return await listener.healFromAccount(id);
     } catch (error) {
@@ -203,11 +201,6 @@ export const syncHooks = {
       return 'unreachable';
     }
   },
-  /**
-   * A song the update skipped was restored from the songs from before the update, under `id`: sync
-   * reads it again, and what of it waited while it was skipped goes as for any song.
-   */
-  restored: (id: string) => tell((to) => to.songRestored(id)),
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),
 };

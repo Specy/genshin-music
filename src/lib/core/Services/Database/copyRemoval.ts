@@ -21,19 +21,10 @@
 // deletion's own step 4 removes them, and if it fails they are still listed for the next start.
 // A deletion in flight in ANOTHER tab is not known here (plan, "Risks that remain").
 //
-// A SONG THE MOVE SKIPPED (MoveRecord.skipped) is in the copy and not in the library, until the
-// person restores it. A deletion of a song by sync (`fromCopyToo`) removes from the copy the skipped
-// v4 records that carry its id too (skippedCarrying, read at step 1), and takes them off the move's
-// `skipped` list as it removes them (steps 4 and 5): a song that left the device by sync must not
-// come back from the copy. Step 4 removes such a key only while it is still listed as skipped (a
-// restore made meanwhile took it off, and the song it made keeps it); step 5's rule above is the same
-// for it, since a restored song holds its key as `fromV4`.
-//
 // R3: each step is one transaction whose body awaits Dexie calls only. Keys are compared with
 // Dexie's `cmp` (F20: equal dates or arrays are not ===).
 import {cmp, type Table} from "dexie"
 import type {AppDatabase, MetaRecord, V4StoredRecord} from "./appDatabase"
-import {MOVE_KEY, type MoveRecord} from "./moveFromV4"
 
 /** The three lists a library keeps, each with a v4 store of the same name. */
 export type ListName = "songs" | "folders" | "themes"
@@ -91,52 +82,6 @@ function newStore(db: AppDatabase, list: ListName): {table: Table<object, string
     }
 }
 
-// --- Songs the move skipped ------------------------------------------------------------------------
-
-/** A v4 record the move skipped, by its key, with the id it carries (a non-empty string), if any. */
-export type SkippedCarrier = {key: IDBValidKey, id: string | null}
-
-/**
- * The songs the move skipped and that are still listed (MoveRecord.skipped), each with the id its
- * v4 record carries, in one read transaction over `meta` and the v4 `songs` store. A record that
- * is gone from the copy is left out.
- */
-export function skippedCarriers(db: AppDatabase): Promise<SkippedCarrier[]> {
-    return db.transaction("r", [db.meta, db.songs], async () => {
-        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-        const listed = Array.isArray(move?.skipped) ? move.skipped : []
-        const carriers: SkippedCarrier[] = []
-        for (const each of listed) {
-            if (!isKey(each?.key)) continue
-            const record = await db.songs.get(each.key)
-            if (record === undefined) continue
-            const id = record.id
-            carriers.push({key: each.key, id: typeof id === "string" && id !== "" ? id : null})
-        }
-        return carriers
-    })
-}
-
-/** The keys of the skipped v4 records that carry `id` (step 1 of a deletion by sync of that song). */
-export async function skippedCarrying(db: AppDatabase, id: string): Promise<IDBValidKey[]> {
-    return (await skippedCarriers(db)).filter(carrier => carrier.id === id).map(carrier => carrier.key)
-}
-
-/**
- * Inside the caller's read-write transaction over `meta`: takes `keys` off the move's `skipped`
- * list, and answers those of them that were on it.
- */
-async function takeOffSkipped(db: AppDatabase, keys: readonly IDBValidKey[]): Promise<IDBValidKey[]> {
-    if (keys.length === 0) return []
-    const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-    if (move === undefined || !Array.isArray(move.skipped)) return []
-    const listed = keys.filter(key => move.skipped.some(each => isKey(each?.key) && cmp(each.key, key) === 0))
-    if (listed.length === 0) return []
-    move.skipped = move.skipped.filter(each => !(isKey(each?.key) && includesKey(listed, each.key)))
-    await db.meta.put(move)
-    return listed
-}
-
 // --- Step 2: note the intent, before the deletion ------------------------------------------------
 
 /** Adds `keys` to the list of `list`'s v4 keys to remove. */
@@ -167,24 +112,13 @@ export function noteClearing(db: AppDatabase, list: ListName): Promise<void> {
  * deletion from the library has committed: no record of the new store has them any more (the move
  * gives each v4 key to one record only, and nothing else writes a `fromV4`), so they are not looked
  * for. The keys are removed even when step 2 could not list them.
- *
- * `skipped`: keys of songs the move skipped that carry the deleted song's id (skippedCarrying).
- * Each is removed only while the move still lists it as skipped, and taken off that list; one a
- * restore took off meanwhile stays in the copy. Either way it is taken off the list to remove.
  */
-export function removeFromCopy(
-    db: AppDatabase,
-    list: ListName,
-    keys: readonly IDBValidKey[],
-    skipped: readonly IDBValidKey[] = []
-): Promise<void> {
+export function removeFromCopy(db: AppDatabase, list: ListName, keys: readonly IDBValidKey[]): Promise<void> {
     const v4 = v4Table(db, list)
     return db.transaction("rw", [db.meta, v4], async () => {
-        const stillSkipped = await takeOffSkipped(db, skipped)
-        await v4.bulkDelete([...keys, ...stillSkipped])
-        const done = [...keys, ...skipped]
+        await v4.bulkDelete([...keys])
         const listed = toRemoveOf(await db.meta.get(COPY_TO_REMOVE))
-        const left = listed[list].filter(key => !includesKey(done, key))
+        const left = listed[list].filter(key => !includesKey(keys, key))
         if (left.length === listed[list].length) return
         listed[list] = left
         await db.meta.put(listed)
@@ -279,8 +213,6 @@ export function retryRemoval(db: AppDatabase, list: ListName, inFlight: () => In
             retried.kept = keys.length - gone.length
             retried.removed = gone.length
             await v4.bulkDelete(gone)
-            // A song the move skipped, removed by sync: off the move's list too.
-            if (list === "songs") await takeOffSkipped(db, gone)
         }
         toRemove[list] = left
         await db.meta.put(toRemove)

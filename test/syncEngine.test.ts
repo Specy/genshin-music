@@ -80,14 +80,12 @@ function world() {
             async file(id: string, folderId: string | null) {
                 const song = await library.song(id)
                 if (song === null) throw new Error(`no song ${id}`)
-                await library.writeSong({...song, folderId})
-                await engine.songSaved(id)
+                await engine.songWritten(id, () => library.writeSong({...song, folderId}), true)
             },
             async edit(id: string, name: string, on = engine) {
                 const song = await library.song(id)
                 if (song === null) throw new Error(`no song ${id}`)
-                await library.writeSong({...song, name})
-                await on.songSaved(id)
+                await on.songWritten(id, () => library.writeSong({...song, name}), true)
             },
             async name(id: string) {
                 return (await library.song(id))?.name ?? null
@@ -190,13 +188,11 @@ describe('a song kept in the Account', () => {
         if (song === null) throw new Error('no song')
         // Random text barely compresses, so the file stays over the limit.
         const noise = Array.from({length: 1_600_000}, () => String.fromCharCode(33 + Math.floor(Math.random() * 90))).join('')
-        await a.library.writeSong({...song, data: {...song.data, noise}})
-        await a.engine.songSaved('big')
+        await a.engine.songWritten('big', () => a.library.writeSong({...song, data: {...song.data, noise}}), true)
         await a.engine.syncNow()
         expect(standIn.calls).not.toContain('songs.put')
         expect(a.engine.state.songs.get('big')).toEqual({status: 'refused', refusal: {code: 'FILE_TOO_LARGE', edit: 2}})
-        await a.library.writeSong({...song, name: 'small again'})
-        await a.engine.songSaved('big')
+        await a.engine.songWritten('big', () => a.library.writeSong({...song, name: 'small again'}), true)
         await a.engine.syncNow()
         expect(standIn.song('big')?.song?.name).toBe('small again')
     })
@@ -215,8 +211,7 @@ describe('a song kept in the Account', () => {
         const puts = standIn.calls.filter(call => call === 'songs.put').length
         await a.engine.syncNow()
         expect(standIn.calls.filter(call => call === 'songs.put')).toHaveLength(puts)
-        await a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'Saved again', folderId: null})
-        await a.engine.songSaved('newer')
+        await a.engine.songWritten('newer', () => a.library.writeSong({...buildComposedSong().serialize(), id: 'newer', name: 'Saved again', folderId: null}), true)
         await a.engine.syncNow()
         expect(standIn.song('newer')).toMatchObject({state: 'synced', song: {name: 'Saved again'}})
         expect(a.engine.state.songs.get('newer')?.status).toBe('up-to-date')
@@ -330,8 +325,7 @@ describe('changed on another device [0037]', () => {
         await a.add('s1', 'Base', 'account')
         const base = await a.library.song('s1')
         if (base === null) throw new Error('no song s1')
-        await a.library.writeSong({...base, library})
-        await a.engine.songSaved('s1')
+        await a.engine.songWritten('s1', () => a.library.writeSong({...base, library}), true)
         await a.engine.syncNow()
         await b.engine.syncNow()
         await a.edit('s1', 'From A')
@@ -359,8 +353,7 @@ describe('deleting and moving between the two kinds', () => {
         await a.add('s1', 'Oops', 'account')
         await a.engine.syncNow()
         await b.engine.syncNow()
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         await a.engine.syncNow()
         await b.engine.syncNow()
         expect(await b.library.song('s1')).toBeNull()
@@ -378,8 +371,7 @@ describe('deleting and moving between the two kinds', () => {
         await a.engine.syncNow()
         await b.engine.syncNow()
         await b.edit('s1', 'Edited on B')
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         await a.engine.syncNow()
         await b.engine.nudge()
         expect(await b.name('s1')).toBe('Edited on B')
@@ -647,8 +639,7 @@ describe('a device away longer than the service keeps deletions', () => {
     }
 
     async function remove(device: Device, songId: string, folder: boolean) {
-        await device.library.removeSong(songId)
-        await device.engine.songRemoved(songId)
+        await device.engine.songRemoving(songId, () => device.library.removeSong(songId))
         if (!folder) return
         await device.library.removeFolder('folder-1')
         await device.engine.folderRemoved('folder-1')
@@ -1183,9 +1174,8 @@ describe('folders', () => {
         await b.engine.syncNow()
         expect(b.library.foldersById.get('folder-1')?.name).toBe('Favourites')
         expect((await b.library.song('s1'))?.folderId).toBe('folder-1')
-        await b.library.removeFolder('folder-1')
+        await b.engine.songWritten('s1', () => b.library.removeFolder('folder-1'), true)
         await b.engine.folderRemoved('folder-1')
-        await b.engine.songSaved('s1')
         await b.engine.syncNow()
         await a.engine.syncNow()
         expect(a.library.foldersById.has('folder-1')).toBe(false)
@@ -1236,8 +1226,7 @@ describe('folders', () => {
         await b.addIn('b-local', 'B only', 'moved-out', 'device')
         await a.file('s1', null)
         await a.engine.moveToDevice(['s2'])
-        await a.library.removeSong('s3')
-        await a.engine.songRemoved('s3')
+        await a.engine.songRemoving('s3', () => a.library.removeSong('s3'))
         await a.engine.syncNow()
         for (const id of ['moved-out', 'moved-back', 'deleted-from'])
             expect(standIn.folder(id), id).toMatchObject({removed: true})
@@ -1405,8 +1394,7 @@ function writeAsTheList(device: {library: DeviceLibrary, engine: SyncEngine}, id
 async function editOn(device: {library: DeviceLibrary, engine: SyncEngine}, id: string, patch: Partial<SerializedSong>) {
     const song = await device.library.song(id)
     if (song === null) throw new Error(`no song ${id}`)
-    await device.library.writeSong({...song, ...patch})
-    await device.engine.songSaved(id)
+    await device.engine.songWritten(id, () => device.library.writeSong({...song, ...patch}), true)
 }
 
 /**
@@ -1504,8 +1492,7 @@ describe('an editor that holds a song open [0037]', () => {
 
     it('a song deleted on another device while it was open: the save is kept as a song only on this device, which the editor goes on with', async () => {
         const {a, b, editor, standIn} = await opened()
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         await a.engine.syncNow()
         await b.engine.syncNow()
         expect(await b.library.song('s1')).toBeNull()
@@ -1523,8 +1510,7 @@ describe('an editor that holds a song open [0037]', () => {
     it('a song deleted on another device while it was open with an edit not sent stays here, and the save is said', async () => {
         const {a, b, editor} = await opened()
         expect(await editor.save({bpm: 111})).toMatchObject({kind: 'saved'})
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         await a.engine.syncNow()
         await b.engine.nudge()
         expect(b.engine.state.keptAsLocal).toEqual(['s1'])
@@ -1553,8 +1539,7 @@ describe('an editor that holds a song open [0037]', () => {
     it('a song deleted elsewhere before the editor opened it is not said to be deleted as it is saved', async () => {
         const {a, b, standIn} = await opened()
         await editOn(b, 's1', {bpm: 99})
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         await a.engine.syncNow()
         await b.engine.nudge()
         const editor = await openIn(b.engine, 's1')
@@ -1581,8 +1566,7 @@ describe('an editor that holds a song open [0037]', () => {
     it('two editors of a song deleted elsewhere: the first save keeps it, the second is kept beside it', async () => {
         const {a, b, editor} = await opened()
         const second = await openIn(b.tab(), 's1')
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         await a.engine.syncNow()
         await b.engine.syncNow()
         const first = await editor.save({bpm: 111})
@@ -1938,8 +1922,7 @@ describe('an editor that holds a song open [0037]', () => {
 
         it('an edit saved while a deletion from elsewhere is read keeps the song, as a Local Song', async () => {
             const {a, b} = await opened()
-            await a.library.removeSong('s1')
-            await a.engine.songRemoved('s1')
+            await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
             await a.engine.syncNow()
             await Promise.all([b.engine.syncNow(), writeAsTheList(b, 's1', {name: 'Saved as it went'})])
             expect(await b.name('s1')).toBe('Saved as it went')
@@ -2119,8 +2102,7 @@ describe('nothing a person made is lost, in any order of events [0037]', () => {
                         done(event)
                     }
                     if (there !== null && event === 'delete-elsewhere') {
-                        await a.library.removeSong('s1')
-                        await a.engine.songRemoved('s1')
+                        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
                         await a.engine.syncNow()
                     }
                     await held?.pass()
@@ -2277,8 +2259,7 @@ describe('Share Links [0047]', () => {
         const link = standIn.shareLinks.share('s1')
         await a.engine.syncNow()
         await b.engine.syncNow()
-        await a.library.removeSong('s1')
-        await a.engine.songRemoved('s1')
+        await a.engine.songRemoving('s1', () => a.library.removeSong('s1'))
         expect(a.engine.state.links.size).toBe(0)
         await a.engine.syncNow()
         expect(standIn.shareLinkOf('s1')).toBeNull()
@@ -2620,8 +2601,7 @@ function timedDevice() {
         async save(id: string, patch: Partial<SerializedSong>) {
             const song = await library.song(id)
             if (song === null) throw new Error(`no song ${id}`)
-            await library.writeSong({...song, ...patch})
-            await engine.songSaved(id)
+            await engine.songWritten(id, () => library.writeSong({...song, ...patch}), true)
         },
     }
 }
@@ -2727,8 +2707,7 @@ describe('how often sync calls the service (ADR-0025)', () => {
         expect(d.since(from)[0]).toBe('changes.read')
         // A deletion, which empties the folder of Synced Songs: it leaves the Account too.
         from = d.standIn.calls.length
-        await d.library.removeSong('s1')
-        await d.engine.songRemoved('s1')
+        await d.engine.songRemoving('s1', () => d.library.removeSong('s1'))
         await d.engine.sendNow()
         expect(d.since(from)).toEqual(['changes.read', 'folders.remove', 'songs.delete', 'changes.read'])
     })
@@ -2743,8 +2722,7 @@ describe('how often sync calls the service (ADR-0025)', () => {
         // A few songs deleted together: one call each, in one pass.
         let from = d.standIn.calls.length
         for (const id of ['s1', 's2', 's3']) {
-            await d.library.removeSong(id)
-            await d.engine.songRemoved(id)
+            await d.engine.songRemoving(id, () => d.library.removeSong(id))
         }
         await d.engine.sendNow()
         expect(d.since(from)).toEqual(['songs.delete', 'songs.delete', 'songs.delete'])
@@ -2844,8 +2822,7 @@ describe('an edit sent without reading first ends as it would after a read (ADR-
 
     it('deleted on another device: the edit stays here, as a Local Song', async () => {
         const {sent} = await bothWays(async ({b}) => {
-            await b.library.removeSong('s1')
-            await b.engine.songRemoved('s1')
+            await b.engine.songRemoving('s1', () => b.library.removeSong('s1'))
             await b.engine.syncNow()
         })
         expect(sent.keptAsLocal).toEqual(['s1'])
@@ -2866,9 +2843,8 @@ describe('an edit sent without reading first ends as it would after a read (ADR-
 
     it('its folder removed on another device: the song left the folder there, so the versions wait for a pick', async () => {
         const {sent} = await bothWays(async ({b}) => {
-            await b.library.removeFolder('folder-1')
+            await b.engine.songWritten('s1', () => b.library.removeFolder('folder-1'), true)
             await b.engine.folderRemoved('folder-1')
-            await b.engine.songSaved('s1')
             await b.engine.syncNow()
         }, true)
         expect(sent.changedElsewhere).toEqual(['s1'])
@@ -2914,8 +2890,7 @@ describe('a deletion sent without reading first ends as it would after a read', 
             await w.a.engine.syncNow()
             await w.b.engine.syncNow()
             await elsewhere(w)
-            await w.a.library.removeSong('s1')
-            await w.a.engine.songRemoved('s1')
+            await w.a.engine.songRemoving('s1', () => w.a.library.removeSong('s1'))
             const from = w.standIn.calls.length
             await (readFirst ? w.a.engine.syncNow() : w.a.engine.sendNow())
             const calls = w.standIn.calls.slice(from)
@@ -2941,8 +2916,7 @@ describe('a deletion sent without reading first ends as it would after a read', 
 
     it('deleted on another device: it is gone here too', async () => {
         const {sent} = await bothWays(async ({b}) => {
-            await b.library.removeSong('s1')
-            await b.engine.songRemoved('s1')
+            await b.engine.songRemoving('s1', () => b.library.removeSong('s1'))
             await b.engine.syncNow()
         })
         expect(sent.songs.map(song => song.name)).toEqual(['Other'])

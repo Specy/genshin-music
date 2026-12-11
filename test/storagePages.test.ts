@@ -179,7 +179,7 @@ describe('a damaged song, opened', () => {
 })
 
 describe('the songs from before the update, on the Backup and error pages', () => {
-    type Fake = {copy: LegacyCopy, restoredDamaged: string[], restoredSkipped: IDBValidKey[]}
+    type Fake = {copy: LegacyCopy, restoredDamaged: string[], restoredSkipped: IDBValidKey[], left: () => number}
 
     function fakeCopy(summaries: CopySummary[], answers: {damaged?: Record<string, Restored>, skipped?: Restored[]} = {}): Fake {
         const restoredDamaged: string[] = []
@@ -187,6 +187,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
         let read = 0
         let running = 0
         const skippedAnswers = [...(answers.skipped ?? [])]
+        let left = 0
         const one = async <T>(work: () => T): Promise<T> => {
             // one song at a time: never two restores at once
             expect(running).toBe(0)
@@ -208,9 +209,15 @@ describe('the songs from before the update, on the Backup and error pages', () =
                 restoredSkipped.push(key)
                 return skippedAnswers.shift() ?? {restored: true, id: `new-${String(key)}`, what: 'song'}
             }),
-            skippedIds: async () => new Set<string>(),
+            // as many as the first summary lists
+            leaveSkipped: () => one(() => {
+                left++
+                return summaries[0].skipped.length
+            }),
+            skippedCount: async () => 0,
+            watchSkipped: () => () => {},
         }
-        return {copy, restoredDamaged, restoredSkipped}
+        return {copy, restoredDamaged, restoredSkipped, left: () => left}
     }
 
     const summary = (over: Partial<CopySummary> = {}): CopySummary => ({
@@ -219,6 +226,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
         folders: 0,
         movedAt: Date.UTC(2026, 11, 3, 12),
         skipped: [],
+        left: 0,
         damaged: [],
         ...over,
     })
@@ -322,6 +330,37 @@ describe('the songs from before the update, on the Backup and error pages', () =
         // read again: only the song that is gone from the copy is left
         await vi.waitFor(() => expect(text()).not.toContain('Damaged songs'))
         expect(text()).not.toContain('Skipped One')
+    })
+
+    // Review 3 of 2026-12-10: sync waits for the songs the update skipped until they are restored or
+    // left, and leaving them is asked first, in words that say what it means.
+    it('continues without the songs the update skipped only once the person says so, then says so and how many the copy keeps', async () => {
+        const waiting = summary({skipped: [{key: 4, position: 4, name: 'Skipped One', inCopy: true}, {key: 5, position: 5, name: 'Skipped Two', inCopy: true}]})
+        const {copy, left, restoredSkipped} = fakeCopy([waiting, summary({left: 2})])
+        const asked: string[] = []
+        let answer = false
+        const confirm = vi.fn(async (question: string) => {
+            asked.push(question)
+            return answer
+        })
+        show(SongsCopySection, {look: 'panel', copy, integrity: integrity(), refresh: vi.fn(), ready: () => new Promise(() => {}), confirm})
+        await vi.waitFor(() => expect(text()).toContain('Skipped One'))
+        expect(text()).toContain('Restore them')
+
+        button('Continue without them').click()
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+        expect(asked[0]).toBe('Continue without the 2 songs that could not be updated? They stay in the copy from before the update, which you can download from this page. Those in your account come back as your account has them, and changes to them that were not yet sent to your account are not kept.')
+        await Promise.resolve()
+        expect(left()).toBe(0)
+
+        answer = true
+        button('Continue without them').click()
+        await vi.waitFor(() => expect(left()).toBe(1))
+        await vi.waitFor(() => expect(text()).toContain('2 songs that could not be updated were left in this copy.'))
+        expect(text()).toContain('Continued without 2 songs. They are still in the copy from before the update.')
+        expect(restoredSkipped).toEqual([])
+        expect(text()).not.toContain('Skipped One')
+        expect(text()).not.toContain('Continue without them')
     })
 
     it('offers the notes found without their song as a file, one record at a time', async () => {

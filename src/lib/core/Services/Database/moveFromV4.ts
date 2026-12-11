@@ -46,6 +46,8 @@ export const INTERRUPTIONS_BEFORE_FAILED = 5
 
 /** A v4 song the move left in the v4 store: its key, and the place it had there (1 for the first). */
 export type SkippedSong = {key: IDBValidKey, position: number}
+/** A skipped song the person chose to continue without, and when (ms). */
+export type LeftSong = SkippedSong & {leftAt: number}
 
 /** How far the move has got, as `meta` keeps it. */
 export type MoveRecord = {
@@ -68,6 +70,11 @@ export type MoveRecord = {
     /** Songs whose `id` an earlier song already had, given a new one. */
     repairedIds: number
     skipped: SkippedSong[]
+    /**
+     * The skipped songs the person chose to continue without (legacyCopy.ts leaveSkipped): no longer
+     * waited for, still in the v4 copy as they were. Absent until the first such choice.
+     */
+    left?: LeftSong[]
     /** Failures of the song after `cursor` so far (rule 3 above). */
     tries: number
     done: boolean

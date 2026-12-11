@@ -1028,12 +1028,25 @@ export const i18n_en = {
     copy_restored_whole: '{{song_name}} was restored as it was before the update',
     // A damaged song restored from the person's account, which holds its newest version.
     copy_restored_account: '{{song_name}} was restored from your account',
-    // A song the update skipped that is already in the person's songs (back from their account):
-    // nothing was added for it.
-    copy_already_there: '{{song_name}} is already in your songs',
     // A damaged song in the person's account, which could not be reached: nothing was restored.
     copy_needs_connection:
       '{{song_name}} is in your account. Connect to the internet to restore it.',
+    // Beside "Restore them": stop waiting for the songs that could not be updated. Asked first
+    // (leave_skipped_question); said after (skipped_left); and, from then on, under the copy's text
+    // (copy_left). number is a count, already written in the language of the page.
+    leave_skipped: 'Continue without them',
+    'leave_skipped_question+one':
+      'Continue without the {{number}} song that could not be updated? It stays in the copy from before the update, which you can download from this page. If it is in your account, it comes back as your account has it, and changes to it that were not yet sent to your account are not kept.',
+    'leave_skipped_question+other':
+      'Continue without the {{number}} songs that could not be updated? They stay in the copy from before the update, which you can download from this page. Those in your account come back as your account has them, and changes to them that were not yet sent to your account are not kept.',
+    'skipped_left+one':
+      'Continued without {{number}} song. It is still in the copy from before the update.',
+    'skipped_left+other':
+      'Continued without {{number}} songs. They are still in the copy from before the update.',
+    // When continuing without them failed: nothing changed.
+    skipped_not_left: 'Nothing changed. Try again.',
+    'copy_left+one': '{{number}} song that could not be updated was left in this copy.',
+    'copy_left+other': '{{number}} songs that could not be updated were left in this copy.',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
     // Notes of songs found on the device without the song's name and the rest of it.
@@ -3320,6 +3333,16 @@ export const i18n_en = {
       '{{number}} song was kept as it was. You can restore it from the Backup page.',
     'skipped_text+other':
       '{{number}} songs were kept as they were. You can restore them from the Backup page.',
+    // A notice at the top of the App for as long as songs the update could not move wait on the
+    // Backup page: sync with the person's account waits for them meanwhile. number is a count,
+    // already written in the language of the page. "the Backup page" is the page named
+    // home:backup_name.
+    skipped_notice_title: 'Some songs could not be updated',
+    'skipped_notice_text+one':
+      '{{number}} song is waiting on the Backup page. Until you restore it or continue without it, your songs are not synced with your account.',
+    'skipped_notice_text+other':
+      '{{number}} songs are waiting on the Backup page. Until you restore them or continue without them, your songs are not synced with your account.',
+    open_backup: 'Open the Backup page',
     // Under toast:song_damaged: a song whose notes are gone, opened.
     damaged_text: 'You can restore it from the Backup page.',
     // Under toast:songs_left_out, after a backup of the songs was downloaded: the damaged songs

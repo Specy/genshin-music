@@ -11,6 +11,12 @@
  * another tab's saves, which need them. Until sync starts, the person reads as signed out: while
  * storage is more than opening, the switch says so (music.syncWaits) for the public Song Library,
  * and a sign-in asked while sync cannot start is refused (SyncStore.whenStarted).
+ *
+ * Nor does sync start while the update of the storage has left songs behind (the move's `skipped`
+ * list): it would decide about the person's account from a library that is not whole. The person is
+ * told for as long as it lasts (StorageGate's notice) and settles it on the Backup page, with
+ * "Restore them" or "Continue without them"; sync starts once none waits (waitForSkippedSongs).
+ * Meanwhile the switch says sync waits (music.syncWaits), and a sign-in is refused at once.
  */
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
@@ -94,6 +100,47 @@ function replaceBrowserAddress(address: URL): void {
   });
 }
 
+/** How many songs the update left behind wait to be restored now; 0 when that cannot be read. */
+async function skippedNow(): Promise<number> {
+  try {
+    return await library.copy.skippedCount();
+  } catch (error) {
+    // Read again at the next change of the list (watchSkipped); a newer build stops sync anyway.
+    console.error('music: the songs the update skipped were not counted', error);
+    return 0;
+  }
+}
+
+/**
+ * Resolves once no song the update left behind waits to be restored, or once a change of that list
+ * finds the run stopped: at once when none waits. While it waits, the switch says sync waits, and
+ * sync is held back (syncStore.holdBack): every wait for it, and every sign-in, is answered at once
+ * as while storage has failed. The start lets it go right before sync starts.
+ */
+async function waitForSkippedSongs(running: Running): Promise<void> {
+  if ((await skippedNow()) === 0 || running.stopped()) return;
+  syncStore.holdBack(true);
+  running.waiting(true);
+  try {
+    await new Promise<void>((resolve) => {
+      let over = false;
+      const look = async () => {
+        if (over) return;
+        if (!running.stopped() && (await skippedNow()) > 0) return;
+        if (over) return;
+        over = true;
+        stop();
+        resolve();
+      };
+      const stop = library.copy.watchSkipped(() => void look());
+      // A change between the first count and the watch is not missed.
+      void look();
+    });
+  } finally {
+    if (!running.stopped()) running.waiting(false);
+  }
+}
+
 /** Starts accounts and sync for `source`; answers false when there is none, or it was stopped. */
 export async function startRunning(
   source: Exclude<MusicSource, null>,
@@ -126,6 +173,10 @@ export async function startRunning(
     stopFollowing();
   }
   if (running.stopped()) return false;
+  // Nor while the update left songs behind: the person settles them on the Backup page first.
+  await waitForSkippedSongs(running);
+  if (running.stopped()) return false;
+  syncStore.holdBack(false);
   await syncStore.start(service, storageNameOf(APP_NAME), signInReturn !== null);
   if (running.stopped()) return false;
   await accountStore.load();

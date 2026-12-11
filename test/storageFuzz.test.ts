@@ -837,6 +837,7 @@ async function runLibrary(seed: number, library: V4Library): Promise<string[]> {
             expect(JSON.stringify(patched.notes)).toBe(JSON.stringify(after.notes))
             expect({order: patched.details.order, game: patched.details.game}).toEqual({order: after.details.order, game: after.details.game})
             expect(patched.details.stored).toStrictEqual({...after.details.stored, revision: after.details.stored.revision + 1, writtenAt: patched.details.stored.writtenAt})
+            expect(typeof patched.details.stored.writtenAt).toBe('number')
             expect(patched.details.derived).toStrictEqual({version: 0})
             expect((await within(lib.songs.allInfo(), 'allInfo')).map(info => info.song.id), 'the list after patch').toEqual(listed)
         })
@@ -875,6 +876,7 @@ async function runLibrary(seed: number, library: V4Library): Promise<string[]> {
                 expect(await within(lib.songs.get(id), 'get after the restore')).toStrictEqual(expected)
                 expect({order: after.details.order, game: after.details.game}).toEqual({order: before.details.order, game: before.details.game})
                 expect(after.details.stored).toStrictEqual({...before.details.stored, revision: before.details.stored.revision + 1, writtenAt: after.details.stored.writtenAt})
+                expect(typeof after.details.stored.writtenAt).toBe('number')
                 expect(after.details.derived).toStrictEqual({version: 0})
             }
         })
@@ -883,10 +885,59 @@ async function runLibrary(seed: number, library: V4Library): Promise<string[]> {
     await v4Untouched('after the round trips and the restore')
     lib.close()
 
+    phase('10. Removal from the copy')
+    await copyRemoval(findings, choose, stores)
+
     phase('7. Interruptions.')
     // 7. Interruptions.
     await interruptions(findings, choose, stores, v4, reference, v4Lists, v4Read)
     return findings.list
+}
+
+// --- 10. Removal from the copy -------------------------------------------------------------------
+
+/**
+ * 10. Songs deleted by hand (nothing asked of the copy), by sync (`fromCopyToo`), and maybe every
+ * song cleared with `copyToo`, at random, in a page load closed at a random point (some removals
+ * from the copy cut before their own step, the rest left to run or not); then the next start. The
+ * copy then holds every v4 song but those removed by sync, or none after a clear with `copyToo`:
+ * nothing is removed that was not asked for, and what was asked for is gone (D2, R1, R18).
+ */
+async function copyRemoval(findings: Findings, choose: Random, stores: Stores) {
+    await findings.check('10, removal from the copy', async () => {
+        const factory = new IDBFactory()
+        const keys = await writeV4(factory, NAME, stores)
+        let cut = false
+        const first = dexieLibrary(factory, {beforeCopyRemoval: () => (cut ? never() : undefined)})
+        await within(first.move.moved(), 'the move')
+        const db = await within(first.db.opened(), 'the open')
+        const details = await within(db.songDetails.toArray(), 'the details')
+        const asked: IDBValidKey[] = []
+        for (const record of details) {
+            const what = choose.pick(['hand', 'sync', 'none', 'none'] as const)
+            if (what === 'none') continue
+            cut = choose.chance(0.3)
+            if (what === 'sync') asked.push(record.stored.fromV4!)
+            await within(first.songs.remove(record.id, what === 'sync' ? {fromCopyToo: true} : {}), 'the deletion')
+        }
+        const cleared = choose.chance(0.15)
+        if (cleared) {
+            cut = choose.chance(0.5)
+            await within(first.songs.clear({copyToo: true}), 'the clear')
+        }
+        // The page closes now, or a moment later.
+        if (choose.chance(0.5)) await new Promise(resolve => setTimeout(resolve, choose.int(5)))
+        first.close()
+
+        const next = dexieLibrary(factory)
+        next.start()
+        await within(next.purged(), 'the next start\'s pass')
+        const left = (await within(rawRead(factory, NAME, ['songs']), 'the copy')).songs.map(record => record._id)
+        const expected = cleared ? [] : keys.songs.filter(key => !asked.some(each => sameKey(each, key)))
+        expect(left.length, 'the songs in the copy').toBe(expected.length)
+        for (const key of expected) expect(left.some(each => sameKey(each, key)), `the copy keeps ${keyText(key)}`).toBe(true)
+        next.close()
+    })
 }
 
 // --- 7. Interruptions ----------------------------------------------------------------------------
@@ -927,6 +978,7 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
     let lastSong = -1
     /** A full disk was injected: the next state must be `failed` with the quota error (rule 1, F19). */
     let quotaFired = false
+    /** What the move's `failed` events said, page load by page load. */
     const take = (fault: Fault) => {
         if (armed !== fault) return false
         armed = null
@@ -940,7 +992,17 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
         let moved = false
         let failedTimes = 0
         let retried = 0
+        // The songs already copied as this page load starts: its `failed` events count them all, a
+        // resumed load's included (third review of 2026-12-10, finding 13).
+        const copiedBefore = await movedSoFar(factory)
+        // Each with whether the move's record had been read in this page load by then: until it is,
+        // what was copied is not known, and the event says 0.
+        const failedEvents: {copied: number, known: boolean}[] = []
+        let recordRead = false
         const page: DexieLibrary = dexieLibrary(factory, {
+            onEvent: event => {
+                if (event.type === 'failed') failedEvents.push({copied: event.copied, known: recordRead})
+            },
             beforeStep: () => {
                 tried++
                 armed = plan.get(tried) ?? null
@@ -963,6 +1025,10 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
                             if (tableName === 'meta' && req.key === MOVE_KEY) {
                                 if (take('metaReadAbort')) return Promise.reject(named('AbortError', 'the tab was suspended'))
                                 if (take('metaReadFail')) return Promise.reject(new DOMException('The record could not be read', 'DataError'))
+                                return table.get(req).then((found: unknown) => {
+                                    if (found !== undefined) recordRead = true
+                                    return found
+                                })
                             }
                             return table.get(req)
                         },
@@ -1038,9 +1104,16 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
             moved = true
         }, () => {})
         page.start()
+        const checkEvents = () => {
+            if (failedEvents.length !== failedTimes) violations.push(`page load ${load}: ${failedTimes} times failed, ${failedEvents.length} failed events`)
+            for (const {copied, known} of failedEvents) {
+                if (copied > keys.length || (known && copied < copiedBefore)) violations.push(`page load ${load}: a failed event said ${copied} songs copied, with ${copiedBefore} copied before it began`)
+            }
+        }
         for (;;) {
             await until(() => moved || stopped || failedTimes > retried, `page load ${load} to finish, stop or fail`)
             if (moved) {
+                checkEvents()
                 await within(page.purged(), 'the start\'s pass')
                 page.close()
                 return {factory, violations, loads: load + 1}
@@ -1050,7 +1123,18 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
             if (retried > 500) throw new Error('more than 500 Try again')
             if (!page.retry()) throw new Error('Try again did nothing while the state was failed')
         }
+        checkEvents()
         page.close()
+    }
+}
+
+/** How many songs the move's record says are copied, raw; 0 before there is one. */
+async function movedSoFar(factory: IDBFactory): Promise<number> {
+    try {
+        const read = await rawRead(factory, NAME, ['meta'])
+        return read.meta.find(record => record.key === MOVE_KEY)?.copied ?? 0
+    } catch {
+        return 0
     }
 }
 
@@ -1092,11 +1176,14 @@ async function interruptions(
                 const restored = await within(lib.copy.restoreSkipped(bad!), 'restoreSkipped')
                 expect(restored).toMatchObject({restored: true, what: 'song'})
                 const after = await snapshot(run.factory, v4Lists)
-                // The restored song takes its own id only when no song moved after it took it first.
+                // The move keeps the skipped song's own id for it (a song after it with that id gets a
+                // new one), so the restore puts it back under the id it would have had: its own, unless
+                // a song before it had it first. Every id is then the one the move would have given.
                 const ownId = badSong.record.id
-                const idClash = usableId(ownId) && v4.some(song => song.index > badSong.index && song.record.id === ownId)
-                const loose = (list: AnyRecord[]) => idClash ? list.map(song => ({...song, id: '?', song: {...song.song, id: '?'}, notes: {...song.notes, id: '?'}})) : list
-                expect(loose(after.songs)).toStrictEqual(loose(plain.songs))
+                const keepsOwn = plain.songs.find(song => sameKey(song.stored.fromV4, bad))!.id !== 'new'
+                if (keepsOwn) expect((restored as {id: string}).id, 'the restored song\'s id').toBe(ownId)
+                else expect((restored as {id: string}).id, 'the restored song\'s id').not.toBe(ownId)
+                expect(after.songs).toStrictEqual(plain.songs)
                 expect(after.move.skipped).toEqual([])
                 const report = await within(lib.integrity.check(), 'the check')
                 expect(report.damaged).toEqual([])
