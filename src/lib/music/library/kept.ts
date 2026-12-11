@@ -10,6 +10,7 @@
  * their session ends, however it ends (forgetAllBut, called by MusicShell.svelte).
  */
 import { APP_NAME } from '$core/legacyConfig';
+import { readLibraryReceipt, type LibraryReceipt } from '$core/Songs/songLibrary';
 import { accountStore } from '$stores/AccountStore.svelte';
 import { decodeSongFileInWorker } from '$lib/sync/songFileWorker';
 import {
@@ -694,7 +695,13 @@ export async function readKeptSongFile(
   if (kept === null || keeper.owner() !== owner) return null;
   const decoded = await decodeSongFileInWorker(kept.bytes, song.id);
   if (decoded === null || keeper.owner() !== owner) return null;
-  return { ok: true, song: decoded, seen: null, kept: { account: kept.account } };
+  return {
+    ok: true,
+    song: decoded,
+    seen: null,
+    kept: { account: kept.account },
+    receipt: undefined,
+  };
 }
 
 /**
@@ -708,6 +715,11 @@ export type FileRead =
       readonly song: FileSong;
       readonly seen: number | null;
       readonly kept: { readonly account: Owner } | null;
+      /**
+       * The Library Receipt the service answered with the file (ADR 0027): none with the copy kept,
+       * which keeps the bytes alone, since a receipt is taken fresh each time one is wanted.
+       */
+      readonly receipt: LibraryReceipt | undefined;
     }
   | { readonly ok: false; readonly error: MusicError | null };
 type FileSong = Extract<FileAnswer, { ok: true }>['song'];
@@ -734,5 +746,11 @@ export async function readSongFile(
   const decoded = await decodeSongFileInWorker(bytes, song.id);
   if (decoded === null) return { ok: false, error: null };
   void keeper.keepFile(owner, song, bytes);
-  return { ok: true, song: decoded, seen: null, kept: null };
+  return {
+    ok: true,
+    song: decoded,
+    seen: null,
+    kept: null,
+    receipt: readLibraryReceipt(answer.value.receipt),
+  };
 }

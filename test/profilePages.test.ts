@@ -1,4 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
+import {rememberedOf} from './remembered'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // An author's profile and editing one's own (src/lib/components/music/profile/; the interface study,
@@ -300,7 +301,7 @@ describe('another author\'s profile', () => {
         const download = rows()[0].querySelector<HTMLButtonElement>('.song-card-download')
         download?.click()
         await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in Play & Practice'))
-        const kept = (await songService.getSongs()).find(song => song.library?.downloadedFrom?.id === id)
+        const kept = (await songService.getSongs()).find(song => rememberedOf(song.library)?.downloadedFrom?.id === id)
 
         // Open's look-up is held until a read in the background has started and ended.
         const real = songService.getSongInfos.bind(songService)

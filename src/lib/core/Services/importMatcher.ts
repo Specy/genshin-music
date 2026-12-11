@@ -19,7 +19,7 @@ import type { SerializedSong } from '../Songs/Song.svelte'
 import type { SerializedFolder } from '../Folder'
 import type { SerializedTheme } from '../theme/ThemeProvider.svelte'
 import { canonicalJson } from '../utils/canonicalJson'
-import { songContentKey } from '$lib/sync/songFile'
+import { songImportKey } from '$lib/sync/songFile'
 import { inCurrentFormat } from '$lib/sync/serviceSong'
 
 /** Reads what is on the device, each kind only once an import has something of that kind. */
@@ -79,7 +79,7 @@ export class ImportMatcher {
             await this.device.eachSong(async (song) => {
                 if (song.id === null || unkeyed.length > 0) return
                 try {
-                    const key = await digest(songContentKey(inCurrentFormat(song)))
+                    const key = await digest(songImportKey(inCurrentFormat(song)))
                     if (!index.has(key)) index.set(key, song.id)
                 } catch (e) {
                     unkeyed.push(e)
@@ -122,7 +122,7 @@ export class ImportMatcher {
 
     /** The key `song` is matched by: its content in the current format, as the device's songs are. */
     private songKey(song: SerializedSong) {
-        return digest(songContentKey(inCurrentFormat(song)))
+        return digest(songImportKey(inCurrentFormat(song)))
     }
 
     /** The ID of a song on the device with the same content as `song`, or null when there is none. */

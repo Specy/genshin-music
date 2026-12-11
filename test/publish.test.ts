@@ -1,4 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
+import {rememberedOf} from './remembered'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // Publishing to the Song Library, publishing again and taking down (src/lib/components/music/library/
@@ -355,7 +356,9 @@ describe('publishing a song', () => {
         if (!published.ok) throw new Error('not listed')
         const publishedId = published.value.songs[0].id
         const after = await stored(id)
-        expect(after).toEqual({...before, library: {publishedAs: {id: publishedId}}})
+        expect({...after, library: rememberedOf(after.library)}).toEqual({...before, library: {publishedAs: {id: publishedId}}})
+        // with the Library Receipt of what was published, to carry in a file handed on (ADR 0027)
+        expect(after.library?.publishedAs?.receipt?.song).toMatchObject({id: publishedId, version: 1})
         // The new song's page takes the form's place in the history, so that Back does not open the
         // form again; its line says it is published, with Share one press away, and no toast says it twice.
         expect(goto).toHaveBeenLastCalledWith(`/library/song/${publishedId}/starfall-overture`, {replace: true, state: {justPublished: {id: publishedId, again: false}}})
@@ -383,7 +386,7 @@ describe('publishing a song', () => {
         expect(publish.mock.calls[0]?.[0]).toMatchObject({remixOf: original})
         expectACopy(await sentFile(publish.mock.calls[0]?.[0]))
         const after = await stored(id)
-        expect(after.library?.downloadedFrom).toEqual({id: original, version: 1})
+        expect(rememberedOf(after.library)?.downloadedFrom).toEqual({id: original, version: 1})
         expect(after.library?.publishedAs).toBeDefined()
 
         // Another, published with the credit removed.
@@ -593,7 +596,7 @@ describe('publishing a song', () => {
         expect(text(songMessage())).toBe('You\'ve already published this song. Open song Publish again')
         expect(document.activeElement).toBe(songMessage())
         // The person's song remembers it, read back from the store, as after publishing.
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
         expect(goto).not.toHaveBeenCalled()
         // "Publish again": the page publishes it again, with what was typed.
         button('Publish again').click()
@@ -1099,7 +1102,7 @@ describe('publishing again', () => {
         // The views of Ana's Published Songs hear it, in this tab and the others.
         expect(changesOf(ANA.id)).toBe(changes + 1)
         expect(goto).toHaveBeenLastCalledWith(`/library/song/${publishedId}/starfall-overture-published`, {replace: true, state: {justPublished: {id: publishedId, again: true}}})
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
     })
 
     it('with the switch off, sends the text alone, and shows what the library has', async () => {
@@ -1197,7 +1200,7 @@ describe('publishing again', () => {
         expect(publish).toHaveBeenCalledTimes(1)
         const listed = await harness.standIn.service.library.listOwn()
         if (!listed.ok) throw new Error('not listed')
-        expect((await stored(id)).library).toEqual({publishedAs: {id: listed.value.songs[0].id}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: listed.value.songs[0].id}})
     })
 
     it('opens for the Published Song chosen only while the person\'s song still remembers it; otherwise says so and offers what is true', async () => {
@@ -1240,7 +1243,7 @@ describe('publishing again', () => {
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
         expect(again.mock.calls[0]?.[0]).toMatchObject({id: publishedId})
         // No Download of it any more: no mark that the library has a newer version of it.
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
     })
 
     it('a Download of the person\'s own from before, chosen to be published again as it, is; from its own row, it is a new song crediting it', async () => {
@@ -1270,7 +1273,7 @@ describe('publishing again', () => {
         expect(publish).not.toHaveBeenCalled()
         expect(again.mock.calls[0]?.[0]).toMatchObject({id: publishedId})
         expectACopy(await sentFile(again.mock.calls[0]?.[0]))
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
     })
 
     it('an author\'s own Download published again with its text alone keeps where it came from', async () => {
@@ -1284,7 +1287,7 @@ describe('publishing again', () => {
         flushSync()
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
-        expect((await stored(id)).library).toEqual({downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
     })
 
     it('a Download of the person\'s own song of the other game, chosen to be published again as it, says so, as no new file can be', async () => {
@@ -1371,7 +1374,7 @@ describe('taking down', () => {
         expect((await harness.standIn.service.library.getOwn({id: publishedId})).ok).toBe(false)
         // The page it was on is no more: the person's Published Songs take its place, the toast there.
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith('/account/songs', {replace: true}))
-        expect((await stored(id)).library).toEqual({downloadedFrom: {id: 'some-original-000001', version: 2}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({downloadedFrom: {id: 'some-original-000001', version: 2}})
     })
 
     it('a song that remembered only what it was published as remembers nothing after, read back from the store', async () => {
@@ -1417,7 +1420,7 @@ describe('taking down', () => {
         // The list read before the song was published again: it still remembered the older.
         vi.spyOn(songService, 'getSongInfos').mockResolvedValueOnce([{...now, song: {...now.song, library: {publishedAs: {id: 'published-song-older'}}}}])
         await forgetPublished('published-song-older')
-        expect((await stored(id)).library).toEqual({publishedAs: {id: 'published-song-newer'}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: 'published-song-newer'}})
     })
 
     it('the question closes by itself once another Account is signed in, and nothing is done', async () => {
@@ -1439,7 +1442,7 @@ describe('taking down', () => {
         expect(await taking).toBe('kept')
         expect(down).not.toHaveBeenCalled()
         expect(toasts()).toContain('The account changed before your choice could be saved.')
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
     })
 
     it('an answer that comes once another session is on says nothing that names the song, and the song remembers what it did', async () => {
@@ -1465,7 +1468,7 @@ describe('taking down', () => {
         release()
         expect(await taking).toBe('gone')
         expect(toasts().filter(toast => toast.includes('Starfall Overture'))).toEqual([])
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
     })
 
     it('not found under this Account: says so, and the person\'s song forgets it only once they say yes', async () => {
@@ -1485,7 +1488,7 @@ describe('taking down', () => {
             return taking
         }
         expect(await ask(false)).toBe('gone')
-        expect((await stored(id)).library).toEqual({publishedAs: {id: publishedId}})
+        expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
         expect(await ask(true)).toBe('gone')
         expect((await stored(id)).library).toBeUndefined()
     })

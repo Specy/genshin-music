@@ -20,6 +20,7 @@ import type { LoadEvent } from '@sveltejs/kit';
 import { game } from '$game';
 import { musicGameOf } from '../accountView';
 import {
+  authorInput,
   listInput,
   musicPublicContract,
   pagesReader,
@@ -103,7 +104,9 @@ export async function loadAuthorPage({ params, url, fetch, setHeaders }: PageEve
   const id = readProfileIdParam(params.id);
   if (id === null) error(404, 'Not Found');
   const read = await readPublic(
-    pagesReader(fetch).authors.get(authorQueryOf(id, EMPTY_VIEW, musicGameOf(game.id))),
+    pagesReader(fetch).authors.get(
+      authorInput(authorQueryOf(id, EMPTY_VIEW, musicGameOf(game.id)))
+    ),
     musicPublicContract.authors.get
   );
   if (read.kind !== 'found') return withoutValue(read);

@@ -1,4 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
+import {rememberedOf} from './remembered'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // A Published Song's page (src/lib/components/music/library/SongPage.svelte; the interface study,
@@ -183,7 +184,7 @@ async function openSong(id: string) {
 
 /** The person's songs Downloaded from the Published Song `id`. */
 async function copiesOf(id: string) {
-    return (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === id)
+    return (await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === id)
 }
 
 /** Opens the page's "⋯" and presses the row named `name`. */
@@ -527,7 +528,7 @@ describe('the actions', () => {
         expect(songs).toHaveLength(1)
         expect(songs[0].type).toBe('composed')
         expect(songs[0].name).toBe('Moonlit Path')
-        expect(songs[0].library).toEqual({downloadedFrom: {id: songId, version: 1}})
+        expect(rememberedOf(songs[0].library)).toEqual({downloadedFrom: {id: songId, version: 1}})
         expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${songs[0].id}`)
         expect(await downloads()).toBe(before + 1)
 
@@ -543,7 +544,7 @@ describe('the actions', () => {
         await vi.waitFor(async () => expect(await songService.getSongs()).toHaveLength(2))
         const made = (await songService.getSongs()).find(song => song.id !== mine)
         expect(made?.type).toBe('composed')
-        expect(made?.library).toEqual({downloadedFrom: {id: songId, version: 1}})
+        expect(rememberedOf(made?.library)).toEqual({downloadedFrom: {id: songId, version: 1}})
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/composer?songId=${made?.id}`))
         expect(await downloads()).toBe(before + 2)
     })

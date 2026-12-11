@@ -376,8 +376,11 @@ later.
 
 ### Telling an unedited Download
 
-`unedited.svelte.ts` answers from the check: a song with a `receipt`, no `publishedAs`, and the
-answer `verified`. It reads no file and makes no call.
+`unedited.svelte.ts` answers from the receipt: a song with a `receipt`, no `publishedAs`, and notes
+whose fingerprint is the receipt's. It reads no file and makes no call. The signature plays no part
+here: the answer only decides what a menu offers, and a receipt this build cannot check yet still
+says what the Song Library answered. A Download with no receipt is told as before, from the file of
+its version kept on the device.
 
 ### Refreshing receipts
 
@@ -389,8 +392,9 @@ listed song names, in `receipt` or in `publishedAs`. On an answer that came:
   song that holds both keeps the one whose song is still shown. An answer that did not come changes
   nothing.
 - **To fetch**, with `public.songs.receipts`: a `downloadedFrom` whose song is shown; a `publishedAs` with no
-  receipt, for the version shown; a receipt whose `key` is not among the trusted ones; a receipt
-  handed out more than 30 days ago. Every receipt that comes back is written in place of what was
+  receipt, for the version shown; a receipt handed out more than 30 days ago; a receipt whose
+  `key` is not among the trusted ones, once it is a day old, so that a build that does not know the
+  service's key yet does not ask at every listing. Every receipt that comes back is written in place of what was
   there, so a song is asked about again only after another 30 days.
 
 The write goes through `songService.setSongLibrary` under `syncHooks.remembering`, as a publishing's
@@ -416,8 +420,9 @@ song about to be saved, who is signed in, and the time.
 - Nothing else touches these fields: a rename, a folder move, a change of instrument, a Download, an
   import of a song file, a song arriving by sync.
 
-The rule is applied to the song object by each save an editor makes, before it is serialized, so
-that the open song and the stored one agree: a Composer's save and autosave (with sync on and off),
+The rule is applied to the song object at the start of each save an editor makes, before it is
+serialized, so that the open song and the stored one agree. A song object made again over a stored
+one (a chart generated again) takes the stored song's three fields first. The saves: a Composer's save and autosave (with sync on and off),
 the song an editor keeps when its own is gone (`editorGone.ts`, `SyncEngine.keepApart`), a
 recording, an import through the MIDI importer, a generated chart (a new one through `addSong`, one
 made again through `replaceSong`), a clone and a conversion. It is never applied inside `songsStore.addSong`, which Downloads and imports share. The

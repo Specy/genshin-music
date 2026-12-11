@@ -3,8 +3,8 @@
  * at the version the list named, converted when it was made for the other game, and kept on this
  * device by default (songsStore.addSong with `'device'`, leaving the person's Allowance and last
  * choice untouched; they can still move it to their account later). The song remembers the
- * Published Song and the version it came from (libraryOfDownload), and the service counts the
- * Download, signed in or not. Downloaded by its author, signed in, and made for this App's game, it
+ * Published Song and the version it came from, by the Library Receipt the service hands out with
+ * the file (libraryOfDownload, ADR 0027), and the service counts the Download, signed in or not. Downloaded by its author, signed in, and made for this App's game, it
  * is their song back: it also remembers being published as it (libraryOfOwnDownload), so that it is
  * published again as it. One converted from the other game is a Download as any, which publishes as
  * a new song crediting it, as the library takes a song's new file only for its own game.
@@ -14,7 +14,15 @@ import { convertedSongLostNotes, isForeignSong, songService } from '$core/Servic
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
-import { libraryOfDownload, libraryOfOwnDownload, readSongLibrary } from '$core/Songs/songLibrary';
+import {
+  libraryOfDownload,
+  libraryOfOwnDownload,
+  readLibraryReceipt,
+  readSongLibrary,
+  sourceOf,
+  type LibraryReceipt,
+  type PublishedSongSource,
+} from '$core/Songs/songLibrary';
 import { accountStore } from '$stores/AccountStore.svelte';
 import { songsStore } from '$stores/SongsStore.svelte';
 import { readSongFile } from './kept';
@@ -24,7 +32,12 @@ import type { MusicAppService } from '../service';
 
 /** What a Download or a listen read of a Published Song's file: null for a file that is no song. */
 export type FileAnswer =
-  | { readonly ok: true; readonly song: SerializedSong }
+  | {
+      readonly ok: true;
+      readonly song: SerializedSong;
+      /** The receipt answered with the file; none when the file is the copy kept on this device. */
+      readonly receipt: LibraryReceipt | undefined;
+    }
   | { readonly ok: false; readonly error: MusicError | null };
 
 /**
@@ -37,7 +50,9 @@ export async function publishedSongFile(
   song: Pick<LibrarySong, 'id' | 'version'>
 ): Promise<FileAnswer> {
   const read = await readSongFile(service, song);
-  return read.ok ? { ok: true, song: read.song } : { ok: false, error: read.error };
+  return read.ok
+    ? { ok: true, song: read.song, receipt: read.receipt }
+    : { ok: false, error: read.error };
 }
 
 export type DownloadOutcome =
@@ -133,8 +148,13 @@ async function downloadOnce(
   const made = form === 'composed' && parsed instanceof RecordedSong ? composedOf(parsed) : parsed;
   made.name = song.title;
   const source = { id: song.id, version: song.version };
+  // The file read from the copy kept came with no receipt: one is asked for, and with no answer
+  // the Download remembers the song and version alone, and gets its receipt later (receiptRefresh).
+  const receipt = file.receipt ?? (await receiptOf(service, source));
   made.library =
-    byItsAuthor(song) && !foreign ? libraryOfOwnDownload(source) : libraryOfDownload(source);
+    byItsAuthor(song) && !foreign
+      ? libraryOfOwnDownload(source, receipt)
+      : libraryOfDownload(source, receipt);
   const songId = await songsStore.addSong(made, 'device');
   try {
     const counted = await service.library.countDownload({ id: song.id });
@@ -143,6 +163,26 @@ async function downloadOnce(
     console.warn('library: the Download was not counted', error);
   }
   return { ok: true, songId, lostNotes: foreign && convertedSongLostNotes(parsed), already: false };
+}
+
+/** The Library Receipt of one version of a Published Song, asked of the service: none with no answer. */
+export async function receiptOf(
+  service: MusicAppService,
+  source: PublishedSongSource
+): Promise<LibraryReceipt | undefined> {
+  try {
+    const answer = await service.public.songs.receipts({ songs: [source] });
+    if (!answer.ok) return undefined;
+    return answer.value.receipts
+      .map((receipt: unknown) => readLibraryReceipt(receipt))
+      .find(
+        (read: LibraryReceipt | undefined) =>
+          read?.song.id === source.id && read.song.version === source.version
+      );
+  } catch (error) {
+    console.warn('library: the receipt was not read', error);
+    return undefined;
+  }
 }
 
 /** Whether the person signed in is the author of `song`. */
@@ -173,7 +213,7 @@ export async function downloadedCopies(): Promise<ReadonlyMap<string, Downloaded
   const infos = await songService.getSongInfos();
   const found = new Map<string, DownloadedCopy>();
   for (const { song } of infos) {
-    const source = readSongLibrary(song.library)?.downloadedFrom;
+    const source = sourceOf(readSongLibrary(song.library));
     if (source === undefined) continue;
     const best = found.get(source.id);
     if (best === undefined || source.version >= best.version)

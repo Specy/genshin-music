@@ -1,5 +1,6 @@
 <script lang="ts">
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { stampEdit } from '$lib/music/lastEditor';
   import { sayRollKeptApart } from '$lib/music/songPlaces.svelte';
   import type { SongSeen } from '$lib/sync/engine';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -207,6 +208,8 @@
         // and the roll becomes a chart of its own, which is said
         const previous = ownedSongId;
         result.song.set({ id: previous });
+        // made again over the chart this dialog made: it keeps that chart's history (lastEditor.ts)
+        await stampEdit(result.song);
         const done = await songsStore.replaceSong(result.song, ownedSeen);
         replaced = done.written;
         ownedSeen = done.seen;
@@ -220,6 +223,7 @@
       }
       if (!replaced) {
         // addSong writes the new id onto the serialized payload only, so the live song is told
+        await stampEdit(result.song);
         ownedSongId = await songsStore.addSong(result.song);
         result.song.set({ id: ownedSongId });
         ownedSeen = await songsStore.seen(ownedSongId);

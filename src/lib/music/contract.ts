@@ -77,6 +77,7 @@ export {
   INSTRUMENT_NAME_MAX,
   REMIXES_SHOWN,
   PUBLISHED_VERSIONS_MAX,
+  RECEIPTS_MAX,
   // contract.ts: the Listening Limit and the Reader Pass [0042]
   READER_PASS_MAX_LENGTH,
   READER_PASS_SECONDS,
@@ -222,8 +223,12 @@ export type AuthorPageInput = Of<typeof Contract.AuthorPageInput> &
 export type SongVersionsInput = Of<typeof Contract.LibraryVersionsInput>;
 /** The versions of those of the songs asked about that are shown now. */
 export type SongVersions = OutputOf<PublicSongs['versions']>;
-/** A song's file: gzip, as the App sent it. */
+/** A song's file: gzip, as the App sent it, with the Library Receipt of that version (ADR 0027). */
 export type PublishedFile = OutputOf<PublicSongs['file']>;
+/** What a read of receipts asks: Published Songs, each by its ID and a version. */
+export type SongReceiptsInput = InputOf<PublicSongs['receipts']>;
+/** The Library Receipts of those asked about that are shown and whose version the library knows. */
+export type SongReceipts = OutputOf<PublicSongs['receipts']>;
 
 // ---- contract.ts: Share Links [0047] ----
 

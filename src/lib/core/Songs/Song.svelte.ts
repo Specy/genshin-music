@@ -2,6 +2,7 @@ import {APP_NAME, type Pitch, PITCHES} from "$core/legacyConfig"
 import {InstrumentData, type SerializedInstrumentData, type SongData} from "./SongClasses"
 import {AppError} from "../Errors"
 import {readSongLibrary, type SongLibrary} from "./songLibrary"
+import {readHistoryInto, type LastEditor, type NotesBefore, type SongHistory} from "./songHistory"
 
 //bad thing i need to do to fix type infer
 export interface SongStorable {
@@ -28,6 +29,10 @@ export interface SerializedSong {
     instruments?: SerializedInstrumentData[]
     /** What the song remembers of the Song Library (songLibrary.ts); absent when nothing. */
     library?: SongLibrary
+    /** Its Last Editor and the dates it was created and last changed (songHistory.ts); each absent when nothing. */
+    editedBy?: SongHistory['editedBy']
+    createdAt?: number
+    updatedAt?: number
 }
 
 /**
@@ -105,6 +110,18 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
      */
     library: SongLibrary | undefined = undefined
 
+    /**
+     * The Last Editor and the dates the song was created and last changed (songHistory.ts): plain,
+     * as `library` is. They change by one rule, which every save an editor makes applies to the
+     * song object before it is serialized (music/lastEditor.ts). clone() keeps them, and a
+     * conversion carries them to the song it makes.
+     */
+    editedBy: LastEditor | undefined = undefined
+    createdAt: number | undefined = undefined
+    updatedAt: number | undefined = undefined
+    /** The Notes Fingerprint of the song as it was last saved, as far as this object knows it. Never serialized. */
+    notesBefore: NotesBefore = undefined
+
     constructor(name: string, version: T3, type: SongType, data?: SongData) {
         this.name = name
         this.version = version
@@ -146,6 +163,7 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
         to.pitch = PITCHES.includes(fromSong.pitch!) ? fromSong.pitch! : "C"
         to.instruments = instruments
         to.library = readSongLibrary(fromSong.library)
+        readHistoryInto(to, fromSong)
         return to
     }
 

@@ -25,6 +25,7 @@
   import type { ChosenPlace } from '$lib/sync/engine';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { stampEdit } from '$lib/music/lastEditor';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { delay } from '$core/utils/Utilities';
   import { emit, eventWord, span } from '$lib/telemetry';
@@ -802,6 +803,8 @@
   /** `place` is where the prompt that named the song asked to keep it, when it asked. */
   async function addSong(song: RecordedSong | ComposedSong, place?: ChosenPlace) {
     try {
+      // A recording is a song made here: it says who made it and when (lastEditor.ts)
+      await stampEdit(song);
       const id = await songsStore.addSong(song, place);
       song.id = id;
       const type = song.type ?? (song.data.isComposedVersion ? 'composed' : 'recorded');

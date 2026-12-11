@@ -1,4 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
+import {rememberedOf} from './remembered'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // What the person's own songs show of the Song Library (the interface study, 3.8, and the
@@ -207,8 +208,8 @@ describe('a Download among the person\'s songs', () => {
         await vi.waitFor(() => expect(menuOf('Old Starfall')).toContain('Download new version'))
         menuRow('Old Starfall', 'Download new version').click()
         await vi.waitFor(() => expect(toasts()).toContain('Downloaded the new version of "Starfall Overture".'))
-        const copies = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === first)
-        expect(copies.map(copy => copy.library?.downloadedFrom?.version).sort()).toEqual([1, 2])
+        const copies = (await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === first)
+        expect(copies.map(copy => rememberedOf(copy.library)?.downloadedFrom?.version).sort()).toEqual([1, 2])
         await vi.waitFor(() => expect(rowOf('Old Starfall').querySelector('[data-newer-version]')).toBeNull())
     })
 
@@ -378,8 +379,8 @@ describe('a Download among the person\'s songs', () => {
         await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {downloadedFrom: {id: first, version: 2}}})
         menuRow('Old Starfall', 'Download new version').click()
         await vi.waitFor(() => expect(toasts()).toContain('The new version of "Starfall Overture" is already in your songs.'))
-        const copies = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === first)
-        expect(copies.map(copy => copy.library?.downloadedFrom?.version).sort()).toEqual([1, 2])
+        const copies = (await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === first)
+        expect(copies.map(copy => rememberedOf(copy.library)?.downloadedFrom?.version).sort()).toEqual([1, 2])
         expect(harness.standIn.calls).not.toContain('library.countDownload')
     })
 
@@ -452,22 +453,25 @@ describe('"Publish to the Song Library" in the "⋯" of a Download', () => {
         expect(harness.standIn.fileReads).toEqual([])
     })
 
-    it('is offered for a Download whose version cannot be read, as for an edited one', async () => {
+    it('is offered for a Download whose song is gone, as for an edited one; one of an older version is told by the receipt the library still gives for it', async () => {
         harness = await startHarness({signedIn: false})
         const {first} = await library(harness)
         // A Published Song that is gone, and a version the stand-in no longer has the file of.
-        const songs = await ownSongs([
+        const [gone, old] = await ownSongs([
             {name: 'Long Gone', from: {id: 'gone-song-0000000001', version: 1}},
             {name: 'Old Starfall', from: {id: first, version: 1}},
         ])
         await listed()
-        showPanel(songs)
-        for (const song of songs) {
-            const id = song.id
-            if (id === null) throw new Error('no id')
-            await vi.waitFor(() => expect(uneditedDownload(id)).toBe(false))
-            await vi.waitFor(() => expect(menuOf(song.name)).toContain('Publish to the Song Library'))
-        }
+        showPanel([gone, old])
+        if (gone.id === null || old.id === null) throw new Error('no id')
+        const [goneId, oldId] = [gone.id, old.id]
+        // Nothing of the song that is gone can be read: its Download keeps its row.
+        await vi.waitFor(() => expect(uneditedDownload(goneId)).toBe(false))
+        await vi.waitFor(() => expect(menuOf(gone.name)).toContain('Publish to the Song Library'))
+        // The library keeps what a receipt of the older version is made of (ADR 0027): the Download
+        // gets its receipt, which holds that version's Notes Fingerprint, with no file read.
+        await vi.waitFor(async () => expect((await songService.getSongById(oldId))?.library).toHaveProperty('receipt'))
+        expect(harness.standIn.fileReads).toEqual([])
     })
 })
 

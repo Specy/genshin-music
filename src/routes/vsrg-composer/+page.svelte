@@ -45,6 +45,7 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { vsrgComposerStore } from '$stores/VsrgComposerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { stampEdit } from '$lib/music/lastEditor';
   import { songService } from '$core/Services/SongService';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
@@ -671,6 +672,7 @@
         snapPoint,
       });
       newVsrg.addTrack();
+      await stampEdit(newVsrg);
       const id = await songsStore.addSong(newVsrg, answer.place);
       newVsrg.set({ id });
       vsrg = newVsrg;
@@ -964,6 +966,8 @@
         : await askSongName(t('question:enter_song_name'));
     if (answer === null) return null;
     vsrg.set({ name: answer.name });
+    // An editor's save: the chart says who last edited it and when (lastEditor.ts)
+    await stampEdit(vsrg);
     const isNew = vsrg.id === null;
     if (vsrg.id === null) {
       //takes off the count only the edits it wrote (edits, above), as every save here does: one

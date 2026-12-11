@@ -19,7 +19,7 @@
  * music switch is on.
  */
 import { songService } from '$core/Services/SongService';
-import { readSongLibrary } from '$core/Songs/songLibrary';
+import { readSongLibrary, sourceOf } from '$core/Songs/songLibrary';
 import { syncStore } from '$stores/SyncStore.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
 import { asyncConfirm, asyncSelect } from '$stores/AsyncPromptStore.svelte';
@@ -146,7 +146,7 @@ async function share(
       logger.error(t('logs:could_not_find_song'));
       return;
     }
-    const downloadedFrom = readSongLibrary(stored.library)?.downloadedFrom?.id ?? null;
+    const downloadedFrom = sourceOf(readSongLibrary(stored.library))?.id ?? null;
     // Asked every time, reading the version's file when its kept copy went, so that an unedited
     // Download is shared by its Library page rather than moved to the account. When even that
     // cannot be read (the song taken down, the Listening Limit, no answer), the song is shared as

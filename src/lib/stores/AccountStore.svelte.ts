@@ -24,6 +24,7 @@ import type {
 } from '$lib/music/contract';
 import type { MusicAppService } from '$lib/music/service';
 import { returnAddress } from '$lib/music/signInReturn';
+import { rememberEditor } from '$core/Services/editorIdentity';
 import { emit, eventWord } from '$lib/telemetry';
 import { syncStore } from './SyncStore.svelte';
 
@@ -41,6 +42,8 @@ export interface SyncHandle {
 
 /** What a change of the person's profile answers. */
 export type ProfileUpdate = Awaited<ReturnType<MusicAppService['profile']['update']>>;
+/** What turning the Last Editor on or off answers. */
+export type SignsEditsAnswer = Awaited<ReturnType<MusicAppService['profile']['setSignsEdits']>>;
 
 export type SignInRefusal = Extract<
   MusicError,
@@ -324,6 +327,8 @@ export class AccountStore {
       return;
     }
     const held = this.current();
+    // Kept on the device too: a save made offline names the person as this said (editorIdentity.ts).
+    if (profile.ok) rememberEditor(profile.value);
     this.loaded = {
       service,
       account,
@@ -361,6 +366,37 @@ export class AccountStore {
     ) {
       this.profileChanges += 1;
       this.loaded = { ...now, ownProfile: answer.value };
+      rememberEditor(answer.value);
+    }
+    return answer;
+  };
+
+  /**
+   * Turns the Last Editor on or off for what leaves the person (ADR 0027): a file they export, and
+   * what their Share Links serve. Unlike a change of the profile, it never makes the profile
+   * public. Null when nobody's profile is read.
+   */
+  setSignsEdits = async (signsEdits: boolean): Promise<SignsEditsAnswer | null> => {
+    const asked = this.current();
+    if (asked === null) return null;
+    let answer: SignsEditsAnswer;
+    try {
+      answer = await asked.service.profile.setSignsEdits({ signsEdits });
+    } catch (error) {
+      console.error('music: the Last Editor setting was not changed', error);
+      return { ok: false, error: { code: 'NO_ANSWER' } };
+    }
+    const now = this.current();
+    if (
+      answer.ok &&
+      answer.value.id === asked.account &&
+      now !== null &&
+      now.run === asked.run &&
+      now.account === asked.account
+    ) {
+      this.profileChanges += 1;
+      this.loaded = { ...now, ownProfile: answer.value };
+      rememberEditor(answer.value);
     }
     return answer;
   };

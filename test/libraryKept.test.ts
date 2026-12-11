@@ -403,7 +403,10 @@ describe("a song's file", () => {
         standIn.setOffline(true)
         // A file of one version never changes: the copy kept is that version, with nothing to mark.
         const again = await readSongFile(standIn.service, song, keeper)
-        expect(again).toEqual(first.ok ? {...first, kept: {account: null}} : first)
+        // The copy kept is the bytes alone: the receipt the service answered with them is taken
+        // fresh each time one is wanted (ADR 0027), so a read from the device has none.
+        expect(first.ok && first.receipt?.song).toMatchObject({id: song.id, version: song.version})
+        expect(again).toEqual(first.ok ? {...first, kept: {account: null}, receipt: undefined} : first)
         expect(first.ok && first.seen).toBe(null)
         expect(standIn.fileReads.map(read => read.id)).toEqual([song.id])
         expect(await readSongFile(standIn.service, {...song, version: 2}, keeper)).toEqual({ok: false, error: {code: 'NO_ANSWER'}})

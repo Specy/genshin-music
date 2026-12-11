@@ -19,8 +19,10 @@
     askVersions,
     downloadsBySong,
     readOwnDownloads,
+    versionsShown,
     type OriginFilterChoice,
   } from '$lib/music/library/ownDownloads.svelte';
+  import { publishedBySong } from '$lib/music/library/publish.svelte';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
 
@@ -57,16 +59,19 @@
 
   /**
    * The Published Songs this panel asked about: each once while it is open, unless no answer came,
-   * when it is asked again as the panel's songs next change.
+   * when it is asked again as the panel's songs next change. They are those the listed songs were
+   * Downloaded from, for the rows' "new version", and those they were published as: an answer about
+   * either also says whether the song's Library Receipt still counts (receiptRefresh.ts).
    */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- what was asked, never shown
   const asked = new Set<string>();
   $effect(() => {
+    const downloads = [...downloadsBySong].filter(([songId]) => shows(songId));
+    const published = [...publishedBySong].filter(([songId]) => shows(songId));
     const ids = [
-      ...new Set(
-        [...downloadsBySong].filter(([songId]) => shows(songId)).map(([, source]) => source.id)
-      ),
+      ...new Set([...downloads.map(([, source]) => source.id), ...published.map(([, id]) => id)]),
     ];
+    const songIds = [...new Set([...downloads, ...published].map(([songId]) => songId))];
     const service = music.service;
     untrack(() => {
       const fresh = ids.filter((id) => !asked.has(id));
@@ -75,6 +80,14 @@
       askVersions(service, fresh).then(
         (unanswered) => {
           for (const id of unanswered) asked.delete(id);
+          const answered = new Set(fresh.filter((id) => !unanswered.includes(id)));
+          if (answered.size === 0) return;
+          void (async () => {
+            const { refreshReceipts } = await import('$lib/music/library/receiptRefresh');
+            await refreshReceipts(service, songIds, versionsShown, answered);
+          })().catch((error: unknown) =>
+            console.error('library: the receipts were not brought up to date', error)
+          );
         },
         (error: unknown) => {
           console.error('library: the versions were not asked', error);

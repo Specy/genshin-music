@@ -1481,6 +1481,10 @@
     "download_platform_data": "Open account settings",
     "download_platform_data_description": "Go to your account settings to download your email address, sign-in details, and connected apps.",
     "download_music_data_error": "Couldn’t download your music account data. Try again.",
+    "last_editor_title": "Your name on songs you edit",
+    "last_editor_switch": "Show me as the last editor",
+    "last_editor_description": "Songs you download as a file or share by link say that you were the last to edit them.",
+    "last_editor_error": "Couldn’t change this setting. Try again.",
     "download_music_data_limited": "You've reached the hourly download limit. Try again {{wait}}.",
     "download_music_data_signed_out": "Your sign-in expired. Sign in again to download your music account data.",
     "song_hidden_reason": {

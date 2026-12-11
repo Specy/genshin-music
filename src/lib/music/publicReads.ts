@@ -10,7 +10,7 @@
 import { createMusicClient, isDefinedError, safe } from '@specy/specy-client/music/client';
 import { MUSIC_PUBLIC_PATH, musicPublicContract } from '@specy/specy-client/music';
 import { MUSIC_SERVICE_ORIGIN } from '$lib/sync/config';
-import type { LibraryQuery } from './contract';
+import type { AuthorPageInput, LibraryQuery } from './contract';
 
 export { MUSIC_PUBLIC_PATH, musicPublicContract };
 
@@ -96,6 +96,21 @@ export function listOf<T>(list: readonly T[] | undefined): T[] | undefined {
 
 /** A query of the library as the client takes it. */
 export function listInput(query: LibraryQuery) {
+  return {
+    ...query,
+    kinds: listOf(query.kinds),
+    complexity: listOf(query.complexity),
+    lengths: listOf(query.lengths),
+    instruments: listOf(query.instruments),
+    categories: listOf(query.categories),
+  };
+}
+
+/**
+ * A query of an author's songs as the client takes it: its filters are the library's, lists
+ * included, which the client that carries them takes as lists it may change (listInput).
+ */
+export function authorInput(query: AuthorPageInput) {
   return {
     ...query,
     kinds: listOf(query.kinds),

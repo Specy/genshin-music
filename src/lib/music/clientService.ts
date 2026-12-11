@@ -20,6 +20,7 @@ import { span } from '$lib/telemetry';
 import { musicContract, musicDataArchive } from '@specy/specy-client/music';
 import {
   answersContract,
+  authorInput,
   listInput,
   listOf,
   musicPublicContract,
@@ -244,6 +245,8 @@ export function openClientService(
     },
     profile: {
       get: () => settle(() => client.profile.get(), musicContract.profile.get),
+      setSignsEdits: (input) =>
+        settle(() => client.profile.setSignsEdits(input), musicContract.profile.setSignsEdits),
       update: (input) =>
         settle(
           () => client.profile.update({ ...input, links: listOf(input.links) }),
@@ -271,10 +274,18 @@ export function openClientService(
             () => client.public.songs.versions({ ids: listOf(input.ids) }),
             musicPublicContract.songs.versions
           ),
+        receipts: (input) =>
+          settle(
+            () => client.public.songs.receipts({ songs: listOf(input.songs) }),
+            musicPublicContract.songs.receipts
+          ),
       },
       authors: {
         get: (input) =>
-          settle(() => client.public.authors.get(input), musicPublicContract.authors.get),
+          settle(
+            () => client.public.authors.get(authorInput(input)),
+            musicPublicContract.authors.get
+          ),
       },
       shares: {
         get: (input) =>

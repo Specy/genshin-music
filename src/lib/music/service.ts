@@ -42,6 +42,8 @@ import type {
   ShareLinkInput,
   ShareLinkPage,
   SongFigures,
+  SongReceipts,
+  SongReceiptsInput,
   SongVersions,
   SongVersionsInput,
 } from './contract';
@@ -189,6 +191,11 @@ export interface MusicAppService extends MusicService {
   };
   readonly profile: {
     get(): Promise<Answer<OwnProfile, Signed>>;
+    /**
+     * Turns the Last Editor on or off for what leaves the person (ADR 0027): a file they export
+     * and what their Share Links serve. Unlike `update`, it never makes the profile public.
+     */
+    setSignsEdits(input: { readonly signsEdits: boolean }): Promise<Answer<OwnProfile, Signed>>;
     /** Changes the profile and makes it public; nothing changes when anything is refused. */
     update(
       input: ProfileChange
@@ -224,6 +231,12 @@ export interface MusicAppService extends MusicService {
       >;
       /** The versions of the songs asked about that are shown now. */
       versions(input: SongVersionsInput): Promise<Answer<SongVersions>>;
+      /**
+       * The Library Receipts of the songs and versions asked about (ADR 0027), signed as they are
+       * handed out: one for each that is shown and whose version the library knows, and nothing
+       * for the rest. No Reader Pass, and nothing counted.
+       */
+      receipts(input: SongReceiptsInput): Promise<Answer<SongReceipts>>;
     };
     readonly authors: {
       get(

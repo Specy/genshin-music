@@ -3,8 +3,9 @@
  * Link opens"; specy-services' decision 0047): reads its file at the version the page answered,
  * with no Reader Pass and nothing counted; works out its facts on this device, as a Download's page
  * shows them, with the song format package; plays it in the Player without keeping it; adds it to
- * the person's songs, always only on this device, as a copy (serializedCopy: what it was published
- * as forgotten, in no folder), with its own name, which the page itself never shows; and, as a
+ * the person's songs, always only on this device, as a file handed to another person is taken
+ * (serializedExport: the receipt of the Published Song it is kept, what it was published as
+ * forgotten, in no folder), with its own name, which the page itself never shows; and, as a
  * Library song's page does, opens it to Practice, to Approach and to edit a copy, which add it
  * first when the person has no copy from the link. A song added is remembered for the link on this
  * device (./shareNotes.ts), so that the page opened again offers it. Loaded only while the music
@@ -14,7 +15,7 @@ import { convertedSongLostNotes, isForeignSong, songService } from '$core/Servic
 import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
-import { serializedCopy } from '$core/Songs/songLibrary';
+import { serializedExport } from '$core/Songs/songLibrary';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { waitForSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
@@ -123,7 +124,7 @@ function opened(
   const foreign = isForeignSong(song);
   let parsed: unknown;
   try {
-    parsed = songService.parseSong(serializedCopy({ ...song, id: null, folderId: null }));
+    parsed = songService.parseSong(serializedExport({ ...song, id: null, folderId: null }));
   } catch (error) {
     console.error('music: the shared file is no song', error);
     return null;

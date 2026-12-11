@@ -1,4 +1,5 @@
 import {flushSync, mount, unmount, type Component} from 'svelte'
+import {rememberedOf} from './remembered'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 
 // The Song Library's page (src/lib/components/music/library/LibraryPage.svelte; the interface
@@ -406,7 +407,7 @@ describe('a Download', () => {
         cardOf('My Own Tune').querySelector<HTMLButtonElement>('.song-card-download')?.click()
         await vi.waitFor(async () => expect((await songService.getSongs()).filter(song => song.name === 'My Own Tune')).toHaveLength(1))
         const [kept] = (await songService.getSongs()).filter(song => song.name === 'My Own Tune')
-        expect(kept.library).toEqual({downloadedFrom: {id, version: 1}, publishedAs: {id}})
+        expect(rememberedOf(kept.library)).toEqual({downloadedFrom: {id, version: 1}, publishedAs: {id}})
     })
 
     it('by its author, of the other game, is a Download as any: published, it is a new song crediting it', async () => {
@@ -417,7 +418,7 @@ describe('a Download', () => {
         if (song === undefined) throw new Error('not listed')
         expect((await downloadPublishedSong(harness.standIn.service, song)).ok).toBe(true)
         const [kept] = (await songService.getSongs()).filter(one => one.name === 'Ported Tune')
-        expect(kept.library).toEqual({downloadedFrom: {id, version: 1}})
+        expect(rememberedOf(kept.library)).toEqual({downloadedFrom: {id, version: 1}})
     })
 
     it('by its author, of a newer version, is made once: pressed again, it is the copy they have', async () => {
@@ -440,7 +441,7 @@ describe('a Download', () => {
         expect(first.ok && first.already).toBe(false)
         expect(second.ok && second.already).toBe(true)
         const copies = (await songService.getSongs()).filter(one => one.name === 'My Own Tune')
-        expect(copies.map(one => one.library)).toEqual([
+        expect(copies.map(one => rememberedOf(one.library))).toEqual([
             {downloadedFrom: {id, version: 1}},
             {downloadedFrom: {id, version: 2}, publishedAs: {id}},
         ])
@@ -457,10 +458,10 @@ describe('a Download', () => {
         download?.click()
         await vi.waitFor(() => expect(download?.getAttribute('aria-label')).toBe('In your songs. Open "Moonlit Path" in Play & Practice'))
         expect(text(download)).toBe('In your songs')
-        const kept = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])
+        const kept = (await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === ids['Moonlit Path'])
         expect(kept).toHaveLength(1)
         expect(kept[0].name).toBe('Moonlit Path')
-        expect(kept[0].library).toEqual({downloadedFrom: {id: ids['Moonlit Path'], version: 1}})
+        expect(rememberedOf(kept[0].library)).toEqual({downloadedFrom: {id: ids['Moonlit Path'], version: 1}})
         expect(kept[0].data.appName).toBe(APP_NAME)
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
         expect(toasts()).toContain('Downloaded "Moonlit Path".')
@@ -483,7 +484,7 @@ describe('a Download', () => {
             cardOf('Moonlit Path').querySelector<HTMLButtonElement>('.song-card-download')?.click()
             await vi.waitFor(() => expect(toasts()).toContain('Downloaded "Moonlit Path".\nSaved only on this device.'))
             await harness.engine.syncNow()
-            const kept = (await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])
+            const kept = (await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === ids['Moonlit Path'])
             expect(kept).toHaveLength(1)
             expect(harness.engine.state.songs.has(kept[0].id ?? '')).toBe(false)
             expect(harness.standIn.allowance().used).toBe(0)
@@ -500,8 +501,8 @@ describe('a Download', () => {
         show(LibraryPage)
         await vi.waitFor(() => expect(cards()).toHaveLength(1))
         cardOf('Starfall').querySelector<HTMLButtonElement>('.song-card-download')?.click()
-        await vi.waitFor(async () => expect((await songService.getSongs()).some(song => song.library?.downloadedFrom?.id === ids.Starfall)).toBe(true))
-        const kept = (await songService.getSongs()).find(song => song.library?.downloadedFrom?.id === ids.Starfall)
+        await vi.waitFor(async () => expect((await songService.getSongs()).some(song => rememberedOf(song.library)?.downloadedFrom?.id === ids.Starfall)).toBe(true))
+        const kept = (await songService.getSongs()).find(song => rememberedOf(song.library)?.downloadedFrom?.id === ids.Starfall)
         expect(kept?.data.appName).toBe(APP_NAME)
     })
 
@@ -791,7 +792,7 @@ describe('a Download, once for the whole App', () => {
         download?.click()
         await vi.waitFor(() => expect(text(download)).toBe('In your songs'))
         release()
-        expect((await real()).filter(({song}) => song.library?.downloadedFrom?.id === ids['River Song'])).toHaveLength(1)
+        expect((await real()).filter(({song}) => rememberedOf(song.library)?.downloadedFrom?.id === ids['River Song'])).toHaveLength(1)
         expect(fetched).not.toHaveBeenCalled()
         expect(harness.standIn.calls).not.toContain('library.countDownload')
     })
@@ -820,7 +821,7 @@ describe('a Download, once for the whole App', () => {
         await vi.waitFor(() => expect(readingFile).toBe(true))
         release()
         await vi.waitFor(() => expect(text(again)).toBe('In your songs'))
-        expect((await songService.getSongs()).filter(song => song.library?.downloadedFrom?.id === ids['Moonlit Path'])).toHaveLength(1)
+        expect((await songService.getSongs()).filter(song => rememberedOf(song.library)?.downloadedFrom?.id === ids['Moonlit Path'])).toHaveLength(1)
         expect(harness.standIn.calls.filter(call => call === 'library.countDownload')).toHaveLength(1)
     })
 

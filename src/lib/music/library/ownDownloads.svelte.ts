@@ -8,7 +8,7 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 import { songService } from '$core/Services/SongService';
-import { readSongLibrary, type PublishedSongSource } from '$core/Songs/songLibrary';
+import { readSongLibrary, sourceOf, type PublishedSongSource } from '$core/Songs/songLibrary';
 import { PUBLISHED_VERSIONS_MAX } from '../contract';
 import type { MusicAppService } from '../service';
 
@@ -27,7 +27,7 @@ export async function readOwnDownloads(): Promise<void> {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- this one read's, never shown
   const found = new Map<string, PublishedSongSource>();
   for (const { song } of infos) {
-    const source = readSongLibrary(song.library)?.downloadedFrom;
+    const source = sourceOf(readSongLibrary(song.library));
     if (source !== undefined) found.set(song.id, source);
   }
   for (const id of [...downloadsBySong.keys()]) if (!found.has(id)) downloadsBySong.delete(id);

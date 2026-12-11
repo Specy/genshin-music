@@ -87,6 +87,7 @@
   import { AudioProvider } from '$lib/providers/AudioProvider';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
+  import { stampEdit } from '$lib/music/lastEditor';
   import { songService } from '$core/Services/SongService';
   import { fileService } from '$core/Services/FileService';
   import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
@@ -2168,6 +2169,8 @@
 
   /** `place` is where the prompt that named the song asked to keep it, when it asked. */
   async function addSong(songToAdd: ComposedSong | RecordedSong, place?: ChosenPlace) {
+    // An editor's save: the song says who last edited it and when (lastEditor.ts)
+    await stampEdit(songToAdd);
     const id = await songsStore.addSong(songToAdd, place);
     songToAdd.id = id;
     return songToAdd;
@@ -2210,6 +2213,7 @@
     //writes over what anyone wrote meanwhile, and is never dropped. It marks the savepoint itself,
     //at the history's position as the save began, which is what it writes: an edit made while it
     //is under way stays unsaved
+    await stampEdit(songToSave);
     if (editing.tracks(songToSave.id) && (await editing.save(songToSave, songToSave.history))) {
       changes = 0;
       midiPreviewLoaded = false;

@@ -4,7 +4,8 @@ import {FileDownloader, isAudioFormat, isMidiFormat, isVideoFormat} from "../uti
 import {audioBufferToMp3Blob, audioBufferToWavBlob} from "$lib/audio/audioBufferEncoders"
 import {songsStore} from "$stores/SongsStore.svelte"
 import {type SerializedSong, Song} from "../Songs/Song.svelte"
-import {serializedCopy} from "../Songs/songLibrary"
+import {serializedExport} from "../Songs/songLibrary"
+import {withoutEditorsOff} from "./editorIdentity"
 // type-only: @tonejs/midi's CJS build (`main` field) is a minified webpack bundle whose named
 // exports are assigned dynamically (Object.defineProperty), not via statically analyzable
 // `exports.X = ...` - Node's native ESM loader (used verbatim during adapter-static prerendering)
@@ -501,8 +502,9 @@ export class FileService {
 
     /**
      * The songs a download of `song` writes to disk: it and the song a chart plays over. A file
-     * on disk is for anyone it is handed to, so each is a copy (songLibrary.ts) that forgets what it
-     * was published as. A backup (PlayerMenu's downloadAllSongs) does not come through here: it
+     * on disk is for anyone it is handed to, so each carries what an export does (songLibrary.ts,
+     * libraryOfExport): the receipt of the Published Song it is, and nothing of what it was
+     * published as. A backup (PlayerMenu's downloadAllSongs) does not come through here: it
      * is the person's own songs, restored as they were.
      */
     async prepareSongDownload(song: SerializedSongKind) {
@@ -518,7 +520,8 @@ export class FileService {
             //if there is a song, then download it
             if (song) files.push(song)
         }
-        return files.map(serializedCopy)
+        //a file for another person names no Last Editor who turned that off (editorIdentity.ts)
+        return files.map(serializedExport).map(file => withoutEditorsOff(file))
     }
 
     downloadFiles(files: UnknownFileTypes[], fileName: string) {

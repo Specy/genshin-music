@@ -11,8 +11,14 @@ import {
     JUDGMENT_DIFFICULTY,
     LIMITS,
     NOTE_ICONS,
+    NOTES_FINGERPRINT_PATTERN,
     PITCHES,
+    PROFILE_HANDLE_PATTERN,
+    PROFILE_ID_PATTERN,
     PUBLISHED_SONG_ID_PATTERN,
+    RECEIPT_KEY_PATTERN,
+    RECEIPT_SIGNATURE_PATTERN,
+    RECEIPT_TEXT_REFUSED,
     VSRG_KEYS,
 } from '@specy/song-format'
 import {gamesMeta} from '$lib/games/registry'
@@ -25,6 +31,7 @@ import {MAX_VSRG_DIFFICULTY, MIN_VSRG_DIFFICULTY} from '$core/Songs/VsrgSong.sve
 import {defaultInstrumentMap} from '$core/Songs/ComposedSong.svelte'
 import {addressableSpan} from '$core/Songs/noteIds'
 import {ComposerSettings, VsrgComposerSettings} from '$core/BaseSettings'
+import * as appLibrary from '$core/Songs/songLibrary'
 import {PUBLISHED_SONG_ID_PATTERN as APP_PUBLISHED_SONG_ID_PATTERN, PUBLISHED_SONG_VERSION_MAX} from '$core/Songs/songLibrary'
 
 const SHAPES_BY_GAME = {
@@ -123,6 +130,22 @@ describe('the format constants the package restates', () => {
         expect(APP_PUBLISHED_SONG_ID_PATTERN.source).toBe(PUBLISHED_SONG_ID_PATTERN.source)
         expect(APP_PUBLISHED_SONG_ID_PATTERN.flags).toBe(PUBLISHED_SONG_ID_PATTERN.flags)
         expect(PUBLISHED_SONG_VERSION_MAX).toBe(LIMITS.publishedSongVersion)
+    })
+
+    it('the shapes inside a Library Receipt and a Last Editor, which the app restates for the same reason', () => {
+        const pairs: [RegExp, RegExp][] = [
+            [appLibrary.PROFILE_ID_PATTERN, PROFILE_ID_PATTERN],
+            [appLibrary.PROFILE_HANDLE_PATTERN, PROFILE_HANDLE_PATTERN],
+            [appLibrary.NOTES_FINGERPRINT_PATTERN, NOTES_FINGERPRINT_PATTERN],
+            [appLibrary.RECEIPT_KEY_PATTERN, RECEIPT_KEY_PATTERN],
+            [appLibrary.RECEIPT_SIGNATURE_PATTERN, RECEIPT_SIGNATURE_PATTERN],
+            [appLibrary.RECEIPT_TEXT_REFUSED, RECEIPT_TEXT_REFUSED],
+        ]
+        for (const [app, format] of pairs) {
+            expect(app.source).toBe(format.source)
+            expect(app.flags).toBe(format.flags)
+        }
+        expect(appLibrary.RECEIPT_TEXT_MAX).toBe(LIMITS.receiptTextLength)
     })
 
     it('the Note Number bounds, around everything the game can voice', () => {

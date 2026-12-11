@@ -1852,6 +1852,14 @@ export const i18n_en = {
     download_platform_data_description:
       'Go to your account settings to download your email address, sign-in details, and connected apps.',
     download_music_data_error: 'Couldn’t download your music account data. Try again.',
+    // The account page's card for the Last Editor setting: whether a song the person downloads as
+    // a file or shares by link names them as the last person who edited it. "Last editor" is the
+    // person who last changed the song's notes.
+    last_editor_title: 'Your name on songs you edit',
+    last_editor_switch: 'Show me as the last editor',
+    last_editor_description:
+      'Songs you download as a file or share by link say that you were the last to edit them.',
+    last_editor_error: 'Couldn’t change this setting. Try again.',
     // wait is as in rate_limited, such as "in 20 minutes".
     download_music_data_limited: "You've reached the hourly download limit. Try again {{wait}}.",
     // A session that expired while the page was open. The next control signs in again.
