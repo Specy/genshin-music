@@ -428,6 +428,46 @@ describe('a song whose notes the browser can no longer read (F23)', () => {
             expect((await third.copy.summary()).damaged).toEqual([{id, name}])
         })
 
+        // Review of the cuts, finding 8: each page load read the kept ids once, so a Backup page open
+        // in one tab missed a song another tab found damaged, and kept listing one another tab restored.
+        it('the copy\'s summary reads the kept ids again and checks each: a song another tab found is listed, one it restored is not, and the kept ids follow', async () => {
+            const first = await moved('unreadable-two-tabs')
+            const id = await idOf(first.target, first.built.versions.composedV5)
+            const name = (await first.target.songs.info(id))!.song.name
+            first.target.close()
+            // Two tabs of the same database; the file of the notes is gone for both.
+            const lost = unreadableRecords('songNotes', [id])
+            const [one, two] = [library(first.built.name), library(first.built.name)]
+            for (const tab of [one, two]) {
+                tab.db.use(lost.middleware)
+                tab.start()
+                await within(tab.settled(), 'a tab\'s start')
+            }
+            expect((await two.copy.summary()).damaged).toEqual([])
+
+            // Tab one finds it; tab two's Backup page is asked afterwards.
+            await expect(one.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+            await within(one.settled(), 'the write of what was found')
+            expect(await kept(first.built.name)).toEqual({key: UNREADABLE_KEY, ids: [id]})
+            expect((await two.copy.summary()).damaged, 'found by the other tab').toEqual([{id, name}])
+            expect(two.integrity.last!.damaged).toEqual([id])
+
+            // Tab one restores it from the copy; tab two must not list it any more.
+            expect(await one.copy.restoreDamaged(id)).toMatchObject({restored: true, id})
+            await within(one.settled(), 'the write of what was restored')
+            expect((await two.copy.summary()).damaged, 'restored by the other tab').toEqual([])
+            expect(two.integrity.last!.damaged).toEqual([])
+
+            // Found again, then restored by a tab that never heard of it: the kept id goes too.
+            lost.lose(true)
+            await expect(two.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+            await within(two.settled(), 'the write')
+            lost.lose(false)
+            expect((await one.copy.summary()).damaged).toEqual([])
+            await within(one.settled(), 'the write')
+            expect(await kept(first.built.name)).toBeNull()
+        })
+
         it('the read that found it does not wait for the write, nor fail with it', async () => {
             const {later, id} = await unreadableNotes('unreadable-kept-failing')
             const errors = vi.spyOn(console, 'error').mockImplementation(() => {})

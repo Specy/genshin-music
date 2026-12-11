@@ -38,7 +38,9 @@
 // tells `integrity` when it found anything. A song whose notes a read finds unreadable (F23) is
 // damaged too: `get` and `each` say so as for notes that are missing, and the library adds it to
 // `integrity.last` until it reads whole again, is written whole (F24) or removed. Its id is kept in
-// `meta` (integrity.ts, UNREADABLE_KEY) for later page loads, written after the read, never by it. `copy` reads the v4 copy, restores from it and makes the
+// `meta` (integrity.ts, UNREADABLE_KEY) for later page loads, written after the read, never by it.
+// The copy's summary reads those ids again and checks each (Core.freshReport): another tab may
+// have found or restored a song since this page load read them. `copy` reads the v4 copy, restores from it and makes the
 // file of it (legacyCopy.ts); `copy.summary()` and `copy.pieces()` do not wait for the move, and
 // read raw once an open has failed.
 //
@@ -67,6 +69,8 @@ import {
     changeStoredUnreadable,
     checkIntegrity,
     IntegrityKeeper,
+    keptUnreadable,
+    notesUnreadable,
     storedUnreadable,
     type IntegrityReport,
     type UnreadableChange,
@@ -429,6 +433,24 @@ class Core {
         }
     }
 
+    /**
+     * The answer the copy's summary lists, from the check's `report`: the kept ids are read again
+     * and, with those this page load found, each checked in a read of its own (integrity.ts), since
+     * another tab may have found or restored a song since the load. Kept as the last answer.
+     */
+    async freshReport(report: IntegrityReport): Promise<IntegrityReport> {
+        await this.loadUnreadable()
+        const kept = new Set(await this.db.call(keptUnreadable))
+        const still: string[] = []
+        const whole: string[] = []
+        for (const id of new Set([...kept, ...this.integrity.unreadableIds])) {
+            if (await this.db.call(db => notesUnreadable(db, id))) still.push(id)
+            else whole.push(id)
+        }
+        this.integrity.refresh(report, still, whole, kept)
+        return this.integrity.last ?? report
+    }
+
     /** The integrity check run again, once the move is done; kept as the last answer, not told. */
     async checkIntegrity(): Promise<IntegrityReport> {
         const report = await this.songs(checkIntegrity)
@@ -776,12 +798,9 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
         watch: listener => core.integrity.watch(listener),
     }
     const copy: LegacyCopy = {
-        // The check run for the summary is kept, and the summary lists the unreadable songs too.
-        summary: () => copySummary(db, async report => {
-            await core.loadUnreadable()
-            core.integrity.set(report)
-            return core.integrity.last ?? report
-        }),
+        // The check run for the summary is kept, and the summary lists the unreadable songs too,
+        // as they are now (Core.freshReport).
+        summary: () => copySummary(db, report => core.freshReport(report)),
         pieces: () => copyPieces(db),
         restoreDamaged: async id => {
             if (!usableId(id)) return {restored: false, reason: "noSuchSong"}

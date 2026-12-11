@@ -19,6 +19,12 @@
 // keeper starts each page load from that list (load), and tells the library every change to it,
 // which the library writes on its own time: a read that found a song never waits for it.
 //
+// What the Backup page is told (the copy's summary) must be true when it is asked, and another tab
+// may have found a song or restored one since this page load read the list. So the summary reads
+// the kept ids again, and checks each of them and each this page load found, in a read of its own
+// (notesUnreadable; a failed read aborts its transaction, F25): the keeper then lists those still
+// unreadable, and the kept ids lose those that are not (refresh).
+//
 // ONE READ TRANSACTION over both stores reads their primary keys, and nothing else: a write of a
 // song is one transaction over both stores too, so the check sees each song whole or not at all,
 // and a song another tab adds meanwhile is never reported. Keys are compared with Dexie's `cmp`
@@ -26,7 +32,7 @@
 //
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build.
 import {cmp} from "dexie"
-import type {AppDatabase, MetaRecord} from "./appDatabase"
+import {isUnreadable, type AppDatabase, type MetaRecord} from "./appDatabase"
 
 /** What one check found. */
 export type IntegrityReport = {
@@ -115,6 +121,28 @@ export function storedUnreadable(db: AppDatabase): Promise<string[]> {
         if (ids.length === 0) return []
         return await db.songDetails.where(":id").anyOf(ids).primaryKeys() as string[]
     })
+}
+
+/** Every id kept on the device, as `meta` holds them now, stored songs or not. */
+export async function keptUnreadable(db: AppDatabase): Promise<string[]> {
+    return idsIn(await db.meta.get(UNREADABLE_KEY))
+}
+
+/**
+ * Whether the song `id` is stored and its notes cannot be read now (F23): false when they read,
+ * when the notes record is missing (the check lists that song itself) and when the song is gone.
+ * The details' key, then the notes, each in a read of its own: the read that fails aborts only its
+ * own transaction (F25). Call it outside any transaction.
+ */
+export async function notesUnreadable(db: AppDatabase, id: string): Promise<boolean> {
+    if (await db.songDetails.where(":id").equals(id).count() === 0) return false
+    try {
+        await db.songNotes.get(id)
+        return false
+    } catch (error) {
+        if (isUnreadable(error)) return true
+        throw error
+    }
 }
 
 /**
@@ -210,6 +238,31 @@ export class IntegrityKeeper {
         if (!this.#loaded) this.#wholeBeforeLoad.add(id)
         if (!this.#unreadable.delete(id)) return
         this.#change({remove: id})
+        this.#tell()
+    }
+
+    /** The songs found unreadable and not read whole since, in this page load or a loaded earlier one. */
+    get unreadableIds(): string[] {
+        return [...this.#unreadable]
+    }
+
+    /**
+     * A fresh answer, for the copy's summary: the check's `report`, with the songs checked one by
+     * one just now (notesUnreadable). Those in `still` are listed, and kept on the device; those in
+     * `whole` are not, and leave the kept ids too when `kept` (the ids read from the device just
+     * before) has them, though this page load never listed them. Told once.
+     */
+    refresh(report: IntegrityReport, still: readonly string[], whole: readonly string[], kept: ReadonlySet<string>) {
+        for (const id of still) {
+            this.#wholeBeforeLoad.delete(id)
+            if (this.#unreadable.has(id)) continue
+            this.#unreadable.add(id)
+            if (!kept.has(id)) this.#change({add: id})
+        }
+        for (const id of whole) {
+            if (this.#unreadable.delete(id) || kept.has(id)) this.#change({remove: id})
+        }
+        this.#checked = report
         this.#tell()
     }
 
