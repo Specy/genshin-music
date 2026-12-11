@@ -32,7 +32,7 @@
    * The "⋯" of one of the person's own Published Songs, on the account page's card and on the page
    * of their figures (the interface study, 3.2 and 3.9): Open, its page in the Song Library, which
    * a hidden song has not; Share, its Library page's address, which a hidden song has not either;
-   * Publish again, from the person's song that remembers being published as it, or else their
+   * Publish update, from the person's song that remembers being published as it, or else their
    * Download of it (copyOf), which needs that song on this device; and Take down, after the question. Each waits for the
    * one before it to settle; with no answer from the service, what needs one is disabled with the
    * reason. The toggle is an opaque inner tile, 44px square, as the "⋯" of a song's page and of an

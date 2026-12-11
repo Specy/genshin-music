@@ -40,6 +40,7 @@
   import PageHeader from './PageHeader.svelte';
   import PanelCard from '$cmp/layout/PanelCard.svelte';
   import StickyActionBar from './StickyActionBar.svelte';
+  import LibraryFooter from './LibraryFooter.svelte';
   import { authorName } from './LibrarySongRow.svelte';
   import { songPageOf, songRoute } from '$lib/music/library/addresses';
   import { songService } from '$core/Services/SongService';
@@ -698,7 +699,7 @@
   }
 
   /**
-   * "Publish again" for the song the library already has as the person's own, which their song now
+   * "Publish update" for the song the library already has as the person's own, which their song now
    * remembers: the page reads it again as publishing again, keeping what was typed.
    */
   function publishAgainInstead(published: string) {
@@ -853,6 +854,11 @@
   });
 
   const problemId = (field: string) => `${id}-${field}-problem`;
+
+  /** Whether the page shows its bar (actionBar), which places the footer above itself. */
+  const barShown = $derived(
+    shown.kind === 'loading' || shown.kind === 'pick' || (shown.kind === 'form' && form !== null)
+  );
 </script>
 
 <svelte:window
@@ -901,6 +907,9 @@
       : published === null
         ? t('publish:publish')
         : t('publish:publish_again')}
+  <!-- The library's footer above the bar, so that the bar is the page's last part and stands on
+       the window's bottom edge on a short page too (the user, 2026-12-10). -->
+  <LibraryFooter />
   <StickyActionBar label={main}>
     {#snippet status()}
       <!-- Offline, the bar says why its Publish cannot be pressed, beside it and in sight. -->
@@ -1452,11 +1461,16 @@
     </div>
     {@render actionBar(shown.song.name, published)}
   {/if}
+  {#if !barShown}
+    <LibraryFooter />
+  {/if}
 </div>
 
 <style>
-  /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar). */
+  /* As tall as the window's room at least, so that the bar stands at its foot (StickyActionBar),
+     the library's footer over it taking the room above (its own auto margin, the bar's set off). */
   .publish-page {
+    --action-bar-lead: 0;
     display: flex;
     flex: 1;
     flex-direction: column;

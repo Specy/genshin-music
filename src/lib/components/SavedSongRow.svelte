@@ -31,7 +31,7 @@
   import PlaceMenuRow from './music/PlaceMenuRow.svelte';
   import SelectMenuRow from './music/SelectMenuRow.svelte';
   import ShareMenuRow from './music/ShareMenuRow.svelte';
-  import DownloadMark from './music/library/DownloadMark.svelte';
+  import SongRowMarks from './music/library/SongRowMarks.svelte';
   import DownloadMenuRows from './music/library/DownloadMenuRows.svelte';
   import PublishMenuRow from './music/library/PublishMenuRow.svelte';
   import type { SurfaceName } from './shell/closesOnBack.svelte';
@@ -70,7 +70,11 @@
     onOpen: (event: MouseEvent) => void;
     openTooltip?: string;
     primaryAction?: { icon: Component; label: string; showLabel?: boolean; iconSize?: string };
-    quickActions?: Snippet<[open: (event: MouseEvent) => void]>;
+    /**
+     * The row's own buttons before its "...": given how a press opens the song (`open`) and how a
+     * button opens it in the Composer (`editInComposer`, as the menu's "Edit song" does).
+     */
+    quickActions?: Snippet<[open: (event: MouseEvent) => void, editInComposer: () => void]>;
     /**
      * A line under the name, inside the title (so a press on it opens the song too): what a page
      * shows of its songs beyond their names, such as the VSRG Player's level, lanes and best grade.
@@ -103,19 +107,38 @@
     if (!isRenaming) onOpen(event);
   }
 
-  function openComposer(event: MouseEvent) {
+  function goToComposer(id: string) {
+    void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Before the Composer opens the song: says that a recorded song opens composed, and, for a song
+   * changed on another device, asks for a version first and opens the song once one is picked.
+   * Answers whether the Composer may open it at once.
+   */
+  function beforeComposer(): boolean {
     const { id, name, type } = song;
     if (type === 'recorded')
       logger.warn(
         t('toast:converted_to_composed'),
         t('logs:converting_recorded_to_composed_warning')
       );
-    if (id === null || !mustPickFirst(id)) return;
-    event.preventDefault();
+    if (id === null || !mustPickFirst(id)) return true;
     void pickFirst(id, name).then((go) => {
-      if (go)
-        void gotoAfterSurfaceHistory(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+      if (go) goToComposer(id);
     });
+    return false;
+  }
+
+  // The menu's "Edit song" is a link, which goes by itself unless a version is to be picked first.
+  function openComposer(event: MouseEvent) {
+    if (!beforeComposer()) event.preventDefault();
+  }
+
+  // A row's own button (quickActions) has no link, so it goes itself.
+  function editInComposer() {
+    const { id } = song;
+    if (id !== null && beforeComposer()) goToComposer(id);
   }
 
   function toggleRename() {
@@ -178,7 +201,7 @@
 
 {#snippet place()}
   <span class="song-place-slot">
-    <PlaceMark id={song.id} name={song.name} />
+    <PlaceMark id={song.id} name={song.name} tooltipPosition="right" />
   </span>
 {/snippet}
 
@@ -240,10 +263,10 @@
     </button>
   {/if}
   {#if music.on && !isChart}
-    <DownloadMark id={song.id} />
+    <SongRowMarks id={song.id} />
   {/if}
   <div class="song-buttons-wrapper">
-    {@render quickActions?.(open)}
+    {@render quickActions?.(open, editInComposer)}
     {#if primaryAction}
       <SongActionButton
         class={['song-row-primary', primaryAction.showLabel && 'song-row-primary-with-label']}
@@ -381,7 +404,7 @@
     }
   }
 
-  /* The box of the Download's tag on the row's top left corner (DownloadMark). */
+  /* The box of the Download's tag on the row's top left corner (SongRowMarks). */
   .song-row {
     position: relative;
   }

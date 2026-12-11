@@ -202,13 +202,13 @@ describe('listening to a song', () => {
         expect(h.store.current).toMatchObject({phase: 'paused', positionS: 1})
     })
 
-    it('waits at its start, paused, once it ends', async () => {
+    it('waits at its end, paused, once it ends, and plays from its start again', async () => {
         await h.store.listen(requestOf('a'))
         h.advanceTo(10)
-        expect(h.store.current).toMatchObject({phase: 'paused', positionS: 0, durationS: 3})
+        expect(h.store.current).toMatchObject({phase: 'paused', positionS: 3, durationS: 3})
         expect(h.ticking()).toBe(false)
         await h.store.resume()
-        expect(h.store.current?.phase).toBe('playing')
+        expect(h.store.current).toMatchObject({phase: 'playing', positionS: 0})
     })
 
     it('plays as the shape of its request says, and as the page reshapes it while it goes on', async () => {
@@ -224,9 +224,11 @@ describe('listening to a song', () => {
         h.store.reshape('a', {...shape, speed: 1})
         expect(h.store.speedNow()).toBe(1)
         expect(h.store.current?.positionS).toBeCloseTo(1)
-        // The section's end: it waits at the section's start.
+        // The section's end: it waits there, and plays from the section's start again.
         h.advanceTo(10)
-        expect(h.store.current).toMatchObject({phase: 'paused', positionS: 0.5})
+        expect(h.store.current).toMatchObject({phase: 'paused', positionS: 3})
+        await h.store.resume()
+        expect(h.store.current).toMatchObject({phase: 'playing', positionS: 0.5})
     })
 
     it('goes to a point of a song, starting its listen there or moving the one going on', async () => {

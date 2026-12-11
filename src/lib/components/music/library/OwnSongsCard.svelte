@@ -10,7 +10,7 @@
    * Downloads and its Remixes, with a Public or Hidden pill at its end. A hidden song is outlined in
    * orange, with a strip under it that says why and, while the person's song it was published from
    * is on this device,
-   * "Publish again" (the "⋯"'s own). Only the songs of the App's own game are listed and counted, as
+   * "Publish update" (the "⋯"'s own). Only the songs of the App's own game are listed and counted, as
    * the Song Library shows them first; the page of their figures offers the other game's in its
    * Filters. With none, how a song is published, or, with songs of the other game only, that none is
    * of this one. MusicPart places it only while the music switch is on and someone is signed in.
@@ -78,7 +78,7 @@
   /** Set while the Publish page opens from a hidden song's strip: a second press does nothing. */
   let opening = false;
 
-  /** "Publish again" from the person's song `own`, as the "⋯" does it: after the guard. */
+  /** "Publish update" from the person's song `own`, as the "⋯" does it: after the guard. */
   function publishAgain(own: string, song: { readonly id: string; readonly title: string }) {
     if (opening || away !== null) return;
     guarded(own, copyNameOf(own, song.title), () => {

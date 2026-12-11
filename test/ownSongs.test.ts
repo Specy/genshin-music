@@ -265,7 +265,7 @@ describe('the account page\'s card', () => {
         expect(text(all('.own-songs-row')[1].querySelector('.own-songs-why'))).toBe(
             'Reason: Its title or description doesn\'t match the song. Only you can see it until a moderator restores it.'
         )
-        // Not from this device's song: the strip has no "Publish again", the "⋯" says why.
+        // Not from this device's song: the strip has no "Publish update", the "⋯" says why.
         expect(all('button', all('.own-songs-row')[1].querySelector('.own-songs-why') ?? target)).toHaveLength(0)
         const starfall = all('.own-songs-row')[2]
         expect(all('[role="img"]', starfall).map(figure => figure.getAttribute('aria-label'))).toEqual([
@@ -322,7 +322,7 @@ describe('the account page\'s card', () => {
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
     })
 
-    it('a song taken down from its "⋯" leaves at once, and the card reads again; Publish again opens for that Published Song, and needs the person\'s song on this device', async () => {
+    it('a song taken down from its "⋯" leaves at once, and the card reads again; Publish update opens for that Published Song, and needs the person\'s song on this device', async () => {
         harness = await startHarness()
         const {starfall, boats} = await seedAna(harness)
         const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Paper Boats', library: {publishedAs: {id: boats}}})
@@ -332,11 +332,11 @@ describe('the account page\'s card', () => {
         const [boatsRow, oldRow, starfallRow] = all('.own-songs-row')
         // Open, only for a public song.
         expect(all('.floating-dropdown-children button', oldRow).map(row => text(row))).not.toContain('Open')
-        await vi.waitFor(() => expect(menuRow(boatsRow, 'Publish again').disabled).toBe(false))
-        expect(menuRow(starfallRow, 'Publish again').disabled).toBe(true)
-        expect(text(menuRow(starfallRow, 'Publish again'))).toBe('Publish again Song not on this device')
-        expect(text(menuRow(starfallRow, 'Publish again').querySelector('.song-menu-reason'))).toBe('Song not on this device')
-        menuRow(boatsRow, 'Publish again').click()
+        await vi.waitFor(() => expect(menuRow(boatsRow, 'Publish update').disabled).toBe(false))
+        expect(menuRow(starfallRow, 'Publish update').disabled).toBe(true)
+        expect(text(menuRow(starfallRow, 'Publish update'))).toBe('Publish update Song not on this device')
+        expect(text(menuRow(starfallRow, 'Publish update').querySelector('.song-menu-reason'))).toBe('Song not on this device')
+        menuRow(boatsRow, 'Publish update').click()
         // The form is told which Published Song the row is about, and checks the song still remembers it.
         await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${boats}`, {replace: false, state: {publishOpenedInApp: true}}))
         menuRow(starfallRow, 'Open').click()
@@ -359,7 +359,7 @@ describe('the account page\'s card', () => {
         await vi.waitFor(() => expect(all('.own-songs-row').map(row => text(row.querySelector('.own-songs-title')))).toEqual(['Paper Boats', 'Old Tune']))
     })
 
-    it('Publish again opens from the person\'s Download of their own song where no song of theirs remembers being published as it', async () => {
+    it('Publish update opens from the person\'s Download of their own song where no song of theirs remembers being published as it', async () => {
         harness = await startHarness()
         const {starfall} = await seedAna(harness)
         const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Starfall Overture', library: {downloadedFrom: {id: starfall, version: 1}}})
@@ -367,12 +367,12 @@ describe('the account page\'s card', () => {
         show(OwnSongsCard)
         await vi.waitFor(() => expect(all('.own-songs-row')).toHaveLength(3))
         const starfallRow = all('.own-songs-row')[2]
-        await vi.waitFor(() => expect(menuRow(starfallRow, 'Publish again').disabled).toBe(false))
-        menuRow(starfallRow, 'Publish again').click()
+        await vi.waitFor(() => expect(menuRow(starfallRow, 'Publish update').disabled).toBe(false))
+        menuRow(starfallRow, 'Publish update').click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/library/publish?song=${id}&as=${starfall}`, {replace: false, state: {publishOpenedInApp: true}}))
     })
 
-    it('Publish again opens the song published from this device before any Download, and a Download only for the App\'s own game', async () => {
+    it('Publish update opens the song published from this device before any Download, and a Download only for the App\'s own game', async () => {
         harness = await startHarness()
         const {starfall} = await seedAna(harness)
         const appGame = currentGame.id === 'sky' ? 'sky' : 'genshin'
@@ -396,7 +396,7 @@ describe('the account page\'s card', () => {
         expect(copyOf(starfall, appGame)).toBe(here)
     })
 
-    it('a hidden song\'s strip offers "Publish again" while the person\'s song it was published from is on this device, as its "⋯" does', async () => {
+    it('a hidden song\'s strip offers "Publish update" while the person\'s song it was published from is on this device, as its "⋯" does', async () => {
         harness = await startHarness()
         const {old} = await seedAna(harness)
         const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Old Tune', library: {publishedAs: {id: old}}})
@@ -407,8 +407,8 @@ describe('the account page\'s card', () => {
         // Named for the song it publishes again, for a screen reader that reaches it among the rows.
         await vi.waitFor(() => expect(all('button', strip())).toHaveLength(1))
         const again = all('button', strip())[0]
-        expect(text(again)).toBe('Publish again')
-        expect(again.getAttribute('aria-label')).toBe('Publish "Old Tune" again')
+        expect(text(again)).toBe('Publish update')
+        expect(again.getAttribute('aria-label')).toBe('Publish an update to "Old Tune"')
         // Only the hidden song has a strip.
         expect(all('.own-songs-why')).toHaveLength(1)
         ;(again as HTMLButtonElement).click()
@@ -845,7 +845,7 @@ describe('the page of one\'s figures', () => {
         expect(text(field('.own-figures-more-songs'))).toBe('Showing 20 of 45 songs Show more')
     })
 
-    it('with no connection, Publish again and Take down are disabled with the reason', async () => {
+    it('with no connection, Publish update and Take down are disabled with the reason', async () => {
         harness = await startHarness()
         const {boats} = await seedAna(harness)
         await songService.addSong({...buildComposedSong().serialize(), name: 'Paper Boats', library: {publishedAs: {id: boats}}})
@@ -853,14 +853,14 @@ describe('the page of one\'s figures', () => {
         show(OwnSongsPage)
         await vi.waitFor(() => expect(all('.own-figures-song')).toHaveLength(3))
         const row = all('.own-figures-song')[0]
-        await vi.waitFor(() => expect(menuRow(row, 'Publish again').disabled).toBe(false))
+        await vi.waitFor(() => expect(menuRow(row, 'Publish update').disabled).toBe(false))
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
         window.dispatchEvent(new Event('offline'))
         flushSync()
-        expect(menuRow(row, 'Publish again').disabled).toBe(true)
+        expect(menuRow(row, 'Publish update').disabled).toBe(true)
         // The reason on a quiet line of its own under the row's words, and in the row's name after them.
-        expect(text(menuRow(row, 'Publish again'))).toBe('Publish again You are offline.')
-        expect(text(menuRow(row, 'Publish again').querySelector('.song-menu-reason'))).toBe('You are offline.')
+        expect(text(menuRow(row, 'Publish update'))).toBe('Publish update You are offline.')
+        expect(text(menuRow(row, 'Publish update').querySelector('.song-menu-reason'))).toBe('You are offline.')
         expect(text(menuRow(row, 'Take down'))).toBe('Take down You are offline.')
         expect(text(menuRow(row, 'Take down').querySelector('.song-menu-reason'))).toBe('You are offline.')
     })

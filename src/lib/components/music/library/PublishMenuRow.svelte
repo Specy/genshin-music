@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The row of a song's "⋯" in the Songs panels of the Player and the composer that publishes it in
-   * the Song Library (the interface study, 3.9): "Publish to the Song Library", or "Publish again"
+   * the Song Library (the interface study, 3.9): "Publish to the Song Library", or "Publish update"
    * for a song that remembers what it was published as; both open the page that publishes. A chart
    * is not offered it, as the library takes none, nor is a Download as it was Downloaded
    * (unedited.svelte.ts): a Download shows the row once that is known, and is found out as the

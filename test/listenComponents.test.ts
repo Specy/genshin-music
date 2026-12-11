@@ -281,10 +281,10 @@ describe('the mini player', () => {
         slider.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true}))
         flushSync()
         expect(listenStore.current).toMatchObject({phase: 'playing', positionS: 0})
-        // The very end: the song is over, and waits at its start.
+        // The very end: the song is over, and waits there.
         slider.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true}))
         flushSync()
-        expect(listenStore.current).toMatchObject({phase: 'paused', positionS: 0})
+        expect(listenStore.current).toMatchObject({phase: 'paused', positionS: 3})
     })
 
     it('ready with the page\'s song, is moved by a drag without playing it, and plays it from there', async () => {

@@ -2353,6 +2353,11 @@ export const i18n_en = {
     edit_copy_open_text: 'Save edits to the copy you have.',
     edit_copy_new: 'New copy',
     edit_copy_new_text: 'Download the song again and edit the new copy.',
+    // In place of "Edit a copy" on the page of the person's own published song: opens their song
+    // itself in the composer, no copy made. The second is the short line under it.
+    edit: 'Edit',
+    edit_hint: 'Change your song in the Composer',
+    edit_song: 'Edit "{{song_name}}" in the Composer',
     // The "⋯" menu of the page.
     share: 'Share',
     link_copied: 'Song link copied.',
@@ -2494,10 +2499,13 @@ export const i18n_en = {
     report_sent: 'Report sent.',
     // In the "⋯" menu of a song downloaded from the Song Library, in the person's own songs.
     open_in_library: 'Open in the Song Library',
-    // The tag on such a song, an icon whose words show on hover and are read to screen readers.
-    from_library: 'From the Song Library',
+    // The tag on such a song, and on a song the person published, an icon whose words show on
+    // hover and are read to screen readers.
+    in_library: 'In the Song Library',
     // The same tag when its author published it again since.
     newer_version: 'New version in the Song Library',
+    // The tag, beside that one, on a song the person published to the Song Library themselves.
+    published_by_you: 'Published by you',
     download_new_version: 'Download new version',
     new_version_downloaded: 'Downloaded the new version of "{{song_name}}".',
     new_version_already: 'The new version of "{{song_name}}" is already in your songs.',
@@ -2521,15 +2529,16 @@ export const i18n_en = {
       'Publish a song you made in {{app}} so others can find and play it in the Song Library.',
     // In the "⋯" menu of a song in the person's songs, and for the song open in the composer.
     publish_to_library: 'Publish to the Song Library',
-    publish_again: 'Publish again',
+    publish_again: 'Publish update',
     rights_confirmation:
       'I have the right to publish this song and grant the license described in the Terms of Service.',
     // The page's heading; title is the song's name.
     title_first: 'Publish "{{title}}"',
-    title_again: 'Publish "{{title}}" again',
+    title_again: 'Publish an update to "{{title}}"',
     // The line under the heading of a first publishing.
-    copy_line: 'Publishing adds a copy to the Song Library. To share later edits, publish again.',
-    // When publishing again; title is the song's title in the Song Library.
+    copy_line:
+      'Publishing adds a copy to the Song Library. To share later edits, publish an update.',
+    // When publishing an update; title is the song's title in the Song Library.
     replaces_line:
       'This updates "{{title}}" in the Song Library and keeps its reviews and download count.',
     // The page's two numbered panels: the song to publish, and what the Song Library shows with it.
@@ -2545,14 +2554,15 @@ export const i18n_en = {
     // In the place of the list when each of the person's songs is one they published already, or a
     // Download they have not changed: the library has them all.
     all_songs_in_library:
-      'All your songs on this device are already in the Song Library. To update one you published, choose Publish again in its menu.',
+      'All your songs on this device are already in the Song Library. To update one you published, choose Publish update in its menu.',
     // In the second panel, and in the bar at the bottom, before a song is picked.
     pick_first: 'Select a song first.',
     no_song_picked: 'No song selected',
     // A button that goes back to the list of songs, to pick another.
     change_song: 'Change song',
     // A song the Song Library's moderators hid.
-    stays_hidden: 'This song stays hidden after you publish again. Only moderators can restore it.',
+    stays_hidden:
+      'This song stays hidden after you publish an update. Only moderators can restore it.',
     // The fields of the form, by name; each is also shown inside its field until something is typed.
     title: 'Title',
     artist: 'Original artist',
@@ -2571,12 +2581,12 @@ export const i18n_en = {
     title_empty: 'Give the song a title.',
     // max is a number of characters.
     too_long: 'Use {{max}} characters or fewer.',
-    // A switch, when publishing again: on, the song is sent as it is now; off, only the text is.
+    // A switch, when publishing an update: on, the song is sent as it is now; off, only the text is.
     use_song_now: 'Include changes to the song',
     use_song_now_on: 'This updates the published song with your current version.',
     use_song_now_off: 'This updates only the published text.',
     // What the app worked out from the song (its game, kind, instruments, length, notes and
-    // Complexity), and, when only the text is published again, what the Song Library has.
+    // Complexity), and, when an update publishes only the text, what the Song Library has.
     facts_worked_out: 'Current song details',
     facts_published: 'Published song details',
     facts_unknown: "Couldn't read the song details.",
@@ -2597,27 +2607,27 @@ export const i18n_en = {
     publish_without_credit: 'Publish without credit',
     // When the Song Library already shows a song with the same notes: the person's own, or another
     // person's. A button that opens that song's page follows, and, for the person's own, "Publish
-    // again".
+    // update".
     already_yours: "You've already published this song.",
     already_theirs: 'The Song Library already has a song with the same notes.',
     open_it: 'Open song',
-    // A button: publishing again sends only the text, not the notes.
+    // A button: the update sends only the text, not the notes.
     text_only: 'Update text only',
     // The buttons of the form, and what they say while sending and offline.
     publish: 'Publish',
     sign_in_to_publish: 'Sign in to publish',
-    sign_in_to_publish_again: 'Sign in to publish this song again.',
+    sign_in_to_publish_again: 'Sign in to publish an update to this song.',
     sending: 'Publishing…',
     offline: 'You are offline.',
     // Asked before leaving the page with what was typed; the answers are No and Yes.
     leave_unsaved: 'Leave without publishing? What you typed will be lost.',
-    // When publishing again; title is the song's name. A button to publish it as a new song follows.
+    // When publishing an update; title is the song's name. A button to publish it as a new song follows.
     gone: '"{{title}}" is no longer in the Song Library for this account. It may have been taken down or published from another account.',
     publish_as_new: 'Publish as new',
-    // "Publish again" was chosen for one published song, and by the time the page opened the
+    // "Publish update" was chosen for one published song, and by the time the page opened the
     // person's own song remembered another one (or none): name is the person's song's name.
     remembers_another:
-      'Your song "{{name}}" now links to a different song in the Song Library. You can publish it again there.',
+      'Your song "{{name}}" now links to a different song in the Song Library. You can publish an update to that one.',
     remembers_none:
       'Your song "{{name}}" no longer links to that song in the Song Library. You can publish it as a new song.',
     // The address names a song that is not on this device.
@@ -2915,8 +2925,8 @@ export const i18n_en = {
     // that says why, then hidden_until.
     why_hidden: 'Reason:',
     hidden_until: 'Only you can see it until a moderator restores it.',
-    // The name for screen readers of "Publish again" in that strip; title is the song's title.
-    publish_again_named: 'Publish "{{title}}" again',
+    // The name for screen readers of "Publish update" in that strip; title is the song's title.
+    publish_again_named: 'Publish an update to "{{title}}"',
     no_reviews: 'No reviews yet',
     // number is how many more songs the page shows.
     'more_songs+one': '{{number}} more published song',
@@ -2935,7 +2945,7 @@ export const i18n_en = {
     none_this_game: "You haven't published a song for {{app}} yet.",
     open_library: 'Open the Song Library',
     offline: "You're offline. Reconnect to see your song stats.",
-    // Beside "Publish again" in the menu of a published song, when the person's own song that was
+    // Beside "Publish update" in the menu of a published song, when the person's own song that was
     // published is not on this device.
     not_on_device: 'Song not on this device',
     // Under the first cards of the page, beside "Show more": how many of the person's published songs

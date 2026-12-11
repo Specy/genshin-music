@@ -18,6 +18,7 @@
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { waitForSurfaceHistory } from '$cmp/shell/closesOnBack.svelte';
+  import { revealInSongsPanel } from '$cmp/shell/songsPanelReveal.svelte';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { appBase } from '$lib/utils/appPathname';
@@ -116,6 +117,7 @@
   import {
     downloadAndSay,
     editCopy,
+    editYourSong,
     errorText,
     playPublished,
     ownSongsFor,
@@ -345,9 +347,9 @@
     readonly ownOrDownload: string | null;
   } | null>(null);
   /**
-   * The person's own song for this one, on this device (songFor.ts): then the song is theirs, and
-   * Download and "Edit a copy" give way to "View in my songs", and Play, Practice and Approach open
-   * it. Without it on this device the page is as for anyone, a Download being how they get it back:
+   * The person's own song for this one, on this device (songFor.ts): then the song is theirs,
+   * Download gives way to "View in my songs", "Edit a copy" to Edit, and Play, Practice, Approach
+   * and Edit open it. Without it on this device the page is as for anyone, a Download being how they get it back:
    * the author's Download remembers being published as it, and for its author one made before it
    * did is their song back all the same, of the App's own game (the Publish page publishes it again
    * as this one).
@@ -748,8 +750,8 @@
 
   /**
    * The ways to open the song, each a tile with its line: Play in the Player, Practice and Approach
-   * (the Player's two modes for learning a song: both are practising), and Edit a copy, which the
-   * person's own published song has no need of ("View in my songs" stands for it).
+   * (the Player's two modes for learning a song: both are practising), and Edit a copy, or, for the
+   * person's own published song, Edit, which opens their song itself in the composer.
    */
   const ways = $derived.by(() => {
     if (song === null) return [];
@@ -799,7 +801,18 @@
         };
       }),
     ];
-    if (mine === null) {
+    if (mine !== null) {
+      list.push({
+        id: 'edit',
+        Icon: IconPenToSquare,
+        word: t('library_song:edit'),
+        hint: t('library_song:edit_hint'),
+        label: t('library_song:edit_song', { song_name: of.title }),
+        disabled: busy,
+        tooltip: undefined,
+        run: () => void act('edit', (still) => editYourSong(mine, still)),
+      });
+    } else {
       const edit = t('library_song:edit_copy_song', { song_name: of.title });
       list.push({
         id: 'edit',
@@ -948,17 +961,8 @@
                   {#snippet icon()}<IconFlag />{/snippet}
                 </SongMenuRow>
               {/if}
-              <!-- The author's own: publishing it again, as this song, and taking it down. -->
-              {#if own && yours !== null}
-                {@const copy = yours}
-                {@const chosen = song.id}
-                <SongMenuRow
-                  text={t('publish:publish_again')}
-                  onclick={() => void act('publish', () => openPublishPage(copy, chosen))}
-                >
-                  {#snippet icon()}<IconRotate />{/snippet}
-                </SongMenuRow>
-              {/if}
+              <!-- The author's own: taking it down (publishing it again is in the row under the
+                   facts, beside "View in my songs"). -->
               {#if own}
                 {@const taken = { id: song.id, title: song.title }}
                 <SongMenuRow
@@ -1067,8 +1071,9 @@
         </dl>
 
         <!-- Listening, the page's main action, and keeping the song: Download, again once the
-             person has it, or their own published song in its place. -->
-        <div class="song-actions">
+             person has it, or their own published song in its place, which its author publishes
+             again from here too. -->
+        <div class={['song-actions', own && yours !== null && 'song-actions-three']}>
           <ListenButton
             song={requestOf(song)}
             labelled
@@ -1078,14 +1083,28 @@
           />
           {#if yours !== null}
             {@const copy = yours}
+            {@const chosen = song.id}
             <AppButton
               class="song-keep"
               disabled={pressing !== null}
-              onclick={() => void act('view', () => revealInPlayer(copy))}
+              onclick={() =>
+                void act('view', async () => {
+                  if (!revealInSongsPanel(copy)) await revealInPlayer(copy);
+                })}
             >
               {#snippet icon()}<IconFolderOpen />{/snippet}
               {t('library_song:view_in_my_songs')}
             </AppButton>
+            {#if own}
+              <AppButton
+                class={['song-keep', 'song-keep-again']}
+                disabled={pressing !== null}
+                onclick={() => void act('publish', () => openPublishPage(copy, chosen))}
+              >
+                {#snippet icon()}<IconRotate />{/snippet}
+                {t('publish:publish_again')}
+              </AppButton>
+            {/if}
           {:else}
             <AppButton
               class={['song-keep', have !== null && 'song-keep-again']}
@@ -1553,6 +1572,11 @@
     padding: 0 1.375rem;
     border-radius: 0.75rem;
     white-space: nowrap;
+  }
+
+  /* The author's three (Listen, "View in my songs", Publish update): in one row while they fit. */
+  .song-actions-three :global(.app-button) {
+    flex-basis: calc(33.333% - var(--song-actions-gap));
   }
 
   .song-actions :global(.song-listen) {

@@ -301,7 +301,7 @@ describe('publishing a song', () => {
         await openForm(id)
         expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture"')
         expect(text(field('.page-header-description'))).toBe(
-            'Publishing adds a copy to the Song Library. To share later edits, publish again.'
+            'Publishing adds a copy to the Song Library. To share later edits, publish an update.'
         )
         expect(titleField()?.value).toBe('Starfall Overture')
         expect(titleField()?.placeholder).toBe('Title')
@@ -485,7 +485,7 @@ describe('publishing a song', () => {
         publishButton()?.click()
         await vi.waitFor(() => expect(songMessage()).not.toBeNull())
         expect(text(songMessage())).toBe('The Song Library already has a song with the same notes. Open song')
-        expect(hasButton('Publish again')).toBe(false)
+        expect(hasButton('Publish update')).toBe(false)
         expect(document.activeElement).toBe(songMessage())
         // Another's song: the person's song remembers nothing of it.
         expect((await stored(copy)).library).toBeUndefined()
@@ -593,16 +593,16 @@ describe('publishing a song', () => {
         if (!listed.ok) throw new Error('not listed')
         const publishedId = listed.value.songs[0].id
         expect(listed.value.songs).toHaveLength(1)
-        expect(text(songMessage())).toBe('You\'ve already published this song. Open song Publish again')
+        expect(text(songMessage())).toBe('You\'ve already published this song. Open song Publish update')
         expect(document.activeElement).toBe(songMessage())
         // The person's song remembers it, read back from the store, as after publishing.
         expect(rememberedOf((await stored(id)).library)).toEqual({publishedAs: {id: publishedId}})
         expect(goto).not.toHaveBeenCalled()
-        // "Publish again": the page publishes it again, with what was typed.
-        button('Publish again').click()
-        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture" again'))
+        // "Publish update": the page publishes it again, with what was typed.
+        button('Publish update').click()
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture"'))
         expect(descriptionField()?.value).toBe('Typed once.')
-        expect(text(publishButton())).toBe('Publish again')
+        expect(text(publishButton())).toBe('Publish update')
     })
 
     it('sends nothing once the page is for another song by the time the song is read', async () => {
@@ -792,7 +792,7 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await openList()
         expect(text(field('.page-header-title'))).toBe('Publish a song')
         expect(text(field('.page-header-description'))).toBe(
-            'Publishing adds a copy to the Song Library. To share later edits, publish again.'
+            'Publishing adds a copy to the Song Library. To share later edits, publish an update.'
         )
         expect([...rows()].sort()).toEqual(['Morning Theme', 'Starfall Overture'])
         // Each line is worked out from its song, one after the other.
@@ -857,7 +857,7 @@ describe('opened with no song: the person\'s songs to pick from', () => {
         await ownSong(longSong('Starfall Overture'), {publishedAs: {id: 'published-song-00007'}})
         await openList()
         expect(text(field('.publish-page section'))).toContain(
-            'All your songs on this device are already in the Song Library. To update one you published, choose Publish again in its menu.'
+            'All your songs on this device are already in the Song Library. To update one you published, choose Publish update in its menu.'
         )
         expect(field('.publish-pick-row')).toBeNull()
         expect(search()).toBeNull()
@@ -1080,7 +1080,7 @@ describe('publishing again', () => {
         const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
         const changes = changesOf(ANA.id)
         await openForm(id)
-        expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again')
+        expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"')
         expect(text(field('.page-header-description'))).toBe('This updates "Starfall Overture (published)" in the Song Library and keeps its reviews and download count.')
         expect(titleField()?.value).toBe('Starfall Overture (published)')
         expect(artistField()?.value).toBe('Someone')
@@ -1090,7 +1090,7 @@ describe('publishing again', () => {
         const toggle = field<HTMLInputElement>('.publish-switch input')
         expect(toggle?.checked).toBe(true)
         expect(text(field('.publish-switch'))).toContain('Include changes to the song')
-        expect(text(publishButton())).toBe('Publish again')
+        expect(text(publishButton())).toBe('Publish update')
         type(descriptionField(), 'New words.')
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
@@ -1150,7 +1150,7 @@ describe('publishing again', () => {
         harness.standIn.hideSong(publishedId, 'misleading')
         const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
         await openForm(id)
-        expect(text(field('.publish-warning'))).toBe('This song stays hidden after you publish again. Only moderators can restore it.')
+        expect(text(field('.publish-warning'))).toBe('This song stays hidden after you publish an update. Only moderators can restore it.')
         // Published again with the song as it is, its own notes: taken, and still hidden.
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
@@ -1209,16 +1209,16 @@ describe('publishing again', () => {
         // Chosen, and still remembered: the form for it.
         openAt(`/library/publish?song=${id}&as=${publishedId}`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"'))
         closePage()
-        // Remembering another one since: says so, and "Publish again" opens the form for that one.
+        // Remembering another one since: says so, and "Publish update" opens the form for that one.
         openAt(`/library/publish?song=${id}&as=published-song-chosen-1`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text()).toContain('Your song "Starfall Overture" now links to a different song in the Song Library. You can publish it again there.'))
+        await vi.waitFor(() => expect(text()).toContain('Your song "Starfall Overture" now links to a different song in the Song Library. You can publish an update to that one.'))
         expect(titleField()).toBeNull()
-        button('Publish again').click()
+        button('Publish update').click()
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${id}&as=${publishedId}`, {replace: true, reset: false, state: {}}))
-        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"'))
         closePage()
         // Remembering none any more: says so, and offers to publish it as a new song.
         await forgetPublished(publishedId)
@@ -1238,7 +1238,7 @@ describe('publishing again', () => {
         const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: publishedId, version: 1}, publishedAs: {id: publishedId}})
         const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
         await openForm(id)
-        expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again')
+        expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"')
         publishButton()?.click()
         await vi.waitFor(() => expect(goto).toHaveBeenCalled())
         expect(again.mock.calls[0]?.[0]).toMatchObject({id: publishedId})
@@ -1265,7 +1265,7 @@ describe('publishing again', () => {
         const again = vi.spyOn(harness.standIn.service.library, 'publishAgain')
         openAt(`/library/publish?song=${id}&as=${publishedId}`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"'))
         expect(field('.publish-credit')).toBeNull()
         confirmPublishingRights()
         publishButton()?.click()
@@ -1316,7 +1316,7 @@ describe('publishing again', () => {
         const id = await ownSong(longSong('Starfall Overture', 24), {downloadedFrom: {id: 'published-song-chosen-1', version: 1}})
         openAt(`/library/publish?song=${id}&as=published-song-chosen-1`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text()).toContain('Sign in to publish this song again.'))
+        await vi.waitFor(() => expect(text()).toContain('Sign in to publish an update to this song.'))
         expect(titleField()).toBeNull()
     })
 
@@ -1327,7 +1327,7 @@ describe('publishing again', () => {
         harness = await startHarness({signedIn: false, standIn: harness.standIn})
         openAt(`/library/publish?song=${id}`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(text()).toContain('Sign in to publish this song again.'))
+        await vi.waitFor(() => expect(text()).toContain('Sign in to publish an update to this song.'))
         expect(titleField()).toBeNull()
         expect(hasButton('Sign in to publish')).toBe(true)
     })
@@ -1351,7 +1351,8 @@ describe('taking down', () => {
             if (row === undefined) throw new Error(`no menu row "${name}"`)
             return row
         }
-        await vi.waitFor(() => pressMenu('Publish again'))
+        // The author's own song: Publish update in the row under the facts.
+        await vi.waitFor(() => expect([...target.querySelectorAll('.song-actions button')].some(one => text(one) === 'Publish update')).toBe(true))
         // Nobody reports their own song.
         expect([...target.querySelectorAll('.song-more .floating-dropdown-children button')].map(row => text(row))).not.toContain('Report')
         // Kept, when the answer is No.
@@ -1504,7 +1505,7 @@ describe('taking down', () => {
         flushSync()
         const rows = [...target.querySelectorAll('.song-more .floating-dropdown-children button')].map(row => text(row))
         expect(rows).not.toContain('Take down')
-        expect(rows).not.toContain('Publish again')
+        expect(rows).not.toContain('Publish update')
         expect(rows).toContain('Report')
     })
 
@@ -1545,7 +1546,7 @@ describe('the rows\' "⋯"', () => {
         return [...(row?.querySelectorAll<HTMLButtonElement>('.floating-dropdown-children button') ?? [])]
     }
 
-    it('offers "Publish to the Song Library", or "Publish again" for a song that remembers it, in the Player and the composer, signed in or not', async () => {
+    it('offers "Publish to the Song Library", or "Publish update" for a song that remembers it, in the Player and the composer, signed in or not', async () => {
         for (const row of ['player', 'composer'] as const) {
             harness = await startHarness({signedIn: row === 'player'})
             const first = await ownSong(longSong('Never Published'))
@@ -1554,7 +1555,7 @@ describe('the rows\' "⋯"', () => {
                 {id: first, folderId: null, name: 'Never Published', type: 'composed', _thisIsNotASerializedSong: null},
                 {id: again, folderId: null, name: 'Published Once', type: 'composed', _thisIsNotASerializedSong: null},
             ], row)
-            await vi.waitFor(() => expect(menuOf('Published Once').map(one => text(one))).toContain('Publish again'))
+            await vi.waitFor(() => expect(menuOf('Published Once').map(one => text(one))).toContain('Publish update'))
             expect(menuOf('Never Published').map(one => text(one))).toContain('Publish to the Song Library')
             menuOf('Never Published').find(one => text(one) === 'Publish to the Song Library')?.click()
             await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${first}`, {replace: false, state: {publishOpenedInApp: true}}))
@@ -1603,7 +1604,7 @@ describe('the rows\' "⋯"', () => {
         await vi.waitFor(() => expect(goto).toHaveBeenLastCalledWith(`/library/publish?song=${first}`, {replace: false, state: {publishOpenedInApp: true}}))
         closePage()
         show(PublishOpenSong, {id: again})
-        await vi.waitFor(() => expect(text()).toBe('Publish again'))
+        await vi.waitFor(() => expect(text()).toBe('Publish update'))
     })
 })
 
@@ -1789,9 +1790,9 @@ describe('Cancel on the form', () => {
         // Opened by its address, for a Published Song the person's song no longer remembers.
         let browser = browserHistory(`/library/publish?song=${id}&as=published-song-chosen-1`)
         show(PublishPage, {})
-        await vi.waitFor(() => expect(hasButton('Publish again')).toBe(true))
-        button('Publish again').click()
-        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        await vi.waitFor(() => expect(hasButton('Publish update')).toBe(true))
+        button('Publish update').click()
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"'))
         expect(browser.address).toBe(`/library/publish?song=${id}&as=${publishedId}`)
         cancel().click()
         await vi.waitFor(() => expect(browser.address).toBe('/library'))
@@ -1802,9 +1803,9 @@ describe('Cancel on the form', () => {
         browser = browserHistory('/account/songs')
         show(PublishPage, {})
         await openPublishPage(id, 'published-song-chosen-1')
-        await vi.waitFor(() => expect(hasButton('Publish again')).toBe(true))
-        button('Publish again').click()
-        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish "Starfall Overture (published)" again'))
+        await vi.waitFor(() => expect(hasButton('Publish update')).toBe(true))
+        button('Publish update').click()
+        await vi.waitFor(() => expect(text(field('.page-header-title'))).toBe('Publish an update to "Starfall Overture (published)"'))
         cancel().click()
         await vi.waitFor(() => expect(browser.address).toBe('/account/songs'))
         expect(browser.left).toBe(false)

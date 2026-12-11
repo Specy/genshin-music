@@ -3,7 +3,8 @@
  * owner's choice 7 and the additions A2 and A7): a Download, said as the library's page says it;
  * Play, which opens the Published Song in the Player without keeping it; Practice and Approach,
  * which need the song among the person's songs, so take it there first when it is not; "Edit a
- * copy", which opens it in the composer; and Share, which copies the page's address. An action that waits for a file or a Download
+ * copy", which opens it in the composer, or Edit, which opens the person's own song there; and
+ * Share, which copies the page's address. An action that waits for a file or a Download
  * before it goes to the Player or the composer asks `still` just before it goes: a person who has
  * opened another song or left the page meanwhile stays where they are, and a Download that ended
  * stays in their songs, said by its toast. Loaded only while the music switch is on.
@@ -16,7 +17,9 @@ import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
 import { RecordedSong } from '$core/Songs/RecordedSong';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { logger } from '$stores/LoggerStore.svelte';
+import { songsStore } from '$stores/SongsStore.svelte';
 import { asyncSelect } from '$stores/AsyncPromptStore.svelte';
+import { mustPickFirst, pickFirst } from '../songGuard';
 import { isListeningRefusal } from './readerPass';
 import { openInPlayer, playUnsavedInPlayer, type HandedMode } from '$stores/PlayerSongRoute';
 import { t } from '$i18n/binding.svelte';
@@ -219,6 +222,26 @@ export async function editCopy(
     else return;
   }
   if (id === null) return;
+  await waitForSurfaceHistory();
+  if (!still()) return;
+  emit('library.song.opened', { detail: 'composer' });
+  // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolve()'s, with the song's ID after it
+  await goto(`${resolve('/composer')}?songId=${encodeURIComponent(id)}`);
+}
+
+/**
+ * Edit, on the page of the person's own Published Song (songFor.ts): opens their song `id` itself
+ * in the composer, no copy made, as their song's row does: a recorded song opens composed, said so,
+ * and one changed on another device waits for the person to pick a version.
+ */
+export async function editYourSong(id: string, still: () => boolean): Promise<void> {
+  const stored = songsStore.songs.find((one) => one.id === id);
+  if (stored?.type === 'recorded')
+    logger.warn(
+      t('toast:converted_to_composed'),
+      t('logs:converting_recorded_to_composed_warning')
+    );
+  if (mustPickFirst(id) && !(await pickFirst(id, stored?.name ?? ''))) return;
   await waitForSurfaceHistory();
   if (!still()) return;
   emit('library.song.opened', { detail: 'composer' });

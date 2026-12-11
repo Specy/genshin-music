@@ -417,7 +417,9 @@ export class FileService {
                     continue
                 }
                 parsed.folderId = await folderFor(fileFolderId)
-                const id = await songsStore.addSong(parsed)
+                //an imported song stays on this device, whoever is signed in: the person moves it
+                //to their account afterwards if they want it there (the user, 2026-12-10)
+                const id = await songsStore.addSong(parsed, 'device')
                 await matcher.addedSong(serialized, id)
                 if (oldId !== null) songIds.set(oldId, id)
                 result.rememberSongId(parsed, id)

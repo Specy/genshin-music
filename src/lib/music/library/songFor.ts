@@ -1,6 +1,6 @@
 /**
  * Which of the person's songs on this device stands for a Published Song: the one question every
- * page asks of it ("Publish again" in the "⋯" of their own Published Songs and on a song's page,
+ * page asks of it ("Publish update" in the "⋯" of their own Published Songs and on a song's page,
  * "View in my songs", a library row's "In your songs"), answered here once, by one rule, so that the
  * pages never pick different songs. What each song remembers of the Song Library is its `library`
  * field (src/lib/core/Songs/songLibrary.ts); "Downloaded from X" below is the song and version it was

@@ -99,6 +99,11 @@ describe('importing what the device already has', () => {
         expect(result.hasErrors()).toBe(false)
     })
 
+    it('adds each song to this device, whoever is signed in: moving it to the account is the person\'s choice', async () => {
+        await importFile([song('One', 'backup-1'), otherSong('Two', 'backup-2')])
+        expect(vi.mocked(songsStore.addSong).mock.calls.map(call => call[1])).toEqual(['device', 'device'])
+    })
+
     it('skips a song renamed since the backup, and copies one whose content changed under its ID', async () => {
         const changed = buildComposedSong()
         changed.bpm = 90

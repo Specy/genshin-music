@@ -33,7 +33,7 @@
      lives in SongFolder.svelte as an {#if}+slide transition - there is
      deliberately NO transition/animation CSS on the folder body, since a CSS
      transition on it would fight slide's per-frame inline styles. Its top
-     padding is room for the first row's Download tag (DownloadMark) under the
+     padding is room for the first row's Download tag (SongRowMarks) under the
      folder's header, which is drawn over the songs (SongFolder's
      `.folder-header-sticky`): 0.4rem, past the 0.375rem the tag stands above its
      row, on every screen. Its sides and foot 0.1rem less than they were (0.5rem, and
@@ -45,7 +45,7 @@
     flex-direction: column;
   }
 
-  /* Room for a Download's tag, which lies across its row's top edge (DownloadMark): as wide as the
+  /* Room for a Download's tag, which lies across its row's top edge (SongRowMarks): as wide as the
      Song Library tab's rows are apart. */
   .folder-songs-wrapper {
     display: grid;

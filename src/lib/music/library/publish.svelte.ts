@@ -563,13 +563,13 @@ export async function takeDown(
 
 /**
  * The Published Song each of the person's songs remembers it was published as, by the song's ID:
- * what the rows of the Songs panels read to offer "Publish again".
+ * what the rows of the Songs panels read to offer "Publish update".
  */
 export const publishedBySong = new SvelteMap<string, string>();
 /**
  * The person's songs as the question of which one stands for a Published Song reads them
  * (songFor.ts), in the order they are listed, as last read with publishedBySong: what the "⋯" of
- * their own Published Songs reads to offer "Publish again".
+ * their own Published Songs reads to offer "Publish update".
  */
 export const songMemories = new (class {
   list = $state.raw<readonly SongMemory[]>([]);

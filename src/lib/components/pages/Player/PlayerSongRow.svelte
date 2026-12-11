@@ -17,13 +17,15 @@
   import IconMusic from '~icons/fa6-solid/music';
   import IconCrosshairs from '~icons/fa6-solid/crosshairs';
   import IconCircle from '~icons/fa6-regular/circle';
+  import IconPenToSquare from '~icons/fa6-solid/pen-to-square';
   import { emit } from '$lib/telemetry';
   import type { HandedMode } from '$stores/PlayerSongRoute';
 
   /**
    * A row of the Player's Songs panel: Play, Practice and Approach, and the "..." menu. On a page
    * with no Player (PlayerSongsPanel) the three take the song to the Player in their mode
-   * (`functions.open`), and what the row is not given falls back to SavedSongRow's own.
+   * (`functions.open`), an Edit button before them takes it to the Composer, and what the row is
+   * not given falls back to SavedSongRow's own.
    */
   let {
     data,
@@ -104,7 +106,17 @@
     exportAudio={() => functions.exportSongAudio(data)}
     remove={functions.removeSong}
   >
-    {#snippet quickActions(open)}
+    {#snippet quickActions(open, editInComposer)}
+      {#if functions.open !== undefined}
+        <SongActionButton
+          class="song-edit-button"
+          onclick={editInComposer}
+          tooltip={t('common:edit_song')}
+          ariaLabel={t('common:edit_song')}
+        >
+          <IconPenToSquare />
+        </SongActionButton>
+      {/if}
       <div class="song-action-group">
         <SongActionButton
           onclick={open}

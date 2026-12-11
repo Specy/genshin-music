@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * "Publish to the Song Library", or "Publish again", for the song open in the composer, in its
+   * "Publish to the Song Library", or "Publish update", for the song open in the composer, in its
    * Songs panel (the interface study, 3.9): it opens the page that publishes, which the composer's
    * own question about unsaved changes guards. Nothing for a song never saved. MusicPart places it
    * only while the music switch is on.

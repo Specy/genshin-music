@@ -79,7 +79,7 @@ class SongsStore {
   /**
    * `place` is where a prompt asked the song to go (askSongName), said again when sync could not
    * keep it there, or `'device'` for a song that defaults to this device (a Download from the Song
-   * Library); with none, sync's rule for no prompt applies. `serialized` is the
+   * Library, an imported file); with none, sync's rule for no prompt applies. `serialized` is the
    * song as it is written, when the caller took it already: an editor's save does, to say in it
    * who last edited the song (music/lastEditor.ts, savedForm).
    */

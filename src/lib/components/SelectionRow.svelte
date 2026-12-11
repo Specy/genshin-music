@@ -16,7 +16,7 @@
 
 {#snippet place()}
   <span class="song-place-slot">
-    <PlaceMark id={song.id} name={song.name} />
+    <PlaceMark id={song.id} name={song.name} tooltipPosition="right" />
   </span>
 {/snippet}
 

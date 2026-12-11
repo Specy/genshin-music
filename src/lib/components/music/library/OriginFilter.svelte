@@ -3,7 +3,7 @@
 <script lang="ts">
   /**
    * The Songs panel's part of the Song Library (the interface study, additions A6 and A17): it
-   * reads which of the person's songs are Downloads as they change, and asks the service once for
+   * reads which of the person's songs are Downloads, and which they published, as they change, and asks the service once for
    * the panel which versions it shows of those it lists (A6), for the rows' marks, signed in or not,
    * as a Download needs no sign-in; whether each Download it lists is still as it was Downloaded,
    * for the "Publish" row of its menu (unedited.svelte.ts); and it places the panel's Filters (SongFilterMenu.svelte), which
@@ -22,7 +22,7 @@
     versionsShown,
     type OriginFilterChoice,
   } from '$lib/music/library/ownDownloads.svelte';
-  import { publishedBySong } from '$lib/music/library/publish.svelte';
+  import { publishedBySong, readPublishedSongs } from '$lib/music/library/publish.svelte';
   import type { MusicAppService } from '$lib/music/service';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
@@ -48,12 +48,16 @@
 
   const any = $derived([...downloadsBySong.keys()].some((id) => shows(id)));
 
-  // Which songs are Downloads, read again whenever the person's songs change.
+  // Which songs are Downloads, and which the person published, for the rows' tags
+  // (SongRowMarks), read again whenever the person's songs change.
   $effect(() => {
     void songsStore.songs.map((song) => song.id).join();
     untrack(() => {
       readOwnDownloads().catch((error: unknown) =>
         console.error('library: the Downloads were not read', error)
+      );
+      readPublishedSongs().catch((error: unknown) =>
+        console.error('library: the songs published were not read', error)
       );
     });
   });
