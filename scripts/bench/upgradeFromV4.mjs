@@ -37,6 +37,21 @@
 //             cap lifted Try again finishes the move.
 //   covers    (Chromium) a phone held upright: the covers are drawn over the screen that asks to
 //             turn the device. Screenshots are kept in the work folder.
+//   unreadable (Chromium) a value the browser can no longer read (plan
+//             docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, F22 to F26): Chromium
+//             keeps a large value in a file of its own, and with that file deleted, while the
+//             browser is closed, reads of the value fail and reads of its key still work. Part 1
+//             deletes the file of one v4 song's value before the "after" build opens the profile,
+//             and finds which song it was by reading every record raw before and after: the
+//             update finishes by itself without it, every other song equals its v4 record, in
+//             order, it is said once in a toast (not again after a reload), nothing stays over the
+//             App or asks anything, the Backup page counts it, "Download the copy" holds every
+//             other song and not that one, with no "Restore them", and the v4 store keeps every
+//             key. Part 2 then deletes the file of one song's notes, written by the update: the
+//             Composer and the Player say the song is damaged and open nothing, the Player's list
+//             still shows it, the Backup page lists it once a read found it, a backup of the songs
+//             leaves it out and says so, and "Restore them" brings it back equal to its v4 record.
+//             It needs the songs large enough to be kept in files (the default --columns are).
 // Songs are compared by a digest of a canonical form (keys sorted), computed in the page, so a
 // library of 30 MB never crosses to this process.
 //
@@ -57,8 +72,8 @@
 //   --base <path>      the base path both were built under, e.g. /genshinMusic (default: none)
 //   --songs <n>        generated songs (default 100)
 //   --columns <n>      columns of the smallest generated song; 11000 is about 300 KB stored
-//   --cases <list>     comma separated: upgrade,halfway,two-tabs,missing,odd-songs,full-disk,covers
-//                      (default: all)
+//   --cases <list>     comma separated: upgrade,halfway,two-tabs,missing,odd-songs,full-disk,covers,
+//                      unreadable (default: all)
 //   --raw-songs <n>    more songs, written raw into the v4 store as copies of a generated one: a
 //                      large library without a large import (default 0)
 //   --no-backup        do not download and compare backups (a very large library's backup does
@@ -68,12 +83,14 @@
 //   --port <port>      the local port (default 8660). Keep it: the profile belongs to the origin.
 //   --work <folder>    where profiles, downloads and screenshots go (default: a temporary folder)
 //   --browser <name>   chromium (default) or firefox. In Firefox the hard reload of the two-tabs
-//                      case is left out: only Chromium's own protocol can ask for one.
+//                      case is left out: only Chromium's own protocol can ask for one; so are the
+//                      cases marked Chromium above.
 //   --executable <path>  the browser to launch, when Playwright's own is not installed
 // Environment: PLAYWRIGHT_MODULE as for saveCost.mjs; BROWSER_PATH (or CHROMIUM_PATH) for --executable.
 //
 // It changes nothing in the repo, and stops its server when it ends. It exits 1 when a case fails.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -82,9 +99,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
-const ALL_CASES = ['upgrade', 'halfway', 'two-tabs', 'missing', 'odd-songs', 'full-disk', 'covers'];
-/** The cases only Chromium's own protocol can run: left out, with a note, in another browser. */
-const CHROMIUM_CASES = ['full-disk', 'covers'];
+const ALL_CASES = [
+  'upgrade',
+  'halfway',
+  'two-tabs',
+  'missing',
+  'odd-songs',
+  'full-disk',
+  'covers',
+  'unreadable',
+];
+/** The cases only Chromium can run, and why: left out, with a note, in another browser. */
+const CHROMIUM_CASES = {
+  'full-disk': "it needs Chromium's own protocol",
+  covers: "it needs Chromium's own protocol",
+  unreadable: 'where another browser keeps a large value, and how to lose it, is not measured',
+};
 
 const SETTLE_MS = 4000; // a prerendered page's listeners attach well after `load`
 const IMPORT_TIMEOUT_MS = 15 * 60_000;
@@ -100,6 +130,24 @@ const TEXT = {
   failed: 'could not finish',
   noSpace: 'Not enough free space',
   readFailed: "Couldn't load your songs",
+};
+
+/** What the App says of a song that cannot be read (src/lib/i18n/locales/en/index.ts), for one song. */
+const WORDS = {
+  skippedHeading: 'Some songs could not be updated', // toast:songs_not_updated
+  skippedOne: // storage:skipped_text, one
+    '1 song could not be read and was left out. If it is in your account, it comes back from there.',
+  copySkippedOne: // backup:copy_skipped, one
+    'The update could not move 1 song. If it can still be read, it is in this copy.',
+  downloadCopy: 'Download the copy',
+  restore: 'Restore them',
+  restoredOne: 'Restored 1 song', // backup:copy_restored, one
+  damagedTitle: 'Damaged songs', // backup:copy_damaged_title
+  damagedHeading: 'This song is damaged', // toast:song_damaged
+  damagedText: 'You can restore it from the Backup page.', // storage:damaged_text
+  leftOutHeading: 'Some songs were left out', // toast:songs_left_out
+  leftOutOne: // storage:damaged_left_out_text, one
+    '1 damaged song is not in the backup. You can restore it from the Backup page.',
 };
 
 class BenchError extends Error {}
@@ -448,12 +496,26 @@ async function dumpInPage(name) {
     const has = (store) => db.objectStoreNames.contains(store);
     const keysOf = (store) => settle(db.transaction(store).objectStore(store).getAllKeys());
     const get = (store, key) => settle(db.transaction(store).objectStore(store).get(key));
+    // A record whose value the browser can no longer read (its file is gone: plan
+    // 2026-12-11-local-song-storage-cuts.md, F23) answers `unreadable`, in place of failing the dump;
+    // its read aborts only its own transaction (F25).
+    const UNREADABLE = Symbol('unreadable');
+    const readable = (store, key) =>
+      get(store, key).catch((error) => {
+        if (error?.name === 'NotReadableError') return UNREADABLE;
+        throw error;
+      });
     const out = { exists: true, version: db.version, stores: [...db.objectStoreNames], v4: {} };
     for (const store of ['songs', 'folders', 'themes', 'translation']) {
       if (!has(store)) continue;
       out.v4[store] = [];
       for (const key of await keysOf(store)) {
-        const { _id, ...value } = await get(store, key);
+        const record = await readable(store, key);
+        if (record === UNREADABLE) {
+          out.v4[store].push({ key: canonical(key), unreadable: true });
+          continue;
+        }
+        const { _id, ...value } = record;
         out.v4[store].push({
           key: canonical(_id),
           id: value.id,
@@ -477,8 +539,10 @@ async function dumpInPage(name) {
       out.songs = [];
       for (const key of await keysOf('songDetails')) {
         const details = await get('songDetails', key);
-        const notes = await get('songNotes', key);
+        const read = await readable('songNotes', key);
+        const notes = read === UNREADABLE ? undefined : read;
         out.songs.push({
+          ...(read === UNREADABLE ? { notesUnreadable: true } : {}),
           id: details.id,
           order: details.order,
           game: details.game,
@@ -493,7 +557,8 @@ async function dumpInPage(name) {
       }
       out.songs.sort((a, b) => a.order - b.order);
       out.orphanNotes =
-        (await keysOf('songNotes')).length - out.songs.filter((song) => song.hasNotes).length;
+        (await keysOf('songNotes')).length -
+        out.songs.filter((song) => song.hasNotes || song.notesUnreadable).length;
       for (const [store, field] of [
         ['folderRecords', 'folder'],
         ['themeRecords', 'theme'],
@@ -595,6 +660,27 @@ function canonicalJson(value) {
   return JSON.stringify(value) ?? 'null';
 }
 
+/** dumpInPage's canonical form of a value, here: a key as the dump writes it, or what a digest is of. */
+function canonicalText(value) {
+  if (value === undefined) return 'u';
+  if (value === null) return 'n';
+  if (typeof value === 'number') return `#${Object.is(value, -0) ? '-0' : String(value)}`;
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'boolean') return value ? 't' : 'f';
+  if (value instanceof Date) return `D${value.getTime()}`;
+  if (Array.isArray(value)) return `[${value.map(canonicalText).join(',')}]`;
+  if (typeof value === 'object') {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalText(value[key])}`).join(',')}}`;
+  }
+  return `?${typeof value}`;
+}
+
+/** dumpInPage's digest of a value, here: of a record read back from a file. */
+function digestOf(value) {
+  return crypto.createHash('sha256').update(canonicalText(value), 'utf8').digest('hex');
+}
+
 class Run {
   constructor(browserType, options, server) {
     this.browserType = browserType;
@@ -636,9 +722,11 @@ class Run {
         } catch {
           // storage refused: the welcome card shows, the run still works
         }
-        // What the page has shown, read by the script afterwards: the covers and the progress.
-        const seen = { progress: [], texts: {}, heap: 0 };
+        // What the page has shown, read by the script afterwards: the covers, the progress, and
+        // every toast with its heading, its text and how many times it was said.
+        const seen = { progress: [], texts: {}, heap: 0, toasts: [] };
         window.__upgradeSeen = seen;
+        const toasts = new WeakMap();
         setInterval(() => {
           const text = document.body?.innerText ?? '';
           const heap = performance.memory?.usedJSHeapSize ?? 0;
@@ -647,6 +735,20 @@ class Run {
           if (match && seen.progress.at(-1) !== match[1]) seen.progress.push(match[1]);
           for (const [state, words] of Object.entries(texts)) {
             if (text.includes(words)) seen.texts[state] = (seen.texts[state] ?? 0) + 1;
+          }
+          for (const toast of document.querySelectorAll('.logger-toast')) {
+            let entry = toasts.get(toast);
+            if (!entry) {
+              entry = { heading: '', text: '', count: 1 };
+              toasts.set(toast, entry);
+              seen.toasts.push(entry);
+            }
+            entry.heading = toast.querySelector('.logger-title')?.textContent.trim() ?? '';
+            entry.text = toast.querySelector('.logger-text')?.textContent.trim() ?? '';
+            const count = Number(
+              toast.querySelector('.logger-count')?.textContent.replace(/\D/g, '')
+            );
+            if (count > entry.count) entry.count = count;
           }
         }, 40);
       },
@@ -1601,6 +1703,527 @@ class Run {
     }
   }
 
+  // --- the unreadable case: a value whose file Chromium lost -----------------------------------
+
+  /**
+   * Every record of `store` in the profile `dir`, read raw from a page of the origin that is not the
+   * App, in a browser of its own that is closed afterwards: its key, and whether its value can be
+   * read (with its id and name when it can).
+   */
+  async probe(dir, store) {
+    const context = await this.open(dir);
+    try {
+      const page = await this.page(context, BLANK, 'probe');
+      return await page.evaluate(probeInPage, { name: this.options.game.storageId, store });
+    } finally {
+      await context.close();
+    }
+  }
+
+  /** The files in which Chromium keeps the origin's large IndexedDB values, in the order it numbered them. */
+  blobFiles(dir) {
+    const root = path.join(
+      dir,
+      'Default',
+      'IndexedDB',
+      `http_127.0.0.1_${this.options.port}.indexeddb.blob`
+    );
+    const out = [];
+    const walk = (folder) => {
+      if (!fs.existsSync(folder)) return;
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const full = path.join(folder, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else
+          out.push({ file: full, name: path.relative(root, full), size: fs.statSync(full).size });
+      }
+    };
+    walk(root);
+    return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }
+
+  /** The toasts the page has shown since it loaded, with the heading `heading`. */
+  async toasts(page, heading) {
+    const seen = await page.evaluate(() => window.__upgradeSeen?.toasts ?? []);
+    return seen.filter((toast) => toast.heading === heading);
+  }
+
+  /** Waits up to `ms` for a toast with the heading `heading`; answers whether one was shown. */
+  async waitForToast(page, heading, ms = 30_000) {
+    return page
+      .waitForFunction(
+        (words) => (window.__upgradeSeen?.toasts ?? []).some((toast) => toast.heading === words),
+        heading,
+        { timeout: ms, polling: 100 }
+      )
+      .then(
+        () => true,
+        () => false
+      );
+  }
+
+  /** Presses the button whose words are `label`, through the page (see downloadBackup). */
+  pressButton(page, label) {
+    return page.evaluate((words) => {
+      const button = [...document.querySelectorAll('button')].find(
+        (each) => each.innerText.trim() === words
+      );
+      if (!button) throw new Error(`no "${words}" button on ${location.pathname}`);
+      button.click();
+    }, label);
+  }
+
+  /** What is over the App or at its top: the storage notice, and the questions shown. */
+  overTheApp(page) {
+    return page.evaluate(() => ({
+      notice: document.querySelector('.storage-notice')?.innerText.trim() ?? null,
+      questions: [...document.querySelectorAll('.prompt-overlay:not(.prompt-overlay-hidden)')]
+        .map((overlay) => overlay.innerText.trim())
+        .filter((text) => text !== ''),
+    }));
+  }
+
+  async unreadable(library) {
+    const group = 'unreadable';
+    console.log('\nCase: unreadable');
+    const { options } = this;
+    const v4 = library.dump.v4.songs;
+    const profile = this.copyProfile(library, group);
+
+    // Part 1: the file of one v4 song's value is deleted before the "after" build opens the profile.
+    console.log('  part 1: a v4 song that cannot be read');
+    const readBefore = await this.probe(profile, 'songs');
+    this.check(
+      group,
+      'before the deletion, every v4 song can be read',
+      readBefore.length === v4.length && readBefore.every((record) => record.readable),
+      `${readBefore.filter((record) => record.readable).length} of ${v4.length}`
+    );
+    const files = this.blobFiles(profile);
+    const sizes = files.map((each) => each.size).sort((a, b) => a - b);
+    this.note(
+      `${group}: before the update Chromium keeps ${files.length} values in files of their own` +
+        (files.length > 0
+          ? `, ${Math.round(sizes[0] / 1000)} to ${Math.round(sizes.at(-1) / 1000)} KB (median ${Math.round(sizes[sizes.length >> 1] / 1000)} KB)`
+          : '')
+    );
+    if (files.length === 0) {
+      throw new BenchError(
+        'Chromium kept no value of the library in a file of its own: make the songs larger (--columns)'
+      );
+    }
+    const songFile = files[files.length >> 1];
+    fs.rmSync(songFile.file);
+    const readAfter = await this.probe(profile, 'songs');
+    const unreadableSongs = readAfter.filter((record) => !record.readable);
+    this.check(
+      group,
+      'with that file deleted, exactly one v4 song cannot be read (NotReadableError), and every key still can',
+      readAfter.length === readBefore.length &&
+        unreadableSongs.length === 1 &&
+        unreadableSongs[0].error.startsWith('NotReadableError'),
+      `${readAfter.length} keys, ${unreadableSongs.length} unreadable: ${unreadableSongs
+        .map((record) => record.error)
+        .slice(0, 2)
+        .join(' | ')}`
+    );
+    if (unreadableSongs.length !== 1) return;
+    const lostKey = canonicalText(unreadableSongs[0].key);
+    const lost = readBefore.find((record) => canonicalText(record.key) === lostKey);
+    this.note(
+      `${group}: deleted ${songFile.name} (${Math.round(songFile.size / 1000)} KB), the value of the v4 song "${lost.name}" (key ${lostKey}, id ${lost.id})`
+    );
+    const written = new Set(this.blobFiles(profile).map((each) => each.file));
+
+    this.server.use(options.after);
+    let moved;
+    let context = await this.open(profile);
+    try {
+      const page = await this.page(context, '/', group, true);
+      let failure = '';
+      const seconds = await this.waitMoved(page, group).catch((error) => {
+        failure = error.message;
+        return null;
+      });
+      this.check(
+        group,
+        'the update finished by itself, and never showed the failed notice',
+        seconds !== null && (await this.failureShown(page)).length === 0,
+        failure || (await this.failureShown(page)).join(', ')
+      );
+      if (seconds === null) {
+        await this.screenshot(page, 'unreadable-update');
+        return;
+      }
+      const saidNow = await this.waitForToast(page, WORDS.skippedHeading);
+      await this.screenshot(page, 'unreadable-toast');
+      const after = await this.dump(page);
+      moved = after.songs ?? [];
+      const move = after.move;
+      this.note(
+        `${group}: the move of ${move.copied} songs took ${((move.finishedAt - move.startedAt) / 1000).toFixed(1)} s by its own record (${seconds.toFixed(1)} s seen from the page)`
+      );
+      const open = (await this.buildOf(page)) === 'after' && !(await this.shows(page, TEXT.moving));
+      this.check(group, 'the App opens: the "after" build, with no cover over it', open);
+      this.check(
+        group,
+        'the database is at version 10',
+        after.version === 10,
+        `version ${after.version}`
+      );
+      this.check(
+        group,
+        'the move skipped that one song, and copied every other',
+        move.skipped.length === 1 &&
+          canonicalText(move.skipped[0].key) === lostKey &&
+          move.copied === v4.length - 1,
+        `copied ${move.copied}, skipped ${JSON.stringify(move.skipped)}`
+      );
+      const others = v4.filter((song) => song.key !== lostKey);
+      const wrongOrder = others.findIndex((song, index) => moved[index]?.fromV4 !== song.key);
+      this.check(
+        group,
+        'every other song is there, once, in the v4 order',
+        moved.length === others.length && wrongOrder === -1,
+        `${moved.length} of ${others.length}${wrongOrder === -1 ? '' : `, first out of order at place ${wrongOrder + 1}`}`
+      );
+      this.check(
+        group,
+        'their places only grow',
+        moved.every((song, index) => index === 0 || song.order > moved[index - 1].order),
+        `places ${moved
+          .map((song) => song.order)
+          .filter((order, index) => order !== index + 1)
+          .slice(0, 3)
+          .join(', ')} differ from 1, 2, 3…`
+      );
+      const byKey = new Map(moved.map((song) => [song.fromV4, song]));
+      const different = others.filter(
+        (song) => byKey.get(song.key)?.digest !== song.digest || byKey.get(song.key)?.id !== song.id
+      );
+      this.check(
+        group,
+        'each equals its v4 record (details and notes joined), under its id',
+        different.length === 0,
+        different.length === 0
+          ? `${others.length} songs`
+          : `${different.length} differ: ${different
+              .slice(0, 3)
+              .map((song) => song.name)
+              .join(', ')}`
+      );
+      this.check(
+        group,
+        'no song is without its notes',
+        moved.every((song) => song.hasNotes) && after.orphanNotes === 0
+      );
+      this.check(
+        group,
+        'the song that cannot be read is not among the songs',
+        !byKey.has(lostKey) && !moved.some((song) => song.id === lost.id || song.name === lost.name)
+      );
+      const v4Now = after.v4.songs ?? [];
+      this.check(
+        group,
+        'the v4 songs store still has every key it had, in order',
+        canonicalJson(v4Now.map((song) => song.key)) === canonicalJson(v4.map((song) => song.key)),
+        `${v4Now.length} of ${v4.length} keys`
+      );
+      this.check(
+        group,
+        'and every other v4 record is what it was',
+        v4Now.every((song, index) =>
+          song.key === lostKey ? song.unreadable === true : song.digest === v4[index].digest
+        )
+      );
+
+      const said = await this.toasts(page, WORDS.skippedHeading);
+      this.check(
+        group,
+        `it is said once: a toast "${WORDS.skippedHeading}", "${WORDS.skippedOne}"`,
+        saidNow && said.length === 1 && said[0].count === 1 && said[0].text === WORDS.skippedOne,
+        JSON.stringify(said)
+      );
+      const over = await this.overTheApp(page);
+      this.check(
+        group,
+        'no notice stays at the top, and nothing asks to choose',
+        over.notice === null && over.questions.length === 0,
+        JSON.stringify(over)
+      );
+      this.check(
+        group,
+        'the page showed no failure',
+        (await this.failureShown(page)).length === 0,
+        page.errors.slice(0, 2).join(' | ')
+      );
+
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForTimeout(SETTLE_MS * 2);
+      const again = await this.toasts(page, WORDS.skippedHeading);
+      this.check(group, 'and not again after a reload', again.length === 0, JSON.stringify(again));
+
+      await page.goto(this.address('/backup'), { waitUntil: 'load' });
+      await page.waitForTimeout(SETTLE_MS);
+      await this.dismissQuestions(page);
+      const counted = await this.waitForText(page, WORDS.copySkippedOne, 15_000);
+      await page.evaluate(() =>
+        document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
+      );
+      await this.screenshot(page, 'unreadable-backup');
+      this.check(group, `the Backup page says "${WORDS.copySkippedOne}"`, counted);
+      const restore = await page.evaluate(
+        (words) =>
+          [...document.querySelectorAll('button')].some((b) => b.innerText.trim() === words),
+        WORDS.restore
+      );
+      this.check(group, `and offers no "${WORDS.restore}"`, !restore);
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 120_000 }),
+        this.pressButton(page, WORDS.downloadCopy),
+      ]);
+      const copyFile = path.join(options.work, `${options.game.id}-unreadable-copy.json`);
+      await download.saveAs(copyFile);
+      const items = JSON.parse(fs.readFileSync(copyFile, 'utf8'));
+      const songsInFile = items.filter((item) => item?.type !== 'folder');
+      const inFile = new Map(songsInFile.map((item) => [item.id, item]));
+      const v4Others = others.filter(
+        (song) => !inFile.has(song.id) || digestOf(inFile.get(song.id)) !== song.digest
+      );
+      this.check(
+        group,
+        `"${WORDS.downloadCopy}" hands a file with every other song, each as its v4 record`,
+        songsInFile.length === others.length && v4Others.length === 0,
+        `${songsInFile.length} songs in it for ${others.length}; ${v4Others.length} missing or different: ${v4Others
+          .slice(0, 3)
+          .map((song) => song.name)
+          .join(', ')}`
+      );
+      this.check(
+        group,
+        'and without the song that cannot be read',
+        !songsInFile.some((item) => item.id === lost.id || item.name === lost.name)
+      );
+    } finally {
+      await context.close();
+    }
+
+    // Part 2: the file of one song's notes, written by the update, is deleted.
+    console.log('  part 2: a song whose notes cannot be read');
+    const newFiles = this.blobFiles(profile).filter((each) => !written.has(each.file));
+    const notesBefore = await this.probe(profile, 'songNotes');
+    this.check(
+      group,
+      "after the update, every song's notes can be read",
+      notesBefore.length === moved.length && notesBefore.every((record) => record.readable),
+      `${notesBefore.filter((record) => record.readable).length} of ${moved.length}`
+    );
+    const newSizes = newFiles.map((each) => each.size).sort((a, b) => a - b);
+    this.note(
+      `${group}: the update wrote ${newFiles.length} values to files of their own` +
+        (newFiles.length > 0
+          ? `, ${Math.round(newSizes[0] / 1000)} to ${Math.round(newSizes.at(-1) / 1000)} KB`
+          : '')
+    );
+    if (newFiles.length === 0) {
+      throw new BenchError(
+        "Chromium kept no song's notes in a file of their own: make the songs larger (--columns)"
+      );
+    }
+    const notesFile = newFiles[newFiles.length >> 1];
+    fs.rmSync(notesFile.file);
+    const notesAfter = await this.probe(profile, 'songNotes');
+    const unreadableNotes = notesAfter.filter((record) => !record.readable);
+    const songsAfter = await this.probe(profile, 'songs');
+    this.check(
+      group,
+      "with that file deleted, exactly one song's notes cannot be read, every key still can, and no other v4 song became unreadable",
+      notesAfter.length === notesBefore.length &&
+        unreadableNotes.length === 1 &&
+        unreadableNotes[0].error.startsWith('NotReadableError') &&
+        songsAfter.filter((record) => !record.readable).length === 1,
+      `${notesAfter.length} keys, ${unreadableNotes.length} unreadable`
+    );
+    if (unreadableNotes.length !== 1) return;
+    const damaged = moved.find((song) => song.id === unreadableNotes[0].key);
+    this.note(
+      `${group}: deleted ${notesFile.name} (${Math.round(notesFile.size / 1000)} KB), the notes of "${damaged.name}" (id ${damaged.id})`
+    );
+    const v4Record = v4.find((song) => song.key === damaged.fromV4);
+
+    context = await this.open(profile);
+    try {
+      // A Backup page loaded before any read of the song: the start's check reads keys only.
+      const first = await this.page(context, '/backup', 'backup, first');
+      await first.waitForTimeout(SETTLE_MS);
+      this.note(
+        `${group}: a Backup page loaded before any read of the song ${(await this.shows(first, WORDS.damagedTitle)) ? 'lists' : 'does not list'} damaged songs`
+      );
+      await first.close();
+
+      const composer = await this.page(
+        context,
+        `/composer?songId=${encodeURIComponent(damaged.id)}`,
+        'composer, damaged'
+      );
+      const composerSaid = await this.waitForToast(composer, WORDS.damagedHeading);
+      await composer.waitForTimeout(SETTLE_MS);
+      await this.screenshot(composer, 'unreadable-damaged-composer');
+      const composerToasts = await this.toasts(composer, WORDS.damagedHeading);
+      const composerTitle = await composer.title();
+      this.check(
+        group,
+        'the Composer says the song is damaged, and opens nothing',
+        composerSaid &&
+          composerToasts.every((toast) => toast.text === WORDS.damagedText) &&
+          !composerTitle.includes(damaged.name),
+        `${JSON.stringify(composerToasts)}; title "${composerTitle}"`
+      );
+      await composer.close();
+
+      const player = await this.page(context, '/player', 'player, damaged');
+      await player.waitForTimeout(SETTLE_MS);
+      await player.evaluate(() =>
+        document.querySelector('[aria-label="Open songs menu"]')?.click()
+      );
+      await player.waitForTimeout(1000);
+      // Every folder of the list opened (they start closed), so that every row is drawn.
+      await player.evaluate(() => {
+        for (const header of document.querySelectorAll('.folder-header-button')) header.click();
+      });
+      await player.waitForTimeout(1000);
+      const listed = await player.evaluate((name) => {
+        const row = [...document.querySelectorAll('.song-row-title')].find(
+          (each) => each.innerText.trim().split('\n')[0].trim() === name
+        );
+        if (!row) return false;
+        row.click();
+        return true;
+      }, damaged.name);
+      this.check(group, "the Player's list still shows the song", listed);
+      const playerSaid = await this.waitForToast(player, WORDS.damagedHeading);
+      await player.waitForTimeout(1500);
+      await this.screenshot(player, 'unreadable-damaged-player');
+      const playing = await player.evaluate(() => {
+        const slider = document.querySelector('.slider-wrapper');
+        return slider !== null && getComputedStyle(slider).display !== 'none';
+      });
+      this.check(
+        group,
+        'opened there, it says the song is damaged, and plays nothing',
+        listed && playerSaid && !playing,
+        JSON.stringify(await this.toasts(player, WORDS.damagedHeading))
+      );
+
+      // To the Backup page in the same page load, as a link of the App goes, so that the read that
+      // found the song is still known.
+      await player.evaluate(() => {
+        window.__samePageLoad = true;
+      });
+      await player.evaluate((href) => {
+        const link = document.createElement('a');
+        link.href = href;
+        document.body.append(link);
+        link.click();
+      }, this.address('/backup'));
+      await player.waitForURL(/\/backup$/, { timeout: 30_000 }).catch(() => {});
+      const listedAsDamaged = await this.waitForText(player, WORDS.damagedTitle, 30_000);
+      await player.waitForTimeout(1000);
+      const samePageLoad = await player.evaluate(() => window.__samePageLoad === true);
+      const damagedList = await player.evaluate(() =>
+        [...document.querySelectorAll('.songs-copy-list li')].map((each) => each.innerText.trim())
+      );
+      await player.evaluate(() =>
+        document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
+      );
+      await this.screenshot(player, 'unreadable-damaged-backup');
+      this.check(
+        group,
+        'once a read found it, the Backup page lists it among the damaged songs',
+        samePageLoad &&
+          listedAsDamaged &&
+          canonicalJson(damagedList) === canonicalJson([damaged.name]),
+        `${samePageLoad ? 'same page load' : 'a new page load'}, listed ${JSON.stringify(damagedList)}`
+      );
+
+      const backup = await this.downloadBackup(
+        player,
+        path.join(options.work, `${options.game.id}-unreadable-backup.json`)
+      );
+      if (backup === null) {
+        this.note(`${group}: the songs backup was not downloaded (--no-backup)`);
+      } else {
+        const ids = new Set(backup.map((item) => item.id));
+        const missing = moved.filter((song) => song.id !== damaged.id && !ids.has(song.id));
+        this.check(
+          group,
+          'a backup of the songs leaves it out, and holds every other song',
+          !ids.has(damaged.id) && missing.length === 0,
+          `${missing.length} other songs missing`
+        );
+        const leftOut = await this.waitForToast(player, WORDS.leftOutHeading, 15_000);
+        const leftOutToasts = await this.toasts(player, WORDS.leftOutHeading);
+        this.check(
+          group,
+          `and says so: "${WORDS.leftOutHeading}", "${WORDS.leftOutOne}"`,
+          leftOut && leftOutToasts.length === 1 && leftOutToasts[0].text === WORDS.leftOutOne,
+          JSON.stringify(leftOutToasts)
+        );
+      }
+
+      let restored = false;
+      if (listedAsDamaged) {
+        await this.pressButton(player, WORDS.restore).catch(() => {});
+        restored = await this.waitForText(player, WORDS.restoredOne, 30_000);
+      }
+      const outcome = await player.evaluate(
+        () => document.querySelector('.songs-copy-outcome')?.innerText.trim() ?? ''
+      );
+      await player.evaluate(() =>
+        document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
+      );
+      await this.screenshot(player, 'unreadable-restored-backup');
+      this.check(group, `"${WORDS.restore}" says "${WORDS.restoredOne}"`, restored, outcome);
+      await player.close();
+
+      const reopened = await this.page(
+        context,
+        `/composer?songId=${encodeURIComponent(damaged.id)}`,
+        'composer, restored'
+      );
+      await reopened.waitForSelector('.has-save-state', { timeout: 60_000 }).catch(() => {});
+      await reopened.waitForTimeout(SETTLE_MS);
+      const reopenedTitle = await reopened.title();
+      const stillDamaged = await this.toasts(reopened, WORDS.damagedHeading);
+      this.check(
+        group,
+        'then the Composer opens it',
+        reopenedTitle.includes(damaged.name) && stillDamaged.length === 0,
+        `title "${reopenedTitle}"; ${JSON.stringify(stillDamaged)}`
+      );
+      const final = await this.dump(reopened);
+      const song = final.songs.find((each) => each.id === damaged.id);
+      this.check(
+        group,
+        'and it equals its v4 record',
+        song !== undefined && song.hasNotes && song.digest === v4Record?.digest,
+        song === undefined ? 'not among the songs' : `revision ${song.revision}`
+      );
+      const unchanged = final.songs.filter(
+        (each) =>
+          each.id !== damaged.id && each.digest !== moved.find((m) => m.id === each.id)?.digest
+      );
+      this.check(
+        group,
+        'and no other song changed',
+        final.songs.length === moved.length && unchanged.length === 0,
+        `${final.songs.length} songs, ${unchanged.length} changed`
+      );
+    } finally {
+      await context.close();
+    }
+  }
+
   async missing() {
     const group = 'missing';
     console.log('\nCase: missing');
@@ -1789,6 +2412,36 @@ function oddRecords(options) {
   return records;
 }
 
+/**
+ * Every record of the store `store` of the database `name`, read raw, one transaction a record:
+ * its key (always readable, F24), and whether its value can be read; when it can, its id and name,
+ * and when not, the browser's error.
+ */
+async function probeInPage({ name, store }) {
+  const settle = (request) =>
+    new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  const db = await settle(indexedDB.open(name));
+  db.onversionchange = () => db.close();
+  try {
+    if (!db.objectStoreNames.contains(store)) return [];
+    const out = [];
+    for (const key of await settle(db.transaction(store).objectStore(store).getAllKeys())) {
+      try {
+        const value = await settle(db.transaction(store).objectStore(store).get(key));
+        out.push({ key, readable: true, id: value?.id ?? null, name: value?.name ?? null });
+      } catch (error) {
+        out.push({ key, readable: false, error: `${error?.name}: ${error?.message}` });
+      }
+    }
+    return out;
+  } finally {
+    db.close();
+  }
+}
+
 /** How many songs are stored: the v4 store's count, read raw. */
 async function dumpCountInPage(name) {
   const settle = (request) =>
@@ -1824,13 +2477,14 @@ async function main() {
         if (name === 'halfway') await run.halfway(library);
         if (name === 'two-tabs') await run.twoTabs(library);
         if (name === 'missing') await run.missing();
-        if (CHROMIUM_CASES.includes(name) && options.browser !== 'chromium') {
-          run.note(`${name}: not run: it needs Chromium's own protocol`);
+        if (name in CHROMIUM_CASES && options.browser !== 'chromium') {
+          run.note(`${name}: not run: ${CHROMIUM_CASES[name]}`);
           continue;
         }
         if (name === 'odd-songs') await run.oddSongs(library);
         if (name === 'full-disk') await run.fullDisk(library);
         if (name === 'covers') await run.covers(library);
+        if (name === 'unreadable') await run.unreadable(library);
       } catch (error) {
         run.check(name, 'the case ran to its end', false, error.message);
       }
