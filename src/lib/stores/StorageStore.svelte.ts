@@ -16,9 +16,8 @@
  *
  * It also holds the rest of what the gate shows (task 2.7), so that a test can hand the gate a store
  * of its own: the move's progress, whether the failure is the library's own and whether it is for
- * lack of space, how many songs the move could not copy (read once the state is first `ready`, and
- * said once), the ids of the damaged songs (the integrity check's last answer), and "Download my
- * songs".
+ * lack of space, and "Download my songs". And it says the songs the move could not copy, once per
+ * device (read once the state is first `ready`).
  */
 import { library } from '$core/Services/library';
 import {
@@ -33,12 +32,6 @@ import { failureWord } from '$lib/telemetry/storageEvents';
 import { saySongsSkippedOnce } from './storageMessages';
 
 export type { StorageProgress, StorageState } from '$core/Services/Database/songStorage';
-
-/** What the store reads of the integrity check (the library's `integrity`): the damaged songs' ids. */
-export type DamagedSource = {
-  readonly last: { readonly damaged: readonly string[] } | null;
-  watch(listener: (report: { readonly damaged: readonly string[] }) => void): () => void;
-};
 
 /** A list's own read, run again by Try again. */
 export type ReadAgain = () => Promise<unknown>;
@@ -60,8 +53,6 @@ export type StorageStoreOptions = {
    * load, after `skippedSongs` answered. The App's says it once per device (saySongsSkippedOnce).
    */
   tellSkipped?: (count: number) => void;
-  /** The integrity check, for the damaged songs' ids. Without it, none. */
-  integrity?: DamagedSource;
   /**
    * Hands the person the songs as they were kept before the update, as a file ("Download my songs":
    * downloadCopy of the library's copy, which works when the database could not be opened).
@@ -114,10 +105,6 @@ export class StorageStore {
 
   /** Whether Try again is running the reads again. */
   retrying = $state(false);
-  /** How many songs the move could not copy, read once the state was first `ready`; null until then. */
-  skipped: number | null = $state(null);
-  /** The ids of the damaged songs (details with no notes), from the integrity check's last answer. */
-  damaged: readonly string[] = $state.raw([]);
 
   constructor(status: StorageStatus, options: StorageStoreOptions = {}) {
     this.#send = options.send ?? emit;
@@ -134,13 +121,6 @@ export class StorageStore {
       this.#count();
     });
     this.#count();
-    const integrity = options.integrity;
-    if (integrity !== undefined) {
-      this.damaged = integrity.last?.damaged ?? [];
-      integrity.watch((report) => {
-        this.damaged = report.damaged;
-      });
-    }
   }
 
   /** Takes the library's state, failure and progress as they are now. */
@@ -152,7 +132,10 @@ export class StorageStore {
     if (status.state === 'ready') void this.#readSkipped();
   }
 
-  /** Reads the songs the move skipped, the first time the library is `ready` in this page load. */
+  /**
+   * Reads how many songs the move skipped, the first time the library is `ready` in this page load,
+   * and says them when there are some.
+   */
   async #readSkipped(): Promise<void> {
     if (this.#skippedAsked || this.#skippedSongs === undefined) return;
     this.#skippedAsked = true;
@@ -164,7 +147,6 @@ export class StorageStore {
       console.error('storage: the songs the update skipped were not counted', error);
       return;
     }
-    this.skipped = count;
     if (count > 0) this.#tellSkipped?.(count);
   }
 
@@ -282,6 +264,5 @@ export const storageStore = new StorageStore(library.status, {
   },
   skippedSongs: async () => (await library.move.record())?.skipped.length ?? 0,
   tellSkipped: saySongsSkippedOnce,
-  integrity: library.integrity,
   downloadCopy: () => downloadCopy(library.copy),
 });

@@ -17,6 +17,9 @@ import {APP_NAME} from './imports'
 
 const NOTICE_KEY = APP_NAME + '_repeat_update_notice'
 
+/** Lets every promise already settled run what waits on it. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+
 function newStore() {
     const status = new StorageStatusCell('ready')
     const send = vi.fn()
@@ -318,30 +321,22 @@ describe('the storage store, for the gate of task 2.7', () => {
         const status = new StorageStatusCell('moving')
         const skippedSongs = vi.fn(async () => 2)
         const tellSkipped = vi.fn()
-        const store = new StorageStore(status, {send: vi.fn(), skippedSongs, tellSkipped})
+        new StorageStore(status, {send: vi.fn(), skippedSongs, tellSkipped})
         expect(skippedSongs).not.toHaveBeenCalled()
         status.set('ready')
-        await vi.waitFor(() => expect(store.skipped).toBe(2))
+        await vi.waitFor(() => expect(tellSkipped.mock.calls).toEqual([[2]]))
         status.set('failed')
         status.set('ready')
+        await settle()
         expect(skippedSongs).toHaveBeenCalledTimes(1)
         expect(tellSkipped.mock.calls).toEqual([[2]])
 
         const none = vi.fn()
-        const empty = new StorageStore(new StorageStatusCell('ready'), {send: vi.fn(), skippedSongs: async () => 0, tellSkipped: none})
-        await vi.waitFor(() => expect(empty.skipped).toBe(0))
+        const counted = vi.fn(async () => 0)
+        new StorageStore(new StorageStatusCell('ready'), {send: vi.fn(), skippedSongs: counted, tellSkipped: none})
+        await vi.waitFor(() => expect(counted).toHaveBeenCalledTimes(1))
+        await settle()
         expect(none).not.toHaveBeenCalled()
-    })
-
-    it('holds the damaged songs’ ids from the integrity check’s last answer and each later one', () => {
-        let listener: (report: {damaged: readonly string[]}) => void = () => {}
-        const store = new StorageStore(new StorageStatusCell('ready'), {
-            send: vi.fn(),
-            integrity: {last: {damaged: ['a']}, watch: next => ((listener = next), () => {})},
-        })
-        expect(store.damaged).toEqual(['a'])
-        listener({damaged: ['a', 'b']})
-        expect(store.damaged).toEqual(['a', 'b'])
     })
 })
 
@@ -358,9 +353,11 @@ describe('the songs the update skipped, said once per device', () => {
     it('says how many, and that those in the account come back from there, once, through the App’s own store as the page loads again', async () => {
         for (const load of [1, 2]) {
             const status = new StorageStatusCell('moving')
-            const store = new StorageStore(status, {send: vi.fn(), skippedSongs: async () => 3, tellSkipped: saySongsSkippedOnce})
+            const skippedSongs = vi.fn(async () => 3)
+            new StorageStore(status, {send: vi.fn(), skippedSongs, tellSkipped: saySongsSkippedOnce})
             status.set('ready')
-            await vi.waitFor(() => expect(store.skipped).toBe(3))
+            await vi.waitFor(() => expect(skippedSongs).toHaveBeenCalledTimes(1))
+            await settle()
             const said = logger.toasts.map(toast => [toast.heading, toast.text])
             if (load === 1) {
                 expect(said).toEqual([[
@@ -529,8 +526,9 @@ describe('the storage gate, for each state of task 2.7', () => {
     // Cut 3 of 2026-12-11: nothing waits on the person for a song the update could not copy, so the
     // gate shows nothing for it (it is said once, in a toast, and counted on the Backup page).
     it('shows nothing for the songs the update could not copy', async () => {
-        const {store} = gate('ready', {skippedSongs: async () => 2})
-        await vi.waitFor(() => expect(store.skipped).toBe(2))
+        const tellSkipped = vi.fn()
+        gate('ready', {skippedSongs: async () => 2, tellSkipped})
+        await vi.waitFor(() => expect(tellSkipped.mock.calls).toEqual([[2]]))
         flushSync()
         expect(target.children).toHaveLength(0)
     })
