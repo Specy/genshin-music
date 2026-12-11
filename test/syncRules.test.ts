@@ -160,6 +160,13 @@ describe('what the device sends', () => {
             .toEqual({kind: 'make-local', startedFrom: 3})
     })
 
+    // Review of the cuts, F1: a move back takes the song out of the Account; sent while this device
+    // does not hold the song whole, it leaves the person with no copy of it anywhere.
+    it('sends a move back only while the device holds the song: missing or damaged, its Account version is fetched first', () => {
+        expect(whatToSend(record({intent: 'local'}), false, null, now, false)).toEqual({kind: 'fetch'})
+        expect(whatToSend(record({intent: 'local', version: 0}), false, null, now, false).kind).toBe('forget')
+    })
+
     it('forgets what never reached the service', () => {
         expect(whatToSend(record({intent: 'deleted', version: 0}), false, null, now, false).kind).toBe('forget')
     })

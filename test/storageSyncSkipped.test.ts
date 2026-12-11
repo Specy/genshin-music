@@ -96,7 +96,7 @@ async function callsOf(w: World, run: () => Promise<unknown>): Promise<string[]>
 }
 
 /** What sync knew of the song before the update. */
-type Before = 'synced' | 'synced, edit not sent' | 'on its way, never sent' | 'only on this device'
+type Before = 'synced' | 'synced, edit not sent' | 'synced, moving back not sent' | 'on its way, never sent' | 'only on this device'
 
 /**
  * Before the update, on the build before phase 1: the song `record` as `before` says, with the
@@ -123,6 +123,11 @@ async function beforeUpdate(w: World, memory: SyncMemory, record: V4Record, befo
         if (before === 'synced, edit not sent') {
             await old.songWritten(id, () => library.writeSong(edited), true)
             expect(old.state.songs.get(id)?.status).toBe('waiting')
+        }
+        if (before === 'synced, moving back not sent') {
+            cut = true
+            expect((await old.moveToDevice([id])).kind).toBe('moved')
+            expect(await memory.song(id)).toMatchObject({intent: 'local', version: 1})
         }
         old.stop()
         // The update comes an hour later: whatever the old build waited for after no answer is over.
@@ -202,6 +207,28 @@ describe('a skipped song that is in the account', () => {
         expect(w.standIn.song(id)).toMatchObject({state: 'synced', version: held.version})
         w.later(10 * 60_000)
         expect(writes(await callsOf(w, () => engine.syncNow()))).toEqual([])
+        engine.stop()
+        await app.library.settled()
+    })
+
+    // Review of the cuts, F1: the move back takes the song out of the Account, which then holds the
+    // only copy of it the person has; it goes only once this device holds the song again.
+    it('with a move back to this device not sent before the update: the Account\'s version comes back first, then the move goes', async () => {
+        const song = v4.versions.composedV4
+        const id = song.id as string
+        const w = world()
+        const memory = inMemorySyncMemory()
+        await beforeUpdate(w, memory, song, 'synced, moving back not sent', songOf(song))
+        const held = w.standIn.song(id)!
+        const app = await updateSkipping(song)
+        const {engine, calls} = await startSync(w, memory, app)
+        const songCalls = calls.filter(call => call === 'songs.get' || call === 'songs.makeLocal')
+        expect(songCalls).toEqual(['songs.get', 'songs.makeLocal'])
+        expect(await app.library.songs.get(id)).toEqual({...held.song!, id})
+        expect(w.standIn.song(id)?.state).not.toBe('synced')
+        expect(await memory.song(id)).toBeUndefined()
+        const db = await app.library.db.opened()
+        expect(await db.songs.toCollection().primaryKeys()).toContainEqual(song._id)
         engine.stop()
         await app.library.settled()
     })

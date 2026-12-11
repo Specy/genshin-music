@@ -293,7 +293,9 @@ export function refusalHolds(
  * often it is saved. `flush` sends without holding
  * back, as signing out and pressing Save do. A Synced Song missing on the device is fetched again
  * rather than deleted (chosen): a database cleared or broken on one device must never delete songs
- * everywhere.
+ * everywhere. For the same reason a move back to the device, which takes the song out of the
+ * Account, is sent only while the device holds the song (`onDevice`: whole); otherwise the Account's
+ * version is fetched first, and the move goes once it is written here.
  */
 export function whatToSend(
   record: SongRecord,
@@ -308,9 +310,8 @@ export function whatToSend(
         ? { kind: 'forget' }
         : { kind: 'delete', startedFrom: record.version };
     case 'local':
-      return record.version === 0
-        ? { kind: 'forget' }
-        : { kind: 'make-local', startedFrom: record.version };
+      if (record.version === 0) return { kind: 'forget' };
+      return onDevice ? { kind: 'make-local', startedFrom: record.version } : { kind: 'fetch' };
     case 'synced':
       break;
   }
