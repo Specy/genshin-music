@@ -8,6 +8,7 @@
  * many); each row reads here and asks nothing. Loaded only while the music switch is on.
  */
 import { SvelteMap } from 'svelte/reactivity';
+import { library } from '$core/Services/library';
 import { songService } from '$core/Services/SongService';
 import {
   keepSignedOutEdits,
@@ -80,9 +81,27 @@ export function readRememberedEditors(): void {
 }
 
 /**
+ * Whether the update of the songs on this device skipped none (the move's record): only then can
+ * the record of the edits made here while nobody was signed in be pruned. A skipped song is in no
+ * list until the account brings it back, and its moment must still be there then, or the song no
+ * longer reads as edited by the person. Such a device is rare, and its record grows by about one
+ * number a song, so it is never pruned there; nor when the move's record cannot be read.
+ */
+async function skippedNone(): Promise<boolean> {
+  try {
+    const record = await library.move.record();
+    return record !== null && record.skipped.length === 0;
+  } catch (error) {
+    console.error('library: the record of the update of the songs was not read', error);
+    return false;
+  }
+}
+
+/**
  * Reads again which of the person's songs are Downloads, and what each says of who it is by and
  * who edited it, from the songs themselves. The record of the edits made here while nobody was
- * signed in is pruned of every moment that no stored song has.
+ * signed in is pruned of every moment that no stored song has, on a device whose update skipped
+ * no song (skippedNone).
  */
 export async function readOwnDownloads(): Promise<void> {
   const read = ++reads;
@@ -115,7 +134,7 @@ export async function readOwnDownloads(): Promise<void> {
     const known = creditedSongs.get(id);
     if (known === undefined || !sameCredits(known, song)) creditedSongs.set(id, song);
   }
-  keepSignedOutEdits(moments);
+  if (await skippedNone()) keepSignedOutEdits(moments);
   readRememberedEditors();
 }
 

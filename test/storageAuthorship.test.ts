@@ -28,6 +28,9 @@ import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {askUnedited, uneditedDownload} from '../src/lib/music/library/unedited.svelte'
 import {refreshReceipts} from '../src/lib/music/library/receiptRefresh'
 import {encodeSongFile} from '../src/lib/sync/songFile'
+import {readOwnDownloads} from '../src/lib/music/library/ownDownloads.svelte'
+import {recordSignedOutEdit, signedOutEdits} from '../src/lib/core/Services/editorIdentity'
+import {MOVE_KEY, type MoveRecord} from '../src/lib/core/Services/Database/moveFromV4'
 
 const BEN = {id: 'profile-ben-00000001', displayName: 'Ben'}
 
@@ -104,5 +107,43 @@ describe('the receipts brought up to date behind a listing, with a damaged song 
         expect((await rememberedOf(whole))?.receipt?.song).toMatchObject({id: second, version: 1})
         // Still damaged: only what it remembers was written.
         await expect(songService.getSongById(damaged)).rejects.toBeInstanceOf(SongDamaged)
+    })
+})
+
+// Review of the cuts, finding 9: a song the update skipped is in no list until the account brings
+// it back, and by then the moment of an edit made to it while nobody was signed in would have been
+// pruned, so that it no longer read as edited by the person.
+describe('the record of the edits made while nobody was signed in, on a device whose update skipped a song', () => {
+    const TWO_HOURS_AGO = Date.now() - 2 * 60 * 60 * 1000
+
+    async function setSkipped(skipped: {key: IDBValidKey, position: number, unreadable?: boolean, id?: string}[]) {
+        await library.move.moved()
+        await library.db.call(async db => {
+            const record = (await db.meta.get(MOVE_KEY)) as MoveRecord
+            await db.meta.put({...record, skipped})
+        })
+    }
+
+    afterEach(async () => {
+        await setSkipped([])
+    })
+
+    it('is not pruned while the update skipped a song, nor when the update\'s record cannot be read, and is pruned once it skipped none', async () => {
+        harness = await startHarness({signedIn: false})
+        await songService.addSong({...buildComposedSong().serialize(), name: 'Here'})
+        recordSignedOutEdit(TWO_HOURS_AGO, undefined)
+        await setSkipped([{key: 7, position: 7, unreadable: false, id: 'a-skipped-song'}])
+
+        await readOwnDownloads()
+        expect([...signedOutEdits()], 'the skipped song\'s moment').toEqual([TWO_HOURS_AGO])
+
+        await setSkipped([])
+        const failure = vi.spyOn(library.move, 'record').mockRejectedValueOnce(new Error('the storage failed'))
+        await readOwnDownloads()
+        expect(failure).toHaveBeenCalled()
+        expect([...signedOutEdits()]).toEqual([TWO_HOURS_AGO])
+
+        await readOwnDownloads()
+        expect([...signedOutEdits()]).toEqual([])
     })
 })
