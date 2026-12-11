@@ -27,8 +27,11 @@
 // store as well, and deletes there the record the deleted one was moved from (its `fromV4`), or
 // empties the store: both happen or neither does, and the copy never holds what a sign-out removed
 // (D6 of docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, which replaced R18's
-// separate, later steps). This is the only place that writes or deletes in a v4 store (R1). A
-// deletion by hand passes neither option and leaves the copy as it is.
+// separate, later steps). A song the move skipped and the account then gave back was moved from
+// nothing: the v4 records of the skipped songs listed with its id (moveFromV4.ts, SkippedSong.id)
+// are deleted in the same transaction, and taken off the move's `skipped` (takeSkippedSongsOf).
+// This is the only place that writes or deletes in a v4 store (R1). A deletion by hand passes
+// neither option and leaves the copy as it is.
 //
 // INTEGRITY AND THE V4 COPY (tasks 2.5 and 2.6). The start's pass, once the move is done, runs the
 // integrity check (integrity.ts), then copies the v4 locales. The check only reports; the library keeps its last answer (`integrity.last`) and
@@ -74,6 +77,7 @@ import {
     forgetSkippedSongs,
     isKey,
     restoreDamaged,
+    takeSkippedSongsOf,
     type LegacyCopy,
     type Restored,
 } from "./legacyCopy"
@@ -588,8 +592,9 @@ class DexieSongStorage implements SongStorage {
         if (!usableId(id)) return
         const fromCopyToo = options.fromCopyToo === true
         await this.core.songs(db => {
-            // With `fromCopyToo`, the v4 store is in the deletion's own transaction (header, DELETION).
-            const stores = fromCopyToo ? [db.songDetails, db.songNotes, db.songs] : [db.songDetails, db.songNotes]
+            // With `fromCopyToo`, the v4 store and the move's record are in the deletion's own
+            // transaction (header, DELETION).
+            const stores = fromCopyToo ? [db.songDetails, db.songNotes, db.songs, db.meta] : [db.songDetails, db.songNotes]
             return db.transaction("rw", stores, async () => {
                 const fromV4 = fromCopyToo ? (await db.songDetails.get(id))?.stored?.fromV4 : undefined
                 await db.songDetails.delete(id)
@@ -597,6 +602,8 @@ class DexieSongStorage implements SongStorage {
                 // A song made after the move has none; a key that is no key (a record written by
                 // hand) is left alone, never handed to IndexedDB, which would refuse the deletion.
                 if (isKey(fromV4)) await db.songs.delete(fromV4)
+                if (!fromCopyToo) return
+                for (const key of await takeSkippedSongsOf(db, id)) await db.songs.delete(key)
             })
         })
         this.core.integrity.readable(id)

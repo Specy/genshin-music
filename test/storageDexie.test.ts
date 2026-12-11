@@ -825,6 +825,52 @@ describe('what a deletion removes from the v4 copy (D2), in its own transaction'
         expect(await target.songs.get(info.song.id)).not.toBeNull()
     })
 
+    it('remove with fromCopyToo of a song under the id of a song the move skipped removes that one\'s v4 record too, and counts it skipped no more', async () => {
+        // Review of the cuts, finding 2: the song the account gives back under the skipped song's id
+        // was moved from nothing, so its own fromV4 cannot name the record.
+        const built = await buildV4Database(freshV4Name('copy-remove-skipped'))
+        const skipped = built.versions.composedV4
+        const id = skipped.id as string
+        const target = library(built.name)
+        const failing = new Set<string>()
+        instrument(target, (table, request, next) => {
+            const from = request.type === 'put' ? request.values?.[0]?.stored?.fromV4 : undefined
+            if (table === 'songDetails' && from !== undefined && from !== null && indexedDB.cmp(from, skipped._id) === 0) {
+                return Promise.reject(new Error('this song cannot be moved'))
+            }
+            return failing.has(table) ? Promise.reject(new DOMException(`${table} cannot be written`, 'UnknownError')) : next()
+        })
+        await within(target.songs.allInfo(), 'the move')
+        expect((await target.move.record())!.skipped).toEqual([{key: skipped._id, position: expect.any(Number), unreadable: false, id}])
+        // As sync writes the account's version of a song the device lacks.
+        const {_id, ...song} = structuredClone(skipped)
+        await target.songs.put({...song, id} as any)
+        expect((await target.songs.info(id))!.stored.fromV4).toBeNull()
+
+        // Neither a deletion by hand nor one of another song lets go of it.
+        const other = (await target.songs.allInfo()).find(info => info.song.id !== id)!
+        await target.songs.remove(other.song.id, {fromCopyToo: true})
+        const otherV4 = built.songs.find(record => indexedDB.cmp(record._id, other.stored.fromV4!) === 0)!
+        await expectCopy(built, {songs: [otherV4]})
+        await target.songs.remove(id)
+        await expectCopy(built, {songs: [otherV4]})
+        expect((await target.move.record())!.skipped).toHaveLength(1)
+        await target.songs.put({...song, id} as any)
+
+        // One that fails leaves the song, the copy and the move's record as they were.
+        const before = await rawRead(built.name, ['songDetails', 'songNotes', 'meta', ...V4_STORES])
+        failing.add('songs')
+        await expect(target.songs.remove(id, {fromCopyToo: true})).rejects.toMatchObject({name: 'UnknownError'})
+        expect(await rawRead(built.name, ['songDetails', 'songNotes', 'meta', ...V4_STORES])).toStrictEqual(before)
+        failing.clear()
+
+        await within(target.songs.remove(id, {fromCopyToo: true}), 'remove')
+        expect(await target.songs.get(id)).toBeNull()
+        await expectCopy(built, {songs: [otherV4, skipped]})
+        expect((await target.move.record())!.skipped).toEqual([])
+        expect((await target.copy.summary()).skipped).toBe(0)
+    })
+
     it('clear with copyToo empties the v4 store with the songs, the songs the move skipped included, and counts none of those any more', async () => {
         const built = await buildV4Database(freshV4Name('copy-clear'))
         const skipped = built.versions.recordedV3

@@ -9,14 +9,16 @@
 // build left (test/storageV4Fixture.ts), with the App's modules loaded anew over it: the App's own
 // library moves it at its first call, and every caller below is the App's own.
 import {afterEach, beforeEach, describe, expect, it} from 'vite-plus/test'
+import type {DBCore, Middleware} from 'dexie'
 import {SyncEngine, type SyncClock} from '../src/lib/sync/engine'
 import {inMemorySyncMemory} from '../src/lib/sync/memory'
 import {musicServiceStandIn} from '../src/lib/sync/standIn'
 import {inMemoryTabs, inTabLock} from '../src/lib/sync/tabs'
 import {storageNameOf} from '$lib/music/demoChoice'
 import {APP_NAME} from '$core/legacyConfig'
-import {buildV4Database, type V4Database} from './storageV4Fixture'
+import {buildV4Database, closingZangoConnections, type V4Database, type V4Record} from './storageV4Fixture'
 import {newDevice, type Device} from './appDevice'
+import {oldBuildDevice} from './oldBuildDevice'
 
 const PROFILE = {id: 'profile-one-abcdef', displayName: 'One'}
 
@@ -135,6 +137,92 @@ describe('sign-out', () => {
         // Nothing is left to remove from the copy.
         expect(await copyKeys(parts, 'songs')).toEqual(songCopy)
         engine.stop()
+    })
+})
+
+// Review of the cuts, finding 2: a Synced Song whose copy failed at every write is skipped, and
+// comes back from the Account as a new record that was moved from nothing. Its v4 record must still
+// leave the copy at sign-out, or "Download the copy" hands the person's song to whoever is next.
+describe('sign-out, with a Synced Song the update skipped', () => {
+    /** Fails every write of the details of the song moved from `record`: the move skips it after three tries. */
+    function failingCopy(record: V4Record): Middleware<DBCore> {
+        return {
+            stack: 'dbcore',
+            name: 'failing copy',
+            create: down => ({
+                ...down,
+                table(name: string) {
+                    const table = down.table(name)
+                    if (name !== 'songDetails') return table
+                    return {
+                        ...table,
+                        mutate: (request: any) => {
+                            const from = request.type === 'put' ? request.values?.[0]?.stored?.fromV4 : undefined
+                            if (from !== undefined && from !== null && indexedDB.cmp(from, record._id) === 0) {
+                                return Promise.reject(new Error('this song cannot be moved'))
+                            }
+                            return table.mutate(request)
+                        },
+                    }
+                },
+            }),
+        }
+    }
+
+    it('removes the v4 record of the skipped song with the song that came back from the Account under its id, and counts it skipped no more', async () => {
+        const song = v4.versions.composedV4
+        const id = song.id as string
+        let now = 1_700_000_000_000
+        const clock: SyncClock = {now: () => now, after: () => () => {}}
+        const standIn = musicServiceStandIn(clock)
+        standIn.signInAs(PROFILE)
+        const memory = inMemorySyncMemory()
+        const engineOver = (device: ConstructorParameters<typeof SyncEngine>[0]['device']) => new SyncEngine({
+            service: standIn.service,
+            memory,
+            device,
+            lock: inTabLock(),
+            songLock: inTabLock(),
+            clock,
+            tabs: inMemoryTabs().channel(),
+        })
+
+        // Before the update, the build before phase 1 sends the song to the Account.
+        await closingZangoConnections(async () => {
+            const old = engineOver(oldBuildDevice('the build before phase 1'))
+            await old.start()
+            expect((await old.moveToAccount([id])).kind).toBe('moved')
+            await old.syncNow()
+            expect(old.state.songs.get(id)?.status).toBe('up-to-date')
+            old.stop()
+        })
+        now += 60 * 60_000
+
+        const parts = await app()
+        const {library, browserDevice, AccountStore} = parts
+        library.db.use(failingCopy(song))
+        await library.move.moved()
+        expect((await library.move.record())!.skipped).toEqual([expect.objectContaining({key: song._id, id})])
+        expect(await library.songs.info(id)).toBeNull()
+
+        const engine = engineOver(browserDevice())
+        await engine.start()
+        await engine.syncNow()
+        // It came back from the Account, as a song made after the move.
+        expect((await library.songs.info(id))?.stored.fromV4).toBeNull()
+        expect(has(await copyKeys(parts, 'songs'), song._id)).toBe(true)
+        now += 1000
+
+        const store = new AccountStore({get state() { return engine.state }, engine})
+        expect(await store.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect(await library.songs.info(id)).toBeNull()
+        expect(has(await copyKeys(parts, 'songs'), song._id), 'the skipped song\'s v4 record').toBe(false)
+        expect((await library.move.record())!.skipped).toEqual([])
+        expect((await library.copy.summary()).skipped).toBe(0)
+        // Every song that was only on this device is still in the copy.
+        expect(await copyKeys(parts, 'songs')).toHaveLength(v4.songs.length - 1)
+        engine.stop()
+        await library.settled()
     })
 })
 

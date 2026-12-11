@@ -33,8 +33,9 @@
 // them, F25), and no restore. When its record was read (rule 4) and it would have kept its own id,
 // that id is listed with it, from the try that failed: no later song is given it. A later v4 song
 // that shares it would otherwise be taken, by sync, for the skipped one, whose record in sync is
-// under that id (the zangodb build read and synced the first of two songs that share an id). The
-// id of a record that could not be read (rule 3) is not known. It is told once and counted (plan
+// under that id (the zangodb build read and synced the first of two songs that share an id). A
+// deletion of the song of that id that must leave the copy too removes its v4 record as well
+// (dexieStorage.ts, DELETION). The id of a record that could not be read (rule 3) is not known. It is told once and counted (plan
 // docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, cut 3): a song that is in the
 // person's account comes back from there, as any song the device does not hold, and one that can
 // still be read is in the download of the copy.

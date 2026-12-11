@@ -29,7 +29,8 @@
 //
 // A SONG THE MOVE SKIPPED (MoveRecord.skipped) is only counted here. Nothing reads its record
 // again and nothing restores it (plan docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md,
-// cut 3): the record that made the move skip it is, in practice, one that cannot be read.
+// cut 3): the record that made the move skip it is, in practice, one that cannot be read. One
+// listed with its id leaves the copy with the song of that id (takeSkippedSongsOf).
 //
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build; the game
 // and the known games are passed in.
@@ -388,6 +389,24 @@ function restoreFromCopy(db: AppDatabase, id: string, probed: SongDetailsRecord)
 /** The songs the move skipped, as its record lists them. */
 function skippedOf(move: MoveRecord | undefined): SkippedSong[] {
     return Array.isArray(move?.skipped) ? move.skipped.filter(each => isKey(each?.key)) : []
+}
+
+/**
+ * The song `id` is being removed from the device and from the copy (a sign-out, a deletion made on
+ * another device): takes off the move's `skipped` the songs listed with that id (SkippedSong.id),
+ * and answers their keys, which the caller deletes from the v4 store in the same transaction
+ * (dexieStorage.ts, DELETION). Such a song comes back from the account as a song moved from
+ * nothing, so its own `fromV4` cannot name its v4 record. Call it inside a transaction over `meta`
+ * and the v4 songs store: it awaits only Dexie calls (R3).
+ */
+export async function takeSkippedSongsOf(db: AppDatabase, id: string): Promise<IDBValidKey[]> {
+    const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
+    const skipped = skippedOf(move)
+    const taken = skipped.filter(song => song.id === id)
+    if (move === undefined || taken.length === 0) return []
+    move.skipped = move.skipped.filter(song => !taken.includes(song))
+    await db.meta.put(move)
+    return taken.map(song => song.key)
 }
 
 /**
