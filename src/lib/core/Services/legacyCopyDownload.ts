@@ -21,7 +21,10 @@ export type CopyFile = {
     readonly file: Blob | null
     readonly songs: number
     readonly folders: number
-    /** The records left out because they have no JSON (none in any library seen so far). */
+    /**
+     * The records left out: those the browser can no longer read (F23), and those with no JSON
+     * (none in any library seen so far). The songs among them are said (downloadCopyAndSay).
+     */
     readonly leftOut: readonly {readonly list: CopyList, readonly key: IDBValidKey}[]
 }
 

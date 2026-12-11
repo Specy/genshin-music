@@ -3357,5 +3357,16 @@ export const i18n_en = {
       '{{number}} damaged song is not in the backup. You can restore it from the Backup page.',
     'damaged_left_out_text+other':
       '{{number}} damaged songs are not in the backup. You can restore them from the Backup page.',
+    // Under toast:songs_left_out, after "Download my songs" or "Download the copy": songs of the
+    // copy from before the update that the browser can no longer read, so they are not in the file.
+    // number is a count, already written in the language of the page.
+    'unreadable_left_out_text+one': '{{number}} song could not be read and is not in the file.',
+    'unreadable_left_out_text+other': '{{number}} songs could not be read and are not in the file.',
+    // Under toast:songs_not_downloaded, after "Download my songs" or "Download the copy": the only
+    // songs there were could not be read, and nothing else was there, so no file was made.
+    'unreadable_only_text+one':
+      '{{number}} song could not be read, and there was nothing else to download.',
+    'unreadable_only_text+other':
+      '{{number}} songs could not be read, and there was nothing else to download.',
   },
 } as const;

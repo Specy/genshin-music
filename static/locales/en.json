@@ -2370,6 +2370,10 @@
     "skipped_text+other": "{{number}} songs could not be read and were left out. Those in your account come back from there.",
     "damaged_text": "You can restore it from the Backup page.",
     "damaged_left_out_text+one": "{{number}} damaged song is not in the backup. You can restore it from the Backup page.",
-    "damaged_left_out_text+other": "{{number}} damaged songs are not in the backup. You can restore them from the Backup page."
+    "damaged_left_out_text+other": "{{number}} damaged songs are not in the backup. You can restore them from the Backup page.",
+    "unreadable_left_out_text+one": "{{number}} song could not be read and is not in the file.",
+    "unreadable_left_out_text+other": "{{number}} songs could not be read and are not in the file.",
+    "unreadable_only_text+one": "{{number}} song could not be read, and there was nothing else to download.",
+    "unreadable_only_text+other": "{{number}} songs could not be read, and there was nothing else to download."
   }
 }

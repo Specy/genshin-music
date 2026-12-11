@@ -58,7 +58,11 @@ export type CopyDownloadOutcome = 'downloaded' | 'empty' | 'failed';
 
 /**
  * Runs `download` (downloadCopy of the library's copy) and says what happened: the file was
- * downloaded, there was nothing to download, or it failed.
+ * downloaded, there was nothing to download, or it failed. The songs the browser could no longer
+ * read (`leftOut`) are not in the file, and how many is said, as a backup of the songs says the
+ * damaged ones it left out (sayDamagedLeftOut): someone told only "downloaded" could clear the
+ * browser's storage believing every song is in the file. When they were all there was, that is
+ * said in place of "nothing to download".
  */
 export async function downloadCopyAndSay(
   download: () => Promise<CopyFile>
@@ -71,11 +75,23 @@ export async function downloadCopyAndSay(
     logger.error(t('toast:songs_not_downloaded'));
     return 'failed';
   }
+  const unread = made.leftOut.filter((piece) => piece.list === 'songs').length;
+  const number = new Intl.NumberFormat(language()).format(unread);
   if (made.file === null) {
-    logger.warn(t('toast:no_songs_to_download'));
+    if (unread > 0)
+      logger.warn(
+        t('toast:songs_not_downloaded'),
+        t('storage:unreadable_only_text', { count: unread, number })
+      );
+    else logger.warn(t('toast:no_songs_to_download'));
     return 'empty';
   }
   logger.success(t('toast:songs_downloaded'));
+  if (unread > 0)
+    logger.warn(
+      t('toast:songs_left_out'),
+      t('storage:unreadable_left_out_text', { count: unread, number })
+    );
   return 'downloaded';
 }
 

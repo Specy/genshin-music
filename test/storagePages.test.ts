@@ -248,6 +248,52 @@ describe('the songs from before the update, on the Backup and error pages', () =
         expect(await (hand.mock.calls[0][0] as Blob).text()).toBe('[{"name":"Old Song"}]')
     })
 
+    // Review of the cuts, finding 6: a record of the copy the browser can no longer read is left out
+    // of the file. Someone told only "downloaded" may clear the browser's storage believing every
+    // song is in the file.
+    it('says how many songs could not be read and are not in the file, and that there was nothing else when no song could', async () => {
+        const hand = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
+        const {copy} = fakeCopy([summary()])
+        const pieces = [
+            [
+                {list: 'songs', key: 1, json: '{"name":"Old Song"}'},
+                {list: 'songs', key: 2, json: null},
+                {list: 'songs', key: 3, json: null},
+            ],
+            [{list: 'songs', key: 2, json: null}],
+            [{list: 'folders', key: 1, json: '{"name":"A folder"}'}, {list: 'songs', key: 2, json: null}],
+        ] as const
+        let download = 0
+        copy.pieces = async function* () {
+            yield* pieces[download++]
+        }
+        section(copy)
+        await vi.waitFor(() => expect(text()).toContain('Download the copy'))
+
+        button('Download the copy').click()
+        await vi.waitFor(() => expect(toasts()).toHaveLength(2))
+        expect(toasts()).toEqual([
+            ['Downloaded your songs', undefined],
+            ['Some songs were left out', '2 songs could not be read and are not in the file.'],
+        ])
+        expect(await (hand.mock.calls[0][0] as Blob).text()).toBe('[{"name":"Old Song"}]')
+        logger.clearToasts()
+
+        button('Download the copy').click()
+        await vi.waitFor(() => expect(toasts()).toHaveLength(1))
+        expect(toasts()).toEqual([['Couldn\'t download your songs', '1 song could not be read, and there was nothing else to download.']])
+        expect(hand).toHaveBeenCalledTimes(1)
+        logger.clearToasts()
+
+        // A file of folders alone, with the one song left out.
+        button('Download the copy').click()
+        await vi.waitFor(() => expect(toasts()).toHaveLength(2))
+        expect(toasts()).toEqual([
+            ['Downloaded your songs', undefined],
+            ['Some songs were left out', '1 song could not be read and is not in the file.'],
+        ])
+    })
+
     it('says it without a date when the date of the update is not known', async () => {
         const {copy} = fakeCopy([summary({movedAt: null})])
         section(copy)
