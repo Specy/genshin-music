@@ -24,10 +24,22 @@ export type ReceiptKey = {
  * beside the old ones, so that receipts handed out before still check. A key that leaked is taken
  * out: its receipts then read `unknown-key`, and an App fetches them again, signed with the new one.
  *
- * Empty until the owner makes beta's pair (specy-services, `receipt:keys`) and puts its public half
- * here: a receipt signed with a key that is not listed reads `unknown-key`, never `verified`.
+ * Each is made on the owner's machine (specy-services, `receipt:keys`), its private half kept only
+ * as that environment's Worker secret. A receipt signed with a key that is not listed reads
+ * `unknown-key`, never `verified`. Beta's is here; production's comes with its first release.
  */
-export const LIBRARY_RECEIPT_KEYS: readonly ReceiptKey[] = [];
+export const LIBRARY_RECEIPT_KEYS: readonly ReceiptKey[] = [
+  {
+    id: 'beta-1',
+    origin: 'https://beta.music-api.specy.app',
+    jwk: {
+      kty: 'EC',
+      crv: 'P-256',
+      x: '1I76nI3S46XUisBhxzjsaOtgNGzO5I9vLKjy79kn5yU',
+      y: 'SIlSexX8_aaT8-tk2u7lIkGxkWJ4_Z2v6362B1OByVA',
+    },
+  },
+];
 
 /** A receipt with no signature yet: what a Song Library builds before it signs. */
 export type UnsignedLibraryReceipt = Omit<LibraryReceipt, 'signature'>;

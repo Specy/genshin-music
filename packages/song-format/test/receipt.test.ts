@@ -117,7 +117,7 @@ describe('checking a receipt', () => {
     );
   });
 
-  it('no key is trusted until a Song Library has made one', () => {
+  it('every trusted key has an ID of its own and the address of the service that signs with it', () => {
     for (const key of LIBRARY_RECEIPT_KEYS) {
       expect(key.id).toMatch(/^[a-z0-9][a-z0-9-]{0,31}$/);
       expect(key.origin).toMatch(/^https:\/\//);
