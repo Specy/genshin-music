@@ -186,9 +186,9 @@ describe("the Player's Library tab, with the switch on", () => {
         const listed = target.querySelector('.library-tab-rows')
         if (open === null || listed === null) throw new Error('no head or no songs')
         expect(open.compareDocumentPosition(listed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        // A row's one way to play, named so, its title marked with a note.
+        // A row's one way to play, named so, its title plain text with no icon before it.
         const row = target.querySelector('.library-tab .library-row')
-        expect(row?.querySelector('.library-row-title .library-row-title-icon')).not.toBeNull()
+        expect(row?.querySelector('.library-row-title svg')).toBeNull()
         expect(row?.querySelector('.listen-button')).toBeNull()
 
         // Closed and opened again, it asks nothing more.

@@ -448,20 +448,29 @@
   }
 
   /* A song with pills under its name (SongCredits): they are a second row of the card, as wide
-     as all of it, under the name and the buttons alike, 0.25rem under them; the card's padding is
-     as on any row.
-     The pills start as far from the card's left edge as they end from its bottom and its right
-     edge: the 0.3125rem the card keeps there (App.css `.song-row`). The card's left padding is
-     wider, for the name (0.625rem, or 0.375rem with a place mark, above), so the pills' row is
-     pulled back by the difference (the user, 2026-12-11). */
+     as all of it, under the name and the buttons alike, drawn as the Song Library card's strip of
+     facts: a darker band under a line, out to the card's left, right and bottom edges, its bottom
+     corners the card's. The band starts as far under the buttons as the card's top padding is
+     above them (0.3125rem, App.css `.song-row`), and the pills sit that far inside it on its
+     sides and bottom, so they start where they did, and 1px less under its line, which counts
+     with it (user, 2026-12-11). The card's left padding is wider, for the name (0.625rem,
+     or 0.375rem with a place mark, above), which is what the band reaches back by. */
   .song-row-credited {
     flex-wrap: wrap;
-    row-gap: 0.25rem;
-    --song-credits-indent: -0.3125rem;
+    row-gap: 0.3125rem;
+    --song-credits-indent: -0.625rem;
+    --song-credits-bleed: 0.3125rem;
+    --song-credits-pad: calc(0.3125rem - 1px) 0.3125rem 0.3125rem;
+    --song-credits-radius: var(--control-radius);
   }
 
   .song-row-credited.song-row-with-place {
-    --song-credits-indent: -0.0625rem;
+    --song-credits-indent: -0.375rem;
+  }
+
+  /* The open song's card is drawn in the secondary colour: its band a step darker than that. */
+  .song-row-credited.song-row-current {
+    --song-credits-fill: color-mix(in srgb, var(--secondary-darken-20) 50%, transparent);
   }
 
   .song-row-title-text-with-details {

@@ -277,14 +277,16 @@
     body.style.opacity = String(rowsSeen(to));
   }
 
-  // Drawn afresh as the panel or the field change size: a filter chosen ("Clear all" comes), the
+  // Drawn afresh as the panel, the field or the button change size: a filter chosen ("Clear all"
+  // comes, and the button its count, which widens it inside a field that keeps its width), the
   // songs being worked out, the window turned.
   $effect(() => {
     const field = at?.parentElement;
-    if (!drawn || panel === null || !field || typeof ResizeObserver !== 'function') return;
+    if (!drawn || panel === null || !at || !field || typeof ResizeObserver !== 'function') return;
     const observer = new ResizeObserver(() => fit());
     observer.observe(panel);
     observer.observe(field);
+    observer.observe(at);
     return () => observer.disconnect();
   });
 

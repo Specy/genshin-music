@@ -40,15 +40,16 @@
      header's own padding is, so an open folder takes less of the panel too (user,
      2026-12-10); SongFolder's header checkbox is placed by them. */
   .folder-content {
-    padding: 0.4rem;
+    --folder-content-pad: 0.4rem;
+    padding: var(--folder-content-pad);
     flex-direction: column;
   }
 
-  /* As far apart as the Song Library tab's rows are. */
+  /* As far apart as the folder's sides are from them, on every screen (user, 2026-12-11). */
   .folder-songs-wrapper {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.5rem;
+    gap: var(--folder-content-pad);
   }
 
   .folder-title {
@@ -58,7 +59,7 @@
 
   @media only screen and (max-width: 920px) {
     .folder-content {
-      padding: 0.3rem;
+      --folder-content-pad: 0.3rem;
       padding-top: 0.4rem;
     }
   }

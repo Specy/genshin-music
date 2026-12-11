@@ -143,6 +143,31 @@
   let downloadReads = 0;
   /** The song whose title was pressed, until it plays or fails: a second press waits for it. */
   let playing = $state<string | null>(null);
+  /** The last song the tab gave the Player, as the Player holds it, and the row it came from. */
+  let started = $state.raw<{ id: string; song: RecordedSong | ComposedSong } | null>(null);
+  /**
+   * The row whose song the Player is running in a mode that pauses (play or approaching), and
+   * whether it is paused: its play button pauses and resumes the run in the place of playing it
+   * again, so that the person can listen through the list from here. Another song, a stop or
+   * practice (whose notes wait for the person) gives the row its play button back.
+   */
+  const current = $derived.by(() => {
+    if (openedAs !== 'play' || picked !== undefined || started === null) return null;
+    const run = playerStore.state;
+    if (run.song !== started.song || (run.eventType !== 'play' && run.eventType !== 'approaching'))
+      return null;
+    return { id: started.id, paused: run.paused };
+  });
+
+  /** The row's play button: pauses or resumes the song it is running, or plays it. */
+  function pressPlay(song: LibrarySong) {
+    if (current !== null && current.id === song.id) {
+      emit('player.pause.toggled', { detail: current.paused ? 'resumed' : 'paused' });
+      playerStore.togglePause();
+      return;
+    }
+    void playLoaded(song, () => publishedSong(song));
+  }
 
   let alive = true;
   onMount(() => () => {
@@ -248,6 +273,7 @@
       }
       if (playerStore.state.key !== pressed) return;
       play(loaded, 0);
+      started = { id: song.id, song: loaded };
       emit('library.song.opened', { detail: openedAs });
     } finally {
       playing = null;
@@ -395,9 +421,10 @@
                 downloading={downloadsUnderWay.has(song.id)}
                 unavailable={online ? null : t('library_song:offline')}
                 playing={playing === song.id}
+                playback={current?.id === song.id ? (current.paused ? 'paused' : 'playing') : null}
                 {picked}
                 onTitle={(chosen) => void playLoaded(chosen, () => publishedSong(chosen))}
-                onPlay={(chosen) => void playLoaded(chosen, () => publishedSong(chosen))}
+                onPlay={pressPlay}
                 onDownload={(chosen) => void download(chosen)}
                 onOpen={(chosen) => void playLoaded(chosen, () => downloadedSong(chosen))}
               />

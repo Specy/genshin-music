@@ -376,8 +376,8 @@ describe('the filter by who last edited a song', () => {
         if (!(song instanceof ComposedSong)) throw new Error('not a composed song')
         song.columns[3] = song.columns[0].clone()
         await songsStore.updateSong(song, await savedForm(song))
-        // Her own song, not from the Song Library: no line, and kept by "By you".
-        await vi.waitFor(() => expect(line()).toBe(''))
+        // Her own song, not from the Song Library: "Edited by you", and kept by "By you".
+        await vi.waitFor(() => expect(line()).toBe('Edited by you'))
         await openFilters()
         await vi.waitFor(() => expect(groupNames()).toContain('Last edited'))
         press('Last edited', 'By you')

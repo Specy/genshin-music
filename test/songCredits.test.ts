@@ -228,17 +228,28 @@ describe('the line under the name on a row of the person\'s songs', () => {
         expect(lineOf('hidden').text).toBe('Last edited by someone else')
     })
 
-    it('any other song: no line', () => {
+    it('a song not from the Song Library, last edited by the person: a pen and "Edited by you"', () => {
         signInAs(ANA)
         creditedSongs.set('mine', song(undefined, editor(ANA, OTHER_NOTES), NOW))
-        expect(lineOf('mine').kind).toBeNull()
+        expect(lineOf('mine')).toEqual({kind: 'edited', text: 'Edited by you', pill: null, button: null})
+    })
+
+    it('a song the person published and edited: "Published by you", then "Edited by you"', () => {
+        signInAs(ANA)
+        creditedSongs.set('song', song({publishedAs: {id: SOURCE.id}}, editor(ANA, OTHER_NOTES)))
+        expect(lineOf('song')).toEqual({kind: 'published', text: 'Published by you', pill: 'Edited by you', button: null})
+    })
+
+    it('any other song: no line', () => {
         expect(lineOf('never-read').kind).toBeNull()
+        creditedSongs.set('untouched', song(undefined, undefined, NOW))
+        expect(lineOf('untouched').kind).toBeNull()
     })
 
     it('counts a profile this device remembers as the person while nobody is signed in', () => {
         rememberEditor({id: ANA, signsEdits: true, shownAs: null})
         readRememberedEditors()
         creditedSongs.set('song', song(undefined, editor(ANA, OTHER_NOTES)))
-        expect(lineOf('song').kind).toBeNull()
+        expect(lineOf('song')).toMatchObject({kind: 'edited', text: 'Edited by you'})
     })
 })

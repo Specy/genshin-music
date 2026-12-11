@@ -135,12 +135,12 @@ export type CreditsLine = 'published' | 'library' | 'edited';
 /**
  * The line a row shows for a song: "Published by you" for a song the person published (a Download
  * of their own Published Song included, never "by" themselves), its author for any other Download,
- * who edited it for any other song another person changed last, and none otherwise.
+ * who edited it for any other song the person or another person changed last, and none otherwise.
  */
 export function creditsLine(credits: SongCredits): CreditsLine | null {
   if (credits.publishedByYou) return 'published';
   if (credits.from !== null) return 'library';
-  if (credits.edited?.kind === 'other') return 'edited';
+  if (credits.edited !== null && credits.edited.kind !== 'unknown') return 'edited';
   return null;
 }
 

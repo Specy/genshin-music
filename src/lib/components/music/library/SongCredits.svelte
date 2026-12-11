@@ -11,7 +11,9 @@
    *   version, a button that downloads it as a new song (the interface study, the addition A6), as
    *   the row's "⋯" does (DownloadMenuRows);
    * - a song the person published: the profile glyph, "Published by you", and nothing of its
-   *   author, who is them, even when it is also a Download of their own Published Song;
+   *   author, who is them, even when it is also a Download of their own Published Song; then a pen
+   *   and who changed it last, when the song or the device knows;
+   * - any other song last edited by the person: a pen and "Edited by you";
    * - any other song last edited by another person: a pen and who that is.
    *
    * Each of these is a pill of its own, the button one that reads as a button. Any other song has
@@ -76,7 +78,11 @@
     const { from, edited } = credits;
     const kind = creditsLine(credits);
     if (kind === 'published')
-      return { icon: 'published', text: t('library_song:published_by_you'), pill: null } as const;
+      return {
+        icon: 'published',
+        text: t('library_song:published_by_you'),
+        pill: editedText(edited),
+      } as const;
     if (kind === 'library' && from !== null) {
       const author = from.author === null ? null : shownName(from.author);
       return {
@@ -88,6 +94,8 @@
         pill: editedText(edited),
       } as const;
     }
+    if (kind === 'edited' && edited?.kind === 'you')
+      return { icon: 'edited', text: t('library_song:edited_by_you'), pill: null } as const;
     if (kind === 'edited' && edited?.kind === 'other') {
       const name = shownName(edited);
       return {
@@ -153,21 +161,34 @@
 <style>
   /* A row of pills, one for each thing the row says, wrapping to the next line where the card is
      narrow: the card's second row, as wide as all of it (its host lays it out on a line of its
-     own), starting `--song-credits-indent` from the card's edge of content, its host's. Every pill is drawn in the row's own
-     colours, the row being what it inherits them from, so it reads on every row, the song open
-     included (`.song-row-current`), in every theme. */
+     own). Every pill is drawn in the row's own colours, the row being what it inherits them from,
+     so it reads on every row, the song open included (`.song-row-current`), in every theme.
+     It is drawn as the Song Library card's strip of facts is (LibrarySongRow): a darker band
+     under the bevel's dark line, out to the card's edges and its bottom corners. Its host says how
+     far past its own content box that is, through its variables: `--song-credits-indent` (the
+     start, negative to reach into the card's padding), `--song-credits-bleed` (the end and the
+     bottom), `--song-credits-pad` (the room round the pills), `--song-credits-radius` (the card's
+     corners) and `--song-credits-fill` (the band's colour, a step darker than the card's). */
   .song-credits {
     --song-credits-side: 0.9em;
     display: flex;
-    /* All of the card's line, and what the indent moves its start by: a negative one starts it
-       inside the card's own padding, and it still ends at the card's right edge of content. */
-    flex: 1 0 calc(100% - var(--song-credits-indent, 0rem));
+    /* All of the card's line, and what the indent and the bleed move its ends by: negative
+       margins reach into the card's own padding, out to its edges. */
+    flex: 1 0 calc(100% - var(--song-credits-indent, 0rem) + var(--song-credits-bleed, 0rem));
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem;
     min-width: 0;
     box-sizing: border-box;
-    margin-inline-start: var(--song-credits-indent, 0rem);
+    margin: 0 calc(-1 * var(--song-credits-bleed, 0rem)) calc(-1 * var(--song-credits-bleed, 0rem))
+      var(--song-credits-indent, 0rem);
+    padding: var(--song-credits-pad, 0rem);
+    border-top: 1px solid var(--bevel-dark);
+    border-radius: 0 0 var(--song-credits-radius, 0) var(--song-credits-radius, 0);
+    background-color: var(
+      --song-credits-fill,
+      color-mix(in srgb, var(--inner-tile) 50%, transparent)
+    );
     /* Its width is the row's to give, never asked of its words: a long name, kept on one line in
        its pill, would otherwise widen the folder past a phone's screen, rows and all. */
     contain: inline-size;
@@ -177,10 +198,10 @@
     cursor: pointer;
   }
 
-  /* One shape for every pill, the button included: 1.375rem tall with its 1px edge, round, an icon
-     before the words, small regular text, so that six rows of them stay quiet beside the names.
-     One that only says something is a faint fill of the row's text colour, its edge unseen; its
-     words a little quieter than the name. */
+  /* One shape for every pill, the button included: 1.375rem tall with its 1px edge, slightly
+     rounded corners, an icon before the words, small regular text, so that six rows of them stay
+     quiet beside the names. One that only says something is a faint fill of the row's text colour
+     with an edge a step stronger; its words a little quieter than the name. */
   .song-credits-pill {
     display: inline-flex;
     align-items: center;
@@ -190,9 +211,9 @@
     max-width: 100%;
     height: 1.375rem;
     padding: 0 0.5rem 0 0.375rem;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 0.3rem;
+    background-color: color-mix(in srgb, currentColor 5%, transparent);
     color: color-mix(in srgb, currentColor 85%, transparent);
     font-family: inherit;
     font-size: 0.75rem;
@@ -209,13 +230,29 @@
     width: calc(var(--song-credits-side) * 1.15);
   }
 
+  /* A glyph whose ink fills its drawing to the edge (the arrow's circle) is drawn at a fraction
+     of a pixel: its edge's last, partly covered pixels fall outside the drawing's box, which would
+     cut them off. */
+  .song-credits-glyph :global(svg) {
+    overflow: visible;
+  }
+
   /* Cut with an ellipsis inside its pill, as the name is, rather than pushing the row's buttons
      out. */
   .song-credits-text {
     min-width: 0;
+    /* Tall enough for the letters' tails (g, y), which the clip would cut at the pill's own line
+       height of 1. */
+    line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The words of a pill that only says something, muted as the Song Library row's facts under
+     its title are (`--text-quiet`), its glyph, edge and fill as they were (user, 2026-12-11). */
+  .song-credits-pill:not(.song-credits-newer) .song-credits-text {
+    color: var(--text-quiet);
   }
 
   /* The one pill that does something: the same shape, told apart as the row's own buttons are, by

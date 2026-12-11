@@ -2508,7 +2508,8 @@ export const i18n_en = {
     published_by_you: 'Published by you',
     // A small pill after by_author when the downloaded song was changed since: by the person, by
     // someone named (name as in by_author), by someone with no public name, or by someone the app
-    // cannot tell.
+    // cannot tell. The same pills follow published_by_you; edited_by_you is also the whole line on
+    // any other song the person changed last.
     edited_by_you: 'Edited by you',
     edited_by: 'Edited by {{name}}',
     edited_by_someone_else: 'Edited by someone else',
