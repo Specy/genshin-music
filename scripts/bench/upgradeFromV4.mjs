@@ -46,15 +46,16 @@
 //             update finishes by itself without it, every other song equals its v4 record, in
 //             order, it is said once in a toast (not again after a reload), nothing stays over the
 //             App or asks anything, the Backup page counts it, "Download the copy" holds every
-//             other song and not that one, with no "Restore them", and the v4 store keeps every
-//             key. Part 2 then deletes the file of one song's notes, written by the update: the
-//             Backup page, loaded before any read of the song, lists no damaged song; a backup of
-//             the songs there, the first read, leaves it out, says so, and makes that page list it
-//             with "Restore them" at once; a reload still lists it; the Composer and the Player say
-//             it is damaged and open nothing, and the Player's list still shows it; "Restore them"
-//             brings it back equal to its v4 record, after which a fresh Backup page lists it no
-//             more. The move's own record marks the skipped song as unreadable.
-//             It needs the songs large enough to be kept in files (the default --columns are).
+//             other song and not that one and says once that one song is not in the file, with no
+//             "Restore them", the v4 store keeps every key, and the move's record marks the song
+//             unreadable and gives it no id. Part 2 then deletes the file of one song's notes,
+//             written by the update: the Backup page, loaded before any read of the song, lists no
+//             damaged song; a backup of the songs there, the first read, leaves it out, says so,
+//             and makes that page list it with "Restore them" at once; a reload still lists it; the
+//             Composer and the Player say it is damaged and open nothing, and the Player's list
+//             still shows it; "Restore them" brings it back equal to its v4 record, after which a
+//             fresh Backup page lists it no more. It needs the songs large enough to be kept in
+//             files (the default --columns are).
 // Songs are compared by a digest of a canonical form (keys sorted), computed in the page, so a
 // library of 30 MB never crosses to this process.
 //
@@ -149,6 +150,8 @@ const WORDS = {
   damagedHeading: 'This song is damaged', // toast:song_damaged
   damagedText: 'You can restore it from the Backup page.', // storage:damaged_text
   leftOutHeading: 'Some songs were left out', // toast:songs_left_out
+  copyDownloadedHeading: 'Downloaded your songs', // toast:songs_downloaded
+  unreadableLeftOutOne: '1 song could not be read and is not in the file.', // storage:unreadable_left_out_text, one
   leftOutOne: // storage:damaged_left_out_text, one
     '1 damaged song is not in the backup. You can restore it from the Backup page.',
 };
@@ -1917,6 +1920,15 @@ class Run {
         move.skipped.length === 1 && move.skipped[0].unreadable === true,
         JSON.stringify(move.skipped)
       );
+      this.check(
+        group,
+        'and gives it no id, as its record was never read: the entry is its key, place and unreadable alone',
+        move.skipped.length === 1 &&
+          !('id' in move.skipped[0]) &&
+          canonicalJson(Object.keys(move.skipped[0]).sort()) ===
+            canonicalJson(['key', 'position', 'unreadable']),
+        JSON.stringify(move.skipped)
+      );
       const others = v4.filter((song) => song.key !== lostKey);
       const wrongOrder = others.findIndex((song, index) => moved[index]?.fromV4 !== song.key);
       this.check(
@@ -2038,6 +2050,21 @@ class Run {
         group,
         'and without the song that cannot be read',
         !songsInFile.some((item) => item.id === lost.id || item.name === lost.name)
+      );
+      const handed = await this.waitForToast(page, WORDS.copyDownloadedHeading, 15_000);
+      const leftOut = await this.waitForToast(page, WORDS.leftOutHeading, 15_000);
+      await page.waitForTimeout(1000);
+      await this.screenshot(page, 'unreadable-copy-left-out');
+      const leftOutToasts = await this.toasts(page, WORDS.leftOutHeading);
+      this.check(
+        group,
+        `and says so once, after "${WORDS.copyDownloadedHeading}": "${WORDS.leftOutHeading}", "${WORDS.unreadableLeftOutOne}"`,
+        handed &&
+          leftOut &&
+          leftOutToasts.length === 1 &&
+          leftOutToasts[0].count === 1 &&
+          leftOutToasts[0].text === WORDS.unreadableLeftOutOne,
+        JSON.stringify(await page.evaluate(() => window.__upgradeSeen?.toasts ?? []))
       );
     } finally {
       await context.close();
