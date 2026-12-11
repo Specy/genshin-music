@@ -9,12 +9,13 @@
 // raw IndexedDB, never through the storage. Reads and writes are counted with a Dexie middleware
 // registered before the library opens. Anything that could hang is raced against a timer. A notes
 // record the browser can no longer read (F23) is made with test/unreadableRecord.ts.
-import {afterEach, describe, expect, it} from 'vite-plus/test'
+import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {APP_NAME} from './imports'
 import {gamesMeta} from '$lib/games/registry'
 import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions, type LibraryEvent} from '$core/Services/Database/dexieStorage'
 import type {IntegrityReport} from '$core/Services/Database/integrity'
 import {SongDamaged} from '$core/Services/Database/songStorage'
+import {UNREADABLE_KEY} from '$core/Services/Database/integrity'
 import {isUnreadable} from '$core/Services/Database/appDatabase'
 import {unreadableRecords} from './unreadableRecord'
 import {readFixture} from './golden'
@@ -403,5 +404,91 @@ describe('a song whose notes the browser can no longer read (F23)', () => {
         await later.songs.remove(id)
         expect(later.integrity.last!.damaged).toEqual([])
         expect(await later.songs.get(id)).toBeNull()
+    })
+
+    // Review of the cuts, F4: the damaged song's message sends the person to the Backup page, often
+    // in a page load of its own, where nothing had read the song yet.
+    describe('kept on the device for later page loads', () => {
+        const kept = async (name: string) => (await rawRead(name, ['meta'])).meta.find(record => record.key === UNREADABLE_KEY) ?? null
+
+        it('a later page load lists it from its start, before anything reads it, and so does its copy\'s summary', async () => {
+            const {built, later, id, name} = await unreadableNotes('unreadable-kept')
+            await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+            await within(later.settled(), 'the write of what was found')
+            expect(await kept(built.name)).toEqual({key: UNREADABLE_KEY, ids: [id]})
+            later.close()
+
+            const lost = unreadableRecords('songNotes', [id])
+            const third = library(built.name)
+            third.db.use(lost.middleware)
+            third.start()
+            await within(third.settled(), 'the third start')
+            expect(third.integrity.last!.damaged).toEqual([id])
+            expect(lost.failed()).toBe(0)
+            expect((await third.copy.summary()).damaged).toEqual([{id, name}])
+        })
+
+        it('the read that found it does not wait for the write, nor fail with it', async () => {
+            const {later, id} = await unreadableNotes('unreadable-kept-failing')
+            const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+            later.db.use({
+                stack: 'dbcore',
+                name: 'failing meta',
+                create: down => ({
+                    ...down,
+                    table(name: string) {
+                        const table = down.table(name)
+                        return name !== 'meta' ? table : {...table, mutate: () => Promise.reject(new Error('the disk is full'))}
+                    },
+                }),
+            })
+            // a later page load would need a reopen to use it: close and let the next call reopen
+            later.close()
+            await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+            expect(later.integrity.last!.damaged).toEqual([id])
+            await within(later.settled(), 'the failed write')
+            expect(errors).toHaveBeenCalled()
+        })
+
+        it('is taken out when the song reads whole, is written whole, is restored, is removed, or every song is', async () => {
+            const {built, later, id, lost} = await unreadableNotes('unreadable-kept-out')
+            const found = async () => {
+                lost.lose(true)
+                await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
+                await within(later.settled(), 'the write')
+                expect(await kept(built.name)).toEqual({key: UNREADABLE_KEY, ids: [id]})
+            }
+            const out = async (what: string) => {
+                await within(later.settled(), 'the write')
+                expect(await kept(built.name), what).toBeNull()
+            }
+
+            await found()
+            lost.lose(false)
+            const song = await later.songs.get(id)
+            await out('read whole')
+
+            await found()
+            await later.songs.put({...song!, id} as any)
+            await out('written whole')
+
+            await found()
+            expect(await later.copy.restoreDamaged(id)).toMatchObject({restored: true, id})
+            await out('restored')
+
+            await found()
+            await later.songs.remove(id)
+            await out('removed')
+
+            const other = (await later.songs.allInfo())[0].song.id
+            const otherLost = unreadableRecords('songNotes', [other])
+            later.close()
+            later.db.use(otherLost.middleware)
+            await expect(later.songs.get(other)).rejects.toBeInstanceOf(SongDamaged)
+            await within(later.settled(), 'the write')
+            expect(await kept(built.name)).toEqual({key: UNREADABLE_KEY, ids: [other]})
+            await later.songs.clear()
+            await out('every song removed')
+        })
     })
 })

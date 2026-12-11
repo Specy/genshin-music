@@ -11,9 +11,13 @@
 // A SONG WHOSE NOTES CAN NO LONGER BE READ (F23: the browser lost the file of a large value) is
 // damaged too, and the check cannot see it: it compares keys, and the key is still there (F24).
 // Reading every song's notes at each start to find one is what the split into two records avoids.
-// So a read that finds one tells the library's IntegrityKeeper, which keeps its id for the rest of
-// the page load and lists it with what the check found, until the song reads whole again or is
-// removed (dexieStorage.ts). The Backup page then lists it as any damaged song.
+// So a read that finds one tells the library's IntegrityKeeper, which lists it with what the check
+// found until the song reads whole again, is written whole or is removed (dexieStorage.ts). The
+// Backup page then lists it as any damaged song. Its id is also kept on the device, in `meta` under
+// UNREADABLE_KEY (one record, an array of ids), so that the next page load lists it too: the
+// damaged song's message sends the person to that page, often in a page load of its own. The
+// keeper starts each page load from that list (load), and tells the library every change to it,
+// which the library writes on its own time: a read that found a song never waits for it.
 //
 // ONE READ TRANSACTION over both stores reads their primary keys, and nothing else: a write of a
 // song is one transaction over both stores too, so the check sees each song whole or not at all,
@@ -22,7 +26,7 @@
 //
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build.
 import {cmp} from "dexie"
-import type {AppDatabase} from "./appDatabase"
+import type {AppDatabase, MetaRecord} from "./appDatabase"
 
 /** What one check found. */
 export type IntegrityReport = {
@@ -84,6 +88,56 @@ export async function checkIntegrity(db: AppDatabase): Promise<IntegrityReport> 
     return {damaged: damaged.map(key => key as string), orphanNotes: orphans.length, checkedAt: Date.now()}
 }
 
+// --- The songs found unreadable, kept on the device ---------------------------------------------
+
+/** The key in `meta` of the ids of the songs a read found unreadable (UnreadableRecord). */
+export const UNREADABLE_KEY = "unreadableSongs"
+
+/** The record under UNREADABLE_KEY. */
+export type UnreadableRecord = {key: typeof UNREADABLE_KEY, ids: string[]}
+
+/** A change to the kept ids: one found, one whole again or gone, or every song gone. */
+export type UnreadableChange = {readonly add: string} | {readonly remove: string} | {readonly clear: true}
+
+/** The ids a record under UNREADABLE_KEY holds; none for a record written by hand with anything else. */
+function idsIn(record: MetaRecord | undefined): string[] {
+    const ids = (record as {ids?: unknown} | undefined)?.ids
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== "") : []
+}
+
+/**
+ * The ids kept on the device of songs whose details are still stored, in one read transaction of
+ * `meta` and the details' keys (no record of a song is read).
+ */
+export function storedUnreadable(db: AppDatabase): Promise<string[]> {
+    return db.transaction("r", db.meta, db.songDetails, async () => {
+        const ids = idsIn(await db.meta.get(UNREADABLE_KEY))
+        if (ids.length === 0) return []
+        return await db.songDetails.where(":id").anyOf(ids).primaryKeys() as string[]
+    })
+}
+
+/**
+ * Writes one change to the kept ids, in one transaction of `meta` alone, over what it holds then:
+ * an id another tab keeps stays. No id left, no record.
+ */
+export function changeStoredUnreadable(db: AppDatabase, change: UnreadableChange): Promise<void> {
+    return db.transaction("rw", db.meta, async () => {
+        const record = await db.meta.get(UNREADABLE_KEY)
+        const before = idsIn(record)
+        let ids = before
+        if ("clear" in change) ids = []
+        else if ("add" in change) ids = before.includes(change.add) ? before : [...before, change.add]
+        else ids = before.filter(id => id !== change.remove)
+        if (ids === before && record !== undefined) return
+        if (ids.length === 0) {
+            if (record !== undefined) await db.meta.delete(UNREADABLE_KEY)
+            return
+        }
+        await db.meta.put({key: UNREADABLE_KEY, ids} satisfies UnreadableRecord)
+    })
+}
+
 /** `report` with the ids of `unreadable` among its damaged songs, in key order, each once. */
 function withUnreadable(report: IntegrityReport, unreadable: ReadonlySet<string>): IntegrityReport {
     const missing = [...unreadable].filter(id => !report.damaged.includes(id))
@@ -93,8 +147,9 @@ function withUnreadable(report: IntegrityReport, unreadable: ReadonlySet<string>
 
 /**
  * The last answer of the check in this page load, for the shell (task 2.7), and who wants to hear
- * of the next; with the songs whose notes a read found unreadable since the page loaded (the
- * file's header), which the check cannot see.
+ * of the next; with the songs whose notes a read found unreadable, in this page load or an earlier
+ * one (the file's header), which the check cannot see. `changed` hears every change to those, to
+ * keep them on the device.
  */
 export class IntegrityKeeper {
     /** The check's own last answer. */
@@ -103,6 +158,15 @@ export class IntegrityKeeper {
     #last: IntegrityReport | null = null
     readonly #unreadable = new Set<string>()
     readonly #listeners = new Set<(report: IntegrityReport) => void>()
+    /** Whether the kept ids were loaded (load). */
+    #loaded = false
+    /** Before the load: the songs read whole or removed, whose kept ids are not to be loaded. */
+    readonly #wholeBeforeLoad = new Set<string>()
+    /** Before the load: every song was removed. */
+    #clearedBeforeLoad = false
+
+    constructor(private readonly changed: (change: UnreadableChange) => void = () => {}) {
+    }
 
     /**
      * The last answer, with the songs found unreadable since the page loaded among its damaged
@@ -117,23 +181,54 @@ export class IntegrityKeeper {
         this.#tell()
     }
 
-    /** A read found the notes of the song `id` unreadable: it is damaged for the rest of the page load. */
+    /**
+     * The ids kept on the device (storedUnreadable), once per page load: listed from now on, but for
+     * a song read whole, written whole or removed before, whose id is taken out of what is kept.
+     */
+    load(ids: readonly string[]) {
+        if (this.#loaded) return
+        this.#loaded = true
+        for (const id of ids) {
+            if (this.#clearedBeforeLoad || this.#wholeBeforeLoad.has(id)) this.#change({remove: id})
+            else this.#unreadable.add(id)
+        }
+        this.#wholeBeforeLoad.clear()
+        this.#tell()
+    }
+
+    /** A read found the notes of the song `id` unreadable: it is damaged until it reads whole. */
     unreadable(id: string) {
+        this.#wholeBeforeLoad.delete(id)
         if (this.#unreadable.has(id)) return
         this.#unreadable.add(id)
+        this.#change({add: id})
         this.#tell()
     }
 
     /** The song `id` reads whole again, was written whole, or was removed: not unreadable any more. */
     readable(id: string) {
-        if (this.#unreadable.delete(id)) this.#tell()
+        if (!this.#loaded) this.#wholeBeforeLoad.add(id)
+        if (!this.#unreadable.delete(id)) return
+        this.#change({remove: id})
+        this.#tell()
     }
 
     /** Every song was removed. */
     cleared() {
-        if (this.#unreadable.size === 0) return
+        if (!this.#loaded) this.#clearedBeforeLoad = true
+        const had = this.#unreadable.size > 0
         this.#unreadable.clear()
-        this.#tell()
+        this.#change({clear: true})
+        if (had) this.#tell()
+    }
+
+    /** Tells `changed`, whose fault never reaches the read that found the change. */
+    #change(change: UnreadableChange) {
+        try {
+            this.changed(change)
+        } catch (error) {
+            console.error(error)
+        }
     }
 
     /** Calls `listener` with every later answer; the function it answers stops that. */

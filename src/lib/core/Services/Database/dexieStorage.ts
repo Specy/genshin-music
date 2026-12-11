@@ -34,7 +34,8 @@
 // integrity check (integrity.ts), then copies the v4 locales. The check only reports; the library keeps its last answer (`integrity.last`) and
 // tells `integrity` when it found anything. A song whose notes a read finds unreadable (F23) is
 // damaged too: `get` and `each` say so as for notes that are missing, and the library adds it to
-// `integrity.last` for the page load, until it reads whole again, is written whole (F24) or removed. `copy` reads the v4 copy, restores from it and makes the
+// `integrity.last` until it reads whole again, is written whole (F24) or removed. Its id is kept in
+// `meta` (integrity.ts, UNREADABLE_KEY) for later page loads, written after the read, never by it. `copy` reads the v4 copy, restores from it and makes the
 // file of it (legacyCopy.ts); `copy.summary()` and `copy.pieces()` do not wait for the move, and
 // read raw once an open has failed.
 //
@@ -59,7 +60,14 @@ import {
 } from "./songRecords"
 import {SongDamaged, StorageNewer} from "./songStorage"
 import {copyV4Locales, type LocaleDatabase, type LocaleRecord} from "./localeDatabase"
-import {checkIntegrity, IntegrityKeeper, type IntegrityReport} from "./integrity"
+import {
+    changeStoredUnreadable,
+    checkIntegrity,
+    IntegrityKeeper,
+    storedUnreadable,
+    type IntegrityReport,
+    type UnreadableChange,
+} from "./integrity"
 import {
     copyPieces,
     copySummary,
@@ -268,8 +276,12 @@ type CopyOptions = Pick<DexieLibraryOptions, "locales">
 
 class Core {
     readonly #told = new Map<ListName, number>()
-    /** The integrity check's last answer. */
-    readonly integrity = new IntegrityKeeper()
+    /** The integrity check's last answer, and the songs found unreadable (kept in `meta`). */
+    readonly integrity = new IntegrityKeeper(change => this.#keepUnreadable(change))
+    /** The writes of the kept unreadable ids, one after another. */
+    #keeping: Promise<void> = Promise.resolve()
+    /** The load of the kept unreadable ids, once per page load; null until it worked. */
+    #loading: Promise<void> | null = null
     /** The start's pass while it has not settled: what `settled()` waits for. */
     readonly #pending = new Set<Promise<void>>()
     #passStarted = false
@@ -356,8 +368,38 @@ class Core {
         }
     }
 
+    /**
+     * Writes one change to the unreadable ids kept in `meta`, after those before it, on its own
+     * time: the read or write that made it neither waits for it nor fails with it. A change made
+     * after the library was closed is not written.
+     */
+    #keepUnreadable(change: UnreadableChange) {
+        const write = this.#keeping.then(async () => {
+            if (this.#closed) return
+            await this.db.call(db => changeStoredUnreadable(db, change))
+        }).catch(error => {
+            if (!(error instanceof StorageNewer)) console.error("The songs found unreadable were not kept", error)
+        })
+        this.#keeping = write
+        this.#track(write)
+    }
+
+    /**
+     * Lists the unreadable ids kept on the device from an earlier page load (IntegrityKeeper.load),
+     * once the move is done, once per page load. Never rejects: a failed load is tried again by
+     * the next caller.
+     */
+    loadUnreadable(): Promise<void> {
+        this.#loading ??= this.db.call(storedUnreadable).then(ids => this.integrity.load(ids), error => {
+            this.#loading = null
+            if (!(error instanceof StorageNewer)) console.error("The songs found unreadable were not read", error)
+        })
+        return this.#loading
+    }
+
     /** The start's integrity check: kept as the last answer, and told when it found anything. Never rejects. */
     async #checkAtStart(): Promise<void> {
+        await this.loadUnreadable()
         try {
             const report = await this.db.call(checkIntegrity)
             this.integrity.set(report)
@@ -372,6 +414,7 @@ class Core {
     /** The integrity check run again, once the move is done; kept as the last answer, not told. */
     async checkIntegrity(): Promise<IntegrityReport> {
         const report = await this.songs(checkIntegrity)
+        await this.loadUnreadable()
         this.integrity.set(report)
         return this.integrity.last ?? report
     }
@@ -713,7 +756,8 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
     }
     const copy: LegacyCopy = {
         // The check run for the summary is kept, and the summary lists the unreadable songs too.
-        summary: () => copySummary(db, report => {
+        summary: () => copySummary(db, async report => {
+            await core.loadUnreadable()
             core.integrity.set(report)
             return core.integrity.last ?? report
         }),

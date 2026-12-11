@@ -253,7 +253,7 @@ export async function* copyPieces(db: AppDatabase): AsyncGenerator<CopyPiece> {
  */
 export async function copySummary(
     db: AppDatabase,
-    checked: (report: IntegrityReport) => IntegrityReport
+    checked: (report: IntegrityReport) => IntegrityReport | Promise<IntegrityReport>
 ): Promise<CopySummary> {
     const source = await openCopySource(db)
     try {
@@ -264,7 +264,7 @@ export async function copySummary(
         const skipped = skippedOf(move).length
         let damaged: DamagedSong[] | null = null
         if (source.read === "dexie" && move?.done === true) {
-            const report = checked(await db.call(checkIntegrity))
+            const report = await checked(await db.call(checkIntegrity))
             const ids = [...report.damaged]
             const details = ids.length === 0 ? [] : await db.call(database => database.songDetails.bulkGet(ids))
             damaged = ids.map((id, index) => ({id, name: nameIn(details[index]?.song)}))
