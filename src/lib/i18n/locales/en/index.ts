@@ -1855,11 +1855,11 @@ export const i18n_en = {
     // The account page's card for the Last Editor setting: whether a song the person downloads as
     // a file or shares by link names them as the last person who edited it. "Last editor" is the
     // person who last changed the song's notes.
-    last_editor_title: 'Your name on songs you edit',
-    last_editor_switch: 'Show me as the last editor',
+    last_editor_title: 'Song files and share links',
+    last_editor_switch: 'Credit me if I edited the song last',
     last_editor_description:
-      'Songs you download as a file or share by link say that you were the last to edit them.',
-    last_editor_error: 'Couldn’t change this setting. Try again.',
+      'Turn this off to leave out that credit when you download a song as a file or share it with a link.',
+    last_editor_error: 'Couldn’t save your choice. Try again.',
     // wait is as in rate_limited, such as "in 20 minutes".
     download_music_data_limited: "You've reached the hourly download limit. Try again {{wait}}.",
     // A session that expired while the page was open. The next control signs in again.
