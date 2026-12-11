@@ -1825,6 +1825,63 @@ With this section joined (commit `00debfd8`): `check` has 0 errors, lint is clea
 tests, Sky 6,501), and every browser case of task 2.9 passes again on a build of that code (131 checks per game in
 Chromium, 80 in Firefox).
 
+### Meeting the Library Receipt and the Last Editor (2026-12-11)
+
+While this branch was reviewed, beta gained ADR 0027: a song now says who it is by and who edited it (a Library
+Receipt in `library.receipt` and inside `publishedAs`, a Last Editor in `editedBy`, and `createdAt` and
+`updatedAt`), and the device remembers two things of its own in `localStorage` (who signed in here, and the
+moments of the edits made while nobody was signed in). Beta was merged into this branch (commit `d47e1bd1`).
+
+- **The merge itself:** one conflict, two imports side by side in `Song.svelte.ts`. The merged code checked with 0
+  errors before anything else was changed.
+- **Why so little:** the new fields are a song's own keys, and `split` sends every key that is no note field to the
+  light record. So they are stored, listed without the notes, and moved from the v4 stores as they are, with no
+  line written for them. Beta added no IndexedDB store, so the upgrade has none to lose (F1).
+- **Two names that look alike and are not:** `song.createdAt` and `song.updatedAt` are what the song says of
+  itself and travel with its file; `stored.createdAt` and `stored.writtenAt` are when this device's record was
+  made and written. The move, a restore and sync never touch the song's own.
+
+Three places where beta's code read what only this storage has, each fixed here and tested in
+`test/storageAuthorship.test.ts`:
+
+- **A damaged Download said "this song is damaged" with no press.** The Songs panel asks of every Download it
+  lists whether it is as it was Downloaded (`askUnedited`), which read the whole song; a damaged one rejected, the
+  rejection reached the shell's catch, which says a damaged song as a press that opened it, and the Downloads
+  after it were not asked about. A damaged song is now not known, as a song that is not stored: nothing is said,
+  and its menu offers no publishing. (The read was there before ADR 0027; the three reviews missed it.)
+- **A damaged song stopped the receipts from being brought up to date.** `refreshReceipts` read each whole song
+  for the one field the light record holds. It reads the light record now: no notes are read behind a listing, and
+  a damaged song gets its receipt as any other.
+- **A song the update left behind lost "Edited by you".** The record of signed-out edits is pruned of every moment
+  no listed song has, and a skipped song is in no list, so an hour later its moment was gone, and restored from
+  the Backup page it read as nobody's edit. Nothing is pruned while a song waits to be restored (the same list
+  that holds sync back), nor when that list cannot be counted. The count is asked before the songs are listed: it
+  waits for the move, and no song is skipped after it, so a 0 holds for that listing.
+
+In the tests:
+
+- **The fuzz test makes the new fields**, well formed and malformed, from a stream of choices of its own, so every
+  seed gives the library it gave before with these on top. A fault put in on purpose (`split` dropping
+  `updatedAt`) failed 29 of 80 seeds.
+- **Its two allowances are gone.** Both faults of the song model it found are fixed on beta (a name that is not
+  text; a tempo of 0 or a huge one), so properties 5 and 6 run on every song.
+- **`test/appStart.test.ts` waits up to 10 s for the music service**, not vi.waitFor's own second: the first open
+  imports the demo service, about 0.7 s alone and more than a second in a full run.
+
+Known and left:
+
+- A song the person chose to continue without (`left`) is not counted: its moment is pruned, and a copy of it
+  downloaded and imported later reads as nobody's edit.
+- `askUnedited` still reads a whole song to fingerprint its notes, once per Download per session. The fingerprint
+  belongs in `derived` (phase 5, item 4), keyed by `stored.revision`; then nothing behind a listing reads notes.
+- The browser script of 2.9 ran against the build before ADR 0027. Before this reaches Beta it should run again
+  from a build of today's beta, whose songs carry receipts and the new fields.
+- The 11 translations were complete on beta and lack this branch's strings again (49 to 76 each).
+
+With this section joined: `check` has 0 errors, lint is clean, and both suites pass (Genshin 6,778 tests, Sky
+6,774; the song format package 338). `test/musicSwitch.test.ts`'s first test to start the switch got the 30 s
+limit `musicDemo` has, after it ran past 5 s in one full run. No browser case of 2.9 was run on this code.
+
 ## Phase 3: other tabs see changes
 
 - Subscribe to Dexie's `storagemutated` in `SongsStore` and `FoldersStore`: a write from another tab refreshes the
