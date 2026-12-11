@@ -4,7 +4,7 @@
 //
 // Since task 2.11 of the plan (docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md)
 // it is the Dexie library, handed out with its own type: the App's start calls `start()`, Try again
-// `retry()`, sign-out waits for `purged()`, and the backup and error pages read `copy` and
+// `retry()`, and the backup and error pages read `copy` and
 // `integrity`. Making it opens nothing: the database is opened by `start()` or the first call, so
 // the server can render pages with no IndexedDB.
 import {APP_NAME} from "$core/legacyConfig"

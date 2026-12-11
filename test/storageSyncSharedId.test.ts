@@ -181,7 +181,7 @@ describe('what the build before the move read and wrote under a shared id', () =
         expect(idOfKey(pair.storedSecond._id)).toBe(reversedId)
         expect(idOfKey('zz-reversed-first')).not.toBe(reversedId)
         expect((await library.songs.get(reversedId))?.name).toBe('Reversed, stored second')
-        await library.purged()
+        await library.settled()
     })
 
     it.each(BUILDS)('%s: a deletion under a shared id removed both records', async build => {
@@ -345,7 +345,7 @@ async function sharedIdCase(build: OldBuild, state: State) {
     fresh.engine.stop()
 
     engine.stop()
-    await library.purged()
+    await library.settled()
 }
 
 describe.each(BUILDS)('a Synced Song that shared its id, updated from %s', build => {

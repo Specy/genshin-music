@@ -867,44 +867,55 @@ async function runLibrary(seed: number, library: V4Library): Promise<string[]> {
 
 /**
  * 10. Songs deleted by hand (nothing asked of the copy), by sync (`fromCopyToo`), and maybe every
- * song cleared with `copyToo`, at random, in a page load closed at a random point (some removals
- * from the copy cut before their own step, the rest left to run or not); then the next start. The
- * copy then holds every v4 song but those removed by sync, or none after a clear with `copyToo`:
- * nothing is removed that was not asked for, and what was asked for is gone (D2, R1, R18).
+ * song cleared with `copyToo`, at random, the page closed right after some of them. As the last
+ * deletion answers, with no later step and no next start, the copy holds every v4 song but those
+ * removed by sync, or none after a clear with `copyToo`: nothing is removed that was not asked for,
+ * and what was asked for is gone (D2, R1; cut 1 of 2026-12-11: one transaction). A next start
+ * changes nothing of it.
  */
 async function copyRemoval(findings: Findings, choose: Random, stores: Stores) {
     await findings.check('10, removal from the copy', async () => {
         const factory = new IDBFactory()
         const keys = await writeV4(factory, NAME, stores)
-        let cut = false
-        const first = dexieLibrary(factory, {beforeCopyRemoval: () => (cut ? never() : undefined)})
-        await within(first.move.moved(), 'the move')
-        const db = await within(first.db.opened(), 'the open')
+        let page = dexieLibrary(factory)
+        await within(page.move.moved(), 'the move')
+        const db = await within(page.db.opened(), 'the open')
         const details = await within(db.songDetails.toArray(), 'the details')
         const asked: IDBValidKey[] = []
+        /** The page is closed as the deletion answers, and the next one goes on. */
+        const closeAndOpen = () => {
+            page.close()
+            page = dexieLibrary(factory)
+        }
         for (const record of details) {
             const what = choose.pick(['hand', 'sync', 'none', 'none'] as const)
             if (what === 'none') continue
-            cut = choose.chance(0.3)
+            const closes = choose.chance(0.3)
             if (what === 'sync') asked.push(record.stored.fromV4!)
-            await within(first.songs.remove(record.id, what === 'sync' ? {fromCopyToo: true} : {}), 'the deletion')
+            await within(page.songs.remove(record.id, what === 'sync' ? {fromCopyToo: true} : {}), 'the deletion')
+            if (closes) closeAndOpen()
         }
         const cleared = choose.chance(0.15)
         if (cleared) {
-            cut = choose.chance(0.5)
-            await within(first.songs.clear({copyToo: true}), 'the clear')
+            const closes = choose.chance(0.5)
+            await within(page.songs.clear({copyToo: true}), 'the clear')
+            if (closes) closeAndOpen()
         }
         // The page closes now, or a moment later.
         if (choose.chance(0.5)) await new Promise(resolve => setTimeout(resolve, choose.int(5)))
-        first.close()
+        page.close()
 
+        const expected = cleared ? [] : keys.songs.filter(key => !asked.some(each => sameKey(each, key)))
+        const expectCopy = async (when: string) => {
+            const left = (await within(rawRead(factory, NAME, ['songs']), 'the copy')).songs.map(record => record._id)
+            expect(left.length, `the songs in the copy, ${when}`).toBe(expected.length)
+            for (const key of expected) expect(left.some(each => sameKey(each, key)), `the copy keeps ${keyText(key)}, ${when}`).toBe(true)
+        }
+        await expectCopy('as the last deletion answered')
         const next = dexieLibrary(factory)
         next.start()
-        await within(next.purged(), 'the next start\'s pass')
-        const left = (await within(rawRead(factory, NAME, ['songs']), 'the copy')).songs.map(record => record._id)
-        const expected = cleared ? [] : keys.songs.filter(key => !asked.some(each => sameKey(each, key)))
-        expect(left.length, 'the songs in the copy').toBe(expected.length)
-        for (const key of expected) expect(left.some(each => sameKey(each, key)), `the copy keeps ${keyText(key)}`).toBe(true)
+        await within(next.settled(), 'the next start\'s pass')
+        await expectCopy('after the next start')
         next.close()
     })
 }
@@ -1089,7 +1100,7 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
             await until(() => moved || stopped || failedTimes > retried, `page load ${load} to finish, stop or fail`)
             if (moved) {
                 checkEvents()
-                await within(page.purged(), 'the start\'s pass')
+                await within(page.settled(), 'the start\'s pass')
                 page.close()
                 return {factory, violations, loads: load + 1}
             }
@@ -1161,7 +1172,7 @@ async function interruptions(
                 const leftOut: IDBValidKey[] = []
                 for await (const piece of lib.copy.pieces()) if (piece.json === null) leftOut.push(piece.key)
                 expect(leftOut.some(key => sameKey(key, bad))).toBe(true)
-                await within(lib.purged(), 'the start\'s pass')
+                await within(lib.settled(), 'the start\'s pass')
                 lib.close()
             })
         }

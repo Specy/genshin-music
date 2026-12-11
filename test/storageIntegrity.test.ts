@@ -166,7 +166,7 @@ async function moved(label: string) {
     const target = library(built.name, {onEvent: event => events.push(event)})
     const counted = instrument(target)
     target.start()
-    await within(target.purged(), 'the move and the start\'s pass')
+    await within(target.settled(), 'the move and the start\'s pass')
     return {built, target, counted, events}
 }
 
@@ -201,7 +201,7 @@ describe('the integrity check', () => {
         await within(reached.promise, 'the move\'s fourth step')
         expect(target.integrity.last).toBeNull()
         held.open()
-        await within(target.purged(), 'the start\'s pass')
+        await within(target.settled(), 'the start\'s pass')
         expect(clean(target.integrity.last)).toEqual({damaged: [], orphanNotes: 0})
         expect(target.integrity.last!.checkedAt).toBeGreaterThan(0)
         expect(heard).toEqual([target.integrity.last])
@@ -264,7 +264,7 @@ describe('the integrity check', () => {
         const events: LibraryEvent[] = []
         const next = library(first.built.name, {onEvent: event => events.push(event)})
         next.start()
-        await within(next.purged(), 'the start\'s pass')
+        await within(next.settled(), 'the start\'s pass')
         expect(clean(next.integrity.last)).toEqual({damaged: [damagedId], orphanNotes: 1})
         expect(events.filter(event => event.type === 'integrity')).toEqual([{type: 'integrity', damaged: 1, orphanNotes: 1}])
         await within(next.integrity.check(), 'the check again')

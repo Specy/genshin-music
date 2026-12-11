@@ -3,7 +3,8 @@
 // 2026-12-09-local-song-storage-implementation.md, task 2.6, and "What the reviews changed", 10, 11
 // and 18). It holds players' songs: read the plan's task before changing anything here.
 //
-// R1: NOTHING HERE WRITES OR DELETES A V4 RECORD. Only copyRemoval.ts ever does, for D2.
+// R1: NOTHING HERE WRITES OR DELETES A V4 RECORD. Only a deletion that must leave the copy too
+// ever does, in its own transaction (dexieStorage.ts, DELETION), for D2.
 //
 // READING THE COPY, one record at a time, never a whole store in one array (the keys are read
 // first, then each record on its own):
@@ -31,7 +32,6 @@
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build; the game
 // and the known games are passed in.
 import {isUnreadable, type AppDatabase} from "./appDatabase"
-import {isKey} from "./copyRemoval"
 import {checkIntegrity, type IntegrityReport} from "./integrity"
 import {MOVE_KEY, v4SongParts, type MoveRecord, type SkippedSong} from "./moveFromV4"
 import {openRawReader, type RawReader} from "./rawReader"
@@ -114,6 +114,16 @@ export type LegacyCopy = {
      * was written since the move (restoreDamaged), then checks the library again. Waits for the move.
      */
     restoreDamaged(id: string): Promise<Restored>
+}
+
+/** Whether `value` is a key IndexedDB takes (F16: a record written by hand may hold anything). */
+export function isKey(value: unknown): value is IDBValidKey {
+    try {
+        indexedDB.cmp(value, value)
+        return true
+    } catch {
+        return false
+    }
 }
 
 function notRestored(reason: NotRestored): Restored {
@@ -338,14 +348,13 @@ function skippedOf(move: MoveRecord | undefined): SkippedSong[] {
 }
 
 /**
- * The v4 songs store was emptied ("Delete all"): no skipped song is left in it, so none is counted
- * any more. One transaction over `meta`.
+ * The v4 songs store is being emptied ("Delete all"): no skipped song is left in it, so none is
+ * counted any more. Call it inside the transaction that empties the store, which must take `meta`:
+ * it awaits only Dexie calls (R3).
  */
-export function forgetSkippedSongs(db: AppDatabase): Promise<void> {
-    return db.transaction("rw", db.meta, async () => {
-        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-        if (move === undefined || skippedOf(move).length === 0) return
-        move.skipped = []
-        await db.meta.put(move)
-    })
+export async function forgetSkippedSongs(db: AppDatabase): Promise<void> {
+    const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
+    if (move === undefined || skippedOf(move).length === 0) return
+    move.skipped = []
+    await db.meta.put(move)
 }

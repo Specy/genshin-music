@@ -95,16 +95,6 @@ export function storageUsageEvents(event: LibraryEvent): StorageUsageEvent[] {
       ];
     case 'restored':
       return [{ name: 'app.storage.restore', extra: { detail: event.from, value: 1 } }];
-    case 'copyUnremoved':
-      return [
-        {
-          name: 'app.storage.copy.unremoved',
-          extra: { value: event.records, value2: event.stores },
-        },
-      ];
-    case 'copyFailed':
-      // Logged where it happens; what is left after a start's retry is copy.unremoved.
-      return [];
   }
 }
 

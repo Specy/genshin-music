@@ -363,6 +363,6 @@ describe('over the App\'s own library', () => {
         expect(engine.state.songs.get(songC)?.status).toBe('up-to-date')
         stopListening()
         engine.stop()
-        await library.purged()
+        await library.settled()
     })
 })

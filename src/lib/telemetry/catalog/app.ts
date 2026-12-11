@@ -104,8 +104,6 @@ export const APP_EVENTS = [
   'app.storage.integrity',
   /** A list was read with records whose place in it is not a number, once per count a page load; detail = songs, folders or themes, value = how many. */
   'app.storage.order.invalid',
-  /** One song is restored from the old storage's copy; detail = damaged or skipped, value = 1. */
+  /** One damaged song is restored from the old storage's copy; detail = damaged, value = 1. */
   'app.storage.restore',
-  /** After a start's retry, what is still waiting to be removed from the old storage's copy; value = records, value2 = stores to empty. */
-  'app.storage.copy.unremoved',
 ] as const;

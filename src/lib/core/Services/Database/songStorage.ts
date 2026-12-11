@@ -54,11 +54,11 @@ export interface SongStorage {
      */
     patch(id: Id, change: (song: LightSong) => LightSong | undefined): Promise<boolean>
     /**
-     * Removes the song. With `fromCopyToo`, the v4 record it was moved from is removed afterwards, in a step
-     * of its own that cannot fail the removal (D2, R18).
+     * Removes the song. With `fromCopyToo`, the v4 record it was moved from is removed with it, in
+     * the same transaction: both go or neither does (D2; dexieStorage.ts, DELETION).
      */
     remove(id: Id, options?: RemoveOptions): Promise<void>
-    /** Removes every song. With `copyToo`, the v4 store is emptied afterwards, in the same way (D2, R18). */
+    /** Removes every song. With `copyToo`, the v4 store is emptied with them, in the same transaction (D2). */
     clear(options?: ClearOptions): Promise<void>
     /**
      * Visits every whole song in list order, one in memory at a time. Not one transaction. A damaged song
@@ -233,7 +233,7 @@ export class SongDamaged extends Error {
 
 /**
  * The storages of the database `databaseName`, through Dexie (dexieStorage.ts), with what the App's
- * start and its pages need beside them (`start()`, `purged()`, the move, the integrity check, the v4
+ * start and its pages need beside them (`start()`, `settled()`, the move, the integrity check, the v4
  * copy). Nothing is opened until `start()` or the first call.
  */
 export function openLibrary(databaseName: string, options: DexieLibraryOptions): DexieLibrary {

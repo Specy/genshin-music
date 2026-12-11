@@ -104,7 +104,7 @@ describe('sync after the move', () => {
         await engine.start()
         expect(engine.state.session.kind).toBe('signed-in')
         await engine.syncNow()
-        await library.purged()
+        await library.settled()
         const calls = standIn.calls.slice(callsBefore)
 
         // The keeper: still the Synced Song, unchanged on the device, in the Account and in sync's memory.

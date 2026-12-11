@@ -139,8 +139,6 @@ describe('each library event', () => {
         {type: 'integrity', damaged: 2, orphanNotes: 1},
         {type: 'invalidOrder', list: 'folders', records: 4},
         {type: 'restored', from: 'damaged'},
-        {type: 'restored', from: 'skipped'},
-        {type: 'copyUnremoved', records: 5, stores: 1},
     ]
 
     it('is sent as Usage Events the Collector keeps, with the numbers and words the catalogue says', () => {
@@ -157,13 +155,7 @@ describe('each library event', () => {
             {name: 'app.storage.integrity', extra: {value: 2, value2: 1}},
             {name: 'app.storage.order.invalid', extra: {detail: 'folders', value: 4}},
             {name: 'app.storage.restore', extra: {detail: 'damaged', value: 1}},
-            {name: 'app.storage.restore', extra: {detail: 'skipped', value: 1}},
-            {name: 'app.storage.copy.unremoved', extra: {value: 5, value2: 1}},
         ])
-    })
-
-    it('a failed step of the removal from the copy is only logged: what is left is copy.unremoved', () => {
-        expect(storageUsageEvents({type: 'copyFailed', step: 'remove', list: 'songs', name: 'UnknownError'})).toEqual([])
     })
 
     it('an error\'s name is a word, or `unknown`; a full disk is `quotaexceedederror` whichever way it came', () => {
@@ -191,7 +183,7 @@ describe('from a library on the v4 fixture', () => {
                 ? Promise.reject(new Error('this song cannot be copied'))
                 : next())
         target.start()
-        await within(target.purged(), 'the move and the start\'s pass')
+        await within(target.settled(), 'the move and the start\'s pass')
         const record = (await target.move.record())!
 
         expect(named(sent, 'app.storage.move.started')).toEqual([{name: 'app.storage.move.started', extra: {value: built.songs.length}}])
@@ -216,7 +208,7 @@ describe('from a library on the v4 fixture', () => {
         const again: Sent[] = []
         const next = library(built.name, again)
         next.start()
-        await within(next.purged(), 'the next start')
+        await within(next.settled(), 'the next start')
         expect(again).toEqual([])
 
         expectKept(sent)
@@ -227,7 +219,7 @@ describe('from a library on the v4 fixture', () => {
         const built = await buildV4Database(freshV4Name('telemetry-integrity'))
         const first = library(built.name, [])
         first.start()
-        await within(first.purged(), 'the move')
+        await within(first.settled(), 'the move')
         const songs = await first.songs.allInfo()
         const damaged = songs.find(info => sameKey(info.stored.fromV4, built.versions.composedV5._id))!.song.id
         const misplaced = songs.find(info => sameKey(info.stored.fromV4, built.versions.recordedV4._id))!.song.id
@@ -238,7 +230,7 @@ describe('from a library on the v4 fixture', () => {
         const sent: Sent[] = []
         const target = library(built.name, sent)
         target.start()
-        await within(target.purged(), 'the start\'s pass')
+        await within(target.settled(), 'the start\'s pass')
         expect(sent).toEqual([{name: 'app.storage.integrity', extra: {value: 1, value2: 0}}])
 
         await target.songs.allInfo()
@@ -251,31 +243,6 @@ describe('from a library on the v4 fixture', () => {
         expect(named(sent, 'app.storage.restore')).toEqual([{name: 'app.storage.restore', extra: {detail: 'damaged', value: 1}}])
         expectKept(sent)
         expectNoSongs(sent, built)
-    })
-
-    it('what is still to be removed from the copy after a start\'s retry: copy.unremoved once', async () => {
-        const built = await buildV4Database(freshV4Name('telemetry-unremoved'))
-        const failingV4 = (table: string) => table === 'songs' || table === 'folders'
-        const failing: Intercept = (table, _request, next) => failingV4(table)
-            ? Promise.reject(new DOMException(`${table} cannot be written`, 'UnknownError'))
-            : next()
-        const first = library(built.name, [], failing)
-        first.start()
-        await within(first.purged(), 'the move')
-        for (const v4 of [built.versions.composedV1, built.versions.recordedV2]) {
-            const info = (await first.songs.allInfo()).find(each => sameKey(each.stored.fromV4, v4._id))!
-            await first.songs.remove(info.song.id, {fromCopyToo: true})
-        }
-        await first.folders.clear({copyToo: true})
-        await within(first.purged(), 'the removals')
-        first.close()
-
-        const sent: Sent[] = []
-        const target = library(built.name, sent, failing)
-        target.start()
-        await within(target.purged(), 'the start\'s pass')
-        expect(sent).toEqual([{name: 'app.storage.copy.unremoved', extra: {value: 2, value2: 1}}])
-        expectKept(sent)
     })
 
     it('a full disk at a song\'s commit (F19): move.failed once with quotaexceedederror, and the shell\'s failed state with it too', async () => {
@@ -413,7 +380,7 @@ describe('the App', () => {
             telemetry.setSinks([capture])
             try {
                 app.start()
-                await within(app.purged(), 'the App\'s move')
+                await within(app.settled(), 'the App\'s move')
                 expect(named(sent, 'app.storage.move.started')).toEqual([{name: 'app.storage.move.started', extra: {value: built.songs.length}}])
                 expect(named(sent, 'app.storage.move.finished')).toHaveLength(1)
                 expect(named(sent, 'app.storage.move.visits')).toHaveLength(1)

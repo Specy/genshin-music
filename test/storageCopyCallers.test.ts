@@ -1,7 +1,9 @@
 // Who removes from the v4 copy, and who does not (plan docs/superpowers/plans/
-// 2026-12-09-local-song-storage-implementation.md, D2, R18, and the callers of task 2.6, built in
-// task 2.11). What sync removes from the device (at sign-out) and what "Delete all" removes is
-// removed from the copy too; what the person deletes by hand stays in it, until the copy is emptied.
+// 2026-12-09-local-song-storage-implementation.md, D2, and the callers of task 2.6, built in task
+// 2.11). What sync removes from the device (at sign-out) and what "Delete all" removes is removed
+// from the copy too, in the same transaction (2026-12-11-local-song-storage-cuts.md, cut 1): the
+// copy has let go of it as the caller answers, and nothing is waited for here. What the person
+// deletes by hand stays in it, until the copy is emptied.
 //
 // Each test runs on a device of its own (test/appDevice.ts) holding the v4 database the zangodb
 // build left (test/storageV4Fixture.ts), with the App's modules loaded anew over it: the App's own
@@ -106,7 +108,7 @@ describe('sign-out', () => {
         now += 1000
 
         const store = new AccountStore({get state() { return engine.state }, engine})
-        // Its "done" waits for the copy (library.purged()): nothing is awaited after it here.
+        // Each removal lets go of the copy in its own transaction: nothing is awaited after it here.
         expect(await store.signOut()).toEqual({kind: 'signed-out', kept: []})
 
         const songsLeft = await ids(parts, 'songs')
@@ -131,7 +133,6 @@ describe('sign-out', () => {
             expect(has(folderCopy, key), id).toBe(true)
         }
         // Nothing is left to remove from the copy.
-        await library.purged()
         expect(await copyKeys(parts, 'songs')).toEqual(songCopy)
         engine.stop()
     })
@@ -144,7 +145,6 @@ describe('a deletion by hand', () => {
         const before = await moved(parts, 'songs')
         const id = v4.versions.composedV4.id as string
         expect(await songsStore.removeAsked(id, 'Composed v4', async () => true)).toBe(true)
-        await library.purged()
         expect(await ids(parts, 'songs')).not.toContain(id)
         expect(has(await copyKeys(parts, 'songs'), before.get(id)!)).toBe(true)
         expect(await copyKeys(parts, 'songs')).toHaveLength(v4.songs.length)
@@ -163,7 +163,6 @@ describe('a deletion by hand', () => {
         await folderStore.removeFolder(folder)
         const themeId = v4.special.theme.id as string
         await themeStore.removeThemeById(themeId)
-        await library.purged()
 
         expect(await ids(parts, 'songs')).toEqual(expect.not.arrayContaining(songIds))
         expect(await ids(parts, 'folders')).not.toContain(folderId)
@@ -189,7 +188,6 @@ describe('"Delete all"', () => {
         await songsStore._DANGEROUS_CLEAR_ALL_SONGS()
         await folderStore._DANGEROUS_CLEAR_ALL_FOLDERS()
         await themeStore._DANGEROUS_CLEAR_ALL_THEMES()
-        await library.purged()
 
         for (const list of ['songs', 'folders', 'themes'] as const) {
             expect(await ids(parts, list), list).toEqual([])

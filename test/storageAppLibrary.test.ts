@@ -3,7 +3,7 @@
 // the build's database and game, making it opens nothing, its events go to one listener that can be
 // replaced, the App's start waits for `ready` (onceReady) before sync and the survey, Try again runs
 // the library's own failed work again, and a sign-out is done once the copy has let go of what it
-// removed (library.purged()).
+// removed (library.settled()).
 //
 // Each test that needs the App's library runs on a device of its own (test/appDevice.ts).
 import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
@@ -40,7 +40,7 @@ describe('the build\'s library (library.ts)', () => {
         const {library} = await here.load(() => import('$core/Services/library'))
         expect(library.name).toBe(storageNameOf(APP_NAME))
         expect(library.game).toBe(APP_NAME)
-        for (const part of ['start', 'retry', 'purged', 'close'] as const) expect(typeof library[part], part).toBe('function')
+        for (const part of ['start', 'retry', 'settled', 'close'] as const) expect(typeof library[part], part).toBe('function')
         for (const part of ['move', 'copy', 'integrity', 'db'] as const) expect(library[part], part).toBeTruthy()
         // Imported, never called: no database (the server renders pages with no IndexedDB).
         expect(await databaseNames(here.factory)).toEqual([])
@@ -76,7 +76,7 @@ describe('the build\'s library (library.ts)', () => {
         hearLibraryEvents(second)
         library.start()
         await libraryReady()
-        await library.purged()
+        await library.settled()
         expect(first).not.toHaveBeenCalled()
         const types = second.mock.calls.map(([event]) => event.type)
         expect(types).toContain('started')
@@ -219,35 +219,16 @@ describe('Try again', () => {
 })
 
 describe('sign-out', () => {
-    it('is done only once the library has let go of what it removed from the copy (purged)', async () => {
+    it('is done as the engine answers: nothing of the copy is waited for (a removal lets go of it in its own transaction)', async () => {
         const here = onDevice()
         const {library} = await here.load(() => import('$core/Services/library'))
         const {AccountStore} = await here.load(() => import('$stores/AccountStore.svelte'))
-        let release = () => {}
-        const purged = vi.spyOn(library, 'purged').mockImplementation(() => new Promise<void>(resolve => {
-            release = resolve
-        }))
+        // The start's pass never settling holds no sign-out.
+        const settled = vi.spyOn(library, 'settled').mockImplementation(() => new Promise<void>(() => {}))
         const engine = {signOut: vi.fn(async () => ({kind: 'signed-out', kept: []})), finishSignOut: vi.fn(async () => ({kind: 'signed-out', kept: []}))}
         const store = new AccountStore({state: SIGNED_OUT_STATE, engine: engine as any})
-        let done = false
-        const signingOut = store.signOut().then(outcome => {
-            done = true
-            return outcome
-        })
-        await vi.waitFor(() => expect(purged).toHaveBeenCalledTimes(1))
-        await new Promise(resolve => setTimeout(resolve, 20))
-        expect(done).toBe(false)
-        release()
-        expect(await signingOut).toEqual({kind: 'signed-out', kept: []})
-
-        done = false
-        const finishing = store.finishSignOut(true).then(outcome => {
-            done = true
-            return outcome
-        })
-        await vi.waitFor(() => expect(purged).toHaveBeenCalledTimes(2))
-        expect(done).toBe(false)
-        release()
-        expect(await finishing).toEqual({kind: 'signed-out', kept: []})
+        expect(await store.signOut()).toEqual({kind: 'signed-out', kept: []})
+        expect(await store.finishSignOut(true)).toEqual({kind: 'signed-out', kept: []})
+        expect(settled).not.toHaveBeenCalled()
     })
 })

@@ -4,7 +4,8 @@
 // transaction per write, reads that never touch the notes, damaged songs, orders that are not
 // numbers, waiting for the open and the move (R17), the database closed under it (F15), two
 // libraries at once, the v4 fixture read through it as the zangodb build read it, and the removal
-// from the v4 copy of what a deletion removed (D2, R18; copyRemoval.ts), which never blocks it.
+// from the v4 copy of what a deletion removed, in the deletion's own transaction (D2; cut 1 of
+// docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md).
 //
 // How it runs, as test/storageMove.test.ts: fake-indexeddb (test/setup.ts) is the global IndexedDB,
 // every test opens its libraries under names of its own (freshV4Name), and every library is closed
@@ -18,6 +19,7 @@ import {afterEach, describe, expect, it} from 'vite-plus/test'
 import Dexie from 'dexie'
 import {forceCloseDatabase, IDBFactory, IDBKeyRange as FakeIDBKeyRange} from 'fake-indexeddb'
 import {APP_NAME} from './imports'
+import {unreadableRecords} from './unreadableRecord'
 import {gamesMeta} from '$lib/games/registry'
 import {storageNameOf} from '$lib/music/demoChoice'
 import {SCHEMA} from '$core/Services/Database/appDatabase'
@@ -361,7 +363,7 @@ describe('one transaction per write', () => {
         expect(await rawRead(name, SONG_STORES)).toStrictEqual(before)
     })
 
-    it('a deletion is one transaction over the library\'s own stores; the copy and `meta` are written in others (R18)', async () => {
+    it('a deletion is one transaction: over the library\'s own stores, and with it the v4 store when it must leave the copy too (D6)', async () => {
         const built = await buildV4Database(freshV4Name('tx-deletion'))
         const target = library(built.name)
         const byTransaction = new Map<unknown, Set<string>>()
@@ -383,19 +385,19 @@ describe('one transaction per write', () => {
         await target.folders.clear({copyToo: true})
         await target.themes.remove(theme.id, {fromCopyToo: true})
         await target.themes.clear({copyToo: true})
-        await within(target.purged(), 'the removal from the copy')
         const written = [...byTransaction.values()].map(tables => [...tables].sort())
-        const own = ['songDetails', 'songNotes', 'folderRecords', 'themeRecords']
-        const deletions = written.filter(tables => tables.some(table => own.includes(table)))
-        // seven deletions, each over its own stores and nothing else
-        expect(deletions).toEqual([
-            ['songDetails', 'songNotes'], ['songDetails', 'songNotes'], ['songDetails', 'songNotes'],
-            ['folderRecords'], ['folderRecords'], ['themeRecords'], ['themeRecords'],
+        // Seven deletions and nothing else: each one transaction, which takes the v4 store only when
+        // the deletion must leave the copy too. (`meta` is read by the emptying of the songs, which
+        // writes it only when a skipped song was counted: none here.)
+        expect(written).toEqual([
+            ['songDetails', 'songNotes'],
+            ['songDetails', 'songNotes', 'songs'],
+            ['songDetails', 'songNotes', 'songs'],
+            ['folderRecords', 'folders'],
+            ['folderRecords', 'folders'],
+            ['themeRecords', 'themes'],
+            ['themeRecords', 'themes'],
         ])
-        // and the copy written apart from them, with `meta`
-        for (const tables of written.filter(each => !deletions.includes(each))) {
-            expect(tables.every(table => ['meta', 'songs', 'folders', 'themes'].includes(table)), tables.join()).toBe(true)
-        }
         const read = await rawRead(built.name, V4_STORES)
         expect(read).toMatchObject({songs: [], folders: [], themes: []})
         expect(read.translation).toStrictEqual(inKeyOrder(built.translation))
@@ -726,28 +728,21 @@ describe('the v4 fixture, moved and read through the library, is what the zangod
     })
 })
 
-describe('removal from the v4 copy never blocks a deletion (D2, R18)', () => {
-    const never = () => new Promise<void>(() => {})
+describe('what a deletion removes from the v4 copy (D2), in its own transaction', () => {
+    // docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, cut 1 (D6): the deletion and the
+    // removal from the copy are one transaction. Both happen or neither does, nothing is noted in
+    // `meta`, and nothing is left for a later start.
 
-    /** A library on a new v4 fixture, moved, with writes to `failing`'s tables made to fail, and what it told. */
-    async function moved(label: string, options: Partial<DexieLibraryOptions> = {}, name?: string, failingFirst: string[] = []) {
-        const built = name === undefined ? await buildV4Database(freshV4Name(label)) : null
-        const events: LibraryEvent[] = []
-        const target = library(name ?? built!.name, {onEvent: event => events.push(event), ...options})
-        const failing = new Set<string>(failingFirst)
+    /** A library on a new v4 fixture, moved, with writes to `failing`'s tables made to fail. */
+    async function moved(label: string) {
+        const built = await buildV4Database(freshV4Name(label))
+        const target = library(built.name)
+        const failing = new Set<string>()
         instrument(target, (table, _request, next) => failing.has(table)
             ? Promise.reject(new DOMException(`${table} cannot be written`, 'UnknownError'))
             : next())
         await within(target.songs.allInfo(), 'the move')
-        return {built: built!, target, failing, events}
-    }
-
-    /** The library of the next page load on the same database: started, its pass settled. */
-    async function nextStart(name: string, failing: string[] = []) {
-        const next = await moved('', {}, name, failing)
-        next.target.start()
-        await within(next.target.purged(), 'the start\'s pass')
-        return next
+        return {built, target, failing}
     }
 
     /** The song moved from the v4 record `v4`, as the library lists it. */
@@ -757,12 +752,9 @@ describe('removal from the v4 copy never blocks a deletion (D2, R18)', () => {
         return found
     }
 
-    async function metaOf(name: string): Promise<Record<string, AnyRecord>> {
-        const {meta} = await rawRead(name, ['meta'])
-        return Object.fromEntries(meta.map(record => [record.key, record]))
+    async function metaKeys(name: string): Promise<unknown[]> {
+        return (await rawRead(name, ['meta'])).meta.map(record => record.key)
     }
-
-    const keysEqual = (a: IDBValidKey[], b: IDBValidKey[]) => a.length === b.length && a.every((key, index) => indexedDB.cmp(key, b[index]) === 0)
 
     /** The v4 stores are the fixture's, record for record, but for the records named in `removed`. */
     async function expectCopy(built: V4Database, removed: Partial<Record<'songs' | 'folders' | 'themes', V4Record[] | 'all'>> = {}) {
@@ -774,389 +766,139 @@ describe('removal from the v4 copy never blocks a deletion (D2, R18)', () => {
         }
     }
 
-    it('remove with fromCopyToo removes the song, then its v4 record, and nothing else of the copy', async () => {
-        const {built, target, events} = await moved('copy-remove')
+    it('remove with fromCopyToo removes the song and its v4 record together, and nothing else of the copy', async () => {
+        const {built, target} = await moved('copy-remove')
         const v4 = built.versions.composedV5
         const info = await songFrom(target, v4)
         await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove')
+        // No later step to wait for: the copy has let go of it as the removal answers.
+        await expectCopy(built, {songs: [v4]})
         expect(await target.songs.get(info.song.id)).toBeNull()
-        await within(target.purged(), 'purged')
-        await expectCopy(built, {songs: [v4]})
-        expect((await metaOf(built.name)).copyToRemove).toMatchObject({songs: [], folders: [], themes: []})
-        expect(events.filter(event => event.type.startsWith('copy'))).toEqual([])
+        expect((await rawRead(built.name, ['songNotes'])).songNotes.some(record => record.id === info.song.id)).toBe(false)
+        expect(await metaKeys(built.name)).toEqual(['moveFromV4'])
     })
 
-    it('with the v4 store failing, remove resolves, the song is gone from both stores, and its v4 key is listed; the next start removes it', async () => {
-        const {built, target, failing, events} = await moved('copy-failing')
-        const v4 = built.special.dateKey
+    it('when the v4 record cannot be deleted, the removal fails and the song, its notes and the copy are as they were', async () => {
+        const {built, target, failing} = await moved('copy-remove-atomic')
+        const v4 = built.versions.composedV5
         const info = await songFrom(target, v4)
+        const before = await rawRead(built.name, ['songDetails', 'songNotes', ...V4_STORES])
         failing.add('songs')
-        await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove')
-        await within(target.purged(), 'purged')
-        const {songDetails, songNotes} = await rawRead(built.name, SONG_STORES)
-        expect(songDetails.some(record => record.id === info.song.id)).toBe(false)
-        expect(songNotes.some(record => record.id === info.song.id)).toBe(false)
-        const listed = (await metaOf(built.name)).copyToRemove
-        expect(keysEqual(listed.songs, [v4._id])).toBe(true)
-        await expectCopy(built)
-        expect(events.filter(event => event.type.startsWith('copy'))).toEqual([{type: 'copyFailed', step: 'remove', list: 'songs', name: 'UnknownError'}])
-
-        target.close()
-        const next = await nextStart(built.name)
-        await expectCopy(built, {songs: [v4]})
-        expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
-        expect(next.events.filter(event => event.type.startsWith('copy'))).toEqual([])
-    })
-
-    it('with `meta` failing as well, remove still resolves and the song is still gone', async () => {
-        const {built, target, failing, events} = await moved('copy-meta-failing')
-        const v4 = built.versions.recordedV4
-        const info = await songFrom(target, v4)
-        failing.add('songs')
-        failing.add('meta')
+        await expect(target.songs.remove(info.song.id, {fromCopyToo: true})).rejects.toMatchObject({name: 'UnknownError'})
+        expect(await rawRead(built.name, ['songDetails', 'songNotes', ...V4_STORES])).toStrictEqual(before)
+        // Asked again once the store can be written: both go.
+        failing.clear()
         await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove')
         expect(await target.songs.get(info.song.id)).toBeNull()
-        await within(target.purged(), 'purged')
-        expect(await metaOf(built.name)).not.toHaveProperty('copyToRemove')
-        await expectCopy(built)
-        expect(events.filter(event => event.type.startsWith('copy')).map(event => (event as {step: string}).step)).toEqual(['note', 'remove'])
-    })
-
-    it('the page closed right after the deletion committed: the next start removes the v4 record', async () => {
-        const {built, target} = await moved('copy-closed', {beforeCopyRemoval: never})
-        const v4 = built.special.stringKey
-        const info = await songFrom(target, v4)
-        await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove')
-        expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
-        await expectCopy(built)
-        target.close()
-        await nextStart(built.name)
         await expectCopy(built, {songs: [v4]})
-        expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
     })
 
-    it('the intent noted but the deletion failed: after the next start the song and its v4 record are both there, and the list is empty', async () => {
-        const {built, target, failing} = await moved('copy-deletion-failed')
-        const v4 = built.versions.vsrgV3
-        const info = await songFrom(target, v4)
-        failing.add('songDetails')
-        const error = await rejectionOf(() => target.songs.remove(info.song.id, {fromCopyToo: true}))
-        expect((error as Error).message).toContain('songDetails cannot be written')
-        await within(target.purged(), 'purged')
-        expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
-        target.close()
-        const next = await nextStart(built.name)
-        expect((await next.target.songs.get(info.song.id))!.name).toBe(info.song.name)
-        await expectCopy(built)
-        expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
-    })
-
-    it('remove with no option leaves the v4 record, and writes nothing to `meta`', async () => {
+    it('remove with no option leaves the v4 record', async () => {
         const {built, target} = await moved('copy-no-option')
         const info = await songFrom(target, built.versions.composedV4)
         await target.songs.remove(info.song.id)
-        await target.purged()
         expect(await target.songs.get(info.song.id)).toBeNull()
         await expectCopy(built)
-        expect(Object.keys(await metaOf(built.name))).toEqual(['moveFromV4'])
+        expect(await metaKeys(built.name)).toEqual(['moveFromV4'])
     })
 
-    it('a song made after the move has nothing in the copy: removing it writes nothing to `meta`', async () => {
+    it('a song made after the move has nothing in the copy: removing it leaves the copy as it is', async () => {
         const {built, target} = await moved('copy-new-song')
         const id = await target.songs.add(composedV5('Made after the move') as any)
         await target.songs.remove(id, {fromCopyToo: true})
-        await target.purged()
         expect(await target.songs.get(id)).toBeNull()
         await expectCopy(built)
-        expect(Object.keys(await metaOf(built.name))).toEqual(['moveFromV4'])
     })
 
-    it('remove resolves before the removal from the copy has finished, and purged() waits for it', async () => {
-        const hold = gate()
-        const {built, target} = await moved('copy-not-held', {beforeCopyRemoval: () => hold.promise})
-        const v4 = built.versions.composedV3
-        const info = await songFrom(target, v4)
-        await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove, with the removal from the copy held')
-        const purged = target.purged()
-        expect((await after(purged, 50)).state).toBe('pending')
+    it('a `fromV4` that is no key (a record written by hand) is left alone: the song is removed, the copy untouched', async () => {
+        const {built, target} = await moved('copy-no-key')
+        const info = await songFrom(target, built.versions.composedV4)
+        for (const odd of [Number.NaN, {}, true]) {
+            const id = await target.songs.add(composedV5(`Odd ${String(odd)}`) as any)
+            await target.db.call(db => db.songDetails.where(':id').equals(id).modify(record => {
+                (record.stored as AnyRecord).fromV4 = odd
+            }))
+            await within(target.songs.remove(id, {fromCopyToo: true}), `remove with fromV4 ${String(odd)}`)
+            expect(await target.songs.get(id)).toBeNull()
+        }
         await expectCopy(built)
-        hold.open()
-        expect(await within(purged, 'purged')).toBeUndefined()
-        await expectCopy(built, {songs: [v4]})
+        expect(await target.songs.get(info.song.id)).not.toBeNull()
     })
 
-    it('purged() resolves at once with nothing pending, and never rejects', async () => {
-        const {built, target, failing} = await moved('copy-purged')
-        expect(await within(target.purged(), 'purged with nothing')).toBeUndefined()
-        failing.add('songs')
-        failing.add('meta')
-        const info = await songFrom(target, built.versions.composedV2)
-        await target.songs.remove(info.song.id, {fromCopyToo: true})
-        await target.songs.clear({copyToo: true})
-        expect((await after(target.purged(), 1000)).state).toBe('fulfilled')
-    })
-
-    it('clear with copyToo empties the whole v4 store after the deletion, the songs the move skipped included', async () => {
+    it('clear with copyToo empties the v4 store with the songs, the songs the move skipped included, and counts none of those any more', async () => {
         const built = await buildV4Database(freshV4Name('copy-clear'))
         const skipped = built.versions.recordedV3
         const target = library(built.name)
-        instrument(target, (table, request, next) => table === 'songDetails' && request.type === 'put'
-            && request.values?.some((record: any) => record?.stored?.fromV4 === skipped._id)
-            ? Promise.reject(new Error('this song cannot be copied'))
-            : next())
+        target.db.use(unreadableRecords('songs', [skipped._id]).middleware)
         await within(target.songs.allInfo(), 'the move')
         expect((await target.move.record())!.skipped).toEqual([{key: skipped._id, position: expect.any(Number)}])
         await within(target.songs.clear({copyToo: true}), 'clear')
-        await within(target.purged(), 'purged')
         expect(await target.songs.allInfo()).toEqual([])
         await expectCopy(built, {songs: 'all'})
-        expect((await metaOf(built.name)).copyToClear).toMatchObject({songs: false, folders: false, themes: false})
+        expect((await target.move.record())!.skipped).toEqual([])
+        expect(await metaKeys(built.name)).toEqual(['moveFromV4'])
     })
 
-    it('clear with copyToo and the v4 store failing resolves, notes the flag, and the next start empties the store', async () => {
-        const {built, target, failing} = await moved('copy-clear-failing')
+    it('when the v4 store cannot be emptied, clear with copyToo fails and nothing is cleared', async () => {
+        const {built, target, failing} = await moved('copy-clear-atomic')
+        const before = await rawRead(built.name, ['songDetails', 'songNotes', 'meta', ...V4_STORES])
         failing.add('songs')
-        await within(target.songs.clear({copyToo: true}), 'clear')
-        await within(target.purged(), 'purged')
-        expect(await target.songs.allInfo()).toEqual([])
-        await expectCopy(built)
-        expect((await metaOf(built.name)).copyToClear.songs).toBe(true)
-        target.close()
-        await nextStart(built.name)
-        await expectCopy(built, {songs: 'all'})
-        expect((await metaOf(built.name)).copyToClear.songs).toBe(false)
+        await expect(target.songs.clear({copyToo: true})).rejects.toMatchObject({name: 'UnknownError'})
+        expect(await rawRead(built.name, ['songDetails', 'songNotes', 'meta', ...V4_STORES])).toStrictEqual(before)
     })
 
-    it('clear with copyToo and `meta` failing as well still resolves, and the songs are gone', async () => {
-        const {built, target, failing} = await moved('copy-clear-meta-failing')
-        failing.add('songs')
-        failing.add('meta')
-        await within(target.songs.clear({copyToo: true}), 'clear')
-        await within(target.purged(), 'purged')
-        expect(await target.songs.allInfo()).toEqual([])
-        await expectCopy(built)
-    })
-
-    it('clear with the flag noted but the deletion failed leaves the copy, and the next start drops the flag', async () => {
-        const {built, target, failing} = await moved('copy-clear-deletion-failed')
-        failing.add('songNotes')
-        expect((await rejectionOf(() => target.songs.clear({copyToo: true})) as Error).message).toContain('songNotes cannot be written')
-        await within(target.purged(), 'purged')
-        expect((await metaOf(built.name)).copyToClear.songs).toBe(true)
-        target.close()
-        const next = await nextStart(built.name)
-        expect(await next.target.songs.allInfo()).toHaveLength(built.songs.length)
-        await expectCopy(built)
-        expect((await metaOf(built.name)).copyToClear.songs).toBe(false)
-    })
-
-    it('clear with no option leaves the v4 store', async () => {
+    it('clear with no option leaves the v4 stores', async () => {
         const {built, target} = await moved('copy-clear-no-option')
         await target.songs.clear()
         await target.folders.clear()
         await target.themes.clear()
-        await target.purged()
+        expect(await target.songs.allInfo()).toEqual([])
         await expectCopy(built)
-        expect(Object.keys(await metaOf(built.name))).toEqual(['moveFromV4'])
     })
 
     it('folders and themes the same, by their fromV4', async () => {
-        const {built, target, failing, events} = await moved('copy-values')
+        const {built, target, failing} = await moved('copy-values')
         const folderA = (await target.folders.all()).find(folder => folder.name === built.special.folderA.name)!
         const theme = await target.themes.get(built.special.theme.id)
         failing.add('folders')
+        await expect(target.folders.remove(folderA.id, {fromCopyToo: true})).rejects.toMatchObject({name: 'UnknownError'})
+        expect(await target.folders.get(folderA.id)).not.toBeNull()
+        await expectCopy(built)
+        failing.clear()
         await within(target.folders.remove(folderA.id, {fromCopyToo: true}), 'remove a folder')
         await within(target.themes.remove(theme!.id, {fromCopyToo: true}), 'remove a theme')
-        await within(target.purged(), 'purged')
         expect(await target.folders.get(folderA.id)).toBeNull()
         expect(await target.themes.get(theme!.id)).toBeNull()
-        await expectCopy(built, {themes: [built.special.theme]})
-        expect(keysEqual((await metaOf(built.name)).copyToRemove.folders, [built.special.folderA._id])).toBe(true)
-        expect(events.filter(event => event.type === 'copyFailed')).toEqual([{type: 'copyFailed', step: 'remove', list: 'folders', name: 'UnknownError'}])
-
-        target.close()
-        const next = await nextStart(built.name)
         await expectCopy(built, {folders: [built.special.folderA], themes: [built.special.theme]})
-        await next.target.folders.clear({copyToo: true})
-        await next.target.themes.remove(built.special.legacyTheme.other.id)
-        await within(next.target.purged(), 'purged')
-        await expectCopy(built, {folders: 'all', themes: [built.special.theme]})
-        expect((await metaOf(built.name)).copyToRemove).toMatchObject({songs: [], folders: [], themes: []})
-    })
 
-    it('the start\'s pass does not run before the move is done', async () => {
-        const built = await buildV4Database(freshV4Name('copy-pass-after-move'))
-        // A page load stopped before the move's first song, with a key listed: removing it before
-        // the move has copied its song would lose the song.
-        const first = inKeyOrder(built.songs)[0]
-        const stopped = library(built.name, {beforeStep: tried => tried === 1 ? never() : undefined})
-        stopped.start()
-        await within(until(() => stopped.status.state === 'moving', 'moving'), 'the move held before its first song')
-        await stopped.db.call(db => db.meta.put({key: 'copyToRemove', songs: [first._id], folders: [], themes: []}))
-        stopped.close()
-
-        const hold = gate()
-        const target = library(built.name, {beforeStep: tried => tried === 1 ? hold.promise : undefined})
-        target.start()
-        await within(until(() => target.status.state === 'moving', 'moving'), 'the next page load\'s move, held')
-        const purged = target.purged()
-        expect((await after(purged, 100)).state).toBe('pending')
-        await expectCopy(built)
-        expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [first._id])).toBe(true)
-        hold.open()
-        await within(purged, 'purged')
-        // once the move is done the song holds the key: the copy keeps it, the key is taken off
-        expect((await songFrom(target, first)).song.name).toBe(first.name)
-        await expectCopy(built)
-        expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
-    })
-
-    describe('a deletion of this page load in flight while the start\'s pass runs', () => {
-        /**
-         * A library whose start's pass waits for `pass`, and whose deletions wait after their step 2
-         * (telling `noted`) for `deletion`, and before their step 4 for `removal`.
-         */
-        async function held(label: string) {
-            const pass = gate()
-            const noted = gate()
-            const deletion = gate()
-            const removal = gate()
-            const parts = await moved(label, {
-                beforeCopyPass: () => pass.promise,
-                afterCopyNoted: () => {
-                    noted.open()
-                    return deletion.promise
-                },
-                beforeCopyRemoval: () => removal.promise,
-            })
-            return {...parts, pass, noted, deletion, removal}
-        }
-
-        /**
-         * The race of "Risks that remain": step 2 has noted the key, the deletion has not committed
-         * (its record still holds the key), and the start's pass runs. The key must stay listed.
-         */
-        async function passWhileNoted(label: string) {
-            const parts = await held(label)
-            const {built, target, pass, noted} = parts
-            const v4 = built.versions.composedV4
-            const info = await songFrom(target, v4)
-            const removing = target.songs.remove(info.song.id, {fromCopyToo: true})
-            await within(noted.promise, 'step 2')
-            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
-            expect(await target.songs.info(info.song.id)).not.toBeNull()
-
-            pass.open()
-            // the deletion is held before step 4 is tracked: purged() waits for the pass alone
-            await within(target.purged(), 'the start\'s pass')
-            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id]), 'listed through the pass').toBe(true)
-            await expectCopy(built)
-            return {...parts, v4, info, removing}
-        }
-
-        it('its key stays listed through the pass, and its own step 4 removes the v4 record and takes the key off', async () => {
-            const {built, target, deletion, removal, v4, info, removing, events} = await passWhileNoted('copy-race')
-            deletion.open()
-            await within(removing, 'remove')
-            expect(await target.songs.get(info.song.id)).toBeNull()
-            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
-            await expectCopy(built)
-
-            removal.open()
-            await within(target.purged(), 'step 4')
-            await expectCopy(built, {songs: [v4]})
-            expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
-            // nothing was left to tell after the pass: the key in flight is not counted
-            expect(events.filter(event => event.type.startsWith('copy'))).toEqual([])
-        })
-
-        it('with its step 4 failing, the key is still listed for the next start, which removes the v4 record', async () => {
-            const {built, target, failing, deletion, removal, v4, removing} = await passWhileNoted('copy-race-failing')
-            deletion.open()
-            await within(removing, 'remove')
-            failing.add('songs')
-            removal.open()
-            await within(target.purged(), 'step 4')
-            expect(keysEqual((await metaOf(built.name)).copyToRemove.songs, [v4._id])).toBe(true)
-            await expectCopy(built)
-
-            target.close()
-            await nextStart(built.name)
-            await expectCopy(built, {songs: [v4]})
-            expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
-        })
-
-        it('a store flagged to be emptied stays flagged through the pass; with its step 4 failing, the next start empties it', async () => {
-            const {built, target, failing, pass, noted, deletion, removal} = await held('copy-race-clear')
-            const clearing = target.songs.clear({copyToo: true})
-            await within(noted.promise, 'step 2')
-            expect((await metaOf(built.name)).copyToClear.songs).toBe(true)
-            pass.open()
-            await within(target.purged(), 'the start\'s pass')
-            expect((await metaOf(built.name)).copyToClear.songs, 'flagged through the pass').toBe(true)
-            await expectCopy(built)
-
-            deletion.open()
-            await within(clearing, 'clear')
-            failing.add('songs')
-            removal.open()
-            await within(target.purged(), 'step 4')
-            expect((await metaOf(built.name)).copyToClear.songs).toBe(true)
-            await expectCopy(built)
-
-            target.close()
-            await nextStart(built.name)
-            await expectCopy(built, {songs: 'all'})
-            expect((await metaOf(built.name)).copyToClear.songs).toBe(false)
-        })
-
-        it('a key noted by a deletion that failed is gone through by the pass as before: kept in the copy, taken off', async () => {
-            const {built, target, failing, pass, noted, deletion} = await held('copy-race-deletion-failed')
-            const info = await songFrom(target, built.versions.vsrgV3)
-            failing.add('songDetails')
-            const removing = rejectionOf(() => target.songs.remove(info.song.id, {fromCopyToo: true}))
-            await within(noted.promise, 'step 2')
-            deletion.open()
-            expect(((await removing) as Error).message).toContain('songDetails cannot be written')
-            pass.open()
-            await within(target.purged(), 'the start\'s pass')
-            expect((await target.songs.get(info.song.id))!.name).toBe(info.song.name)
-            expect((await metaOf(built.name)).copyToRemove.songs).toEqual([])
-            await expectCopy(built)
-        })
-
-        it('a deletion never waits for the start\'s pass (R18)', async () => {
-            const {built, target} = await moved('copy-race-no-wait', {beforeCopyPass: never})
-            const v4 = built.versions.recordedV2
-            const info = await songFrom(target, v4)
-            await within(target.songs.remove(info.song.id, {fromCopyToo: true}), 'remove, with the pass held')
-            expect(await target.songs.get(info.song.id)).toBeNull()
-            await within(target.folders.clear({copyToo: true}), 'clear, with the pass held')
-            expect((await after(target.purged(), 50)).state).toBe('pending')
-        })
-    })
-
-    it('tells, after the start\'s retry, how many records are still waiting to be removed from the copy', async () => {
-        const {built, target, failing} = await moved('copy-unremoved')
-        const songs = [built.versions.composedV1, built.versions.recordedV2]
-        failing.add('songs')
-        failing.add('folders')
-        for (const v4 of songs) await target.songs.remove((await songFrom(target, v4)).song.id, {fromCopyToo: true})
         await target.folders.clear({copyToo: true})
-        await within(target.purged(), 'purged')
-        target.close()
+        await target.themes.remove(built.special.legacyTheme.other.id)
+        await expectCopy(built, {folders: 'all', themes: [built.special.theme]})
+        expect(await metaKeys(built.name)).toEqual(['moveFromV4'])
+    })
+})
 
-        const failed = await nextStart(built.name, ['songs', 'folders'])
-        expect(failed.events.filter(event => event.type.startsWith('copy'))).toEqual([
-            {type: 'copyFailed', step: 'retry', list: 'songs', name: 'UnknownError'},
-            {type: 'copyFailed', step: 'retry', list: 'folders', name: 'UnknownError'},
-            {type: 'copyUnremoved', records: 2, stores: 1},
-        ])
-        await expectCopy(built)
-        failed.target.close()
+describe('the start\'s pass', () => {
+    const never = () => new Promise<void>(() => {})
 
-        const done = await nextStart(built.name)
-        expect(done.events.filter(event => event.type.startsWith('copy'))).toEqual([])
-        await expectCopy(built, {songs, folders: 'all'})
+    it('does not run before the move is done, and settled() waits for it and never rejects', async () => {
+        const built = await buildV4Database(freshV4Name('pass-after-move'))
+        const hold = gate()
+        const events: LibraryEvent[] = []
+        const target = library(built.name, {beforeStep: tried => tried === 1 ? hold.promise : undefined, onEvent: event => events.push(event)})
+        target.start()
+        await within(until(() => target.status.state === 'moving', 'moving'), 'the move, held')
+        const settled = target.settled()
+        expect((await after(settled, 100)).state).toBe('pending')
+        expect(target.integrity.last).toBeNull()
+        hold.open()
+        expect(await within(settled, 'settled')).toBeUndefined()
+        expect(target.integrity.last).toMatchObject({damaged: [], orphanNotes: 0})
+        expect(await within(target.settled(), 'settled with nothing pending')).toBeUndefined()
+
+        // A page load closed before its pass: nothing is left pending for good.
+        const stopped = library(freshV4Name('pass-never'), {beforeStep: never})
+        stopped.start()
+        stopped.close()
     })
 })

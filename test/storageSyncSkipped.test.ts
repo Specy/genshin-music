@@ -184,7 +184,7 @@ describe('a skipped song that is in the account', () => {
         expect(await db.songs.toCollection().primaryKeys()).toContainEqual(song._id)
         expect(await app.library.copy.summary()).toMatchObject({skipped: 1})
         engine.stop()
-        await app.library.purged()
+        await app.library.settled()
     })
 
     it('with an edit not sent before the update: the Account\'s version comes back, and nothing is sent over it', async () => {
@@ -203,7 +203,7 @@ describe('a skipped song that is in the account', () => {
         w.later(10 * 60_000)
         expect(writes(await callsOf(w, () => engine.syncNow()))).toEqual([])
         engine.stop()
-        await app.library.purged()
+        await app.library.settled()
     })
 
     it('on its way to the Account and never sent: forgotten by sync, and nothing is sent', async () => {
@@ -219,7 +219,7 @@ describe('a skipped song that is in the account', () => {
         expect(w.standIn.song(id)).toBeNull()
         expect(await app.library.songs.info(id)).toBeNull()
         engine.stop()
-        await app.library.purged()
+        await app.library.settled()
     })
 })
 
@@ -248,6 +248,6 @@ describe('a skipped song only on this device', () => {
         if (signedIn) expect(w.standIn.song(other.id as string)).toEqual(inAccount)
         expect(await app.library.songs.allInfo()).toHaveLength(v4.songs.length - 1)
         engine.stop()
-        await app.library.purged()
+        await app.library.settled()
     })
 })

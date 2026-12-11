@@ -207,7 +207,7 @@ async function moved(label: string, skip?: (built: V4Database) => V4Record) {
     target.db.use(lost.middleware)
     const counted = instrument(target)
     target.start()
-    await within(target.purged(), 'the move and the start\'s pass')
+    await within(target.settled(), 'the move and the start\'s pass')
     return {built, target, events, counted, lost}
 }
 
@@ -436,7 +436,7 @@ describe('a song the move skipped', () => {
         const {built, target} = await moved('skipped-gone', skippedV4)
         expect((await target.copy.summary()).skipped).toBe(1)
         await target.songs.clear({copyToo: true})
-        await within(target.purged(), 'the removal from the copy')
+        await within(target.settled(), 'the removal from the copy')
         await expectCopy(built, {songs: 'all'})
         expect((await target.move.record())!.skipped).toEqual([])
         expect((await target.copy.summary()).skipped).toBe(0)
@@ -591,7 +591,7 @@ describe('the copy as a file', () => {
         await target.songs.remove(await idOf(target, removedSong), {fromCopyToo: true})
         const folder = (await target.folders.all()).find(each => each.name === built.special.folderB.name)!
         await target.folders.remove(folder.id, {fromCopyToo: true})
-        await within(target.purged(), 'the removal from the copy')
+        await within(target.settled(), 'the removal from the copy')
         await expectCopy(built, {songs: [removedSong], folders: [built.special.folderB]})
 
         const pieces = await piecesOf(target)

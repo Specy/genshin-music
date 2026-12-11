@@ -38,7 +38,7 @@ vi.mock('$core/Services/library', async importOriginal => {
             held.order.push('library.start')
         }),
         retry: vi.fn(() => false),
-        purged: vi.fn(async () => {}),
+        settled: vi.fn(async () => {}),
         move: {record: async () => null},
     }
     return {
