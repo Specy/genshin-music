@@ -64,6 +64,23 @@ export type V4StoredRecord = {_id: IDBValidKey} & Record<string, unknown>
 /** A record of `meta`: its key, and whatever the task that owns it keeps there. */
 export type MetaRecord = {key: IDBValidKey} & Record<string, unknown>
 
+/**
+ * Whether `error` says the browser can no longer read a stored record (F23): its own
+ * NotReadableError ("Data lost due to missing file. Affected record should be considered
+ * irrecoverable": Chromium keeps a large value in a file of its own, and the file is gone), or an
+ * abort that carries it. Keys are still read (F24), every other record too, and the read that
+ * failed has aborted its transaction, caught or not (F25). No later try reads it.
+ */
+export function isUnreadable(error: unknown): boolean {
+    // Dexie wraps what a transaction was aborted for, sometimes twice: its `inner`, a few deep.
+    let at = error
+    for (let depth = 0; depth < 4 && typeof at === "object" && at !== null; depth++) {
+        if ((at as {name?: unknown}).name === "NotReadableError") return true
+        at = (at as {inner?: unknown}).inner
+    }
+    return false
+}
+
 export type AppDatabaseOptions = {
     /** The IndexedDB Dexie opens and the installed version is read from; Dexie's own by default. */
     indexedDB?: IDBFactory

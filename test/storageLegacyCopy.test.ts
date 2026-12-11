@@ -1,16 +1,16 @@
 // The v4 copy (src/lib/core/Services/Database/legacyCopy.ts and
 // src/lib/core/Services/legacyCopyDownload.ts; plan: docs/superpowers/plans/
 // 2026-12-09-local-song-storage-implementation.md, task 2.6), through the Dexie library: a damaged
-// song restored in place, a skipped song restored to its own place, neither bringing back a deleted
-// song nor touching an edited one, what the backup page is told, and the file of the copy, through
-// Dexie and raw on a database Dexie could not open. After each, the v4 stores are record for record
+// song restored in place, never bringing back a deleted song nor touching an edited one, a song the
+// move skipped only counted (2026-12-11-local-song-storage-cuts.md, cut 3), what the backup page is
+// told, and the file of the copy, through Dexie and raw on a database Dexie could not open. After each, the v4 stores are record for record
 // what they were (R1), but for what a test removed from them on purpose.
 //
 // How it runs, as test/storageDexie.test.ts: fake-indexeddb (test/setup.ts) is the global IndexedDB,
 // every test opens its libraries under names of its own (freshV4Name), and every library is closed
 // after it. The fixture closes zangodb's connections itself (R6). Records are damaged and read with
-// raw IndexedDB, never through the storage. A song is made to be skipped by the move with a Dexie
-// middleware that fails its copy until the test lets it through.
+// raw IndexedDB, never through the storage. A song is made to be skipped by the move as it is in a
+// browser: its v4 record can no longer be read (test/unreadableRecord.ts).
 import {afterEach, describe, expect, it, vi} from 'vite-plus/test'
 import {APP_NAME, songService} from './imports'
 import {gamesMeta} from '$lib/games/registry'
@@ -23,6 +23,7 @@ import {copyFile, copyFileName, downloadCopy} from '$core/Services/legacyCopyDow
 import {FileService} from '$core/Services/FileService'
 import {readFixture} from './golden'
 import {buildV4Database, freshV4Name, V4_NATIVE_VERSION, V4_STORES, type V4Database, type V4Record} from './storageV4Fixture'
+import {unreadableRecords} from './unreadableRecord'
 
 const KNOWN_GAMES = Object.values(gamesMeta).map(meta => meta.gameJson.storageId)
 const NEW_STORES = ['songDetails', 'songNotes', 'folderRecords', 'themeRecords', 'meta'] as const
@@ -194,30 +195,20 @@ async function until(check: () => boolean, what: string, ms = 5000): Promise<voi
 // --- Libraries on the fixture --------------------------------------------------------------------
 
 /**
- * A library on a new v4 fixture, moved, with what it told. With `skip`, the move cannot copy that
- * v4 song until `letThrough()` and so skips it.
+ * A library on a new v4 fixture, moved, with what it told. With `skip`, the record of that v4 song
+ * can no longer be read (`lost`), and so the move skips it.
  */
 async function moved(label: string, skip?: (built: V4Database) => V4Record) {
     const built = await buildV4Database(freshV4Name(label))
     const events: LibraryEvent[] = []
     const target = library(built.name, {onEvent: event => events.push(event)})
     const skipped = skip?.(built)
-    let failing = skipped !== undefined
-    const counted = instrument(target, (table, request, next) => failing && table === 'songDetails' && request.type === 'put'
-        && request.values?.some((record: AnyRecord) => sameKey(record?.stored?.fromV4, skipped!._id))
-        ? Promise.reject(new Error('this song cannot be copied'))
-        : next())
+    const lost = unreadableRecords('songs', skipped === undefined ? [] : [skipped._id])
+    target.db.use(lost.middleware)
+    const counted = instrument(target)
     target.start()
     await within(target.purged(), 'the move and the start\'s pass')
-    return {
-        built,
-        target,
-        events,
-        counted,
-        letThrough: () => {
-            failing = false
-        },
-    }
+    return {built, target, events, counted, lost}
 }
 
 /** The id of the song moved from `v4`. */
@@ -409,90 +400,52 @@ describe('restoring a damaged song', () => {
     })
 })
 
-describe('restoring a skipped song', () => {
-    it('is the song the move would have made, in its own place; restoring it twice adds nothing', async () => {
-        const skippedV4 = (built: V4Database) => built.versions.recordedV3
-        const {built, target, events, letThrough} = await moved('restore-skipped', skippedV4)
-        const key = skippedV4(built)._id
-        const record = (await target.move.record())!
-        expect(record.skipped).toEqual([{key, position: inKeyOrder(built.songs).indexOf(skippedV4(built)) + 1}])
-        const count = (await target.songs.allInfo()).length
-        letThrough()
+describe('restoring a damaged song whose v4 record can no longer be read', () => {
+    it('restores nothing and writes nothing: the copy does not hold it any more', async () => {
+        const {built, target, counted} = await moved('restore-damaged-unreadable')
+        const v4 = built.versions.composedV4
+        const id = await idOf(target, v4)
+        await rawDelete(built.name, 'songNotes', id)
+        const lost = unreadableRecords('songs', [v4._id])
+        // a second page load on the same database, where the record's file is gone
+        const later = library(built.name)
+        later.db.use(lost.middleware)
+        const before = await rawRead(built.name, [...NEW_STORES, ...V4_STORES])
+        counted.reset()
+        expect(await later.copy.restoreDamaged(id)).toEqual({restored: false, reason: 'notInCopy'})
+        expect(lost.failed()).toBe(1)
+        expect(await rawRead(built.name, [...NEW_STORES, ...V4_STORES])).toStrictEqual(before)
+        expect(later.integrity.last!.damaged).toEqual([id])
+    })
+})
 
-        expect(await within(target.copy.restoreSkipped(key), 'the restore')).toEqual({restored: true, id: skippedV4(built).id, what: 'song'})
-        expect((await target.move.record())!.skipped).toEqual([])
-        expect((await target.songs.allInfo()).length).toBe(count + 1)
-
-        // the same fixture moved with nothing skipped
-        const whole = await moved('restore-skipped-whole')
-        const ours = await rawRead(built.name, ['songDetails', 'songNotes'])
-        const theirs = await rawRead(whole.built.name, ['songDetails', 'songNotes'])
-        const songOf = (read: Record<string, any[]>, id: string) => ({
-            details: read.songDetails.find(each => each.id === id),
-            notes: read.songNotes.find(each => each.id === id),
-        })
-        expect(songOf(ours, skippedV4(built).id)).toStrictEqual(songOf(theirs, skippedV4(built).id))
-        // in its own place: the list is in the same order as after a move that skipped nothing
-        const order = async (each: DexieLibrary) => (await each.songs.allInfo()).map(info => info.stored.fromV4)
-        const ourOrder = await order(target)
-        const theirOrder = await order(whole.target)
-        expect(ourOrder.length).toBe(theirOrder.length)
-        ourOrder.forEach((fromV4, index) => expect(sameKey(fromV4, theirOrder[index]), `place ${index + 1}`).toBe(true))
-
-        const after = await rawRead(built.name, [...NEW_STORES, ...V4_STORES])
-        expect(await target.copy.restoreSkipped(key)).toEqual({restored: false, reason: 'notSkipped'})
-        expect(await target.copy.restoreSkipped(built.versions.composedV5._id)).toEqual({restored: false, reason: 'notSkipped'})
-        expect(await rawRead(built.name, [...NEW_STORES, ...V4_STORES])).toStrictEqual(after)
-        expect(events.filter(event => event.type === 'restored')).toEqual([{type: 'restored', from: 'skipped'}])
+describe('a song the move skipped', () => {
+    it('is counted for the backup page, and its record is never read again', async () => {
+        const skippedV4 = (built: V4Database) => built.special.dateKey
+        const {built, target, lost} = await moved('skipped-counted', skippedV4)
+        expect(lost.failed()).toBe(1)
+        expect((await target.move.record())!.skipped).toEqual([{key: skippedV4(built)._id, position: expect.any(Number)}])
+        expect((await target.copy.summary()).skipped).toBe(1)
+        expect((await target.songs.allInfo()).some(info => sameKey(info.stored.fromV4, skippedV4(built)._id))).toBe(false)
+        expect(lost.failed(), 'no read of it after the move').toBe(1)
         await expectCopy(built)
     })
 
-    // Review 3 of 2026-12-10, finding 11: "Delete all" left the skipped songs listed, with no copy
-    // to restore them from.
-    it('when "Delete all" emptied the copy, lists no skipped or left song any more, tells who watches, and brings back nothing', async () => {
+    it('when "Delete all" emptied the copy, is counted no more', async () => {
         const skippedV4 = (built: V4Database) => built.special.dateKey
-        const {built, target, letThrough} = await moved('restore-skipped-gone', skippedV4)
-        letThrough()
-        expect(await target.copy.skippedCount()).toBe(1)
-        let told = 0
-        const stop = target.copy.watchSkipped(() => told++)
+        const {built, target} = await moved('skipped-gone', skippedV4)
+        expect((await target.copy.summary()).skipped).toBe(1)
         await target.songs.clear({copyToo: true})
         await within(target.purged(), 'the removal from the copy')
-        stop()
         await expectCopy(built, {songs: 'all'})
-        expect(told).toBeGreaterThan(0)
         expect((await target.move.record())!.skipped).toEqual([])
-        expect((await target.move.record())!.left).toEqual([])
-        expect(await target.copy.skippedCount()).toBe(0)
-        expect((await target.copy.summary()).skipped).toEqual([])
-        expect(await target.copy.restoreSkipped(skippedV4(built)._id)).toEqual({restored: false, reason: 'notSkipped'})
+        expect((await target.copy.summary()).skipped).toBe(0)
         expect(await target.songs.allInfo()).toEqual([])
-    })
-
-    it('"Continue without them" takes every skipped song off the list into the songs left, touches no v4 record, and tells who watches', async () => {
-        const skippedV4 = (built: V4Database) => built.versions.vsrgV1
-        const {built, target, letThrough} = await moved('leave-skipped', skippedV4)
-        letThrough()
-        const before = (await target.move.record())!
-        expect(before.skipped).toHaveLength(1)
-        let told = 0
-        const stop = target.copy.watchSkipped(() => told++)
-        expect(await target.copy.leaveSkipped()).toBe(1)
-        stop()
-        expect(told).toBe(1)
-        const after = (await target.move.record())!
-        expect(after.skipped).toEqual([])
-        expect(after.left).toEqual([{...before.skipped[0], leftAt: expect.any(Number)}])
-        expect(await target.copy.skippedCount()).toBe(0)
-        expect(await target.copy.summary()).toMatchObject({skipped: [], left: 1, songs: built.songs.length})
-        expect(await target.copy.restoreSkipped(skippedV4(built)._id)).toEqual({restored: false, reason: 'notSkipped'})
-        expect(await target.copy.leaveSkipped()).toBe(0)
-        await expectCopy(built)
     })
 })
 
 describe('what the backup page is told', () => {
-    it('through Dexie: the songs and folders in the copy, the date of the move, the skipped and the damaged songs with their names', async () => {
+    it('through Dexie: the songs and folders in the copy, the date of the move, how many songs were skipped, and the damaged songs with their names', async () => {
         const skippedV4 = (built: V4Database) => built.versions.vsrgV1
         const {built, target} = await moved('summary', skippedV4)
         const damaged = await idOf(target, built.special.withLibrary)
@@ -506,8 +459,7 @@ describe('what the backup page is told', () => {
             songs: built.songs.length,
             folders: built.folders.length,
             movedAt: record.finishedAt,
-            skipped: [{key: skippedV4(built)._id, position: record.skipped[0].position, name: 'Vsrg v1', inCopy: true}],
-            left: 0,
+            skipped: 1,
             damaged: [{id: damaged, name: 'Damaged, renamed'}],
         })
         expect(target.integrity.last!.damaged).toEqual([damaged])
@@ -526,8 +478,7 @@ describe('what the backup page is told', () => {
             songs: first.built.songs.length,
             folders: first.built.folders.length,
             movedAt: record.finishedAt,
-            skipped: [{key: skippedV4(first.built)._id, position: record.skipped[0].position, name: 'Composed v2', inCopy: true}],
-            left: 0,
+            skipped: 1,
             damaged: null,
         })
         expect(target.db.isOpen()).toBe(false)
@@ -537,7 +488,7 @@ describe('what the backup page is told', () => {
         const built = await buildV4Database(freshV4Name('summary-v4'))
         const target = await failedLibrary(built.name)
         expect(await within(target.copy.summary(), 'the summary')).toEqual({
-            read: 'raw', songs: built.songs.length, folders: built.folders.length, movedAt: null, skipped: [], left: 0, damaged: null,
+            read: 'raw', songs: built.songs.length, folders: built.folders.length, movedAt: null, skipped: 0, damaged: null,
         })
         expect(await rawShape(built.name)).toEqual({version: V4_NATIVE_VERSION, stores: [...V4_STORES].sort()})
     })
@@ -609,6 +560,22 @@ describe('the copy as a file', () => {
         await expectCopy(built)
     })
 
+    it('leaves out a song whose record can no longer be read, names it, and hands every other', async () => {
+        const skippedV4 = (built: V4Database) => built.versions.composedV3
+        const {built, target} = await moved('file-unreadable', skippedV4)
+        const lostKey = skippedV4(built)._id
+        const pieces = await within(piecesOf(target), 'the pieces')
+        const expected = await expectedPieces(built.name)
+        expect(pieces).toStrictEqual(expected.map(piece => piece.list === 'songs' && sameKey(piece.key, lostKey) ? {...piece, json: null} : piece))
+        const hand = vi.fn()
+        const made = await within(downloadCopy(target.copy, hand), 'the download')
+        expect(made).toMatchObject({songs: built.songs.length - 1, folders: built.folders.length, leftOut: [{list: 'songs', key: lostKey}]})
+        expect(hand).toHaveBeenCalledTimes(1)
+        const names = (JSON.parse(await (hand.mock.calls[0][0] as Blob).text()) as AnyRecord[]).map(record => record.name)
+        expect(names).not.toContain(skippedV4(built).name)
+        expect(names).toHaveLength(built.songs.length - 1 + built.folders.length)
+    })
+
     it('an empty copy hands nothing; a database that does not exist is not made', async () => {
         const name = freshV4Name('file-none')
         const target = await failedLibrary(name)
@@ -632,18 +599,5 @@ describe('the copy as a file', () => {
         expect(pieces.some(piece => piece.list === 'songs' && sameKey(piece.key, removedSong._id))).toBe(false)
         expect(pieces.some(piece => piece.list === 'folders' && sameKey(piece.key, built.special.folderB._id))).toBe(false)
         expect(pieces.filter(piece => piece.list === 'songs')).toHaveLength(built.songs.length - 1)
-    })
-})
-
-describe('the move\'s record', () => {
-    it('is kept under its key, the restores only taking a song off `skipped`', async () => {
-        const skippedV4 = (built: V4Database) => built.versions.recordedV4
-        const {built, target, letThrough} = await moved('record', skippedV4)
-        letThrough()
-        const before = (await rawRead(built.name, ['meta'])).meta.find(record => record.key === MOVE_KEY)
-        await target.copy.restoreSkipped(skippedV4(built)._id)
-        const after = (await rawRead(built.name, ['meta'])).meta.find(record => record.key === MOVE_KEY)
-        expect(after).toStrictEqual({...before, skipped: []})
-        await expectCopy(built)
     })
 })

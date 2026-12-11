@@ -85,8 +85,9 @@
 //     `failed`, ends in exactly the stores of the uninterrupted move; and `tries` is, at every write
 //     of the move's record, the number of the next song's own failures, never one more (the stale
 //     `seen` of "What the review of the build found", 1); a full disk stops it at `failed` with the
-//     quota error (rule 1, F19). Some seeds add a song that always fails: both moves skip it at the
-//     same place, and restoring it gives the uninterrupted move's song.
+//     quota error (rule 1, F19). Some seeds add a song that always fails, at every write or, as a
+//     record the browser can no longer read, at every read: both moves skip it at the same place,
+//     and it is then counted, left out of the copy's file, and never read again.
 //  8. The integrity check reports nothing after the move, the round trips, the restores and the
 //     interrupted moves; `each` visits every song once, in list order; the copy's pieces hold every
 //     v4 folder and song as stored, in key order.
@@ -123,6 +124,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vite-plu
 import {forceCloseDatabase, IDBFactory, IDBKeyRange as FakeIDBKeyRange} from 'fake-indexeddb'
 import {cmp} from 'dexie'
 import {APP_NAME, songService} from './imports'
+import {notReadable, unreadableRecords} from './unreadableRecord'
 import {storageNameOf} from '$lib/music/demoChoice'
 import {openDexieLibrary, type DexieLibrary, type DexieLibraryOptions, type LibraryEvent} from '$core/Services/Database/dexieStorage'
 import {MOVE_KEY} from '$core/Services/Database/moveFromV4'
@@ -929,9 +931,11 @@ type Run = {factory: IDBFactory, violations: string[], loads: number}
 
 /**
  * Moves `stores` in page loads cut at the global tries `cuts`, with `plan`'s fault armed at each
- * try, Try again after every `failed`, and `bad` (a v4 key, or null) failing every time.
+ * try, Try again after every `failed`, and `bad` (a v4 key, or null) failing every time: every
+ * write of its song, or, with `unreadable`, every read of its record, as the browser fails one
+ * whose file is gone (test/unreadableRecord.ts).
  */
-async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, Fault>, cuts: number[], bad: IDBValidKey | null): Promise<Run> {
+async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, Fault>, cuts: number[], bad: IDBValidKey | null, unreadable = false): Promise<Run> {
     const factory = new IDBFactory()
     await writeV4(factory, NAME, stores)
     const keys = v4.map(song => song.key)
@@ -997,6 +1001,9 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
                                     return found
                                 })
                             }
+                            if (unreadable && tableName === 'songs' && bad !== null && sameKey(req.key, bad)) {
+                                return Promise.reject(notReadable())
+                            }
                             return table.get(req)
                         },
                         mutate: (req: any) => {
@@ -1005,6 +1012,7 @@ async function interruptedMove(stores: Stores, v4: V4Song[], plan: Map<number, F
                                 const place = placeOf(value.stored.fromV4)
                                 lastSong = place
                                 if (bad !== null && sameKey(value.stored.fromV4, bad)) {
+                                    if (unreadable) violations.push(`the song at place ${place + 1}, whose record cannot be read, was written (try ${tried})`)
                                     failed(place)
                                     return Promise.reject(new Error('this song cannot be moved'))
                                 }
@@ -1126,34 +1134,34 @@ async function interruptions(
     v4Lists: Parameters<typeof snapshot>[1],
     v4Stores: Record<string, AnyRecord[]>,
 ) {
-    // A song that always fails, on some seeds: both moves must skip it at the same place.
+    // A song that always fails, on some seeds: both moves must skip it at the same place. Half of
+    // them fail as a record the browser can no longer read does (skipped at once), the others at
+    // every write (skipped after three tries). Which, by the song's place: no choice is taken for it.
     const badSong = v4.length > 0 && choose.chance(0.3) ? choose.pick(v4) : null
     const bad = badSong?.key ?? null
+    const unreadable = badSong !== null && badSong.index % 2 === 1
     let reference = plain
     if (badSong !== null) {
-        const run = await within(interruptedMove(stores, v4, new Map(), [], bad), 'the move with a song that always fails', 30_000)
+        const run = await within(interruptedMove(stores, v4, new Map(), [], bad, unreadable), 'the move with a song that always fails', 30_000)
         reference = await snapshot(run.factory, v4Lists)
         const ok = await findings.check(`7, a song that always fails is skipped, ${songLabel(badSong)}`, () => {
             expect(reference.move.skipped).toEqual([{key: bad, position: badSong.index + 1}])
             expect(reference.songs.map(song => song.order)).toEqual(v4.filter(song => song !== badSong).map(song => song.index + 1))
         })
         if (ok) {
-            await findings.check(`7/9, the skipped song restored, ${songLabel(badSong)}`, async () => {
+            await findings.check(`7/9, the skipped song counted and never read again, ${songLabel(badSong)}`, async () => {
+                // A later page load, where the record still cannot be read: what the backup page is
+                // told, the check and the file of the copy all go through without it.
                 const lib = dexieLibrary(run.factory)
-                const restored = await within(lib.copy.restoreSkipped(bad!), 'restoreSkipped')
-                expect(restored).toMatchObject({restored: true, what: 'song'})
-                const after = await snapshot(run.factory, v4Lists)
-                // The move keeps the skipped song's own id for it (a song after it with that id gets a
-                // new one), so the restore puts it back under the id it would have had: its own, unless
-                // a song before it had it first. Every id is then the one the move would have given.
-                const ownId = badSong.record.id
-                const keepsOwn = plain.songs.find(song => sameKey(song.stored.fromV4, bad))!.id !== 'new'
-                if (keepsOwn) expect((restored as {id: string}).id, 'the restored song\'s id').toBe(ownId)
-                else expect((restored as {id: string}).id, 'the restored song\'s id').not.toBe(ownId)
-                expect(after.songs).toStrictEqual(plain.songs)
-                expect(after.move.skipped).toEqual([])
-                const report = await within(lib.integrity.check(), 'the check')
-                expect(report.damaged).toEqual([])
+                const lost = unreadableRecords('songs', [bad!])
+                lib.db.use(lost.middleware)
+                expect((await within(lib.copy.summary(), 'the summary')).skipped).toBe(1)
+                expect((await within(lib.integrity.check(), 'the check')).damaged).toEqual([])
+                expect(lost.failed(), 'reads of the skipped record').toBe(0)
+                const leftOut: IDBValidKey[] = []
+                for await (const piece of lib.copy.pieces()) if (piece.json === null) leftOut.push(piece.key)
+                expect(leftOut.some(key => sameKey(key, bad))).toBe(true)
+                await within(lib.purged(), 'the start\'s pass')
                 lib.close()
             })
         }
@@ -1165,9 +1173,9 @@ async function interruptions(
         const plan = new Map<number, Fault>()
         for (let at = 0; at < tries; at++) if (choose.chance(rate)) plan.set(at, choose.pick(FAULTS))
         const cuts = [...new Set(Array.from({length: choose.int(4)}, () => choose.int(tries)))].sort((a, b) => a - b)
-        const label = `7, round ${round}: cuts at tries [${cuts}], faults ${JSON.stringify([...plan])}${bad === null ? '' : `, and ${songLabel(badSong!)} always failing`}`
+        const label = `7, round ${round}: cuts at tries [${cuts}], faults ${JSON.stringify([...plan])}${bad === null ? '' : `, and ${songLabel(badSong!)} ${unreadable ? 'unreadable' : 'always failing'}`}`
         await findings.check(label, async () => {
-            const run = await within(interruptedMove(stores, v4, plan, cuts, bad), 'the interrupted move', 60_000)
+            const run = await within(interruptedMove(stores, v4, plan, cuts, bad, unreadable), 'the interrupted move', 60_000)
             expect(run.violations, 'tries counts a song\'s own failures only, and a full disk stops the move').toEqual([])
             expectSameStores(await snapshot(run.factory, v4Lists), reference)
             const now = await rawRead(run.factory, NAME, V4_STORES)

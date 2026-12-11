@@ -77,10 +77,7 @@ import {
     copyPieces,
     copySummary,
     forgetSkippedSongs,
-    leaveSkipped,
     restoreDamaged,
-    restoreSkipped,
-    skippedCount,
     type LegacyCopy,
     type Restored,
 } from "./legacyCopy"
@@ -124,7 +121,7 @@ export type CopyStep = "note" | "remove" | "retry"
  *   `orphanNotes` (notes with no details): telemetry's `app.storage.integrity`. Told once per page
  *   load, by the start's check only, when either is above zero; a check run again (a restore) does
  *   not tell.
- * - `restored`: one song was restored from the v4 copy, damaged or skipped (`app.storage.restore`).
+ * - `restored`: one damaged song was restored from the v4 copy (`app.storage.restore`).
  */
 export type LibraryEvent =
     | MoveEvent
@@ -132,7 +129,7 @@ export type LibraryEvent =
     | {type: "copyFailed", step: CopyStep, list: ListName | null, name: string}
     | {type: "copyUnremoved", records: number, stores: number}
     | {type: "integrity", damaged: number, orphanNotes: number}
-    | {type: "restored", from: "damaged" | "skipped"}
+    | {type: "restored", from: "damaged"}
 
 /** The integrity check of a library's songs (integrity.ts): it only reports. */
 export type LibraryIntegrity = {
@@ -324,8 +321,6 @@ class Core {
     readonly #noted = new Map<ListName, Set<{keys: IDBValidKey[], clearing: boolean}>>()
     #passStarted = false
     #closed = false
-    /** Who hears that the songs waiting to be restored may have changed (LegacyCopy.watchSkipped). */
-    readonly skippedListeners = new Set<() => void>()
 
     constructor(
         readonly db: AppDatabase,
@@ -451,9 +446,9 @@ class Core {
     }
 
     /**
-     * The v4 songs store was emptied: the move's lists of skipped and left songs go too, in a
-     * transaction of their own (legacyCopy.ts forgetSkippedSongs), and who waits on them hears it.
-     * Never rejects: a failure leaves names the copy can no longer restore, which say so.
+     * The v4 songs store was emptied: no skipped song is left in it, and the move's count of them
+     * goes too, in a transaction of its own (legacyCopy.ts forgetSkippedSongs). Never rejects: a
+     * failure leaves a count of songs the copy no longer holds.
      */
     async #forgetSkippedSongs(): Promise<void> {
         try {
@@ -461,18 +456,6 @@ class Core {
             await this.db.call(forgetSkippedSongs)
         } catch (error) {
             if (!(error instanceof StorageNewer)) console.error("The songs the update skipped were not forgotten with the copy", error)
-        }
-        this.skippedChanged()
-    }
-
-    /** Tells who waits on the songs waiting to be restored that they may have changed. */
-    skippedChanged(): void {
-        for (const listener of [...this.skippedListeners]) {
-            try {
-                listener()
-            } catch (error) {
-                console.error(error)
-            }
         }
     }
 
@@ -874,8 +857,8 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
     }
     const move = new MoveFromV4(db, {game, knownGames, onEvent: emit, beforeStep})
     const core = new Core(db, move, game, new Set(knownGames), emit, {locales, beforeCopyRemoval, afterCopyNoted, beforeCopyPass})
-    const restored = (answer: Restored, from: "damaged" | "skipped") => {
-        if (answer.restored) emit({type: "restored", from})
+    const restored = (answer: Restored) => {
+        if (answer.restored) emit({type: "restored", from: "damaged"})
         return answer
     }
     const integrity: LibraryIntegrity = {
@@ -893,28 +876,7 @@ export function openDexieLibrary(databaseName: string, options: DexieLibraryOpti
             if (!usableId(id)) return {restored: false, reason: "noSuchSong"}
             const answer = await core.songs(database => restoreDamaged(database, id))
             await core.checkIntegrity()
-            return restored(answer, "damaged")
-        },
-        restoreSkipped: async key => {
-            try {
-                return restored(await core.songs(database => restoreSkipped(database, key, {game, knownGames})), "skipped")
-            } finally {
-                core.skippedChanged()
-            }
-        },
-        leaveSkipped: async () => {
-            try {
-                return await core.songs(database => leaveSkipped(database))
-            } finally {
-                core.skippedChanged()
-            }
-        },
-        skippedCount: () => core.songs(skippedCount),
-        watchSkipped: listener => {
-            core.skippedListeners.add(listener)
-            return () => {
-                core.skippedListeners.delete(listener)
-            }
+            return restored(answer)
         },
     }
     return {

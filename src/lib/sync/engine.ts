@@ -490,8 +490,8 @@ function sameRead(before: SerializedSong | DamagedSong, after: SerializedSong | 
 // A DAMAGED song (device.ts DamagedSong) has its details on the device and no notes: nothing the
 // person does to it is sent as its content, nothing removes the Account's copy while this device
 // cannot give the song whole, and the conflict rules hold for it as for any song. (A song the update
-// of the storage skipped never reaches sync: sync does not start while the update has left songs
-// behind, src/lib/music/start.ts.) Every way in, and what it does for a damaged song (the tests are
+// of the storage skipped is not on the device at all: to sync it is any song the device does not
+// hold.) Every way in, and what it does for a damaged song (the tests are
 // test/syncDamagedRoads.test.ts and test/syncDamaged.test.ts):
 //
 // | Way in                                  | Damaged                                                    |

@@ -12,26 +12,28 @@
 //   that is when "Download my songs" is offered. A raw open never changes the version or a store,
 //   and closes itself when another connection asks for a version change.
 // What a deletion removed from the copy (D2) is not in it any more, so it is in neither the file
-// nor a restore.
+// nor a restore. A record the browser can no longer read (appDatabase.ts isUnreadable, F23) is
+// left out of the file and named, and restores nothing; its key is still read, so it is counted.
 //
-// RESTORING is not an import: no new id, no conversion, nothing parsed.
-// - A damaged song (details with no notes, integrity.ts) is restored in place, under its own id,
-//   from the v4 record its `stored.fromV4` names, and no song is added. Never written since the
-//   move (`stored.revision` 0), it gets ONLY its notes record back: its details are still the
-//   move's. Written since, its details may belong to notes that are gone, so it gets the whole
-//   song as it was in the copy, with its current name, folder and `library` (restoreDamaged).
-// - A song the move skipped (MoveRecord.skipped) is copied as the move's step B copies a song
-//   (copyV4Song), at the place saved with it, and taken off `skipped`.
-// Each is one transaction, which reads what it needs first: a song deleted since is not brought
-// back, a song that is not damaged is not touched, and a skipped song is never copied twice.
+// RESTORING is not an import: no new id, no conversion, nothing parsed. A damaged song (one whose
+// notes cannot be read, integrity.ts) is restored in place, under its own id, from the v4 record
+// its `stored.fromV4` names, and no song is added. Never written since the move
+// (`stored.revision` 0), it gets ONLY its notes record back: its details are still the move's.
+// Written since, its details may belong to notes that are gone, so it gets the whole song as it
+// was in the copy, with its current name, folder and `library` (restoreDamaged). One transaction,
+// which reads what it needs first: a song deleted since is not brought back, and a song that is
+// not damaged is not touched.
+//
+// A SONG THE MOVE SKIPPED (MoveRecord.skipped) is only counted here. Nothing reads its record
+// again and nothing restores it (plan docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md,
+// cut 3): the record that made the move skip it is, in practice, one that cannot be read.
 //
 // R3: inside a transaction only Dexie calls are awaited. R7: nothing here knows the build; the game
 // and the known games are passed in.
-import {cmp} from "dexie"
-import type {AppDatabase} from "./appDatabase"
+import {isUnreadable, type AppDatabase} from "./appDatabase"
 import {isKey} from "./copyRemoval"
 import {checkIntegrity, type IntegrityReport} from "./integrity"
-import {copyV4Song, MOVE_KEY, v4SongParts, type MoveRecord, type SkippedSong} from "./moveFromV4"
+import {MOVE_KEY, v4SongParts, type MoveRecord, type SkippedSong} from "./moveFromV4"
 import {openRawReader, type RawReader} from "./rawReader"
 import type {SongDetailsRecord, StoredFields} from "./songRecords"
 
@@ -45,16 +47,11 @@ export type CopyPiece = {
     readonly list: CopyList
     /** Its key in the v4 store. */
     readonly key: IDBValidKey
-    /** `JSON.stringify` of the record without `_id`; null when it has no JSON (it is then left out of the file). */
+    /**
+     * `JSON.stringify` of the record without `_id`; null when it has no JSON, or when the browser
+     * can no longer read the record (it is then left out of the file).
+     */
     readonly json: string | null
-}
-
-/** A song the move skipped, as the backup page lists it. */
-export type SkippedInCopy = SkippedSong & {
-    /** Its name in its v4 record; null when it has none, or the record is gone. */
-    readonly name: string | null
-    /** Whether its v4 record is still in the copy: if not ("Delete all" emptied it), it cannot be restored. */
-    readonly inCopy: boolean
 }
 
 /** A damaged song, as the backup page lists it. */
@@ -70,10 +67,8 @@ export type CopySummary = {
     readonly folders: number
     /** When the move finished (ms); null when it has not. */
     readonly movedAt: number | null
-    /** The songs the move skipped and that are not restored yet, nor left. */
-    readonly skipped: readonly SkippedInCopy[]
-    /** How many skipped songs the person chose to continue without: still in the copy, as they were. */
-    readonly left: number
+    /** How many songs the move could not copy and left in the copy (MoveRecord.skipped). */
+    readonly skipped: number
     /**
      * The damaged songs, by a check run for this answer; null when that is not known: the move is not
      * done, or the database was read raw (a check is one transaction over both stores, through Dexie).
@@ -89,16 +84,14 @@ export type NotRestored =
     | "notDamaged"
     /** The song was not moved from the v4 stores (made after the move): the copy has nothing of it. */
     | "noFromV4"
-    /** Its v4 record is gone from the copy (removed by sync or by "Delete all"). A skipped song is taken off `skipped`. */
+    /** Its v4 record is gone from the copy (removed by sync or by "Delete all"), or can no longer be read there. */
     | "notInCopy"
-    /** The key is not among the songs the move skipped (any more): restored already, or never skipped. */
-    | "notSkipped"
 
 /**
  * What a restore wrote, under `id`: `notes`, only the notes record (a damaged song never written
- * since the move); `song`, the whole song as it was in the copy (a skipped song, or a damaged song
- * written since the move, which keeps its current name, folder and `library`: the page says "as it
- * was before the update").
+ * since the move); `song`, the whole song as it was in the copy (a damaged song written since the
+ * move, which keeps its current name, folder and `library`: the page says "as it was before the
+ * update").
  */
 export type RestoredWhat = "notes" | "song"
 
@@ -121,34 +114,10 @@ export type LegacyCopy = {
      * was written since the move (restoreDamaged), then checks the library again. Waits for the move.
      */
     restoreDamaged(id: string): Promise<Restored>
-    /**
-     * Copies a song the move skipped into its own place, by its v4 key: under its own id, which the
-     * move kept for it, when no song has it; otherwise as a song of its own. Waits for the move.
-     */
-    restoreSkipped(key: IDBValidKey): Promise<Restored>
-    /**
-     * "Continue without them": takes every song the move skipped off the list of those waiting to
-     * be restored, and keeps them in a list of their own (MoveRecord.left), so that the copy still
-     * says they are in it. Their v4 records stay as they are (R1). Answers how many it took off.
-     * Waits for the move.
-     */
-    leaveSkipped(): Promise<number>
-    /** How many songs the move skipped are waiting to be restored now. Waits for the move. */
-    skippedCount(): Promise<number>
-    /**
-     * Calls `listener` whenever the songs waiting to be restored may have changed in this page load
-     * (a restore, "Continue without them", the copy emptied); answers what stops it.
-     */
-    watchSkipped(listener: () => void): () => void
 }
 
 function notRestored(reason: NotRestored): Restored {
     return {restored: false, reason}
-}
-
-function sameKey(a: IDBValidKey, b: IDBValidKey): boolean {
-    // F20: equal dates or arrays are not ===
-    return cmp(a, b) === 0
 }
 
 function nameIn(value: unknown): string | null {
@@ -245,7 +214,16 @@ export async function* copyPieces(db: AppDatabase): AsyncGenerator<CopyPiece> {
     try {
         for (const list of COPY_LISTS) {
             for (const key of await source.keys(list)) {
-                const record = await source.get(list, key)
+                let record: unknown
+                try {
+                    record = await source.get(list, key)
+                } catch (error) {
+                    if (!isUnreadable(error)) throw error
+                    // Its key is read and its record is not (F23, F24): left out, and named.
+                    console.error("A record of the v4 copy can no longer be read; it is left out of the file", error)
+                    yield {list, key, json: null}
+                    continue
+                }
                 // removed from the copy since the keys were read
                 if (record === undefined) continue
                 yield {list, key, json: jsonOf(record)}
@@ -266,11 +244,8 @@ export async function copySummary(db: AppDatabase, checked: (report: IntegrityRe
         const songs = await source.count("songs")
         const folders = await source.count("folders")
         const move = await source.moveRecord()
-        const skipped: SkippedInCopy[] = []
-        for (const {key, position} of Array.isArray(move?.skipped) ? move.skipped : []) {
-            const record = await source.get("songs", key)
-            skipped.push({key, position, name: nameIn(record), inCopy: record !== undefined})
-        }
+        // Counted only: a skipped song's record is never read again (it is what could not be read).
+        const skipped = skippedOf(move).length
         let damaged: DamagedSong[] | null = null
         if (source.read === "dexie" && move?.done === true) {
             const report = await db.call(checkIntegrity)
@@ -280,8 +255,7 @@ export async function copySummary(db: AppDatabase, checked: (report: IntegrityRe
             damaged = ids.map((id, index) => ({id, name: nameIn(details[index]?.song)}))
         }
         const movedAt = move?.done === true && typeof move.finishedAt === "number" ? move.finishedAt : null
-        const left = Array.isArray(move?.left) ? move.left.length : 0
-        return {read: source.read, songs, folders, movedAt, skipped, left, damaged}
+        return {read: source.read, songs, folders, movedAt, skipped, damaged}
     } finally {
         source.close()
     }
@@ -330,6 +304,14 @@ function restoredDetails(details: SongDetailsRecord, light: SongDetailsRecord["s
  *   the copy, with the current name, folder and `library` (restoredDetails).
  */
 export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
+    return restoreDamagedFromCopy(db, id).catch((error: unknown) => {
+        // The v4 record cannot be read either. The read aborted the transaction (F25): nothing was written.
+        if (isUnreadable(error)) return notRestored("notInCopy")
+        throw error
+    })
+}
+
+function restoreDamagedFromCopy(db: AppDatabase, id: string): Promise<Restored> {
     return db.transaction("rw", [db.songDetails, db.songNotes, db.songs], async (): Promise<Restored> => {
         const details = await db.songDetails.get(id)
         if (details === undefined) return notRestored("noSuchSong")
@@ -350,72 +332,20 @@ export function restoreDamaged(db: AppDatabase, id: string): Promise<Restored> {
     })
 }
 
-/**
- * LegacyCopy.restoreSkipped's one transaction: reads the move's record; when `key` is still in
- * `skipped`, copies its v4 record as step B does (copyV4Song), with the `position` saved with it as
- * its `order`, and takes it off `skipped`. A v4 record that is gone is taken off `skipped` too.
- */
-export function restoreSkipped(
-    db: AppDatabase,
-    key: IDBValidKey,
-    place: {game: string, knownGames: readonly string[]}
-): Promise<Restored> {
-    return db.transaction("rw", [db.meta, db.songs, db.songDetails, db.songNotes], async (): Promise<Restored> => {
-        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-        const skipped = Array.isArray(move?.skipped) ? move.skipped : []
-        const index = skipped.findIndex(each => isKey(each?.key) && sameKey(each.key, key))
-        if (move === undefined || index === -1) return notRestored("notSkipped")
-        const {position} = skipped[index]
-        const record = await db.songs.get(key)
-        move.skipped = skipped.filter((_, at) => at !== index)
-        if (record === undefined) {
-            await db.meta.put(move)
-            return notRestored("notInCopy")
-        }
-        const copied = await copyV4Song(db, record, {order: position, game: place.game, knownGames: place.knownGames})
-        await db.meta.put(move)
-        return {restored: true, id: copied.id, what: "song"}
-    })
-}
-
-/** The songs the move skipped and that wait to be restored, as the move's record lists them. */
+/** The songs the move skipped, as its record lists them. */
 function skippedOf(move: MoveRecord | undefined): SkippedSong[] {
     return Array.isArray(move?.skipped) ? move.skipped.filter(each => isKey(each?.key)) : []
 }
 
-/** LegacyCopy.skippedCount's read of the move's record. */
-export async function skippedCount(db: AppDatabase): Promise<number> {
-    return skippedOf(await db.meta.get(MOVE_KEY) as MoveRecord | undefined).length
-}
-
 /**
- * LegacyCopy.leaveSkipped's one transaction over `meta`: every song still listed in `skipped` goes
- * to `left`, with when; the v4 stores are not touched (R1). Answers how many.
- */
-export function leaveSkipped(db: AppDatabase, now: number = Date.now()): Promise<number> {
-    return db.transaction("rw", db.meta, async () => {
-        const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-        const skipped = skippedOf(move)
-        if (move === undefined || skipped.length === 0) return 0
-        const left = Array.isArray(move.left) ? move.left : []
-        move.left = [...left, ...skipped.map(({key, position}) => ({key, position, leftAt: now}))]
-        move.skipped = []
-        await db.meta.put(move)
-        return skipped.length
-    })
-}
-
-/**
- * The v4 songs store was emptied ("Delete all", copyRemoval.ts emptyCopy): no song is waiting to be
- * restored from it, nor left in it. One transaction over `meta`, its own, after the emptying.
+ * The v4 songs store was emptied ("Delete all"): no skipped song is left in it, so none is counted
+ * any more. One transaction over `meta`.
  */
 export function forgetSkippedSongs(db: AppDatabase): Promise<void> {
     return db.transaction("rw", db.meta, async () => {
         const move = await db.meta.get(MOVE_KEY) as MoveRecord | undefined
-        if (move === undefined) return
-        if (skippedOf(move).length === 0 && !(Array.isArray(move.left) && move.left.length > 0)) return
+        if (move === undefined || skippedOf(move).length === 0) return
         move.skipped = []
-        move.left = []
         await db.meta.put(move)
     })
 }

@@ -8,25 +8,21 @@
    * - When the change was made, when it is known, and what the copy is.
    * - "Download the copy": the copy as a backup file, as it is (downloadCopy), with the toasts of
    *   "Download my songs" (storageMessages.ts).
-   * - The songs the update could not move, and the damaged songs (their notes gone), by name, with
-   *   "Restore them": one song at a time, then how many were restored and how many could not be.
+   * - How many songs the update could not copy, when any: said, and nothing more. Nothing restores
+   *   them (the record that made the update leave a song out is one that cannot be read; plan
+   *   docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, cut 3).
+   * - The damaged songs (their notes gone), by name, with "Restore them": one song at a time, then
+   *   how many were restored and how many could not be.
    *   A damaged song in the person's account is restored from there, as the account holds its
    *   newest version (syncHooks.fromAccount); when the account cannot be reached now, nothing is
    *   restored and the page says it needs a connection (the copy, older, must never go over it);
    *   only a song the account does not hold is restored from the copy, written as an edit made on
    *   this device (syncHooks.written), so that sync sends it as it sends any edit. A damaged song
-   *   restored whole from the copy is said to be as it was before the update. A skipped song comes
-   *   back under its own id (the update kept it for it), or as a song of its own when another song
-   *   has it. The lists of songs and this section are read again afterwards.
-   * - "Continue without them", beside "Restore them" while songs the update skipped wait: asked
-   *   first, in words that say what it means (they stay in the copy, which can be downloaded; those
-   *   in the person's account come back as the account has them; changes not yet sent are not
-   *   kept), then the songs no longer wait (copy.leaveSkipped). Sync with the account waits for the
-   *   songs the update skipped until one of the two is done (src/lib/music/start.ts); the copy then
-   *   says how many were left in it.
+   *   restored whole from the copy is said to be as it was before the update. The lists of songs
+   *   and this section are read again afterwards.
    * - The damaged songs and "Restore them" are shown whenever there are damaged songs, also when
    *   the copy holds no song: the account may still give them back. The copy's own part (its date,
-   *   "Download the copy", the skipped songs) is shown while the copy holds songs.
+   *   "Download the copy", the songs the update could not copy) is shown while the copy holds songs.
    * - The notes found without their song (the integrity check's count), as a file, as they are.
    *   They are in the songs' new stores, not in the copy: offered whenever there are any, even when
    *   the copy holds no song and the rest of the section is not shown.
@@ -46,7 +42,6 @@
   import { downloadCopy, downloadOrphanNotes } from '$core/Services/legacyCopyDownload';
   import type { Restored } from '$core/Services/Database/legacyCopy';
   import { syncHooks } from '$lib/sync/hooks';
-  import { asyncConfirm } from '$stores/AsyncPromptStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
   import { logger } from '$stores/LoggerStore.svelte';
   import { downloadCopyAndSay } from '$stores/storageMessages';
@@ -61,7 +56,6 @@
     refresh = () => songsStore.sync(),
     ready = () => libraryReady(),
     sync = syncHooks,
-    confirm = (question: string) => asyncConfirm(question, true),
   }: {
     /** `panel` on the Backup page, among its panels; `plain` on the error page. */
     look: 'panel' | 'plain';
@@ -75,8 +69,6 @@
     ready?: () => Promise<void>;
     /** What a restore of a damaged song asks of sync: the App's own hooks unless a test gives others. */
     sync?: Pick<typeof syncHooks, 'fromAccount' | 'written'>;
-    /** Asks the person a yes-or-no question: the App's own unless a test gives another. */
-    confirm?: (question: string) => Promise<boolean | null>;
   } = $props();
 
   type Outcome = {
@@ -88,8 +80,6 @@
     readonly fromAccount: string[];
     /** The damaged songs in the person's account, which could not be reached: none restored. */
     readonly needsConnection: string[];
-    /** How many songs the update skipped the person continued without: none restored. */
-    readonly left: number;
   };
 
   const uid = $props.id();
@@ -100,8 +90,6 @@
   /** The notes records found without their song, by the last check. */
   let orphans = $state(0);
   let restoring = $state(false);
-  /** From a press of "Continue without them" until it has said what happened. */
-  let leaving = false;
   let outcome = $state.raw<Outcome | null>(null);
   let alive = true;
   let downloading = false;
@@ -109,7 +97,8 @@
   const numbers = $derived(new Intl.NumberFormat(language()));
   /** The copy's part: while the copy holds songs. */
   const shown = $derived(summary !== null && summary.songs > 0);
-  const skipped = $derived(summary?.skipped ?? []);
+  /** How many songs the update could not copy. */
+  const skipped = $derived(summary?.skipped ?? 0);
   const damaged = $derived(summary?.damaged ?? []);
   /** The damaged songs and what a restore did: whenever there are any, copy or not. */
   const restoreShown = $derived(shown || damaged.length > 0 || outcome !== null);
@@ -123,10 +112,7 @@
         : t('backup:orphan_notes_title')
   );
   /** Read raw (the songs could not be opened), nothing can be restored. */
-  const canRestore = $derived(summary?.read === 'dexie' && skipped.length + damaged.length > 0);
-  /** The songs the update skipped, waiting: they can be left too. */
-  const canLeave = $derived(summary?.read === 'dexie' && skipped.length > 0);
-  const left = $derived(summary?.left ?? 0);
+  const canRestore = $derived(summary?.read === 'dexie' && damaged.length > 0);
   const movedOn = $derived(
     summary?.movedAt == null
       ? null
@@ -218,16 +204,6 @@
     const fromAccount: string[] = [];
     const needsConnection: string[] = [];
     try {
-      for (const song of summary.skipped) {
-        try {
-          const answer = await copy.restoreSkipped(song.key);
-          if (answer.restored) restored++;
-          else failed++;
-        } catch (error) {
-          console.error('backup: a song the update skipped was not restored', error);
-          failed++;
-        }
-      }
       for (const song of summary.damaged ?? []) {
         try {
           // The account's version first: it is newer than the copy from before the update, which
@@ -258,45 +234,9 @@
       restoring = false;
     }
     if (!alive) return;
-    outcome = { restored, failed, whole, fromAccount, needsConnection, left: 0 };
+    outcome = { restored, failed, whole, fromAccount, needsConnection };
     if (restored > 0) refresh();
     await load();
-  }
-
-  /**
-   * "Continue without them": asked first, then the songs the update skipped no longer wait to be
-   * restored, and sync with the account can start (src/lib/music/start.ts). They stay in the copy.
-   */
-  async function leave(): Promise<void> {
-    if (leaving || restoring || !canLeave) return;
-    leaving = true;
-    try {
-      const count = skipped.length;
-      const sure = await confirm(
-        t('backup:leave_skipped_question', { count, number: numbers.format(count) })
-      );
-      if (sure !== true || !alive) return;
-      let gone = 0;
-      try {
-        gone = await copy.leaveSkipped();
-      } catch (error) {
-        console.error('backup: the songs the update skipped were not left', error);
-        logger.error(t('backup:skipped_not_left'));
-        return;
-      }
-      if (!alive) return;
-      outcome = {
-        restored: 0,
-        failed: 0,
-        whole: [],
-        fromAccount: [],
-        needsConnection: [],
-        left: gone,
-      };
-      await load();
-    } finally {
-      leaving = false;
-    }
   }
 </script>
 
@@ -326,9 +266,9 @@
   <p class="songs-copy-text">
     {movedOn === null ? t('backup:copy_text') : t('backup:copy_text_dated', { date: movedOn })}
   </p>
-  {#if left > 0}
+  {#if skipped > 0}
     <p class="songs-copy-text">
-      {t('backup:copy_left', { count: left, number: numbers.format(left) })}
+      {t('backup:copy_skipped', { count: skipped, number: numbers.format(skipped) })}
     </p>
   {/if}
   <div class="songs-copy-actions">
@@ -337,17 +277,6 @@
       {t('backup:download_copy')}
     </AppButton>
   </div>
-
-  {#if skipped.length > 0}
-    <div class="songs-copy-list">
-      <h3 class="songs-copy-list-title">{t('backup:copy_skipped_title')}</h3>
-      <ul>
-        {#each skipped as song, i (i)}
-          <li>{unnamed(song.name)}</li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
 {/snippet}
 
 {#snippet restorePart()}
@@ -368,11 +297,6 @@
         <IconClockRotateLeft style="width:1em;height:1em;margin-right:0.4rem" />
         {restoring ? t('backup:restoring_copy') : t('backup:restore_copy')}
       </AppButton>
-      {#if canLeave}
-        <AppButton onclick={() => void leave()}>
-          {t('backup:leave_skipped')}
-        </AppButton>
-      {/if}
     </div>
   {/if}
   <!-- Always there, so that a screen reader hears what a restore did as it is said. -->
@@ -392,11 +316,6 @@
       {#each outcome.fromAccount as name, i (i)}
         <div>{t('backup:copy_restored_account', { song_name: name })}</div>
       {/each}
-      {#if outcome.left > 0}
-        <div>
-          {t('backup:skipped_left', { count: outcome.left, number: numbers.format(outcome.left) })}
-        </div>
-      {/if}
       {#each outcome.needsConnection as name, i (i)}
         <div>{t('backup:copy_needs_connection', { song_name: name })}</div>
       {/each}

@@ -181,10 +181,10 @@ describe('each library event', () => {
 })
 
 describe('from a library on the v4 fixture', () => {
-    it('a move that skips a song: started, finished, visits, skipped and ids.repaired once each; a restore of it once', async () => {
+    it('a move that skips a song: started, finished, visits, skipped and ids.repaired once each', async () => {
         const built = await buildV4Database(freshV4Name('telemetry-move'))
         const skipped = built.versions.recordedV3
-        let failing = true
+        const failing = true
         const sent: Sent[] = []
         const target = library(built.name, sent, (table, request, next) =>
             failing && table === 'songDetails' && sameKey(putOf(request)?.stored?.fromV4, skipped._id)
@@ -209,9 +209,7 @@ describe('from a library on the v4 fixture', () => {
         }])
         expect(named(sent, 'app.storage.move.failed')).toEqual([])
 
-        failing = false
-        expect(await target.copy.restoreSkipped(skipped._id)).toMatchObject({restored: true})
-        expect(named(sent, 'app.storage.restore')).toEqual([{name: 'app.storage.restore', extra: {detail: 'skipped', value: 1}}])
+        expect(named(sent, 'app.storage.restore')).toEqual([])
 
         // the next page load tells none of it again
         target.close()

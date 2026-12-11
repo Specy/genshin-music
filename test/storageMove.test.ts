@@ -14,9 +14,10 @@
 // rename keeps a folder's place, an import matches a moved theme, and no song call answers before
 // the move is done.
 import {afterEach, describe, expect, it} from 'vite-plus/test'
-import Dexie from 'dexie'
+import Dexie, {type DBCore, type Middleware} from 'dexie'
 import {forceCloseDatabase} from 'fake-indexeddb'
 import {APP_NAME} from './imports'
+import {notReadable, unreadableRecords} from './unreadableRecord'
 import {gamesMeta} from '$lib/games/registry'
 import {AppDatabase, SCHEMA} from '$core/Services/Database/appDatabase'
 import {
@@ -74,10 +75,11 @@ type PageLoad = {
 
 function pageLoad(
     name: string,
-    options: {intercept?: Intercept, interceptGet?: Intercept, beforeStep?: MoveOptions['beforeStep']} = {},
+    options: {intercept?: Intercept, interceptGet?: Intercept, beforeStep?: MoveOptions['beforeStep'], use?: Middleware<DBCore>[]} = {},
 ): PageLoad {
     const db = new AppDatabase(name, {waitForOtherTabs: noWait})
     made.push(db)
+    for (const middleware of options.use ?? []) db.use(middleware)
     const {intercept, interceptGet} = options
     if (intercept || interceptGet) {
         // registered before the open, as Dexie asks
@@ -579,6 +581,54 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: 1})
         expect(page.events.find(event => event.type === 'finished')).toMatchObject({songs: v4.length - 1})
         expect(page.db.status.state).toBe('ready')
+    })
+
+    it('skips at once a record the browser can no longer read, after one read of it, and moves every song after it', async () => {
+        // F23 to F25: the record's key is still read, the read of the record fails, and that read
+        // aborts the step. Before the key was read first, the move stopped for good at such a song.
+        const built = await buildV4Database(freshV4Name('move-unreadable'), {sameNameLegacy})
+        const v4 = inKeyOrder(built.songs)
+        // one near each end, so that songs are moved before, between and after them
+        const bad = [v4[1], v4[v4.length - 2]]
+        const lost = unreadableRecords('songs', bad.map(song => song._id))
+        const page = pageLoad(built.name, {use: [lost.middleware]})
+        await within(page.move.moved(), 'the move')
+
+        expect(lost.failed(), 'one read of each, and none after it was skipped').toBe(bad.length)
+        const record = (await moveRecord(built.name))!
+        expect(record.skipped).toEqual(bad.map(song => ({key: song._id, position: v4.indexOf(song) + 1})))
+        expect(record).toMatchObject({done: true, position: v4.length, copied: v4.length - bad.length, tries: 0, total: v4.length})
+        const read = await rawRead(built.name, ['songDetails', 'songNotes'])
+        expect(read.songDetails).toHaveLength(v4.length - bad.length)
+        expect(read.songNotes).toHaveLength(v4.length - bad.length)
+        for (const details of read.songDetails) {
+            const index = v4.findIndex(song => sameKey(song._id, details.stored.fromV4))
+            expect(bad.includes(v4[index])).toBe(false)
+            expect(details.order).toBe(index + 1)
+        }
+        await expectV4RecordsUntouched(built)
+        expect(page.heard.some(heard => heard.state === 'failed')).toBe(false)
+        expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: bad.length})
+        expect(page.events.find(event => event.type === 'finished')).toMatchObject({songs: v4.length - bad.length})
+        expect(page.db.status.state).toBe('ready')
+    })
+
+    it('takes an abort that carries an unreadable record for that song\'s failure, not for an interruption', async () => {
+        const built = await buildV4Database(freshV4Name('move-unreadable-abort'), {sameNameLegacy})
+        const v4 = inKeyOrder(built.songs)
+        const bad = v4[2]
+        let reads = 0
+        const page = pageLoad(built.name, {
+            interceptGet: (table, request, next) => {
+                if (table !== 'songs' || !sameKey(request.key, bad._id)) return next()
+                reads++
+                return Promise.reject(Object.assign(new Error('the transaction was aborted'), {name: 'AbortError', inner: notReadable()}))
+            },
+        })
+        await within(page.move.moved(), 'the move')
+        expect(reads).toBe(1)
+        expect((await moveRecord(built.name))!).toMatchObject({done: true, skipped: [{key: bad._id, position: 3}], copied: v4.length - 1})
+        expect(page.heard.some(heard => heard.state === 'failed')).toBe(false)
     })
 
     describe.each([
@@ -1109,7 +1159,7 @@ describe('the two promises the storage waits on (R17)', () => {
     })
 })
 
-describe('copyV4Song, as task 2.6 restores a skipped song with it', () => {
+describe('copyV4Song, one song of step B', () => {
     it('copies one v4 record inside a transaction of the caller\'s, at the place it is given', async () => {
         const built = await buildV4Database(freshV4Name('move-copy'))
         const db = new AppDatabase(built.name, {waitForOtherTabs: noWait})

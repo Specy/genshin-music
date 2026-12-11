@@ -79,7 +79,7 @@ export async function downloadCopyAndSay(
   return 'downloaded';
 }
 
-/** Says that the update left `count` songs as they were, and where to restore them. */
+/** Says that the update could not copy `count` songs, and where those in the account come back from. */
 export function saySongsSkipped(count: number): void {
   const number = new Intl.NumberFormat(language()).format(count);
   logger.warn(t('toast:songs_not_updated'), t('storage:skipped_text', { count, number }));
@@ -95,11 +95,11 @@ export function sayDamagedLeftOut(count: number): void {
   logger.warn(t('toast:songs_left_out'), t('storage:damaged_left_out_text', { count, number }));
 }
 
-/** Set once the songs the update left as they were have been said on this device. */
+/** Set once the songs the update could not copy have been said on this device. */
 export const SKIPPED_TOLD_KEY = APP_NAME + '_storage_skipped_told';
 
 /**
- * Says that the update left `count` songs as they were, once per device: not again once it was
+ * Says that the update could not copy `count` songs, once per device: not again once it was
  * said, on this page load or any later one. Without localStorage it is said on every page load.
  */
 export function saySongsSkippedOnce(count: number): void {

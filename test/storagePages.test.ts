@@ -179,15 +179,12 @@ describe('a damaged song, opened', () => {
 })
 
 describe('the songs from before the update, on the Backup and error pages', () => {
-    type Fake = {copy: LegacyCopy, restoredDamaged: string[], restoredSkipped: IDBValidKey[], left: () => number}
+    type Fake = {copy: LegacyCopy, restoredDamaged: string[]}
 
-    function fakeCopy(summaries: CopySummary[], answers: {damaged?: Record<string, Restored>, skipped?: Restored[]} = {}): Fake {
+    function fakeCopy(summaries: CopySummary[], answers: {damaged?: Record<string, Restored>} = {}): Fake {
         const restoredDamaged: string[] = []
-        const restoredSkipped: IDBValidKey[] = []
         let read = 0
         let running = 0
-        const skippedAnswers = [...(answers.skipped ?? [])]
-        let left = 0
         const one = async <T>(work: () => T): Promise<T> => {
             // one song at a time: never two restores at once
             expect(running).toBe(0)
@@ -205,19 +202,8 @@ describe('the songs from before the update, on the Backup and error pages', () =
                 restoredDamaged.push(id)
                 return answers.damaged?.[id] ?? {restored: true, id, what: 'notes'}
             }),
-            restoreSkipped: key => one(() => {
-                restoredSkipped.push(key)
-                return skippedAnswers.shift() ?? {restored: true, id: `new-${String(key)}`, what: 'song'}
-            }),
-            // as many as the first summary lists
-            leaveSkipped: () => one(() => {
-                left++
-                return summaries[0].skipped.length
-            }),
-            skippedCount: async () => 0,
-            watchSkipped: () => () => {},
         }
-        return {copy, restoredDamaged, restoredSkipped, left: () => left}
+        return {copy, restoredDamaged}
     }
 
     const summary = (over: Partial<CopySummary> = {}): CopySummary => ({
@@ -225,8 +211,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
         songs: 3,
         folders: 0,
         movedAt: Date.UTC(2026, 11, 3, 12),
-        skipped: [],
-        left: 0,
+        skipped: 0,
         damaged: [],
         ...over,
     })
@@ -289,78 +274,54 @@ describe('the songs from before the update, on the Backup and error pages', () =
         expect(text()).toContain('Restore them')
     })
 
-    it('lists the songs by name and restores them one at a time, saying how many were restored and how many not, then reads again', async () => {
-        const {copy, restoredDamaged, restoredSkipped} = fakeCopy(
+    it('lists the damaged songs by name and restores them one at a time, saying how many were restored and how many not, then reads again', async () => {
+        const {copy, restoredDamaged} = fakeCopy(
             [
                 summary({
-                    skipped: [
-                        {key: 4, position: 4, name: 'Skipped One', inCopy: true},
-                        {key: 9, position: 9, name: null, inCopy: false},
-                    ],
                     damaged: [
                         {id: 'd1', name: 'Damaged Notes'},
                         {id: 'd2', name: 'Damaged Edited'},
+                        {id: 'd3', name: null},
                     ],
                 }),
-                summary({skipped: [{key: 9, position: 9, name: null, inCopy: false}], damaged: []}),
+                summary({damaged: []}),
             ],
             {
-                skipped: [{restored: true, id: 'n4', what: 'song'}, {restored: false, reason: 'notInCopy'}],
-                damaged: {d2: {restored: true, id: 'd2', what: 'song'}},
+                damaged: {d2: {restored: true, id: 'd2', what: 'song'}, d3: {restored: false, reason: 'notInCopy'}},
             }
         )
         const refresh = section(copy, 'panel')
-        await vi.waitFor(() => expect(text()).toContain('Songs that could not be updated'))
-        expect(text()).toContain('Skipped One')
-        expect(text()).toContain('Unnamed')
-        expect(text()).toContain('Damaged songs')
+        await vi.waitFor(() => expect(text()).toContain('Damaged songs'))
         expect(text()).toContain('Damaged Notes')
         expect(text()).toContain('Damaged Edited')
+        expect(text()).toContain('Unnamed')
 
         button('Restore them').click()
-        await vi.waitFor(() => expect(text()).toContain('Restored 3 songs'))
-        expect(restoredSkipped).toEqual([4, 9])
-        expect(restoredDamaged).toEqual(['d1', 'd2'])
+        await vi.waitFor(() => expect(text()).toContain('Restored 2 songs'))
+        expect(restoredDamaged).toEqual(['d1', 'd2', 'd3'])
         const said = target.querySelector('[role="status"]')!.textContent!.replace(/\s+/g, ' ')
         expect(said).toContain('Damaged Edited was restored as it was before the update')
         expect(said).not.toContain('Damaged Notes was restored')
-        expect(said).not.toContain('Skipped One was restored')
         expect(said).toContain('1 song could not be restored')
         expect(refresh).toHaveBeenCalledTimes(1)
-        // read again: only the song that is gone from the copy is left
         await vi.waitFor(() => expect(text()).not.toContain('Damaged songs'))
-        expect(text()).not.toContain('Skipped One')
     })
 
-    // Review 3 of 2026-12-10: sync waits for the songs the update skipped until they are restored or
-    // left, and leaving them is asked first, in words that say what it means.
-    it('continues without the songs the update skipped only once the person says so, then says so and how many the copy keeps', async () => {
-        const waiting = summary({skipped: [{key: 4, position: 4, name: 'Skipped One', inCopy: true}, {key: 5, position: 5, name: 'Skipped Two', inCopy: true}]})
-        const {copy, left, restoredSkipped} = fakeCopy([waiting, summary({left: 2})])
-        const asked: string[] = []
-        let answer = false
-        const confirm = vi.fn(async (question: string) => {
-            asked.push(question)
-            return answer
-        })
-        show(SongsCopySection, {look: 'panel', copy, integrity: integrity(), refresh: vi.fn(), ready: () => new Promise(() => {}), confirm})
-        await vi.waitFor(() => expect(text()).toContain('Skipped One'))
-        expect(text()).toContain('Restore them')
-
-        button('Continue without them').click()
-        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-        expect(asked[0]).toBe('Continue without the 2 songs that could not be updated? They stay in the copy from before the update, which you can download from this page. Those in your account come back as your account has them, and changes to them that were not yet sent to your account are not kept.')
-        await Promise.resolve()
-        expect(left()).toBe(0)
-
-        answer = true
-        button('Continue without them').click()
-        await vi.waitFor(() => expect(left()).toBe(1))
-        await vi.waitFor(() => expect(text()).toContain('2 songs that could not be updated were left in this copy.'))
-        expect(text()).toContain('Continued without 2 songs. They are still in the copy from before the update.')
-        expect(restoredSkipped).toEqual([])
-        expect(text()).not.toContain('Skipped One')
+    // Cut 3 of 2026-12-11: a song the update could not copy is counted and said, and nothing is
+    // offered for it: there is nothing to restore it from (its record is what could not be read).
+    it('says how many songs the update could not move, with nothing to press for them', async () => {
+        const {copy} = fakeCopy([summary({skipped: 2})])
+        section(copy, 'panel')
+        await vi.waitFor(() => expect(text()).toContain('The update could not move 2 songs. Those that can still be read are in this copy.'))
+        expect(text()).not.toContain('Restore them')
         expect(text()).not.toContain('Continue without them')
+        expect([...target.querySelectorAll('button')].map(each => each.textContent?.trim())).toEqual(['Download the copy'])
+    })
+
+    it('says one such song in the singular', async () => {
+        const {copy} = fakeCopy([summary({skipped: 1})])
+        section(copy, 'panel')
+        await vi.waitFor(() => expect(text()).toContain('The update could not move 1 song. If it can still be read, it is in this copy.'))
     })
 
     it('offers the notes found without their song as a file, one record at a time', async () => {
@@ -378,12 +339,12 @@ describe('the songs from before the update, on the Backup and error pages', () =
 
     it('works on the error page when the songs could not be opened: read raw, nothing to restore, the download still works', async () => {
         const hand = vi.spyOn(FileDownloader, 'download').mockImplementation(() => {})
-        const {copy} = fakeCopy([summary({read: 'raw', damaged: null, skipped: [{key: 4, position: 4, name: 'Skipped One', inCopy: true}]})])
+        const {copy} = fakeCopy([summary({read: 'raw', damaged: null, skipped: 1})])
         // A count of the start's check is not read raw.
         section(copy, 'plain', integrity(5))
         await vi.waitFor(() => expect(text()).toContain('Your songs from before the update'))
         expect(target.querySelector('h2')?.textContent).toBe('Your songs from before the update')
-        expect(text()).toContain('Skipped One')
+        expect(text()).toContain('The update could not move 1 song.')
         expect(text()).not.toContain('Damaged songs')
         expect(text()).not.toContain('Restore them')
         expect(text()).not.toContain('Notes of')
