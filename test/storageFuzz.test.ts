@@ -1156,7 +1156,12 @@ async function interruptions(
         const run = await within(interruptedMove(stores, v4, new Map(), [], bad, unreadable), 'the move with a song that always fails', 30_000)
         reference = await snapshot(run.factory, v4Lists)
         const ok = await findings.check(`7, a song that always fails is skipped, ${songLabel(badSong)}`, () => {
-            expect(reference.move.skipped).toEqual([{key: bad, position: badSong.index + 1, unreadable}])
+            // A song that always fails at its write keeps its id in the move's record when the move
+            // without it gave it its own; no later song takes that id. An unreadable one has none.
+            const own = plain.songs.find(song => sameKey(song.stored.fromV4, bad))?.id
+            const id = !unreadable && typeof own === 'string' && own !== 'new' ? own : undefined
+            expect(reference.move.skipped).toEqual([{key: bad, position: badSong.index + 1, unreadable, ...(id === undefined ? {} : {id})}])
+            if (id !== undefined) expect(reference.songs.some(song => song.id === id), 'a later song under the skipped song\'s id').toBe(false)
             expect(reference.songs.map(song => song.order)).toEqual(v4.filter(song => song !== badSong).map(song => song.index + 1))
         })
         if (ok) {

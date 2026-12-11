@@ -30,7 +30,11 @@
 //
 // A SKIPPED SONG is listed in `skipped` with its place and left in the v4 store, and the move goes
 // on. Nothing reads its record again: not the steps after it (a read of it would fail each of
-// them, F25), and no restore. It is told once and counted (plan
+// them, F25), and no restore. When its record was read (rule 4) and it would have kept its own id,
+// that id is listed with it, from the try that failed: no later song is given it. A later v4 song
+// that shares it would otherwise be taken, by sync, for the skipped one, whose record in sync is
+// under that id (the zangodb build read and synced the first of two songs that share an id). The
+// id of a record that could not be read (rule 3) is not known. It is told once and counted (plan
 // docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, cut 3): a song that is in the
 // person's account comes back from there, as any song the device does not hold, and one that can
 // still be read is in the download of the copy.
@@ -59,9 +63,11 @@ export const INTERRUPTIONS_BEFORE_FAILED = 5
 /**
  * A v4 song the move left in the v4 store: its key, the place it had there (1 for the first), and
  * whether it was left because the browser could no longer read its record (F23), for telemetry. A
- * record written before that was known has no `unreadable`.
+ * record written before that was known has no `unreadable`. `id`: the song's own id, when its
+ * record was read and it would have kept that id; no later song is given it. None for a record that
+ * could not be read, for a song that would have had a new id, and in a record written before.
  */
-export type SkippedSong = {key: IDBValidKey, position: number, unreadable?: boolean}
+export type SkippedSong = {key: IDBValidKey, position: number, unreadable?: boolean, id?: string}
 
 /** How far the move has got, as `meta` keeps it. */
 export type MoveRecord = {
@@ -130,13 +136,6 @@ function usableId(id: unknown): string | null {
     return typeof id === "string" && id !== "" ? id : null
 }
 
-async function freeSongId(db: AppDatabase): Promise<string> {
-    for (;;) {
-        const id = newId()
-        if (await db.songDetails.get(id) === undefined) return id
-    }
-}
-
 function gameOf(song: Record<string, unknown>, game: string, knownGames: readonly string[]): string {
     const data = song.data
     const appName = typeof data === "object" && data !== null ? (data as {appName?: unknown}).appName : undefined
@@ -159,23 +158,49 @@ export function v4SongParts(record: V4StoredRecord, id: string): ReturnType<type
     return split(song as unknown as WholeSong & {id: string})
 }
 
+/** Where copyV4Song puts a song, and the ids it must not give it. */
+export type CopyPlace = {
+    order: number
+    game: string
+    knownGames: readonly string[]
+    /** Ids no stored song has that the song must not take all the same: the skipped songs' (SkippedSong.id). */
+    reserved?: ReadonlySet<string>
+}
+
+/**
+ * The id copyV4Song gives the song of a v4 record: its own when it is a non-empty string that no
+ * stored song has and that is not `reserved`; otherwise a new one. Reads `songDetails` (R3).
+ */
+export async function v4SongId(db: AppDatabase, record: V4StoredRecord, reserved: ReadonlySet<string> = new Set()): Promise<CopiedSong> {
+    const own = usableId(record.id)
+    if (own !== null && !reserved.has(own) && await db.songDetails.get(own) === undefined) {
+        return {id: own, generated: false, repaired: false}
+    }
+    // Awaited here, not in an async function of its own: one more of them between a caller's
+    // transaction and this read made Dexie commit that transaction before the song's write (R3).
+    for (;;) {
+        const id = newId()
+        if (!reserved.has(id) && await db.songDetails.get(id) === undefined) return {id, generated: own === null, repaired: own !== null}
+    }
+}
+
 /**
  * Copies one v4 song record into `songDetails` and `songNotes` (steps 3 to 5 of step B), and
  * answers its id. Call it inside a read-write transaction over both stores: it awaits only Dexie
  * calls (R3), and reads `songDetails` to tell a taken id.
- * - The id: the song's own when it is a non-empty string no stored song has; otherwise a new one.
+ * - The id: v4SongId's, or `chosen` when the caller worked it out already in the same transaction.
  * - The song: v4SongParts.
  * - `game`: the song's `data.appName` when it is a known game, otherwise `game`.
  */
 export async function copyV4Song(
     db: AppDatabase,
     record: V4StoredRecord,
-    place: {order: number, game: string, knownGames: readonly string[]}
+    place: CopyPlace,
+    chosen?: CopiedSong
 ): Promise<CopiedSong> {
     if (!Number.isFinite(place.order)) throw new TypeError("copyV4Song: the order must be a finite number")
-    const own = usableId(record.id)
-    let id = own
-    if (id === null || await db.songDetails.get(id) !== undefined) id = await freeSongId(db)
+    const copied = chosen ?? await v4SongId(db, record, place.reserved)
+    const id = copied.id
     const parts = v4SongParts(record, id)
     await db.songDetails.put({
         id,
@@ -186,7 +211,7 @@ export async function copyV4Song(
         derived: {version: 0},
     })
     await db.songNotes.put({id, fields: parts.fields})
-    return {id, generated: own === null, repaired: own !== null && own !== id}
+    return copied
 }
 
 // --- The steps -----------------------------------------------------------------------------------
@@ -263,12 +288,26 @@ function stepA(db: AppDatabase, game: string, countVisit: boolean): Promise<Begu
 
 type Stepped = {record: MoveRecord, finished: boolean}
 
-/** What a step of step B had read when it failed: the cursor it started from, and the next song's key. */
-type Seen = {cursor?: IDBValidKey | null, key?: IDBValidKey}
+/**
+ * What a step of step B had read when it failed: the cursor it started from, the next song's key,
+ * and the song's own id once it was found to keep it (SkippedSong.id).
+ */
+type Seen = {cursor?: IDBValidKey | null, key?: IDBValidKey, id?: string}
 
 function forget(seen: Seen) {
     seen.cursor = undefined
     seen.key = undefined
+    seen.id = undefined
+}
+
+/** The ids of the songs the move skipped whose id is known: no later song takes one. */
+function skippedIds(record: MoveRecord): Set<string> {
+    const ids = new Set<string>()
+    for (const song of record.skipped) {
+        const id = usableId(song?.id)
+        if (id !== null) ids.add(id)
+    }
+    return ids
 }
 
 /**
@@ -300,7 +339,11 @@ function stepB(db: AppDatabase, options: MoveOptions, seen: Seen): Promise<Stepp
         const next = await db.songs.get(key)
         // Read in this same transaction, right after its key: it is there.
         if (next === undefined) throw new Error("moveFromV4: a song's key with no record")
-        const copied = await copyV4Song(db, next, {order: record.position + 1, game: options.game, knownGames: options.knownGames})
+        const reserved = skippedIds(record)
+        const chosen = await v4SongId(db, next, reserved)
+        // Known before the write that may fail: the id a skip lists with the song.
+        if (!chosen.generated && !chosen.repaired) seen.id = chosen.id
+        const copied = await copyV4Song(db, next, {order: record.position + 1, game: options.game, knownGames: options.knownGames, reserved}, chosen)
         record.cursor = key
         record.position++
         record.copied++
@@ -324,8 +367,16 @@ type Counted = {record: MoveRecord | null, outcome: "counted" | "skipped" | "mov
  * Rules 3 and 4: the step of the song `key` failed for a reason of its own. Raises `tries` only if
  * the cursor is still `from`, the one the failed step started from (another tab may have moved on
  * meanwhile), and skips the song at TRIES_BEFORE_SKIP, or at once when its record is `unreadable`.
+ * A skipped song is listed with `id`, its own id as the failed try found it would keep it, when
+ * that try read its record (never for an unreadable one).
  */
-function countFailure(db: AppDatabase, from: IDBValidKey | null, key: IDBValidKey, unreadable: boolean): Promise<Counted> {
+function countFailure(
+    db: AppDatabase,
+    from: IDBValidKey | null,
+    key: IDBValidKey,
+    unreadable: boolean,
+    id: string | undefined
+): Promise<Counted> {
     return db.transaction("rw", [db.meta], async (): Promise<Counted> => {
         const record = await readRecord(db)
         if (record === undefined || record.done || !sameKey(record.cursor, from)) {
@@ -334,7 +385,9 @@ function countFailure(db: AppDatabase, from: IDBValidKey | null, key: IDBValidKe
         record.tries++
         let outcome: Counted["outcome"] = "counted"
         if (unreadable || record.tries >= TRIES_BEFORE_SKIP) {
-            record.skipped = [...record.skipped, {key, position: record.position + 1, unreadable}]
+            const skipped: SkippedSong = {key, position: record.position + 1, unreadable}
+            if (!unreadable && id !== undefined) skipped.id = id
+            record.skipped = [...record.skipped, skipped]
             record.cursor = key
             record.position++
             record.tries = 0
@@ -581,9 +634,9 @@ export class MoveFromV4 {
                 if (error instanceof MoveStopped || error instanceof StorageNewer) throw error
                 // Only a failure once a song's key was read is held against that song: one before
                 // it (the record, the store) would otherwise skip the whole library.
-                const {cursor, key} = seen
+                const {cursor, key, id} = seen
                 if (cursor === undefined || key === undefined) throw new MoveStopped(error)
-                const counted = await this.#attempt(db => countFailure(db, cursor, key, isUnreadable(error)), false)
+                const counted = await this.#attempt(db => countFailure(db, cursor, key, isUnreadable(error), id), false)
                 console.warn("The move from the v4 stores: a song failed", error)
                 if (counted.record !== null) this.#record = counted.record
                 if (counted.outcome === "skipped") {

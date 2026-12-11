@@ -566,7 +566,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
 
         expect(tries).toBe(TRIES_BEFORE_SKIP)
         const record = (await moveRecord(built.name))!
-        expect(record.skipped).toEqual([{key: bad._id, position: place, unreadable: false}])
+        expect(record.skipped).toEqual([{key: bad._id, position: place, unreadable: false, id: bad.id}])
         expect(record).toMatchObject({done: true, position: v4.length, copied: v4.length - 1, tries: 0, total: v4.length})
         const read = await rawRead(built.name, ['songDetails', 'songNotes'])
         expect(read.songDetails).toHaveLength(v4.length - 1)
@@ -581,6 +581,59 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: 1, unreadable: 0})
         expect(page.events.find(event => event.type === 'finished')).toMatchObject({songs: v4.length - 1})
         expect(page.db.status.state).toBe('ready')
+    })
+
+    it('keeps the id of a song skipped after three tries, and gives a later song that shares it a new one (review of the cuts, finding 1)', async () => {
+        // Sync's record under that id is of the skipped song (the zangodb build read and synced the
+        // first of the two): a later song under it would be taken for that song, and a move of it back
+        // to this device would release the account's copy of the song this device no longer holds.
+        const built = await buildV4Database(freshV4Name('move-skip-shared-id'), {sameNameLegacy})
+        const [first, second] = built.special.sharedId
+        const v4 = inKeyOrder(built.songs)
+        expect(v4.indexOf(first)).toBeLessThan(v4.indexOf(second))
+        const page = pageLoad(built.name, {
+            intercept: (table, request, next) => {
+                if (table === 'songDetails' && sameKey(fromV4Of(request), first._id)) {
+                    return Promise.reject(new Error('this song cannot be moved'))
+                }
+                return next()
+            },
+        })
+        await within(page.move.moved(), 'the move')
+
+        const {songDetails} = await rawRead(built.name, ['songDetails'])
+        const secondId = songDetails.find(details => sameKey(details.stored.fromV4, second._id))!.id
+        expect(secondId, 'the later song with the skipped song\'s id').not.toBe(first.id)
+        expect(secondId).toMatch(NEW_ID)
+        expect(songDetails.some(details => details.id === first.id)).toBe(false)
+        const record = (await moveRecord(built.name))!
+        expect(record.skipped).toEqual([{key: first._id, position: v4.indexOf(first) + 1, unreadable: false, id: first.id}])
+        expect(record.repairedIds).toBe(1)
+    })
+
+    it('keeps no id for a skipped song that would not have kept its own, or whose record could not be read', async () => {
+        const built = await buildV4Database(freshV4Name('move-skip-no-id'), {sameNameLegacy})
+        const [first, second] = built.special.sharedId
+        const legacy = built.special.legacy
+        const lost = unreadableRecords('songs', [built.versions.composedV4._id])
+        const page = pageLoad(built.name, {
+            use: [lost.middleware],
+            intercept: (table, request, next) => {
+                const from = fromV4Of(request)
+                // the second of two songs that share an id would have had a new one; a song with no id too
+                if (table === 'songDetails' && (sameKey(from, second._id) || sameKey(from, legacy._id))) {
+                    return Promise.reject(new Error('this song cannot be moved'))
+                }
+                return next()
+            },
+        })
+        await within(page.move.moved(), 'the move')
+
+        const record = (await moveRecord(built.name))!
+        expect(record.skipped).toHaveLength(3)
+        for (const skipped of record.skipped) expect(skipped.id, String(skipped.key)).toBeUndefined()
+        const {songDetails} = await rawRead(built.name, ['songDetails'])
+        expect(songDetails.find(details => sameKey(details.stored.fromV4, first._id))!.id).toBe(first.id)
     })
 
     it('skips at once a record the browser can no longer read, after one read of it, and moves every song after it', async () => {
@@ -758,7 +811,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         expect(inKeyOrder(one.songs).at(-1)).toBe(one.special.stringKey)
         await within(pageLoad(one.name, {intercept: failing(one)}).move.moved(), 'one runner')
         const expected = await snapshot(one)
-        expect(expected.move.skipped).toEqual([{key: one.special.stringKey._id, position: one.songs.length, unreadable: false}])
+        expect(expected.move.skipped).toEqual([{key: one.special.stringKey._id, position: one.songs.length, unreadable: false, id: one.special.stringKey.id}])
 
         const two = await buildV4Database(freshV4Name('move-two'), {sameNameLegacy})
         const steps = [0, 0]
