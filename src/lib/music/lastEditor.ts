@@ -9,7 +9,9 @@
  * - when the notes changed and a person is signed in, `editedBy` names them, with the new
  *   fingerprint. The Last Editor setting plays no part here: it governs what leaves the person;
  * - when the notes changed and nobody is signed in, `editedBy` is left as it is, and then reads
- *   "changed since";
+ *   "changed since"; this device alone remembers that the change was made here, by the new
+ *   `updatedAt` (editorIdentity.ts, recordSignedOutEdit), so that its rows count it as the
+ *   person's own (songCredits.ts);
  * - `createdAt` is set when a song with nothing before is first saved;
  * - nothing else touches the three fields: a rename, a folder move, a change of instrument.
  *
@@ -31,7 +33,7 @@ import {
   type WithHistory,
 } from '$core/Songs/songHistory';
 import { readMoment } from '$core/Songs/songLibrary';
-import { editorOf, type EditorIdentity } from '$core/Services/editorIdentity';
+import { editorOf, recordSignedOutEdit, type EditorIdentity } from '$core/Services/editorIdentity';
 import { songService } from '$core/Services/SongService';
 import { accountStore } from '$stores/AccountStore.svelte';
 import { notesFingerprintOf } from './receipts';
@@ -110,7 +112,13 @@ export async function stampSaved(
     if (after === null) return;
     const before = await notesBeforeOf(song);
     if (before !== undefined) {
-      const next = historyAfterSave(historyFields(song), before, after, currentEditor(), now);
+      const held = historyFields(song);
+      const editor = currentEditor();
+      const next = historyAfterSave(held, before, after, editor, now);
+      // The notes changed with nobody signed in: this device remembers that the change was made
+      // here (editorIdentity.ts), as the song names nobody for it.
+      if (next !== held && editor === null && next.updatedAt !== undefined)
+        recordSignedOutEdit(next.updatedAt, held.updatedAt);
       song.editedBy = next.editedBy;
       song.createdAt = next.createdAt;
       song.updatedAt = next.updatedAt;

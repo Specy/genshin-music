@@ -2499,13 +2499,25 @@ export const i18n_en = {
     report_sent: 'Report sent.',
     // In the "⋯" menu of a song downloaded from the Song Library, in the person's own songs.
     open_in_library: 'Open in the Song Library',
-    // The tag on such a song, and on a song the person published, an icon whose words show on
-    // hover and are read to screen readers.
-    in_library: 'In the Song Library',
-    // The same tag when its author published it again since.
-    newer_version: 'New version in the Song Library',
-    // The tag, beside that one, on a song the person published to the Song Library themselves.
+    // The line under a song's name in the person's own songs, after a small icon. by_author names
+    // who published a song downloaded from the Song Library (name is their name, or their handle
+    // when they have none); from_library is said in its place while that is not known.
+    by_author: 'by {{name}}',
+    from_library: 'From the Song Library',
+    // The same line on a song the person published to the Song Library themselves.
     published_by_you: 'Published by you',
+    // A small pill after by_author when the downloaded song was changed since: by the person, by
+    // someone named (name as in by_author), by someone with no public name, or by someone the app
+    // cannot tell.
+    edited_by_you: 'Edited by you',
+    edited_by: 'Edited by {{name}}',
+    edited_by_someone_else: 'Edited by someone else',
+    edited: 'Edited',
+    // The line on any other song when another person changed it last (name as in by_author).
+    last_edited_by: 'Last edited by {{name}}',
+    last_edited_by_someone_else: 'Last edited by someone else',
+    // A button on that line, and a row of the song's "⋯" menu, once the author published a newer
+    // version of the downloaded song: it downloads that version as a new song.
     download_new_version: 'Download new version',
     new_version_downloaded: 'Downloaded the new version of "{{song_name}}".',
     new_version_already: 'The new version of "{{song_name}}" is already in your songs.',
@@ -2515,6 +2527,11 @@ export const i18n_en = {
     // many. filters_working_out is said while the Complexity and length of the person's songs are
     // worked out, which can take a moment; number is how many songs are left.
     filter_origin: 'Source',
+    // The group of the Filters, after filter_origin, that keeps the songs by who changed them last:
+    // the person, or other people.
+    filter_last_edited: 'Last edited',
+    filter_by_you: 'By you',
+    filter_by_others: 'By others',
     filters_in_use: 'Active filters: {{number}}',
     filters_working_out: 'Checking song Complexity and length. Songs left: {{number}}',
   },

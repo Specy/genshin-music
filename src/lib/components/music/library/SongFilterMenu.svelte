@@ -6,7 +6,8 @@
    * icon with how many filters are on, gold while any is, which opens a panel of them over the list
    * (rather than pushing it down), as the Song Library's own Filters panel (LibraryFilters.svelte)
    * does, in its colours and with its chips. Signed in, where a song is kept (../SongFilters.svelte,
-   * placed only then); while the panel lists any Download, where it came from; and for every song
+   * placed only then); while the panel lists any Download, where it came from; while it lists any
+   * song last edited by the person or by another (songCredits.ts), who that was; and for every song
    * its Complexity and its length, in the Song Library's levels and ranges, worked out from the
    * song (songFacts.svelte.ts) only while one of them is chosen. Chips are OR inside a group and AND
    * across groups and with the search. "Done", Escape and a press outside close it, and the focus
@@ -47,7 +48,12 @@
   import { COMPLEXITY_LEVELS, LENGTH_RANGES } from '$lib/music/contract';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import { toggled } from '$lib/music/library/view';
-  import { originFilter, type OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
+  import {
+    editedFilter,
+    originFilter,
+    type EditedFilterChoice,
+    type OriginFilterChoice,
+  } from '$lib/music/library/ownDownloads.svelte';
   import {
     factsFilter,
     workOut,
@@ -59,26 +65,37 @@
   let {
     place,
     origin,
+    edited,
     facts,
     onPlace,
     onOrigin,
+    onEdited,
     onFacts,
     shows,
     downloads,
+    edits,
   }: {
     place: PlaceFilterChoice | null;
     origin: OriginFilterChoice | null;
+    edited: EditedFilterChoice | null;
     facts: FactsFilterChoice | null;
     onPlace: (choice: PlaceFilterChoice | null) => void;
     onOrigin: (choice: OriginFilterChoice | null) => void;
+    onEdited: (choice: EditedFilterChoice | null) => void;
     onFacts: (choice: FactsFilterChoice | null) => void;
     /** Whether the panel lists the song, whatever its search and filters. */
     shows: (id: string) => boolean;
     /** Whether the panel lists any Download: the filter by origin is offered then. */
     downloads: boolean;
+    /**
+     * Whether the panel lists any song last edited by the person or by another: the filter by who
+     * last edited is offered then.
+     */
+    edits: boolean;
   } = $props();
 
   const ORIGINS: readonly OriginFilterChoice['value'][] = ['mine', 'downloads'];
+  const EDITORS: readonly EditedFilterChoice['value'][] = ['you', 'others'];
 
   const id = $props.id();
   let open = $state(false);
@@ -113,6 +130,7 @@
   const chosen = $derived(
     (music.signedIn && place !== null ? 1 : 0) +
       (origin !== null ? 1 : 0) +
+      (edited !== null ? 1 : 0) +
       complexity.length +
       lengths.length +
       (playable ? 1 : 0)
@@ -315,6 +333,7 @@
   async function clearAll() {
     onPlace(null);
     onOrigin(null);
+    onEdited(null);
     onFacts(null);
     await tick();
     if (panel !== null && !panel.contains(document.activeElement)) button?.focus();
@@ -404,6 +423,25 @@
                   <IconDownload aria-hidden="true" />
                 {/if}
                 {t(value === 'mine' ? 'places:chip_mine' : 'places:chip_downloads')}
+              </Chip>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if edits || edited !== null}
+        <div class="song-filter-group" role="group" aria-labelledby="{id}-edited">
+          <span class="song-filter-name" id="{id}-edited">
+            {t('library_song:filter_last_edited')}
+          </span>
+          <div class="song-filter-chips">
+            {#each EDITORS as value (value)}
+              <Chip
+                on={edited?.value === value}
+                onclick={() => onEdited(edited?.value === value ? null : editedFilter(value))}
+              >
+                {t(
+                  value === 'you' ? 'library_song:filter_by_you' : 'library_song:filter_by_others'
+                )}
               </Chip>
             {/each}
           </div>

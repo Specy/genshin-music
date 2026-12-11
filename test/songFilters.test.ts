@@ -6,7 +6,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 // of the person's keeps: its Complexity and its length, worked out from the song as publishing works
 // them out (src/lib/music/library/songFacts.svelte.ts). The button named by how many filters are on,
 // its panel over the list and the ways it closes, the groups it holds signed in and signed out, the
-// search and the filters together, and the facts worked out only while such a filter is on, one
+// search and the filters together, the filter by who last edited a song alone and with the
+// Source, and the facts worked out only while such a filter is on, one
 // song at a time, once for each song as it is. Against the stand-in of the music App Service with a
 // sync state of the test's own, as test/songPlaces.test.ts; the filter by place itself is there,
 // the one by origin in test/ownDownloads.test.ts.
@@ -34,6 +35,10 @@ import {songsStore} from '../src/lib/stores/SongsStore.svelte'
 import {songService} from '../src/lib/core/Services/SongService'
 import {workedOutFacts} from '../src/lib/music/library/publishFacts'
 import {factsOf, forgetFacts, workOut} from '../src/lib/music/library/songFacts.svelte'
+import {readRememberedEditors} from '../src/lib/music/library/ownDownloads.svelte'
+import {savedForm} from '../src/lib/music/lastEditor'
+import {ComposedSong} from '../src/lib/core/Songs/ComposedSong.svelte'
+import {recordSignedOutEdit} from '../src/lib/core/Services/editorIdentity'
 import type {Complexity, PublishedFacts} from '../src/lib/music/contract'
 import type {SerializedSong} from '../src/lib/core/Songs/Song.svelte'
 import SongMenu from '../src/lib/components/SongMenu.svelte'
@@ -302,6 +307,108 @@ describe('the groups of the Filters', () => {
         await openFilters()
         await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Complexity', 'Length', 'Playable']), {timeout: 10000})
         expect(chipsOf('Saved in').map(chip => text(chip))).toEqual(['Account', 'Device'])
+    })
+})
+
+describe('the filter by who last edited a song', () => {
+    const BEN = 'profile-ben-00000002'
+    const NOTES = `notes-v1:${'N'.repeat(43)}`
+    const FROM = {id: 'published-song-0001', version: 1}
+
+    /**
+     * Above the Clouds and Cold Harbour last edited by Ana, Basement Tapes by Ben; Cold Harbour and
+     * Deep Water downloaded from the Song Library, Deep Water as it was.
+     */
+    async function editedSongs(): Promise<Record<string, string>> {
+        const ids: Record<string, string> = {}
+        const made: Record<string, Partial<SerializedSong>> = {
+            'Above the Clouds': {editedBy: {id: ANA.id, notes: NOTES}},
+            'Basement Tapes': {editedBy: {id: BEN, handle: 'ben', name: 'Ben', notes: NOTES}},
+            'Cold Harbour': {editedBy: {id: ANA.id, notes: NOTES}, library: {downloadedFrom: FROM}},
+            'Deep Water': {library: {downloadedFrom: FROM}},
+        }
+        for (const [name, more] of Object.entries(made)) ids[name] = await songService.addSong({...buildComposedSong().serialize(), name, ...more})
+        await listed()
+        return ids
+    }
+
+    it('is offered after the Source while a listed song was last edited by the person or by another, and keeps those songs, with the Source too', async () => {
+        const ids = await editedSongs()
+        switchOn(signedIn(ids, []))
+        panel()
+        await openFilters()
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Saved in', 'Source', 'Last edited', 'Complexity', 'Length', 'Playable']), {timeout: 10000})
+        expect(chipsOf('Last edited').map(chip => text(chip))).toEqual(['By you', 'By others'])
+        press('Last edited', 'By you')
+        expect(names()).toEqual(['Above the Clouds', 'Cold Harbour'])
+        expect(filtersButton().getAttribute('aria-label')).toBe('Active filters: 1')
+        // With the Source: the Downloads the person changed.
+        press('Source', 'Downloads')
+        expect(names()).toEqual(['Cold Harbour'])
+        expect(filtersButton().getAttribute('aria-label')).toBe('Active filters: 2')
+        // One chip at a time.
+        press('Last edited', 'By others')
+        expect(chipsOf('Last edited').map(chip => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+        expect(names()).toEqual([])
+        press('Source', 'Downloads')
+        expect(names()).toEqual(['Basement Tapes'])
+        // Pressed again, it lets its filter go; "Clear all" does too.
+        press('Last edited', 'By others')
+        expect(names()).toHaveLength(4)
+        press('Last edited', 'By others')
+        buttonNamed('Clear all').click()
+        flushSync()
+        expect(names()).toHaveLength(4)
+        expect(chipsOf('Last edited').map(chip => chip.getAttribute('aria-pressed'))).toEqual(['false', 'false'])
+    })
+
+    it('follows the songs as they are saved and the person as they sign in and out: the line under a name and the filter alike', async () => {
+        const id = await songService.addSong({...buildComposedSong().serialize(), name: 'Basement Tapes', editedBy: {id: BEN, handle: 'ben', name: 'Ben', notes: NOTES}})
+        await listed()
+        const line = () => text(target.querySelector('.song-credits'))
+        switchOn(signedIn({'Basement Tapes': id}, []))
+        panel()
+        await vi.waitFor(() => expect(line()).toBe('Last edited by Ben'), {timeout: 10000})
+        // Ana edits it in an editor: the save names her, and the store shows the saved song.
+        const stored = await songService.getSongById(id)
+        if (stored === null) throw new Error('not stored')
+        const song = songService.parseSong(stored)
+        if (!(song instanceof ComposedSong)) throw new Error('not a composed song')
+        song.columns[3] = song.columns[0].clone()
+        await songsStore.updateSong(song, await savedForm(song))
+        // Her own song, not from the Song Library: no line, and kept by "By you".
+        await vi.waitFor(() => expect(line()).toBe(''))
+        await openFilters()
+        await vi.waitFor(() => expect(groupNames()).toContain('Last edited'))
+        press('Last edited', 'By you')
+        expect(names()).toEqual(['Basement Tapes'])
+        // Signed out on a device that never read her profile, she is someone else.
+        switchOn(SIGNED_OUT_STATE)
+        await vi.waitFor(() => expect(names()).toEqual([]))
+        press('Last edited', 'By others')
+        expect(names()).toEqual(['Basement Tapes'])
+        expect(line()).toBe('Last edited by someone else')
+    })
+
+    it('is not offered while no listed song was last edited by anyone the App can name, but stays while one of its chips is on', async () => {
+        for (const name of ['Above the Clouds', 'Basement Tapes']) await songService.addSong({...buildComposedSong().serialize(), name, updatedAt: 1_765_500_000_000 + name.length})
+        await listed()
+        switchOn(SIGNED_OUT_STATE)
+        panel()
+        await openFilters()
+        await settle()
+        expect(groupNames()).toEqual(['Complexity', 'Length', 'Playable'])
+        // Basement Tapes was changed on this device while nobody was signed in: the person's.
+        recordSignedOutEdit(1_765_500_000_000 + 'Basement Tapes'.length, undefined)
+        readRememberedEditors()
+        await vi.waitFor(() => expect(groupNames()).toEqual(['Last edited', 'Complexity', 'Length', 'Playable']))
+        press('Last edited', 'By you')
+        expect(names()).toEqual(['Basement Tapes'])
+        localStorage.clear()
+        readRememberedEditors()
+        flushSync()
+        expect(names()).toEqual([])
+        expect(groupNames()).toEqual(['Last edited', 'Complexity', 'Length', 'Playable'])
     })
 })
 

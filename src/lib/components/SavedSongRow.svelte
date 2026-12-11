@@ -31,7 +31,9 @@
   import PlaceMenuRow from './music/PlaceMenuRow.svelte';
   import SelectMenuRow from './music/SelectMenuRow.svelte';
   import ShareMenuRow from './music/ShareMenuRow.svelte';
-  import SongRowMarks from './music/library/SongRowMarks.svelte';
+  import SongCredits from './music/library/SongCredits.svelte';
+  import { creditsOf } from '$lib/music/library/ownDownloads.svelte';
+  import { creditsLine } from '$lib/music/songCredits';
   import DownloadMenuRows from './music/library/DownloadMenuRows.svelte';
   import PublishMenuRow from './music/library/PublishMenuRow.svelte';
   import type { SurfaceName } from './shell/closesOnBack.svelte';
@@ -100,6 +102,9 @@
   const descriptionId = $props.id();
   const titleTooltip = $derived(primaryAction?.label ?? openTooltip);
   const isChart = $derived(song.type === 'vsrg');
+  // Whether the song has a row of pills under its name (SongCredits): a row with none is drawn as
+  // it was.
+  const credited = $derived(music.on && !isChart && creditsLine(creditsOf(song.id)) !== null);
   let isRenaming = $state(false);
   let draftName = $state('');
 
@@ -211,6 +216,7 @@
     isCurrent && 'song-row-current',
     showPlace && 'song-row-with-place',
     primaryAction?.showLabel && 'song-row-with-labeled-action',
+    credited && 'song-row-credited',
   ]}
   data-song-row={song.id ?? undefined}
 >
@@ -261,9 +267,6 @@
         {/if}
       </span>
     </button>
-  {/if}
-  {#if music.on && !isChart}
-    <SongRowMarks id={song.id} />
   {/if}
   <div class="song-buttons-wrapper">
     {@render quickActions?.(open, editInComposer)}
@@ -367,6 +370,11 @@
       </FloatingDropdownRow>
     </FloatingDropdown>
   </div>
+  {#if music.on && !isChart && credited}
+    <!-- A second row of the card, under the name and the buttons: who the song is by and who
+         edited it. A press on it opens the song, as one on the name does (SongCredits). -->
+    <SongCredits id={song.id} onPress={open} />
+  {/if}
 </div>
 
 <style>
@@ -404,11 +412,6 @@
     }
   }
 
-  /* The box of the Download's tag on the row's top left corner (SongRowMarks). */
-  .song-row {
-    position: relative;
-  }
-
   /* A row taller than its buttons (a name on two lines, a line of details under it) keeps its
      place mark and its buttons at its top, each in a band as tall as the buttons; a row of one
      line is that band, so they stand in its middle as before. The name is centred in the row's
@@ -442,6 +445,23 @@
 
   .song-row-title-text {
     min-width: 0;
+  }
+
+  /* A song with pills under its name (SongCredits): they are a second row of the card, as wide
+     as all of it, under the name and the buttons alike, 0.25rem under them; the card's padding is
+     as on any row.
+     The pills start as far from the card's left edge as they end from its bottom and its right
+     edge: the 0.3125rem the card keeps there (App.css `.song-row`). The card's left padding is
+     wider, for the name (0.625rem, or 0.375rem with a place mark, above), so the pills' row is
+     pulled back by the difference (the user, 2026-12-11). */
+  .song-row-credited {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+    --song-credits-indent: -0.3125rem;
+  }
+
+  .song-row-credited.song-row-with-place {
+    --song-credits-indent: -0.0625rem;
   }
 
   .song-row-title-text-with-details {

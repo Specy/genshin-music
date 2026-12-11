@@ -1,0 +1,255 @@
+<svelte:options css="injected" />
+
+<script lang="ts">
+  /**
+   * The line under the name on a row of the person's own songs, in words, of who the song is by
+   * and who edited it (songCredits.ts):
+   *
+   * - a Download: a book, then its author as the Library Receipt names them, or that it is from the
+   *   Song Library while it has no receipt; then a pen and who changed it since, when anyone did
+   *   (the person, another person, or someone not known); and, once its author published a newer
+   *   version, a button that downloads it as a new song (the interface study, the addition A6), as
+   *   the row's "⋯" does (DownloadMenuRows);
+   * - a song the person published: the profile glyph, "Published by you", and nothing of its
+   *   author, who is them, even when it is also a Download of their own Published Song;
+   * - any other song last edited by another person: a pen and who that is.
+   *
+   * Each of these is a pill of its own, the button one that reads as a button. Any other song has
+   * no line, and its row stays one line. The words are plain text, read without a hover. A person is named by their name, or by their handle where they have none, as the Song
+   * Library's cards name them.
+   *
+   * It asks nothing: the panel read every song once (OriginFilter, readOwnDownloads). MusicPart
+   * places it only while the music switch is on, as the second row of its song's card
+   * (SavedSongRow), which gives it the room before it through `--song-credits-indent` and how a press
+   * on it opens the song (`onPress`).
+   */
+  import type { Component } from 'svelte';
+  import IconBookOpen from '~icons/fa6-solid/book-open';
+  import IconCircleArrowUp from '~icons/fa6-solid/circle-arrow-up';
+  import IconPen from '~icons/fa6-solid/pen';
+  import IconUser from '~icons/fa6-solid/user';
+  import { inkScale, type Ink } from '../../utility/inkFit';
+  import { creditsOf, newerVersionOf } from '$lib/music/library/ownDownloads.svelte';
+  import { downloadingNewer, downloadNewerVersion } from '$lib/music/library/newerVersion.svelte';
+  import { creditsLine, shownName, type EditedBy } from '$lib/music/songCredits';
+  import { t } from '$i18n/binding.svelte';
+
+  let {
+    id,
+    onPress,
+  }: {
+    id: string | null;
+    /** What a press on the pills that only say something, or between them, does: the row's open. */
+    onPress?: (event: MouseEvent) => void;
+  } = $props();
+
+  /** What each glyph draws, measured (inkFit.ts), so that the line's glyphs read as one size. */
+  const INK = {
+    library: [1.125, 0.86],
+    published: [0.875, 1],
+    edited: [1, 1],
+    newer: [1, 1],
+  } as const satisfies Record<string, Ink>;
+  const ICONS: Record<'library' | 'published' | 'edited', Component> = {
+    library: IconBookOpen,
+    published: IconUser,
+    edited: IconPen,
+  };
+  const sizedBy = (ink: Ink) =>
+    `height:calc(var(--song-credits-side) * ${inkScale(ink).toFixed(3)});width:auto`;
+
+  const credits = $derived(creditsOf(id));
+  const newer = $derived(credits.from === null ? null : newerVersionOf(id));
+
+  /** The words in the pill after a Download's author: who changed it since it was downloaded. */
+  function editedText(edited: EditedBy | null): string | null {
+    if (edited === null) return null;
+    if (edited.kind === 'you') return t('library_song:edited_by_you');
+    if (edited.kind === 'unknown') return t('library_song:edited');
+    const name = shownName(edited);
+    return name === null
+      ? t('library_song:edited_by_someone_else')
+      : t('library_song:edited_by', { name });
+  }
+
+  const line = $derived.by(() => {
+    const { from, edited } = credits;
+    const kind = creditsLine(credits);
+    if (kind === 'published')
+      return { icon: 'published', text: t('library_song:published_by_you'), pill: null } as const;
+    if (kind === 'library' && from !== null) {
+      const author = from.author === null ? null : shownName(from.author);
+      return {
+        icon: 'library',
+        text:
+          author === null
+            ? t('library_song:from_library')
+            : t('library_song:by_author', { name: author }),
+        pill: editedText(edited),
+      } as const;
+    }
+    if (kind === 'edited' && edited?.kind === 'other') {
+      const name = shownName(edited);
+      return {
+        icon: 'edited',
+        text:
+          name === null
+            ? t('library_song:last_edited_by_someone_else')
+            : t('library_song:last_edited_by', { name }),
+        pill: null,
+      } as const;
+    }
+    return null;
+  });
+</script>
+
+{#if line !== null}
+  {@const Icon = ICONS[line.icon]}
+  <!-- No control of its own: a press anywhere but on its button does what one on the song's name
+       does, and the name's button is how the keyboard and a screen reader reach the same. -->
+  <div
+    role="presentation"
+    class={['song-credits', onPress && 'song-credits-pressable']}
+    data-song-credits={id}
+    data-credits-kind={line.icon}
+    onclick={onPress}
+  >
+    <span class="song-credits-pill song-credits-source">
+      <span class="song-credits-glyph">
+        <Icon style={sizedBy(INK[line.icon])} aria-hidden="true" />
+      </span>
+      <span class="song-credits-text">{line.text}</span>
+    </span>
+    {#if line.pill !== null}
+      <span class="song-credits-pill song-credits-edited" data-edited={credits.edited?.kind}>
+        <span class="song-credits-glyph">
+          <IconPen style={sizedBy(INK.edited)} aria-hidden="true" />
+        </span>
+        <span class="song-credits-text">{line.pill}</span>
+      </span>
+    {/if}
+    {#if newer !== null}
+      {@const publishedId = newer.id}
+      <button
+        type="button"
+        class="song-credits-pill song-credits-newer"
+        data-newer-version={id}
+        disabled={downloadingNewer(publishedId)}
+        onclick={(event) => {
+          // Its own press: the song is not opened.
+          event.stopPropagation();
+          void downloadNewerVersion(publishedId);
+        }}
+      >
+        <span class="song-credits-glyph">
+          <IconCircleArrowUp style={sizedBy(INK.newer)} aria-hidden="true" />
+        </span>
+        <span class="song-credits-text">{t('library_song:download_new_version')}</span>
+      </button>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  /* A row of pills, one for each thing the row says, wrapping to the next line where the card is
+     narrow: the card's second row, as wide as all of it (its host lays it out on a line of its
+     own), starting `--song-credits-indent` from the card's edge of content, its host's. Every pill is drawn in the row's own
+     colours, the row being what it inherits them from, so it reads on every row, the song open
+     included (`.song-row-current`), in every theme. */
+  .song-credits {
+    --song-credits-side: 0.9em;
+    display: flex;
+    /* All of the card's line, and what the indent moves its start by: a negative one starts it
+       inside the card's own padding, and it still ends at the card's right edge of content. */
+    flex: 1 0 calc(100% - var(--song-credits-indent, 0rem));
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    box-sizing: border-box;
+    margin-inline-start: var(--song-credits-indent, 0rem);
+    /* Its width is the row's to give, never asked of its words: a long name, kept on one line in
+       its pill, would otherwise widen the folder past a phone's screen, rows and all. */
+    contain: inline-size;
+  }
+
+  .song-credits-pressable {
+    cursor: pointer;
+  }
+
+  /* One shape for every pill, the button included: 1.375rem tall with its 1px edge, round, an icon
+     before the words, small regular text, so that six rows of them stay quiet beside the names.
+     One that only says something is a faint fill of the row's text colour, its edge unseen; its
+     words a little quieter than the name. */
+  .song-credits-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    height: 1.375rem;
+    padding: 0 0.5rem 0 0.375rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    color: color-mix(in srgb, currentColor 85%, transparent);
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  /* As wide as the widest glyph (the book), so that the words start in line from row to row. */
+  .song-credits-glyph {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--song-credits-side) * 1.15);
+  }
+
+  /* Cut with an ellipsis inside its pill, as the name is, rather than pushing the row's buttons
+     out. */
+  .song-credits-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The one pill that does something: the same shape, told apart as the row's own buttons are, by
+     an outline of the row's text colour and no fill, its words in that colour and a step bolder.
+     Its press is its own, never the row's open, and reaches over 2rem of height. */
+  .song-credits-newer {
+    position: relative;
+    border-color: color-mix(in srgb, currentColor 45%, transparent);
+    background-color: transparent;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .song-credits-newer::before {
+    content: '';
+    position: absolute;
+    inset: -0.3125rem 0;
+  }
+
+  .song-credits-newer:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .song-credits-newer:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .song-credits-newer:not(:disabled):hover {
+      border-color: currentColor;
+      background-color: color-mix(in srgb, currentColor 12%, transparent);
+    }
+  }
+</style>

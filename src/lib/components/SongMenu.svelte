@@ -38,7 +38,10 @@
   import OriginFilter from './music/library/OriginFilter.svelte';
   import { music } from '$lib/music/switch.svelte';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
-  import type { OriginFilterChoice } from '$lib/music/library/ownDownloads.svelte';
+  import type {
+    EditedFilterChoice,
+    OriginFilterChoice,
+  } from '$lib/music/library/ownDownloads.svelte';
   import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
   import SelectionRow from './SelectionRow.svelte';
   import SelectionStrip from './SelectionStrip.svelte';
@@ -96,6 +99,9 @@
   // from their Downloads, null for every song. Its choice outlives its control, which goes with the
   // switch: with the switch off the panel keeps no song by it.
   let originFilter: OriginFilterChoice | null = $state.raw(null);
+  // Who last edited a song, while the music switch is on, as the one by origin: the person or
+  // another person (songCredits.ts), null for every song.
+  let editedFilter: EditedFilterChoice | null = $state.raw(null);
   // The filter by Complexity and length, while the music switch is on, as the one by origin: null
   // for every song.
   let factsFilter: FactsFilterChoice | null = $state.raw(null);
@@ -176,6 +182,7 @@
       searchValue = '';
       placeFilter = null;
       originFilter = null;
+      editedFilter = null;
       factsFilter = null;
       if (revealing?.id !== request.id) {
         revealing = { id: request.id, instant: true };
@@ -201,6 +208,7 @@
       (s) =>
         (placeFilter === null || placeFilter.keep(s.id)) &&
         (originFilter === null || !music.on || originFilter.keep(s.id)) &&
+        (editedFilter === null || !music.on || editedFilter.keep(s.id)) &&
         (factsFilter === null || !music.on || factsFilter.keep(s.id))
     );
     const passing =
@@ -288,6 +296,7 @@
     searchValue = '';
     placeFilter = null;
     originFilter = null;
+    editedFilter = null;
     factsFilter = null;
     revealing = { id };
   }
@@ -398,9 +407,11 @@
           <OriginFilter
             place={placeFilter}
             origin={originFilter}
+            edited={editedFilter}
             facts={factsFilter}
             onPlace={(choice) => (placeFilter = choice)}
             onOrigin={(choice) => (originFilter = choice)}
+            onEdited={(choice) => (editedFilter = choice)}
             onFacts={(choice) => (factsFilter = choice)}
             {shows}
           />

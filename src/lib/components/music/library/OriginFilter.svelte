@@ -6,8 +6,10 @@
    * reads which of the person's songs are Downloads, and which they published, as they change, and asks the service once for
    * the panel which versions it shows of those it lists (A6), for the rows' marks, signed in or not,
    * as a Download needs no sign-in; whether each Download it lists is still as it was Downloaded,
-   * for the "Publish" row of its menu (unedited.svelte.ts); and it places the panel's Filters (SongFilterMenu.svelte), which
-   * offer the filter by where a song came from while the panel lists any Download. MusicPart places
+   * for the "Publish" row of its menu (unedited.svelte.ts) and for the line under its name
+   * (SongCredits.svelte); and it places the panel's Filters (SongFilterMenu.svelte), which offer
+   * the filter by where a song came from while the panel lists any Download, and the one by who
+   * last edited a song while it lists any song that one would keep. MusicPart places
    * it only while the music switch is on, and the panel keeps no song by its filters once the switch
    * is off.
    */
@@ -17,11 +19,16 @@
   import { music } from '$lib/music/switch.svelte';
   import {
     askVersions,
+    creditedSongs,
+    creditsOf,
     downloadsBySong,
     readOwnDownloads,
+    readRememberedEditors,
     versionsShown,
+    type EditedFilterChoice,
     type OriginFilterChoice,
   } from '$lib/music/library/ownDownloads.svelte';
+  import { accountStore } from '$stores/AccountStore.svelte';
   import { publishedBySong, readPublishedSongs } from '$lib/music/library/publish.svelte';
   import type { MusicAppService } from '$lib/music/service';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
@@ -30,26 +37,38 @@
   let {
     place,
     origin,
+    edited,
     facts,
     onPlace,
     onOrigin,
+    onEdited,
     onFacts,
     shows,
   }: {
     place: PlaceFilterChoice | null;
     origin: OriginFilterChoice | null;
+    edited: EditedFilterChoice | null;
     facts: FactsFilterChoice | null;
     onPlace: (choice: PlaceFilterChoice | null) => void;
     onOrigin: (choice: OriginFilterChoice | null) => void;
+    onEdited: (choice: EditedFilterChoice | null) => void;
     onFacts: (choice: FactsFilterChoice | null) => void;
     /** Whether the panel lists the song, whatever its search and filters. */
     shows: (id: string) => boolean;
   } = $props();
 
   const any = $derived([...downloadsBySong.keys()].some((id) => shows(id)));
+  // Whether a listed song was last edited by the person or by another: the filter by who last
+  // edited is offered then.
+  const anyEdited = $derived(
+    [...creditedSongs.keys()].some((id) => {
+      const kind = creditsOf(id).edited?.kind;
+      return (kind === 'you' || kind === 'other') && shows(id);
+    })
+  );
 
-  // Which songs are Downloads, and which the person published, for the rows' tags
-  // (SongRowMarks), read again whenever the person's songs change.
+  // Which songs are Downloads, which the person published, and what each says of who edited it,
+  // for the line under each row's name (SongCredits), read again whenever the person's songs change.
   $effect(() => {
     void songsStore.songs.map((song) => song.id).join();
     untrack(() => {
@@ -60,6 +79,13 @@
         console.error('library: the songs published were not read', error)
       );
     });
+  });
+
+  // Who "you" are changes with a sign-in and a sign-out, and the profile read at a sign-in is
+  // remembered on the device then: what the device remembers is read again (ownDownloads).
+  $effect(() => {
+    void accountStore.state.kind;
+    untrack(() => readRememberedEditors());
   });
 
   /** Each listed song with a Published Song it names: the one it was Downloaded from, the one it was published as. */
@@ -172,4 +198,16 @@
   });
 </script>
 
-<SongFilterMenu {place} {origin} {facts} {onPlace} {onOrigin} {onFacts} {shows} downloads={any} />
+<SongFilterMenu
+  {place}
+  {origin}
+  {edited}
+  {facts}
+  {onPlace}
+  {onOrigin}
+  {onEdited}
+  {onFacts}
+  {shows}
+  downloads={any}
+  edits={anyEdited}
+/>

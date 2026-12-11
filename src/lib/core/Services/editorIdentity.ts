@@ -6,7 +6,7 @@
 // App goes on writing the Last Editor on the device, and takes it out of a file exported for
 // another person (withoutEditorsOff); the music App Service does the same for a Share Link.
 import {APP_NAME} from "$core/legacyConfig"
-import {PROFILE_HANDLE_PATTERN, PROFILE_ID_PATTERN, readMatching, readShownText} from "../Songs/songLibrary"
+import {PROFILE_HANDLE_PATTERN, PROFILE_ID_PATTERN, readMatching, readMoment, readShownText} from "../Songs/songLibrary"
 import type {LastEditor} from "../Songs/songHistory"
 
 /** A person as a save names them: their profile's ID, and their handle and name as their public profile shows them. */
@@ -69,6 +69,14 @@ export function signsEdits(profileId: string): boolean {
     return readAll()[profileId]?.signsEdits !== false
 }
 
+/**
+ * The profiles this device remembers having signed in: each one whose profile it read. While
+ * nobody is signed in, a song whose Last Editor is one of them reads as the person's own.
+ */
+export function rememberedEditors(): ReadonlySet<string> {
+    return new Set(Object.keys(readAll()))
+}
+
 /** The profiles that turned the Last Editor off, as this device last read them. */
 export function editorsOff(): ReadonlySet<string> {
     return new Set(Object.entries(readAll()).flatMap(([id, kept]) => kept.signsEdits ? [] : [id]))
@@ -83,4 +91,67 @@ export function withoutEditorsOff<T extends {editedBy?: {id: string} | undefined
     const copy = {...song}
     delete copy.editedBy
     return copy
+}
+
+// The edits this device made while nobody was signed in. Such a save moves a song's `updatedAt`
+// and names nobody (music/lastEditor.ts), so the song alone cannot tell it from an edit made
+// elsewhere; the device remembers the moment of each, and a song whose `updatedAt` is one of them
+// was last changed here, by the person at the device. A moment rather than a song's ID: a new song
+// has no ID yet when it is stamped, the moment is inside the song, a file from someone else carries
+// another one, and the person's own file, exported and imported back here, still matches. Kept on
+// this device only: never part of a song, never synced, never exported.
+
+const SIGNED_OUT_EDITS_KEY = `${APP_NAME}_Signed_Out_Edits`
+
+/** The moments recorded, as stored: an array of whole milliseconds; anything else is dropped. */
+function readSignedOutEdits(): number[] {
+    try {
+        const stored: unknown = JSON.parse(globalThis.localStorage?.getItem(SIGNED_OUT_EDITS_KEY) ?? '[]')
+        if (!Array.isArray(stored)) return []
+        return stored.filter((moment): moment is number => readMoment(moment) !== undefined)
+    } catch {
+        return []
+    }
+}
+
+function writeSignedOutEdits(moments: readonly number[]): void {
+    try {
+        if (moments.length === 0) globalThis.localStorage?.removeItem(SIGNED_OUT_EDITS_KEY)
+        else globalThis.localStorage?.setItem(SIGNED_OUT_EDITS_KEY, JSON.stringify(moments))
+    } catch {
+        // Not kept (storage full or refused): the edit then reads as nobody's, as before this record.
+    }
+}
+
+/** The moments of the note-changing saves this device made while nobody was signed in. */
+export function signedOutEdits(): ReadonlySet<number> {
+    return new Set(readSignedOutEdits())
+}
+
+/**
+ * Records a note-changing save made while nobody was signed in, which gave its song the
+ * `updatedAt` `moment`, and drops the song's `previous` one, so that the record holds about one
+ * moment for each song.
+ */
+export function recordSignedOutEdit(moment: number, previous: number | undefined): void {
+    if (readMoment(moment) === undefined) return
+    const kept = readSignedOutEdits().filter(held => held !== moment && held !== previous)
+    writeSignedOutEdits([...kept, moment])
+}
+
+/**
+ * How long a moment is kept while no stored song has it: a save is stamped before it is written,
+ * and can wait its turn behind sync, so a moment recorded just now may not be any song's yet.
+ */
+const SIGNED_OUT_EDIT_GRACE_MS = 60 * 60 * 1000
+
+/**
+ * Drops every moment that is no song's `updatedAt` any more, `stored` being those of the songs on
+ * the device, so that the record cannot grow without bound; a moment recorded within the last hour
+ * stays, as its save may not be written yet. Writes only when it drops one.
+ */
+export function keepSignedOutEdits(stored: ReadonlySet<number>, now: number = Date.now()): void {
+    const held = readSignedOutEdits()
+    const kept = held.filter(moment => stored.has(moment) || Math.abs(now - moment) < SIGNED_OUT_EDIT_GRACE_MS)
+    if (kept.length !== held.length) writeSignedOutEdits(kept)
 }

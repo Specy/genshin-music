@@ -7,7 +7,19 @@ import {lastEditorCheck, readSong} from '@specy/song-format'
 import {buildComposedSong, buildRecordedSong} from './builders'
 import {ComposedSong, INSTRUMENTS, RecordedSong, VsrgSong, songService} from './imports'
 import {fileService} from '$core/Services/FileService'
-import {editorOf, editorsOff, rememberEditor, signsEdits, withoutEditorsOff} from '$core/Services/editorIdentity'
+import {
+    editorOf,
+    editorsOff,
+    keepSignedOutEdits,
+    recordSignedOutEdit,
+    rememberEditor,
+    rememberedEditors,
+    signedOutEdits,
+    signsEdits,
+    withoutEditorsOff,
+} from '$core/Services/editorIdentity'
+import {APP_NAME} from '$core/legacyConfig'
+import {readOwnDownloads} from '$lib/music/library/ownDownloads.svelte'
 import type {SerializedSong} from '$core/Songs/Song.svelte'
 import {readLastEditor} from '$core/Songs/songHistory'
 import {historyAfterSave, savedForm} from '$lib/music/lastEditor'
@@ -274,6 +286,84 @@ describe('who a save names, and who turned that off', () => {
         const [other] = await fileService.prepareSongDownload(song.serialize())
         expect(other?.editedBy).toEqual({...CAROL, notes: A})
         expect(withoutEditorsOff({editedBy: {...BOB, notes: A}}, new Set())).toHaveProperty('editedBy')
+    })
+})
+
+describe('the edits this device made while nobody was signed in', () => {
+    const added: string[] = []
+    beforeEach(() => globalThis.localStorage?.clear())
+    afterEach(async () => {
+        vi.restoreAllMocks()
+        for (const id of added.splice(0)) await songService.removeSong(id)
+        globalThis.localStorage?.clear()
+    })
+    const signInBob = () => vi.spyOn(accountStore, 'state', 'get').mockReturnValue({kind: 'signed-in', profile: {id: BOB.id, displayName: 'Bob'}})
+
+    it('remember the moment of each save that changed the notes, and only of those', async () => {
+        const song = buildRecordedSong()
+        await savedForm(song, THEN)
+        expect([...signedOutEdits()]).toEqual([THEN])
+        // A rename changes no note: nothing is recorded, and the moment before stays.
+        song.name = 'Another name'
+        await savedForm(song, NOW)
+        expect([...signedOutEdits()]).toEqual([THEN])
+    })
+    it('hold one moment for each song: a later save drops the song\'s moment before', async () => {
+        const song = buildRecordedSong()
+        const other = buildComposedSong()
+        await savedForm(song, THEN)
+        await savedForm(other, THEN + 1)
+        const [first] = song.notes
+        if (first === undefined) throw new Error('the built song has no note')
+        first.time += 37
+        await savedForm(song, NOW)
+        expect([...signedOutEdits()].sort()).toEqual([THEN + 1, NOW])
+    })
+    it('record nothing of a save made while signed in', async () => {
+        signInBob()
+        await savedForm(buildRecordedSong(), NOW)
+        expect(signedOutEdits().size).toBe(0)
+    })
+    it('are pruned, as the Songs panel reads the songs, of every moment no stored song has', async () => {
+        const kept = buildComposedSong()
+        const saved = await savedForm(kept, NOW)
+        added.push(await songService.addSong(saved))
+        recordSignedOutEdit(THEN, undefined)
+        expect([...signedOutEdits()].sort()).toEqual([THEN, NOW])
+        await readOwnDownloads()
+        expect([...signedOutEdits()]).toEqual([NOW])
+        keepSignedOutEdits(new Set())
+        expect(signedOutEdits().size).toBe(0)
+    })
+    it('keep a moment recorded within the hour that no stored song has yet: its save may still wait its turn', () => {
+        const now = Date.now()
+        recordSignedOutEdit(now - 1000, undefined)
+        recordSignedOutEdit(now - 2 * 60 * 60 * 1000, undefined)
+        keepSignedOutEdits(new Set(), now)
+        expect([...signedOutEdits()]).toEqual([now - 1000])
+    })
+    it('are read as nothing from what is not a record, and a record that cannot be written throws nothing', () => {
+        localStorage.setItem(`${APP_NAME}_Signed_Out_Edits`, '{not json')
+        expect(signedOutEdits().size).toBe(0)
+        localStorage.setItem(`${APP_NAME}_Signed_Out_Edits`, JSON.stringify([NOW, 'then', -1, 1.5]))
+        expect([...signedOutEdits()]).toEqual([NOW])
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+        expect(() => recordSignedOutEdit(THEN, NOW)).not.toThrow()
+    })
+    it('are never part of a song', async () => {
+        const saved = await savedForm(buildComposedSong(), NOW)
+        expect(JSON.stringify(saved)).not.toContain('Signed_Out')
+        expect(Object.keys(saved)).not.toContain('signedOutEdits')
+    })
+})
+
+describe('the profiles this device remembers having signed in', () => {
+    beforeEach(() => globalThis.localStorage?.clear())
+    it('are each one whose profile it read', () => {
+        expect(rememberedEditors().size).toBe(0)
+        rememberEditor({id: BOB.id, signsEdits: true, shownAs: null})
+        rememberEditor({id: CAROL.id, signsEdits: false, shownAs: null})
+        expect([...rememberedEditors()].sort()).toEqual([BOB.id, CAROL.id].sort())
     })
 })
 

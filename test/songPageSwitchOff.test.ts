@@ -24,7 +24,7 @@ vi.mock('../src/lib/components/music/library/ReviewsSummary.svelte', track('Revi
 vi.mock('../src/lib/components/music/library/YourReview.svelte', track('YourReview'))
 vi.mock('../src/lib/components/music/library/OriginFilter.svelte', track('OriginFilter'))
 vi.mock('../src/lib/components/music/library/SongFilterMenu.svelte', track('SongFilterMenu'))
-vi.mock('../src/lib/components/music/library/DownloadMark.svelte', track('DownloadMark'))
+vi.mock('../src/lib/components/music/library/SongCredits.svelte', track('SongCredits'))
 vi.mock('../src/lib/components/music/library/DownloadMenuRows.svelte', track('DownloadMenuRows'))
 vi.mock('../src/lib/components/music/ReportNote.svelte', track('ReportNote'))
 vi.mock('../src/lib/music/report.svelte', track('report'))
@@ -116,7 +116,7 @@ describe('a Published Song\'s page, with the switch off', () => {
         })
         expect(target.textContent).toContain('Starfall Overture')
         expect(target.textContent).not.toContain('Open in the Song Library')
-        expect(target.querySelector('.origin-filter, [data-newer-version]')).toBeNull()
+        expect(target.querySelector('.origin-filter, [data-newer-version], .song-credits')).toBeNull()
         if (mounted !== null) unmount(mounted)
         mounted = null
         show(SongMenu, {
@@ -141,7 +141,7 @@ describe('a Published Song\'s page, with the switch off', () => {
         const root = join(__dirname, '..', 'src')
         for (const [shown, part] of [
             ['lib/components/SongMenu.svelte', 'OriginFilter'],
-            ['lib/components/SavedSongRow.svelte', 'DownloadMark'],
+            ['lib/components/SavedSongRow.svelte', 'SongCredits'],
         ] as const) {
             const source = readFileSync(join(root, shown), 'utf8')
             expect(source, shown).toMatch(new RegExp(`\\{#if[^}]*\\bmusic\\.on\\b[^}]*\\}[\\s\\S]*?<${part}\\b`))
