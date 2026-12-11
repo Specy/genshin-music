@@ -2,7 +2,7 @@
  * What the app tells sync when a person changes a song or a folder. Inert until sync starts:
  * with no service configured, nothing listens and every song stays as it is.
  */
-import type { AddedPlace, AddedSong, HealAnswer, SongSeen } from './engine';
+import type { AddedPlace, AddedSong, SongSeen } from './engine';
 import type { SongPlace } from './memory';
 import { music } from '$lib/music/switch.svelte';
 
@@ -37,8 +37,6 @@ export interface SyncListener {
   ): Promise<'removed' | 'changed'>;
   /** Runs `clear`, which deletes every song on the device, and records it. */
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
-  /** Takes the Account's version of a damaged Synced Song now (SyncEngine.healFromAccount). */
-  healFromAccount(id: string): Promise<HealAnswer>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -184,23 +182,12 @@ export const syncHooks = {
     await listener.songsCleared(clear);
   },
   /**
-   * Gives the damaged song `id` (its notes gone) the Account's version of it, the newest there is,
-   * as a person restoring it asks (HealAnswer): `healed` once it is whole again; `not-in-account`
-   * when the Account holds no version of it for this device, or there are no accounts at all (the
-   * switch is off), and only then may the restore take it from the songs from before the update;
-   * `unreachable` when the Account holds it and cannot be reached now, or sync failed, or sync is not
-   * running while the switch is on (it may start, waits, or failed to start: the song may be in the
-   * Account, newer than the copy), and nothing is restored: a pass heals it once sync runs.
+   * Whether a restore of the damaged song `id` from the songs from before the update must wait:
+   * while accounts are on, the song may be in the person's account, newer than that copy, and
+   * nothing here can ask sync yet. Answered as the page reads it.
    */
-  fromAccount: async (id: string): Promise<HealAnswer> => {
-    if (listener === null) return music.on ? 'unreachable' : 'not-in-account';
-    try {
-      return await listener.healFromAccount(id);
-    } catch (error) {
-      console.error('sync', error);
-      return 'unreachable';
-    }
-  },
+  fromAccount: async (_id: string): Promise<'healed' | 'unreachable' | 'not-in-account'> =>
+    music.on ? 'unreachable' : 'not-in-account',
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),
 };
