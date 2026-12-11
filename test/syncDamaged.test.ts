@@ -368,6 +368,35 @@ describe('a move back on its way while this device does not hold the song whole'
         expect(await a.library.song('m')).toBeNull()
     })
 
+    // Review of the cuts' review, finding 3: a file this build cannot read is no answer that the
+    // Account lacks the song. Taken for one, the record went and the move was said done, while the
+    // Account still held the song and this device did not hold it whole.
+    for (const lost of ['missing', 'damaged'] as const)
+        it(`${lost}, the Account answers with a file this build cannot read: the move waits as it is, nothing is sent, and no pass is woken for it`, async () => {
+            const {w, a} = await moving()
+            if (lost === 'missing') a.library.songsById.delete('m')
+            else a.library.damage('m')
+            w.garbled.add('m')
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            w.later(60 * 60_000)
+            w.waits.length = 0
+            await a.engine.syncNow()
+            expect(w.sent).toEqual(['get m'])
+            expect(await a.memory.song('m')).toMatchObject({intent: 'local', version: 1})
+            expect(w.standIn.song('m')?.state).toBe('synced')
+            expect(a.engine.state.activity.offline).toBe(false)
+            expect(w.waits.length).toBeGreaterThan(0)
+            expect(Math.min(...w.waits)).toBeGreaterThan(60_000)
+            // Readable again (the App updated, the Account's version changed): the move goes.
+            w.garbled.delete('m')
+            w.later(60 * 60_000)
+            await a.engine.syncNow()
+            expect(w.sent).toEqual(['get m', 'get m', 'makeLocal m'])
+            expect(await a.memory.song('m')).toBeUndefined()
+            expect(w.standIn.song('m')?.state).not.toBe('synced')
+            expect(a.library.damaged.has('m')).toBe(false)
+        })
+
     it('damaged: the Account\'s version is written whole over it, then the move is sent', async () => {
         const {w, a, held} = await moving()
         a.library.damage('m')
@@ -403,7 +432,7 @@ describe('a move back on its way while this device does not hold the song whole'
         expect(await a.memory.song('d')).toBeUndefined()
     })
 
-    it('fetchAgain of a damaged song moving back fetches it, and the move goes after it; a file that is no song is "not in the account"', async () => {
+    it('fetchAgain of a damaged song moving back fetches it, and the move goes after it; a file that is no song is "not now", as the Account holds the song', async () => {
         const {w, a, held} = await moving()
         a.library.damage('m')
         // past the wait the service set when the move could not be sent
@@ -418,7 +447,7 @@ describe('a move back on its way while this device does not hold the song whole'
         other.library.damage('g')
         w.garbled.add('g')
         vi.spyOn(console, 'error').mockImplementation(() => {})
-        expect(await other.engine.fetchAgain('g')).toBe('not-in-account')
+        expect(await other.engine.fetchAgain('g')).toBe('not-now')
         expect(other.library.damaged.has('g')).toBe(true)
         expect(w.about('g')).toEqual(['get g'])
     })
@@ -555,6 +584,45 @@ describe('a damaged song in the account, fetched again (the Backup page)', () =>
         await done()
     })
 
+    // Review of the cuts' review, finding 3: a file the account gives and this build cannot read (a
+    // song a newer build wrote, say) is no answer that the account lacks the song. Taken for one, the
+    // page restored the copy from before the update as an edit, and the next pass sent it over the
+    // account's newer version.
+    it('the account answers with a file this build cannot read: "not now", nothing is restored from the copy, and the account\'s version is never written over', async () => {
+        device = newDevice()
+        const {v4, songA, library, syncHooks, lost, w, engine, copy, done} = await appLibrary(device)
+        const copyBefore = await copy()
+        // Edited after the update and sent: the account's version is newer than the copy's.
+        const before = (await library.songs.get(songA)) as Bpm
+        const bpm = (v4.versions.composedV4 as unknown as Bpm).bpm + 37
+        await syncHooks.written(songA, () => library.songs.put({...before, id: songA, bpm}), 'content')
+        await engine.syncNow()
+        expect((w.standIn.song(songA)!.song! as Bpm).bpm).toBe(bpm)
+        lost.lose(true)
+        w.garbled.add(songA)
+        w.sent.length = 0
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        // What "Restore them" does (SongsCopySection.svelte restore): the copy only for a song no
+        // account holds.
+        const again = await syncHooks.fetchAgain(songA)
+        if (again === 'not-in-account')
+            await syncHooks.written(songA, () => library.copy.restoreDamaged(songA), 'content')
+        expect(again).toBe('not-now')
+        expect(library.integrity.last!.damaged).toEqual([songA])
+
+        // One bad download: the account's files read again, then passes.
+        w.garbled.delete(songA)
+        for (let pass = 0; pass < 2; pass++) {
+            w.later(60 * 60_000)
+            await engine.syncNow()
+        }
+        expect(w.sent.filter(call => !call.startsWith('get'))).toEqual([])
+        expect((w.standIn.song(songA)!.song! as Bpm).bpm).toBe(bpm)
+        expect(await copy()).toEqual(copyBefore)
+        await done()
+    })
+
     it('a song only on this device: "not in the account", and nothing is removed, so the copy may restore it', async () => {
         device = newDevice()
         const {v4, library, syncHooks, w, copy, done} = await appLibrary(device)
@@ -618,6 +686,39 @@ describe('a Synced Song whose Account version is held before any version was agr
         expect(w.sent).toEqual(['get s'])
         expect(await a.whole('s')).toEqual({...inAccount, id: 's'})
         expect(await a.memory.song('s')).toMatchObject({intent: 'synced', version: 1, other: null})
+    })
+})
+
+// Not about damaged songs alone, and the same fault as finding 3 of the review of the cuts' review:
+// an edit refused because the Account's version moved on is sent again over that version only when
+// the Account answers it holds none. A file this build cannot read is a version it holds (one a
+// newer build wrote, say), which a put would replace unseen.
+describe('an edit whose Account version moved on to a file this build cannot read', () => {
+    it('is not sent over it: the edit waits, and no pass is woken for it', async () => {
+        const w = world()
+        const a = await w.synced('s')
+        const b = w.device()
+        await b.engine.start()
+        await b.engine.syncNow()
+        await b.edit('s', 222)
+        await b.engine.syncNow()
+        const theirs = w.standIn.song('s')!
+        w.garbled.add('s')
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        await a.edit('s', 111)
+        w.sent.length = 0
+        w.waits.length = 0
+        await a.engine.syncNow()
+        expect(w.standIn.song('s')).toEqual(theirs)
+        expect(w.sent.filter(call => call === 'put s')).toEqual(['put s'])
+        expect(await a.memory.song('s')).toMatchObject({intent: 'synced', version: 1, changed: true})
+        expect(Math.min(...w.waits)).toBeGreaterThan(60_000)
+        // Readable again: the two versions are held for the person to pick, as for any.
+        w.garbled.delete('s')
+        w.later(60 * 60_000)
+        await a.engine.syncNow()
+        expect(w.standIn.song('s')).toEqual(theirs)
+        expect(a.engine.state.songs.get('s')?.status).toBe('changed-elsewhere')
     })
 })
 

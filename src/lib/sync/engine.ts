@@ -437,8 +437,12 @@ function flushes(flush: Flush, id: string): boolean {
   return typeof flush === 'boolean' ? flush : flush.only === id;
 }
 
-/** What fetchAccountVersion got of a song. */
-type Fetched = 'not-found' | 'no-song' | 'received';
+/**
+ * What fetchAccountVersion got of a song: the Account's answer that it does not hold it, a file
+ * this build cannot read as a song (one a newer build wrote, say: the Account holds the song all
+ * the same), or a version received.
+ */
+type Fetched = 'not-found' | 'unreadable' | 'received';
 
 /** A pass stops at an answer that no step can go past: no answer, a refusal, a sign-in ended. */
 class PassStopped extends Error {
@@ -498,13 +502,12 @@ export type FetchedAgain =
   | 'whole'
   /**
    * No Account holds it for this device: a Local Song, one never sent, or one the Account answered
-   * it no longer holds, or holds as a file that is no song. Only then may the person restore it
-   * from the copy from before the update.
+   * it no longer holds. Only then may the person restore it from the copy from before the update.
    */
   | 'not-in-account'
   /**
    * An Account holds it, and it could not be fetched now (the sign-in ended, nobody or someone else
-   * signed in, no answer, a limit). It stays on the device,
+   * signed in, no answer, a limit, a file this build cannot read). It stays on the device,
    * damaged, as it was, and nothing else may restore it: it can be fetched again later.
    */
   | 'not-now';
@@ -561,6 +564,13 @@ export class SyncEngine {
    * passes do not wake for what waits of them.
    */
   private readonly damaged = new Set<string>();
+  /**
+   * The songs whose file in the Account this tab could not read as a song (fetchAccountVersion),
+   * until a version of them is received: what waits of them (a move back) waits for a version
+   * this build can read, and the timed passes do not wake for it, as for a damaged song. Kept for
+   * the page load only: a later one, of a newer build maybe, asks again.
+   */
+  private readonly unreadableInAccount = new Set<string>();
 
   constructor(parts: SyncEngineParts) {
     this.service = parts.service;
@@ -674,6 +684,7 @@ export class SyncEngine {
   /** Nothing read of the songs is kept: the Account was left, or every song was cleared. */
   private forgetReads(): void {
     this.damaged.clear();
+    this.unreadableInAccount.clear();
   }
 
   /** Whether the state has been read from the device's memory once: who is signed in is known. */
@@ -1531,9 +1542,12 @@ export class SyncEngine {
         return 'not-now';
       }
       await this.answered(profile);
-      // The Account no longer holds it, or holds no song this build can read: nothing there can
-      // make it whole, and the song is only this device's to restore.
-      if (got !== 'received') return 'not-in-account';
+      // The Account answered it no longer holds it: nothing there can make it whole, and the song
+      // is only this device's to restore. Only that answer says so: a file this build cannot read
+      // is a song the Account holds, newer than the copy from before the update maybe, which a
+      // restore from the copy would be sent over. It waits, as for no answer.
+      if (got === 'not-found') return 'not-in-account';
+      if (got === 'unreadable') return 'not-now';
       const now = await this.songLock.run(() => this.deviceSong(id));
       return now !== null && !isDamaged(now) ? 'whole' : 'not-now';
     });
@@ -2070,7 +2084,8 @@ export class SyncEngine {
     );
     if (song === null) {
       console.error('sync: the Account holds a file that is no song', id);
-      return 'no-song';
+      this.unreadableInAccount.add(id);
+      return 'unreadable';
     }
     await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
     return 'received';
@@ -2088,6 +2103,8 @@ export class SyncEngine {
     song: SerializedSong,
     changedAt: number | null
   ): Promise<void> {
+    // A version of it read: the Account's file of it is one this build reads.
+    this.unreadableInAccount.delete(id);
     return this.songLock.run(async () => {
       const record = await this.memory.song(id);
       const seenEdit = record?.edit ?? 0;
@@ -2246,15 +2263,19 @@ export class SyncEngine {
       case 'fetch': {
         const got = await this.fetchAccountVersion(profile, id);
         if (record.intent !== 'local') return;
-        // A move back: the Account no longer holds the song, or holds no song this build can read,
-        // so there is nothing to move, and nothing in the Account to take out: the record goes, as
-        // when makeLocal answers SONG_NOT_FOUND. Asked again, it would ask at every pass.
-        if (got !== 'received') {
+        // A move back: the Account answered it no longer holds the song, so there is nothing to
+        // move, and nothing in the Account to take out: the record goes, as when makeLocal answers
+        // SONG_NOT_FOUND. Asked again, it would ask at every pass.
+        if (got === 'not-found') {
           await this.memory.changeSong(id, (stored) =>
             stored?.intent === 'local' ? undefined : stored
           );
           return;
         }
+        // The Account holds the song as a file this build cannot read: the move would take it out
+        // of the Account while this device does not hold it whole. It waits as it is, and a pass
+        // that comes asks again (not woken for it: schedule).
+        if (got === 'unreadable') return;
         // Written here whole (receive keeps the move): the move goes now, in this pass.
         if (triesLeft > 0) await this.sendSong(profile, id, flush, triesLeft - 1);
         return;
@@ -2433,9 +2454,16 @@ export class SyncEngine {
       await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
       return;
     }
-    if (!got.ok && got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
+    // A file this build cannot read is a version the Account holds (a newer build's, say), which
+    // a put would replace unseen: the edit waits, and the timed passes do not wake for it.
+    if (got.ok) {
+      console.error('sync: the Account holds a file that is no song', id);
+      this.unreadableInAccount.add(id);
+      return;
+    }
+    if (got.error.code !== 'SONG_NOT_FOUND') throw new PassStopped(got.error);
     // The Account holds no Synced Song under this ID (it was deleted, or moved back to a device,
-    // at that version) or none that can be read: the put goes again from its version.
+    // at that version): the put goes again from its version.
     await this.memory.changeSong(
       id,
       (stored) => stored && { ...stored, version: Math.max(stored.version, serverVersion) }
@@ -2743,8 +2771,10 @@ export class SyncEngine {
       for (const record of await this.memory.songs()) {
         if (record.account !== account.profile) continue;
         // A damaged song sends nothing: waking for what waits of it would wake a pass at every second.
-        // A move back of it does go, after the Account's version is fetched (sendSong).
+        // A move back of it does go, after the Account's version is fetched (sendSong), unless the
+        // Account's file of it cannot be read, which no pass soon will change.
         if (this.damaged.has(record.id) && record.intent !== 'local') continue;
+        if (this.unreadableInAccount.has(record.id)) continue;
         const send = whatToSend(record, true, account.allowance, now, false);
         if (send.kind === 'later') due = Math.min(due, send.at);
         else if (send.kind !== 'none') due = Math.min(due, now);
