@@ -48,9 +48,12 @@
 //             App or asks anything, the Backup page counts it, "Download the copy" holds every
 //             other song and not that one, with no "Restore them", and the v4 store keeps every
 //             key. Part 2 then deletes the file of one song's notes, written by the update: the
-//             Composer and the Player say the song is damaged and open nothing, the Player's list
-//             still shows it, the Backup page lists it once a read found it, a backup of the songs
-//             leaves it out and says so, and "Restore them" brings it back equal to its v4 record.
+//             Backup page, loaded before any read of the song, lists no damaged song; a backup of
+//             the songs there, the first read, leaves it out, says so, and makes that page list it
+//             with "Restore them" at once; a reload still lists it; the Composer and the Player say
+//             it is damaged and open nothing, and the Player's list still shows it; "Restore them"
+//             brings it back equal to its v4 record, after which a fresh Backup page lists it no
+//             more. The move's own record marks the skipped song as unreadable.
 //             It needs the songs large enough to be kept in files (the default --columns are).
 // Songs are compared by a digest of a canonical form (keys sorted), computed in the page, so a
 // library of 30 MB never crosses to this process.
@@ -1773,6 +1776,35 @@ class Run {
     }, label);
   }
 
+  /**
+   * What the Backup page shows of damaged songs: whether the list's heading is there, the names it
+   * lists, and whether "Restore them" is offered.
+   */
+  damagedListed(page) {
+    return page.evaluate(
+      ({ title, restore }) => ({
+        title: [...document.querySelectorAll('.songs-copy-list-title')].some(
+          (each) => each.innerText.trim() === title
+        ),
+        list: [...document.querySelectorAll('.songs-copy-list li')].map((each) =>
+          each.innerText.trim()
+        ),
+        restore: [...document.querySelectorAll('button')].some(
+          (each) => each.innerText.trim() === restore
+        ),
+      }),
+      { title: WORDS.damagedTitle, restore: WORDS.restore }
+    );
+  }
+
+  /** A screenshot of the Backup page with its section of the songs from before the update in view. */
+  async screenshotCopy(page, name) {
+    await page.evaluate(() =>
+      document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
+    );
+    return this.screenshot(page, name);
+  }
+
   /** What is over the App or at its top: the storage notice, and the questions shown. */
   overTheApp(page) {
     return page.evaluate(() => ({
@@ -1879,6 +1911,12 @@ class Run {
           move.copied === v4.length - 1,
         `copied ${move.copied}, skipped ${JSON.stringify(move.skipped)}`
       );
+      this.check(
+        group,
+        "the move's own record marks it as a record that could not be read",
+        move.skipped.length === 1 && move.skipped[0].unreadable === true,
+        JSON.stringify(move.skipped)
+      );
       const others = v4.filter((song) => song.key !== lostKey);
       const wrongOrder = others.findIndex((song, index) => moved[index]?.fromV4 !== song.key);
       this.check(
@@ -1967,10 +2005,7 @@ class Run {
       await page.waitForTimeout(SETTLE_MS);
       await this.dismissQuestions(page);
       const counted = await this.waitForText(page, WORDS.copySkippedOne, 15_000);
-      await page.evaluate(() =>
-        document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
-      );
-      await this.screenshot(page, 'unreadable-backup');
+      await this.screenshotCopy(page, 'unreadable-backup');
       this.check(group, `the Backup page says "${WORDS.copySkippedOne}"`, counted);
       const restore = await page.evaluate(
         (words) =>
@@ -2053,13 +2088,76 @@ class Run {
 
     context = await this.open(profile);
     try {
-      // A Backup page loaded before any read of the song: the start's check reads keys only.
-      const first = await this.page(context, '/backup', 'backup, first');
-      await first.waitForTimeout(SETTLE_MS);
-      this.note(
-        `${group}: a Backup page loaded before any read of the song ${(await this.shows(first, WORDS.damagedTitle)) ? 'lists' : 'does not list'} damaged songs`
+      // A Backup page loaded before any read of the song: the start's check reads keys only, and
+      // nothing has found the song unreadable yet.
+      const backupPage = await this.page(context, '/backup', 'backup, first read');
+      await backupPage.waitForTimeout(SETTLE_MS);
+      await this.dismissQuestions(backupPage);
+      const unread = await this.damagedListed(backupPage);
+      this.check(
+        group,
+        'with nothing read yet, a Backup page loaded fresh lists no damaged song',
+        unread.list.length === 0 && !unread.restore && !unread.title,
+        JSON.stringify(unread)
       );
-      await first.close();
+
+      // "Download songs backup" there is the first read of the song.
+      await backupPage.evaluate(() => {
+        window.__samePageLoad = true;
+      });
+      const backup = await this.downloadBackup(
+        backupPage,
+        path.join(options.work, `${options.game.id}-unreadable-backup.json`)
+      );
+      if (backup === null) {
+        this.note(`${group}: the songs backup was not downloaded (--no-backup)`);
+      } else {
+        const ids = new Set(backup.map((item) => item.id));
+        const missing = moved.filter((song) => song.id !== damaged.id && !ids.has(song.id));
+        this.check(
+          group,
+          'a backup of the songs leaves it out, and holds every other song',
+          !ids.has(damaged.id) && missing.length === 0,
+          `${missing.length} other songs missing`
+        );
+        const leftOut = await this.waitForToast(backupPage, WORDS.leftOutHeading, 15_000);
+        const leftOutToasts = await this.toasts(backupPage, WORDS.leftOutHeading);
+        this.check(
+          group,
+          `and says so: "${WORDS.leftOutHeading}", "${WORDS.leftOutOne}"`,
+          leftOut && leftOutToasts.length === 1 && leftOutToasts[0].text === WORDS.leftOutOne,
+          JSON.stringify(leftOutToasts)
+        );
+      }
+      const listedAtOnce = await this.waitForText(backupPage, WORDS.damagedTitle, 15_000);
+      await backupPage.waitForTimeout(1000);
+      const atOnce = await this.damagedListed(backupPage);
+      const samePageLoad = await backupPage.evaluate(() => window.__samePageLoad === true);
+      await this.screenshotCopy(backupPage, 'unreadable-damaged-backup');
+      this.check(
+        group,
+        `that backup, the first read of the song, makes the same page list it under "${WORDS.damagedTitle}" with "${WORDS.restore}", without the page being opened again`,
+        backup !== null &&
+          samePageLoad &&
+          listedAtOnce &&
+          canonicalJson(atOnce.list) === canonicalJson([damaged.name]) &&
+          atOnce.restore,
+        `${samePageLoad ? 'same page load' : 'a new page load'}, ${JSON.stringify(atOnce)}`
+      );
+
+      await backupPage.reload({ waitUntil: 'load' });
+      await backupPage.waitForTimeout(SETTLE_MS);
+      await this.dismissQuestions(backupPage);
+      await this.waitForText(backupPage, WORDS.damagedTitle, 15_000);
+      const reloaded = await this.damagedListed(backupPage);
+      await this.screenshotCopy(backupPage, 'unreadable-damaged-backup-reloaded');
+      this.check(
+        group,
+        'a fresh load of the Backup page (a reload) still lists it, with "Restore them"',
+        canonicalJson(reloaded.list) === canonicalJson([damaged.name]) && reloaded.restore,
+        JSON.stringify(reloaded)
+      );
+      await backupPage.close();
 
       const composer = await this.page(
         context,
@@ -2114,77 +2212,34 @@ class Run {
         listed && playerSaid && !playing,
         JSON.stringify(await this.toasts(player, WORDS.damagedHeading))
       );
+      await player.close();
 
-      // To the Backup page in the same page load, as a link of the App goes, so that the read that
-      // found the song is still known.
-      await player.evaluate(() => {
-        window.__samePageLoad = true;
-      });
-      await player.evaluate((href) => {
-        const link = document.createElement('a');
-        link.href = href;
-        document.body.append(link);
-        link.click();
-      }, this.address('/backup'));
-      await player.waitForURL(/\/backup$/, { timeout: 30_000 }).catch(() => {});
-      const listedAsDamaged = await this.waitForText(player, WORDS.damagedTitle, 30_000);
-      await player.waitForTimeout(1000);
-      const samePageLoad = await player.evaluate(() => window.__samePageLoad === true);
-      const damagedList = await player.evaluate(() =>
-        [...document.querySelectorAll('.songs-copy-list li')].map((each) => each.innerText.trim())
-      );
-      await player.evaluate(() =>
-        document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
-      );
-      await this.screenshot(player, 'unreadable-damaged-backup');
-      this.check(
-        group,
-        'once a read found it, the Backup page lists it among the damaged songs',
-        samePageLoad &&
-          listedAsDamaged &&
-          canonicalJson(damagedList) === canonicalJson([damaged.name]),
-        `${samePageLoad ? 'same page load' : 'a new page load'}, listed ${JSON.stringify(damagedList)}`
-      );
-
-      const backup = await this.downloadBackup(
-        player,
-        path.join(options.work, `${options.game.id}-unreadable-backup.json`)
-      );
-      if (backup === null) {
-        this.note(`${group}: the songs backup was not downloaded (--no-backup)`);
-      } else {
-        const ids = new Set(backup.map((item) => item.id));
-        const missing = moved.filter((song) => song.id !== damaged.id && !ids.has(song.id));
-        this.check(
-          group,
-          'a backup of the songs leaves it out, and holds every other song',
-          !ids.has(damaged.id) && missing.length === 0,
-          `${missing.length} other songs missing`
-        );
-        const leftOut = await this.waitForToast(player, WORDS.leftOutHeading, 15_000);
-        const leftOutToasts = await this.toasts(player, WORDS.leftOutHeading);
-        this.check(
-          group,
-          `and says so: "${WORDS.leftOutHeading}", "${WORDS.leftOutOne}"`,
-          leftOut && leftOutToasts.length === 1 && leftOutToasts[0].text === WORDS.leftOutOne,
-          JSON.stringify(leftOutToasts)
-        );
-      }
-
+      const restorePage = await this.page(context, '/backup', 'backup, restore');
+      await restorePage.waitForTimeout(SETTLE_MS);
+      await this.dismissQuestions(restorePage);
       let restored = false;
-      if (listedAsDamaged) {
-        await this.pressButton(player, WORDS.restore).catch(() => {});
-        restored = await this.waitForText(player, WORDS.restoredOne, 30_000);
+      if (await this.waitForText(restorePage, WORDS.damagedTitle, 15_000)) {
+        await this.pressButton(restorePage, WORDS.restore).catch(() => {});
+        restored = await this.waitForText(restorePage, WORDS.restoredOne, 30_000);
       }
-      const outcome = await player.evaluate(
+      const outcome = await restorePage.evaluate(
         () => document.querySelector('.songs-copy-outcome')?.innerText.trim() ?? ''
       );
-      await player.evaluate(() =>
-        document.querySelector('.songs-copy')?.scrollIntoView({ block: 'center' })
-      );
-      await this.screenshot(player, 'unreadable-restored-backup');
+      await this.screenshotCopy(restorePage, 'unreadable-restored-backup');
       this.check(group, `"${WORDS.restore}" says "${WORDS.restoredOne}"`, restored, outcome);
-      await player.close();
+
+      await restorePage.reload({ waitUntil: 'load' });
+      await restorePage.waitForTimeout(SETTLE_MS * 2);
+      await this.dismissQuestions(restorePage);
+      const afterRestore = await this.damagedListed(restorePage);
+      await this.screenshotCopy(restorePage, 'unreadable-restored-backup-reloaded');
+      this.check(
+        group,
+        'after the restore, a fresh load of the Backup page lists it no more',
+        afterRestore.list.length === 0 && !afterRestore.restore && !afterRestore.title,
+        JSON.stringify(afterRestore)
+      );
+      await restorePage.close();
 
       const reopened = await this.page(
         context,
