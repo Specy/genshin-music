@@ -295,7 +295,10 @@ export function refusalHolds(
  * rather than deleted (chosen): a database cleared or broken on one device must never delete songs
  * everywhere. For the same reason a move back to the device, which takes the song out of the
  * Account, is sent only while the device holds the song (`onDevice`: whole); otherwise the Account's
- * version is fetched first, and the move goes once it is written here.
+ * version is fetched first, and the move goes once it is written here. A Synced Song missing here
+ * with no version agreed (0) is forgotten only when no Account version is held beside it either:
+ * one held (`other`, a song kept at a sign-out and met again at the next sign-in) is proof that the
+ * Account has the song, and forgetting it would leave it there with no way back to this device.
  */
 export function whatToSend(
   record: SongRecord,
@@ -315,7 +318,8 @@ export function whatToSend(
     case 'synced':
       break;
   }
-  if (!onDevice) return record.version === 0 ? { kind: 'forget' } : { kind: 'fetch' };
+  if (!onDevice)
+    return record.version === 0 && record.other === null ? { kind: 'forget' } : { kind: 'fetch' };
   if (record.other !== null || !record.changed) return { kind: 'none' };
   if (refusalHolds(record.refusal, record.edit, allowance)) return { kind: 'none' };
   const at = Math.max(

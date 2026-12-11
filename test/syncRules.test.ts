@@ -175,6 +175,15 @@ describe('what the device sends', () => {
         expect(whatToSend(record(), false, null, now, false).kind).toBe('fetch')
     })
 
+    // Review of the cuts' review, finding 5: a song kept at a sign-out and met again at the next
+    // sign-in holds the Account's version beside it, with no version agreed yet (holding). The
+    // version held is proof that the Account has the song.
+    it('fetches a Synced Song missing on the device whose Account version is held, before any version was agreed: only one that holds nothing is forgotten', () => {
+        const other = {version: 4, song: song(), changedAt: null, local: null}
+        expect(whatToSend(record({version: 0, changed: true, other}), false, null, now, false).kind).toBe('fetch')
+        expect(whatToSend(record({version: 0, changed: true}), false, null, now, false).kind).toBe('forget')
+    })
+
     it('sends nothing while the person has to pick a version, or while a refusal holds', () => {
         const other = {version: 4, song: song()}
         expect(whatToSend(record({changed: true, other}), true, null, now, true).kind).toBe('none')

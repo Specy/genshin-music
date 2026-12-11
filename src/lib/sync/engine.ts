@@ -1503,7 +1503,11 @@ export class SyncEngine {
         const read = await this.deviceSong(id);
         if (read !== null && !isDamaged(read)) return 'whole';
         const record = await this.memory.song(id);
-        if (record === undefined || record.version === 0) return 'not-in-account';
+        // No version agreed and none held: never sent, so no Account holds it. A version held
+        // beside the song (a song kept at a sign-out, met again at the next sign-in) is one the
+        // Account holds, even before any was agreed (whatToSend).
+        if (record === undefined || (record.version === 0 && record.other === null))
+          return 'not-in-account';
         const { session } = await this.memory.device();
         if (
           session.kind !== 'signed-in' ||
@@ -2235,7 +2239,9 @@ export class SyncEngine {
       case 'later':
         return;
       case 'forget':
-        await this.memory.changeSong(id, (stored) => (stored?.version === 0 ? undefined : stored));
+        await this.memory.changeSong(id, (stored) =>
+          stored?.version === 0 && stored.other === null ? undefined : stored
+        );
         return;
       case 'fetch': {
         const got = await this.fetchAccountVersion(profile, id);

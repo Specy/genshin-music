@@ -570,6 +570,57 @@ describe('a damaged song in the account, fetched again (the Backup page)', () =>
     })
 })
 
+// Review of the cuts' review, finding 5: a song kept at a sign-out keeps no record of sync's. Met
+// again at the next sign-in, the Account's version is held beside it (`other`) under a record with
+// no version agreed yet (0). The version held is proof the Account has the song: losing the song
+// here (skipped by the update, damaged) must bring the Account's version back, never forget it.
+describe('a Synced Song whose Account version is held before any version was agreed', () => {
+    /** The song `s`, edited offline, kept at a sign-out, then met again at a new sign-in. */
+    async function heldAfterSignIn() {
+        const w = world()
+        const a = await w.synced('s')
+        const inAccount = w.standIn.song('s')!.song!
+        w.standIn.setOffline(true)
+        await a.edit('s', 111)
+        expect(await a.engine.signOut()).toEqual({kind: 'waiting', songs: ['s']})
+        await a.engine.finishSignOut(true)
+        w.standIn.setOffline(false)
+        // The end of the sign-out reaches the service before the next sign-in.
+        expect(await a.engine.settleSignOut()).toBe(true)
+        w.standIn.signInAs(PROFILE)
+        await a.engine.refreshSignIn()
+        w.later(60_000)
+        await a.engine.syncNow()
+        const record = await a.memory.song('s')
+        expect(record).toMatchObject({intent: 'synced', version: 0})
+        expect(record?.other).not.toBeNull()
+        expect(a.engine.state.songs.get('s')?.status).toBe('changed-elsewhere')
+        w.sent.length = 0
+        return {w, a, inAccount}
+    }
+
+    it('missing from the device (skipped by the update): a pass fetches the Account\'s version, and the song comes back', async () => {
+        const {w, a, inAccount} = await heldAfterSignIn()
+        a.library.songsById.delete('s')
+        w.later(60 * 60_000)
+        await a.engine.syncNow()
+        expect(w.sent).toEqual(['get s'])
+        expect(await a.whole('s')).toEqual({...inAccount, id: 's'})
+        expect(await a.memory.song('s')).toMatchObject({intent: 'synced', version: 1, other: null})
+        expect(a.engine.state.songs.get('s')?.status).toBe('up-to-date')
+        expect(w.standIn.song('s')?.state).toBe('synced')
+    })
+
+    it('damaged: fetching again asks the Account, and the song comes back whole', async () => {
+        const {w, a, inAccount} = await heldAfterSignIn()
+        a.library.damage('s')
+        expect(await a.engine.fetchAgain('s')).toBe('whole')
+        expect(w.sent).toEqual(['get s'])
+        expect(await a.whole('s')).toEqual({...inAccount, id: 's'})
+        expect(await a.memory.song('s')).toMatchObject({intent: 'synced', version: 1, other: null})
+    })
+})
+
 describe('fetching again, with the in-memory device', () => {
     it('a sign-in ended: "not now", and nothing changes or is sent', async () => {
         const w = world()
