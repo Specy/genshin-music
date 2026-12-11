@@ -20,6 +20,11 @@
    *   copy, written as an edit made on this device (syncHooks.written), so that sync sends it as it
    *   sends any edit. A damaged song restored whole from the copy is said to be as it was before the
    *   update. The lists of songs and this section are read again afterwards.
+   * - The damaged songs are read again whenever the library's integrity answers name other damaged
+   *   songs than the section lists (integrity.watch): a read made on this page (a backup, say) that
+   *   finds a song damaged lists it at once, with "Restore them". Not while a restore runs, which
+   *   reads them again itself when it ends; the section's own read, which tells the same answer,
+   *   reads nothing again.
    * - The damaged songs and "Restore them" are shown whenever there are damaged songs, also when
    *   the copy holds no song: the account may still give them back. The copy's own part (its date,
    *   "Download the copy", the songs the update could not copy) is shown while the copy holds songs.
@@ -34,6 +39,8 @@
   import IconFileArrowDown from '~icons/fa6-solid/file-arrow-down';
   import { library, libraryReady } from '$core/Services/library';
   import type { CopySummary, LegacyCopy } from '$core/Services/Database/legacyCopy';
+  import type { LibraryIntegrity } from '$core/Services/Database/dexieStorage';
+  import type { IntegrityReport } from '$core/Services/Database/integrity';
   import { StorageNewer } from '$core/Services/Database/songStorage';
   import { downloadCopy } from '$core/Services/legacyCopyDownload';
   import type { Restored } from '$core/Services/Database/legacyCopy';
@@ -47,6 +54,7 @@
   let {
     look,
     copy = library.copy,
+    integrity = library.integrity,
     refresh = () => songsStore.sync(),
     ready = () => libraryReady(),
     sync = syncHooks,
@@ -55,6 +63,8 @@
     look: 'panel' | 'plain';
     /** The copy: the build's library's unless a test gives another. */
     copy?: LegacyCopy;
+    /** The integrity answers, heard to list a song found damaged meanwhile: the library's unless a test gives others. */
+    integrity?: Pick<LibraryIntegrity, 'watch'>;
     /** Reads the lists of songs again, after a restore. */
     refresh?: () => unknown;
     /** Resolves once the songs can be read: the library's first `ready`. */
@@ -83,6 +93,10 @@
   let outcome = $state.raw<Outcome | null>(null);
   let alive = true;
   let downloading = false;
+  /** The integrity answer last heard; null before the first. */
+  let heard: IntegrityReport | null = null;
+  /** Whether the section is reading the copy again for what it heard (follow). */
+  let following = false;
 
   const numbers = $derived(new Intl.NumberFormat(language()));
   /** The copy's part: while the copy holds songs. */
@@ -103,30 +117,68 @@
 
   const unnamed = (name: string | null) => name ?? t('backup:unnamed_item');
 
-  async function load(): Promise<void> {
+  /** Reads the copy; what it read is shown while `keep` says so once it is read. */
+  async function load(keep: () => boolean = () => true): Promise<void> {
     try {
       const read = await copy.summary();
-      if (!alive) return;
+      if (!alive || !keep()) return;
       summary = read;
     } catch (error) {
       // A newer version changed the songs: the gate says so, and the copy is not this tab's.
       if (!(error instanceof StorageNewer))
         console.error('backup: the songs from before the update were not read', error);
-      if (alive) summary = null;
+      if (alive && keep()) summary = null;
+    }
+  }
+
+  /**
+   * Whether `report` names other damaged songs than the section lists. Not known while the damaged
+   * songs are not (read raw, or before the update was done): the read once the songs are ready
+   * lists them then.
+   */
+  function differs(report: IntegrityReport): boolean {
+    const listed = summary?.read === 'dexie' ? summary.damaged : null;
+    if (listed === null || listed === undefined) return false;
+    const ids = new Set(listed.map((song) => song.id));
+    return ids.size !== report.damaged.length || report.damaged.some((id) => !ids.has(id));
+  }
+
+  /**
+   * Reads the copy again while the last answer heard names other damaged songs than the section
+   * lists; one read at a time, a few at most in a row. Nothing while a restore runs: it reads again
+   * when it ends.
+   */
+  async function follow(): Promise<void> {
+    if (following) return;
+    following = true;
+    try {
+      for (let read = 0; read < 3; read++) {
+        if (!alive || restoring || heard === null || !differs(heard)) return;
+        // A restore begun meanwhile shows what it read when it ends, never this read.
+        await load(() => !restoring);
+      }
+    } finally {
+      following = false;
     }
   }
 
   onMount(() => {
+    const stopHearing = integrity.watch((report) => {
+      heard = report;
+      void follow();
+    });
     void load().then(async () => {
       // Read while the songs were still being updated (the page opened under the gate), or while
       // they could not be opened (read raw, or not read at all, until Try again works): the date
-      // and the damaged songs are known once the songs can be read, and read again then, once. A first read through Dexie after the update is complete.
+      // and the damaged songs are known once the songs can be read, and read again then, once. A
+      // first read through Dexie after the update is complete.
       if (summary?.read === 'dexie' && summary.movedAt !== null) return;
       await ready();
       if (alive) await load();
     });
     return () => {
       alive = false;
+      stopHearing();
     };
   });
 

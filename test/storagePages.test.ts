@@ -14,6 +14,7 @@ import {library, libraryReady} from '$core/Services/library'
 import {songService} from '$core/Services/SongService'
 import {SongDamaged} from '$core/Services/Database/songStorage'
 import type {CopySummary, LegacyCopy, Restored} from '$core/Services/Database/legacyCopy'
+import type {IntegrityReport} from '$core/Services/Database/integrity'
 import {FileDownloader} from '$core/utils/Utilities'
 import {songsStore} from '$stores/SongsStore.svelte'
 import {folderStore} from '$stores/FoldersStore.svelte'
@@ -445,5 +446,87 @@ describe('the songs from before the update, on the Backup and error pages', () =
         expect(said).toContain('Only Copy was restored as it was before the update')
         expect(said).not.toContain('In Account was restored as it was')
         expect(refresh).toHaveBeenCalledTimes(1)
+    })
+
+    describe('hearing the library\'s integrity answers', () => {
+        /** A fake of `integrity.watch`, whose answers `tell` sends to every listener. */
+        function hearing() {
+            const listeners = new Set<(report: IntegrityReport) => void>()
+            return {
+                integrity: {watch: (listener: (report: IntegrityReport) => void) => {
+                    listeners.add(listener)
+                    return () => { listeners.delete(listener) }
+                }},
+                tell: (...damaged: string[]) => {
+                    for (const listener of [...listeners]) listener({damaged, orphanNotes: 0, checkedAt: Date.now()})
+                },
+                get listening() { return listeners.size },
+            }
+        }
+
+        function counted(summaries: CopySummary[]) {
+            const fake = fakeCopy(summaries)
+            const counts = {reads: 0}
+            const copy: LegacyCopy = {...fake.copy, summary: () => (counts.reads++, fake.copy.summary())}
+            return {...fake, copy, counts}
+        }
+
+        const sync = {
+            fetchAgain: vi.fn(async () => 'not-in-account' as const),
+            written: vi.fn(async (_id: string, write: () => Promise<unknown>) => { await write() }),
+        }
+
+        // A read on this page (a backup, say) found a song damaged: listed at once, with Restore them.
+        it('reads the copy again when an answer names a damaged song it does not list, and not for what it lists already', async () => {
+            const heard = hearing()
+            const {copy, counts} = counted([summary(), summary({damaged: [{id: 'd1', name: 'Found On This Page'}]})])
+            show(SongsCopySection, {look: 'panel', copy, integrity: heard.integrity, refresh: vi.fn(), ready: async () => {}, sync})
+            await vi.waitFor(() => expect(text()).toContain('On December 3, 2026'))
+            expect(counts.reads).toBe(1)
+            expect(text()).not.toContain('Restore them')
+
+            heard.tell()
+            await new Promise(resolve => setTimeout(resolve, 10))
+            expect(counts.reads).toBe(1)
+
+            heard.tell('d1')
+            await vi.waitFor(() => expect(text()).toContain('Found On This Page'))
+            expect(text()).toContain('Restore them')
+            expect(counts.reads).toBe(2)
+            heard.tell('d1')
+            await new Promise(resolve => setTimeout(resolve, 10))
+            expect(counts.reads).toBe(2)
+
+            unmount(mounted!)
+            mounted = null
+            expect(heard.listening).toBe(0)
+        })
+
+        it('reads nothing again while a restore runs, and once when it ends', async () => {
+            const heard = hearing()
+            const {copy: inner, counts} = counted([
+                summary({damaged: [{id: 'd1', name: 'Being Restored'}]}),
+                summary({damaged: []}),
+            ])
+            let release = () => {}
+            const held = new Promise<void>(resolve => (release = resolve))
+            const copy: LegacyCopy = {...inner, restoreDamaged: async id => {
+                await held
+                return inner.restoreDamaged(id)
+            }}
+            show(SongsCopySection, {look: 'panel', copy, integrity: heard.integrity, refresh: vi.fn(), ready: async () => {}, sync})
+            await vi.waitFor(() => expect(text()).toContain('Being Restored'))
+            button('Restore them').click()
+            await vi.waitFor(() => expect(text()).toContain('Restoring'))
+            heard.tell('d1', 'd2')
+            heard.tell()
+            await new Promise(resolve => setTimeout(resolve, 10))
+            expect(counts.reads).toBe(1)
+            release()
+            await vi.waitFor(() => expect(text()).toContain('Restored 1 song'))
+            await new Promise(resolve => setTimeout(resolve, 10))
+            expect(counts.reads).toBe(2)
+            expect(text()).not.toContain('Being Restored')
+        })
     })
 })
