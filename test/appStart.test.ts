@@ -381,6 +381,47 @@ describe('a wait for sync to start, with the App\'s own sync store', () => {
         expect(visited).toEqual([])
     })
 
+    it('waits for sync, and gets it, when storage fails in the moment between its `ready` and the start of sync', async () => {
+        const starting = startMusic(demo)
+        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        // the run's wait for `ready` goes on a moment later: sync starts then, whatever storage does
+        status().set('ready')
+        status().set('failed', {failure: new Error('the database closed')})
+        const waiting = syncStore.whenStarted()
+        expect(await starting).toBe(true)
+        const engine = await answerWithin(waiting, 2000)
+        expect(engine).not.toBe('pending')
+        expect(engine).not.toBeNull()
+        expect(engine).toBe(syncStore.engine)
+    })
+
+    it('answers null while the run holds sync back, at once and for the waits under way, and waits again once it lets go', async () => {
+        status().set('ready')
+        syncStore.expect()
+        const waiting = syncStore.whenStarted()
+        expect(await answerWithin(waiting)).toBe('pending')
+        syncStore.holdBack(true)
+        expect(await answerWithin(waiting)).toBeNull()
+        expect(await answerWithin(syncStore.whenStarted())).toBeNull()
+
+        const visited: string[] = []
+        const store = new AccountStore(syncStore, url => {
+            visited.push(url)
+        })
+        const {begin, service: one} = service()
+        store.start(one, null)
+        expect(await answerWithin(store.signIn('http://localhost/library'))).toEqual({code: 'NO_ANSWER'})
+
+        syncStore.holdBack(false)
+        const again = syncStore.whenStarted()
+        expect(await answerWithin(again)).toBe('pending')
+        syncStore.stop()
+        expect(await answerWithin(again)).toBeNull()
+        await settle()
+        expect(begin).not.toHaveBeenCalled()
+        expect(visited).toEqual([])
+    })
+
     it('answers a wait asked through stopMusic while storage is updating', async () => {
         vi.spyOn(syncStore, 'start').mockImplementation(async () => {})
         void startMusic(demo)

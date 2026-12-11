@@ -46,7 +46,8 @@ vi.mock('../src/lib/stores/ListenStore.svelte', async importOriginal => {
     return {...real, listenStore}
 })
 
-import {ANA, clearLibraryKept, startHarness, visited, type Harness} from './musicHarness.svelte'
+import {ANA, clearLibraryKept, startHarness, testSync, visited, type Harness} from './musicHarness.svelte'
+import {SIGNED_OUT_STATE} from '../src/lib/sync/engine'
 import {liveProps, openAt, testPage} from './libraryAddress.svelte'
 import SongPage from '../src/lib/components/music/library/SongPage.svelte'
 import LibraryListenBar from '../src/lib/components/music/library/LibraryListenBar.svelte'
@@ -1654,6 +1655,47 @@ describe('the reads a page opens with', () => {
             await openSong(ids['Moonlit Path'])
             await vi.waitFor(() => expect(target.querySelector('.song-sheet:not(.song-sheet-waiting)')).not.toBeNull())
             await vi.waitFor(() => expect(target.querySelector('.complexity-breakdown:not(.complexity-waiting)')).not.toBeNull())
+            expect(harness.standIn.fileReads).toHaveLength(1)
+        } finally {
+            music.syncWaits = false
+        }
+    })
+
+    // The page opens while sync waits for storage, and reads the file as for nobody signed in; storage
+    // becomes ready and sync starts, reading who is signed in, while the file is on its way.
+    it.each([
+        ['signed out', false],
+        ['signed in', true],
+    ])('shows the sheet when sync starts while its file is on its way, %s, the file read once', async (_who, signedIn) => {
+        harness = await startHarness({signedIn})
+        const ids = await seed(harness, [{title: 'Moonlit Path'}])
+        // what sync will read from the device's memory once it starts
+        const read = testSync.state
+        testSync.state = SIGNED_OUT_STATE
+        music.ready = false
+        music.syncWaits = true
+        const service = music.service
+        if (service === null) throw new Error('the harness started no service')
+        const real = service.public.songs.file
+        let arrive: (() => void) | null = null
+        vi.spyOn(service.public.songs, 'file').mockImplementationOnce(async input => {
+            const answer = await real(input)
+            await new Promise<void>(resolve => { arrive = resolve })
+            return answer
+        })
+        try {
+            await openSong(ids['Moonlit Path'])
+            await vi.waitFor(() => expect(arrive).not.toBeNull())
+            // storage is ready: sync starts and reads who is signed in
+            music.syncWaits = false
+            testSync.state = read
+            music.sessionRead = true
+            music.ready = true
+            flushSync()
+            await new Promise(resolve => setTimeout(resolve, 20))
+            arrive!()
+            await vi.waitFor(() => expect(target.querySelector('.song-sheet:not(.song-sheet-waiting) .frame-outer-background')).not.toBeNull())
+            expect(target.querySelector('.song-sheet-none')).toBeNull()
             expect(harness.standIn.fileReads).toHaveLength(1)
         } finally {
             music.syncWaits = false

@@ -16,7 +16,7 @@
  * life (PassStore, in sessionStorage: forgotten as the tab closes, as the privacy page says), so that
  * a page loaded again in the tab, within the pass's hour, runs no check and asks the service's Worker
  * for no pass. It is used only while the App knows nobody is signed in. A pass that comes for
- * whoever was signed in before the change is never used, nor a refusal said for them: the read asks again for who is signed in now. With no pass to be had (no check to
+ * whoever was signed in before the change is never used, nor a refusal said for them: the read asks again for who is signed in now. A file that came is answered all the same: it is anyone's, and was counted. With no pass to be had (no check to
  * run, as no library page open; one that could not load, as Turnstile in mainland China; or one that
  * did not pass) a read goes with none, which the service still answers for the songs this reader
  * opened today and a few more a day: signing in is offered only when that read is refused. A check
@@ -177,6 +177,8 @@ export function tabPassStore(
 }
 
 const NO_ANSWER = { ok: false, error: { code: 'NO_ANSWER' } } as const;
+/** How many reads of a file one readFile makes at most as who is signed in changes during them. */
+const READS_FOR_SESSIONS = 3;
 /** How long before it runs out a pass is no longer sent: the read would reach the service after. */
 const LAST_USE_MS = 10_000;
 const NONE: PassOutcome = { kind: 'none' };
@@ -369,30 +371,50 @@ export class ReaderPassKeeper {
    * Reads a song's file with the pass, or with none when none is to be had: on PASS_NEEDED to a read
    * with a pass, a new pass and the read once more, once. A refusal left after it is said
    * (PassKeeperPlace.say), and answered as it came.
+   *
+   * When who is signed in changes during the read, a pass asked for whoever was before is not
+   * sent (the read waits for one for who is now), nor a refusal for them said: the read is asked
+   * again for who is now, up to READS_FOR_SESSIONS times in all. A file that came is answered
+   * whatever the session is now: it is the Published Song's, the same for anyone, and the service
+   * has counted it already under the Listening Limit. Whose copy of it is kept is the caller's to
+   * decide, by who was signed in as it asked (LibraryKeeper.keepFile, ./kept.ts).
    */
   async readFile(
     service: MusicAppService,
     song: Pick<LibraryFileInput, 'id' | 'version'>
   ): Promise<FileReadAnswer> {
-    let session = this.#place.session();
-    let outcome = await this.passFor(service);
-    // Who is signed in changed while the pass was asked for: it is asked for again, for them.
-    if (session !== this.#place.session()) {
-      session = this.#place.session();
-      outcome = await this.passFor(service);
-      if (session !== this.#place.session()) return NO_ANSWER;
+    for (let reads = 1; ; reads++) {
+      const session = this.#place.session();
+      const answer = await this.#readFor(service, song, session);
+      if (answer?.ok) return answer;
+      if (answer !== null && session === this.#place.session()) {
+        if (isListeningRefusal(answer.error)) this.#place.say(answer.error);
+        return answer;
+      }
+      // A refusal for whoever was signed in before is not said to who is now: asked again for them.
+      if (reads >= READS_FOR_SESSIONS) return NO_ANSWER;
     }
+  }
+
+  /**
+   * One read of the file for the session `session`: null when the session changed before the read
+   * was sent (nothing was read), or between a refusal and the read once more it would take.
+   */
+  async #readFor(
+    service: MusicAppService,
+    song: Pick<LibraryFileInput, 'id' | 'version'>,
+    session: number
+  ): Promise<FileReadAnswer | null> {
+    let outcome = await this.passFor(service);
+    if (session !== this.#place.session()) return null;
     let answer = await this.#read(service, song, outcome);
     // The service takes a pass it refuses as none: with no new pass, the read would meet the same answer.
     if (!answer.ok && answer.error.code === 'PASS_NEEDED' && outcome.kind === 'pass') {
       if (this.#held?.pass.pass === outcome.pass) this.#forget();
       outcome = await this.passFor(service);
-      if (session !== this.#place.session()) return NO_ANSWER;
+      if (session !== this.#place.session()) return null;
       if (outcome.kind === 'pass') answer = await this.#read(service, song, outcome);
     }
-    // A refusal for whoever was signed in before is not said to who is now.
-    if (session !== this.#place.session()) return NO_ANSWER;
-    if (!answer.ok && isListeningRefusal(answer.error)) this.#place.say(answer.error);
     return answer;
   }
 

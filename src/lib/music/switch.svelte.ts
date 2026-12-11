@@ -119,8 +119,16 @@ class MusicSwitch {
 
 export const music = new MusicSwitch();
 
-/** Who the last session heard was: its kind and its Account. */
-let sessionHeard: string | null = null;
+/** Who the session heard is: its kind and its Account, as heardSession writes it. */
+const whoOf = (session: { readonly kind: string; readonly profile?: { readonly id: string } }) =>
+  `${session.kind}:${session.profile?.id ?? ''}`;
+
+/**
+ * Who the last session heard was. Nobody, until sync says otherwise: the App reads as signed out
+ * until then (music.signedIn), so that sync's first word that nobody is signed in, as it starts,
+ * is no change of session, and drops nothing asked before it.
+ */
+let sessionHeard: string = whoOf({ kind: 'signed-out' });
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who waits for the session to end, never shown
 const sessionEnds = new Set<() => void>();
 
@@ -133,7 +141,7 @@ export function heardSession(session: {
   readonly kind: string;
   readonly profile?: { readonly id: string };
 }): void {
-  const who = `${session.kind}:${session.profile?.id ?? ''}`;
+  const who = whoOf(session);
   if (who === sessionHeard) return;
   sessionHeard = who;
   music.session += 1;

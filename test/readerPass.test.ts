@@ -148,7 +148,7 @@ describe('the pass across a change of who is signed in', () => {
         expect(w.keeper.kept(w.standIn.service)).toBe(sent[0])
     })
 
-    it('says no refusal that came for whoever was signed in before', async () => {
+    it('says no refusal that came for whoever was signed in before, and reads again for who is now', async () => {
         const w = await world()
         w.standIn.signInAs(ANA)
         await w.keeper.readFile(w.standIn.service, w.songs[0])
@@ -158,7 +158,40 @@ describe('the pass across a change of who is signed in', () => {
             await real(input)
             return {ok: false, error: {code: 'LISTENING_LIMIT_REACHED', signedIn: true, per: 'day', limit: 3, retryAfterSeconds: 60}}
         })
-        expect(await w.keeper.readFile(w.standIn.service, w.songs[1])).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        const reads = w.standIn.fileReads.length
+        const answer = await w.keeper.readFile(w.standIn.service, w.songs[1])
+        expect(w.said).toEqual([])
+        // the refusal was Ana's before: the file is read once more, for who is signed in now
+        expect(answer.ok).toBe(true)
+        expect(w.standIn.fileReads.length).toBe(reads + 2)
+    })
+
+    it('answers a file that came while who is signed in changed, read once', async () => {
+        const w = await world()
+        const real = w.standIn.service.public.songs.file
+        vi.spyOn(w.standIn.service.public.songs, 'file').mockImplementationOnce(async input => {
+            const answer = await real(input)
+            // sync starts as the file comes, and reads that Ana is signed in on this device
+            w.standIn.signInAs(ANA)
+            w.newSession()
+            return answer
+        })
+        const answer = await w.keeper.readFile(w.standIn.service, w.songs[0])
+        expect(answer.ok).toBe(true)
+        expect(w.standIn.fileReads).toHaveLength(1)
+        expect(w.said).toEqual([])
+    })
+
+    it('gives up with no answer when who is signed in keeps changing with every read', async () => {
+        const w = await world()
+        const real = w.standIn.service.public.songs.file
+        vi.spyOn(w.standIn.service.public.songs, 'file').mockImplementation(async input => {
+            await real(input)
+            w.newSession()
+            return {ok: false, error: {code: 'LISTENING_LIMIT_REACHED', signedIn: false, per: 'day', limit: 3, retryAfterSeconds: 60}}
+        })
+        expect(await w.keeper.readFile(w.standIn.service, w.songs[0])).toEqual({ok: false, error: {code: 'NO_ANSWER'}})
+        expect(w.standIn.fileReads).toHaveLength(3)
         expect(w.said).toEqual([])
     })
 })

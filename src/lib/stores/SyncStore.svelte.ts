@@ -33,39 +33,68 @@ class SyncStore {
   private readonly saidFolders = new Set<string>();
   /**
    * Who waits for sync to start (whenStarted): told the engine once one is made, and null once sync
-   * can no longer start (stop, or storage `failed` or `newer`).
+   * can no longer start (stop, storage `failed` or `newer` before it was ready, or held back).
    */
   private readonly starting: ((engine: SyncEngine | null) => void)[] = [];
   /** Whether a run of the switch will start sync once storage is ready (expect), until a stop. */
   private expected = false;
+  /**
+   * Whether storage has been ready since the run expected sync: the run then starts it (start.ts),
+   * whatever storage does in the moment before, so that a failure then is no answer to a wait.
+   */
+  private readyInRun = false;
+  /** Whether the run holds sync back for a reason of its own (holdBack), until it lets it go. */
+  private heldBack = false;
   /** The songs' storage, whose state says whether sync can still start. */
   private readonly storage: StorageStatus;
 
   constructor(storage: StorageStatus = library.status) {
     this.storage = storage;
-    // For as long as the page, as the one store is.
+    // For as long as the page, as the one store is. Heard before the run's own wait for `ready`
+    // (libraryReady), which goes on a moment later.
     storage.watch((state) => {
-      if (!canStartLater(state)) this.tell(null);
+      if (state === 'ready' && this.expected) this.readyInRun = true;
+      if (!this.canStart()) this.tell(null);
     });
+  }
+
+  /** Whether sync can still start in this run: expected, not held back, and storage not past it. */
+  private canStart(): boolean {
+    if (!this.expected || this.heldBack) return false;
+    return this.readyInRun || canStartLater(this.storage.state);
   }
 
   /**
    * The engine, at once while sync runs, otherwise once it starts: sync starts only once the songs'
    * storage is ready (src/lib/music/start.ts, plan R16), and the account is there before it. Null,
    * at once or as soon as it is so, when sync cannot start: no run of the switch expects it (none,
-   * or stopped), or storage has failed (until Try again) or a newer build changed it. Each wait is
-   * asked again from scratch: one answered null never answers again.
+   * or stopped), the run holds it back (holdBack), or storage has failed (until Try again) or a
+   * newer build changed it before it was ready in this run. Each wait is asked again from scratch:
+   * one answered null never answers again.
    */
   whenStarted = (): Promise<SyncEngine | null> => {
     const engine = this.engine;
     if (engine !== null) return Promise.resolve(engine);
-    if (!this.expected || !canStartLater(this.storage.state)) return Promise.resolve(null);
+    if (!this.canStart()) return Promise.resolve(null);
     return new Promise((resolve) => this.starting.push(resolve));
   };
 
   /** A run of the switch has started, which starts sync once storage is ready (whenStarted waits). */
   expect = () => {
     this.expected = true;
+    this.readyInRun = this.storage.state === 'ready';
+    this.heldBack = false;
+  };
+
+  /**
+   * The run holds sync back (`held`), for a reason that is not storage's state, as the songs the
+   * update left behind: while it does, a wait for sync is answered null, at once and for every wait
+   * under way, as while storage has failed. Let go (`false`) right before sync starts; a stop lets go
+   * too.
+   */
+  holdBack = (held: boolean) => {
+    this.heldBack = held;
+    if (held) this.tell(null);
   };
 
   /** Answers every wait for sync to start with `engine`, once. */
@@ -189,6 +218,8 @@ class SyncStore {
   /** Stops sync: what waits for it to start is answered null, and waits again only for a new run. */
   stop = () => {
     this.expected = false;
+    this.readyInRun = false;
+    this.heldBack = false;
     this.halt();
     this.tell(null);
   };

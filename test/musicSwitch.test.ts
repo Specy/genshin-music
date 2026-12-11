@@ -121,6 +121,29 @@ describe('the switch', () => {
     })
 })
 
+describe('the session heard', () => {
+    it('is no change when sync, starting or stopping, says nobody is signed in, as nobody was', async () => {
+        // the switch as a page load first has it: no session heard yet
+        vi.resetModules()
+        const switched = await import('../src/lib/music/switch.svelte')
+        const {SIGNED_OUT_STATE} = await import('../src/lib/sync/engine')
+        const ended = vi.fn()
+        switched.whenSessionEnds(ended)
+        // SyncStore says nobody is signed in as it stops what ran before it, at its start, and
+        // again as its engine reads the device: nobody before, nobody after
+        switched.heardSession(SIGNED_OUT_STATE.session)
+        switched.heardSession(SIGNED_OUT_STATE.session)
+        expect(switched.music.session).toBe(0)
+        expect(ended).not.toHaveBeenCalled()
+        // someone signed in is a change, and so is their leaving
+        switched.heardSession({kind: 'signed-in', profile: {id: 'profile-ana-00000001'}})
+        expect(switched.music.session).toBe(1)
+        expect(ended).toHaveBeenCalledTimes(1)
+        switched.heardSession(SIGNED_OUT_STATE.session)
+        expect(switched.music.session).toBe(2)
+    })
+})
+
 describe('a start that fails', () => {
     it('stops what it started, says so, and starts when tried again', async () => {
         window.localStorage.clear()
