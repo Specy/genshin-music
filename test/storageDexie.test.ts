@@ -831,7 +831,7 @@ describe('what a deletion removes from the v4 copy (D2), in its own transaction'
         const target = library(built.name)
         target.db.use(unreadableRecords('songs', [skipped._id]).middleware)
         await within(target.songs.allInfo(), 'the move')
-        expect((await target.move.record())!.skipped).toEqual([{key: skipped._id, position: expect.any(Number)}])
+        expect((await target.move.record())!.skipped).toEqual([{key: skipped._id, position: expect.any(Number), unreadable: true}])
         await within(target.songs.clear({copyToo: true}), 'clear')
         expect(await target.songs.allInfo()).toEqual([])
         await expectCopy(built, {songs: 'all'})

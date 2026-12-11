@@ -108,12 +108,16 @@ export type ListName = "songs" | "folders" | "themes"
  *   load, by the start's check only, when either is above zero; a check run again (a restore) does
  *   not tell, and neither does a song found unreadable later.
  * - `restored`: one damaged song was restored from the v4 copy (`app.storage.restore`).
+ * - `unreadable`: a read found a song whose notes the browser can no longer read (F23), the first
+ *   time in this page load for that song (`app.storage.song.unreadable`). Nothing of the song is
+ *   told: the count is what says how often the failure happens.
  */
 export type LibraryEvent =
     | MoveEvent
     | {type: "invalidOrder", list: ListName, records: number}
     | {type: "integrity", damaged: number, orphanNotes: number}
     | {type: "restored", from: "damaged"}
+    | {type: "unreadable"}
 
 /**
  * The integrity check of a library's songs (integrity.ts): it only reports. Every answer lists
@@ -282,6 +286,8 @@ class Core {
     #keeping: Promise<void> = Promise.resolve()
     /** The load of the kept unreadable ids, once per page load; null until it worked. */
     #loading: Promise<void> | null = null
+    /** The songs a read found unreadable in this page load, each told once (`unreadable`). */
+    readonly #foundUnreadable = new Set<string>()
     /** The start's pass while it has not settled: what `settled()` waits for. */
     readonly #pending = new Set<Promise<void>>()
     #passStarted = false
@@ -397,6 +403,14 @@ class Core {
         return this.#loading
     }
 
+    /** A read found the notes of the song `id` unreadable: listed, kept, and told once per page load. */
+    foundUnreadable(id: string) {
+        this.integrity.unreadable(id)
+        if (this.#foundUnreadable.has(id)) return
+        this.#foundUnreadable.add(id)
+        this.emit({type: "unreadable"})
+    }
+
     /** The start's integrity check: kept as the last answer, and told when it found anything. Never rejects. */
     async #checkAtStart(): Promise<void> {
         await this.loadUnreadable()
@@ -458,7 +472,7 @@ class DexieSongStorage implements SongStorage {
             })
         } catch (error) {
             if (!isUnreadable(error)) throw error
-            this.core.integrity.unreadable(id)
+            this.core.foundUnreadable(id)
             throw new SongDamaged(id, {cause: error})
         }
         const [details, notes] = read

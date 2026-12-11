@@ -566,7 +566,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
 
         expect(tries).toBe(TRIES_BEFORE_SKIP)
         const record = (await moveRecord(built.name))!
-        expect(record.skipped).toEqual([{key: bad._id, position: place}])
+        expect(record.skipped).toEqual([{key: bad._id, position: place, unreadable: false}])
         expect(record).toMatchObject({done: true, position: v4.length, copied: v4.length - 1, tries: 0, total: v4.length})
         const read = await rawRead(built.name, ['songDetails', 'songNotes'])
         expect(read.songDetails).toHaveLength(v4.length - 1)
@@ -578,7 +578,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
             expect(details.order).toBe(index + 1)
         }
         await expectV4RecordsUntouched(built)
-        expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: 1})
+        expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: 1, unreadable: 0})
         expect(page.events.find(event => event.type === 'finished')).toMatchObject({songs: v4.length - 1})
         expect(page.db.status.state).toBe('ready')
     })
@@ -596,7 +596,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
 
         expect(lost.failed(), 'one read of each, and none after it was skipped').toBe(bad.length)
         const record = (await moveRecord(built.name))!
-        expect(record.skipped).toEqual(bad.map(song => ({key: song._id, position: v4.indexOf(song) + 1})))
+        expect(record.skipped).toEqual(bad.map(song => ({key: song._id, position: v4.indexOf(song) + 1, unreadable: true})))
         expect(record).toMatchObject({done: true, position: v4.length, copied: v4.length - bad.length, tries: 0, total: v4.length})
         const read = await rawRead(built.name, ['songDetails', 'songNotes'])
         expect(read.songDetails).toHaveLength(v4.length - bad.length)
@@ -608,7 +608,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         }
         await expectV4RecordsUntouched(built)
         expect(page.heard.some(heard => heard.state === 'failed')).toBe(false)
-        expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: bad.length})
+        expect(page.events.find(event => event.type === 'skipped')).toEqual({type: 'skipped', songs: bad.length, unreadable: bad.length})
         expect(page.events.find(event => event.type === 'finished')).toMatchObject({songs: v4.length - bad.length})
         expect(page.db.status.state).toBe('ready')
     })
@@ -758,7 +758,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         expect(inKeyOrder(one.songs).at(-1)).toBe(one.special.stringKey)
         await within(pageLoad(one.name, {intercept: failing(one)}).move.moved(), 'one runner')
         const expected = await snapshot(one)
-        expect(expected.move.skipped).toEqual([{key: one.special.stringKey._id, position: one.songs.length}])
+        expect(expected.move.skipped).toEqual([{key: one.special.stringKey._id, position: one.songs.length, unreadable: false}])
 
         const two = await buildV4Database(freshV4Name('move-two'), {sameNameLegacy})
         const steps = [0, 0]
@@ -776,7 +776,7 @@ describe.each([false, true])('the move of the v4 fixture (sameNameLegacy: %s)', 
         const events = tabs.flatMap(tab => tab.events)
         expect(events.filter(event => event.type === 'started')).toHaveLength(1)
         expect(events.filter(event => event.type === 'finished')).toHaveLength(1)
-        expect(events.filter(event => event.type === 'skipped')).toEqual([{type: 'skipped', songs: 1}])
+        expect(events.filter(event => event.type === 'skipped')).toEqual([{type: 'skipped', songs: 1, unreadable: 0}])
         for (const tab of tabs) expect(tab.db.status.state).toBe('ready')
         expect((await moveRecord(two.name))!.visits).toBe(2)
         await expectV4RecordsUntouched(two)

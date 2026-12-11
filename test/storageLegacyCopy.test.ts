@@ -472,7 +472,7 @@ describe('a song the move skipped', () => {
         const skippedV4 = (built: V4Database) => built.special.dateKey
         const {built, target, lost} = await moved('skipped-counted', skippedV4)
         expect(lost.failed()).toBe(1)
-        expect((await target.move.record())!.skipped).toEqual([{key: skippedV4(built)._id, position: expect.any(Number)}])
+        expect((await target.move.record())!.skipped).toEqual([{key: skippedV4(built)._id, position: expect.any(Number), unreadable: true}])
         expect((await target.copy.summary()).skipped).toBe(1)
         expect((await target.songs.allInfo()).some(info => sameKey(info.stored.fromV4, skippedV4(built)._id))).toBe(false)
         expect(lost.failed(), 'no read of it after the move').toBe(1)

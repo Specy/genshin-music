@@ -24,6 +24,7 @@ import {errorWord, failureWord, sendStorageEvent, storageUsageEvents} from '$lib
 import {StorageStore} from '$stores/StorageStore.svelte'
 import {buildV4Database, freshV4Name, type V4Database, type V4Record} from './storageV4Fixture'
 import {newDevice} from './appDevice'
+import {unreadableRecords} from './unreadableRecord'
 
 const KNOWN_GAMES = Object.values(gamesMeta).map(meta => meta.gameJson.storageId)
 
@@ -134,11 +135,12 @@ describe('each library event', () => {
         {type: 'finished', songs: 119, seconds: 12.6, visits: 2},
         {type: 'failed', name: 'QuotaExceededError', copied: 40},
         {type: 'failed', name: 'Not A Word!', copied: 0},
-        {type: 'skipped', songs: 1},
+        {type: 'skipped', songs: 3, unreadable: 2},
         {type: 'idsRepaired', generated: 3, repaired: 1},
         {type: 'integrity', damaged: 2, orphanNotes: 1},
         {type: 'invalidOrder', list: 'folders', records: 4},
         {type: 'restored', from: 'damaged'},
+        {type: 'unreadable'},
     ]
 
     it('is sent as Usage Events the Collector keeps, with the numbers and words the catalogue says', () => {
@@ -150,11 +152,12 @@ describe('each library event', () => {
             {name: 'app.storage.move.visits', extra: {value: 2}},
             {name: 'app.storage.move.failed', extra: {detail: 'quotaexceedederror', value: 40}},
             {name: 'app.storage.move.failed', extra: {detail: 'unknown', value: 0}},
-            {name: 'app.storage.move.skipped', extra: {value: 1}},
+            {name: 'app.storage.move.skipped', extra: {value: 3, value2: 2}},
             {name: 'app.storage.ids.repaired', extra: {value: 4, value2: 3, value3: 1}},
             {name: 'app.storage.integrity', extra: {value: 2, value2: 1}},
             {name: 'app.storage.order.invalid', extra: {detail: 'folders', value: 4}},
             {name: 'app.storage.restore', extra: {detail: 'damaged', value: 1}},
+            {name: 'app.storage.song.unreadable', extra: {value: 1}},
         ])
     })
 
@@ -192,7 +195,8 @@ describe('from a library on the v4 fixture', () => {
         expect(finished[0].extra).toEqual({value: built.songs.length - 1, value2: expect.any(Number)})
         expect(Number.isInteger(finished[0].extra!.value2)).toBe(true)
         expect(named(sent, 'app.storage.move.visits')).toEqual([{name: 'app.storage.move.visits', extra: {value: 1}}])
-        expect(named(sent, 'app.storage.move.skipped')).toEqual([{name: 'app.storage.move.skipped', extra: {value: 1}}])
+        // the song failed three times: none of them unreadable
+        expect(named(sent, 'app.storage.move.skipped')).toEqual([{name: 'app.storage.move.skipped', extra: {value: 1, value2: 0}}])
         expect(record.generatedIds).toBeGreaterThan(0)
         expect(record.repairedIds).toBeGreaterThan(0)
         expect(named(sent, 'app.storage.ids.repaired')).toEqual([{
@@ -213,6 +217,43 @@ describe('from a library on the v4 fixture', () => {
 
         expectKept(sent)
         expectNoSongs(sent, built)
+    })
+
+    // Review of the cuts, F7: how often the browser loses a record is what decides whether the
+    // handling of it earns its place.
+    it('a record the browser can no longer read: move.skipped says so, and a song found unreadable is told once a page load, with nothing of it', async () => {
+        const built = await buildV4Database(freshV4Name('telemetry-unreadable'))
+        const skipped = built.versions.recordedV3
+        const sent: Sent[] = []
+        const target = library(built.name, sent)
+        target.db.use(unreadableRecords('songs', [skipped._id]).middleware)
+        target.start()
+        await within(target.settled(), 'the move')
+        expect(named(sent, 'app.storage.move.skipped')).toEqual([{name: 'app.storage.move.skipped', extra: {value: 1, value2: 1}}])
+        const id = (await target.songs.allInfo()).find(info => sameKey(info.stored.fromV4, built.versions.composedV5._id))!.song.id
+        target.close()
+
+        const later: Sent[] = []
+        const next = library(built.name, later)
+        next.db.use(unreadableRecords('songNotes', [id]).middleware)
+        for (let read = 0; read < 3; read++) await expect(next.songs.get(id)).rejects.toMatchObject({name: 'SongDamaged'})
+        await next.songs.each(() => {})
+        await within(next.settled(), 'the start')
+        expect(named(later, 'app.storage.song.unreadable')).toEqual([{name: 'app.storage.song.unreadable', extra: {value: 1}}])
+
+        // the next page load reads it again: told again, once
+        next.close()
+        const third: Sent[] = []
+        const again = library(built.name, third)
+        again.db.use(unreadableRecords('songNotes', [id]).middleware)
+        await expect(again.songs.get(id)).rejects.toMatchObject({name: 'SongDamaged'})
+        await expect(again.songs.get(id)).rejects.toMatchObject({name: 'SongDamaged'})
+        await within(again.settled(), 'the third start')
+        expect(named(third, 'app.storage.song.unreadable')).toHaveLength(1)
+        const all = [...sent, ...later, ...third]
+        expectKept(all)
+        expectNoSongs(all, built)
+        expect(JSON.stringify(all)).not.toContain(id)
     })
 
     it('a damaged song and a record with no valid place: integrity once at the next start, order.invalid once, a restore once', async () => {

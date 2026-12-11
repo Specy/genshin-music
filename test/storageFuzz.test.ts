@@ -1156,7 +1156,7 @@ async function interruptions(
         const run = await within(interruptedMove(stores, v4, new Map(), [], bad, unreadable), 'the move with a song that always fails', 30_000)
         reference = await snapshot(run.factory, v4Lists)
         const ok = await findings.check(`7, a song that always fails is skipped, ${songLabel(badSong)}`, () => {
-            expect(reference.move.skipped).toEqual([{key: bad, position: badSong.index + 1}])
+            expect(reference.move.skipped).toEqual([{key: bad, position: badSong.index + 1, unreadable}])
             expect(reference.songs.map(song => song.order)).toEqual(v4.filter(song => song !== badSong).map(song => song.index + 1))
         })
         if (ok) {

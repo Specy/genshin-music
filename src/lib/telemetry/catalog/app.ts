@@ -96,7 +96,7 @@ export const APP_EVENTS = [
   'app.storage.move.visits',
   /** The move stopped and waits for Try again; detail = the error's name as a word (quotaexceedederror for a full disk), value = the songs copied so far. */
   'app.storage.move.failed',
-  /** Sent with move.finished when the move left songs behind in the old storage, each failing three times; value = how many. */
+  /** Sent with move.finished when the move left songs behind in the old storage, each failing three times or unreadable at once; value = how many, value2 = how many of them the browser could no longer read. */
   'app.storage.move.skipped',
   /** Sent with move.finished when songs got a new id in the move; value = how many, value2 = those that had none, value3 = those whose id an earlier song had. */
   'app.storage.ids.repaired',
@@ -106,4 +106,6 @@ export const APP_EVENTS = [
   'app.storage.order.invalid',
   /** One damaged song is restored from the old storage's copy; detail = damaged, value = 1. */
   'app.storage.restore',
+  /** A read finds a song whose notes the browser can no longer read (its file is lost), once per song a page load; value = 1. */
+  'app.storage.song.unreadable',
 ] as const;

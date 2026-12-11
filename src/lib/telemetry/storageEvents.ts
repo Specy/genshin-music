@@ -1,8 +1,8 @@
 /**
  * What the songs' storage tells, as Usage Events (plan
  * docs/superpowers/plans/2026-12-09-local-song-storage-implementation.md, task 2.8): the library's
- * own events (LibraryEvent: the move out of the old stores, the integrity check, the restores, the
- * removal from the old copy), heard through `hearLibraryEvents` in ./start.ts, and the word an
+ * own events (LibraryEvent: the move out of the old stores, the integrity check, the restores, a
+ * song found unreadable), heard through `hearLibraryEvents` in ./start.ts, and the word an
  * error's name becomes in a detail, which $stores/StorageStore.svelte.ts uses for its states too.
  *
  * Counts and fixed words only: never a song's name, id or notes. Nothing under
@@ -70,7 +70,12 @@ export function storageUsageEvents(event: LibraryEvent): StorageUsageEvent[] {
         },
       ];
     case 'skipped':
-      return [{ name: 'app.storage.move.skipped', extra: { value: event.songs } }];
+      return [
+        {
+          name: 'app.storage.move.skipped',
+          extra: { value: event.songs, value2: event.unreadable },
+        },
+      ];
     case 'idsRepaired':
       return [
         {
@@ -95,6 +100,8 @@ export function storageUsageEvents(event: LibraryEvent): StorageUsageEvent[] {
       ];
     case 'restored':
       return [{ name: 'app.storage.restore', extra: { detail: event.from, value: 1 } }];
+    case 'unreadable':
+      return [{ name: 'app.storage.song.unreadable', extra: { value: 1 } }];
   }
 }
 

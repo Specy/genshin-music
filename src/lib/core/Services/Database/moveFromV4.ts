@@ -56,8 +56,12 @@ export const TRIES_BEFORE_SKIP = 3
 /** Interruptions in a row, with no step done between them, before the move stops at `failed`. */
 export const INTERRUPTIONS_BEFORE_FAILED = 5
 
-/** A v4 song the move left in the v4 store: its key, and the place it had there (1 for the first). */
-export type SkippedSong = {key: IDBValidKey, position: number}
+/**
+ * A v4 song the move left in the v4 store: its key, the place it had there (1 for the first), and
+ * whether it was left because the browser could no longer read its record (F23), for telemetry. A
+ * record written before that was known has no `unreadable`.
+ */
+export type SkippedSong = {key: IDBValidKey, position: number, unreadable?: boolean}
 
 /** How far the move has got, as `meta` keeps it. */
 export type MoveRecord = {
@@ -92,7 +96,8 @@ export type MoveRecord = {
  * song to move.
  * - `started`: this page load made the move's record, with `songs` v4 songs to move. Once per device.
  * - `finished`: this page load finished it. `songs` copied, `seconds` since it started, over
- *   `visits` page loads. `skipped` and `idsRepaired` follow it when there is something to tell.
+ *   `visits` page loads. `skipped` (with how many of those songs could not be read) and
+ *   `idsRepaired` follow it when there is something to tell.
  * - `failed`: the move stopped at `failed`, with the error's name (QuotaExceededError when the
  *   quota error came inside an abort) and the songs copied so far.
  */
@@ -100,7 +105,7 @@ export type MoveEvent =
     | {type: "started", songs: number}
     | {type: "finished", songs: number, seconds: number, visits: number}
     | {type: "failed", name: string, copied: number}
-    | {type: "skipped", songs: number}
+    | {type: "skipped", songs: number, unreadable: number}
     | {type: "idsRepaired", generated: number, repaired: number}
 
 export type MoveOptions = {
@@ -329,7 +334,7 @@ function countFailure(db: AppDatabase, from: IDBValidKey | null, key: IDBValidKe
         record.tries++
         let outcome: Counted["outcome"] = "counted"
         if (unreadable || record.tries >= TRIES_BEFORE_SKIP) {
-            record.skipped = [...record.skipped, {key, position: record.position + 1}]
+            record.skipped = [...record.skipped, {key, position: record.position + 1, unreadable}]
             record.cursor = key
             record.position++
             record.tries = 0
@@ -606,7 +611,10 @@ export class MoveFromV4 {
         if (!byThisPageLoad || record.position === 0) return
         const seconds = ((record.finishedAt ?? Date.now()) - record.startedAt) / 1000
         this.#emit({type: "finished", songs: record.copied, seconds, visits: record.visits})
-        if (record.skipped.length > 0) this.#emit({type: "skipped", songs: record.skipped.length})
+        if (record.skipped.length > 0) {
+            const unreadable = record.skipped.filter(song => song.unreadable === true).length
+            this.#emit({type: "skipped", songs: record.skipped.length, unreadable})
+        }
         if (record.generatedIds + record.repairedIds > 0) {
             this.#emit({type: "idsRepaired", generated: record.generatedIds, repaired: record.repairedIds})
         }
