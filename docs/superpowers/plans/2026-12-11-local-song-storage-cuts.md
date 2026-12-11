@@ -265,39 +265,80 @@ code the cuts changed; what remains is "somewhat" more than the problem needs, "
 - **F6, left.** With no id reserved, a later v4 song that shares its id with a skipped one keeps that id, and
   sync's record under it is then of another song. For an unreadable record the id could not be read anyway.
 
+### What Codex's review found (2026-12-11)
+
+A third reviewer, Codex (Astra 6.3, at its highest effort), read the cuts with the same open brief, after the
+record above was written. Its verdict: hold the merge for a few fixes; the cuts are right, and some protections
+they removed mattered. Nine findings. Two Opus subagents, one for sync and one for storage, reproduced each with a
+test that failed first, and fixed eight.
+
+| #   | What it found                                                                                                                 | What was done                                                                                                                                                                          |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A later v4 song takes the id of a skipped one, and sync's record under that id is then of another song                        | Fixed where the skipped record was read: its id is kept in the move's record and no later song takes it (`923f3158`). **Open where the record is unreadable: its id cannot be known.** |
+| 2   | A skipped song that came back from the account has no `fromV4`, so its v4 record stays in the copy after a sign-out           | A removal that must leave the copy too also deletes the v4 records of skipped songs with that id (`78deb113`)                                                                          |
+| 3   | A file in the account that this build cannot read was taken for "the account has no song", and an older copy was sent over it | Only the account's "not found" says so; an unreadable file waits. The same fault in an edit sent after the version moved on is fixed too (`06e402cc`)                                  |
+| 4   | A folder was taken off the account while a damaged song's move out of it could not be sent, and devices then disagreed        | No folder is found emptied while a Synced Song is missing or damaged here (`7a4a18d6`)                                                                                                 |
+| 5   | A record at version 0 that holds the account's version beside it was forgotten when the device lacked the song                | Forgotten only when nothing is held; otherwise fetched (`3aac3fc4`)                                                                                                                    |
+| 6   | A download of the copy that left songs out said only "downloaded"                                                             | It says how many songs could not be read and are not in the file (`d5271556`)                                                                                                          |
+| 7   | Fetching again took the shared locks while storage had failed, and another tab's save waited                                  | The hook answers "not now" at once unless storage is ready (`15c54243`). This narrows the window; storage calls that wait while storage has failed (R17) are the fault itself          |
+| 8   | The Backup page's damaged list was stale between tabs                                                                         | The summary reads the kept ids again each time and checks each (`9cff844d`)                                                                                                            |
+| 9   | A skipped song's moment was pruned from the record of signed-out edits                                                        | Pruned only on a device whose move skipped nothing (`33130147`)                                                                                                                        |
+
+Also from its second answer: the storage store's state that nothing read is gone (`c32a4d75`). Not done: one
+account fetch with one set of answers for recovery and for moves, and fewer forms for what is known of damage. The
+summary is now fresh, but the record in `meta`, the keeper in memory and the page's own watch all stay, because a
+test pins that a later page load lists the kept songs without reading any notes.
+
+**The part of finding 1 that is open.** A Synced Song A whose v4 record cannot be read, and a second v4 song B
+under the same id: the move skips A, cannot know its id, and B keeps it. Sync's record under that id is A's, the
+device holds B, and an edit of B, or a move back on its way, then acts on the account's A. It needs two v4 songs
+sharing an id, the first of them unreadable, and that song synced. Nothing cheap closes it: the id of an unreadable
+record cannot be read. What could: on a device whose move skipped an unreadable song, fetch the account's version
+of every Synced Song moved after it, once, and let the usual rule take it or ask. That is a rule of its own in
+sync, for a case nobody has seen. The owner's to decide.
+
 ### Results
 
-On `2bc3bc69`:
+On `c32a4d75`, after the fixes of both reviews:
 
 - `check` 0 errors, lint clean.
-- Suites: Genshin 6,755 tests, Sky 6,751, the song format package 338.
+- Suites: Genshin 6,772 tests, Sky 6,768.
 - Fuzz: 2,000 seeds a game, all pass. Since cut 3, half of the seeds with a song that always fails make it
   unreadable, and the removal property checks the copy as the last deletion answers.
-- Browsers, from a build of today's beta (`d5fec9c9`), on the code of `2bc3bc69` (the script's last checks came
-  with `db500310`): every case of `scripts/bench/upgradeFromV4.mjs` passes for both games, 168 checks a game in
-  Chromium and 80 in Firefox. The new case `unreadable` (Chromium, 37 checks) deletes the file of one v4 song from a
-  real profile: the update finishes without it in about 3 s for 106 songs, never shows the failed notice, says it
-  once, and the copy's download holds every other song. Then it deletes the file of one song's notes: the song is
-  said to be damaged, a backup leaves it out, the Backup page lists it at once and after a reload, and "Restore
-  them" brings it back equal to its v4 record.
+- Browsers, from a build of today's beta (`d5fec9c9`): every case of `scripts/bench/upgradeFromV4.mjs` passes for
+  both games, 170 checks a game in Chromium and 80 in Firefox. The case `unreadable` (Chromium, 39 checks) deletes
+  the file of one v4 song from a real profile: the update finishes without it in about 3 s for 106 songs, never
+  shows the failed notice, says it once, and the copy's download holds every other song and says that one song is
+  not in the file. Then it deletes the file of one song's notes: the song is said to be damaged, a backup leaves it
+  out, the Backup page lists it at once and after a reload, and "Restore them" brings it back equal to its v4
+  record.
 
-Size, against the branch before the cuts (`022f2377`): source 878 lines added and 1,532 removed, tests 1,379 added
-and 1,875 removed. Against beta the branch now adds 4,973 lines of source (5,630 before) and 11,974 of tests
-(12,470). The plan estimated about 1,300 lines of source gone; the cuts alone removed about 900 net, and the
-review's fixes put about 250 back.
+Before Codex's review, on `2bc3bc69`: Genshin 6,755 tests, Sky 6,751, the song format package 338, the same fuzz
+run, and the browser cases at 168 checks a game in Chromium and 80 in Firefox.
+
+Size, against the branch before the cuts (`022f2377`): source 1,171 lines added and 1,572 removed, tests 1,946
+added and 1,882 removed. Against beta the branch now adds 5,244 lines of source (5,630 before the cuts) and 12,534
+of tests (12,470 before). The plan estimated about 1,300 lines of source gone. The cuts alone removed about 900
+net; the fixes of the two reviews put about 500 back, and the tests are as many as before. What the cuts bought
+is less a smaller branch than a different one: it handles the failure a browser really has, and what it kept of
+the old protections is narrow and each has a test that failed without it.
 
 ### Words for the owner (D9)
 
 English only, drafts. The eleven translations lack 36 to 46 strings each (49 to 76 before the cuts).
 
-| Key                           | English                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `storage:skipped_text` (one)  | {{number}} song could not be read and was left out. If it is in your account, it comes back from there.       |
-| `storage:skipped_text` (many) | {{number}} songs could not be read and were left out. Those in your account come back from there.             |
-| `backup:copy_skipped` (one)   | The update could not move {{number}} song. If it can still be read, it is in this copy.                       |
-| `backup:copy_skipped` (many)  | The update could not move {{number}} songs. Those that can still be read are in this copy.                    |
-| `backup:copy_fetched_again`   | {{song_name}} was fetched again from your account                                                             |
-| `backup:copy_not_fetched`     | {{song_name}} is in your account and could not be fetched now. Try again when the App can reach your account. |
+| Key                                       | English                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `storage:skipped_text` (one)              | {{number}} song could not be read and was left out. If it is in your account, it comes back from there.       |
+| `storage:skipped_text` (many)             | {{number}} songs could not be read and were left out. Those in your account come back from there.             |
+| `backup:copy_skipped` (one)               | The update could not move {{number}} song. If it can still be read, it is in this copy.                       |
+| `backup:copy_skipped` (many)              | The update could not move {{number}} songs. Those that can still be read are in this copy.                    |
+| `backup:copy_fetched_again`               | {{song_name}} was fetched again from your account                                                             |
+| `backup:copy_not_fetched`                 | {{song_name}} is in your account and could not be fetched now. Try again when the App can reach your account. |
+| `storage:unreadable_left_out_text` (one)  | {{number}} song could not be read and is not in the file.                                                     |
+| `storage:unreadable_left_out_text` (many) | {{number}} songs could not be read and are not in the file.                                                   |
+| `storage:unreadable_only_text` (one)      | {{number}} song could not be read, and there was nothing else to download.                                    |
+| `storage:unreadable_only_text` (many)     | {{number}} songs could not be read, and there was nothing else to download.                                   |
 
 Gone: `copy_skipped_title`, `leave_skipped`, `leave_skipped_question`, `skipped_left`, `skipped_not_left`,
 `copy_left`, `skipped_notice_title`, `skipped_notice_text`, `open_backup`, `copy_restored_account`,
@@ -305,6 +346,12 @@ Gone: `copy_skipped_title`, `leave_skipped`, `leave_skipped_question`, `skipped_
 `notes_not_downloaded`.
 
 ### Known and left
+
+- **The open part of finding 1 of Codex's review** (above).
+- **A song in the account in a form this build cannot read** is answered "could not be fetched now. Try again when
+  the App can reach your account", which is not what happened. It wants words of its own.
+- **Storage calls wait while storage has failed** (R17), also under the locks every tab shares. Finding 7's fix
+  narrows one way into it. Letting such calls reject is its own piece of work.
 
 - **Firefox and WebKit are not measured**: where they keep a large value, and what they answer when it is gone.
   `isUnreadable` knows Chromium's `NotReadableError` only. Elsewhere the move still skips such a song after three
