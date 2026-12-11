@@ -1,8 +1,9 @@
 # Cutting the storage branch back
 
 A plan, written 2026-12-11, for the branch `storage-dexie` (phase 2 of
-`2026-12-09-local-song-storage-implementation.md`). Nothing in it is built. It names what to remove, what to put in
-its place, what stays, and the decisions that are the owner's.
+`2026-12-09-local-song-storage-implementation.md`). It names what to remove, what to put in its place, what stays,
+and the decisions that are the owner's. The owner chose D6 (a), D7 (a) and D8 (a) the same day, and the three cuts
+were built: the last section, "What was built", says how, what a review of them found, and what is left.
 
 ## Why
 
@@ -210,3 +211,112 @@ Each cut is its own commits, so that one can be left out.
 Estimates, from the files named above, not measured: about 1,300 of the branch's 5,600 added lines of source go,
 and about 2,000 of its 12,500 lines of tests. About fifteen strings go, which are fifteen fewer to word and to
 translate eleven times.
+
+## What was built (2026-12-11)
+
+In the plan's order, each cut its own commits on `storage-dexie`. Cuts 3 and 1 by hand, cut 2 and the browser case
+by Opus subagents working from written briefs, each in a worktree of its own.
+
+| Commit     | What                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| `edc8a1ea` | Cut 3: the key is read first, an unreadable record is skipped at once, the flow around skipping is gone |
+| `edfefcf3` | Cut 1: a deletion takes the v4 store in its own transaction; `copyRemoval.ts` is gone                   |
+| `e6bd9b94` | Cut 2, storage: unreadable notes are a damaged song; the download of orphan notes is gone               |
+| `64575e68` | Cut 2, sync: one rule for a damaged song; the healing is gone                                           |
+| `cbff8b6b` | Cut 2, the Backup page: a damaged song in the account is fetched again, never restored from the copy    |
+| `9f29ca51` | D8's mechanism changed: fetch first, remove nothing (below)                                             |
+| `49314a4e` | From the review: a move back is sent only once the device holds the song whole                          |
+| `0687f508` | From the review: songs found unreadable are remembered on the device                                    |
+| `33902a1a` | From the review: unreadable records are counted                                                         |
+| `ec6b2e71` | From the browser run: the Backup page lists at once a song a read made there finds damaged              |
+| `2bc3bc69` | The browser case `unreadable`                                                                           |
+
+### Where it differs from the plan
+
+- **D8's mechanism.** The plan removed the damaged song from the device and let a pass fetch it. Its test held,
+  and showed two faults: a pass that got no answer left the song off the device and out of every list, and when the
+  account no longer held the song, the details a restore from the copy needs were already gone. `fetchAgain` now
+  asks the account first and writes only a version it received; whatever goes wrong, the song is on the device as
+  it was. A song never leaves the device before its replacement is in hand.
+- **A song found unreadable is remembered** in `meta` (`unreadableSongs`, one record of ids), so that the Backup
+  page lists it after a reload. The plan kept such ids for the page load only; then the toast sent the person to a
+  page that listed nothing.
+- **Unreadable records are counted**: `app.storage.song.unreadable`, once per song per page load, and
+  `app.storage.move.skipped` says how many of the skipped songs were unreadable. Without the numbers nobody could
+  say later whether this handling earns its place.
+- **A move back waits for the song.** See the review, F1.
+- **The fuzz test keeps 300 seeds by default.** The plan proposed 100; not done.
+
+### What a review of the cuts found
+
+Neon's quota was used up (it resets in about 70 hours), so the review of the cuts alone was an Opus subagent's, with
+the same open brief: did the cuts break anything, and is what is left still too much. Its answer: no fault in the
+code the cuts changed; what remains is "somewhat" more than the problem needs, "no longer significantly".
+
+- **F1, the one that mattered.** A Synced Song the update skipped, with a move back to this device on its way,
+  was taken out of the account while no device held it: `whatToSend` answered `make-local` without asking whether
+  the device has the song. The hole is older than the cuts (it was there after "Continue without them", and on
+  beta for a library wiped under sync's memory), but cut 3 took away the question that came before it. Now a move
+  back is sent only once this device holds the song whole; missing or damaged, the account's version is fetched
+  first, and the move goes after it. Tested before the fix: it failed by sending `makeLocal`.
+- **F2, F3.** With that rule, a damaged song can be moved back (the pass fetches it first), so the refusal said in
+  the words of "the songs changed" is gone, and `fetchAgain` no longer answers "not now" for good in those cases.
+- **F4, F7.** Fixed as "Where it differs" says.
+- **F6, left.** With no id reserved, a later v4 song that shares its id with a skipped one keeps that id, and
+  sync's record under it is then of another song. For an unreadable record the id could not be read anyway.
+
+### Results
+
+On `2bc3bc69`:
+
+- `check` 0 errors, lint clean.
+- Suites: Genshin 6,755 tests, Sky 6,751, the song format package 338.
+- Fuzz: 2,000 seeds a game, all pass. Since cut 3, half of the seeds with a song that always fails make it
+  unreadable, and the removal property checks the copy as the last deletion answers.
+- Browsers, from a build of today's beta (`d5fec9c9`), on the code of `2bc3bc69` (the script's last checks came
+  with `db500310`): every case of `scripts/bench/upgradeFromV4.mjs` passes for both games, 168 checks a game in
+  Chromium and 80 in Firefox. The new case `unreadable` (Chromium, 37 checks) deletes the file of one v4 song from a
+  real profile: the update finishes without it in about 3 s for 106 songs, never shows the failed notice, says it
+  once, and the copy's download holds every other song. Then it deletes the file of one song's notes: the song is
+  said to be damaged, a backup leaves it out, the Backup page lists it at once and after a reload, and "Restore
+  them" brings it back equal to its v4 record.
+
+Size, against the branch before the cuts (`022f2377`): source 878 lines added and 1,532 removed, tests 1,379 added
+and 1,875 removed. Against beta the branch now adds 4,973 lines of source (5,630 before) and 11,974 of tests
+(12,470). The plan estimated about 1,300 lines of source gone; the cuts alone removed about 900 net, and the
+review's fixes put about 250 back.
+
+### Words for the owner (D9)
+
+English only, drafts. The eleven translations lack 36 to 46 strings each (49 to 76 before the cuts).
+
+| Key                           | English                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `storage:skipped_text` (one)  | {{number}} song could not be read and was left out. If it is in your account, it comes back from there.       |
+| `storage:skipped_text` (many) | {{number}} songs could not be read and were left out. Those in your account come back from there.             |
+| `backup:copy_skipped` (one)   | The update could not move {{number}} song. If it can still be read, it is in this copy.                       |
+| `backup:copy_skipped` (many)  | The update could not move {{number}} songs. Those that can still be read are in this copy.                    |
+| `backup:copy_fetched_again`   | {{song_name}} was fetched again from your account                                                             |
+| `backup:copy_not_fetched`     | {{song_name}} is in your account and could not be fetched now. Try again when the App can reach your account. |
+
+Gone: `copy_skipped_title`, `leave_skipped`, `leave_skipped_question`, `skipped_left`, `skipped_not_left`,
+`copy_left`, `skipped_notice_title`, `skipped_notice_text`, `open_backup`, `copy_restored_account`,
+`copy_needs_connection`, `copy_orphan_notes`, `download_orphan_notes`, `orphan_notes_title`, `notes_downloaded`,
+`notes_not_downloaded`.
+
+### Known and left
+
+- **Firefox and WebKit are not measured**: where they keep a large value, and what they answer when it is gone.
+  `isUnreadable` knows Chromium's `NotReadableError` only. Elsewhere the move still skips such a song after three
+  tries, but a read does not say "damaged" and a backup stops at the song.
+- **Nothing was tried signed in, in a browser.** Fetching a damaged song from an account, and a move back of a
+  song the device lacks, are tested against the stand-in of the service only.
+- **A song restored from the copy after the account answered it no longer holds it** is written as an edit while
+  sync's record still calls it a Synced Song. What the next pass does with it has no test.
+- **The reviewer's other proposal** (question 2): one fetch of a damaged Synced Song inside a pass would be shorter
+  than the Backup page's button and its answers. Not done: D8 chose the button. `restoreDamaged` could also be one
+  mode in place of two. Both are the owner's to weigh.
+- **`app.storage.song.unreadable` is a new Usage Event name** in the App's catalogue. Whether the Collector needs
+  anything done for a new name was not checked.
+- From before, unchanged: the owner's wording of every new string, the translations, WebKit, the two phones, the
+  survey, and the decisions on the error page's "Delete all songs".

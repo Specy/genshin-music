@@ -1882,6 +1882,25 @@ With this section joined: `check` has 0 errors, lint is clean, and both suites p
 6,774; the song format package 338). `test/musicSwitch.test.ts`'s first test to start the switch got the 30 s
 limit `musicDemo` has, after it ran past 5 s in one full run. No browser case of 2.9 was run on this code.
 
+### The cuts (2026-12-11)
+
+Two reviewers, asked only whether phase 2 was over-engineered, both said yes for the same three parts. They were
+cut back the same day: `2026-12-11-local-song-storage-cuts.md` has the measurement that decided it (what a browser
+answers when a stored song can no longer be read, F22 to F26), the plan, and what was built. Where this document
+says otherwise, that one holds. In short:
+
+- **R18 and the five steps of "Removing from the v4 copy" (task 2.2) are gone.** A deletion that must leave the
+  copy too takes the v4 store in its own transaction: both happen or neither does. D2 still holds; its "separate,
+  later step" does not (D6).
+- **A song the move skips is not restored, and nothing waits for it** (task 2.6, and the rule of the third review
+  that held sync back). The move reads a song's key before its record and skips at once a record the browser can
+  no longer read; sync starts as always, and a skipped song that is in the account comes back from there (D7).
+- **A damaged song is also one whose notes cannot be read**, not only one whose notes record is missing (task
+  2.5). Sync leaves a damaged song alone; the healing of task 2.4's reviews is gone but for one rule, that a move
+  back to the device is sent only once the device holds the song whole. On the Backup page a damaged song that is
+  in the account is fetched again from there, and only one that is not is restored from the copy (D8).
+- **The notes found without their song are counted and no longer offered as a file.**
+
 ## Phase 3: other tabs see changes
 
 - Subscribe to Dexie's `storagemutated` in `SongsStore` and `FoldersStore`: a write from another tab refreshes the
