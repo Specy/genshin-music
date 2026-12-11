@@ -15,11 +15,11 @@
    *   at a time, then how many were restored and how many could not be.
    *   A damaged song in the person's account is fetched again from there, never restored from the
    *   copy, which is older (syncHooks.fetchAgain, decision D8 of the cuts plan); when it cannot be
-   *   fetched now, the page says so, and it comes back from the account later by itself. Only a song
-   *   no account holds is restored from the copy, written as an edit made on this device
-   *   (syncHooks.written), so that sync sends it as it sends any edit. A damaged song restored whole
-   *   from the copy is said to be as it was before the update. The lists of songs and this section
-   *   are read again afterwards.
+   *   fetched now, the page says so, the song stays as it was, damaged and listed, and the person
+   *   can press again later. Only a song no account holds (or no longer holds) is restored from the
+   *   copy, written as an edit made on this device (syncHooks.written), so that sync sends it as it
+   *   sends any edit. A damaged song restored whole from the copy is said to be as it was before the
+   *   update. The lists of songs and this section are read again afterwards.
    * - The damaged songs and "Restore them" are shown whenever there are damaged songs, also when
    *   the copy holds no song: the account may still give them back. The copy's own part (its date,
    *   "Download the copy", the songs the update could not copy) is shown while the copy holds songs.

@@ -437,6 +437,9 @@ function flushes(flush: Flush, id: string): boolean {
   return typeof flush === 'boolean' ? flush : flush.only === id;
 }
 
+/** What fetchAccountVersion got of a song. */
+type Fetched = 'not-found' | 'no-song' | 'received';
+
 /** A pass stops at an answer that no step can go past: no answer, a refusal, a sign-in ended. */
 class PassStopped extends Error {
   constructor(readonly reason: ServiceError) {
@@ -493,14 +496,14 @@ export type FetchedAgain =
   /** The song reads whole: it was fetched again now, or was whole already. */
   | 'whole'
   /**
-   * No Account holds it for this device: a Local Song, or one never sent. Only then may the person
-   * restore it from the copy from before the update.
+   * No Account holds it for this device: a Local Song, one never sent, or one the Account answered
+   * it no longer holds. Only then may the person restore it from the copy from before the update.
    */
   | 'not-in-account'
   /**
    * An Account holds it, and it could not be fetched now (the sign-in ended, nobody or someone else
-   * signed in, no answer, a limit, a move back to this device on its way). Nothing else may restore
-   * it: it comes back once a pass can fetch it.
+   * signed in, no answer, a limit, a move back to this device on its way). It stays on the device,
+   * damaged, as it was, and nothing else may restore it: it can be fetched again later.
    */
   | 'not-now';
 
@@ -1491,19 +1494,19 @@ export class SyncEngine {
 
   /**
    * Fetches the damaged song `id` again from the Account, for the person on the Backup page (decision
-   * D8 of docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md). Its records are removed
-   * from this device with no deletion recorded (dropSong: the copy from before the update keeps it),
-   * then a pass runs, which fetches a Synced Song the device lacks (whatToSend) and writes it whole.
-   * Only a song this device has a record of in the Account of the person signed in now, as a Synced
-   * Song, is removed so, and only while the service has not said to wait. A pass that gets no answer
-   * leaves it off this device until a later pass fetches it; nothing is deleted or sent for it.
+   * D8 of docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md). Nothing is removed first:
+   * the Account's version is asked for now (fetchAccountVersion), and only a version received is
+   * written, whole, over the damaged song (receive). Only a Synced Song of the person signed in now
+   * is asked for, and only while the service has not said to wait. The service is asked as a pass
+   * asks it, and a failure is noted as a pass notes it (stoppedBy). Whatever goes wrong, the song
+   * stays on the device as it was, damaged, and can be fetched again later.
    */
   async fetchAgain(id: string): Promise<FetchedAgain> {
-    const step = await this.lock.run(() =>
-      this.songLock.run(async (): Promise<FetchedAgain | 'pass'> => {
+    const answer = await this.lock.run(async (): Promise<FetchedAgain> => {
+      const checked = await this.songLock.run(async (): Promise<FetchedAgain | ProfileId> => {
         const read = await this.deviceSong(id);
-        const record = await this.memory.song(id);
         if (read !== null && !isDamaged(read)) return 'whole';
+        const record = await this.memory.song(id);
         if (record === undefined || record.version === 0) return 'not-in-account';
         const { session } = await this.memory.device();
         if (
@@ -1513,22 +1516,43 @@ export class SyncEngine {
           (await this.memory.account(session.profile.id)).retryAt > this.clock.now()
         )
           return 'not-now';
-        if (read !== null) {
-          await this.device.dropSong(id);
-          this.forgetDamaged(id);
-          this.touched = true;
-        }
-        return 'pass';
-      })
-    );
-    if (step !== 'pass') return step;
-    await this.pass(false, 'never');
+        return session.profile.id;
+      });
+      if (checked === 'whole' || checked === 'not-in-account' || checked === 'not-now')
+        return checked;
+      const profile = checked;
+      let got: Fetched;
+      try {
+        got = await this.fetchAccountVersion(profile, id);
+      } catch (error) {
+        // As a pass: a newer build took the memory over, and nothing more is noted; any other
+        // failure (no answer, a limit, a sign-in ended or refused) is noted as a pass notes it.
+        if (!(error instanceof MemoryReplaced)) await this.stoppedBy(profile, error);
+        return 'not-now';
+      }
+      await this.answered(profile);
+      // The Account no longer holds it: the song is only this device's to restore.
+      if (got === 'not-found') return 'not-in-account';
+      const now = await this.songLock.run(() => this.deviceSong(id));
+      return now !== null && !isDamaged(now) ? 'whole' : 'not-now';
+    });
     if (this.touched) {
       this.touched = false;
       this.device.refreshed();
     }
-    const now = await this.deviceSong(id);
-    return now !== null && !isDamaged(now) ? 'whole' : 'not-now';
+    await this.publish();
+    return answer;
+  }
+
+  /** The service answered: what it last said of waiting stands no more, as after a pass. */
+  private async answered(profile: ProfileId): Promise<void> {
+    await this.memory.changeAccount(profile, (stored) => ({
+      ...stored,
+      retryAt: 0,
+      failures: 0,
+    }));
+    this.offline = false;
+    this.limited = false;
   }
 
   // The pass: read what changed, then send what waits.
@@ -1563,13 +1587,7 @@ export class SyncEngine {
         if (this.readAfter) await this.readChanges(profile);
         // A pass that called nothing learned nothing of the service: what it last said stands.
         if (this.called) {
-          await this.memory.changeAccount(profile, (stored) => ({
-            ...stored,
-            retryAt: 0,
-            failures: 0,
-          }));
-          this.offline = false;
-          this.limited = false;
+          await this.answered(profile);
           round();
         }
       } catch (error) {
@@ -2032,13 +2050,17 @@ export class SyncEngine {
         );
   }
 
-  /** Fetches the Account's version of a song and does with it what fetchedEffect says. */
-  private async fetchAccountVersion(profile: ProfileId, id: string): Promise<void> {
+  /**
+   * Fetches the Account's version of a song and does with it what fetchedEffect says. Answers
+   * whether the Account held it (`not-found`: it no longer does), held a file that is no song, or
+   * gave a version that was received.
+   */
+  private async fetchAccountVersion(profile: ProfileId, id: string): Promise<Fetched> {
     this.called = true;
     const got = await this.service.songs.get({ id });
     if (!got.ok) {
       // Gone since: the change that removed it comes later in the order.
-      if (got.error.code === 'SONG_NOT_FOUND') return;
+      if (got.error.code === 'SONG_NOT_FOUND') return 'not-found';
       throw new PassStopped(got.error);
     }
     const song = await decodeSongFileInWorker(
@@ -2047,9 +2069,10 @@ export class SyncEngine {
     );
     if (song === null) {
       console.error('sync: the Account holds a file that is no song', id);
-      return;
+      return 'no-song';
     }
     await this.receive(profile, id, got.value.version, song, got.value.changedAt.getTime());
+    return 'received';
   }
 
   /**
@@ -2216,7 +2239,8 @@ export class SyncEngine {
         // have before sending (ADR-0025): a song deleted or moved elsewhere is forgotten there.
         if (answer.error.code === 'VERSION_MOVED_ON') {
           this.readAfter = true;
-          return this.fetchAccountVersion(profile, id);
+          await this.fetchAccountVersion(profile, id);
+          return;
         }
         throw new PassStopped(answer.error);
       }

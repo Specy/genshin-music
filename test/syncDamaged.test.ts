@@ -35,6 +35,8 @@ function world() {
     standIn.signInAs(PROFILE)
     /** Every song call sent to the Account, through any device's service: `put d`, `get d`, ... */
     const sent: string[] = []
+    /** Songs the Account answers it does not hold when asked for them, as after a removal. */
+    const unfound = new Set<string>()
     const service: MusicService = {
         ...standIn.service,
         songs: {
@@ -42,7 +44,12 @@ function world() {
             put: input => { sent.push(`put ${input.id}`); return standIn.service.songs.put(input) },
             delete: input => { sent.push(`delete ${input.id}`); return standIn.service.songs.delete(input) },
             makeLocal: input => { sent.push(`makeLocal ${input.id}`); return standIn.service.songs.makeLocal(input) },
-            get: input => { sent.push(`get ${input.id}`); return standIn.service.songs.get(input) },
+            get: async input => {
+                sent.push(`get ${input.id}`)
+                return unfound.has(input.id)
+                    ? {ok: false, error: {code: 'SONG_NOT_FOUND'}}
+                    : standIn.service.songs.get(input)
+            },
         },
     }
     function device(memory: SyncMemory = inMemorySyncMemory()) {
@@ -82,7 +89,7 @@ function world() {
     }
     /** The calls sent about the song `id`. */
     const about = (id: string) => sent.filter(call => call.endsWith(` ${id}`))
-    return {standIn, service, clock, sent, about, waits, device, synced, later: (ms: number) => { now += ms }}
+    return {standIn, service, clock, sent, unfound, about, waits, device, synced, later: (ms: number) => { now += ms }}
 }
 
 const copyName = (name: string) => `${name} (copy)`
@@ -374,8 +381,8 @@ describe('over the App\'s own library', () => {
 
 // Decision D8 of the cuts plan: on the Backup page, a damaged song that is in the account is
 // fetched again from there, never restored from the copy from before the update, which is older.
-// Its two records are removed from this device with no deletion recorded, and a pass is asked for:
-// a Synced Song the device lacks comes back from the Account (whatToSend).
+// Nothing is removed first: the account's version is asked for, and only a version received is
+// written whole over the damaged song. Until then the song stays as it was.
 describe('a damaged song in the account, fetched again (the Backup page)', () => {
     let device: Device | null = null
     afterEach(() => {
@@ -383,7 +390,7 @@ describe('a damaged song in the account, fetched again (the Backup page)', () =>
         device = null
     })
 
-    it('comes back whole under its id; nothing is deleted in the account, nothing uploaded, and the copy from before the update keeps its record', async () => {
+    it('comes back whole under its id with only a `get` sent: nothing is deleted in the account, nothing uploaded, and the copy from before the update is untouched', async () => {
         device = newDevice()
         const {songA, songB, library, SongDamaged, syncHooks, lost, w, engine, copy, done} = await appLibrary(device)
         const held = w.standIn.song(songA)!.song!
@@ -400,30 +407,58 @@ describe('a damaged song in the account, fetched again (the Backup page)', () =>
         expect(w.standIn.song(songA)?.state).toBe('synced')
         expect(await copy()).toEqual(copyBefore)
         expect(engine.state.songs.get(songA)?.status).toBe('up-to-date')
-        // A song that is whole is left as it is.
+        // A song that is whole is left as it is, and nothing is asked.
         expect(await syncHooks.fetchAgain(songB)).toBe('whole')
         expect(w.sent).toEqual([`get ${songA}`])
         await done()
     })
 
-    it('the account out of reach: "not now", nothing restored from the copy, and it comes back once the account answers', async () => {
+    it('the account out of reach: "not now", the song stays on the device damaged and listed, nothing is restored from the copy, and a later press fetches it', async () => {
         device = newDevice()
-        const {songA, library, syncHooks, lost, w, engine, copy, done} = await appLibrary(device)
+        const {songA, library, SongDamaged, syncHooks, lost, w, copy, done} = await appLibrary(device)
         const held = w.standIn.song(songA)!.song!
         const copyBefore = await copy()
+        const listed = (await library.songs.allInfo()).map(info => info.song.id)
         lost.lose(true)
+        await expect(library.songs.get(songA)).rejects.toBeInstanceOf(SongDamaged)
         w.standIn.setOffline(true)
-        vi.spyOn(console, 'error').mockImplementation(() => {})
         expect(await syncHooks.fetchAgain(songA)).toBe('not-now')
-        // Not on this device until the account answers; the account and the copy keep it.
-        expect(await library.songs.get(songA)).toBeNull()
+        await expect(library.songs.get(songA)).rejects.toBeInstanceOf(SongDamaged)
+        expect((await library.songs.allInfo()).map(info => info.song.id)).toEqual(listed)
+        expect(library.integrity.last!.damaged).toEqual([songA])
         expect(await copy()).toEqual(copyBefore)
         expect(w.standIn.song(songA)?.state).toBe('synced')
-        expect((await engine['memory'].song(songA))?.intent).toBe('synced')
+        // As a pass: the service is not asked again before the wait it set after no answer.
+        const asked = w.sent.length
         w.standIn.setOffline(false)
+        expect(await syncHooks.fetchAgain(songA)).toBe('not-now')
+        expect(w.sent.length).toBe(asked)
         w.later(60 * 60_000)
-        await engine.syncNow()
+        expect(await syncHooks.fetchAgain(songA)).toBe('whole')
         expect(await library.songs.get(songA)).toEqual({...held, id: songA})
+        expect(w.sent.filter(call => !call.startsWith('get'))).toEqual([])
+        await done()
+    })
+
+    it('the account no longer holds it: "not in the account", and the page restores it from the copy in place', async () => {
+        device = newDevice()
+        const {v4, songA, library, syncHooks, lost, w, copy, done} = await appLibrary(device)
+        const copyBefore = await copy()
+        const place = (await library.songs.allInfo()).findIndex(info => info.song.id === songA)
+        lost.lose(true)
+        w.unfound.add(songA)
+        expect(await syncHooks.fetchAgain(songA)).toBe('not-in-account')
+        expect(w.sent).toEqual([`get ${songA}`])
+        expect(library.integrity.last!.damaged).toEqual([songA])
+        // What "Restore them" does then, as for a song only on this device.
+        let answer: unknown = null
+        await syncHooks.written(songA, async () => { answer = await library.copy.restoreDamaged(songA) }, 'content')
+        expect(answer).toEqual({restored: true, id: songA, what: 'notes'})
+        const song = await library.songs.get(songA)
+        expect(song?.id).toBe(songA)
+        expect(song?.name).toBe(v4.versions.composedV4.name)
+        expect((await library.songs.allInfo()).findIndex(info => info.song.id === songA)).toBe(place)
+        expect(await copy()).toEqual(copyBefore)
         expect(w.sent.filter(call => !call.startsWith('get'))).toEqual([])
         await done()
     })
@@ -444,7 +479,7 @@ describe('a damaged song in the account, fetched again (the Backup page)', () =>
 })
 
 describe('fetching again, with the in-memory device', () => {
-    it('a sign-in ended, or a move back to this device on its way: "not now", and nothing is removed or sent', async () => {
+    it('a sign-in ended, or a move back to this device on its way: "not now", and nothing changes or is sent', async () => {
         const w = world()
         const a = await w.synced('d', 'moving')
         w.standIn.setOffline(true)
@@ -458,7 +493,9 @@ describe('fetching again, with the in-memory device', () => {
         await a.engine.syncNow()
         expect(a.engine.state.session.kind).toBe('ended')
         w.sent.length = 0
+        const before = await a.memory.song('d')
         expect(await a.engine.fetchAgain('d')).toBe('not-now')
+        expect(await a.memory.song('d')).toEqual(before)
         expect(a.library.damaged).toEqual(new Set(['d', 'moving']))
         expect(w.sent).toEqual([])
     })

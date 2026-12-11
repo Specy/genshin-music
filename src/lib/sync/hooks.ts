@@ -185,11 +185,13 @@ export const syncHooks = {
   },
   /**
    * Fetches the damaged song `id` again from the person's account, as the Backup page asks
-   * (FetchedAgain): `whole` once it reads whole; `not-in-account` when no account holds it for this
-   * device, or there are no accounts at all (the switch is off), and only then may the page restore
-   * it from the songs from before the update; `not-now` when an account holds it and it could not be
-   * fetched now, or sync failed, or sync is not running while the switch is on (it may start, waits,
-   * or failed to start: the song may be in the account, newer than that copy).
+   * (FetchedAgain), writing the account's version whole over it and removing nothing: `whole` once
+   * it reads whole; `not-in-account` when no account holds it for this device (or the account
+   * answered it no longer does), or there are no accounts at all (the switch is off), and only then
+   * may the page restore it from the songs from before the update; `not-now` when an account holds
+   * it and it could not be fetched now, or sync failed, or sync is not running while the switch is on
+   * (it may start, waits, or failed to start: the song may be in the account, newer than that copy).
+   * The song is then still on the device, damaged, as it was.
    */
   fetchAgain: async (id: string): Promise<FetchedAgain> => {
     if (listener === null) return music.on ? 'not-now' : 'not-in-account';

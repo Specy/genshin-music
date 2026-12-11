@@ -1033,9 +1033,9 @@ export const i18n_en = {
     // A damaged song in the person's account, fetched again from there (its newest version).
     copy_fetched_again: '{{song_name}} was fetched again from your account',
     // A damaged song in the person's account that could not be fetched now (offline, signed out,
-    // too many requests): nothing was restored, and it comes back by itself later.
+    // too many requests): nothing was restored, and it is still listed as damaged.
     copy_not_fetched:
-      '{{song_name}} is in your account and could not be fetched now. It will come back from your account when the App can reach it.',
+      '{{song_name}} is in your account and could not be fetched now. Try again when the App can reach your account.',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
   },

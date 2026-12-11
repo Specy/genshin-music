@@ -72,11 +72,6 @@ export interface DeviceLibrary {
    * device): from the copy from before the update too.
    */
   removeSong(id: string): Promise<void>;
-  /**
-   * Removes the song from this device's songs only, so that it can be fetched again from the
-   * Account (SyncEngine.fetchAgain): the copy from before the update keeps it.
-   */
-  dropSong(id: string): Promise<void>;
   folders(): Promise<SerializedFolder[]>;
   writeFolder(folder: DeviceFolder): Promise<void>;
   /** Removes a folder and takes its songs out of it, as the app does when a person removes one. */
@@ -191,10 +186,6 @@ export function inMemoryDevice(): InMemoryDevice {
       return id;
     },
     async removeSong(id) {
-      songsById.delete(id);
-      damaged.delete(id);
-    },
-    async dropSong(id) {
       songsById.delete(id);
       damaged.delete(id);
     },

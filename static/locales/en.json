@@ -783,7 +783,7 @@
     "copy_restored+other": "Restored {{number}} songs",
     "copy_restored_whole": "{{song_name}} was restored as it was before the update",
     "copy_fetched_again": "{{song_name}} was fetched again from your account",
-    "copy_not_fetched": "{{song_name}} is in your account and could not be fetched now. It will come back from your account when the App can reach it.",
+    "copy_not_fetched": "{{song_name}} is in your account and could not be fetched now. Try again when the App can reach your account.",
     "copy_not_restored+one": "{{number}} song could not be restored",
     "copy_not_restored+other": "{{number}} songs could not be restored"
   },

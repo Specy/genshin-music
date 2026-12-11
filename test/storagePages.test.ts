@@ -398,7 +398,7 @@ describe('the songs from before the update, on the Backup and error pages', () =
         expect(restoredDamaged).toEqual(['d2'])
         expect(sync.written.mock.calls.map(call => call[0])).toEqual(['d2'])
         const said = target.querySelector('[role="status"]')!.textContent!.replace(/\s+/g, ' ')
-        expect(said).toContain('In Account is in your account and could not be fetched now. It will come back from your account when the App can reach it.')
+        expect(said).toContain('In Account is in your account and could not be fetched now. Try again when the App can reach your account.')
         expect(said).not.toContain('In Account was restored')
     })
 
