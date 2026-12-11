@@ -340,9 +340,11 @@ async function appLibrary(device: Device) {
     await library.move.moved()
 
     const w = world()
+    /** The locks every tab of the App shares (SyncStore's sharedLock), here within the test. */
+    const locks = {lock: inTabLock(), songLock: inTabLock()}
     const engine = new SyncEngine({
         service: w.service, memory: inMemorySyncMemory(), device: browserDevice(),
-        lock: inTabLock(), songLock: inTabLock(), clock: w.clock, tabs: inMemoryTabs().channel(),
+        ...locks, clock: w.clock, tabs: inMemoryTabs().channel(),
     })
     const stopListening = listenToLibrary(engine)
     await engine.start()
@@ -354,7 +356,7 @@ async function appLibrary(device: Device) {
     /** The v4 copy's songs store, record for record. */
     const copy = () => library.db.call(db => db.songs.toArray())
     return {
-        v4, songA, songB, library, SongDamaged, browserDevice, isDamaged, syncHooks, lost, w, engine, copy,
+        v4, songA, songB, library, SongDamaged, browserDevice, isDamaged, syncHooks, lost, w, engine, copy, locks,
         async done() {
             stopListening()
             engine.stop()
@@ -667,6 +669,39 @@ describe('a damaged song in the account, fetched again (the Backup page)', () =>
         expect(w.sent.filter(call => !call.startsWith('get'))).toEqual([])
         expect((w.standIn.song(songA)!.song! as Bpm).bpm).toBe(bpm)
         expect(await copy()).toEqual(copyBefore)
+        await done()
+    })
+
+    // Review of the cuts' review, finding 7: a storage call waits while storage has failed (R17).
+    // Fetching again takes both locks every tab shares, then reads the device: pressed in a tab
+    // whose storage failed, it held them, and another tab's save waited for a Try again here.
+    it('with the songs\' storage failed: "not now" at once, and no lock is taken', async () => {
+        device = newDevice()
+        const {songA, library, syncHooks, lost, w, locks, done} = await appLibrary(device)
+        lost.lose(true)
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const open = vi.spyOn(device.factory, 'open').mockImplementation(() => {
+            throw new DOMException('The database is gone', 'UnknownError')
+        })
+        library.db.close()
+        const waiting = library.songs.allInfo()
+        await vi.waitFor(() => expect(library.status.state).toBe('failed'))
+        /** What `promise` answered within a moment, or 'pending'. */
+        const within = <T,>(promise: Promise<T>) =>
+            Promise.race([promise, new Promise<'pending'>(resolve => setTimeout(() => resolve('pending'), 200))])
+        try {
+            const again = syncHooks.fetchAgain(songA)
+            expect(await within(again)).toBe('not-now')
+            // Another tab's save of an unrelated song, which takes the song lock.
+            expect(await within(locks.songLock.run(async () => 'saved'))).toBe('saved')
+            expect(await within(locks.lock.run(async () => 'passed'))).toBe('passed')
+            expect(w.sent).toEqual([])
+        } finally {
+            open.mockRestore()
+            library.retry()
+        }
+        await waiting
+        expect(library.status.state).toBe('ready')
         await done()
     })
 

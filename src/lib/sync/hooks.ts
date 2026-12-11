@@ -5,6 +5,7 @@
 import type { AddedPlace, AddedSong, FetchedAgain, SongSeen } from './engine';
 import type { SongPlace } from './memory';
 import { music } from '$lib/music/switch.svelte';
+import { library } from '$core/Services/library';
 
 export interface SyncListener {
   /** Answers where the song went, or null when nobody is signed in. */
@@ -190,11 +191,16 @@ export const syncHooks = {
    * answered it no longer does), or there are no accounts at all (the switch is off), and only then
    * may the page restore it from the songs from before the update; `not-now` when an account holds
    * it and it could not be fetched now, or sync failed, or sync is not running while the switch is on
-   * (it may start, waits, or failed to start: the song may be in the account, newer than that copy).
-   * The song is then still on the device, damaged, as it was.
+   * (it may start, waits, or failed to start: the song may be in the account, newer than that copy),
+   * or the songs' storage is not ready. The song is then still on the device, damaged, as it was.
    */
   fetchAgain: async (id: string): Promise<FetchedAgain> => {
     if (listener === null) return music.on ? 'not-now' : 'not-in-account';
+    // Fetching again takes the locks every tab of the App shares, then reads the device; a storage
+    // call waits while storage has failed (until Try again), so asked then it would hold the locks
+    // and keep another tab's saves waiting. Not ready, as for sync's start (music/start.ts): not
+    // now. This only narrows that window: storage can still fail between this check and the read.
+    if (library.status.state !== 'ready') return 'not-now';
     try {
       return await listener.fetchAgain(id);
     } catch (error) {
