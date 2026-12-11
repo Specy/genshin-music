@@ -1,6 +1,6 @@
 # Local song storage: implementation plan
 
-**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 built on branch `storage-dexie` (2.1 to 2.9 and 2.11 done; reviewed twice, fuzzed, and the findings fixed; 2.7's wording and its translations await the owner; 2.9 not run in WebKit; 2.10 is the owner's) **Requested by:** Specy
+**Date:** 2026-12-09 **Status:** phases 0 and 1 built 2026-12-10 (phase 1 still needs the owner's browser checks and wording choice, see 1.11); phase 2 built on branch `storage-dexie` (2.1 to 2.9 and 2.11 done; reviewed three times, fuzzed, and the findings fixed; 2.7's wording and its translations await the owner; 2.9 not run in WebKit; 2.10 is the owner's) **Requested by:** Specy
 
 This is the step-by-step plan for the design in `2026-12-09-local-song-storage.md`. Read that first for the reasons.
 Where the two differ, **this file wins.**
@@ -1680,7 +1680,8 @@ The same reviewer went over the fixes above, and two cases that had only been re
 test. Six of the nine fixes were sound. What was not, each reproduced first and fixed with a test that fails
 without the fix:
 
-1. **A song the move skipped was read as a song that is gone.** A skipped Synced Song with an edit not yet sent
+1. **A song the move skipped was read as a song that is gone.** (The handling described in this item was taken
+   out again by the third review's rule, below; what stayed is that the move keeps a skipped record's id.) A skipped Synced Song with an edit not yet sent
    was replaced, at the first pass, by the Account's older version, and the edit survived only in the copy. A
    skipped song is now "not here yet": the device answers `SkippedSong`.
    - While something of it waits to be sent (an edit, or its first send), sync holds everything as it is, and a
@@ -1767,6 +1768,63 @@ a real song of one stored format, then changed at random.
   - F17's hang is wider than two id-less songs of the same name: a song with no id hangs the zangodb build's
     list when its name is any other record's, one with an id included.
 
+### What the third review found, and the rule that replaced the skipped-song handling (2026-12-11)
+
+A third pass over the second review's fixes. Most of the damaged-song fixes held. Fourteen new findings, nearly all
+in the handling of skipped songs added the round before: a skipped song sharing an id with a Synced Song could be
+removed from the copy with it; a removal that failed could still remove a skipped song at the next start; a synced
+folder could be removed from the Account because its only song was skipped; a skipped song kept from an earlier
+sign-out could be written over. Three rounds had each found their faults in the special cases written for the
+round before, so the handling was not patched again. It was replaced by one rule:
+
+**Sync does not start while the update has left songs behind.**
+
+- While the move's `skipped` list holds any song, no engine runs: nothing reaches the service and no lock is
+  taken (`music/start.ts` waits on `library.copy.watchSkipped`, with `SyncStore.holdBack` and `music.syncWaits`).
+  The person reads as signed out, the App is usable, and a sign-in is refused at once.
+- A notice stays for as long as songs wait (`StorageGate`, fed by `StorageStore`), with a way to the Backup page.
+  There the person chooses **Restore them**, or **Continue without them**, which asks first and says what it
+  means.
+- **Restore them** puts each song back under its own id (the move reserves it). Sync then starts, and what waited
+  is sent, or the person is asked, by the engine's usual rules.
+- **Continue without them** (`copy.leaveSkipped()`) moves the entries to `MoveRecord.left` and leaves the v4
+  records. Sync then treats those songs as any song this device does not hold: the Account's version comes
+  back, a change not yet sent is not kept (the copy still has it), a song never sent is forgotten.
+- Removed: `SkippedSong` and every skipped branch of the engine, `syncHooks.restored`, `skippedIds`,
+  `alreadyThere`, and every removal of a skipped record from the copy on `fromCopyToo`. D2 does not reach a song
+  left in the copy: it goes when the copy is emptied.
+- Emptying the copy ("Delete all") also empties `skipped` and `left`.
+
+Fixed beside it, each with a test that fails without the fix:
+
+- **No folder is left in a pass while a Synced Song with a record is missing from the device.** It may be about to
+  be fetched, and its folder is not known. (Before, the folder was removed from the Account and the song came
+  out of it on every other device.)
+- **`fromAccount` answers `unreachable` while accounts are on and sync is not running**, so a damaged Synced Song
+  is never restored from the copy behind sync's back.
+- **A move back to this device checks the session, the question and a pick to make before it heals anything**; an
+  ended sign-in counts as out of reach.
+- **A Published Song's file that arrives while sync starts is kept**, not thrown away after it was counted: the
+  song's page showed "Couldn't load the sheet" for good. A refusal is still never said to another person. Sync
+  starting for a signed-out player announces no change of session.
+- **A wait for sync that saw storage ready keeps waiting** when storage fails in the instant before sync starts.
+- `songSaved` and `songRemoved`, which nothing called, are gone.
+- **The fuzz test** checks a restored song with its real id, `writtenAt` as a number, the interrupted move's
+  `failed` count, and has a property for the removal from the copy. 2,000 seeds per game.
+
+Known and left:
+
+- A page load that cannot read the move's record at all reports 0 songs copied in its `failed` event.
+- The wait for skipped songs does not hear a restore made in another tab; a reload does.
+- If the count of skipped songs cannot be read, sync starts, so that it is never held for good.
+- English only, awaiting the owner's wording (D4): the notice (`storage:skipped_notice_*`, `storage:open_backup`)
+  and the Backup page's choice (`backup:leave_skipped*`, `backup:skipped_left`, `backup:copy_left`,
+  `backup:skipped_not_left`).
+
+With this section joined (commit `00debfd8`): `check` has 0 errors, lint is clean, both suites pass (Genshin 6,505
+tests, Sky 6,501), and every browser case of task 2.9 passes again on a build of that code (131 checks per game in
+Chromium, 80 in Firefox).
+
 ## Phase 3: other tabs see changes
 
 - Subscribe to Dexie's `storagemutated` in `SongsStore` and `FoldersStore`: a write from another tab refreshes the
@@ -1810,7 +1868,8 @@ engine's `SongWrites` marks, and place the local revision under them, not beside
      each game is what "can this game play it" would filter on.
 5. Auto save: after a 2 s pause, at least every 30 s, and when the page is hidden. Its own change, with its own
    tests.
-6. Two releases after phase 2 reached main, and only with no restores in telemetry: `db.version(2)` with the same
+6. Two releases after phase 2 reached main, and only with no restores in telemetry (and never on a device whose
+   `skipped` list still holds songs: the upgrade leaves the v4 `songs` store alone there): `db.version(2)` with the same
    stores and an upgrade function that **empties** `songs`, `folders`, `themes` and `translation`. They stay
    declared (R13). Remove `legacyCopy.ts` and its two page sections. This is its own release.
 
