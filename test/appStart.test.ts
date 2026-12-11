@@ -236,6 +236,12 @@ describe('AppInit, with the library\'s open or move held', () => {
     })
 })
 
+/**
+ * Waits for the music service to be opened. Its first open imports the demo service, which takes
+ * most of a second with the whole suite running beside it: longer than vi.waitFor waits by itself.
+ */
+const serviceOpened = () => vi.waitFor(() => expect(music.service).not.toBeNull(), {timeout: 10_000})
+
 describe('the switch\'s start (start.ts), with the library\'s open or move held', () => {
     function syncStarts() {
         return vi.spyOn(syncStore, 'start').mockImplementation(async () => {
@@ -246,7 +252,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
     it('opens the music service before storage is ready, and starts sync once it is, once', async () => {
         const sync = syncStarts()
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         expect(library.start).toHaveBeenCalled()
         await settle()
         expect(sync).not.toHaveBeenCalled()
@@ -272,7 +278,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
     it('never starts sync when storage becomes `newer`', async () => {
         const sync = syncStarts()
         void startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         status().set('newer')
         await settle(50)
         expect(sync).not.toHaveBeenCalled()
@@ -289,7 +295,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
             music.sessionRead = true
         })
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         expect(music.syncWaits).toBe(false)
         for (const state of ['waiting', 'blocked', 'moving', 'failed'] as const) {
             status().set(state, state === 'moving' ? {progress: {position: 1, total: 3}} : {failure: new Error('the move failed')})
@@ -330,7 +336,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
         held.skipped = 2
         const sync = syncStarts()
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         status().set('ready')
         await vi.waitFor(() => expect(music.syncWaits).toBe(true))
         await settle()
@@ -357,7 +363,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
     it('starts sync at once when no song the update left behind waits', async () => {
         const sync = syncStarts()
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         status().set('ready')
         expect(await starting).toBe(true)
         expect(sync).toHaveBeenCalledTimes(1)
@@ -368,7 +374,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
         held.skipped = 1
         const sync = syncStarts()
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         status().set('ready')
         await vi.waitFor(() => expect(music.syncWaits).toBe(true))
         stopMusic()
@@ -383,7 +389,7 @@ describe('the switch\'s start (start.ts), with the library\'s open or move held'
     it('never starts sync for a start stopped while it waited', async () => {
         const sync = syncStarts()
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         stopMusic()
         status().set('ready')
         expect(await starting).toBe(false)
@@ -457,7 +463,7 @@ describe('a wait for sync to start, with the App\'s own sync store', () => {
 
     it('waits for sync, and gets it, when storage fails in the moment between its `ready` and the start of sync', async () => {
         const starting = startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         // the run's wait for `ready` goes on a moment later: sync starts then, whatever storage does
         status().set('ready')
         status().set('failed', {failure: new Error('the database closed')})
@@ -499,7 +505,7 @@ describe('a wait for sync to start, with the App\'s own sync store', () => {
     it('answers a wait asked through stopMusic while storage is updating', async () => {
         vi.spyOn(syncStore, 'start').mockImplementation(async () => {})
         void startMusic(demo)
-        await vi.waitFor(() => expect(music.service).not.toBeNull())
+        await serviceOpened()
         const waiting = syncStore.whenStarted()
         expect(await answerWithin(waiting)).toBe('pending')
         stopMusic()

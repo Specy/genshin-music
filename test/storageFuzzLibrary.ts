@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {RECEIPT_VECTOR} from '@specy/song-format/receiptVector'
 import {APP_NAME} from './imports'
 import {gamesMeta} from '$lib/games/registry'
 import {buildComposedSong, buildRecordedSong} from './builders'
@@ -379,6 +380,34 @@ function mutateSong(context: Context, song: AnyRecord, trace: string[]) {
     }
 }
 
+/** A Last Editor as a save writes one (ADR 0027): a profile, as it is shown, and the notes it left. */
+const EDITOR = {id: 'profile_0123456789', handle: 'bob.the-builder_1', name: 'Bob', notes: RECEIPT_VECTOR.notes}
+/** A moment a save could have dated a song with. */
+const THEN = 1_765_000_000_000
+
+/**
+ * What a song says of who it is by and who edited it (ADR 0027), as a build since writes it and
+ * with the odd shapes a hand-edited file or another tool's export could give it: a Last Editor and
+ * the two dates, a date alone (a change made while nobody was signed in), a Library Receipt, one
+ * inside `publishedAs` too, and each of them malformed. Its choices come from `random`, a stream of
+ * its own (generateLibrary): the libraries the seeds made before these fields are the same, with
+ * these on top.
+ */
+function sayWho(random: Random, rate: number, song: AnyRecord, trace: string[]) {
+    if (!random.chance(0.1 + rate * 0.5)) return
+    const receipt = (): AnyRecord => structuredClone(RECEIPT_VECTOR)
+    const choice = random.int(7)
+    if (choice === 0) Object.assign(song, {editedBy: {...EDITOR}, createdAt: THEN, updatedAt: THEN + 86_400_000})
+    else if (choice === 1) song.updatedAt = THEN + random.int(1000)
+    else if (choice === 2) song.library = {receipt: receipt()}
+    else if (choice === 3) song.library = {receipt: receipt(), publishedAs: {id: 'publishedAsSong0003', receipt: {...receipt(), song: {id: 'publishedAsSong0003', version: 2, title: 'Mine'}}}}
+    else if (choice === 4) Object.assign(song, {editedBy: random.pick<unknown>(['nobody', 42, [], null, {id: 'no'}, {id: EDITOR.id}]), updatedAt: random.pick<unknown>([-1, '5', 1.5, NaN, {}, null])})
+    else if (choice === 5) song.library = {receipt: random.pick<unknown>(['nonsense', {}, {...receipt(), signature: 7}, {...receipt(), song: 'gone'}])}
+    else Object.assign(song, {createdAt: random.pick<unknown>([0, 2 ** 53 + 1, 'then', undefined]), editedBy: {...EDITOR, name: 7}})
+    const said = {editedBy: song.editedBy, createdAt: song.createdAt, updatedAt: song.updatedAt, library: song.library}
+    trace.push(`who ${JSON.stringify(said)?.slice(0, 120)}`)
+}
+
 function makeFolder(context: Context, index: number): Generated {
     const {random, rate} = context
     const trace: string[] = []
@@ -458,6 +487,8 @@ export function generateLibrary(seed: number, pool: Template[]): V4Library {
     const folderCount = random.int(6)
     const themeCount = random.int(4)
     const context: Context = {random, rate, songs: [], folderIds: [], keys: new Set(), templates: pool}
+    // sayWho's own stream, so that it takes no choice from the one above
+    const who = seeded((seed ^ 0x51ed270b) >>> 0)
     const folders: Generated[] = []
     for (let i = 0; i < folderCount; i++) folders.push(makeFolder(context, i))
     const themeTemplate = readFixture('theme').serialized
@@ -476,6 +507,7 @@ export function generateLibrary(seed: number, pool: Template[]): V4Library {
         if ('folderId' in song || random.chance(0.5)) song.folderId = folders.length > 0 && random.chance(0.4) ? random.pick(context.folderIds) : null
         song.name = `Song ${i + 1}`
         mutateSong(context, song, trace)
+        sayWho(who, rate, song, trace)
         context.songs.push({record: song, trace})
     }
     return {songs: context.songs, folders, themes}

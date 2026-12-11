@@ -118,7 +118,10 @@ describe('the switch', () => {
         expect(syncStore.engine).toBeNull()
         expect(accountStore.signInReturn).toBeNull()
         expect(replaced).toEqual([])
-    })
+        // About 1.5 s alone (it is the first here to import the stores and the demo service), and
+        // past the default 5 s in a full run on a busy machine, where the tests after it then fail
+        // on what it left running.
+    }, 30000)
 })
 
 describe('the session heard', () => {

@@ -40,6 +40,12 @@
 //   own (`_id` a string, '', a Date, an array, a negative or fractional number). Folders with no
 //   id, null, '', a number, the same id twice; themes in the old shape (the id only under
 //   `other.id`), with no `other`, with neither.
+// - Then, from a stream of choices of its own (so that the libraries the seeds made before are the
+//   same, with this on top): what a song says of who it is by and who edited it (ADR 0027), which
+//   the builds since write into the v4 stores. A Last Editor with the dates the song was created
+//   and last changed, a date alone, a Library Receipt, one inside `publishedAs` too; and each
+//   malformed (a Last Editor that is a string, a number, an array, half of one; a date that is
+//   negative, a string, NaN, an object; a receipt that is nonsense, empty, or wrong in one field).
 //
 // THE OLD BUILD AND F17. zangodb's list read (ensureMigration) writes an id-less song back by its
 // name, and hangs for ever when that update reaches another record (F17), or rewrites the record
@@ -91,12 +97,12 @@
 //     since the move; the song as it was in the copy with its current name, folder and library
 //     otherwise.
 //
-// LEFT ALONE, two faults of the song model this fuzz found, neither of storage: a song whose stored
-// `name` is not a string cannot be saved once parsed (`storable`: serialize() hands back a reactive
-// proxy, which IndexedDB refuses), so property 6 checks instead that such a put fails and changes
-// nothing; and parseSong never comes back on the oldest composed format with a bpm of 0 or above a
-// few thousand (`hangsTheParse`, a fault of the song model found by this fuzz). Properties 5 and 6
-// skip such a song; the others still run on it.
+// TWO FAULTS OF THE SONG MODEL this fuzz found, neither of storage, are fixed since, and properties
+// 5 and 6 run on every song again, with no allowance for either: a song whose stored `name` was not
+// a string could not be saved once parsed (serialize() handed back a reactive proxy, which
+// IndexedDB refuses; test/songNameNotText.test.ts), and parseSong never came back on the oldest
+// composed format with a bpm of 0 or above a few thousand (test/recordedToComposedBounds.test.ts).
+// A save that IndexedDB refuses, or a parse that does not end, now fails its seed here.
 //
 // SIZE. By default DEFAULT_SEEDS (300) seeds, 1 to 300: about 30 to 40 s per game on a laptop.
 // STORAGE_FUZZ_SEEDS=n runs seeds 1 to n, STORAGE_FUZZ_SEED=n runs seed n alone, and
@@ -355,34 +361,6 @@ async function outcome<T>(work: () => T | Promise<T>): Promise<Outcome<T>> {
         return {ok: await work()}
     } catch (error) {
         return {error: `${(error as Error)?.name}: ${(error as Error)?.message}`}
-    }
-}
-
-/**
- * A song parseSong would not come back from (found by this fuzz, a fault of the song model and not
- * of storage): the oldest format, composed, is turned into columns at its own tempo
- * (RecordedSong.fromOldFormat, then toComposedSong), one column per slice of time, so a bpm of 1e4
- * already takes minutes, and 1e308 or 0 (a slice of Infinity ms) never ends. Properties 5 and 6 leave such a song alone; every
- * other property still runs on it.
- */
-function hangsTheParse(song: AnyRecord): boolean {
-    const bpm = Number(song.bpm)
-    return Array.isArray(song.songNotes) && Number.isFinite(bpm) && (bpm <= 0 || bpm > 2000)
-}
-
-/**
- * Whether IndexedDB can store `song`. Not so (found by this fuzz, a fault of the song model and not
- * of storage) when a stored `name` is not a string: the song class keeps it in a `$state` field, so
- * serialize() hands back a reactive proxy of it, which structured clone refuses (DataCloneError),
- * and such a song, once opened, can never be saved. Property 6 checks for such a save that the put
- * fails and changes nothing.
- */
-function storable(song: unknown): boolean {
-    try {
-        structuredClone(song)
-        return true
-    } catch {
-        return false
     }
 }
 
@@ -743,10 +721,6 @@ async function runLibrary(seed: number, library: V4Library): Promise<string[]> {
     for (const song of v4) {
         const index = song.index
         const id = ids[index]
-        if (hangsTheParse(song.record)) {
-            parsed.set(id, {error: 'not parsed: its bpm would hang parseSong'})
-            continue
-        }
         await findings.check(`5, ${songLabel(song)}`, () => {
             phase(`5: parsing the song at place ${index + 1}`)
             const moved = parse(gets[index].ok)
@@ -809,13 +783,6 @@ async function runLibrary(seed: number, library: V4Library): Promise<string[]> {
             if (choose.chance(0.3)) saved.library = choose.pick([{publishedAs: {id: 'publishedAsSong0009'}}, undefined, 'nonsense'])
             const keepLibrary = choose.chance(0.5)
             // as an editor saves: the song's own serialize() output, handed to put as it is
-            if (!storable(saved)) {
-                // The song model's fault (header, LEFT ALONE): IndexedDB cannot store this save.
-                // What storage owes then: the put fails and leaves both records as they were.
-                await expect(within(lib.songs.put(saved as any, {keepLibrary}), 'put')).rejects.toMatchObject({name: 'DataCloneError'})
-                expect(await rawSong(id), 'both records after a put that failed').toStrictEqual(before)
-                return
-            }
             expect(await within(lib.songs.put(saved as any, {keepLibrary}), 'put')).toBe(true)
             const storedLibrary = readSongLibrary(before.details.song.library)
             const expected = keepLibrary && !sameSongLibrary(readSongLibrary(saved.library), storedLibrary) ? {...saved, library: storedLibrary} : saved
