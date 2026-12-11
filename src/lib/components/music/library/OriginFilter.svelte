@@ -23,6 +23,7 @@
     type OriginFilterChoice,
   } from '$lib/music/library/ownDownloads.svelte';
   import { publishedBySong } from '$lib/music/library/publish.svelte';
+  import type { MusicAppService } from '$lib/music/service';
   import type { PlaceFilterChoice } from '$lib/music/songPlaces.svelte';
   import type { FactsFilterChoice } from '$lib/music/library/songFacts.svelte';
 
@@ -57,6 +58,18 @@
     });
   });
 
+  /** Each listed song with a Published Song it names: the one it was Downloaded from, the one it was published as. */
+  function listedPairs(): (readonly [songId: string, publishedId: string])[] {
+    return [
+      ...[...downloadsBySong].flatMap(([songId, source]) =>
+        shows(songId) ? [[songId, source.id] as const] : []
+      ),
+      ...[...publishedBySong].flatMap(([songId, id]) =>
+        shows(songId) ? [[songId, id] as const] : []
+      ),
+    ];
+  }
+
   /**
    * The Published Songs this panel asked about: each once while it is open, unless no answer came,
    * when it is asked again as the panel's songs next change. They are those the listed songs were
@@ -65,35 +78,68 @@
    */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- what was asked, never shown
   const asked = new Set<string>();
+  /** Those an answer came about, while this panel is open. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- what was answered, never shown
+  const answered = new Set<string>();
+  /**
+   * Each listed song, with a Published Song it names, whose receipts were brought up to date with
+   * the answer about that one (`song:published`): once each, while this panel is open.
+   */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- what was done, never shown
+  const refreshed = new Set<string>();
+  /** The refreshes, one after another: each reads the songs as the one before left them. */
+  let refreshing: Promise<void> = Promise.resolve();
+  let closed = false;
+  $effect(() => () => {
+    closed = true;
+  });
+
+  /**
+   * Brings up to date the receipts of the listed songs that were not yet, for the Published Songs
+   * answered about. Songs are read as they are listed now, not as they were when the answer was
+   * asked for: the Downloads and the songs published are read apart, and a song can come to the
+   * list (by sync, by an import) after the Published Song it names was answered about.
+   */
+  function refreshDue(service: MusicAppService) {
+    if (closed || music.service !== service) return;
+    const due = listedPairs().filter(
+      ([songId, id]) => answered.has(id) && !refreshed.has(`${songId}:${id}`)
+    );
+    if (due.length === 0) return;
+    for (const [songId, id] of due) refreshed.add(`${songId}:${id}`);
+    const songIds = [...new Set(due.map(([songId]) => songId))];
+    const about = new Set(due.map(([, id]) => id));
+    refreshing = refreshing
+      .then(async () => {
+        const { refreshReceipts } = await import('$lib/music/library/receiptRefresh');
+        await refreshReceipts(service, songIds, versionsShown, about);
+      })
+      .catch((error: unknown) =>
+        console.error('library: the receipts were not brought up to date', error)
+      );
+  }
+
   $effect(() => {
-    const downloads = [...downloadsBySong].filter(([songId]) => shows(songId));
-    const published = [...publishedBySong].filter(([songId]) => shows(songId));
-    const ids = [
-      ...new Set([...downloads.map(([, source]) => source.id), ...published.map(([, id]) => id)]),
-    ];
-    const songIds = [...new Set([...downloads, ...published].map(([songId]) => songId))];
+    const ids = [...new Set(listedPairs().map(([, id]) => id))];
     const service = music.service;
     untrack(() => {
+      if (service === null) return;
       const fresh = ids.filter((id) => !asked.has(id));
-      if (service === null || fresh.length === 0) return;
       for (const id of fresh) asked.add(id);
-      askVersions(service, fresh).then(
-        (unanswered) => {
-          for (const id of unanswered) asked.delete(id);
-          const answered = new Set(fresh.filter((id) => !unanswered.includes(id)));
-          if (answered.size === 0) return;
-          void (async () => {
-            const { refreshReceipts } = await import('$lib/music/library/receiptRefresh');
-            await refreshReceipts(service, songIds, versionsShown, answered);
-          })().catch((error: unknown) =>
-            console.error('library: the receipts were not brought up to date', error)
-          );
-        },
-        (error: unknown) => {
-          console.error('library: the versions were not asked', error);
-          for (const id of fresh) asked.delete(id);
-        }
-      );
+      if (fresh.length > 0)
+        askVersions(service, fresh).then(
+          (unanswered) => {
+            for (const id of fresh)
+              if (unanswered.includes(id)) asked.delete(id);
+              else answered.add(id);
+            refreshDue(service);
+          },
+          (error: unknown) => {
+            console.error('library: the versions were not asked', error);
+            for (const id of fresh) asked.delete(id);
+          }
+        );
+      refreshDue(service);
     });
   });
 

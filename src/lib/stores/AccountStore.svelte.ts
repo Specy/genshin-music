@@ -328,7 +328,9 @@ export class AccountStore {
     }
     const held = this.current();
     // Kept on the device too: a save made offline names the person as this said (editorIdentity.ts).
-    if (profile.ok) rememberEditor(profile.value);
+    // Not a profile read before a change the person made since: it would put back, for every
+    // export made from here on, the Last Editor setting they just turned off.
+    if (profile.ok && profileChanges === this.profileChanges) rememberEditor(profile.value);
     this.loaded = {
       service,
       account,

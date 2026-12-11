@@ -244,7 +244,7 @@ the Published Song and version a file was taken from, from its `receipt` or its 
 | Answer          | Meaning                                                           | What a reader may say                                |
 | --------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
 | `unknown-key`   | No key of `keys` has the receipt's `key`.                         | That it came from a song of the Library, as a claim. |
-| `unknown-notes` | Its fingerprint has a tag this package does not know.             | As for an unknown key.                               |
+| `unknown-notes` | The signature holds and its fingerprint has a tag unknown here.   | As for an unknown key.                               |
 | `forged`        | The signature does not match the receipt's fields.                | Nothing.                                             |
 | `edited`        | The signature holds and the notes have another fingerprint.       | "Edited from" the song, by its author, as a claim.   |
 | `verified`      | The signature holds and the notes have the receipt's fingerprint. | "Published in the Song Library by" the author.       |
@@ -394,11 +394,24 @@ listed song names, in `receipt` or in `publishedAs`. On an answer that came:
 - **To fetch**, with `public.songs.receipts`: a `downloadedFrom` whose song is shown; a `publishedAs` with no
   receipt, for the version shown; a receipt handed out more than 30 days ago; a receipt whose
   `key` is not among the trusted ones, once it is a day old, so that a build that does not know the
-  service's key yet does not ask at every listing. Every receipt that comes back is written in place of what was
-  there, so a song is asked about again only after another 30 days.
+  service's key yet does not ask at every listing.
+- **Where a receipt goes.** Only into the song that asked for it, and into the place it was asked
+  for: in place of what says where the song was taken from, or inside `publishedAs`. A receipt
+  inside `publishedAs` is only ever replaced by one of the same version: the song's notes are that
+  version's, and a later version's receipt is of other notes.
+- **Whether it is written.** Always when it says something else than the one there (every field
+  but `signedAt` and the signature), or there is none. One that says the same is written only when
+  that ends the reason it was asked for: the one held was kept its 30 days and the new one was not,
+  or this build trusts the new one's key and not the old one's. Otherwise the song is left as it
+  is: writing it would change the song, and send it to the person's other devices, each day while
+  a build does not know the service's key, and at each listing on a device whose clock runs ahead.
+- **Not asked again at once.** A version that was asked about and is still wanted after an answer
+  (the library keeps nothing of it, or what came back was not written) is not asked about again
+  for an hour, on that page.
 
 The write goes through `songService.setSongLibrary` under `syncHooks.remembering`, as a publishing's
-does.
+does, and asks the person nothing: a song changed on another device, which waits for them to pick
+a version, is left as it is until they have.
 
 ### The Last Editor and the dates
 
@@ -420,14 +433,19 @@ song about to be saved, who is signed in, and the time.
 - Nothing else touches these fields: a rename, a folder move, a change of instrument, a Download, an
   import of a song file, a song arriving by sync.
 
-The rule is applied to the song object at the start of each save an editor makes, before it is
-serialized, so that the open song and the stored one agree. A song object made again over a stored
-one (a chart generated again) takes the stored song's three fields first. The saves: a Composer's save and autosave (with sync on and off),
+The rule is applied to the serialized song each save an editor makes is about to write, and the
+song object is told the same, so that the open song and the stored one agree. It is not applied to
+the song object before it is serialized: reading the notes takes a moment, and a save through sync
+can wait its turn, so an edit made meanwhile would be written under a fingerprint taken before it.
+A song object read from a stored song compares against the song it was read from, whatever becomes
+of the stored song while it is open. A song object made again over a stored
+one (a chart generated again) takes the stored song's three fields first, and none of them if it
+ends up a song of its own. The saves: a Composer's save and autosave (with sync on and off),
 the song an editor keeps when its own is gone (`editorGone.ts`, `SyncEngine.keepApart`), a
 recording, an import through the MIDI importer, a generated chart (a new one through `addSong`, one
 made again through `replaceSong`), a clone and a conversion. It is never applied inside `songsStore.addSong`, which Downloads and imports share. The
-fingerprint as last saved is kept on the song object, not serialized, and worked out from the stored
-song at the first save after opening.
+fingerprint as last saved is kept on the song object, not serialized, and worked out at the first
+save after opening from the song as it was opened.
 
 `accountStore` keeps `signsEdits` and `shownAs` as last read, on the device, for when it is offline.
 

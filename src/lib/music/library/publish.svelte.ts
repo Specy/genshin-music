@@ -427,7 +427,7 @@ function signedIn(): string | null {
  * of the song does. A song changed on another device is written once the person has picked one of
  * its versions (songGuard), and not at all when they do not. Answers whether it was written.
  */
-export async function rememberOf(
+async function rememberOf(
   songId: string,
   name: string,
   change: (library: SongLibrary | undefined) => SongLibrary | undefined

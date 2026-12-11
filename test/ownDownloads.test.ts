@@ -36,7 +36,7 @@ import type {SongStorable} from '../src/lib/core/Songs/Song.svelte'
 import {encodeSongFile} from '../src/lib/sync/songFile'
 import {goto} from '$app/navigation'
 import {askVersions, versionsShown} from '../src/lib/music/library/ownDownloads.svelte'
-import {uneditedDownload} from '../src/lib/music/library/unedited.svelte'
+import {askUnedited, uneditedDownload} from '../src/lib/music/library/unedited.svelte'
 import {readSongFile} from '../src/lib/music/library/kept'
 import {buildComposedSong} from './builders'
 import MusicShell from '../src/lib/components/music/MusicShell.svelte'
@@ -471,6 +471,27 @@ describe('"Publish to the Song Library" in the "⋯" of a Download', () => {
         // The library keeps what a receipt of the older version is made of (ADR 0027): the Download
         // gets its receipt, which holds that version's Notes Fingerprint, with no file read.
         await vi.waitFor(async () => expect((await songService.getSongById(oldId))?.library).toHaveProperty('receipt'))
+        // Its notes are that version's, so it is told as it was Downloaded, and is not offered.
+        await vi.waitFor(() => expect(uneditedDownload(oldId)).toBe(true))
+        await vi.waitFor(() => expect(menuOf(old.name)).not.toContain('Publish to the Song Library'))
+        expect(harness.standIn.fileReads).toEqual([])
+    })
+
+    it('is told from the receipt a Download holds, with no file kept and no call to the service', async () => {
+        harness = await startHarness({signedIn: false})
+        const {second} = await library(harness)
+        const answer = await harness.standIn.service.public.songs.receipts({songs: [{id: second, version: 1}]})
+        if (!answer.ok || answer.value.receipts.length !== 1) throw new Error('no receipt')
+        const [receipt] = answer.value.receipts
+        const same = await songService.addSong({...buildComposedSong().serialize(), name: 'As Downloaded', library: {receipt}})
+        const edited = buildComposedSong()
+        edited.columns[5] = edited.columns[0].clone()
+        const changed = await songService.addSong({...edited.serialize(), name: 'Edited since', library: {receipt}})
+        const calls = harness.standIn.calls.length
+        // No service at all: the receipt says what the notes were.
+        expect(await askUnedited(null, same)).toBe(true)
+        expect(await askUnedited(null, changed)).toBe(false)
+        expect(harness.standIn.calls).toHaveLength(calls)
         expect(harness.standIn.fileReads).toEqual([])
     })
 })

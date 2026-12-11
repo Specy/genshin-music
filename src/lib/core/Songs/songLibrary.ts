@@ -27,6 +27,7 @@
 //   Published Song it is and who published it. A backup is neither: it is the person's own songs,
 //   to be restored as they were.
 import type {LibraryReceipt, SongLibrary} from "@specy/song-format"
+import {canonicalJson} from "../utils/canonicalJson"
 
 export type {LibraryReceipt, SongLibrary}
 
@@ -180,15 +181,32 @@ export function sourceOf(library: SongLibrary | undefined): PublishedSongSource 
     return from === undefined ? undefined : {id: from.id, version: from.version}
 }
 
+/**
+ * Whether two receipts are the same, field for field: a signature alone does not tell, since a
+ * file from anywhere can carry a true signature beside fields it was not made for.
+ */
+function sameReceipt(a: LibraryReceipt | undefined, b: LibraryReceipt | undefined): boolean {
+    if (a === undefined || b === undefined) return a === b
+    return canonicalJson(a) === canonicalJson(b)
+}
+
+/**
+ * Whether two receipts say the same of their song, whenever each was signed: every field but
+ * `signedAt` and the signature, which are new each time the Song Library hands one out.
+ */
+export function receiptSaysSame(a: LibraryReceipt, b: LibraryReceipt): boolean {
+    return canonicalJson({...a, signedAt: 0, signature: ''}) === canonicalJson({...b, signedAt: 0, signature: ''})
+}
+
 /** Whether two songs remember the same of the Song Library (each as readSongLibrary reads it). */
 export function sameSongLibrary(a: SongLibrary | undefined, b: SongLibrary | undefined): boolean {
     const fromA = sourceOf(a)
     const fromB = sourceOf(b)
     return fromA?.id === fromB?.id
         && fromA?.version === fromB?.version
-        && a?.receipt?.signature === b?.receipt?.signature
+        && sameReceipt(a?.receipt, b?.receipt)
         && a?.publishedAs?.id === b?.publishedAs?.id
-        && a?.publishedAs?.receipt?.signature === b?.publishedAs?.receipt?.signature
+        && sameReceipt(a?.publishedAs?.receipt, b?.publishedAs?.receipt)
 }
 
 function copyReceipt(receipt: LibraryReceipt): LibraryReceipt {
@@ -345,19 +363,28 @@ export function libraryWithoutGone(library: SongLibrary | undefined, shown: (id:
 }
 
 /**
+ * Where a receipt goes in what a song remembers: `taken`, in place of what says where the song was
+ * taken from, or `own`, inside `publishedAs`.
+ */
+export type ReceiptPlace = 'taken' | 'own'
+
+/**
  * `library` with a receipt the Song Library handed out put where it belongs: in place of what
  * says where the song was taken from, when it is of that song and version, and inside
- * `publishedAs`, when it is of the song published and of no older version than the one there. The
- * same object when it belongs nowhere.
+ * `publishedAs`, when it is of the song published and, where a receipt is there already, of that
+ * receipt's version: a song's notes are those of the version it was published as, so a receipt of
+ * a later version, which is of other notes, never takes its place here (a publishing again writes
+ * its own, libraryAfterPublishing). With `place`, it goes there or nowhere. The same object when it
+ * belongs nowhere.
  */
-export function libraryWithReceipt(library: SongLibrary | undefined, receipt: LibraryReceipt): SongLibrary | undefined {
+export function libraryWithReceipt(library: SongLibrary | undefined, receipt: LibraryReceipt, place?: ReceiptPlace): SongLibrary | undefined {
     const read = readLibraryReceipt(receipt)
     if (library === undefined || read === undefined) return library
     const from = sourceOf(library)
     const as = library.publishedAs
-    const taken = from !== undefined && from.id === read.song.id && from.version === read.song.version
-    const own = as !== undefined && as.id === read.song.id
-        && (as.receipt === undefined || as.receipt.song.version <= read.song.version)
+    const taken = place !== 'own' && from !== undefined && from.id === read.song.id && from.version === read.song.version
+    const own = place !== 'taken' && as !== undefined && as.id === read.song.id
+        && (as.receipt === undefined || as.receipt.song.version === read.song.version)
     if (!taken && !own) return library
     return nonEmpty({
         ...(taken ? {receipt: read} : downloadPart(library)),

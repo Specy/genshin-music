@@ -1,6 +1,6 @@
 <script lang="ts">
   import { songsStore } from '$stores/SongsStore.svelte';
-  import { stampEdit } from '$lib/music/lastEditor';
+  import { savedForm } from '$lib/music/lastEditor';
   import { sayRollKeptApart } from '$lib/music/songPlaces.svelte';
   import type { SongSeen } from '$lib/sync/engine';
   import { logger } from '$stores/LoggerStore.svelte';
@@ -209,12 +209,17 @@
         const previous = ownedSongId;
         result.song.set({ id: previous });
         // made again over the chart this dialog made: it keeps that chart's history (lastEditor.ts)
-        await stampEdit(result.song);
-        const done = await songsStore.replaceSong(result.song, ownedSeen);
+        const saved = await savedForm(result.song);
+        const done = await songsStore.replaceSong(result.song, ownedSeen, saved);
         replaced = done.written;
         ownedSeen = done.seen;
         if (!replaced) {
           result.song.set({ id: null });
+          // a chart of its own after all: it has nothing of the history of the one it did not replace
+          result.song.editedBy = undefined;
+          result.song.createdAt = undefined;
+          result.song.updatedAt = undefined;
+          result.song.notesBefore = undefined;
           // Deleted since (in another tab, say): the roll is a chart of its own, and nothing stays
           // to be said of; changed since, the chart made before stays as it is, which is said.
           const before = await songsStore.getSongById(previous);
@@ -223,8 +228,11 @@
       }
       if (!replaced) {
         // addSong writes the new id onto the serialized payload only, so the live song is told
-        await stampEdit(result.song);
-        ownedSongId = await songsStore.addSong(result.song);
+        ownedSongId = await songsStore.addSong(
+          result.song,
+          undefined,
+          await savedForm(result.song)
+        );
         result.song.set({ id: ownedSongId });
         ownedSeen = await songsStore.seen(ownedSongId);
       }

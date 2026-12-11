@@ -17,6 +17,7 @@ import {
     libraryWithoutGone,
     readLibraryReceipt,
     readSongLibrary,
+    receiptSaysSame,
     sameSongLibrary,
     serializedExport,
     sourceOf,
@@ -163,9 +164,22 @@ describe('a receipt handed out', () => {
         const held: SongLibrary = {downloadedFrom: B_SOURCE}
         expect(libraryWithReceipt(held, other)).toBe(held)
     })
-    it('of an older version does not take the place of the one a song was last published as', () => {
+    it('of another version does not take the place of the one a song was last published as: its notes are that version\'s', () => {
         const held: SongLibrary = {publishedAs: {id: B_ID, receipt: newer(B, 5)}}
         expect(libraryWithReceipt(held, B)).toBe(held)
+        expect(libraryWithReceipt(held, newer(B, 6))).toBe(held)
+        const again = {...newer(B, 5), signedAt: B.signedAt + 5000}
+        expect(libraryWithReceipt(held, again)).toEqual({publishedAs: {id: B_ID, receipt: again}})
+    })
+    it('goes only to the place it was asked for, when one is said', () => {
+        const own: SongLibrary = {downloadedFrom: B_SOURCE, publishedAs: {id: B_ID}}
+        expect(libraryWithReceipt(own, B, 'taken')).toEqual({receipt: B, publishedAs: {id: B_ID}})
+        expect(libraryWithReceipt(own, B, 'own')).toEqual({downloadedFrom: B_SOURCE, publishedAs: {id: B_ID, receipt: B}})
+        // A Download of an older version of the song it was published as: the later one's receipt
+        // is its own, and never the Download's.
+        const later = newer(B, 9)
+        expect(libraryWithReceipt(own, later, 'own')).toEqual({downloadedFrom: B_SOURCE, publishedAs: {id: B_ID, receipt: later}})
+        expect(libraryWithReceipt(own, later, 'taken')).toBe(own)
     })
     it('of a song the song does not name belongs nowhere', () => {
         const held: SongLibrary = {receipt: B}
@@ -180,6 +194,18 @@ describe('whether two songs remember the same', () => {
         expect(sameSongLibrary({receipt: B}, {downloadedFrom: B_SOURCE})).toBe(false)
         expect(sameSongLibrary({receipt: B}, {receipt: {...B, signature: `Z${B.signature.slice(1)}`}})).toBe(false)
         expect(sameSongLibrary({publishedAs: {id: C_ID}}, {publishedAs: {id: C_ID, receipt: C}})).toBe(false)
+    })
+    it('goes by every field of a receipt, not its signature alone', () => {
+        const renamed = {...B, author: {...B.author, name: 'Mallory'}}
+        expect(sameSongLibrary({receipt: B}, {receipt: renamed})).toBe(false)
+        expect(sameSongLibrary({receipt: B}, {receipt: {...B, signedAt: B.signedAt + 1}})).toBe(false)
+        expect(sameSongLibrary({publishedAs: {id: C_ID, receipt: C}}, {publishedAs: {id: C_ID, receipt: {...C, song: {...C.song, title: 'Another'}}}})).toBe(false)
+        expect(sameSongLibrary({publishedAs: {id: C_ID, receipt: C}}, {publishedAs: {id: C_ID, receipt: JSON.parse(JSON.stringify(C))}})).toBe(true)
+    })
+    it('two receipts say the same whenever each was signed, and not once a field differs', () => {
+        expect(receiptSaysSame(B, {...B, signedAt: B.signedAt + 9, signature: `Z${B.signature.slice(1)}`})).toBe(true)
+        expect(receiptSaysSame(B, {...B, author: {...B.author, name: null}})).toBe(false)
+        expect(receiptSaysSame(B, {...B, key: 'another-1'})).toBe(false)
     })
 })
 

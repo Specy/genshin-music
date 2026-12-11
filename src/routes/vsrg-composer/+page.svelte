@@ -45,7 +45,7 @@
   import { settingsService } from '$core/Services/SettingsService';
   import { vsrgComposerStore } from '$stores/VsrgComposerStore.svelte';
   import { songsStore } from '$stores/SongsStore.svelte';
-  import { stampEdit } from '$lib/music/lastEditor';
+  import { savedForm, stampSaved } from '$lib/music/lastEditor';
   import { songService } from '$core/Services/SongService';
   import { RecordedSong } from '$core/Songs/RecordedSong';
   import { ComposedSong } from '$core/Songs/ComposedSong.svelte';
@@ -187,6 +187,9 @@
       // Loading its background song is no edit of the chart (adoptSong), which stays clean.
       void adoptSong(parsed);
     },
+    // A save through sync says who last edited the chart in the very form it writes (lastEditor.ts)
+    stamp: (edited, serialized) =>
+      edited instanceof VsrgSong ? stampSaved(edited, serialized) : Promise.resolve(),
   });
   /** The count of changes as a save marks what it wrote (editing.save): those it counted then. */
   const edits = chartHistory(
@@ -672,8 +675,8 @@
         snapPoint,
       });
       newVsrg.addTrack();
-      await stampEdit(newVsrg);
-      const id = await songsStore.addSong(newVsrg, answer.place);
+      // A chart made here: as it is written, it says who made it and when (lastEditor.ts)
+      const id = await songsStore.addSong(newVsrg, answer.place, await savedForm(newVsrg));
       newVsrg.set({ id });
       vsrg = newVsrg;
       emit('vsrg.composer.created');
@@ -966,17 +969,20 @@
         : await askSongName(t('question:enter_song_name'));
     if (answer === null) return null;
     vsrg.set({ name: answer.name });
-    // An editor's save: the chart says who last edited it and when (lastEditor.ts)
-    await stampEdit(vsrg);
     const isNew = vsrg.id === null;
     if (vsrg.id === null) {
       //takes off the count only the edits it wrote (edits, above), as every save here does: one
       //made while the new chart is being written stays unsaved
-      const id = await writtenAsBegun(edits, () => songsStore.addSong(vsrg, answer.place));
+      // An editor's save: the chart as it is written says who last edited it and when
+      // (lastEditor.ts), here and in the two saves below
+      const id = await writtenAsBegun(edits, async () =>
+        songsStore.addSong(vsrg, answer.place, await savedForm(vsrg))
+      );
       vsrg.set({ id });
       editing.added(vsrg);
     } else if (!editing.tracks(vsrg.id) || !(await editing.save(vsrg, edits))) {
-      songsStore.updateSong(vsrg);
+      // Taken as it is now, and written once it says who edited it: not waited for, as before.
+      void savedForm(vsrg).then((saved) => songsStore.updateSong(vsrg, saved));
       changes = 0;
     }
     emit('vsrg.composer.saved', {

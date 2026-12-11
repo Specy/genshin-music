@@ -164,6 +164,9 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
         to.instruments = instruments
         to.library = readSongLibrary(fromSong.library)
         readHistoryInto(to, fromSong)
+        //what the Last Editor rule compares the first save against (music/lastEditor.ts): the
+        //notes of the song this one was read from, whatever becomes of the stored song meanwhile
+        to.notesBefore = {source: () => fromSong}
         return to
     }
 

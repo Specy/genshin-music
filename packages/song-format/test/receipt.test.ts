@@ -109,6 +109,12 @@ describe('checking a receipt', () => {
       pair.privateJwk
     );
     expect(await checkLibraryReceipt(later, published(), keys)).toBe('unknown-notes');
+    // A tag this package does not know excuses nothing: a receipt nobody signed is forged first.
+    const forged = { ...later, author: { ...later.author, name: 'Mallory' } };
+    expect(await checkLibraryReceipt(forged, published(), keys)).toBe('forged');
+    expect(await checkLibraryReceipt({ ...later, signature: 'A'.repeat(86) }, published(), keys)).toBe(
+      'forged'
+    );
   });
 
   it('no key is trusted until a Song Library has made one', () => {

@@ -157,7 +157,7 @@ export function songSource(song: {
 export const RECEIPT_CHECKS = [
   /** No trusted key has the receipt's key ID: it names a song this file came from, as a claim. */
   'unknown-key',
-  /** Its Notes Fingerprint has a tag this package does not know: to be read as an unknown key is. */
+  /** The signature holds, and its Notes Fingerprint has a tag this package does not know: to be read as an unknown key is. */
   'unknown-notes',
   /** The signature does not match the receipt's fields. Nothing in it is to be shown. */
   'forged',
@@ -180,7 +180,6 @@ export async function checkLibraryReceipt(
 ): Promise<ReceiptCheck> {
   const key = keys.find((known) => known.id === receipt.key);
   if (key === undefined) return 'unknown-key';
-  if (!receipt.notes.startsWith(NOTES_FINGERPRINT_TAG)) return 'unknown-notes';
   const signature = fromBase64Url(receipt.signature);
   if (signature === null) return 'forged';
   const { signature: _, ...signed } = receipt;
@@ -196,6 +195,9 @@ export async function checkLibraryReceipt(
     holds = false;
   }
   if (!holds) return 'forged';
+  // Only once the signature holds: with a key that is known, a receipt nobody signed is forged
+  // whatever its fingerprint's tag, and nothing of it is to be shown.
+  if (!receipt.notes.startsWith(NOTES_FINGERPRINT_TAG)) return 'unknown-notes';
   return (await notesFingerprint(song)) === receipt.notes ? 'verified' : 'edited';
 }
 

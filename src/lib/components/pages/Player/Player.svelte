@@ -25,7 +25,7 @@
   import type { ChosenPlace } from '$lib/sync/engine';
   import { settingsService } from '$core/Services/SettingsService';
   import { songsStore } from '$stores/SongsStore.svelte';
-  import { stampEdit } from '$lib/music/lastEditor';
+  import { savedForm } from '$lib/music/lastEditor';
   import { createShortcutListener } from '$stores/KeybindsStore.svelte';
   import { delay } from '$core/utils/Utilities';
   import { emit, eventWord, span } from '$lib/telemetry';
@@ -36,7 +36,7 @@
   import { VsrgSong } from '$core/Songs/VsrgSong.svelte';
   import { songService } from '$core/Services/SongService';
   import { exportSongAudio as exportAudio } from '$lib/audio/exportSongAudio';
-  import type { SongStorable } from '$core/Songs/Song.svelte';
+  import type { SerializedSong, SongStorable } from '$core/Songs/Song.svelte';
   import type { ComposedSong } from '$core/Songs/ComposedSong.svelte';
   import type { InstrumentName } from '$core/types';
   import { displayInstrumentNameFor } from '$core/Songs/displayInstrument';
@@ -800,12 +800,18 @@
     );
   }
 
-  /** `place` is where the prompt that named the song asked to keep it, when it asked. */
-  async function addSong(song: RecordedSong | ComposedSong, place?: ChosenPlace) {
+  /**
+   * `place` is where the prompt that named the song asked to keep it, when it asked. `saved` is the
+   * song as it is written, for a recording, which says who made it (toggleRecord); a song that
+   * only arrives here (one found in the old library) is written as it is.
+   */
+  async function addSong(
+    song: RecordedSong | ComposedSong,
+    place?: ChosenPlace,
+    saved?: SerializedSong
+  ) {
     try {
-      // A recording is a song made here: it says who made it and when (lastEditor.ts)
-      await stampEdit(song);
-      const id = await songsStore.addSong(song, place);
+      const id = await songsStore.addSong(song, place, saved);
       song.id = id;
       const type = song.type ?? (song.data.isComposedVersion ? 'composed' : 'recorded');
       sayWithPlace(
@@ -886,7 +892,9 @@
         song.bpm = settings.bpm.value;
         song.pitch = settings.pitch.value;
         song.reverb = settings.reverb.value;
-        addSong(song, answer.place);
+        // A recording is a song made here: as it is written, it says who made it and when
+        // (lastEditor.ts)
+        addSong(song, answer.place, await savedForm(song));
         emit('player.recording.saved', { value: recording.notes.length });
       }
     } else {

@@ -2,15 +2,16 @@
 // save an editor makes applies (src/lib/music/lastEditor.ts), the fields through every path a song
 // takes (src/lib/core/Songs/songHistory.ts), who a save names and who turned that off
 // (src/lib/core/Services/editorIdentity.ts), and what an export and an import make of them.
-import {beforeEach, describe, expect, it} from 'vite-plus/test'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vite-plus/test'
 import {lastEditorCheck, readSong} from '@specy/song-format'
 import {buildComposedSong, buildRecordedSong} from './builders'
-import {INSTRUMENTS, VsrgSong} from './imports'
+import {ComposedSong, INSTRUMENTS, RecordedSong, VsrgSong, songService} from './imports'
 import {fileService} from '$core/Services/FileService'
 import {editorOf, editorsOff, rememberEditor, signsEdits, withoutEditorsOff} from '$core/Services/editorIdentity'
 import type {SerializedSong} from '$core/Songs/Song.svelte'
 import {readLastEditor} from '$core/Songs/songHistory'
-import {historyAfterSave, stampEdit} from '$lib/music/lastEditor'
+import {historyAfterSave, savedForm} from '$lib/music/lastEditor'
+import {accountStore} from '$stores/AccountStore.svelte'
 import {notesFingerprintOf} from '$lib/music/receipts'
 import {songContentKey, songImportKey} from '$lib/sync/songFile'
 
@@ -48,50 +49,148 @@ describe('the rule', () => {
 })
 
 describe('an editor save', () => {
-    it('dates a new song at its first save, and names nobody while nobody is signed in', async () => {
+    const added: string[] = []
+    beforeEach(() => globalThis.localStorage?.clear())
+    afterEach(async () => {
+        vi.restoreAllMocks()
+        for (const id of added.splice(0)) await songService.removeSong(id)
+    })
+    /** Bob is signed in, as the account store says it. */
+    const signInBob = () => vi.spyOn(accountStore, 'state', 'get').mockReturnValue({kind: 'signed-in', profile: {id: BOB.id, displayName: 'Bob'}})
+    const notesOf = async (song: SerializedSong) => {
+        const notes = await notesFingerprintOf(song)
+        if (notes === null) throw new Error('the song was not read')
+        return notes
+    }
+    /** What a file of the saved form says its Last Editor is to its notes. */
+    const editorCheck = async (saved: SerializedSong) => {
+        const read = readSong(JSON.parse(JSON.stringify({...saved, id: null, folderId: null})))
+        if (!read.ok) throw new Error(read.message)
+        return lastEditorCheck(read.song)
+    }
+    const moveFirstNote = (song: RecordedSong) => {
+        const [first] = song.notes
+        if (first === undefined) throw new Error('the built song has no note')
+        first.time += 37
+    }
+
+    it('dates a new song at its first save, in what is written and in the song, and names nobody while nobody is signed in', async () => {
         const song = buildComposedSong()
-        song.id = null
-        await stampEdit(song, NOW)
-        expect(song.createdAt).toBe(NOW)
-        expect(song.updatedAt).toBe(NOW)
-        expect(song.editedBy).toBeUndefined()
-        expect(song.notesBefore).toBe(await notesFingerprintOf(song.serialize() as SerializedSong))
+        const saved = await savedForm(song, NOW)
+        expect(saved).toMatchObject({createdAt: NOW, updatedAt: NOW})
+        expect(saved).not.toHaveProperty('editedBy')
+        expect({createdAt: song.createdAt, updatedAt: song.updatedAt, editedBy: song.editedBy}).toEqual({createdAt: NOW, updatedAt: NOW, editedBy: undefined})
+        expect(song.notesBefore).toBe(await notesOf(saved))
+    })
+    it('names the person signed in, with the fingerprint of the notes it writes', async () => {
+        signInBob()
+        rememberEditor({id: BOB.id, signsEdits: false, shownAs: {handle: 'bob', name: 'Bob'}})
+        const song = buildRecordedSong()
+        const saved = await savedForm(song, NOW)
+        // Named on the device whatever the setting says: it governs what leaves the person.
+        expect(saved.editedBy).toEqual({...BOB, notes: await notesOf(saved)})
+        expect(song.editedBy).toEqual(saved.editedBy)
+        expect(await editorCheck(saved)).toBe('current')
     })
     it('changes nothing at a save that changed no note, such as a rename', async () => {
+        signInBob()
         const song = buildComposedSong()
-        song.id = null
-        await stampEdit(song, THEN)
+        await savedForm(song, THEN)
         song.name = 'Another name'
-        await stampEdit(song, NOW)
-        expect(song.createdAt).toBe(THEN)
+        const saved = await savedForm(song, NOW)
+        expect(saved).toMatchObject({name: 'Another name', createdAt: THEN, updatedAt: THEN})
         expect(song.updatedAt).toBe(THEN)
     })
     it('moves the date at a save that changed the notes, and keeps the day the song was created', async () => {
         const song = buildRecordedSong()
-        song.id = null
-        await stampEdit(song, THEN)
-        const [first] = song.notes
-        if (first === undefined) throw new Error('the built song has no note')
-        first.time += 37
-        await stampEdit(song, NOW)
+        await savedForm(song, THEN)
+        moveFirstNote(song)
+        const saved = await savedForm(song, NOW)
+        expect(saved).toMatchObject({createdAt: THEN, updatedAt: NOW})
         expect(song.createdAt).toBe(THEN)
         expect(song.updatedAt).toBe(NOW)
     })
     it('leaves a Last Editor it cannot replace, whose fingerprint then no longer matches', async () => {
         const song = buildRecordedSong()
-        song.id = null
-        const before = await notesFingerprintOf(song.serialize() as SerializedSong)
-        if (before === null) throw new Error('the built song was not read')
+        const before = await notesOf(song.serialize() as SerializedSong)
         song.editedBy = {...BOB, notes: before}
         song.notesBefore = before
-        const [first] = song.notes
-        if (first === undefined) throw new Error('the built song has no note')
-        first.time += 37
-        await stampEdit(song, NOW)
-        expect(song.editedBy).toEqual({...BOB, notes: before})
-        const read = readSong(JSON.parse(JSON.stringify({...song.serialize(), id: null})))
-        if (!read.ok) throw new Error(read.message)
-        expect(await lastEditorCheck(read.song)).toBe('changed-since')
+        moveFirstNote(song)
+        const saved = await savedForm(song, NOW)
+        expect(saved.editedBy).toEqual({...BOB, notes: before})
+        expect(await editorCheck(saved)).toBe('changed-since')
+    })
+    it('says of the notes it writes, not of an edit made while it read them: that one is the next save\'s', async () => {
+        signInBob()
+        const song = buildRecordedSong()
+        const saving = savedForm(song, THEN)
+        // Edited while the save is under way: after it took what it writes, before it knows the fingerprint.
+        moveFirstNote(song)
+        const saved = await saving
+        expect(await editorCheck(saved)).toBe('current')
+        expect(saved.editedBy?.notes).toBe(await notesOf(saved))
+        expect(saved.editedBy?.notes).not.toBe(await notesOf(song.serialize() as SerializedSong))
+        // The song knows its notes as they were written, so its next save sees the edit.
+        expect(song.notesBefore).toBe(saved.editedBy?.notes)
+        const next = await savedForm(song, NOW)
+        expect(next.updatedAt).toBe(NOW)
+        expect(await editorCheck(next)).toBe('current')
+    })
+    it('compares a song read from a stored one with what it was read from, whatever became of the stored song: no note changed, nothing is said', async () => {
+        signInBob()
+        // Its stored song is gone (taken off at a sign-out, or deleted in another tab) and it has no dates.
+        const opened = ComposedSong.deserialize({...buildComposedSong().serialize(), id: 'a-song-no-longer-stored'})
+        opened.name = 'Renamed'
+        const saved = await savedForm(opened, NOW)
+        expect(saved).not.toHaveProperty('editedBy')
+        expect(saved).not.toHaveProperty('createdAt')
+        expect(saved).not.toHaveProperty('updatedAt')
+        // A note changed: it is dated and named, and still has no day it was created.
+        opened.columns[5] = opened.columns[0].clone()
+        const edited = await savedForm(opened, NOW)
+        expect(edited).toMatchObject({updatedAt: NOW, editedBy: {id: BOB.id}})
+        expect(edited).not.toHaveProperty('createdAt')
+    })
+    it('compares it with what was opened, not with what another tab stored since', async () => {
+        const stored = buildRecordedSong()
+        const id = await songService.addSong({...stored.serialize(), createdAt: THEN, updatedAt: THEN})
+        added.push(id)
+        const opened = RecordedSong.deserialize({...stored.serialize(), id, createdAt: THEN, updatedAt: THEN})
+        // Another tab changes the stored song's notes; this editor changed none.
+        const other = buildRecordedSong()
+        moveFirstNote(other)
+        await songService.updateSong(id, {...other.serialize(), id})
+        const saved = await savedForm(opened, NOW)
+        expect(saved).toMatchObject({createdAt: THEN, updatedAt: THEN})
+    })
+    it('decides for a conversion at its first save, against the song it was made of, and never invents the day it was created', async () => {
+        const source = RecordedSong.deserialize({...buildRecordedSong().serialize(), id: 'a-recorded-song-0001'})
+        const composed = source.toComposedSong(4)
+        const saved = await savedForm(composed, NOW)
+        expect(saved).not.toHaveProperty('createdAt')
+        const changed = (await notesOf(saved)) !== (await notesOf(source.serialize() as SerializedSong))
+        expect(saved.updatedAt).toBe(changed ? NOW : undefined)
+        expect(composed.notesBefore).toBe(await notesOf(saved))
+    })
+    it('gives a song made again over a stored one that song\'s history, and none of it once it is a song of its own', async () => {
+        const first = buildRecordedSong()
+        const id = await songService.addSong({...first.serialize(), editedBy: {...CAROL, notes: A}, createdAt: THEN, updatedAt: THEN})
+        added.push(id)
+        // Made again, as the chart generator rolls a chart again over the one it made.
+        const again = buildRecordedSong()
+        moveFirstNote(again)
+        again.id = id
+        const saved = await savedForm(again, NOW)
+        expect(saved).toMatchObject({createdAt: THEN, updatedAt: NOW, editedBy: {...CAROL, notes: A}})
+        // Not written over it after all: it is a new song, which starts its own history.
+        again.id = null
+        again.editedBy = undefined
+        again.createdAt = undefined
+        again.updatedAt = undefined
+        again.notesBefore = undefined
+        const own = await savedForm(again, NOW + 1)
+        expect(own).toMatchObject({createdAt: NOW + 1, updatedAt: NOW + 1})
+        expect(own).not.toHaveProperty('editedBy')
     })
 })
 
