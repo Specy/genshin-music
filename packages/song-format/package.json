@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./complexity": "./src/complexity.ts",
-    "./keyboardFit": "./src/keyboardFit.ts"
+    "./keyboardFit": "./src/keyboardFit.ts",
+    "./receiptVector": "./src/receiptVector.ts"
   },
   "scripts": {
     "generate": "node scripts/generateGames.ts && vp fmt src/games.generated.ts",

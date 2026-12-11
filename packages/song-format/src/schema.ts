@@ -8,7 +8,18 @@
 import { z } from 'zod';
 import type { GameRules } from './gameRules.ts';
 import { GAME_IDS, GAMES, type GameId } from './games.generated.ts';
-import { KEY_PATTERN, LIMITS, PITCHES, PUBLISHED_SONG_ID_PATTERN } from './limits.ts';
+import {
+  KEY_PATTERN,
+  LIMITS,
+  NOTES_FINGERPRINT_PATTERN,
+  PITCHES,
+  PROFILE_HANDLE_PATTERN,
+  PROFILE_ID_PATTERN,
+  PUBLISHED_SONG_ID_PATTERN,
+  RECEIPT_KEY_PATTERN,
+  RECEIPT_SIGNATURE_PATTERN,
+  RECEIPT_TEXT_REFUSED,
+} from './limits.ts';
 
 export const SONG_KINDS = ['composed', 'recorded', 'vsrg'] as const;
 export type SongKind = (typeof SONG_KINDS)[number];
@@ -128,33 +139,160 @@ const publishedSongIdSchema = z
     "A Published Song's ID is 16 to 64 ASCII letters, digits, - and _"
   );
 
+/** A Published Song's version: 1 at its first publishing, and one more at each new file. */
+const publishedVersionSchema = z.number().int().min(1).max(LIMITS.publishedSongVersion);
+
+/** A music profile's public ID, by the shape the music App Service's Contract gives it. */
+const profileIdSchema = z
+  .string()
+  .max(LIMITS.profileIdLength)
+  .regex(PROFILE_ID_PATTERN, "A profile's ID is 16 to 64 ASCII letters, digits, - and _");
+
+/** A music profile's handle, by the shape the Contract gives it. */
+const profileHandleSchema = z
+  .string()
+  .max(LIMITS.profileHandleLength)
+  .regex(PROFILE_HANDLE_PATTERN, 'A handle is 1 to 64 ASCII letters, digits, _, . and -');
+
 /**
- * What a song remembers of the Song Library (the owner's decision of 2 December 2026), which any
- * kind of song may carry:
- * - `downloadedFrom`: the Published Song a Download was taken from, and the version of its file;
- * - `publishedAs`: the Published Song this song was published as, to publish it again from.
- * Both parts are optional, but the field is not left empty: an empty object says nothing and is
+ * A text a person reads inside a receipt or a Last Editor: a title, a name. It holds no character
+ * that the bytes a receipt signs would have to escape beyond `"` and `\` (receipt.ts).
+ */
+const shownTextSchema = z
+  .string()
+  .min(1)
+  .max(LIMITS.receiptTextLength)
+  .refine((text) => !RECEIPT_TEXT_REFUSED.test(text), {
+    message: 'The text holds a control character or half of a surrogate pair',
+    ...refusal('invalid-value'),
+  });
+
+/** A moment, in whole milliseconds since 1970. */
+const momentSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+/** A Notes Fingerprint (fingerprint.ts). */
+const notesFingerprintSchema = z
+  .string()
+  .max(64)
+  .regex(NOTES_FINGERPRINT_PATTERN, 'A Notes Fingerprint is notes-v1: and 43 base64url characters');
+
+/** A person as a Library Receipt names them: as the Song Library showed them when it signed. */
+const receiptAuthorSchema = z.strictObject({
+  id: profileIdSchema,
+  handle: profileHandleSchema,
+  /** Null for an author with no name to show. */
+  name: shownTextSchema.nullable(),
+});
+
+/**
+ * A Library Receipt: the Song Library's signed statement about one version of a Published Song
+ * (the App's ADR 0027). Every field but `signature` is in the bytes the signature covers
+ * (receipt.ts), so none can be changed without the check failing.
+ */
+const libraryReceiptSchema = z.strictObject({
+  song: z.strictObject({
+    id: publishedSongIdSchema,
+    version: publishedVersionSchema,
+    title: shownTextSchema,
+  }),
+  author: receiptAuthorSchema,
+  /** The song this one is a Remix of, as the Library showed it; null for a song that is none. */
+  remixOf: z
+    .strictObject({
+      id: publishedSongIdSchema,
+      title: shownTextSchema,
+      author: receiptAuthorSchema,
+    })
+    .nullable(),
+  /** When the song was first published. */
+  publishedAt: momentSchema,
+  /** When this version was published. */
+  updatedAt: momentSchema,
+  /** When the Library handed this receipt out. */
+  signedAt: momentSchema,
+  /** The Notes Fingerprint of this version. */
+  notes: notesFingerprintSchema,
+  /** The ID of the key that signed it. */
+  key: z.string().max(32).regex(RECEIPT_KEY_PATTERN, 'A key ID is 1 to 32 of a-z, 0-9 and -'),
+  signature: z
+    .string()
+    .max(86)
+    .regex(RECEIPT_SIGNATURE_PATTERN, 'A signature is 86 base64url characters'),
+});
+
+/**
+ * What a song remembers of the Song Library, which any kind of song may carry:
+ * - `receipt`: the Library Receipt of the Published Song and version this file was taken from;
+ * - `downloadedFrom`: that Published Song and version alone, for a file that has no receipt of it:
+ *   one taken before receipts were handed out, or one whose song is gone from the Song Library,
+ *   which leaves this behind. Never beside `receipt`, which holds both itself;
+ * - `publishedAs`: the Published Song this song was published as, to publish it again from, and
+ *   the receipt of the version it was last published as.
+ * Every part is optional, but the field is not left empty: an empty object says nothing and is
  * refused like a field the format does not have.
  */
 const songLibrarySchema = z
   .strictObject({
+    receipt: libraryReceiptSchema.optional(),
     downloadedFrom: z
-      .strictObject({
-        id: publishedSongIdSchema,
-        version: z.number().int().min(1).max(LIMITS.publishedSongVersion),
-      })
+      .strictObject({ id: publishedSongIdSchema, version: publishedVersionSchema })
       .optional(),
-    publishedAs: z.strictObject({ id: publishedSongIdSchema }).optional(),
+    publishedAs: z
+      .strictObject({ id: publishedSongIdSchema, receipt: libraryReceiptSchema.optional() })
+      .optional(),
   })
   .superRefine((library, context) => {
-    if (library.downloadedFrom === undefined && library.publishedAs === undefined) {
+    const { receipt, downloadedFrom, publishedAs } = library;
+    if (receipt === undefined && downloadedFrom === undefined && publishedAs === undefined) {
       context.addIssue({
         code: 'custom',
-        message: 'The library field holds neither downloadedFrom nor publishedAs',
+        message: 'The library field holds no receipt, no downloadedFrom and no publishedAs',
         ...refusal('unknown-field'),
+      });
+      return;
+    }
+    if (receipt !== undefined && downloadedFrom !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['downloadedFrom'],
+        message: 'A receipt names its own song and version: downloadedFrom stands only without one',
+        ...refusal('inconsistent'),
+      });
+      return;
+    }
+    if (publishedAs?.receipt !== undefined && publishedAs.receipt.song.id !== publishedAs.id) {
+      context.addIssue({
+        code: 'custom',
+        path: ['publishedAs', 'receipt', 'song', 'id'],
+        message: 'The receipt inside publishedAs is of another Published Song',
+        ...refusal('inconsistent'),
       });
     }
   });
+
+/**
+ * The Last Editor: the person a song names as the last to change its notes while signed in (the
+ * App's ADR 0027). Unsigned, so always a claim. `notes` is the Notes Fingerprint of the notes as
+ * that person left them: a reader that finds another fingerprint knows they were changed since.
+ */
+const lastEditorSchema = z.strictObject({
+  id: profileIdSchema,
+  /** Only as far as the person's public profile showed them. */
+  handle: profileHandleSchema.optional(),
+  name: shownTextSchema.optional(),
+  notes: notesFingerprintSchema,
+});
+
+/**
+ * What every kind of song may say of itself beside its notes: who last edited it, and when it was
+ * created and last changed, as the device that wrote them had the time. For sorting and showing
+ * only: nothing in the format or the Song Library goes by these dates.
+ */
+const songHistoryFields = {
+  editedBy: lastEditorSchema.optional(),
+  createdAt: momentSchema.optional(),
+  updatedAt: momentSchema.optional(),
+};
 
 /** The header every song carries. The game is the one whose schema is reading the file. */
 function songDataSchema(game: GameRules, composed: boolean) {
@@ -239,6 +377,7 @@ function composedSongSchema(game: GameRules) {
       pitch: pitchSchema,
       data: songDataSchema(game, true),
       library: songLibrarySchema.optional(),
+      ...songHistoryFields,
       reverb: z.boolean(),
       breakpoints: z.array(columnSchema).max(LIMITS.columns),
       /** One tempo changer id per column; their count is the song's column count. */
@@ -310,6 +449,7 @@ function recordedSongSchema(game: GameRules) {
       pitch: pitchSchema,
       data: songDataSchema(game, false),
       library: songLibrarySchema.optional(),
+      ...songHistoryFields,
       reverb: z.boolean(),
       tracks: z
         .array(
@@ -361,6 +501,7 @@ function vsrgSongSchema(game: GameRules) {
       pitch: pitchSchema,
       data: songDataSchema(game, false),
       library: songLibrarySchema.optional(),
+      ...songHistoryFields,
       keys: z.literal(VSRG_KEYS),
       /** The chart's length in ms. */
       duration: timeSchema,
@@ -428,6 +569,15 @@ export type SongFile = ComposedSongFile | RecordedSongFile | VsrgSongFile;
 export type TrackInstrument = ComposedSongFile['tracks'][number]['instrument'];
 /** What a song remembers of the Song Library; see songLibrarySchema. */
 export type SongLibrary = z.output<typeof songLibrarySchema>;
+/** A Library Receipt; see libraryReceiptSchema. */
+export type LibraryReceipt = z.output<typeof libraryReceiptSchema>;
+/** A person as a Library Receipt names them. */
+export type ReceiptAuthor = z.output<typeof receiptAuthorSchema>;
+/** The Last Editor; see lastEditorSchema. */
+export type LastEditor = z.output<typeof lastEditorSchema>;
+
+/** The schema of a Library Receipt on its own, for whoever is handed one outside a song. */
+export { libraryReceiptSchema, lastEditorSchema };
 
 const SCHEMAS = new Map<GameId, SongSchemas>(GAME_IDS.map((id) => [id, schemasFor(GAMES[id])]));
 
