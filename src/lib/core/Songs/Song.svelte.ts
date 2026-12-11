@@ -136,9 +136,11 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
     static deserializeTo<T extends Song>(to: T, fromSong: Partial<SerializedSong>): T {
         const sanitizedBpm = Number(fromSong.bpm)
         const instruments = Array.isArray(fromSong.instruments) ? fromSong.instruments.map(InstrumentData.deserialize) : []
-        to.id = fromSong.id ?? null
-        to.folderId = fromSong.folderId ?? null
-        to.name = fromSong.name ?? "Untitled"
+        //read through storedScalar and songNameOf, not `??`: see them for what a stored record
+        //can hold here and why it must not reach a `$state` field
+        to.id = storedScalar(fromSong.id, null)
+        to.folderId = storedScalar(fromSong.folderId, null)
+        to.name = songNameOf(fromSong.name)
         to.data = {...to.data, ...fromSong.data}
         to.bpm = Number.isFinite(sanitizedBpm) ? sanitizedBpm : 220
         to.pitch = PITCHES.includes(fromSong.pitch!) ? fromSong.pitch! : "C"
@@ -155,6 +157,34 @@ export abstract class Song<T = any, T2 extends SerializedSong = any, T3 = number
     abstract serialize(): T2
 
     abstract clone(): T
+}
+
+/**
+ * A stored value for one of a song's `$state` scalars: the value itself, or `otherwise` when the
+ * record holds nothing there, or holds an object or an array (a hand-edited file, another tool's
+ * export, a damaged record).
+ *
+ * Why an object must not get through: a `$state` field makes a reactive proxy of an object it is
+ * given, `serialize()` then hands that proxy out, and IndexedDB refuses to store it
+ * (DataCloneError). The song would open and could never be saved again. A string, a number or a
+ * boolean is kept exactly as the record has it, as `??` kept it before.
+ */
+export function storedScalar<T>(stored: unknown, otherwise: T): T {
+    if (stored === undefined || stored === null) return otherwise
+    if (typeof stored === 'object' || typeof stored === 'function') return otherwise
+    return stored as T
+}
+
+/**
+ * A song's name as text, whatever the stored record holds: the text itself (an empty one stays
+ * empty), a number as its digits, and "Untitled" for anything else, as for a record with no name.
+ * The rest of the App reads a name as text (it searches and sorts by it), and an object there
+ * could not be stored again: see storedScalar.
+ */
+export function songNameOf(stored: unknown): string {
+    if (typeof stored === 'string') return stored
+    if (typeof stored === 'number' && Number.isFinite(stored)) return String(stored)
+    return "Untitled"
 }
 
 /**

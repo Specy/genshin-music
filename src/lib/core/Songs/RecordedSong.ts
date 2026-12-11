@@ -22,7 +22,7 @@ import {NoteLayer} from "./Layer"
 import type {Midi} from "@tonejs/midi"
 import {Midi as MidiConstructor} from "./midiConstructor"
 import type {InstrumentName} from "$core/types"
-import {assertKnownSongVersion, type SerializedSong, Song} from "./Song.svelte"
+import {assertKnownSongVersion, type SerializedSong, Song, songNameOf} from "./Song.svelte"
 import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary"
 import type {OldFormat, OldNote} from "$core/types"
 import {isLegacyAppName, LEGACY_NOTE_TABLES, type LegacyAppName, legacyIndexToId} from "./legacyNoteTables"
@@ -583,7 +583,8 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
 
     static fromOldFormat = (song: any) => {
         try {
-            const converted = new RecordedSong(song.name || "Untitled")
+            //songNameOf: the oldest format does not pass through Song.deserializeTo
+            const converted = new RecordedSong(songNameOf(song.name) || "Untitled")
             const bpm = Number(song.bpm)
             converted.bpm = Number.isFinite(bpm) ? bpm : 220
             converted.pitch = (PITCHES[song.pitchLevel || 0]) || "C"

@@ -8,7 +8,7 @@ import {effectiveTrackPitch, nominalToNumber, numberToButton} from "./noteIds";
 import {basepointDelta, migrateTrackNotes, rewriteForSwap, rewriteNumbersForBasepoint} from "./noteNumberTransforms";
 import type {InstrumentName} from "$core/types";
 import {RecordedSong} from "./RecordedSong";
-import {assertKnownSongVersion, type SerializedSong, Song} from "./Song.svelte";
+import {assertKnownSongVersion, type SerializedSong, Song, storedScalar} from "./Song.svelte";
 import {copySongLibrary, libraryField, libraryOfCopy} from "./songLibrary";
 import {InstrumentData, RecordedNote, type SerializedInstrumentData} from "./SongClasses";
 
@@ -254,16 +254,17 @@ export class VsrgSong extends Song<VsrgSong, SerializedVsrgSong, 3> {
         assertKnownSongVersion('vsrg', obj.version, VsrgSong.LATEST_VERSION)
         const song = Song.deserializeTo(new VsrgSong(obj.name), obj)
         song.initTracksForConstruction((obj.tracks ?? []).map(track => VsrgTrack.deserialize(track)))
-        song.audioSongId = obj.audioSongId ?? null
+        //storedScalar, not `??`: an object in a stored record must not reach a `$state` field
+        song.audioSongId = storedScalar(obj.audioSongId, null)
         song.trackModifiers = (obj.trackModifiers ?? []).map(modifier => VsrgTrackModifier.deserialize(modifier))
-        song.duration = obj.duration ?? 60000
-        song.keys = obj.keys ?? 4
+        song.duration = storedScalar(obj.duration, 60000)
+        song.keys = storedScalar(obj.keys, 4)
         //COPIED, not aliased: the argument is a parsed file, and installing its array as the live
         //`breakpoints` would leave the song and whatever still holds the payload writing to one
         //object. Not validated against `duration` here on purpose - see #installBreakpoints.
         song.breakpoints = [...(obj.breakpoints ?? [])]
-        song.difficulty = obj.difficulty ?? 5
-        song.snapPoint = obj.snapPoint ?? 1
+        song.difficulty = storedScalar(obj.difficulty, 5)
+        song.snapPoint = storedScalar(obj.snapPoint, 1)
         //everything the guard let through that is neither v3 nor v2 is a v1 file: the version
         //field was introduced WITH v2, so a legacy vsrg song carries none at all
         const version = obj.version === 3 ? 3 : obj.version === 2 ? 2 : 1
