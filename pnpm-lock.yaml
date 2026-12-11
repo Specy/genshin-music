@@ -198,8 +198,8 @@ importers:
         specifier: workspace:*
         version: link:packages/song-format
       '@specy/specy-client':
-        specifier: 0.2.0-beta.10
-        version: 0.2.0-beta.10
+        specifier: 0.2.0-beta.11
+        version: 0.2.0-beta.11
       '@spotify/basic-pitch':
         specifier: ^1.0.1
         version: 1.0.1(seedrandom@3.0.5)
@@ -1351,8 +1351,8 @@ packages:
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
 
-  '@specy/specy-client@0.2.0-beta.10':
-    resolution: {integrity: sha512-YdDzIixWmPThhjbJOReYmSN6313x35fW7bZknSZPlAxVqGhXkqrjgO+Z2Px6ga2NMyldiRDxz+RaFnn798t4EA==}
+  '@specy/specy-client@0.2.0-beta.11':
+    resolution: {integrity: sha512-6YarCnb6KyuI3T448aJtX4QEQOgDYEAK68PCyhQ+gWEWj/VILAOzBR8oMsbOyjpUzqwrdc4QJoPJ43gus+gBHw==}
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
@@ -4192,7 +4192,7 @@ snapshots:
 
   '@sindresorhus/is@7.2.0': {}
 
-  '@specy/specy-client@0.2.0-beta.10':
+  '@specy/specy-client@0.2.0-beta.11':
     dependencies:
       '@orpc/client': 2.0.0-beta.53
       '@orpc/contract': 2.0.0-beta.53
