@@ -37,6 +37,37 @@ import {effectiveTrackPitch, nominalToNumber, numberToButton, numberToNominal} f
  */
 export const MIN_MIDI_BPM = 15
 
+/**
+ * The fastest bpm the App lets a song be set to: the top of the bpm settings' `threshold`
+ * (BaseSettings.ts: the Composer's, the Player's and the VSRG Composer's, all [0, 10000]).
+ */
+export const MAX_SONG_BPM = 10000
+
+/**
+ * The most columns toComposedSong lays a recorded song out on. It makes one column for every beat
+ * (or part of one) of the song, silences included, so a note months in, or held for months, which
+ * a stored or imported file can hold, made millions of them or more and froze the tab. The cap is
+ * far past any real song: about 7.6 hours at the default 220 bpm, 4.2 at the 400 a recorded song
+ * opens in the Composer at, 10 minutes at the fastest bpm the App allows. Only silence and the
+ * tails of held notes are cut at it; every note time still gets a column of its own, so a song
+ * with more of them than the cap keeps all of them, and no note is ever lost.
+ */
+export const MAX_CONVERTED_COLUMNS = 100_000
+
+/**
+ * The bpm an oldest-format file's `bpm` is read as, inside the range the App allows. The file's
+ * notes carry their own times, so its bpm only decides how finely toComposedSong lays a composed
+ * one on columns, and a bpm the App could never set used to break that: 0 put every note in one
+ * column, and a negative one or one past 7500 made the layout loop for ever. No tempo at all (not
+ * a number, 0 or below) reads as the 220 every other reader falls back to, a faster one as the
+ * fastest the App allows; every bpm the App allows reads as it always has.
+ */
+function oldFormatBpm(value: unknown): number {
+    const bpm = Number(value)
+    if (!Number.isFinite(bpm) || bpm <= 0) return 220
+    return Math.min(bpm, MAX_SONG_BPM)
+}
+
 export type SerializedRecordedSongV2 = SerializedSong & {
     type: 'recorded'
     reverb: boolean
@@ -352,13 +383,18 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
                 groupedNotes.push([...row, ...notes.splice(0, amount)])
             }
             const columns: NoteColumn[] = []
+            //the columns silence may still take (MAX_CONVERTED_COLUMNS): each note time keeps its own
+            let silenceLeft = Math.max(0, MAX_CONVERTED_COLUMNS - groupedNotes.length)
             groupedNotes.forEach(notes => {
                 const note = notes[0]
                 if (!note) return
                 const elapsedTime = note.time - previousTime
                 previousTime = note.time
-                const emptyColumns = Math.floor((elapsedTime - bpmToMs) / bpmToMs)
-                if (emptyColumns > -1) new Array(emptyColumns).fill(0).forEach(() => columns.push(new NoteColumn())) // adds empty columns
+                const emptyColumns = Math.min(Math.floor((elapsedTime - bpmToMs) / bpmToMs), silenceLeft)
+                if (emptyColumns > -1) {
+                    new Array(emptyColumns).fill(0).forEach(() => columns.push(new NoteColumn())) // adds empty columns
+                    silenceLeft -= emptyColumns
+                }
                 const noteColumn = new NoteColumn()
                 noteColumn.notes = notes.map(note => {
                     return toColumnNote(note)
@@ -375,6 +411,13 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
                 Math.floor(bpmToMs / 4),
                 Math.floor(bpmToMs / 8)
             ]
+            //the shortest of them that cuts a gap down at all. One that floors to 0 ms (the 1/8
+            //beat past 7500 bpm, all four past 60000) or below (a negative bpm) cuts nothing off,
+            //and the padding loop below used to spin on it for ever. Below 7500 bpm it is the 1/8
+            //beat, as it always was; Infinity when none is usable, which pads nothing
+            const finest = Math.min(...combinations.filter(ms => ms >= 1))
+            //the columns silence may still take (MAX_CONVERTED_COLUMNS): each note time keeps its own
+            let silenceLeft = Math.max(0, MAX_CONVERTED_COLUMNS - grouped.length)
             for (let i = 0; i < grouped.length; i++) {
                 const column = new NoteColumn()
                 column.notes = grouped[i].map(note => {
@@ -383,7 +426,11 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
                 const next = grouped[i + 1]
                 const paddingColumns: number[] = []
                 let difference = (next?.[0]?.time ?? 0) - grouped[i][0].time
-                while (difference >= combinations[3]) {
+                //a gap that is no finite number never shrinks either: a legacy file's note time is
+                //read unchecked, and JSON reads 1e400 as Infinity. The first entry is the tempo of
+                //this note's own column (shifted off below), so a gap takes one entry more than
+                //the columns it adds, and stops there once the silence left is used up
+                while (Number.isFinite(difference) && difference >= finest && paddingColumns.length <= silenceLeft) {
                     if (difference / combinations[0] >= 1) {
                         difference -= combinations[0]
                         paddingColumns.push(0)
@@ -402,12 +449,14 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
                     }
                 }
                 column.tempoChanger = paddingColumns.shift() || 0
-                const finalPadding = paddingColumns.map(col => {
-                    const column = new NoteColumn()
-                    column.tempoChanger = col
-                    return column
-                })
-                converted.push(column, ...finalPadding)
+                silenceLeft -= paddingColumns.length
+                converted.push(column)
+                //one push each, not a spread: a long silence spread as arguments overflows the stack
+                for (const tempoChanger of paddingColumns) {
+                    const padding = new NoteColumn()
+                    padding.tempoChanger = tempoChanger
+                    converted.push(padding)
+                }
             }
         }
         //construction entry point (the song is built here and handed back; nothing observes it
@@ -458,12 +507,17 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
                     //returned below; nothing observes it), so the silent construction entry point
                     //is the right one - and it keeps the raw `columns.push()` that the getter would
                     //happily accept out of this file
-                    if (!song.columns[columnIndex + offset]) song.appendColumnsForConstruction(1)
+                    if (!song.columns[columnIndex + offset]) {
+                        //held to the end of the song once it reaches MAX_CONVERTED_COLUMNS
+                        if (song.columns.length >= MAX_CONVERTED_COLUMNS) break
+                        song.appendColumnsForConstruction(1)
+                    }
                     const candidate = song.columns[columnIndex + offset]
                     const columnMs = Song.roundTime(msPerBeat * TEMPO_CHANGERS[candidate.tempoChanger].changer)
-                    //guard: at absurd bpm a column can round to 0ms — without this the
-                    //`elapsed + 0 > duration` exit never fires and the loop grows forever
-                    if (columnMs <= 0) break
+                    //guard: at absurd bpm a column can round to 0ms, and at a NaN one it is NaN —
+                    //without this the `elapsed + columnMs > duration` exit never fires for either
+                    //and the loop grows forever
+                    if (!(columnMs > 0)) break
                     if (elapsed + columnMs > duration) break
                     elapsed += columnMs
                     span++
@@ -585,8 +639,7 @@ export class RecordedSong extends Song<RecordedSong, SerializedRecordedSong> {
         try {
             //songNameOf: the oldest format does not pass through Song.deserializeTo
             const converted = new RecordedSong(songNameOf(song.name) || "Untitled")
-            const bpm = Number(song.bpm)
-            converted.bpm = Number.isFinite(bpm) ? bpm : 220
+            converted.bpm = oldFormatBpm(song.bpm)
             converted.pitch = (PITCHES[song.pitchLevel || 0]) || "C"
             const notes: OldNote[] = song.songNotes.filter((note: OldNote, index: number, self: any) =>
                     index === self.findIndex((n: OldNote) => {
