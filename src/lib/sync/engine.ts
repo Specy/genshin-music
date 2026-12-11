@@ -2003,17 +2003,40 @@ export class SyncEngine {
   }
 
   /**
-   * Whether a Synced Song of `profile` that sync has a record of is missing from this device (a
-   * library wiped while sync's memory was kept, say): it is fetched again (whatToSend), and until it
-   * is, no folder is read as emptied of Synced Songs (leaveEmptiedFolders, noteHeldFolders).
+   * Whether a Synced Song of `profile` that sync has a record of is not whole on this device:
+   * missing (a library wiped while sync's memory was kept, say), fetched again (whatToSend); or
+   * read damaged, whose own change cannot be sent (sendSong). Until it is whole, no folder is read
+   * as emptied of Synced Songs (leaveEmptiedFolders, noteHeldFolders): which folder the Account
+   * will hold it in is not this device's to say, and its details may name a folder that the
+   * Account's song is not in.
    */
-  private async syncedMissing(profile: ProfileId): Promise<boolean> {
+  private async syncedNotWhole(profile: ProfileId): Promise<boolean> {
     const records = (await this.memory.songs()).filter(
       (record) => record.account === profile && record.intent === 'synced'
     );
     if (records.length === 0) return false;
+    if (records.some((record) => this.damaged.has(record.id))) return true;
     const here = new Set((await this.device.infos()).map((song) => song.id));
     return records.some((record) => !here.has(record.id));
+  }
+
+  /**
+   * Whether a Synced Song of `profile` whose change waits to be sent reads damaged now. A damaged
+   * song this tab has not read yet is known to nobody (notes the browser can no longer read are
+   * found only by a read, F23), and its details may say a move to another folder that the song
+   * cannot send: read before a folder is taken off the Account, which these songs' own sending
+   * would read in the same pass anyway.
+   */
+  private async waitingSongDamaged(profile: ProfileId): Promise<boolean> {
+    for (const record of await this.memory.songs())
+      if (
+        record.account === profile &&
+        record.intent === 'synced' &&
+        record.changed &&
+        isDamaged(await this.deviceSong(record.id))
+      )
+        return true;
+    return false;
   }
 
   /** The folders a Synced Song of `profile` is in on this device now. */
@@ -2029,8 +2052,9 @@ export class SyncEngine {
   private async noteHeldFolders(profile: ProfileId): Promise<void> {
     const records = (await this.memory.folders()).filter((record) => record.account === profile);
     if (records.length === 0) return;
-    // Not while a Synced Song is missing here: which folder holds it is not known (syncedMissing).
-    if (await this.syncedMissing(profile)) return;
+    // Not while a Synced Song is missing or damaged here: which folder holds it is not known
+    // (syncedNotWhole).
+    if (await this.syncedNotWhole(profile)) return;
     const held = await this.foldersHeld(profile);
     for (const { id } of records)
       await this.memory.changeFolder(id, (stored) =>
@@ -2053,16 +2077,17 @@ export class SyncEngine {
       (record) => record.account === profile && record.held && record.pending !== 'remove'
     );
     if (records.length === 0) return;
-    // A folder is never found emptied while a Synced Song is missing here: the song may be about
-    // to come back from the Account, and its folder is not known. The next pass decides.
-    if (await this.syncedMissing(profile)) return;
+    // A folder is never found emptied while a Synced Song is missing or damaged here: the song may
+    // be about to come back from the Account, and its folder is not known. The next pass decides.
+    if (await this.syncedNotWhole(profile)) return;
     const held = await this.foldersHeld(profile);
-    for (const { id } of records)
-      if (!held.has(id))
-        await this.memory.changeFolder(
-          id,
-          (stored) => stored && { ...stored, pending: 'remove', refused: false, held: false }
-        );
+    const emptied = records.filter(({ id }) => !held.has(id));
+    if (emptied.length === 0 || (await this.waitingSongDamaged(profile))) return;
+    for (const { id } of emptied)
+      await this.memory.changeFolder(
+        id,
+        (stored) => stored && { ...stored, pending: 'remove', refused: false, held: false }
+      );
   }
 
   /**

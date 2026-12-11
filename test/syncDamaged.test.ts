@@ -242,6 +242,53 @@ describe('a damaged song is on the device and has nothing to send', () => {
         expect(w.standIn.song('ok')?.state).toBe('synced')
     })
 
+    // Review of the cuts' review, finding 4: the folder passes read a damaged song's details, which
+    // say the folder it was moved to, while the song itself sends nothing. Its old folder was taken
+    // off the Account, the Account's song still named it, and the devices disagreed for good.
+    it('moved to another folder and damaged before the move was sent: its folder stays in the Account, and once it is fetched again both devices hold it in the same folder', async () => {
+        const w = world()
+        const a = await w.synced('s', 'other')
+        await a.library.writeFolder({id: 'folder-f', name: 'Favourites', sortOrder: 'date-created'})
+        const file = async (on: typeof a, folderId: string) => {
+            const song = (await on.library.song('s')) as SerializedSong
+            await on.engine.songWritten('s', () => on.library.writeSong({...song, folderId}), true)
+        }
+        await file(a, 'folder-f')
+        await a.engine.syncNow()
+        const b = w.device()
+        await b.engine.start()
+        await b.engine.syncNow()
+        expect((await b.library.song('s'))?.folderId).toBe('folder-f')
+
+        // Moved to a new folder, and damaged before the move was sent.
+        await a.library.writeFolder({id: 'folder-g', name: 'Later', sortOrder: 'date-created'})
+        await file(a, 'folder-g')
+        a.library.damage('s')
+        w.sent.length = 0
+        w.later(60 * 60_000)
+        await a.engine.syncNow()
+        expect(w.standIn.folder('folder-f')?.removed).toBe(false)
+        expect(w.standIn.song('s')?.song?.folderId).toBe('folder-f')
+        expect(w.about('s')).toEqual([])
+        w.later(60_000)
+        await b.engine.syncNow()
+        expect((await b.library.song('s'))?.folderId).toBe('folder-f')
+
+        // Whole again from the Account: the move made while it was damaged is lost with the damage.
+        expect(await a.engine.fetchAgain('s')).toBe('whole')
+        for (let round = 0; round < 2; round++) {
+            w.later(60 * 60_000)
+            await a.engine.syncNow()
+            await b.engine.syncNow()
+        }
+        expect((await a.library.song('s'))?.folderId).toBe('folder-f')
+        expect((await b.library.song('s'))?.folderId).toBe('folder-f')
+        expect(w.standIn.folder('folder-f')?.removed).toBe(false)
+        expect(b.library.foldersById.has('folder-f')).toBe(true)
+        expect(a.engine.state.songs.get('s')?.status).toBe('up-to-date')
+        expect(b.engine.state.songs.get('s')?.status).toBe('up-to-date')
+    })
+
     // Not about damaged songs alone: a Synced Song missing from the device (a library wiped while
     // sync's memory was kept, a song the update skipped, a damaged song removed to be fetched again)
     // comes back from the Account, and its folder is not read as emptied meanwhile.
