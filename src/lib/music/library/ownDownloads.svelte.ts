@@ -9,6 +9,7 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 import { songService } from '$core/Services/SongService';
+import { library } from '$core/Services/library';
 import {
   keepSignedOutEdits,
   rememberedEditors,
@@ -80,12 +81,31 @@ export function readRememberedEditors(): void {
 }
 
 /**
+ * Whether no song the update of the storage left behind waits to be restored (the move's `skipped`
+ * list, which holds sync back too: music/start.ts): false while one does, and when that cannot be
+ * read. Such a song is in no list of the person's songs, so pruning by those lists would drop the
+ * moment of an edit it holds, and restored from the Backup page it would no longer read as the
+ * person's own. The count waits for the move, and none is skipped after it: asked before the songs
+ * are listed, a 0 holds for that listing.
+ */
+async function noSongWaits(): Promise<boolean> {
+  try {
+    return (await library.copy.skippedCount()) === 0;
+  } catch (error) {
+    console.warn('library: the songs the update left behind were not counted', error);
+    return false;
+  }
+}
+
+/**
  * Reads again which of the person's songs are Downloads, and what each says of who it is by and
  * who edited it, from the songs themselves. The record of the edits made here while nobody was
- * signed in is pruned of every moment that no stored song has.
+ * signed in is pruned of every moment that no stored song has, unless a song the update of the
+ * storage left behind still waits to be restored (noSongWaits).
  */
 export async function readOwnDownloads(): Promise<void> {
   const read = ++reads;
+  const prunes = await noSongWaits();
   const infos = await songService.getSongInfos();
   if (read !== reads) return;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- this one read's, never shown
@@ -115,7 +135,7 @@ export async function readOwnDownloads(): Promise<void> {
     const known = creditedSongs.get(id);
     if (known === undefined || !sameCredits(known, song)) creditedSongs.set(id, song);
   }
-  keepSignedOutEdits(moments);
+  if (prunes) keepSignedOutEdits(moments);
   readRememberedEditors();
 }
 

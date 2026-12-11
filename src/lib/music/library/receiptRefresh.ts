@@ -238,9 +238,11 @@ export async function refreshReceipts(
           if (!worthWriting(heldFor(held, ask), receipt, trusted, now)) return held;
           return libraryWithReceipt(held, receipt, ask.place);
         }, library);
-      const stored = await songService.getSongById(song.id);
+      // The song's light part, as the listing above: what it remembers is there, so its notes
+      // are not read, and a damaged song (its notes gone) is brought up to date as any other.
+      const stored = await songService.getSongInfo(song.id);
       if (stored === null) continue;
-      const library = readSongLibrary(stored.library);
+      const library = readSongLibrary(stored.song.library);
       const next = withReceipts(library);
       const written = !sameSongLibrary(next, library) && (await remember(song.id, withReceipts));
       if (written) wrote = true;

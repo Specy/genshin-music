@@ -14,8 +14,14 @@
  * told as before receipts: the version's file is read once (kept.ts keeps it). The answer is kept
  * for the session, asked again only when the song itself changed. Loaded only while the music
  * switch is on; the song format, which reads the notes, only for a Download.
+ *
+ * A DAMAGED song (its notes gone: reading it whole rejects with SongDamaged) is not known, as a
+ * song that is not stored: its notes are what tells, and it has none. Nothing is said of it here.
+ * The Songs panel asks about every Download it lists with no press, so a rejection let through
+ * would reach the shell's catch (AppInit), which says a damaged song as a press that opened it.
  */
 import { SvelteMap } from 'svelte/reactivity';
+import { SongDamaged } from '$core/Services/Database/songStorage';
 import { songService } from '$core/Services/SongService';
 import type { SerializedSong } from '$core/Songs/Song.svelte';
 import { readSongLibrary, sourceOf, type PublishedSongSource } from '$core/Songs/songLibrary';
@@ -77,14 +83,21 @@ function notesOfSource(service: MusicAppService, source: PublishedSongSource) {
  * press for one song, reads the file as a listen does (the copy kept first, the Reader Pass carried),
  * so that a Download whose kept copy went is not taken for an edited one. A Download whose version
  * cannot be read (no answer, nothing kept) is answered as edited, and so keeps its row, and is asked
- * again next time.
+ * again next time. A damaged song is answered null and left unknown, so that its menu offers no
+ * publishing of a song with no notes; any other failure to read the song rejects as it came.
  */
 export async function askUnedited(
   service: MusicAppService | null,
   id: string,
   options: { readonly read: 'kept' | 'fetched' } = { read: 'kept' }
 ): Promise<boolean | null> {
-  const song = await songService.getSongById(id);
+  let song: SerializedSong | null;
+  try {
+    song = await songService.getSongById(id);
+  } catch (error) {
+    if (!(error instanceof SongDamaged)) throw error;
+    song = null;
+  }
   if (song === null) {
     answers.delete(id);
     return null;
