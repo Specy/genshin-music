@@ -58,6 +58,8 @@ export function oldBuildDevice(build: OldBuild): DeviceLibrary {
         patchSong: (id, change) => library.songs.patch(id, change),
         // Every record of the id, in both builds.
         removeSong: id => library.songs.remove(id),
+        // These builds kept no copy from before an update: the same removal.
+        dropSong: id => library.songs.remove(id),
         folders: async () => (await library.folders.all() as SerializedFolder[]).filter(folder => typeof folder.id === 'string'),
         async writeFolder({id, name, sortOrder}) {
             await library.folders.put({type: 'folder', id, name, filterType: sortOrder} as SerializedFolder)

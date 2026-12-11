@@ -24,7 +24,7 @@ export type Unreadable = {
     readonly middleware: Middleware<DBCore>
     /** The reads it failed so far. */
     readonly failed: () => number
-    /** Makes the records readable again (the file is back), or unreadable again. */
+    /** Makes the records readable again (the file is back), or every one of them unreadable again. */
     lose(lost: boolean): void
 }
 
@@ -32,12 +32,16 @@ export type Unreadable = {
  * A middleware for `db.use()` that fails every read of the value of the records `keys` of the store
  * `store`: `get`, `getMany`, a query for values that would answer one, and any cursor over the
  * store's values (it would stop at the record, F26). Reads of keys alone pass, and so do writes
- * and deletions (F24).
+ * and deletions (F24); a put or a deletion of such a record makes it readable, as a put over it
+ * makes it whole in a browser (F24), until `lose(true)`.
  */
 export function unreadableRecords(store: string, keys: readonly unknown[]): Unreadable {
     let lost = true
     let failed = 0
-    const isLost = (key: unknown) => lost && keys.some(each => sameKey(each, key))
+    /** The records written or deleted since they were lost. */
+    const written: unknown[] = []
+    const isLost = (key: unknown) =>
+        lost && keys.some(each => sameKey(each, key)) && !written.some(each => sameKey(each, key))
     const fail = () => {
         failed++
         return Promise.reject(notReadable())
@@ -60,7 +64,17 @@ export function unreadableRecords(store: string, keys: readonly unknown[]): Unre
                         if (request.values === false) return answer
                         return answer.result.some(value => isLost(primaryKeyOf(value))) ? fail() : answer
                     },
-                    openCursor: request => lost && request.values !== false ? fail() : table.openCursor(request),
+                    openCursor: request => keys.some(isLost) && request.values !== false ? fail() : table.openCursor(request),
+                    mutate: async request => {
+                        const answer = await table.mutate(request)
+                        if (request.type === 'put' || request.type === 'add') {
+                            const mutated = request.keys ?? request.values.map(primaryKeyOf)
+                            written.push(...mutated)
+                        } else if (request.type === 'delete') {
+                            written.push(...request.keys)
+                        }
+                        return answer
+                    },
                 }
             },
         }),
@@ -70,6 +84,7 @@ export function unreadableRecords(store: string, keys: readonly unknown[]): Unre
         failed: () => failed,
         lose: now => {
             lost = now
+            written.length = 0
         },
     }
 }

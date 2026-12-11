@@ -394,8 +394,10 @@ describe('a song whose notes the browser can no longer read (F23)', () => {
         expect(later.integrity.last!.damaged).toEqual([id])
         expect(await later.songs.put({...song!, id} as any)).toBe(true)
         expect(later.integrity.last!.damaged).toEqual([])
+        expect((await later.songs.get(id))?.id).toBe(id)
 
-        // found again, then removed
+        // lost and found again, then removed
+        lost.lose(true)
         await expect(later.songs.get(id)).rejects.toBeInstanceOf(SongDamaged)
         expect(later.integrity.last!.damaged).toEqual([id])
         await later.songs.remove(id)

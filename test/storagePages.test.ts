@@ -385,10 +385,10 @@ describe('the songs from before the update, on the Backup and error pages', () =
     // sync saying the song was in the account as it is here.
     // Review 2 of 2026-12-10, finding 1: the copy from before the update went over newer content in
     // the account when the account could not be reached.
-    it('restores nothing of a damaged song the account holds and cannot reach now, and says it needs a connection', async () => {
+    it('restores nothing of a damaged song in the account that cannot be fetched now, and says so', async () => {
         const {copy, restoredDamaged} = fakeCopy([summary({damaged: [{id: 'd1', name: 'In Account'}, {id: 'd2', name: 'Only Copy'}]})])
         const sync = {
-            fromAccount: vi.fn(async (id: string) => id === 'd1' ? 'unreachable' as const : 'not-in-account' as const),
+            fetchAgain: vi.fn(async (id: string) => id === 'd1' ? 'not-now' as const : 'not-in-account' as const),
             written: vi.fn(async (_id: string, write: () => Promise<unknown>) => { await write() }),
         }
         show(SongsCopySection, {look: 'panel', copy, refresh: vi.fn(), ready: () => new Promise(() => {}), sync})
@@ -398,32 +398,32 @@ describe('the songs from before the update, on the Backup and error pages', () =
         expect(restoredDamaged).toEqual(['d2'])
         expect(sync.written.mock.calls.map(call => call[0])).toEqual(['d2'])
         const said = target.querySelector('[role="status"]')!.textContent!.replace(/\s+/g, ' ')
-        expect(said).toContain('In Account is in your account. Connect to the internet to restore it.')
+        expect(said).toContain('In Account is in your account and could not be fetched now. It will come back from your account when the App can reach it.')
         expect(said).not.toContain('In Account was restored')
     })
 
     // Review 2 of 2026-12-10, finding 9: with no song in the copy, the damaged songs were hidden.
     it('lists the damaged songs with Restore them when the copy holds no song, and leaves the copy\'s own part out', async () => {
         const {copy} = fakeCopy([summary({songs: 0, damaged: [{id: 'd1', name: 'Post Update Song'}]}), summary({songs: 0})])
-        const sync = {fromAccount: vi.fn(async () => 'healed' as const), written: vi.fn()}
+        const sync = {fetchAgain: vi.fn(async () => 'whole' as const), written: vi.fn()}
         show(SongsCopySection, {look: 'panel', copy, refresh: vi.fn(), ready: () => new Promise(() => {}), sync})
         await vi.waitFor(() => expect(text()).toContain('Post Update Song'))
         expect(text()).toContain('Damaged songs')
         expect(text()).not.toContain('Download the copy')
         expect(text()).not.toContain('Your songs from before the update')
         button('Restore them').click()
-        await vi.waitFor(() => expect(text()).toContain('Post Update Song was restored from your account'))
-        expect(sync.fromAccount).toHaveBeenCalledWith('d1')
+        await vi.waitFor(() => expect(text()).toContain('Post Update Song was fetched again from your account'))
+        expect(sync.fetchAgain).toHaveBeenCalledWith('d1')
     })
 
-    it('restores a damaged song from the account first, and from the copy as an edit sync is told of', async () => {
+    it('fetches a damaged song in the account again from there, and restores one only on this device from the copy, as an edit sync is told of', async () => {
         const {copy, restoredDamaged} = fakeCopy(
             [summary({damaged: [{id: 'd1', name: 'In Account'}, {id: 'd2', name: 'Only Copy'}]}), summary()],
             {damaged: {d2: {restored: true, id: 'd2', what: 'song'}}}
         )
         const written: [string, string][] = []
         const sync = {
-            fromAccount: vi.fn(async (id: string) => id === 'd1' ? 'healed' as const : 'not-in-account' as const),
+            fetchAgain: vi.fn(async (id: string) => id === 'd1' ? 'whole' as const : 'not-in-account' as const),
             written: vi.fn(async (id: string, write: () => Promise<unknown>, what: 'content' | 'details') => {
                 written.push([id, what])
                 expect(restoredDamaged).not.toContain(id)
@@ -437,11 +437,11 @@ describe('the songs from before the update, on the Backup and error pages', () =
         await vi.waitFor(() => expect(text()).toContain('Only Copy'))
         button('Restore them').click()
         await vi.waitFor(() => expect(text()).toContain('Restored 2 songs'))
-        expect(sync.fromAccount.mock.calls.map(call => call[0])).toEqual(['d1', 'd2'])
+        expect(sync.fetchAgain.mock.calls.map(call => call[0])).toEqual(['d1', 'd2'])
         expect(restoredDamaged).toEqual(['d2'])
         expect(written).toEqual([['d2', 'content']])
         const said = target.querySelector('[role="status"]')!.textContent!.replace(/\s+/g, ' ')
-        expect(said).toContain('In Account was restored from your account')
+        expect(said).toContain('In Account was fetched again from your account')
         expect(said).toContain('Only Copy was restored as it was before the update')
         expect(said).not.toContain('In Account was restored as it was')
         expect(refresh).toHaveBeenCalledTimes(1)

@@ -36,6 +36,7 @@ export function browserDevice(): DeviceLibrary {
     },
     patchSong: (id, change) => library.songs.patch(id, change),
     removeSong: (id) => library.songs.remove(id, { fromCopyToo: true }),
+    dropSong: (id) => library.songs.remove(id),
     folders: () => _folderService.getFolders(),
     async writeFolder({ id, name, sortOrder }) {
       await library.folders.put({ type: 'folder', id, name, filterType: sortOrder });

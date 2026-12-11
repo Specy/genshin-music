@@ -2,7 +2,7 @@
  * What the app tells sync when a person changes a song or a folder. Inert until sync starts:
  * with no service configured, nothing listens and every song stays as it is.
  */
-import type { AddedPlace, AddedSong, SongSeen } from './engine';
+import type { AddedPlace, AddedSong, FetchedAgain, SongSeen } from './engine';
 import type { SongPlace } from './memory';
 import { music } from '$lib/music/switch.svelte';
 
@@ -37,6 +37,8 @@ export interface SyncListener {
   ): Promise<'removed' | 'changed'>;
   /** Runs `clear`, which deletes every song on the device, and records it. */
   songsCleared(clear: () => Promise<unknown>): Promise<void>;
+  /** Fetches a damaged song again from the Account (SyncEngine.fetchAgain). */
+  fetchAgain(id: string): Promise<FetchedAgain>;
   folderSaved(id: string): Promise<void>;
   folderRemoved(id: string): Promise<void>;
 }
@@ -182,12 +184,22 @@ export const syncHooks = {
     await listener.songsCleared(clear);
   },
   /**
-   * Whether a restore of the damaged song `id` from the songs from before the update must wait:
-   * while accounts are on, the song may be in the person's account, newer than that copy, and
-   * nothing here can ask sync yet. Answered as the page reads it.
+   * Fetches the damaged song `id` again from the person's account, as the Backup page asks
+   * (FetchedAgain): `whole` once it reads whole; `not-in-account` when no account holds it for this
+   * device, or there are no accounts at all (the switch is off), and only then may the page restore
+   * it from the songs from before the update; `not-now` when an account holds it and it could not be
+   * fetched now, or sync failed, or sync is not running while the switch is on (it may start, waits,
+   * or failed to start: the song may be in the account, newer than that copy).
    */
-  fromAccount: async (_id: string): Promise<'healed' | 'unreachable' | 'not-in-account'> =>
-    music.on ? 'unreachable' : 'not-in-account',
+  fetchAgain: async (id: string): Promise<FetchedAgain> => {
+    if (listener === null) return music.on ? 'not-now' : 'not-in-account';
+    try {
+      return await listener.fetchAgain(id);
+    } catch (error) {
+      console.error('sync', error);
+      return 'not-now';
+    }
+  },
   folderSaved: (id: string) => tell((to) => to.folderSaved(id)),
   folderRemoved: (id: string) => tell((to) => to.folderRemoved(id)),
 };

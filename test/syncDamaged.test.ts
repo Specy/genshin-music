@@ -282,6 +282,50 @@ describe('a damaged song is on the device and has nothing to send', () => {
     })
 })
 
+/**
+ * The App's own library on a new device, moved from a v4 database, signed in, with the songs moved
+ * from the fixture's composedV4 (`songA`) and composedV5 (`songB`) in the Account; the browser can
+ * read songA's notes record until `lost.lose(true)`.
+ */
+async function appLibrary(device: Device) {
+    const v4 = await buildV4Database(storageNameOf(APP_NAME))
+    const songA = v4.versions.composedV4.id as string
+    const songB = v4.versions.composedV5.id as string
+    const {library} = await device.load(() => import('$core/Services/library'))
+    const {SongDamaged} = await device.load(() => import('$core/Services/Database/songStorage'))
+    const {browserDevice} = await device.load(() => import('$lib/sync/browserDevice'))
+    const {isDamaged} = await device.load(() => import('$lib/sync/device'))
+    const {listenToLibrary, syncHooks} = await device.load(() => import('$lib/sync/hooks'))
+    // Registered before the library opens.
+    const lost = unreadableRecords('songNotes', [songA])
+    lost.lose(false)
+    library.db.use(lost.middleware)
+    await library.move.moved()
+
+    const w = world()
+    const engine = new SyncEngine({
+        service: w.service, memory: inMemorySyncMemory(), device: browserDevice(),
+        lock: inTabLock(), songLock: inTabLock(), clock: w.clock, tabs: inMemoryTabs().channel(),
+    })
+    const stopListening = listenToLibrary(engine)
+    await engine.start()
+    expect((await engine.moveToAccount([songA, songB])).kind).toBe('moved')
+    await engine.syncNow()
+    expect(w.standIn.song(songA)?.state).toBe('synced')
+    w.later(1000)
+    w.sent.length = 0
+    /** The v4 copy's songs store, record for record. */
+    const copy = () => library.db.call(db => db.songs.toArray())
+    return {
+        v4, songA, songB, library, SongDamaged, browserDevice, isDamaged, syncHooks, lost, w, engine, copy,
+        async done() {
+            stopListening()
+            engine.stop()
+            await library.settled()
+        },
+    }
+}
+
 describe('over the App\'s own library', () => {
     let device: Device | null = null
     afterEach(() => {
@@ -291,32 +335,8 @@ describe('over the App\'s own library', () => {
 
     it('a song whose notes record the browser can no longer read: damaged to sync, nothing sent or fetched for it, and a version from another device makes it whole', async () => {
         device = newDevice()
-        const v4 = await buildV4Database(storageNameOf(APP_NAME))
-        const songA = v4.versions.composedV4.id as string
-        const songB = v4.versions.composedV5.id as string
-        const {library} = await device.load(() => import('$core/Services/library'))
-        const {SongDamaged} = await device.load(() => import('$core/Services/Database/songStorage'))
-        const {browserDevice} = await device.load(() => import('$lib/sync/browserDevice'))
-        const {isDamaged} = await device.load(() => import('$lib/sync/device'))
-        const {listenToLibrary, syncHooks} = await device.load(() => import('$lib/sync/hooks'))
-        // Registered before the library opens; the file of songA's notes is there until `lose`.
-        const lost = unreadableRecords('songNotes', [songA])
-        lost.lose(false)
-        library.db.use(lost.middleware)
-        await library.move.moved()
-
-        const w = world()
-        const engine = new SyncEngine({
-            service: w.service, memory: inMemorySyncMemory(), device: browserDevice(),
-            lock: inTabLock(), songLock: inTabLock(), clock: w.clock, tabs: inMemoryTabs().channel(),
-        })
+        const {v4, songA, songB, library, SongDamaged, browserDevice, isDamaged, syncHooks, lost, w, engine, done} = await appLibrary(device)
         const sent = w.sent
-        const stopListening = listenToLibrary(engine)
-        await engine.start()
-        expect((await engine.moveToAccount([songA, songB])).kind).toBe('moved')
-        await engine.syncNow()
-        expect(w.standIn.song(songA)?.state).toBe('synced')
-        w.later(1000)
 
         lost.lose(true)
         await expect(library.songs.get(songA)).rejects.toBeInstanceOf(SongDamaged)
@@ -342,15 +362,118 @@ describe('over the App\'s own library', () => {
         w.later(60_000)
         await engine.syncNow()
         expect(sent).toEqual([`get ${songA}`])
-        // In a browser the put made the record whole; the test's middleware is told so.
-        lost.lose(false)
+        // The put made the record whole (F24).
         const now = await library.songs.get(songA) as Bpm
         expect(now.bpm).toBe(77)
         expect(now.name).toBe(v4.versions.composedV4.name)
         expect(engine.state.songs.get(songA)?.status).toBe('up-to-date')
         expect(sent.filter(call => !call.startsWith('get'))).toEqual([])
-        stopListening()
-        engine.stop()
-        await library.settled()
+        await done()
+    })
+})
+
+// Decision D8 of the cuts plan: on the Backup page, a damaged song that is in the account is
+// fetched again from there, never restored from the copy from before the update, which is older.
+// Its two records are removed from this device with no deletion recorded, and a pass is asked for:
+// a Synced Song the device lacks comes back from the Account (whatToSend).
+describe('a damaged song in the account, fetched again (the Backup page)', () => {
+    let device: Device | null = null
+    afterEach(() => {
+        device?.leave()
+        device = null
+    })
+
+    it('comes back whole under its id; nothing is deleted in the account, nothing uploaded, and the copy from before the update keeps its record', async () => {
+        device = newDevice()
+        const {songA, songB, library, SongDamaged, syncHooks, lost, w, engine, copy, done} = await appLibrary(device)
+        const held = w.standIn.song(songA)!.song!
+        const copyBefore = await copy()
+        const count = (await library.songs.allInfo()).length
+        lost.lose(true)
+        await expect(library.songs.get(songA)).rejects.toBeInstanceOf(SongDamaged)
+
+        expect(await syncHooks.fetchAgain(songA)).toBe('whole')
+        expect(await library.songs.get(songA)).toEqual({...held, id: songA})
+        expect((await library.songs.allInfo()).length).toBe(count)
+        expect(library.integrity.last!.damaged).toEqual([])
+        expect(w.sent).toEqual([`get ${songA}`])
+        expect(w.standIn.song(songA)?.state).toBe('synced')
+        expect(await copy()).toEqual(copyBefore)
+        expect(engine.state.songs.get(songA)?.status).toBe('up-to-date')
+        // A song that is whole is left as it is.
+        expect(await syncHooks.fetchAgain(songB)).toBe('whole')
+        expect(w.sent).toEqual([`get ${songA}`])
+        await done()
+    })
+
+    it('the account out of reach: "not now", nothing restored from the copy, and it comes back once the account answers', async () => {
+        device = newDevice()
+        const {songA, library, syncHooks, lost, w, engine, copy, done} = await appLibrary(device)
+        const held = w.standIn.song(songA)!.song!
+        const copyBefore = await copy()
+        lost.lose(true)
+        w.standIn.setOffline(true)
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        expect(await syncHooks.fetchAgain(songA)).toBe('not-now')
+        // Not on this device until the account answers; the account and the copy keep it.
+        expect(await library.songs.get(songA)).toBeNull()
+        expect(await copy()).toEqual(copyBefore)
+        expect(w.standIn.song(songA)?.state).toBe('synced')
+        expect((await engine['memory'].song(songA))?.intent).toBe('synced')
+        w.standIn.setOffline(false)
+        w.later(60 * 60_000)
+        await engine.syncNow()
+        expect(await library.songs.get(songA)).toEqual({...held, id: songA})
+        expect(w.sent.filter(call => !call.startsWith('get'))).toEqual([])
+        await done()
+    })
+
+    it('a song only on this device: "not in the account", and nothing is removed, so the copy may restore it', async () => {
+        device = newDevice()
+        const {v4, library, syncHooks, w, copy, done} = await appLibrary(device)
+        const local = v4.versions.recordedV4.id as string
+        const copyBefore = await copy()
+        await library.db.call(db => db.songNotes.delete(local))
+        expect(await syncHooks.fetchAgain(local)).toBe('not-in-account')
+        expect((await library.songs.info(local))?.song.id).toBe(local)
+        expect(await library.copy.restoreDamaged(local)).toMatchObject({restored: true, id: local})
+        expect(w.sent).toEqual([])
+        expect(await copy()).toEqual(copyBefore)
+        await done()
+    })
+})
+
+describe('fetching again, with the in-memory device', () => {
+    it('a sign-in ended, or a move back to this device on its way: "not now", and nothing is removed or sent', async () => {
+        const w = world()
+        const a = await w.synced('d', 'moving')
+        w.standIn.setOffline(true)
+        expect((await a.engine.moveToDevice(['moving'])).kind).toBe('moved')
+        w.standIn.setOffline(false)
+        a.library.damage('d')
+        a.library.damage('moving')
+        expect(await a.engine.fetchAgain('moving')).toBe('not-now')
+        w.standIn.endSignIn()
+        w.later(60_000)
+        await a.engine.syncNow()
+        expect(a.engine.state.session.kind).toBe('ended')
+        w.sent.length = 0
+        expect(await a.engine.fetchAgain('d')).toBe('not-now')
+        expect(a.library.damaged).toEqual(new Set(['d', 'moving']))
+        expect(w.sent).toEqual([])
+    })
+
+    it('with sync not running: "not now" while accounts are on, as the song may be in one; "not in the account" with them off', async () => {
+        const {listenToLibrary, syncHooks} = await import('../src/lib/sync/hooks')
+        const {music} = await import('$lib/music/switch.svelte')
+        const stop = listenToLibrary({} as never)
+        stop()
+        try {
+            music.service = {} as never
+            expect(await syncHooks.fetchAgain('d')).toBe('not-now')
+        } finally {
+            music.service = null
+        }
+        expect(await syncHooks.fetchAgain('d')).toBe('not-in-account')
     })
 })

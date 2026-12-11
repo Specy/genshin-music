@@ -484,7 +484,25 @@ function sameRead(before: SerializedSong | DamagedSong, after: SerializedSong | 
 //   only whole one ('song-changed'). Of a conflict, only the Account's version can be taken. An
 //   editor's save over it (opened before it was damaged) goes to a new song, as a save over a song
 //   changed underneath does.
-// Getting a damaged song back is the Backup page's. The tests are test/syncDamaged.test.ts.
+// Getting a damaged song back is the Backup page's: one in the Account is fetched again from there
+// (fetchAgain), and only one the Account does not hold is restored from the copy from before the
+// update, which is older. The tests are test/syncDamaged.test.ts.
+
+/** What fetching a damaged song again from the Account did (SyncEngine.fetchAgain). */
+export type FetchedAgain =
+  /** The song reads whole: it was fetched again now, or was whole already. */
+  | 'whole'
+  /**
+   * No Account holds it for this device: a Local Song, or one never sent. Only then may the person
+   * restore it from the copy from before the update.
+   */
+  | 'not-in-account'
+  /**
+   * An Account holds it, and it could not be fetched now (the sign-in ended, nobody or someone else
+   * signed in, no answer, a limit, a move back to this device on its way). Nothing else may restore
+   * it: it comes back once a pass can fetch it.
+   */
+  | 'not-now';
 
 /** Whether a song is on its way to `profile`'s Account: the service has never held it. */
 function onItsWay(record: SongRecord, profile: ProfileId): boolean {
@@ -1469,6 +1487,48 @@ export class SyncEngine {
     if (!answer.ok) return answer.error;
     await this.pass(false, 'always');
     return null;
+  }
+
+  /**
+   * Fetches the damaged song `id` again from the Account, for the person on the Backup page (decision
+   * D8 of docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md). Its records are removed
+   * from this device with no deletion recorded (dropSong: the copy from before the update keeps it),
+   * then a pass runs, which fetches a Synced Song the device lacks (whatToSend) and writes it whole.
+   * Only a song this device has a record of in the Account of the person signed in now, as a Synced
+   * Song, is removed so, and only while the service has not said to wait. A pass that gets no answer
+   * leaves it off this device until a later pass fetches it; nothing is deleted or sent for it.
+   */
+  async fetchAgain(id: string): Promise<FetchedAgain> {
+    const step = await this.lock.run(() =>
+      this.songLock.run(async (): Promise<FetchedAgain | 'pass'> => {
+        const read = await this.deviceSong(id);
+        const record = await this.memory.song(id);
+        if (read !== null && !isDamaged(read)) return 'whole';
+        if (record === undefined || record.version === 0) return 'not-in-account';
+        const { session } = await this.memory.device();
+        if (
+          session.kind !== 'signed-in' ||
+          record.account !== session.profile.id ||
+          record.intent !== 'synced' ||
+          (await this.memory.account(session.profile.id)).retryAt > this.clock.now()
+        )
+          return 'not-now';
+        if (read !== null) {
+          await this.device.dropSong(id);
+          this.forgetDamaged(id);
+          this.touched = true;
+        }
+        return 'pass';
+      })
+    );
+    if (step !== 'pass') return step;
+    await this.pass(false, 'never');
+    if (this.touched) {
+      this.touched = false;
+      this.device.refreshed();
+    }
+    const now = await this.deviceSong(id);
+    return now !== null && !isDamaged(now) ? 'whole' : 'not-now';
   }
 
   // The pass: read what changed, then send what waits.

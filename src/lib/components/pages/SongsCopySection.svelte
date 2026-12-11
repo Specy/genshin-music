@@ -11,15 +11,15 @@
    * - How many songs the update could not copy, when any: said, and nothing more. Nothing restores
    *   them (the record that made the update leave a song out is one that cannot be read; plan
    *   docs/superpowers/plans/2026-12-11-local-song-storage-cuts.md, cut 3).
-   * - The damaged songs (their notes gone), by name, with "Restore them": one song at a time, then
-   *   how many were restored and how many could not be.
-   *   A damaged song in the person's account is restored from there, as the account holds its
-   *   newest version (syncHooks.fromAccount); when the account cannot be reached now, nothing is
-   *   restored and the page says it needs a connection (the copy, older, must never go over it);
-   *   only a song the account does not hold is restored from the copy, written as an edit made on
-   *   this device (syncHooks.written), so that sync sends it as it sends any edit. A damaged song
-   *   restored whole from the copy is said to be as it was before the update. The lists of songs
-   *   and this section are read again afterwards.
+   * - The damaged songs (their notes missing or unreadable), by name, with "Restore them": one song
+   *   at a time, then how many were restored and how many could not be.
+   *   A damaged song in the person's account is fetched again from there, never restored from the
+   *   copy, which is older (syncHooks.fetchAgain, decision D8 of the cuts plan); when it cannot be
+   *   fetched now, the page says so, and it comes back from the account later by itself. Only a song
+   *   no account holds is restored from the copy, written as an edit made on this device
+   *   (syncHooks.written), so that sync sends it as it sends any edit. A damaged song restored whole
+   *   from the copy is said to be as it was before the update. The lists of songs and this section
+   *   are read again afterwards.
    * - The damaged songs and "Restore them" are shown whenever there are damaged songs, also when
    *   the copy holds no song: the account may still give them back. The copy's own part (its date,
    *   "Download the copy", the songs the update could not copy) is shown while the copy holds songs.
@@ -60,7 +60,7 @@
     /** Resolves once the songs can be read: the library's first `ready`. */
     ready?: () => Promise<void>;
     /** What a restore of a damaged song asks of sync: the App's own hooks unless a test gives others. */
-    sync?: Pick<typeof syncHooks, 'fromAccount' | 'written'>;
+    sync?: Pick<typeof syncHooks, 'fetchAgain' | 'written'>;
   } = $props();
 
   type Outcome = {
@@ -68,10 +68,10 @@
     readonly failed: number;
     /** The damaged songs restored whole from the copy, by name. */
     readonly whole: string[];
-    /** The damaged songs restored from the person's account, by name. */
-    readonly fromAccount: string[];
-    /** The damaged songs in the person's account, which could not be reached: none restored. */
-    readonly needsConnection: string[];
+    /** The damaged songs fetched again from the person's account, by name. */
+    readonly fetched: string[];
+    /** The damaged songs in the person's account that could not be fetched now: none restored. */
+    readonly notFetched: string[];
   };
 
   const uid = $props.id();
@@ -167,21 +167,21 @@
     let restored = 0;
     let failed = 0;
     const whole: string[] = [];
-    const fromAccount: string[] = [];
-    const needsConnection: string[] = [];
+    const fetched: string[] = [];
+    const notFetched: string[] = [];
     try {
       for (const song of summary.damaged ?? []) {
         try {
-          // The account's version first: it is newer than the copy from before the update, which
-          // must never go over it. Out of reach now, the song waits for the account.
-          const fromTheAccount = await sync.fromAccount(song.id);
-          if (fromTheAccount === 'healed') {
+          // A song in the account is fetched again from there: its version there is newer than the
+          // copy from before the update, which must never go over it.
+          const again = await sync.fetchAgain(song.id);
+          if (again === 'whole') {
             restored++;
-            fromAccount.push(unnamed(song.name));
+            fetched.push(unnamed(song.name));
             continue;
           }
-          if (fromTheAccount === 'unreachable') {
-            needsConnection.push(unnamed(song.name));
+          if (again === 'not-now') {
+            notFetched.push(unnamed(song.name));
             continue;
           }
           const answer = await restoreFromCopy(song.id);
@@ -200,7 +200,7 @@
       restoring = false;
     }
     if (!alive) return;
-    outcome = { restored, failed, whole, fromAccount, needsConnection };
+    outcome = { restored, failed, whole, fetched, notFetched };
     if (restored > 0) refresh();
     await load();
   }
@@ -268,11 +268,11 @@
       {#each outcome.whole as name, i (i)}
         <div>{t('backup:copy_restored_whole', { song_name: name })}</div>
       {/each}
-      {#each outcome.fromAccount as name, i (i)}
-        <div>{t('backup:copy_restored_account', { song_name: name })}</div>
+      {#each outcome.fetched as name, i (i)}
+        <div>{t('backup:copy_fetched_again', { song_name: name })}</div>
       {/each}
-      {#each outcome.needsConnection as name, i (i)}
-        <div>{t('backup:copy_needs_connection', { song_name: name })}</div>
+      {#each outcome.notFetched as name, i (i)}
+        <div>{t('backup:copy_not_fetched', { song_name: name })}</div>
       {/each}
       {#if outcome.failed > 0}
         <div>

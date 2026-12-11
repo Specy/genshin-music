@@ -67,7 +67,16 @@ export interface DeviceLibrary {
    * is. False when the device has no such song.
    */
   patchSong(id: string, change: (song: LightSong) => LightSong | undefined): Promise<boolean>;
+  /**
+   * Removes the song, as sync does when it leaves the device (a sign-out, a deletion made on another
+   * device): from the copy from before the update too.
+   */
   removeSong(id: string): Promise<void>;
+  /**
+   * Removes the song from this device's songs only, so that it can be fetched again from the
+   * Account (SyncEngine.fetchAgain): the copy from before the update keeps it.
+   */
+  dropSong(id: string): Promise<void>;
   folders(): Promise<SerializedFolder[]>;
   writeFolder(folder: DeviceFolder): Promise<void>;
   /** Removes a folder and takes its songs out of it, as the app does when a person removes one. */
@@ -182,6 +191,10 @@ export function inMemoryDevice(): InMemoryDevice {
       return id;
     },
     async removeSong(id) {
+      songsById.delete(id);
+      damaged.delete(id);
+    },
+    async dropSong(id) {
       songsById.delete(id);
       damaged.delete(id);
     },

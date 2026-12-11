@@ -1030,11 +1030,12 @@ export const i18n_en = {
     'copy_restored+one': 'Restored {{number}} song',
     'copy_restored+other': 'Restored {{number}} songs',
     copy_restored_whole: '{{song_name}} was restored as it was before the update',
-    // A damaged song restored from the person's account, which holds its newest version.
-    copy_restored_account: '{{song_name}} was restored from your account',
-    // A damaged song in the person's account, which could not be reached: nothing was restored.
-    copy_needs_connection:
-      '{{song_name}} is in your account. Connect to the internet to restore it.',
+    // A damaged song in the person's account, fetched again from there (its newest version).
+    copy_fetched_again: '{{song_name}} was fetched again from your account',
+    // A damaged song in the person's account that could not be fetched now (offline, signed out,
+    // too many requests): nothing was restored, and it comes back by itself later.
+    copy_not_fetched:
+      '{{song_name}} is in your account and could not be fetched now. It will come back from your account when the App can reach it.',
     'copy_not_restored+one': '{{number}} song could not be restored',
     'copy_not_restored+other': '{{number}} songs could not be restored',
   },
