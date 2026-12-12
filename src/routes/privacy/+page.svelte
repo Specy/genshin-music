@@ -143,7 +143,15 @@
     <p>
       A report never carries the visit ID. If a request failed, the report includes its reference
       number. The music server’s logs can match that number to your account for 7 days, which links
-      the report to your account for that time.
+      the report to your account for that time. Before the report is 7 days old, our server deletes
+      the reference number from it, and after that the report is not linked to any account, unless
+      its code was in a message you sent with your account linked.
+    </p>
+    <p>
+      Our server keeps each report and counts it together with other reports of the same error, so
+      we can see how often an error happens, since when and in which versions of the app. Reports of
+      the same error have the same kind of error, a message of the same shape and, where it can
+      tell, the same places in the app’s code.
     </p>
     <p>
       Before an error leaves the app, the app removes from its message, from the places in the app’s
@@ -179,8 +187,7 @@
     <p>
       When you send a message from Feedback and help, we receive what you write in it: the category,
       the title, the description and, if you give one, your email address. We also receive the files
-      you attach, the error code you choose, and, if you choose to link your account, which account
-      sent it.
+      you attach and, if you choose to link your account, which account sent it.
     </p>
     <p>
       Every message also carries, without being shown in the form, a description of your device: the
@@ -200,17 +207,23 @@
       Error page deletes them.
     </p>
     <p>
-      An error code in a message lets us find the error report it belongs to. If that report
-      includes the reference number of a failed request, the music server’s logs can match it to
-      your account for 7 days, even if you did not link your account to the message.
+      An error code in a message ties the error report with that code to the message, for as long as
+      we keep both. If you linked your account to the message, the report is then linked to your
+      account too. If you did not, the report can still be matched to your account during its first
+      7 days, when it includes the reference number of a failed request.
     </p>
     <p>Only the app’s developer reads your messages. They are stored with Cloudflare.</p>
 
     <h2>How long it is kept</h2>
     <p>
-      Usage events are kept for about three months, and error reports for 7 days. Daily totals made
-      from the events, such as how many visits each screen had, are kept longer. They hold no visit
-      ID or device ID.
+      Usage events are kept for about three months. Daily totals made from the events, such as how
+      many visits each screen had, are kept longer. They hold no visit ID or device ID.
+    </p>
+    <p>
+      Error reports are kept for 3 months, and the reference number of a failed request in them for
+      7 days. For each error, we keep how many reports came each day and from each version of the
+      app, with the error’s kind, its latest message and where in the app’s code it happened, for 13
+      months after its last report. These counts hold no visit ID, device ID or reference number.
     </p>
     <p>
       How long messages you send are kept, with their files and recent errors, is not decided yet.
